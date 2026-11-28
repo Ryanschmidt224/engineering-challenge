@@ -351,7 +351,6 @@ export function workInstructions(ctx, item) {
   let selected = selections.get(key);
   const choose = (value) => {
     const scroll = window.scrollY;
-    detail.style.minHeight = detail.getBoundingClientRect().height + "px";
     selected = value;
     selections.set(key, value);
     for (const control of list.querySelectorAll("[data-instruction]"))

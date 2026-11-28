@@ -25,7 +25,7 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(instructions.getByRole('button',{name:'All instructions',exact:true})).toHaveCount(0);await expect(instructions.getByRole('button',{name:'Add instruction group',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Focus instructions',exact:true}).click();expect((await instructions.boundingBox()).y).toBeLessThan(30);
  const before=await page.evaluate(()=>scrollY);await page.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
- expect(Math.abs(await page.evaluate(()=>scrollY)-before)).toBeLessThan(2);await expect(instructions.locator('[data-section="step"]')).toContainText('Inspect both joints.');
+ expect(Math.abs(await page.evaluate(()=>scrollY)-before)).toBeLessThan(2);await expect(instructions.locator('[data-section="step"]')).toContainText('Inspect both joints.');expect((await instructions.locator('[data-section="step"]').boundingBox()).height).toBeLessThan(350);
  let writes=0;page.on('request',r=>{if(r.url().includes(f.base)&&r.method()!=='GET')writes++;});
  await instructions.locator('[data-section="step"] > summary').click({button:'right'});await expect(page.getByRole('menu')).toHaveCount(0);expect(writes).toBe(0);
  await page.getByRole('button',{name:'Return to page',exact:true}).click();await page.getByRole('button',{name:'Edit page',exact:true}).click();

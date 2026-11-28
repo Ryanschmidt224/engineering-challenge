@@ -835,3 +835,8 @@
   .ui-section__actions:not(:has([data-page-read], a:not([data-page-edit]))) {
   display: none;
 }
+
+.project-instruction-list [aria-current="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
