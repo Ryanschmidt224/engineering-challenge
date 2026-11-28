@@ -287,6 +287,9 @@ for (const automaticMode of [false, true])
             },
           },
         );
+        const workingItem = (await json(source, base + "/state")).items[0];
+        const {id: ignoredId, project_id: ignoredProject, created_at: ignoredDate, revision_level: ignoredLevel, ...workingDetails} = workingItem;
+        await command("/items/" + item.itemId, {details: {...workingDetails, is_tool: !!workingDetails.is_tool, part_number: "SW-RECOVERY-001"}}, "PATCH");
         const prepared = await command("/files/prepare", {
           name: "recovery-photo.png",
           content_type: "image/png",
@@ -410,6 +413,8 @@ for (const automaticMode of [false, true])
         assert.equal(snapshot.steps.length, 1);
         assert.equal(snapshot.media.length, 1);
         assert.equal(snapshot.items[0].revision_level, 2);
+        assert.equal(snapshot.items[0].part_number, "SW-RECOVERY-001");
+        assert.ok(snapshot.part_numbers.some(row => row.id === item.itemId && row.part_number === initialItem.part_number));
         assert.ok(
           (
             await sourceDB

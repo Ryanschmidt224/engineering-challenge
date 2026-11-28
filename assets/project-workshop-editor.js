@@ -8,8 +8,8 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
-import { partHistoryPrompt } from "./project-part-history.js";
+} from "./project-editors.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
 import { information } from "./project-information.js?v=manufacturer-visibility-20261128";
 import { present } from "./family-model.js";
 import { isWebUrl } from "./family-model.js";

@@ -20,14 +20,15 @@ import { initSplitPanes } from "./split-panes.js";
 import {
   editRecord,
   confirmAction,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
+} from "./project-editors.js?v=part-number-editing-20261128";
 import { instructionTree } from "./project-instruction-model.js";
-import { savedComparison } from "./project-history-comparison.js";
+import { savedComparison } from "./project-history-comparison.js?v=part-number-editing-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
   instruction_revision: "Instruction revision",
   record_edited: "Record edited",
+  part_renumbered: "Part number changed",
   revision: "Revision",
   archived: "Archived",
   file_replaced: "File change",
@@ -206,9 +207,13 @@ export async function showEvent(ctx, id, container) {
         config.id === event.payload.before && config.id === event.payload.after
           ? "Design configuration (unchanged)"
           : config.id === event.payload.before
-            ? "Before revision"
+            ? event.type === "part_renumbered"
+              ? "Before number change"
+              : "Before revision"
             : config.id === event.payload.after
-              ? "After revision"
+              ? event.type === "part_renumbered"
+                ? "After number change"
+                : "After revision"
               : "Configuration when recorded",
       open: !!record,
     });

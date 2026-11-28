@@ -15,8 +15,8 @@ import {
 import {
   editItem,
   placementEditor,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
-import { partHistoryPrompt } from "./project-part-history.js";
+} from "./project-editors.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;

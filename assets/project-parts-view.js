@@ -4,7 +4,7 @@ import { node, field, checkbox } from "./workshop-ui.js?v=save-upload-20261128";
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { projectNumberKey } from "./project-item-model.js?v=cad-links-20261128";
-import { editItem } from "./project-editors.js?v=manufacturer-visibility-20261128";
+import { editItem } from "./project-editors.js?v=part-number-editing-20261128";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],
@@ -131,7 +131,7 @@ export function renderProjectParts(ctx) {
   reserved.body.append(
     node(
       "p",
-      "Archived items keep their numbers. Search treats different zero padding as the same number.",
+      "Archived items and former part numbers stay reserved for the same part. Search treats different zero padding as the same number.",
     ),
     field(
       "Find reserved number",
@@ -145,7 +145,7 @@ export function renderProjectParts(ctx) {
     result,
   );
   function showReserved() {
-    const match = state.items.filter(
+    const match = (state.part_numbers || state.items).filter(
       (item) =>
         projectNumberKey(item.part_number) ===
         projectNumberKey(numberQuery.trim()),
@@ -154,18 +154,25 @@ export function renderProjectParts(ctx) {
       ? "Enter a complete part number."
       : match.length
         ? match
-            .map(
-              (item) =>
-                item.part_number +
+            .map((reservation) => {
+              const item = state.items.find(
+                (item) => item.id === reservation.id,
+              );
+              return (
+                reservation.part_number +
                 " · " +
                 item.name +
                 " · " +
+                (reservation.part_number !== item.part_number
+                  ? "Former number; now " + item.part_number + "; "
+                  : "") +
                 (state.occurrences.some(
                   (row) => row.item_id === item.id && tree.active(row),
                 )
                   ? "Active"
-                  : "Archived; number reserved"),
-            )
+                  : "Archived; number reserved")
+              );
+            })
             .join("\n")
         : "This number is not reserved.";
   }

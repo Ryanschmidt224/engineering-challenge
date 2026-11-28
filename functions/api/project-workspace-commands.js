@@ -1,4 +1,5 @@
 import {configuredOwner} from "./website-settings.js";
+import {partNumberReservations} from "./project-part-numbers.js";
 import {legacyRecordContext} from "../../assets/project-record-context.js";
 import {loadProjectTree,parentPlacement,changePlacementLife,lifePreview} from "./project-placements.js";
 import {captureProjectPart,entryEvidence} from "./project-part-snapshot.js";
@@ -16,8 +17,8 @@ export async function unchanged(db,project,input){
  if(current?.revision!==input.expectedRevision)throw new CommandConflict();return {ok:true,noop:true,revision:current.revision};
 }
 async function numberAvailable(db,projectId,number,except=null){
- const reserved=await rows(db,"SELECT id,part_number FROM engine_items WHERE project_id=?",projectId);
- if(reserved.some(row=>row.id!==except&&projectNumberKey(row.part_number)===projectNumberKey(number)))throw new CommandConflict("That part number is reserved by an active or archived item. Choose another number.");
+ const reserved=(await partNumberReservations(db,projectId).all()).results;
+ if(reserved.some(row=>row.id!==except&&projectNumberKey(row.part_number)===projectNumberKey(number)))throw new CommandConflict("That part number belongs to another part in this project, including archived parts and former numbers. Choose another number.");
 }
 export async function createProject(db,input,data){
  const name=text(data.name,180,"Project name",true),prefix=text(data.prefix===undefined?"NR":data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
@@ -32,7 +33,7 @@ export async function editProject(db,input,project,data){
  return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null}={}){
- const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId),existing=await rows(db,"SELECT part_number FROM engine_items WHERE project_id=?",project.id);
+ const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId),existing=(await partNumberReservations(db,project.id).all()).results;
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
  const automatic=data.assignNumber===undefined||data.assignNumber===true||!!from;
@@ -57,7 +58,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false}={})
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);
  const changes=diffProjectItems(before,after,oldBuild,build);
  if(!!after.is_assembly!==!!before.is_assembly)throw Error("Part and subassembly identities cannot be converted after creation.");
- if(after.part_number!==before.part_number)throw new CommandConflict("Issued part numbers are permanent and cannot be changed or reused.");
+ const renumbered=after.part_number!==before.part_number;
  if(!changes.length&&!revision)return unchanged(db,project,input);
  const evidence=revision?await entryEvidence(db,project,data):null,capture=revision?await captureProjectPart(db,project,context.item,context.occurrence):null,snapshot=capture?.snapshot,level=context.item.revision_level||1;
  await numberAvailable(db,project.id,after.part_number,itemId);
@@ -68,11 +69,12 @@ export async function editItem(db,input,project,itemId,data,{revision=false}={})
  if(same(prior.snapshot,next.snapshot))next=prior;
  return commitProjectCommand(db,input,w=>{
   if(capture)capture.write(w);
-  if(revision&&prior.id!==next.id)prior.write(w);
+  if((revision||renumbered)&&prior.id!==next.id)prior.write(w);
   w.update("engine_items",{...storedItem(after),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
   w.update("engine_occurrences",storedBuild(build),{project_id:project.id,id:context.occurrence.id,removed_at:null});
   next.write(w);
   let eventId=null;
+  if(renumbered&&!revision)eventId=addEvent(w,project.id,itemId,"part_renumbered","Part number changed",{before:prior.id,after:next.id,changes:changes.filter(change=>change.key==="part_number"),source:{id:itemId,name:before.name,part_number:before.part_number}},before.part_number+" → "+after.part_number);
   if(revision){eventId=addEvent(w,project.id,itemId,"revision","Revision "+level,{before:prior.id,after:next.id,level,snapshot,entryDetails:evidence.details,changes,build_context:{before:buildContext(project,context.occurrence,context.item,prior.cache?.tree),after:buildContext(project,{...context.occurrence,...build},{...context.item,revision_level:level+1},prior.cache?.tree)},source:{id:itemId,name:before.name,part_number:before.part_number}},evidence.details.whatChanged);addFileLinks(w,project.id,{event_id:eventId},[...new Map([...support,...evidence.photos].map(file=>[file.id,file])).values()]);}
   return {itemId,configurationId:next.id,eventId};
  });

@@ -1,5 +1,5 @@
-import { overviewSections } from "./project-summary-content.js";
-import { costSection } from "./project-summary-cost.js";
+import { overviewSections } from "./project-summary-content.js?v=part-number-editing-20261128";
+import { costSection } from "./project-summary-cost.js?v=part-number-editing-20261128";
 import { node } from "./workshop-ui.js?v=save-upload-20261128";
 import { dataTable } from "./data-table.js";
 import { projectTree, projectBOM } from "./project-tree-model.js";

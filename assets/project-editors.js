@@ -1,7 +1,7 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=part-number-editing-20261128";
 import {
   customFields,
   purchaseFields,
@@ -13,8 +13,8 @@ import { identityNameLink } from "./project-identity-link.js";
 import { projectDeletionSection } from "./project-delete.js?v=project-numbers-20261128";
 import { recordLabels } from "./project-presentation.js";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js";
-import { partHelp } from "./part-help.js";
+import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
+import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
   node,
@@ -279,7 +279,9 @@ export function editItem(
             ...details,
             part_number: allocatePartNumber(
               ctx.client.state.project,
-              ctx.client.state.items.map((row) => row.part_number),
+              (ctx.client.state.part_numbers || ctx.client.state.items).map(
+                (row) => row.part_number,
+              ),
               !!details.is_assembly,
             ),
           }
@@ -397,9 +399,15 @@ export function editItem(
     "Part number",
     details.part_number,
     (value) => (details.part_number = value),
+    { required: !!item },
   );
+  numberRow.querySelector("input").maxLength = 80;
   numberRow.hidden = !item;
-  if (item) numberRow.querySelector("input").readOnly = true;
+  fieldHelp(
+    numberRow,
+    "Part number",
+    "Use your own number, including an existing CAD part number. Changing it updates every placement of this part. Photos and records stay connected; History keeps the old number, reserved for this same part. This does not rename or update files in Dropbox or SolidWorks.",
+  );
   if (!item) {
     const auto = checkbox("Auto assign part number", true, (value) => {
       assignNumber = value;
@@ -835,7 +843,9 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
   const preview = node("p", "", "muted"),
     reserved = create
       ? []
-      : ctx.client.state.items.map((item) => item.part_number),
+      : (ctx.client.state.part_numbers || ctx.client.state.items).map(
+          (item) => item.part_number,
+        ),
     updatePreview = () => {
       try {
         preview.textContent =
