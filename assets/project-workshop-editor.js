@@ -1,3 +1,4 @@
+import { addWorkshopPart } from "./project-workshop-browser.js?v=workshop-browser-20261128";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   node,
@@ -8,13 +9,17 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=cad-details-20261128";
+} from "./project-editors.js?v=workshop-browser-20261128";
 import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
 import { information } from "./project-information.js?v=cad-details-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
-export function workshopPartEditor(ctx, { item = null, parentId = null } = {}) {
+export function workshopPartEditor(
+  ctx,
+  { item = null, parentId = null, initial = {}, onCancel = null } = {},
+) {
+  if (!item) return addWorkshopPart(ctx, { parentId, initial, onCancel });
   const previous = item
       ? ctx.client.state.selections.find((row) => row.id === item.id)
       : null,

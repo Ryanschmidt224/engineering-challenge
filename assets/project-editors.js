@@ -1,7 +1,7 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=cad-details-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-browser-20261128";
 import {
   customFields,
   purchaseFields,
@@ -91,6 +91,7 @@ export function editable(
   collect,
   save,
   {
+    onCancel = null,
     confirmation = false,
     beforeSave = null,
     review = null,
@@ -113,6 +114,7 @@ export function editable(
   const close = () => {
     if (!busy && !uploading)
       if (mount) void ctx.navigate(ctx.projectId);
+      else if (onCancel) onCancel();
       else dialog.close();
   };
   const cancel = button("Cancel", close),
@@ -188,11 +190,12 @@ export function editable(
     if (!dialog.open) dialog.replaceChildren();
     mount.replaceChildren(node("h2", title), form);
   } else {
-    dialog.classList.remove("bs-confirmation");
+    dialog.classList.remove("bs-confirmation", "workshop-import-dialog");
     dialog.removeAttribute("aria-labelledby");
     dialog.classList.add("project-editor-dialog");
     dialog.oncancel = (event) => {
-      if (busy || uploading) event.preventDefault();
+      if (busy || uploading || onCancel) event.preventDefault();
+      if (!busy && !uploading && onCancel) onCancel();
     };
     dialog.replaceChildren(node("h2", title), form);
     if (confirmation) {
@@ -344,7 +347,25 @@ export function editItem(
   const importWorkshop =
     !item && !details.is_assembly
       ? button("Import from Workshop", () =>
-          workshopPartEditor(ctx, { parentId }),
+          (() => {
+            const children = [...ctx.dialog.childNodes],
+              cancel = ctx.dialog.oncancel;
+            workshopPartEditor(ctx, {
+              parentId,
+              initial: {
+                name: details.name || details.short_name,
+                purpose: details.fields.purpose || "",
+                build: structuredClone(build),
+              },
+              onCancel: () => {
+                ctx.dialog.classList.remove("workshop-import-dialog");
+                ctx.dialog.replaceChildren(...children);
+                ctx.dialog.setAttribute("aria-label", "New part");
+                ctx.dialog.oncancel = cancel;
+                importWorkshop.focus();
+              },
+            });
+          })(),
         )
       : null;
   const importRow = importWorkshop ? node("div", "", "field-row") : null;

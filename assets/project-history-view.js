@@ -24,9 +24,9 @@ import { initSplitPanes } from "./split-panes.js";
 import {
   editRecord,
   confirmAction,
-} from "./project-editors.js?v=cad-details-20261128";
+} from "./project-editors.js?v=workshop-browser-20261128";
 import { instructionTree } from "./project-instruction-model.js";
-import { savedComparison } from "./project-history-comparison.js?v=cad-details-20261128";
+import { savedComparison } from "./project-history-comparison.js?v=workshop-browser-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
