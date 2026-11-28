@@ -4,8 +4,8 @@ import {
   editStep,
   editRecord,
   retireInstruction,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
-import { partHistoryPrompt } from "./project-part-history.js";
+} from "./project-editors.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
 import {
   recordVersionView,
   savedPartView,

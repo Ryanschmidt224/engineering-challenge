@@ -1,6 +1,6 @@
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
-import { projectCadLinks } from "./project-cad-links.js";
+import { projectCadLinks } from "./project-cad-links.js?v=part-number-editing-20261128";
 import { projectStatusChoices } from "./project-item-model.js?v=cad-links-20261128";
 import { loadWebsiteSettings } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { summaryAssembly } from "./project-root-view.js";
@@ -16,28 +16,37 @@ import {
   editRecord,
   projectSettings,
   confirmAction,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js";
+} from "./project-editors.js?v=part-number-editing-20261128";
+import { workInstructions as instructionView } from "./project-instructions.js?v=part-number-editing-20261128";
 import {
   information,
   configurationView,
   recordVersionView,
   fileLink,
 } from "./project-information.js?v=manufacturer-visibility-20261128";
-import { createHistoryView, latestHistory } from "./project-history-view.js";
-import { partRevisions, partHistoryPrompt } from "./project-part-history.js";
-import { renderProjectTree } from "./project-tree-view.js?v=project-numbers-20261128";
+import {
+  createHistoryView,
+  latestHistory,
+} from "./project-history-view.js?v=part-number-editing-20261128";
+import {
+  partRevisions,
+  partHistoryPrompt,
+} from "./project-part-history.js?v=part-number-editing-20261128";
+import { renderProjectTree } from "./project-tree-view.js?v=part-number-editing-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js";
-import { partPicture, projectPicture } from "./project-media.js";
+import {
+  partPicture,
+  projectPicture,
+} from "./project-media.js?v=part-number-editing-20261128";
 import {
   workshopPartEditor,
   workshopSourceView,
-} from "./project-workshop-editor.js";
+} from "./project-workshop-editor.js?v=part-number-editing-20261128";
 import { projectCatalog } from "./project-catalog.js?v=project-numbers-20261128";
-import { projectSummary } from "./project-summary.js";
-import { renderProjectParts } from "./project-parts-view.js?v=manufacturer-visibility-20261128";
-import { downloadProjectHTML } from "./project-html-export.js?v=project-numbers-20261128";
+import { projectSummary } from "./project-summary.js?v=part-number-editing-20261128";
+import { renderProjectParts } from "./project-parts-view.js?v=part-number-editing-20261128";
+import { downloadProjectHTML } from "./project-html-export.js?v=part-number-editing-20261128";
 import { initProjectSignin } from "./project-signin.js?v=offsite-backup-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function initProjectWorkspace(root = document) {

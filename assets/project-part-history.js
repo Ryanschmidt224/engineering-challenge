@@ -6,7 +6,7 @@ import {
   formatRevisionValue,
 } from "./project-item-model.js?v=cad-links-20261128";
 import { openHistoryEntryDialog } from "./history-entry-dialog.js";
-import { partHelp } from "./part-help.js";
+import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { node } from "./workshop-ui.js?v=save-upload-20261128";
 import {
   savedPartView,

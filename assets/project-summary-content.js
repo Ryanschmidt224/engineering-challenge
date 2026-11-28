@@ -5,7 +5,7 @@ import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261
 import {
   editable,
   confirmAction,
-} from "./project-editors.js?v=manufacturer-visibility-20261128";
+} from "./project-editors.js?v=part-number-editing-20261128";
 import { recordAttachments } from "./project-record-attachments.js";
 import { fileLink } from "./project-information.js?v=manufacturer-visibility-20261128";
 const button = (...args) => window.BSUI.button(...args);

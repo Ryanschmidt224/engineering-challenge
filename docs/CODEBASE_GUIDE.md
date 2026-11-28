@@ -24,6 +24,7 @@ Browser modules should declare dependencies and initialize explicitly. DOM helpe
 
 ## Persistence contracts
 
+- `project-part-numbers.js` derives current/former number reservations from item rows and immutable configuration snapshots. Renumbering writes both configurations and an audit event in the same guarded command. No separate ledger or migration is needed; archived/former numbers cannot identify a different item in the same project. The same item may return to its former number.
 - Project item identity is separate from placements. Quantities, status and assembly membership belong to placements. Workshop selections freeze data into the project; editing a project never updates the catalog.
 - A command carries its original operation ID and expected revision. A transport retry replays that command. A conflict requires review, preserving the losing draft.
 - Uploaded file IDs/bytes and captured historical evidence are immutable. Preserve deletion tombstones, retired-operation fences and restore staging/publication checks.

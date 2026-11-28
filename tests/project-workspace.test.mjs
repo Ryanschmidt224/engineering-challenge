@@ -264,7 +264,7 @@ test("archive is not a revision, preserves its complete copy and permanently res
   assert.equal((await call("/history?type=revisions")).result.entries.length,1);assert.equal((await call("/state")).result.items[0].revision_level,2);
   for(const number of ["NR100","nr0100","NR000100"])assert.equal((await call("/items","POST",{assignNumber:false,details:{...f.details,part_number:number}})).status,409);
   const next=await call("/items","POST",{details:f.details});assert.equal(next.status,200);state=(await call("/state")).result;assert.equal(state.items.find(item=>item.id===next.result.itemId).part_number,"NR101");assert.equal((await call("/items/"+itemId+"/restore","POST")).status,200);state=(await call("/state")).result;assert.equal(state.items.find(item=>item.id===itemId).part_number,original.part_number);assert.equal(state.items.find(item=>item.id===itemId).revision_level,2);assert.equal(state.occurrences.find(row=>row.item_id===itemId).id,occurrence.id);
-  assert.equal((await call("/items/"+itemId,"PATCH",{details:{...f.details,part_number:"NR500"}})).status,409);
+  assert.equal((await call("/items/"+itemId,"PATCH",{details:{...f.details,part_number:"NR500"}})).status,200);
  }finally{f.db.close();}
 });
 

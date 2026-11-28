@@ -48,6 +48,15 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
   assert.deepEqual(afterObjects,[...beforeObjects,...['engine_project_number_assign','engine_project_number_immutable_delete','engine_project_number_immutable_update'].map(name=>({name}))].sort((a,b)=>a.name.localeCompare(b.name)));
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(oldId).first()).project_number,1001);
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(newId).first()).project_number,1002);
+  const partBase='https://fixture.test/api/project-engine/projects/'+oldId;
+  const oldRevision=(await db.prepare('SELECT revision FROM engine_projects WHERE id=?').bind(oldId).first()).revision;
+  const renumber=await runtime.dispatchFetch(partBase+'/items/'+itemId,{method:'PATCH',body:JSON.stringify({operationId:crypto.randomUUID(),expectedRevision:oldRevision,details:{name:'Existing part',part_number:'SW-EXISTING-42'}})});
+  assert.equal(renumber.status,200,await renumber.clone().text());
+  const renumbered=await(await runtime.dispatchFetch(partBase+'/state')).json();
+  assert.equal(renumbered.items[0].id,itemId);assert.equal(renumbered.occurrences[0].quantity,3);
+  assert.ok(renumbered.part_numbers.some(row=>row.id===itemId&&row.part_number==='NR100'),'first edit of an old item captures its previous number');
+  const collision=await runtime.dispatchFetch(partBase+'/items',{method:'POST',body:JSON.stringify({operationId:crypto.randomUUID(),expectedRevision:renumbered.project.revision,assignNumber:false,details:{name:'Collision',part_number:'nr00100'}})});
+  assert.equal(collision.status,409,await collision.clone().text());
   const concurrent = Array.from({length:8},()=>({id:crypto.randomUUID(),operationId:crypto.randomUUID()}));
   const created = await Promise.all(concurrent.map(p=>runtime.dispatchFetch('https://fixture.test/api/project-engine/projects/'+p.id,{method:'POST',body:JSON.stringify({operationId:p.operationId,expectedRevision:null,name:'Same name'})})));
   for(const result of created)assert.equal(result.status,200,await result.clone().text());
