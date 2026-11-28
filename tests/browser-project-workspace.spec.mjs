@@ -94,7 +94,7 @@ for(const width of [1440,390])test("History separates captured build context fro
  const capture=detail.locator(".ui-information-panel").filter({has:page.getByRole("heading",{name:"Build context when recorded",exact:true})});
  await expect(capture).toContainText("Not started");await expect(capture).toContainText("Bracket project");await expect(capture).not.toContainText("Renamed context project");
  await page.getByRole("button",{name:"Back to history",exact:true}).click();await list.getByRole("button").filter({hasText:"Completed context"}).click();
- await expect(capture).toContainText("complete");await expect(capture).toContainText("4 pcs");await expect(capture).toContainText("Review fit");await expect(capture).toContainText("Renamed context project");
+ await expect(capture).toContainText("Complete");await expect(capture).toContainText("4 pcs");await expect(capture).toContainText("Review fit");await expect(capture).toContainText("Renamed context project");
  await expect(detail.getByRole("heading",{name:"Build information",exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:testInfo.outputPath("design-context.png"),fullPage:true});
 });
