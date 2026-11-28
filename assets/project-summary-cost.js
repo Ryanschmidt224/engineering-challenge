@@ -4,7 +4,7 @@ import { partLabel } from "./project-presentation.js?v=workshop-values-20261128"
 import { sectionEdit } from "./section-edit.js";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
-import { editable } from "./project-editors.js?v=standard-cost-20261128";
+import { editable } from "./project-editors.js?v=single-workshop-specs-20261128";
 export { recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
 export function projectCosts(rows, overview) {
   const totals = { individual: 0, bulk: 0, priced: 0, total: 0 };

@@ -1,20 +1,16 @@
-import {
-  costRows,
-  workshopCost,
-} from "./cost-model.js?v=standard-cost-20261128";
 import { workshopCatalog } from "./project-workshop-catalog.js?v=workshop-fast-photos-20261128";
 import {
   node,
   field,
   actions,
+  checkbox,
   valuesEditor,
   requestWorkshop,
 } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=standard-cost-20261128";
-import { information } from "./project-information.js?v=standard-cost-20261128";
+} from "./project-editors.js?v=single-workshop-specs-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 
@@ -28,6 +24,8 @@ export function addWorkshopPart(
     parentId,
     build: structuredClone(initial.build || {}),
     requirements: {},
+    specifications: {},
+    importDetails: true,
     selection: null,
   };
   let catalog = { categories: [], families: [], products: [] },
@@ -39,12 +37,14 @@ export function addWorkshopPart(
     timer,
     ready = false,
     nameEdited = !!draft.name,
-    purposeEdited = !!draft.purpose;
+    purposeEdited = !!draft.purpose,
+    specificationRows = [],
+    sourceValues = {},
+    specsEdited = false;
   const expanded = new Set(),
     root = node("div", "", "workshop-import"),
     status = node("p", "Loading Workshop…", "workshop-import-status"),
     selection = node("section", "", "workshop-import-selection"),
-    review = node("div"),
     requirements = node("div");
   status.setAttribute("role", "status");
   const editor = editable(
@@ -169,13 +169,58 @@ export function addWorkshopPart(
     );
   name.querySelector("input").maxLength = 160;
   quantity.querySelector("input").min = "0.000001";
-  const preview = node("details"),
-    previewTitle = node("summary", "Specifications to copy"),
-    requiredFields = node("details"),
-    requiredTitle = node("summary", "Project requirements (optional)");
-  preview.append(previewTitle, review);
-  requiredFields.append(requiredTitle, requirements);
-  requiredFields.open = true;
+  const specSection = node("fieldset", "", "ui-editor-group"),
+    specHelp = node("p", "", "muted"),
+    importChoice = checkbox(
+      "Import details from Workshop",
+      true,
+      async (value) => {
+        if (
+          specsEdited &&
+          !(await window.BSDialogs.confirm(
+            "Replace the specifications you edited with " +
+              (value ? "Workshop values?" : "blank fields?"),
+            {
+              title: "Replace specifications?",
+              confirmLabel: "Replace details",
+              cancelLabel: "Keep my details",
+            },
+          ))
+        ) {
+          importChoice.querySelector("input").checked = draft.importDetails;
+          return;
+        }
+        draft.importDetails = value;
+        draft.requirements = {};
+        specsEdited = false;
+        draft.specifications = value ? structuredClone(sourceValues) : {};
+        renderSpecifications();
+      },
+    );
+  specSection.append(
+    node("legend", "Specifications"),
+    importChoice,
+    specHelp,
+    requirements,
+  );
+  importChoice.title =
+    "Copy Workshop specifications into this project. Values remain editable; Workshop originals are unchanged. Switching modes asks before replacing your edits.";
+  function renderSpecifications() {
+    specHelp.textContent = draft.importDetails
+      ? "Filled from Workshop. Edit any value for this project."
+      : "Enter the details you want in this project.";
+    requirements.replaceChildren(
+      valuesEditor(specificationRows, draft.specifications, () => {
+        specsEdited = true;
+        for (const row of specificationRows) {
+          const value = draft.specifications[row.id];
+          if (JSON.stringify(value) !== JSON.stringify(sourceValues[row.id]))
+            draft.requirements[row.id] = value ?? null;
+          else delete draft.requirements[row.id];
+        }
+      }),
+    );
+  }
   const selectedFields = node("div");
   selectedFields.append(
     name,
@@ -184,8 +229,7 @@ export function addWorkshopPart(
     parentPicker(ctx, draft.parentId, (value) => {
       draft.parentId = value;
     }),
-    preview,
-    requiredFields,
+    specSection,
     actions(
       button(
         "Refresh Workshop choices",
@@ -197,7 +241,7 @@ export function addWorkshopPart(
     ),
     node(
       "p",
-      "The part’s source, specifications, price and attachments are copied. Changes in this project leave the Workshop original unchanged.",
+      "Changes in this project leave the Workshop original unchanged.",
       "muted",
     ),
   );
@@ -393,6 +437,24 @@ export function addWorkshopPart(
         ),
         nextName = p?.name || f.name,
         nextPurpose = purposeField ? p?.field_values?.[purposeField.id] : "";
+      const sameFamily = source?.family.id === f.id;
+      if (
+        !refresh &&
+        source &&
+        specsEdited &&
+        !(await window.BSDialogs.confirm(
+          "Replace the specifications you edited with details for the selected Workshop part?",
+          {
+            title: "Replace specifications?",
+            confirmLabel: "Replace details",
+            cancelLabel: "Keep current part",
+          },
+        ))
+      ) {
+        ready = true;
+        status.textContent = "Kept the current part and your specifications.";
+        return;
+      }
       const replacements = [];
       if (!refresh && nameEdited && draft.name && draft.name !== nextName)
         replacements.push("part name");
@@ -429,7 +491,20 @@ export function addWorkshopPart(
             : "";
         purposeEdited = !!draft.purpose && !present(nextPurpose);
       }
-      if (source && source.family.id !== f.id) draft.requirements = {};
+      if (turn !== sourceTurn || !root.isConnected) return;
+      if (!refresh || !sameFamily) {
+        draft.requirements = {};
+        specsEdited = false;
+      }
+      specificationRows = data.fields.filter((row) => !row.hidden);
+      sourceValues = Object.fromEntries(
+        specificationRows
+          .filter((row) => present(p?.field_values?.[row.id]))
+          .map((row) => [row.id, p.field_values[row.id]]),
+      );
+      draft.specifications = draft.importDetails
+        ? { ...structuredClone(sourceValues), ...draft.requirements }
+        : { ...draft.requirements };
       source = { family: f, product: p };
       draft.selection = {
         familyId: f.id,
@@ -442,35 +517,8 @@ export function addWorkshopPart(
       selection.querySelector(".workshop-import-hint").textContent =
         p?.name || f.name + " — family template";
       selectedFields.hidden = false;
-      const rows = data.fields.filter((row) => !row.hidden),
-        values = p?.field_values || {};
-      requirements.replaceChildren(
-        valuesEditor(rows, draft.requirements, () => {}, {
-          productValues: values,
-        }),
-      );
-      requiredFields.hidden = !rows.length;
-      review.replaceChildren(
-        information("Selected Workshop source", [
-          ["Family", f.name],
-          ["Product", p?.name || "Generic family"],
-          [
-            "Part source",
-            p?.part_source === "made"
-              ? "Made in house"
-              : "Purchased from outside vendor",
-          ],
-          ["Manufacturer", p?.manufacturer],
-          ["Manufacturer part number", p?.mpn],
-          ...costRows(workshopCost(p)),
-          ...rows
-            .filter((row) => present(values[row.id]))
-            .map((row) => [
-              row.label,
-              String(values[row.id]) + (row.unit ? " " + row.unit : ""),
-            ]),
-        ]),
-      );
+      renderSpecifications();
+      specSection.hidden = !specificationRows.length;
       ready = true;
       render();
       status.textContent =
