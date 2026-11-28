@@ -1,5 +1,6 @@
 .project-editor-dialog.workshop-import-dialog {
   width: min(76rem, calc(100vw - 2rem));
+  max-width: min(76rem, calc(100vw - 2rem));
 }
 .workshop-import h3 {
   margin: 0 0 0.5rem;
@@ -101,7 +102,8 @@
 }
 .workshop-import-product > span:last-child {
   text-align: right;
-  flex-shrink: 0;
+  flex-shrink: 1;
+  max-width: 7rem;
 }
 .workshop-import-pane h3 > span {
   float: right;
@@ -158,4 +160,9 @@
     max-width: 6rem;
     flex-shrink: 1;
   }
+}
+
+.workshop-import-product > span:first-child {
+  min-width: 0;
+  flex: 1;
 }
