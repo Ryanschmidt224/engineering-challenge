@@ -43,6 +43,10 @@ export function initPartPageMode(root, actions, ctx) {
       .forEach((el) => {
         el.draggable = editing;
       });
+    if (!editing)
+      root
+        .querySelectorAll(".project-photo-gallery")
+        .forEach((gallery) => gallery.bsFinishPhotoEditing?.());
     root.querySelectorAll(".project-build-controls").forEach((el) => {
       el.inert = !editing;
     });

@@ -228,6 +228,12 @@ export function orderedPhotoGallery(
     { variant: open ? "primary" : "", small: true },
   );
   toggle.classList.add("part-photo-toggle");
+  root.bsFinishPhotoEditing = () => {
+    if (busy) return;
+    open = false;
+    opened.delete(key);
+    setExpanded();
+  };
   function setExpanded() {
     toggle.textContent = open ? "Done" : "Edit photos";
     toggle.setAttribute("aria-expanded", String(open));
