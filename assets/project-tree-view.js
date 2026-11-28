@@ -1,3 +1,4 @@
+import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import { projectLabel } from "./project-identity.js";
 import {
   partNumberSeparator,
@@ -19,8 +20,8 @@ import {
 import {
   editItem,
   placementEditor,
-} from "./project-editors.js?v=workshop-values-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
+} from "./project-editors.js?v=capitalized-labels-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=capitalized-labels-20261128";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
@@ -390,7 +391,7 @@ export function renderProjectTree(
         "aria-label",
         occurrence.attention
           ? "Needs attention"
-          : occurrence.build_status.replaceAll("_", " "),
+          : systemLabel(occurrence.build_status),
       );
       title.append(
         mark,

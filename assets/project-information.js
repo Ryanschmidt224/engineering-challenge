@@ -1,3 +1,4 @@
+import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import { cadLinkRows } from "./cad-link-view.js?v=workshop-values-20261128";
 import { actionBar } from "./photo-editor.js";
 import {
@@ -98,7 +99,7 @@ export function configurationView(
             "Quantity",
             snapshot.occurrence.quantity + " " + snapshot.occurrence.unit,
           ],
-          ["Status", snapshot.occurrence.build_status?.replaceAll("_", " ")],
+          ["Status", systemLabel(snapshot.occurrence.build_status)],
           ["Original project", snapshot.occurrence.root?.name],
         ],
       ),
@@ -160,7 +161,7 @@ export function buildContextView(
               .filter((value) => value !== undefined)
               .join(" "),
       ],
-      ["Status", build.build_status?.replaceAll("_", " ")],
+      ["Status", systemLabel(build.build_status)],
       [
         "Needs attention",
         typeof build.attention === "boolean"
@@ -187,7 +188,7 @@ export function buildContextView(
         ["Part number", child.item?.part_number],
         ["Part revision", child.item?.revision_level],
         ["Quantity", child.quantity + " " + child.unit],
-        ["Status", child.build_status?.replaceAll("_", " ")],
+        ["Status", systemLabel(child.build_status)],
         ["Needs attention", child.attention ? "Yes" : "No"],
         ["Hidden in tree", child.hidden ? "Yes" : "No"],
       ]),

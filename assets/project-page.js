@@ -1,2 +1,2 @@
-import { initProjectWorkspace } from "./project-workspace.js?v=workshop-values-20261128";
+import { initProjectWorkspace } from "./project-workspace.js?v=capitalized-labels-20261128";
 initProjectWorkspace();
