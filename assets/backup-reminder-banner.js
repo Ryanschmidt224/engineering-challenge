@@ -31,6 +31,8 @@ export function initBackupReminder(header) {
         : "Your last confirmed backup copy outside Cloudflare was " +
           data.ageDays +
           " days ago.";
+    text.textContent +=
+      " Download this month's data backup and website code, and save both outside Cloudflare.";
     feedback.textContent = "";
   };
   let pending = false;

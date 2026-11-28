@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {normalizeCadLinks,isCadFileName} from '../assets/cad-link-model.js';
+import {normalizeCadLinks,isCadFileName,cadDetails,applyCadDetails} from '../assets/cad-link-model.js';
 import {detailsFor} from '../assets/project-editors.js';
 import {fixture,upload} from './helpers/project-workspace.mjs';
 import {handleProjectWorkspace} from '../functions/api/project-workspace-api.js';
@@ -14,7 +14,7 @@ test('CAD links accept files/folders and retain access query parameters; reject 
  for(const name of ['photo.jpg','datasheet.pdf','notes.txt'])assert.equal(isCadFileName(name),false);
 });
 test('project and part CAD links stay separate, retain frozen evidence, reject stale edits and round-trip in a backup without copying Dropbox bytes',async t=>{
- const f=await fixture();t.after(()=>f.db.close());const projectLinks=[make('folder')],partLinks=[make()];
+ const f=await fixture();t.after(()=>f.db.close());const projectLinks=[make('folder')],partLinks=[{...make(),partNumber:'USB102',fileType:'SLDPRT',manual:true,checkedAt:'2026-11-28T18:00:00.000Z'}];
  assert.equal((await f.call('/overview','PATCH',{action:'cad-links',cadLinks:projectLinks})).status,200);
  let state=(await f.call('/state')).result;const details=detailsFor(state.items[0]);details.fields.cad_links=partLinks;
  assert.equal((await f.call('/items/'+f.itemId,'PATCH',{details})).status,200);
@@ -41,4 +41,16 @@ test('new CAD bytes are refused before storage; an existing CAD file still downl
  const target=crypto.randomUUID(),targetBase='https://preview.example.test/api/project-engine/projects/'+target;
  const restored=await handleProjectWorkspace(new Request(targetBase+'/import-copy?name=Old-CAD',{method:'POST',headers:{origin:'https://preview.example.test','x-operation-id':crypto.randomUUID(),'x-project-revision':'new'},body:backup}),f.env,f.owner);assert.equal(restored.status,200,await restored.clone().text());
  const state=await(await handleProjectWorkspace(new Request(targetBase+'/state'),f.env,f.owner)).json();assert.equal(state.files[0].name,'original.step');assert.equal(await(await handleProjectWorkspace(new Request(targetBase+'/files/'+state.files[0].id),f.env,f.owner)).text(),'legacy CAD bytes');
+});
+
+test('filename detection is conservative and manual overrides survive metadata refresh',()=>{
+ const url='https://www.dropbox.com/scl/fi/id/USB102%20-%20Locking%20Plate.sldprt?dl=0';
+ assert.deepEqual(cadDetails(url),{kind:'file',partNumber:'USB102',fileType:'SLDPRT'});
+ assert.equal(cadDetails('https://dropbox.com/s/id/bracket.stl').partNumber,'');
+ assert.equal(cadDetails('https://dropbox.com/s/id').fileType,'');
+ assert.equal(cadDetails('https://dropbox.com/scl/fo/id/folder').fileType,'Folder');
+ const link={...make(),manual:true,partNumber:'OVERRIDE',fileType:'STL'};
+ assert.equal(applyCadDetails(link,cadDetails(url)).partNumber,'OVERRIDE');
+ assert.deepEqual(normalizeCadLinks([link])[0],link);
+ assert.throws(()=>normalizeCadLinks([{...link,manual:'yes'}]));
 });

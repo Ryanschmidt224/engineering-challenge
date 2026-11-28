@@ -25,6 +25,11 @@ for(const width of [390,1440])test('owner reminder is inline across pages; snooz
  }
  await banner(page).getByRole('link',{name:'Download now',exact:true}).click();
  await expect(page.locator('#data-backup')).toHaveAttribute('open','');
+ const code=page.getByRole('link',{name:'Download website code',exact:true});
+ await expect(code).toHaveAttribute('href','https://github.com/Ryanschmidt224/engineering-challenge/archive/refs/heads/main.zip');
+ await expect(code).toHaveAttribute('target','_blank');
+ await expect(code).toHaveAttribute('rel','noopener noreferrer');
+ await expect(banner(page)).toContainText("data backup and website code");
  await expect(status(page)).toContainText('Never recorded');
  await banner(page).getByRole('button',{name:'Remind me in 3 days'}).click();await expect(banner(page)).toBeHidden();
  await page.reload();await expect(status(page)).toContainText('Reminder snoozed until');await expect(banner(page)).toBeHidden();

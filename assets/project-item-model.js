@@ -1,4 +1,7 @@
-import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
+import {
+  normalizeCadLinks,
+  cadLinkSummary,
+} from "./cad-link-model.js?v=cad-details-20261128";
 export const projectStatusChoices = [
   ["not_started", "Not started"],
   ["ordered", "Ordered"],
