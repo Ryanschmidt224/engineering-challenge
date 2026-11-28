@@ -22,6 +22,7 @@ export function costEditor(initial, change) {
     { type: "number" },
   );
   const priceInput = price.querySelector("input");
+  priceInput.setAttribute("aria-label", "Cost");
   priceInput.min = "0";
   priceInput.max = "1000000000";
   priceInput.title =
