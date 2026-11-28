@@ -1,2 +1,2 @@
-import { initProjectWorkspace } from "./project-workspace.js?v=project-home-20261128";
+import { initProjectWorkspace } from "./project-workspace.js?v=workshop-browser-20261128";
 initProjectWorkspace();

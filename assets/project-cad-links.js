@@ -8,7 +8,7 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   detailsFor,
-} from "./project-editors.js?v=cad-details-20261128";
+} from "./project-editors.js?v=workshop-browser-20261128";
 import { fileLink } from "./project-information.js?v=cad-details-20261128";
 import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
 import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";

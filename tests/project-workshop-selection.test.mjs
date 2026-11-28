@@ -93,3 +93,20 @@ test('made-in-house Workshop imports preserve their origin and frozen estimate w
   const added=await f.call('/workshop-items','POST',{selection,build:{quantity:2}});assert.equal(added.status,200,JSON.stringify(added));const state=(await f.call('/state')).result,item=state.items[0];assert.equal(item.fields.supply,'made');assert.equal(item.fields.workshop_unit_price,3.25);assert.equal(item.fields.individual_cost,undefined);assert.equal(projectCosts([{item,quantity:2}],normalizeOverview({})).individual,6.5);assert.equal(state.selections[0].snapshot.product.part_source,'made');
  }finally{f.db.close();}
 });
+
+test('Workshop browser categories include descendants and searches find specifications without widening selected sources',async()=>{
+ const f=await engineFixture();try{
+  await catalog(f,{photo:false});
+  await f.db.prepare("INSERT INTO workshop_categories(id,name,parent_id) VALUES('test-root','Test category',NULL),('test-child','Test subcategory','test-root'),('test-outside','Other category',NULL)").run();
+  await f.db.prepare("UPDATE workshop_families SET category_id='test-child' WHERE id='bearings'").run();
+  await f.db.prepare("UPDATE workshop_products SET field_values=? WHERE id='bearing-a'").bind(JSON.stringify({bore:8,sealed:false,note:'24 V ± 5%'})).run();
+  let found=(await f.call('/catalog?category=test-root&q=24%20V')).result;
+  assert.ok(found.categories.some(row=>row.id==='test-child'));assert.deepEqual(found.products.map(p=>p.id),['bearing-a']);assert.deepEqual(found.families.map(row=>row.id),['bearings']);
+  found=(await f.call('/catalog?category=test-outside&q=24%20V')).result;assert.equal(found.products.length,0);
+  found=(await f.call('/catalog?family=bearings&product=bearing-b')).result;assert.deepEqual(found.products.map(p=>p.id),['bearing-b']);assert.ok(found.fields.some(row=>row.id==='bore'));
+  found=(await f.call('/catalog?q=Bearings')).result;assert.ok(found.products.some(p=>p.id==='bearing-a'));
+  found=(await f.call('/catalog?q=%25')).result;assert.deepEqual(found.products.map(p=>p.id),['bearing-a']);
+  await f.db.prepare("UPDATE workshop_families SET archived=1 WHERE id='bearings'").run();
+  found=(await f.call('/catalog?family=bearings&product=bearing-b')).result;assert.equal(found.products.length,0);
+ }finally{f.db.close();}
+});

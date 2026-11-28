@@ -26,26 +26,55 @@ import { assertStorageKeyWritable } from "./project-storage-fence.js";
 export async function workshopChoices(db, params) {
   await initializeWorkshop(db);
   const familyId = params.get("family") || "",
+    categoryId = params.get("category") || "",
+    productId = params.get("product") || "",
     q = (params.get("q") || "").trim();
-  if (q.length > 180 || (familyId && !validId(familyId)))
+  if (
+    (productId && !validId(productId)) ||
+    q.length > 180 ||
+    (familyId && !validId(familyId)) ||
+    (categoryId && !validId(categoryId))
+  )
     throw Error("Invalid Workshop search.");
+  const categories = await dbRows(
+    db,
+    "SELECT * FROM workshop_categories WHERE archived=0 ORDER BY sort_order,name,id",
+  );
+  const scope = new Set(categoryId ? [categoryId] : []);
+  for (let size = -1; size !== scope.size;) {
+    size = scope.size;
+    for (const row of categories)
+      if (scope.has(row.parent_id)) scope.add(row.id);
+  }
+  // Parameterized literal matching: punctuation and SQL wildcards remain plain search text.
+  const productMatch =
+    "instr(lower(p.name||' '||p.manufacturer||' '||p.mpn||' '||p.field_values),lower(?))>0";
   const families = await dbRows(
     db,
-    "SELECT * FROM workshop_families WHERE archived=0 AND (?='' OR id=?) AND (?='' OR instr(lower(name||' '||description),lower(?))>0 OR id IN(SELECT family_id FROM workshop_products WHERE archived=0 AND instr(lower(name||' '||manufacturer||' '||mpn),lower(?))>0)) ORDER BY name,id LIMIT 51",
+    "SELECT f.* FROM workshop_families f WHERE f.archived=0 AND (?='' OR f.id=?) AND (?='' OR f.category_id IN(SELECT value FROM json_each(?))) AND (?='' OR instr(lower(f.name||' '||f.description),lower(?))>0 OR EXISTS(SELECT 1 FROM workshop_products p WHERE p.family_id=f.id AND p.archived=0 AND " +
+      productMatch +
+      ")) ORDER BY f.name,f.id LIMIT 51",
     familyId,
     familyId,
+    categoryId,
+    JSON.stringify([...scope]),
     familyId ? "" : q,
     q,
     q,
   );
-  const ids = families.slice(0, 50).map((row) => row.id),
-    products = await dbRows(
-      db,
-      "SELECT * FROM workshop_products WHERE archived=0 AND family_id IN(SELECT value FROM json_each(?)) AND (?='' OR instr(lower(name||' '||manufacturer||' '||mpn),lower(?))>0) ORDER BY name,id LIMIT 201",
-      JSON.stringify(ids),
-      q,
-      q,
-    );
+  const ids = families.slice(0, 50).map((row) => row.id);
+  const products = await dbRows(
+    db,
+    "SELECT p.* FROM workshop_products p JOIN workshop_families f ON f.id=p.family_id WHERE p.archived=0 AND (?='' OR p.id=?) AND p.family_id IN(SELECT value FROM json_each(?)) AND (?='' OR " +
+      productMatch +
+      " OR instr(lower(f.name||' '||f.description),lower(?))>0) ORDER BY p.name,p.id LIMIT 201",
+    productId,
+    productId,
+    JSON.stringify(ids),
+    q,
+    q,
+    q,
+  );
   const fields = familyId
     ? await dbRows(
         db,
@@ -54,6 +83,7 @@ export async function workshopChoices(db, params) {
       )
     : [];
   return {
+    categories,
     families: families.slice(0, 50),
     products: products.slice(0, 200),
     fields,
