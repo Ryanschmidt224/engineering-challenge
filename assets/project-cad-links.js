@@ -1,12 +1,17 @@
-import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261128";
-import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
+import { requestResult } from "./request-result.js";
+import { applyCadDetails } from "./cad-link-model.js?v=cad-details-20261128";
+import { cadLinkEditor } from "./cad-link-editor.js?v=cad-details-20261128";
+import { partLabel } from "./project-presentation.js";
+import { projectLabel } from "./project-identity.js";
+import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
+import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   detailsFor,
-} from "./project-editors.js?v=capitalized-labels-20261128";
-import { fileLink } from "./project-information.js?v=capitalized-labels-20261128";
-import { normalizeCadLinks } from "./cad-link-model.js";
-import { cadLinkRows } from "./cad-link-view.js?v=workshop-values-20261128";
+} from "./project-editors.js?v=cad-details-20261128";
+import { fileLink } from "./project-information.js?v=cad-details-20261128";
+import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
+import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   const links = normalizeCadLinks(
@@ -39,7 +44,12 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   const edit = (link = null, remove = false) => {
     const draft = link
       ? structuredClone(link)
-      : { id: crypto.randomUUID(), name: "", kind: "file", url: "" };
+      : {
+          id: crypto.randomUUID(),
+          name: item ? partLabel(item) : projectLabel(ctx.client.state.project),
+          kind: "file",
+          url: "",
+        };
     const collect = () => {
       const current = item
         ? ctx.client.state.items.find((row) => row.id === item.id)
@@ -53,6 +63,9 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
       );
       if (remove) next = next.filter((row) => row.id !== draft.id);
       else {
+        draft.name = item
+          ? partLabel(current)
+          : projectLabel(ctx.client.state.project);
         const clean = normalizeCadLinks([draft])[0],
           at = next.findIndex((row) => row.id === clean.id);
         if (at < 0) next.push(clean);
@@ -111,37 +124,10 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
         ),
       );
     else {
-      editor.fields.append(
-        field("Name", draft.name, (value) => (draft.name = value), {
-          required: true,
-          placeholder: "e.g. Arm assembly — working files",
-        }),
-        field("Link to", draft.kind, (value) => (draft.kind = value), {
-          options: [
-            { value: "file", label: "File" },
-            { value: "folder", label: "Folder" },
-          ],
-        }),
-        field(
-          "Dropbox link",
-          draft.url,
-          (value) => (draft.url = value.trim()),
-          {
-            type: "url",
-            required: true,
-            placeholder: "Paste the link copied from Dropbox",
-          },
-        ),
-        node(
-          "p",
-          "In Dropbox, choose Share → Copy link. Dropbox controls access.",
-          "muted",
-        ),
-        node(
-          "p",
-          "Links open the current Dropbox item. For a fixed CAD revision, link to a separately saved copy.",
-          "muted",
-        ),
+      cadLinkEditor(
+        editor.fields,
+        draft,
+        item ? partLabel(item) : projectLabel(ctx.client.state.project),
       );
     }
   };
@@ -149,12 +135,46 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
     primary: button("+ Add Dropbox link", () => edit()),
   });
   for (const link of links) {
-    const rows = cadLinkRows([link]);
+    const rows = cadLinkRows([
+      {
+        ...link,
+        name: item ? partLabel(item) : projectLabel(ctx.client.state.project),
+      },
+    ]);
     rows.append(
       button("Edit", () => edit(link), { variant: "quiet" }),
       button("Remove link", () => edit(link, true), { variant: "quiet" }),
     );
     section.body.append(rows);
+    let checked = false;
+    section.root.addEventListener("toggle", async () => {
+      if (!section.root.open || checked || link.manual) return;
+      checked = true;
+      try {
+        const metadata = await requestResult(
+          "/api/project-engine/cad-metadata",
+          {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ url: link.url }),
+          },
+        );
+        if (!rows.isConnected || metadata.source !== "dropbox") return;
+        const updated = cadLinkRows([
+          {
+            ...applyCadDetails(link, metadata),
+            name: item
+              ? partLabel(item)
+              : projectLabel(ctx.client.state.project),
+          },
+        ]);
+        rows.firstElementChild.replaceWith(updated.firstElementChild);
+      } catch {
+        /* Keep the saved link and details available offline. */
+      }
+    });
   }
   if (files.length) {
     const previous = node("details");

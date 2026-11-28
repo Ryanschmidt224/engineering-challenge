@@ -1,4 +1,4 @@
-import { initSiteHeader } from "./site-header.js?v=workshop-values-20261128";
+import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 initSiteHeader();
 const open = initProjectSignin({

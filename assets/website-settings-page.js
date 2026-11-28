@@ -9,7 +9,7 @@ import {
   field,
   actions,
 } from "./workshop-ui.js?v=workshop-values-20261128";
-import { initSiteHeader } from "./site-header.js?v=workshop-values-20261128";
+import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
 import { settingsSaved } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { normalizeWebsiteSettings } from "./website-settings-model.js?v=offsite-backup-20261128";
 initSiteHeader();
@@ -56,6 +56,19 @@ backup.body.append(
     "muted",
   ),
   backupButton,
+);
+const codeDownload = node("a", "Download website code", "ui-button");
+codeDownload.href =
+  "https://github.com/Ryanschmidt224/engineering-challenge/archive/refs/heads/main.zip";
+codeDownload.target = "_blank";
+codeDownload.rel = "noopener noreferrer";
+backup.body.append(
+  codeDownload,
+  node(
+    "p",
+    "Save the code ZIP beside your data backup outside Cloudflare. It contains current source code, not Git history, site data or secrets. Downloading code does not reset the data-backup reminder.",
+    "muted",
+  ),
 );
 if (backupButton.disabled)
   backup.body.append(node("p", backupButton.title, "muted"));

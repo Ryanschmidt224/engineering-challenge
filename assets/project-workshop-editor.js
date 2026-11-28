@@ -8,9 +8,9 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=capitalized-labels-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=capitalized-labels-20261128";
-import { information } from "./project-information.js?v=capitalized-labels-20261128";
+} from "./project-editors.js?v=cad-details-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
+import { information } from "./project-information.js?v=cad-details-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);

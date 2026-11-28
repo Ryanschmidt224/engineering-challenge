@@ -1,3 +1,4 @@
+import { cadMetadata } from "./cad-metadata.js";
 import { handleProjectWorkspace } from "./project-workspace-api.js";
 import { accountUser } from "./accounts.js";
 const json = (data, status = 200) =>
@@ -30,6 +31,22 @@ export async function handleProjectEngine(request, env) {
       versionTag: version.tag || null,
       createdAt: version.timestamp || null,
     });
+  }
+  if (url.pathname === "/api/project-engine/cad-metadata") {
+    if (request.method !== "POST")
+      return json({ error: "Method not allowed" }, 405);
+    try {
+      return json(await cadMetadata(request, env));
+    } catch (error) {
+      return json(
+        {
+          error: error.status
+            ? error.message
+            : "Could not check Dropbox. Previous details are kept.",
+        },
+        error.status || 400,
+      );
+    }
   }
   if (!env.WORKSHOP_DB)
     return json({ error: "Project D1 binding is not configured" }, 503);

@@ -1,5 +1,5 @@
 import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
-import { cadLinkRows } from "./cad-link-view.js?v=workshop-values-20261128";
+import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
 import { actionBar } from "./photo-editor.js";
 import {
   recordLabels,
@@ -8,7 +8,7 @@ import {
 } from "./project-presentation.js?v=workshop-values-20261128";
 import { legacyRecordContext } from "./project-record-context.js";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { formatRevisionValue } from "./project-item-model.js?v=workshop-values-20261128";
+import { formatRevisionValue } from "./project-item-model.js?v=cad-details-20261128";
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";

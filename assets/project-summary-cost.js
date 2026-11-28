@@ -1,8 +1,8 @@
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { sectionEdit } from "./section-edit.js";
 import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
-import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261128";
-import { editable } from "./project-editors.js?v=capitalized-labels-20261128";
+import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
+import { editable } from "./project-editors.js?v=cad-details-20261128";
 export function recordedPrice(item) {
   const f = item.fields || {};
   if (f.supply === "purchased") {

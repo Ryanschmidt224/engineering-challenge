@@ -1,4 +1,4 @@
-import { initBackupReminder } from "./backup-reminder-banner.js?v=workshop-values-20261128";
+import { initBackupReminder } from "./backup-reminder-banner.js?v=cad-details-20261128";
 import "./ui-kit.js";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 import { contextMenu } from "./context-menu.js";
