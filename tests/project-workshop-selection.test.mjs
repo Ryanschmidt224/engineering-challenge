@@ -115,7 +115,7 @@ test('Workshop browser categories include descendants and searches find specific
 
 test('package purchase basis freezes into projects, supports explicit edits and survives project recovery',async()=>{
  const f=await engineFixture();try{
- const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET unit_price=2.4,bulk_cost=12,package_quantity=5 WHERE id='bearing-a'").run();
+ const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET unit_price=2.4,bulk_cost=12,package_quantity=5,cost_basis='per_package' WHERE id='bearing-a'").run();
  const added=await f.call('/workshop-items','POST',{selection,build:{quantity:8}});assert.equal(added.status,200,JSON.stringify(added));
  let state=(await f.call('/state')).result,item=state.items.find(row=>row.id===added.result.itemId);
  assert.deepEqual(item.fields.cost,{price:12,basis:'per_package',packageQuantity:5,currency:'USD'});

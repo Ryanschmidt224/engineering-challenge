@@ -300,6 +300,16 @@ export async function saveWorkshopEntity(request, env, input) {
       );
       const costs = workshopCostFields(
         workshopCost({
+          cost_basis:
+            record.cost_basis ??
+            (record.bulk_cost !== undefined
+              ? record.bulk_cost === null
+                ? "per_part"
+                : "per_package"
+              : record.unit_price !== undefined &&
+                  record.unit_price !== previous?.unit_price
+                ? "per_part"
+                : previous?.cost_basis),
           unit_price:
             record.unit_price === undefined
               ? previous?.unit_price

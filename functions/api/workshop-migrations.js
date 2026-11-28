@@ -127,6 +127,7 @@ export const migrations = [
     version: 7,
     name: "standard-package-cost",
     statements: [
+      "ALTER TABLE workshop_products ADD COLUMN cost_basis TEXT NOT NULL DEFAULT 'per_part' CHECK(cost_basis IN ('per_part','per_package'))",
       "ALTER TABLE workshop_products ADD COLUMN bulk_cost REAL CHECK(bulk_cost IS NULL OR (typeof(bulk_cost) IN ('integer','real') AND bulk_cost>=0 AND bulk_cost<=1000000000))",
       "ALTER TABLE workshop_products ADD COLUMN package_quantity INTEGER NOT NULL DEFAULT 1 CHECK(typeof(package_quantity)='integer' AND package_quantity BETWEEN 1 AND 1000000000)",
     ],

@@ -42,9 +42,15 @@ export const money = (value) =>
   }).format(value);
 export function workshopCost(record = {}) {
   record ||= {};
+  const basis =
+    record.cost_basis ??
+    (record.bulk_cost != null ? "per_package" : "per_part");
   return normalizeCost({
-    price: record.bulk_cost ?? record.unit_price ?? null,
-    basis: record.bulk_cost != null ? "per_package" : "per_part",
+    price:
+      basis === "per_package"
+        ? (record.bulk_cost ?? null)
+        : (record.unit_price ?? null),
+    basis,
     packageQuantity:
       record.package_quantity === undefined ? 1 : record.package_quantity,
     currency: "USD",
@@ -53,21 +59,25 @@ export function workshopCost(record = {}) {
 export function workshopCostFields(cost) {
   const p = normalizeCost(cost);
   return {
+    cost_basis: p.basis,
     unit_price: unitCost(p),
     bulk_cost: p.basis === "per_package" ? p.price : null,
     package_quantity: p.packageQuantity,
   };
 }
 export function costRows(cost) {
-  if (!cost || cost.price === null) return [];
+  if (!cost) return [];
   return [
-    ["Cost", money(cost.price)],
+    ["Cost", cost.price === null ? "Not recorded" : money(cost.price)],
     ["Purchased", cost.basis === "per_package" ? "Per package" : "Per part"],
     ...(cost.basis === "per_package"
       ? [
           [
             "Parts per package",
-            cost.packageQuantity + " · " + money(unitCost(cost)) + " per part",
+            String(cost.packageQuantity) +
+              (cost.price === null
+                ? ""
+                : " · " + money(unitCost(cost)) + " per part"),
           ],
         ]
       : []),

@@ -14,6 +14,7 @@ export function supplierLinksEditor(record, mark, repaint) {
   ordering.append(
     costEditor(workshopCost(record), (cost) => {
       Object.assign(record, {
+        cost_basis: cost.basis,
         unit_price: unitCost(cost),
         bulk_cost: cost.basis === "per_package" ? cost.price : null,
         package_quantity: cost.packageQuantity,

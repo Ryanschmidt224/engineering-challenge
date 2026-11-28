@@ -49,7 +49,7 @@ export function purchaseFields(fields) {
     area.append(row);
   }
   area.append(
-    costEditor(recordedPrice({ fields }), (cost) => {
+    costEditor(fields.cost || recordedPrice({ fields }), (cost) => {
       fields.cost = cost;
     }),
   );

@@ -270,6 +270,9 @@ async function sourcePlan(env, project, input, data, previous = null) {
             supplier_links: product.supplier_links,
             unit_price: product.unit_price ?? null,
             bulk_cost: product.bulk_cost ?? null,
+            cost_basis:
+              product.cost_basis ??
+              (product.bulk_cost != null ? "per_package" : "per_part"),
             package_quantity: product.package_quantity ?? 1,
             part_source: product.part_source || "purchased",
             notes: product.notes,
@@ -296,7 +299,10 @@ async function sourcePlan(env, project, input, data, previous = null) {
     is_tool: family.kind === "tool",
     fields: {
       supply: product?.part_source || "purchased",
-      ...(product && (product.unit_price != null || product.bulk_cost != null)
+      ...(product &&
+      (product.unit_price != null ||
+        product.bulk_cost != null ||
+        product.cost_basis === "per_package")
         ? { cost: workshopCost(product) }
         : { cost: null }),
       individual_cost:

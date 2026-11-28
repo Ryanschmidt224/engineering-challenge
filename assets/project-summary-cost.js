@@ -72,6 +72,7 @@ export function costSection(ctx, bom) {
     ]) {
       const p = {
         ...(prices[item.id] ||
+          item.fields?.cost ||
           recordedPrice(item) || {
             price: null,
             packageQuantity: 1,

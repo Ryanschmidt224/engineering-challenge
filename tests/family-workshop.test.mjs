@@ -103,6 +103,6 @@ test('package prices save with a calculated unit cost, reject bad package sizes 
  for(const bulk_cost of [-1,'12 USD',true,1e10]) assert.equal((await save({...current,bulk_cost})).status,400);
  const snapshot=await workshopSnapshot(env.WORKSHOP_DB),target=new DatabaseSync(':memory:');
  try{restoreCatalog({...snapshot,knowledge_tiles:[],knowledge_links:[]},target);const restored=target.prepare('SELECT unit_price,bulk_cost,package_quantity FROM workshop_products WHERE id=?').get(current.id);assert.deepEqual({...restored},{unit_price:2.4,bulk_cost:12,package_quantity:5});}finally{target.close();}
- const perPart=await save({...current,unit_price:3,bulk_cost:null,package_quantity:1});assert.equal(perPart.status,200);current=(await perPart.json()).record;assert.equal(current.unit_price,3);assert.equal(current.bulk_cost,null);
- const blank=await save({...current,unit_price:null,bulk_cost:null});assert.equal(blank.status,200);assert.equal((await blank.json()).record.unit_price,null);
+ const perPart=await save({...current,unit_price:3,bulk_cost:null,package_quantity:1,cost_basis:'per_part'});assert.equal(perPart.status,200);current=(await perPart.json()).record;assert.equal(current.unit_price,3);assert.equal(current.bulk_cost,null);
+ const blank=await save({...current,unit_price:null,bulk_cost:null,cost_basis:'per_package',package_quantity:5});assert.equal(blank.status,200);current=(await blank.json()).record;assert.equal(current.unit_price,null);assert.equal(current.cost_basis,'per_package');assert.equal(current.package_quantity,5);assert.equal((await save({...current,cost_basis:'other'})).status,400);
 });

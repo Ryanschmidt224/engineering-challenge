@@ -133,6 +133,7 @@ for (const automaticMode of [false, true])
             mpn: "RESTORE-24",
             unit_price: 2.75,
             bulk_cost: 13.75,
+            cost_basis: "per_package",
             package_quantity: 5,
             part_source: "made",
             supplier_links: [{ url: "https://example.com/recovery-supply" }],
