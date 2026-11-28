@@ -1,13 +1,15 @@
+import { workshopCatalog } from "./project-workshop-catalog.js?v=workshop-fast-photos-20261128";
 import {
   node,
   field,
   actions,
   valuesEditor,
+  requestWorkshop,
 } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=workshop-browser-20261128";
+} from "./project-editors.js?v=workshop-fast-photos-20261128";
 import { information } from "./project-information.js?v=cad-details-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
@@ -62,7 +64,7 @@ export function addWorkshopPart(
         clearTimeout(timer);
         browseTurn++;
         status.textContent = "Updating search results…";
-        timer = setTimeout(() => void load(), 250);
+        void load();
       },
       {
         type: "search",
@@ -204,8 +206,16 @@ export function addWorkshopPart(
   root.append(searchArea, toggle, grid, status, selection);
   editor.fields.append(root);
   editor.saveButton.disabled = true;
-  const catalogUrl = (params) =>
-    "/" + ctx.projectId + "/catalog?" + new URLSearchParams(params);
+  let snapshotPromise = null;
+  function snapshot(refresh = false) {
+    if (refresh) snapshotPromise = null;
+    if (!snapshotPromise)
+      snapshotPromise = requestWorkshop().catch((error) => {
+        snapshotPromise = null;
+        throw error;
+      });
+    return snapshotPromise;
+  }
   const rowButton = (label, selected, action) => {
     const b = button(label, action, { variant: "quiet" });
     b.setAttribute("aria-pressed", String(selected));
@@ -339,9 +349,11 @@ export function addWorkshopPart(
     const turn = ++browseTurn;
     products.setAttribute("aria-busy", "true");
     try {
-      const data = await ctx.client.request(
-        catalogUrl({ category, family, q: search.value }),
-      );
+      const data = workshopCatalog(await snapshot(), {
+        category,
+        family,
+        q: search.value,
+      });
       if (turn !== browseTurn || !root.isConnected) return;
       catalog = data;
       render();
@@ -360,9 +372,10 @@ export function addWorkshopPart(
     editor.saveButton.disabled = true;
     status.textContent = "Loading source specifications…";
     try {
-      const data = await ctx.client.request(
-        catalogUrl({ family: familyId, product: productId || "" }),
-      );
+      const data = workshopCatalog(await snapshot(refresh), {
+        family: familyId,
+        product: productId || "",
+      });
       if (turn !== sourceTurn || !root.isConnected) return;
       const f = data.families.find((f) => f.id === familyId),
         p = productId ? data.products.find((p) => p.id === productId) : null;

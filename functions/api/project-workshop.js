@@ -359,6 +359,39 @@ async function sourcePlan(env, project, input, data, previous = null) {
       else w.insert("engine_selections", row);
       for (const file of files)
         w.insert("engine_files", { ...file, created_at: w.createdAt });
+      // Initial import photos belong in the normal editable gallery as well as
+      // the frozen Workshop evidence. Alternatives retain existing owner photos.
+      if (!previous) {
+        const photoDocs = documents
+          .filter((doc) => doc.kind === "photo" && doc.file_id)
+          .sort(
+            (a, b) =>
+              Number(
+                !!attachments.find((x) => x.id === b.source_attachment_id)
+                  ?.product_id,
+              ) -
+              Number(
+                !!attachments.find((x) => x.id === a.source_attachment_id)
+                  ?.product_id,
+              ),
+          );
+        for (const [sort_order, doc] of photoDocs.entries()) {
+          const file = files.find((file) => file.id === doc.file_id);
+          if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(file.content_type))
+            continue;
+          w.insert("engine_media", {
+            id: crypto.randomUUID(),
+            project_id: project.id,
+            item_id: itemId,
+            file_id: file.id,
+            role: "photo",
+            caption: "",
+            sort_order,
+            active: 1,
+            created_at: w.createdAt,
+          });
+        }
+      }
     },
   };
 }

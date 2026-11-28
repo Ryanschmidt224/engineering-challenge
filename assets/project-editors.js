@@ -1,7 +1,7 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-browser-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-fast-photos-20261128";
 import {
   customFields,
   purchaseFields,
