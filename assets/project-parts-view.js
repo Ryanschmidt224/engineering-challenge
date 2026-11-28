@@ -1,3 +1,4 @@
+import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectStatusChoices } from "./project-item-model.js?v=workshop-values-20261128";
@@ -9,7 +10,7 @@ import {
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { projectNumberKey } from "./project-item-model.js?v=workshop-values-20261128";
-import { editItem } from "./project-editors.js?v=workshop-values-20261128";
+import { editItem } from "./project-editors.js?v=capitalized-labels-20261128";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],
@@ -309,7 +310,7 @@ export function renderProjectParts(ctx) {
         open,
         specifications,
         placement.quantity + " " + placement.unit,
-        placement.build_status.replaceAll("_", " "),
+        systemLabel(placement.build_status),
         ...(view === "full"
           ? [
               tree

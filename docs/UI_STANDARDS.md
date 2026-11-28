@@ -25,3 +25,5 @@ Workshop specifications allow qualified text by default, including number-or-tex
 Combined part labels use `part number - name` through `partLabel`; separate table columns remain separate. Project Status and Quantity controls use a compact 32 px height and reduced row spacing.
 
 New part offers Import from Workshop directly below Part source, visible for either Purchased or Made in house. Workshop is a catalog origin, not an item type or physical source. Workshop products store their own source; importing freezes that source and price without converting made-in-house parts into purchased items.
+
+Built-in labels and selection choices use sentence case: capitalize the first word (Part, Complete, Not started). Use system-labels.js when presenting stored enums. Keep identifiers, units, manufacturer/part numbers and owner-written labels unchanged. Choice values remain the original stable values; human labels are separate.

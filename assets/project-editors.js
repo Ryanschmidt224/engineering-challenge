@@ -1,7 +1,7 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-values-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=capitalized-labels-20261128";
 import {
   customFields,
   purchaseFields,
@@ -13,7 +13,7 @@ import { identityNameLink } from "./project-identity-link.js?v=workshop-values-2
 import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
 import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=capitalized-labels-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {

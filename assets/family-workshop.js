@@ -1,3 +1,4 @@
+import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import { supplierLinksEditor } from "./workshop-suppliers.js?v=workshop-values-20261128";
 import { actionBar } from "./photo-editor.js";
 import { fieldLookupEvidence } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
@@ -753,7 +754,7 @@ function renderFamilyRead(record) {
     countLabel: ["field", "fields"],
   });
   const intro = panel("About this family");
-  appendRead(intro, "Kind", record.kind);
+  appendRead(intro, "Kind", systemLabel(record.kind));
   appendRead(intro, "Description", record.description);
   appendRead(intro, "Notes", record.notes);
   familyDetails.body.append(intro);
@@ -768,7 +769,7 @@ function renderFamilyRead(record) {
         ? definition.numeric_only
           ? "Number"
           : "Number or text"
-        : definition.type,
+        : systemLabel(definition.type),
     ]);
   fields.append(table.root);
   familyDetails.body.append(fields);
@@ -1236,7 +1237,7 @@ function attachmentDialog(ownerType, ownerId) {
           "cad",
           "manual",
           "other",
-        ].map((value) => ({ value, label: value })),
+        ].map((value) => ({ value, label: systemLabel(value) })),
       },
     ),
   );

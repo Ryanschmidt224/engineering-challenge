@@ -11,7 +11,7 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   savedPartView,
   configurationView,
-} from "./project-information.js?v=workshop-values-20261128";
+} from "./project-information.js?v=capitalized-labels-20261128";
 
 export function partHistoryPrompt(
   ctx,
