@@ -1,13 +1,17 @@
 import { sectionEdit } from "./section-edit.js";
 import { websiteSettings } from "./website-settings-client.js?v=offsite-backup-20261128";
-import { node, field, actions } from "./workshop-ui.js?v=save-upload-20261128";
+import {
+  node,
+  field,
+  actions,
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261128";
 import {
   editable,
   confirmAction,
-} from "./project-editors.js?v=part-number-editing-20261128";
-import { recordAttachments } from "./project-record-attachments.js";
-import { fileLink } from "./project-information.js?v=manufacturer-visibility-20261128";
+} from "./project-editors.js?v=workshop-values-20261128";
+import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
+import { fileLink } from "./project-information.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 const write = (ctx, data, token) =>
   ctx.client.write(ctx.projectId, "/overview", "PATCH", data, token);

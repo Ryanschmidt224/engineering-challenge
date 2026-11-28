@@ -1,8 +1,8 @@
 import { projectLabel } from "./project-identity.js";
-import { node } from "./workshop-ui.js?v=save-upload-20261128";
+import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { initDirectory } from "./project-directory.js?v=project-numbers-20261128";
 import { ownerChoices } from "./website-settings-client.js?v=offsite-backup-20261128";
-import { showProjectDeletion } from "./project-delete.js?v=project-numbers-20261128";
+import { showProjectDeletion } from "./project-delete.js?v=workshop-values-20261128";
 
 export function projectCatalog(ctx, projects, create = null) {
   const projectOwners = ownerChoices(

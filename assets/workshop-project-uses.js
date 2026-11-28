@@ -1,9 +1,10 @@
-import {node,panel,button} from "./workshop-ui.js?v=save-upload-20261128";
+import {partLabel} from "./project-presentation.js?v=workshop-values-20261128";
+import {node,panel,button} from "./workshop-ui.js?v=workshop-values-20261128";
 export function renderWorkshopProjectUses(host,data,familyId,productId,showArchived=false){
  const current=(data.project_uses||[]).filter(row=>row.family_id===familyId&&(!productId||row.product_id===productId)&&(!row.archived||showArchived));
  if(!current.length)return;
  const section=panel("Project uses");
- for(const use of current){const link=node("a",use.name+" · "+use.project_name+" · "+use.quantity+" "+use.unit+(use.archived?" (archived)":""),"button button--quiet");link.href="project.html?"+new URLSearchParams({project:use.project_id,item:use.item_id,occurrence:use.occurrence_id});section.append(link);}
+ for(const use of current){const link=node("a",partLabel(use,use.name)+" · "+use.project_name+" · "+use.quantity+" "+use.unit+(use.archived?" (archived)":""),"button button--quiet");link.href="project.html?"+new URLSearchParams({project:use.project_id,item:use.item_id,occurrence:use.occurrence_id});section.append(link);}
  if((data.project_uses||[]).length>1000)section.append(node("p","Only the first 1,000 project placements are listed."));host.append(section);
 }
 

@@ -1,5 +1,9 @@
 import { projectLabel } from "./project-identity.js";
 import {
+  partNumberSeparator,
+  partLabel,
+} from "./project-presentation.js?v=workshop-values-20261128";
+import {
   summaryAssembly,
   showAssemblyRow,
   setShowAssemblyRow,
@@ -11,12 +15,12 @@ import {
   checkbox,
   listCard,
   actions,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editItem,
   placementEditor,
-} from "./project-editors.js?v=part-number-editing-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
+} from "./project-editors.js?v=workshop-values-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
@@ -87,9 +91,7 @@ async function archivePlacement(ctx, item, trigger) {
       list.append(
         node(
           "li",
-          member.path.map((row) => row.name).join(" / ") +
-            " · " +
-            member.part_number,
+          partLabel(member, member.path.map((row) => row.name).join(" / ")),
         ),
       );
     area.append(list);
@@ -393,7 +395,7 @@ export function renderProjectTree(
       title.append(
         mark,
         node("span", item.part_number, "project-tree-number"),
-        document.createTextNode(" "),
+        document.createTextNode(partNumberSeparator),
         node(
           "span",
           (item.short_name || item.name) +

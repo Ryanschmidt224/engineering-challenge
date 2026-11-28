@@ -5,6 +5,8 @@ import {initializeWorkshop} from "../functions/api/workshop-db.js";
 import {handleProjectWorkspace} from "../functions/api/project-workspace-api.js";
 import {TestD1} from "./helpers/d1.mjs";
 import {TestR2} from "./helpers/r2.mjs";
+import {projectCosts} from '../assets/project-summary-cost.js';
+import {normalizeOverview} from '../assets/project-overview-model.js';
 export async function catalog(f,{photo=true}={}){
  await initializeWorkshop(f.db);f.db.sqlite.prepare("INSERT INTO workshop_families(id,name) VALUES(?,?)").run("bearings","Bearings");
  f.db.sqlite.prepare("INSERT INTO workshop_fields(id,family_id,label,unit,type) VALUES(?,?,?,?,?)").run("bore","bearings","Bore","mm","number");
@@ -13,6 +15,16 @@ export async function catalog(f,{photo=true}={}){
  if(photo){await f.env.PHOTOS.put("catalog/bearing-photo",new Uint8Array([1,2,3]),{httpMetadata:{contentType:"image/png"}});f.db.sqlite.prepare("INSERT INTO workshop_attachments(id,product_id,title,kind,r2_key,media_type,size) VALUES(?,?,?,?,?,?,?)").run("bearing-photo","bearing-a","Bearing photo","photo","catalog/bearing-photo","image/png",3);}
  return {familyId:"bearings",productId:"bearing-a",expectedFamilyRevision:1,expectedProductRevision:1};
 }
+test('catalog unit price becomes an independent numeric BOM cost and alternatives clear or replace it',async()=>{
+ const f=await engineFixture();try{
+  const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET unit_price=2.75 WHERE id='bearing-a'").run();
+  const added=await f.call('/workshop-items','POST',{selection,build:{quantity:4}});assert.equal(added.status,200,JSON.stringify(added));let state=(await f.call('/state')).result,item=state.items[0];assert.equal(item.fields.individual_cost,2.75);assert.equal(state.selections[0].snapshot.product.unit_price,2.75);
+  assert.equal(projectCosts([{item,quantity:4}],normalizeOverview({})).individual,11);
+  await f.db.prepare("UPDATE workshop_products SET unit_price=99,revision=revision+1 WHERE id='bearing-a'").run();state=(await f.call('/state')).result;assert.equal(state.items[0].fields.individual_cost,2.75);
+  const change=await f.call('/items/'+item.id+'/selection','POST',{occurrenceId:added.result.occurrenceId,selection:{...selection,productId:'bearing-b'},entryDetails:{whatChanged:'Choose unpriced alternative'}});assert.equal(change.status,200,JSON.stringify(change));state=(await f.call('/state')).result;assert.equal(projectCosts([{item:state.items[0],quantity:4}],normalizeOverview({})).priced,0);
+  const old=(await f.call('/history/'+change.result.eventId)).result.event.payload.snapshot;assert.equal(old.item.fields.individual_cost,2.75);assert.equal(old.selection.snapshot.product.unit_price,2.75);
+ }finally{f.db.close();}
+});
 test("Workshop choices become project-owned frozen facts, separate requirements and immutable copied files",async()=>{
  const f=await engineFixture();try{
   const selection=await catalog(f),top=await f.add("Drive",{assembly:true,quantity:2});

@@ -3,14 +3,14 @@ import {
   actions,
   readValue,
   field,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   readBackupReminder,
   changeBackupReminder,
   watchBackupReminder,
   confirmOutsideCopy,
-} from "./backup-reminder-client.js";
-import { backupDateLabel } from "./automatic-backup-status.js";
+} from "./backup-reminder-client.js?v=workshop-values-20261128";
+import { backupDateLabel } from "./automatic-backup-status.js?v=workshop-values-20261128";
 export function backupReminderSettings() {
   const root = node("div"),
     status = node("div"),

@@ -1,19 +1,19 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=part-number-editing-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-values-20261128";
 import {
   customFields,
   purchaseFields,
   fieldHelp,
   sourceChoices,
   statusChoices,
-} from "./project-item-fields.js";
-import { identityNameLink } from "./project-identity-link.js";
-import { projectDeletionSection } from "./project-delete.js?v=project-numbers-20261128";
-import { recordLabels } from "./project-presentation.js";
+} from "./project-item-fields.js?v=workshop-values-20261128";
+import { identityNameLink } from "./project-identity-link.js?v=workshop-values-20261128";
+import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
+import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
@@ -21,7 +21,7 @@ import {
   field,
   checkbox,
   actions,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   normalizeCustomItem,
   normalizeOccurrence,
@@ -34,8 +34,8 @@ import {
   normalizeProjectRecord,
 } from "./project-record-model.js";
 import { instructionTree, recordTree } from "./project-instruction-model.js";
-import { recordAttachments } from "./project-record-attachments.js";
-import { automaticBackupSection } from "./project-backup-settings.js";
+import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
+import { automaticBackupSection } from "./project-backup-settings.js?v=workshop-values-20261128";
 import {
   websiteSettings,
   ownerChoices,

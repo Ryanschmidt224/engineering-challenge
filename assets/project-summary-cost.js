@@ -1,7 +1,8 @@
+import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { sectionEdit } from "./section-edit.js";
-import { node, field } from "./workshop-ui.js?v=save-upload-20261128";
+import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
 import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261128";
-import { editable } from "./project-editors.js?v=part-number-editing-20261128";
+import { editable } from "./project-editors.js?v=workshop-values-20261128";
 export function recordedPrice(item) {
   const f = item.fields || {};
   if (f.supply === "purchased") {
@@ -133,9 +134,7 @@ export function costSection(ctx, bom) {
           }),
       };
       drafts.set(item.id, p);
-      const panel = window.BSUI.informationPanel(
-        item.part_number + " · " + item.name,
-      );
+      const panel = window.BSUI.informationPanel(partLabel(item, item.name));
       panel.body.append(
         field("Price (USD)", p.price, (v) => (p.price = v), { type: "number" }),
         field("Price is for", p.basis, (v) => (p.basis = v), {

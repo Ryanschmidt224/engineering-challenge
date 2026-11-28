@@ -2,13 +2,13 @@ import {
   saveBackupFile,
   verifiedNightlyBytes,
   directBackupSaveSupported,
-} from "./backup-file-save.js";
+} from "./backup-file-save.js?v=workshop-values-20261128";
 import {
   node,
   readValue,
   actions,
-} from "./workshop-ui.js?v=save-upload-20261128";
-import { backupDateLabel } from "./automatic-backup-status.js";
+} from "./workshop-ui.js?v=workshop-values-20261128";
+import { backupDateLabel } from "./automatic-backup-status.js?v=workshop-values-20261128";
 const messages = {
   never: "No whole-site backup recorded yet",
   running: "Whole-site backup is running",

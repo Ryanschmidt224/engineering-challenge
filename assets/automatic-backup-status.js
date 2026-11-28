@@ -2,7 +2,7 @@ import {
   node,
   readValue,
   actions,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 
 const messages = {
   never: "No nightly run recorded yet",

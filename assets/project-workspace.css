@@ -256,8 +256,8 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  padding-block: var(--space-3);
+  gap: var(--space-3);
+  padding-block: var(--space-2);
   border-top: 1px solid var(--color-border);
 }
 .project-build-controls .field-row {
@@ -271,11 +271,19 @@
   font-size: var(--text-small);
 }
 .project-build-controls select {
-  width: 190px;
+  width: 160px;
   max-width: 100%;
 }
+.project-build-controls select,
 .project-build-controls input[type="number"] {
-  width: 80px;
+  height: 2rem;
+  min-height: 2rem;
+  padding: 4px 8px;
+  font-size: var(--text-small);
+  line-height: 1.25;
+}
+.project-build-controls input[type="number"] {
+  width: 64px;
 }
 .project-main .ui-field-row {
   padding-block: var(--space-2);

@@ -2,8 +2,8 @@ import {
   lookupDocument,
   documentPayload,
   lookupDocumentField,
-} from "./workshop-lookup-documents.js";
-import { requireLookupIdentity } from "./workshop-lookup-provenance.js";
+} from "./workshop-lookup-documents.js?v=workshop-values-20261128";
+import { requireLookupIdentity } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
 import {
   node,
   button,
@@ -11,8 +11,12 @@ import {
   panel,
   field,
   checkbox,
-} from "./workshop-ui.js?v=save-upload-20261128";
-import { present, isWebUrl, validateFamilyValues } from "./family-model.js";
+} from "./workshop-ui.js?v=workshop-values-20261128";
+import {
+  present,
+  isWebUrl,
+  validateFamilyValues,
+} from "./family-model.js?v=workshop-values-20261128";
 import { dataTable } from "./data-table.js";
 export function workshopProductLookup({
   record,

@@ -13,7 +13,7 @@ export async function lookupTemplate(env, body) {
     throw Error("The template changed. Refresh it before searching.");
   const all = (
     await env.WORKSHOP_DB.prepare(
-      "SELECT id,label,type,unit,choices FROM workshop_fields WHERE family_id=? AND hidden=0 ORDER BY sort_order,id",
+      "SELECT id,label,type,unit,choices,numeric_only FROM workshop_fields WHERE family_id=? AND hidden=0 ORDER BY sort_order,id",
     )
       .bind(family.id)
       .all()

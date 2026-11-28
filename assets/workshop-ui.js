@@ -1,6 +1,6 @@
 import {requestResult} from "./request-result.js";
 import {interfaceHelp} from "./interface-help.js";
-import {present,isWebUrl} from "./family-model.js";
+import {present,isWebUrl,numberOnly,specificationInput} from "./family-model.js?v=workshop-values-20261128";
 
 export const node=(tag,text="",className="")=>{const element=document.createElement(tag);element.className=className;element.textContent=text;return element;};
 export const button=(label,action,variant="")=>{const element=node("button",label,"button "+variant);element.type="button";element.onclick=action;return element;};
@@ -38,7 +38,7 @@ export function valuesEditor(fields,values,change,{product=false,productValues={
   const options=definition.type==="boolean"?[{value:"",label:"Not set"},{value:"true",label:"Yes"},{value:"false",label:"No"}]
    :definition.type==="choice"&&definition.choices.length?[{value:"",label:"Not set"},...definition.choices.map(value=>({value,label:value}))]:null;
   const value=definition.type==="boolean"&&present(values[definition.id])?String(values[definition.id]):values[definition.id];
-  const row=field(label,value,next=>{values[definition.id]=definition.type==="boolean"?next===""?null:next==="true":next;change();},{type:definition.type==="number"?"number":"text",options});
+  const row=field(label,value,next=>{values[definition.id]=definition.type==="boolean"?next===""?null:next==="true":definition.type==="number"&&!numberOnly(definition)?specificationInput(definition,next):next;change();},{type:numberOnly(definition)?"number":"text",options});
   row.dataset.fieldId=definition.id;
   if(present(productValues[definition.id])){
    const note=node("small","Selected product: "+(typeof productValues[definition.id]==="boolean"?productValues[definition.id]?"Yes":"No":productValues[definition.id])+(definition.unit?" "+definition.unit:""),"specification-note");

@@ -1,11 +1,15 @@
-import { backupReminderSettings } from "./backup-reminder-settings.js";
-import { projectRestorePicker } from "./project-restore-controls.js";
+import { backupReminderSettings } from "./backup-reminder-settings.js?v=workshop-values-20261128";
+import { projectRestorePicker } from "./project-restore-controls.js?v=workshop-values-20261128";
 import { createProjectClient } from "./project-client.js?v=save-upload-20261128";
-import { automaticSiteBackupStatus } from "./automatic-site-backups.js?v=offsite-backup-20261128";
-import { automaticBackupStatus } from "./automatic-backup-status.js";
-import { backupAllDataButton } from "./site-data-backup.js?v=offsite-backup-20261128";
-import { node, field, actions } from "./workshop-ui.js?v=save-upload-20261128";
-import { initSiteHeader } from "./site-header.js?v=offsite-backup-20261128";
+import { automaticSiteBackupStatus } from "./automatic-site-backups.js?v=workshop-values-20261128";
+import { automaticBackupStatus } from "./automatic-backup-status.js?v=workshop-values-20261128";
+import { backupAllDataButton } from "./site-data-backup.js?v=workshop-values-20261128";
+import {
+  node,
+  field,
+  actions,
+} from "./workshop-ui.js?v=workshop-values-20261128";
+import { initSiteHeader } from "./site-header.js?v=workshop-values-20261128";
 import { settingsSaved } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { normalizeWebsiteSettings } from "./website-settings-model.js?v=offsite-backup-20261128";
 initSiteHeader();

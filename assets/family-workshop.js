@@ -1,13 +1,14 @@
+import { supplierLinksEditor } from "./workshop-suppliers.js?v=workshop-values-20261128";
 import { actionBar } from "./photo-editor.js";
-import { fieldLookupEvidence } from "./workshop-lookup-provenance.js";
-import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
+import { fieldLookupEvidence } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
+import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   saveLookupDocument,
   prepareLookupDocument,
   identityRequired,
   requireLookupIdentity,
   clearLookupDocuments,
-} from "./workshop-lookup-documents.js";
+} from "./workshop-lookup-documents.js?v=workshop-values-20261128";
 import "./ui-kit.js";
 import { dataTable } from "./data-table.js";
 import {
@@ -22,21 +23,21 @@ import {
   valuesEditor,
   help,
   requestWorkshop,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   present,
   resolveFamilyValues,
   validateFamilyFields,
   validateFamilyValues,
   isWebUrl,
-} from "./family-model.js";
-import { initProjectProductCopy } from "./project-product-copy.js";
+} from "./family-model.js?v=workshop-values-20261128";
+import { initProjectProductCopy } from "./project-product-copy.js?v=workshop-values-20261128";
 import {
   renderWorkshopProjectUses,
   projectReturnLink,
-} from "./workshop-project-uses.js";
-import { workshopProductLookup } from "./workshop-product-lookup.js";
-import { workshopProductPhotos } from "./workshop-product-photos.js?v=save-upload-20261128";
+} from "./workshop-project-uses.js?v=workshop-values-20261128";
+import { workshopProductLookup } from "./workshop-product-lookup.js?v=workshop-values-20261128";
+import { workshopProductPhotos } from "./workshop-product-photos.js?v=workshop-values-20261128";
 
 const $ = (selector) => document.querySelector(selector),
   detail = $("#workshop-detail"),
@@ -512,18 +513,27 @@ function renderFamilyEditor(form, record, set) {
         definition.type,
         (value) => {
           update("type", value);
+          if (value !== "number") definition.numeric_only = 0;
           repaint();
         },
         {
           options: [
             { value: "text", label: "Text" },
-            { value: "number", label: "Number" },
+            { value: "number", label: "Number or text" },
             { value: "choice", label: "Choice" },
             { value: "boolean", label: "Yes / No" },
           ],
         },
       ),
     );
+    if (definition.type === "number")
+      row.append(
+        checkbox(
+          "Numbers only (calculations or numeric filters)",
+          !!definition.numeric_only,
+          (value) => update("numeric_only", value ? 1 : 0),
+        ),
+      );
     if (definition.type === "choice")
       row.append(
         field(
@@ -653,47 +663,7 @@ function renderProductEditor(form, record, set) {
     }),
   );
   form.append(specs);
-  const ordering = panel("Supplier links");
-  record.supplier_links.forEach((supplier, index) => {
-    const row = node("fieldset", "", "supplier-reference");
-    row.append(node("legend", "Supplier " + (index + 1)));
-    for (const [key, label] of [
-      ["supplier", "Supplier"],
-      ["part_number", "Supplier part number"],
-      ["url", "Order URL"],
-    ])
-      row.append(
-        field(
-          label,
-          supplier[key] || "",
-          (value) => {
-            supplier[key] = value;
-            mark();
-          },
-          { type: key === "url" ? "url" : "text" },
-        ),
-      );
-    row.append(
-      button(
-        "Remove supplier link",
-        () => {
-          record.supplier_links.splice(index, 1);
-          mark();
-          renderDetail();
-        },
-        "button--quiet",
-      ),
-    );
-    ordering.append(row);
-  });
-  ordering.append(
-    button("Add supplier link", () => {
-      record.supplier_links.push({ supplier: "", part_number: "", url: "" });
-      mark();
-      renderDetail();
-    }),
-  );
-  form.append(ordering);
+  form.append(supplierLinksEditor(record, mark, renderDetail));
   const notes = panel("Notes");
   notes.append(
     field("Notes", record.notes, (value) => set("notes", value), {
@@ -783,7 +753,11 @@ function renderFamilyRead(record) {
       definition.label +
         (definition.filled_on_use ? " · usually entered in project" : ""),
       definition.unit,
-      definition.type,
+      definition.type === "number"
+        ? definition.numeric_only
+          ? "Number"
+          : "Number or text"
+        : definition.type,
     ]);
   fields.append(table.root);
   familyDetails.body.append(fields);
@@ -880,8 +854,13 @@ function renderInstanceRead(entity, record, selected) {
     specs.append(row);
   }
   if (count) detail.append(specs);
-  if (record.supplier_links.length) {
+  if (
+    record.supplier_links.length ||
+    (record.unit_price !== null && record.unit_price !== undefined)
+  ) {
     const suppliers = panel("Supplier links");
+    if (record.unit_price !== null && record.unit_price !== undefined)
+      appendRead(suppliers, "Unit price (USD)", record.unit_price);
     for (const supplier of record.supplier_links) {
       appendRead(suppliers, "Supplier", supplier.supplier);
       appendRead(suppliers, "Supplier part number", supplier.part_number);

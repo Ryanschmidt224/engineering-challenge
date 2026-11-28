@@ -237,6 +237,7 @@ async function sourcePlan(env, project, input, data, previous = null) {
             mpn: product.mpn,
             revision: product.revision,
             supplier_links: product.supplier_links,
+            unit_price: product.unit_price ?? null,
             notes: product.notes,
             lookup_provenance: product.lookup_provenance,
           }
@@ -260,6 +261,10 @@ async function sourcePlan(env, project, input, data, previous = null) {
     name: product?.name || family.name,
     is_tool: family.kind === "tool",
     fields: {
+      supply: "purchased",
+      individual_cost: product?.unit_price ?? null,
+      bulk_cost: null,
+      package_quantity: null,
       description: family.description,
       manufacturer: product?.manufacturer || "",
       mpn: product?.mpn || "",

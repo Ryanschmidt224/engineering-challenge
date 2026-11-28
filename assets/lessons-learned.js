@@ -22,9 +22,9 @@ import {
   moveStep,
   emptyStep,
   limits,
-} from "./lessons-model.js";
+} from "./lessons-model.js?v=workshop-values-20261128";
 import { fileDropTarget } from "./file-selection.js";
-import { mediaUploadFeedback } from "./media-upload-feedback.js";
+import { mediaUploadFeedback } from "./media-upload-feedback.js?v=workshop-values-20261128";
 
 const api = "/api/lessons-learned";
 const newId = () => crypto.randomUUID();

@@ -1,4 +1,8 @@
-import { recordLabels, cadFileLabel } from "./project-presentation.js";
+import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
+import {
+  recordLabels,
+  cadFileLabel,
+} from "./project-presentation.js?v=workshop-values-20261128";
 import {
   information,
   configurationView,
@@ -6,13 +10,13 @@ import {
   savedPartView,
   buildContextView,
   recordVersionView,
-} from "./project-information.js?v=manufacturer-visibility-20261128";
+} from "./project-information.js?v=workshop-values-20261128";
 import {
   node,
   field,
   actions,
   listCard,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import { formatRevisionValue } from "./project-item-model.js?v=cad-links-20261128";
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
@@ -20,9 +24,9 @@ import { initSplitPanes } from "./split-panes.js";
 import {
   editRecord,
   confirmAction,
-} from "./project-editors.js?v=part-number-editing-20261128";
+} from "./project-editors.js?v=workshop-values-20261128";
 import { instructionTree } from "./project-instruction-model.js";
-import { savedComparison } from "./project-history-comparison.js?v=part-number-editing-20261128";
+import { savedComparison } from "./project-history-comparison.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
@@ -693,7 +697,7 @@ export function createHistoryView(ctx, memo) {
             { value: "", label: "Whole project" },
             ...ctx.client.state.items.map((item) => ({
               value: item.id,
-              label: item.name + " · " + item.part_number,
+              label: partLabel(item, item.name),
             })),
           ],
         },
