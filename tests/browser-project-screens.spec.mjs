@@ -59,7 +59,7 @@ for(const width of [1440,390])test("container identity and familiar field groups
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
  await page.screenshot({path:testInfo.outputPath("familiar-editor.png"),fullPage:true});
  await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor).not.toBeVisible();await page.reload();
- await expect(page.locator(".project-part-identity h2")).toHaveText("Mounting bracket");
+ await expect(page.locator(".project-part-title")).toHaveText("Mounting bracket");
  await expect(page.locator('[data-occurrence-id="'+f.part.occurrenceId+'"] strong')).toContainText("Mounting bracket");
  const saved=(await f.state()).items.find(item=>item.id===f.part.itemId);expect(saved.name).toBe("A very long mounting bracket");expect(saved.short_name).toBe("Mounting bracket");expect(saved.fields.purpose).toBe("Hold the controller in place");expect(saved.revision_level).toBe(1);expect(saved.fields.cost).toEqual({price:12,basis:"per_package",packageQuantity:5,currency:"USD"});
  await page.locator('[data-section="details"] > summary').click();await expect(page.locator('[data-section="details"]')).toContainText("A very long mounting bracket");
