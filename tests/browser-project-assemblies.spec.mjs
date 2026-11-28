@@ -51,6 +51,7 @@ for(const width of [1440,390])test("Workshop category browsing, live search and 
  await original.getByLabel("Quantity",{exact:true}).fill("3");await original.getByRole("button",{name:"Import from Workshop",exact:true}).click();
  const picker=page.getByRole("dialog",{name:"Add Workshop part",exact:true});
  await expect(picker.getByRole("button",{name:"Add to project",exact:true})).toBeDisabled();
+ const dialogBox=await picker.boundingBox();if(width===1440)expect(dialogBox.width).toBeGreaterThan(1000);else expect(dialogBox.width).toBeLessThanOrEqual(width);
  await picker.getByLabel("Search Workshop",{exact:true}).fill("Bearing A");await picker.locator('[data-product-id="'+f.a+'"]').click();
  let confirmation=page.getByRole("dialog",{name:"Use Workshop details?",exact:true});await confirmation.getByRole("button",{name:"Keep my details",exact:true}).click();
  await expect(picker.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("Shaft mount");await expect(picker.getByLabel("Purpose in this project",{exact:true})).toHaveValue("My project intent");
@@ -58,6 +59,7 @@ for(const width of [1440,390])test("Workshop category browsing, live search and 
  await original.getByRole("button",{name:"Import from Workshop",exact:true}).click();await picker.getByLabel("Search Workshop",{exact:true}).fill("Bearing A");await picker.locator('[data-product-id="'+f.a+'"]').click();
  confirmation=page.getByRole("dialog",{name:"Use Workshop details?",exact:true});await confirmation.getByRole("button",{name:"Use Workshop values",exact:true}).click();
  await expect(picker.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("Bearing A");await expect(picker.getByLabel("Purpose in this project",{exact:true})).toHaveValue("Support the shaft");
+ expect(await picker.locator(".workshop-import-product").first().evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
  await picker.getByLabel("Search Workshop",{exact:true}).fill("No such part");await expect(picker).toContainText("No matching parts.");
  await picker.getByRole("button",{name:"Clear search",exact:true}).click();
  if(width===390)await picker.getByRole("button",{name:"Browse categories & families",exact:true}).click();
