@@ -1,4 +1,4 @@
-import { node } from "./workshop-ui.js";
+import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { normalizeCadLinks } from "./cad-link-model.js";
 export function cadLinkRows(links) {
   const root = node("div");

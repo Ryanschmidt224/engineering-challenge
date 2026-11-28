@@ -1,10 +1,15 @@
+import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
-import { projectStatusChoices } from "./project-item-model.js?v=cad-links-20261128";
-import { node, field, checkbox } from "./workshop-ui.js?v=save-upload-20261128";
+import { projectStatusChoices } from "./project-item-model.js?v=workshop-values-20261128";
+import {
+  node,
+  field,
+  checkbox,
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
-import { projectNumberKey } from "./project-item-model.js?v=cad-links-20261128";
-import { editItem } from "./project-editors.js?v=part-number-editing-20261128";
+import { projectNumberKey } from "./project-item-model.js?v=workshop-values-20261128";
+import { editItem } from "./project-editors.js?v=workshop-values-20261128";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],
@@ -159,9 +164,7 @@ export function renderProjectParts(ctx) {
                 (item) => item.id === reservation.id,
               );
               return (
-                reservation.part_number +
-                " · " +
-                item.name +
+                partLabel(reservation, item.name) +
                 " · " +
                 (reservation.part_number !== item.part_number
                   ? "Former number; now " + item.part_number + "; "

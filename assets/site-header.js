@@ -1,6 +1,6 @@
-import { initBackupReminder } from "./backup-reminder-banner.js";
+import { initBackupReminder } from "./backup-reminder-banner.js?v=workshop-values-20261128";
 import "./ui-kit.js";
-import { initProjectSignin } from "./project-signin.js?v=offsite-backup-20261128";
+import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 import { contextMenu } from "./context-menu.js";
 // One header structure for Projects, Workshop and Knowledge.
 export function initSiteHeader() {

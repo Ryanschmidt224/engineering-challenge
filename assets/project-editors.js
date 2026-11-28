@@ -1,19 +1,19 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=part-number-editing-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-values-20261128";
 import {
   customFields,
   purchaseFields,
   fieldHelp,
   sourceChoices,
   statusChoices,
-} from "./project-item-fields.js";
-import { identityNameLink } from "./project-identity-link.js";
-import { projectDeletionSection } from "./project-delete.js?v=project-numbers-20261128";
-import { recordLabels } from "./project-presentation.js";
+} from "./project-item-fields.js?v=workshop-values-20261128";
+import { identityNameLink } from "./project-identity-link.js?v=workshop-values-20261128";
+import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
+import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
@@ -21,21 +21,21 @@ import {
   field,
   checkbox,
   actions,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   normalizeCustomItem,
   normalizeOccurrence,
   diffCustomItems,
   formatRevisionValue,
   allocatePartNumber,
-} from "./project-item-model.js?v=cad-links-20261128";
+} from "./project-item-model.js?v=workshop-values-20261128";
 import {
   recordPrompts,
   normalizeProjectRecord,
 } from "./project-record-model.js";
 import { instructionTree, recordTree } from "./project-instruction-model.js";
-import { recordAttachments } from "./project-record-attachments.js";
-import { automaticBackupSection } from "./project-backup-settings.js";
+import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
+import { automaticBackupSection } from "./project-backup-settings.js?v=workshop-values-20261128";
 import {
   websiteSettings,
   ownerChoices,
@@ -341,15 +341,22 @@ export function editItem(
     { options: sourceChoices },
   );
   const purchase = editorGroup("Purchasing", purchaseFields(details.fields));
-  if (!item)
-    purchase.append(
-      button("Choose from Workshop", () =>
-        workshopPartEditor(ctx, { parentId }),
-      ),
-    );
+  const importWorkshop =
+    !item && !details.is_assembly
+      ? button("Import from Workshop", () =>
+          workshopPartEditor(ctx, { parentId }),
+        )
+      : null;
+  const importRow = importWorkshop ? node("div", "", "field-row") : null;
+  if (importRow) {
+    importWorkshop.title =
+      "Copy a Workshop part or tool into this project. Its source may be Purchased or Made in house; later catalog changes do not change the project copy.";
+    importRow.append(node("span"), actions(importWorkshop));
+  }
   const updateSource = () => {
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
+    if (importRow) importRow.hidden = !physical;
     purchase.hidden =
       !physical || itemSupply(details, selection) !== "purchased";
     for (const row of manufacturerRows) {
@@ -379,6 +386,7 @@ export function editItem(
         },
       ),
       source,
+      ...(importRow ? [importRow] : []),
     );
   const generic = containerField(details, update);
   container.append(

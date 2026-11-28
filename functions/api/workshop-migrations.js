@@ -16,6 +16,7 @@
 // is the original one-time bootstrap, so databases created before migrations
 // existed (schema = '1') are adopted without changing any row.
 import { workshopSchema } from "./workshop-schema.js";
+import { workshopValuePolicyMigration } from "./workshop-value-policy-migration.js";
 import {
   starterCategories,
   starterFamilies,
@@ -117,8 +118,12 @@ export const migrations = [
       `CREATE INDEX IF NOT EXISTS lesson_photos_bit ON lesson_photos(bit_id,archived)`,
     ],
   },
+  {
+    version: 6,
+    name: "workshop-flexible-specifications-and-price",
+    statements: workshopValuePolicyMigration,
+  },
 ];
-
 export const latestSchemaVersion = migrations.at(-1).version;
 
 const seedSpecs = [

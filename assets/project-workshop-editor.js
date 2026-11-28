@@ -1,18 +1,18 @@
-import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
+import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   node,
   field,
   actions,
   valuesEditor,
-} from "./workshop-ui.js?v=save-upload-20261128";
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=part-number-editing-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
-import { information } from "./project-information.js?v=manufacturer-visibility-20261128";
-import { present } from "./family-model.js";
-import { isWebUrl } from "./family-model.js";
+} from "./project-editors.js?v=workshop-values-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
+import { information } from "./project-information.js?v=workshop-values-20261128";
+import { present } from "./family-model.js?v=workshop-values-20261128";
+import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function workshopPartEditor(ctx, { item = null, parentId = null } = {}) {
   const previous = item
@@ -150,8 +150,15 @@ export function workshopPartEditor(ctx, { item = null, parentId = null } = {}) {
       information("Selected Workshop source", [
         ["Family", family.name],
         ["Product", product?.name || "Generic family — no product selected"],
+        [
+          "Part source",
+          product?.part_source === "made"
+            ? "Made in house"
+            : "Purchased from outside vendor",
+        ],
         ["Manufacturer", product?.manufacturer],
         ["Manufacturer part number", product?.mpn],
+        ["Unit price (USD)", product?.unit_price],
         ...rows
           .filter((row) => present(values[row.id]))
           .map((row) => [

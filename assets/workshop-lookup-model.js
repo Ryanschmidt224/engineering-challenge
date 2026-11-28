@@ -18,11 +18,16 @@ export function lookupValue(field, spec) {
     return undefined;
   const value = String(spec.value ?? "").trim();
   if (!value) return undefined;
-  if (field.type === "number")
-    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
+  if (field.type === "number") {
+    if (
+      /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
       Number.isFinite(Number(value))
-      ? Number(value)
-      : undefined;
+    )
+      return Number(value);
+    return field.numeric_only
+      ? undefined
+      : [value, spec.conditions].filter(Boolean).join(" · ").slice(0, 2000);
+  }
   if (field.type === "boolean")
     return /^(true|yes)$/i.test(value)
       ? true

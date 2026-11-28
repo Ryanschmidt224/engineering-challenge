@@ -6,6 +6,8 @@ import {
   validateFamilyValues,
   validId,
   isWebUrl,
+  workshopUnitPrice,
+  workshopPartSource,
 } from "../../assets/family-model.js";
 import { isAdmin } from "./auth.js";
 import { projectSelectionUses } from "./project-selection-uses.js";
@@ -170,9 +172,9 @@ export async function saveFamily(db, record, expected) {
   const updates = record.fields.map((field, index) =>
     stmt(
       db,
-      `INSERT INTO workshop_fields(id,family_id,label,unit,type,choices,sort_order,hidden,filled_on_use)
- SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM workshop_families WHERE id=? AND mutation_id=?)
- ON CONFLICT(id) DO UPDATE SET label=excluded.label,unit=excluded.unit,type=excluded.type,choices=excluded.choices,sort_order=excluded.sort_order,hidden=excluded.hidden,filled_on_use=excluded.filled_on_use
+      `INSERT INTO workshop_fields(id,family_id,label,unit,type,choices,sort_order,hidden,filled_on_use,numeric_only)
+ SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM workshop_families WHERE id=? AND mutation_id=?)
+ ON CONFLICT(id) DO UPDATE SET label=excluded.label,unit=excluded.unit,type=excluded.type,choices=excluded.choices,sort_order=excluded.sort_order,hidden=excluded.hidden,filled_on_use=excluded.filled_on_use,numeric_only=excluded.numeric_only
  WHERE workshop_fields.family_id=excluded.family_id`,
       field.id,
       record.id,
@@ -183,6 +185,13 @@ export async function saveFamily(db, record, expected) {
       index,
       field.hidden ? 1 : 0,
       field.filled_on_use ? 1 : 0,
+      field.type === "number"
+        ? Number(
+            field.numeric_only ??
+              previousIds.find((row) => row.id === field.id)?.numeric_only ??
+              0,
+          )
+        : 0,
       record.id,
       token,
     ),
@@ -301,6 +310,14 @@ export async function saveWorkshopEntity(request, env, input) {
           supplier_links: JSON.stringify(suppliers),
           notes: text(record.notes, 12000),
           field_values: JSON.stringify(record.field_values),
+          unit_price: workshopUnitPrice(
+            record.unit_price === undefined
+              ? previous?.unit_price
+              : record.unit_price,
+          ),
+          part_source: workshopPartSource(
+            record.part_source ?? previous?.part_source ?? "purchased",
+          ),
           lookup_provenance: JSON.stringify(provenance),
         },
         input.expectedRevision,
@@ -420,6 +437,14 @@ export async function handleFamilyWorkshop(request, env) {
           error:
             "That record already exists. Reload to check whether your previous save succeeded.",
           code: "WORKSHOP_CONFLICT",
+        },
+        409,
+      );
+    if (/POPULATED_NUMERIC_ONLY/.test(message))
+      return json(
+        {
+          error:
+            "This field contains text. Review and replace those values before enabling Numbers only, or keep text allowed.",
         },
         409,
       );

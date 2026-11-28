@@ -82,6 +82,7 @@ export function normalizeCustomItem(input) {
       "specs",
       "name_linked",
       "individual_cost",
+      "workshop_unit_price",
       "bulk_cost",
       "package_quantity",
     ],
@@ -111,7 +112,12 @@ export function normalizeCustomItem(input) {
     if (!["https:", "http:"].includes(url.protocol))
       throw Error("Use an HTTP or HTTPS order website.");
   }
-  for (const key of ["individual_cost", "bulk_cost", "package_quantity"])
+  for (const key of [
+    "individual_cost",
+    "bulk_cost",
+    "package_quantity",
+    "workshop_unit_price",
+  ])
     if (owns(fields, key) && fields[key] !== null) {
       const value = fields[key];
       if (
@@ -289,7 +295,12 @@ export function diffCustomItems(beforeInput, afterInput) {
     side(before.fields, "name_linked"),
     side(after.fields, "name_linked"),
   );
-  for (const key of ["individual_cost", "bulk_cost", "package_quantity"])
+  for (const key of [
+    "individual_cost",
+    "bulk_cost",
+    "package_quantity",
+    "workshop_unit_price",
+  ])
     add(
       "fields." + key,
       key.replaceAll("_", " "),

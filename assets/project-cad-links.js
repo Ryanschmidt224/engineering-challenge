@@ -1,12 +1,12 @@
 import { normalizeOverview } from "./project-overview-model.js?v=cad-links-20261128";
-import { node, field } from "./workshop-ui.js";
+import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   detailsFor,
-} from "./project-editors.js?v=part-number-editing-20261128";
-import { fileLink } from "./project-information.js?v=manufacturer-visibility-20261128";
+} from "./project-editors.js?v=workshop-values-20261128";
+import { fileLink } from "./project-information.js?v=workshop-values-20261128";
 import { normalizeCadLinks } from "./cad-link-model.js";
-import { cadLinkRows } from "./cad-link-view.js";
+import { cadLinkRows } from "./cad-link-view.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   const links = normalizeCadLinks(

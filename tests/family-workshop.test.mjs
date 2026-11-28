@@ -4,6 +4,8 @@ import {TestD1} from "./helpers/d1.mjs";
 import {provisionTestAccount} from "./helpers/accounts.mjs";
 import {initializeWorkshop,workshopSnapshot,saveFamily,handleFamilyWorkshop} from "../functions/api/workshop-db.js";
 import {resolveFamilyValues} from "../assets/family-model.js";
+import {DatabaseSync} from 'node:sqlite';
+import {restoreCatalog} from '../scripts/workshop-backup.mjs';
 
 class Bucket {
  objects=new Map();
@@ -74,4 +76,18 @@ test("value precedence preserves zero and false; hints do not impose value owner
  const fields=[{id:"a",hidden:0,filled_on_use:1},{id:"b",hidden:0},{id:"c",hidden:1}];
  const rows=resolveFamilyValues(fields,{a:0,b:false,c:123},{a:12,b:true});
  assert.equal(rows.length,2);assert.equal(rows[0].value,0);assert.equal(rows[1].value,false);assert.equal(rows[1].different,true);
+});
+
+test('flexible specifications and numeric prices save, reject invalid prices and restore through Workshop export',async t=>{
+ const {env,call}=await setup(t),initial=await(await call()).json(),family=familyDraft(initial,'f-resistor'),field=family.fields.find(row=>row.type==='number');
+ const record={id:crypto.randomUUID(),family_id:family.id,name:'Rated resistor',unit_price:0.03125,supplier_links:[],field_values:{[field.id]:'3–5, depending on load'}};
+ const saved=await call('POST',{entity:'product',record,expectedRevision:null,expectedFamilyRevision:family.revision});assert.equal(saved.status,200,await saved.clone().text());let current=(await saved.json()).record;
+ for(const unit_price of [-1,'2 USD',{},true]){assert.equal((await call('POST',{entity:'product',record:{...current,unit_price},expectedRevision:current.revision,expectedFamilyRevision:family.revision})).status,400);}
+ assert.equal((await workshopSnapshot(env.WORKSHOP_DB)).products[0].revision,current.revision);
+ const strict=structuredClone(family);strict.fields.find(row=>row.id===field.id).numeric_only=1;
+ assert.equal((await call('POST',{entity:'family',record:strict,expectedRevision:family.revision})).status,409,'enabling numeric-only does not reinterpret saved text');
+ assert.equal((await workshopSnapshot(env.WORKSHOP_DB)).families.find(row=>row.id===family.id).revision,family.revision);
+ const snapshot=await workshopSnapshot(env.WORKSHOP_DB),target=new DatabaseSync(':memory:');try{restoreCatalog({...snapshot,knowledge_tiles:[],knowledge_links:[]},target);assert.equal(target.prepare('SELECT unit_price FROM workshop_products WHERE id=?').get(record.id).unit_price,0.03125);assert.equal(JSON.parse(target.prepare('SELECT field_values FROM workshop_products WHERE id=?').get(record.id).field_values)[field.id],record.field_values[field.id]);}finally{target.close();}
+ current=(await(await call('POST',{entity:'product',record:{...current,unit_price:0},expectedRevision:current.revision,expectedFamilyRevision:family.revision})).json()).record;assert.equal(current.unit_price,0);
+ current=(await(await call('POST',{entity:'product',record:{...current,unit_price:null},expectedRevision:current.revision,expectedFamilyRevision:family.revision})).json()).record;assert.equal(current.unit_price,null);
 });

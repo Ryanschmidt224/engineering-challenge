@@ -1,5 +1,28 @@
 export const present = (value) =>
   value !== undefined && value !== null && value !== "";
+export const numberOnly = (field) =>
+  field.type === "number" && !!field.numeric_only;
+export function workshopPartSource(value = "purchased") {
+  if (!["purchased", "made"].includes(value))
+    throw Error("Choose Purchased or Made in house.");
+  return value;
+}
+export function specificationInput(field, value) {
+  if (field.type !== "number") return value;
+  if (!value.trim()) return null;
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()) &&
+    Number.isFinite(Number(value))
+    ? Number(value)
+    : value;
+}
+export function workshopUnitPrice(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw Error(
+      "Unit price must be a number of zero or more, or blank when unknown.",
+    );
+  return value;
+}
 export const validId = (value) =>
   typeof value === "string" &&
   /^[a-zA-Z0-9_-]{1,100}$/.test(value) &&
@@ -35,6 +58,12 @@ export function validateFamilyFields(fields) {
     if (!["number", "text", "choice", "boolean"].includes(field.type))
       throw Error("Choose a supported field type.");
     if (
+      field.numeric_only !== undefined &&
+      (![0, 1, false, true].includes(field.numeric_only) ||
+        (field.numeric_only && field.type !== "number"))
+    )
+      throw Error("Numbers only applies to a numeric field.");
+    if (
       !Array.isArray(field.choices) ||
       field.choices.length > 40 ||
       field.choices.some(
@@ -55,7 +84,8 @@ export function validateFamilyValues(fields, values) {
     if (!present(value)) continue;
     if (
       field.type === "number" &&
-      (typeof value !== "number" || !Number.isFinite(value))
+      !(typeof value === "number" && Number.isFinite(value)) &&
+      !(!numberOnly(field) && typeof value === "string" && value.length <= 2000)
     )
       throw Error(field.label + " needs a finite number.");
     if (field.type === "boolean" && typeof value !== "boolean")

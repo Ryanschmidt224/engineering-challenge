@@ -1,15 +1,15 @@
-import { node } from "./workshop-ui.js?v=save-upload-20261128";
+import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { instructionTree, recordTree } from "./project-instruction-model.js";
 import {
   editStep,
   editRecord,
   retireInstruction,
-} from "./project-editors.js?v=part-number-editing-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-number-editing-20261128";
+} from "./project-editors.js?v=workshop-values-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=workshop-values-20261128";
 import {
   recordVersionView,
   savedPartView,
-} from "./project-information.js?v=manufacturer-visibility-20261128";
+} from "./project-information.js?v=workshop-values-20261128";
 import { initSplitPanes } from "./split-panes.js";
 
 const button = (...args) => window.BSUI.button(...args);

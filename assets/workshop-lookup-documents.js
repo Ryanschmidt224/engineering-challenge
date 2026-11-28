@@ -1,6 +1,10 @@
-import { node, actions, button } from "./workshop-ui.js?v=save-upload-20261128";
+import {
+  node,
+  actions,
+  button,
+} from "./workshop-ui.js?v=workshop-values-20261128";
 import { fileDropTarget } from "./file-selection.js";
-export { requireLookupIdentity } from "./workshop-lookup-provenance.js";
+export { requireLookupIdentity } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
 const pending = new Map();
 export const lookupDocument = (id) => pending.get(id) || null;
 export const identityRequired = (record) =>

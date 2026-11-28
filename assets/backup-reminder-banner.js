@@ -2,7 +2,7 @@ import {
   readBackupReminder,
   changeBackupReminder,
   watchBackupReminder,
-} from "./backup-reminder-client.js";
+} from "./backup-reminder-client.js?v=workshop-values-20261128";
 export function initBackupReminder(header) {
   const banner = document.createElement("aside");
   banner.className = "ui-backup-reminder";

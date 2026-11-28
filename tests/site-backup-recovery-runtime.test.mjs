@@ -131,6 +131,8 @@ for (const automaticMode of [false, true])
             name: "Recovery supply",
             manufacturer: "Fixture maker",
             mpn: "RESTORE-24",
+            unit_price: 2.75,
+            part_source: "made",
             supplier_links: [{ url: "https://example.com/recovery-supply" }],
             notes: "Synthetic catalog record",
             field_values: { [voltage.id]: 24 },
