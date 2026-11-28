@@ -65,3 +65,25 @@ test('a success without a revision is uncertain and cannot advance or discard th
  client.acknowledge('one');assert.equal(client.state.project.revision,'old');broken=false;
  await client.write('one','/items','POST',{name:'draft'});assert.deepEqual(bodies[0],bodies[1]);assert.equal(client.state.project.revision,'new');
 });
+
+test('edit completion waits for in-flight and uncertain saves, then releases an exact successful retry',async()=>{
+ const gate=deferred();let fail=true;
+ const client=createProjectClient({fetcher:async()=>{await gate.promise;if(fail)throw Error('offline');return Response.json({revision:'saved'});}});
+ assert.equal(client.hasPendingChanges,false);
+ const save=client.write('project','/items','POST',{name:'Draft'},'old');
+ assert.equal(client.hasPendingChanges,true);gate.resolve();await assert.rejects(save);
+ assert.equal(client.hasPendingChanges,true);fail=false;
+ await client.write('project','/items','POST',{name:'Draft'},'old');
+ assert.equal(client.hasPendingChanges,false);
+});
+
+test('reviewing a newer server revision releases a stale failed draft without discarding its replay identity',async()=>{
+ let revision='old',fail=true;const commands=[];
+ const client=createProjectClient({fetcher:async(url,options)=>{
+  if(!options.method)return Response.json({project:{id:'project',revision}});
+  commands.push(JSON.parse(options.body));if(fail)throw Error('offline');return Response.json({revision:'new'});
+ }});
+ await client.load('project');await assert.rejects(client.write('project','/items','PATCH',{name:'A'}));assert.equal(client.hasPendingChanges,true);
+ revision='reviewed';await client.load('project');assert.equal(client.hasPendingChanges,false);
+ fail=false;await client.write('project','/items','PATCH',{name:'A'},'old');assert.deepEqual(commands[0],commands[1]);
+});

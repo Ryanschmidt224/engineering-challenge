@@ -1,3 +1,4 @@
+import { readControl } from "./part-page-mode.js?v=part-page-mode-20261128";
 import { uploadPanel } from "./photo-editor.js";
 import {
   normalizeCustomItem,
@@ -325,7 +326,9 @@ export async function partRevisions(
       more.disabled = false;
     }
   };
-  const more = window.BSUI.button("Load earlier revisions", () => load());
+  const more = readControl(
+    window.BSUI.button("Load earlier revisions", () => load()),
+  );
   more.hidden = true;
   if (lazy)
     section.root.addEventListener("toggle", () => {

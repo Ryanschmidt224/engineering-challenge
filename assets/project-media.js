@@ -1,3 +1,4 @@
+import { readControl } from "./part-page-mode.js?v=part-page-mode-20261128";
 import { mediaUploadFeedback } from "./media-upload-feedback.js?v=workshop-values-20261128";
 import { fileDropTarget } from "./file-selection.js";
 import {
@@ -5,7 +6,7 @@ import {
   field,
   actions,
 } from "./workshop-ui.js?v=workshop-values-20261128";
-import { confirmAction } from "./project-editors.js?v=single-workshop-specs-20261128";
+import { confirmAction } from "./project-editors.js?v=part-page-mode-20261128";
 
 // Project/part photo galleries and the part picture. Removing a photo hides it;
 // the stored file and its row are kept. Double-click a photo for full size.
@@ -267,6 +268,8 @@ export function orderedPhotoGallery(
   }
   const previous = button("‹", () => cycle(-1), { small: true }),
     next = button("›", () => cycle(1), { small: true });
+  readControl(previous);
+  readControl(next);
   previous.setAttribute("aria-label", "Previous photo");
   next.setAttribute("aria-label", "Next photo");
   position.setAttribute("aria-live", "polite");
@@ -481,10 +484,20 @@ export function orderedPhotoGallery(
   return root;
 }
 export function partPicture(ctx, item) {
-  return orderedPhotoGallery(ctx, {
-    itemId: item.id,
-    title: item.is_assembly ? "Subassembly photos" : "Part photos",
+  const title = item.is_assembly ? "Subassembly photos" : "Part photos";
+  const section = window.BSUI.section({
+    title,
+    role: "part-photo-section",
+    open: true,
   });
+  const gallery = orderedPhotoGallery(ctx, { itemId: item.id, title });
+  const header = gallery.querySelector(".part-photo-heading");
+  const edit = header.querySelector("button");
+  edit.addEventListener("click", (event) => event.stopPropagation());
+  section.aside.append(edit);
+  header.remove();
+  section.body.append(gallery);
+  return section.root;
 }
 export function projectPicture(ctx, { assembly = null } = {}) {
   const holder = node("div", "", "project-photos");

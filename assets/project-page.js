@@ -1,2 +1,2 @@
-import { initProjectWorkspace } from "./project-workspace.js?v=single-workshop-specs-20261128";
+import { initProjectWorkspace } from "./project-workspace.js?v=part-page-mode-20261128";
 initProjectWorkspace();

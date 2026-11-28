@@ -1,3 +1,4 @@
+import { readControl } from "./part-page-mode.js?v=part-page-mode-20261128";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import {
   recordLabels,
@@ -24,9 +25,9 @@ import { initSplitPanes } from "./split-panes.js";
 import {
   editRecord,
   confirmAction,
-} from "./project-editors.js?v=single-workshop-specs-20261128";
+} from "./project-editors.js?v=part-page-mode-20261128";
 import { instructionTree } from "./project-instruction-model.js";
-import { savedComparison } from "./project-history-comparison.js?v=single-workshop-specs-20261128";
+import { savedComparison } from "./project-history-comparison.js?v=part-page-mode-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
@@ -43,7 +44,7 @@ export const eventLabels = {
 };
 
 function entryCard(entry, select) {
-  const row = listCard("", select);
+  const row = readControl(listCard("", select));
   row.append(
     node(
       "strong",
