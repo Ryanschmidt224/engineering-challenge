@@ -11,7 +11,7 @@ async function setup(page,request,context){
 for(const width of [390,1440])test('ordered project part and subassembly galleries share controls at '+width,async({page,request,context},testInfo)=>{
  await page.setViewportSize({width,height:1100});const f=await setup(page,request,context);
  await page.goto('/project.html?project='+f.id+'&item='+f.itemId);
- const root=page.locator('.project-photo-gallery'),viewer=root.getByRole('region',{name:'Photo viewer'}),library=root.locator('[data-section="part-photos"]');
+ const root=page.locator('[data-section="part-photo-section"]'),viewer=root.getByRole('region',{name:'Photo viewer'}),library=root.locator('[data-section="part-photos"]');
  await expect(root.getByRole('button',{name:'Next photo'})).toBeHidden();await root.getByRole('button',{name:'Edit photos',exact:true}).click();await expect(root.getByRole('button',{name:'Done',exact:true})).toHaveClass(/ui-button--primary/);
  await expect(page.locator('input[type="file"][accept="image/*"]')).toHaveCount(1);
  const paste=async(name)=>root.getByRole('textbox',{name:'Paste a copied photo'}).evaluate((el,{name,bytes})=>{const data=new DataTransfer();data.items.add(new File([Uint8Array.from(bytes)],name,{type:'image/png'}));el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true}));},{name,bytes:[...PNG]});
@@ -32,14 +32,14 @@ for(const width of [390,1440])test('ordered project part and subassembly galleri
  await page.getByRole('button',{name:'Project home',exact:true}).click();await expect(page.locator('[data-section="summary-photos"]')).toHaveAttribute("open","");const project=page.locator('.project-photo-gallery[data-photo-owner="project"]');await project.getByRole('button',{name:'Edit photos',exact:true}).click();await project.getByLabel('Photo library files').setInputFiles({name:'cover.png',mimeType:'image/png',buffer:PNG});await expect(project.getByRole('region',{name:'Photo viewer'}).locator('img')).toHaveAttribute('alt','cover.png');await page.getByRole('button',{name:'All projects',exact:true}).click();await expect(page.locator('[data-catalog-id="'+f.id+'"] img')).toHaveJSProperty('naturalWidth',1);
 });
 for(const width of [390,1440])test('ordered gallery upload feedback and failed attachment preserve existing photos at '+width,async({page,request,context})=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);await page.goto('/project.html?project='+f.id+'&item='+f.itemId);const root=page.locator('.project-photo-gallery');await root.getByRole('button',{name:'Edit photos',exact:true}).click();
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);await page.goto('/project.html?project='+f.id+'&item='+f.itemId);const root=page.locator('[data-section="part-photo-section"]');await root.getByRole('button',{name:'Edit photos',exact:true}).click();
  let release;const paused=new Promise(r=>release=r);await page.route('**/files/prepare',async route=>{await paused;await route.continue();});const upload=root.getByLabel('Photo library files').setInputFiles({name:'pending.png',mimeType:'image/png',buffer:PNG});await expect(page.getByRole('img',{name:'Uploading photo — not saved yet'})).toBeVisible();await expect(page.getByRole('progressbar',{name:'Photo upload in progress'})).toBeVisible();release();await upload;await expect(root.locator('figure')).toHaveCount(1);const before=await f.state();
  await page.unroute('**/files/prepare');await page.route('**/media',route=>route.request().method()==='POST'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Photo save temporarily unavailable'})}):route.continue());await root.getByLabel('Photo library files').setInputFiles({name:'failed.png',mimeType:'image/png',buffer:PNG});await expect(page.locator('.project-upload-feedback:visible')).toContainText('Photo save temporarily unavailable');expect((await f.state()).media).toEqual(before.media);
 });
 
 for(const width of [390,1440])test('photo reorder gives immediate feedback and reuses thumbnails after a lost reply at '+width,async({page,request,context},testInfo)=>{
  await page.setViewportSize({width,height:1100});const f=await setup(page,request,context);await page.goto('/project.html?project='+f.id+'&item='+f.itemId);
- const root=page.locator('.project-photo-gallery'),library=root.locator('.part-photo-library'),tiles=library.locator('figure');
+ const root=page.locator('[data-section="part-photo-section"]'),library=root.locator('.part-photo-library'),tiles=library.locator('figure');
  await root.getByRole('button',{name:'Edit photos',exact:true}).click();await root.getByLabel('Photo library files').setInputFiles(['assets/default-code-photo.webp','assets/default-document-photo.webp']);await expect(tiles).toHaveCount(2);
  const initial=await tiles.evaluateAll(nodes=>nodes.map(n=>n.dataset.mediaId));
  await tiles.evaluateAll(nodes=>{nodes.forEach((node,i)=>{node.dataset.retainedTile=String(i);node.querySelector('img').dataset.retainedImage=String(i);});});

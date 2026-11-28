@@ -4,6 +4,8 @@ November 27, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 ## Current behavior
 
+- Part-page reading/editing update: framed standard-size header, compact Status above Quantity, expanded collapsible photos, Workshop source below CAD, one remembered View/Edit mode, and simplified contextual work instructions. Existing groups, nested records, revisions and restore paths remain. Selecting an instruction keeps scroll position; Focus instructions is manual.
+
 - Projects uses guarded commands, stable identities, immutable history/files, revision checks, independent Workshop copies and tested export/restore. The retired application and availability flag are gone. The owner removed 30 retired R2 folder prefixes after downloading Nov 26/27 whole-site backups and checking current file/history references; current project history, account files, Workshop files and automatic backups remain. The original 85 MB estimate was not independently remeasured.
 - Workshop uses families and products. Family fields start collapsed; products remain prominent in the existing navigation. AI lookup requires a search hint, searches supported product attachments, and keeps source evidence with applied values. Read specifications use compact rows and quiet source disclosures.
 - Saved Workshop products expose a Photos section in view and edit mode, with the shared choose/drop/paste controls and immediate photo saves. Upload retries reuse their identity; failed list refreshes do not reupload saved photos. Other product edits remain unsaved until Save product.

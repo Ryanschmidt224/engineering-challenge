@@ -747,3 +747,96 @@
   border-top: 1px solid var(--color-border);
   margin: var(--space-3) 0;
 }
+
+/* Part reading and editing share one layout; only explicit read actions remain. */
+.project-part-page:not(.is-editing) button:not([data-page-read]),
+.project-part-page:not(.is-editing) [data-page-edit],
+.project-part-page:not(.is-editing) .project-build-controls,
+.project-part-page:not(.is-editing) .part-photo-library {
+  display: none;
+}
+.project-part-page.is-editing .project-build-read {
+  display: none;
+}
+.project-part-page::after {
+  content: "";
+  display: block;
+  height: max(0px, calc(100vh - 22rem));
+  pointer-events: none;
+}
+.project-part-overview {
+  padding: 0;
+  overflow: hidden;
+}
+.project-part-overview > .project-part-title {
+  margin: 0;
+  padding: var(--space-3);
+  background: var(--color-surface-muted);
+  font-size: var(--text-body);
+  font-weight: var(--font-semibold);
+  line-height: 1.35;
+  border-bottom: 1px solid var(--color-border);
+}
+.project-part-header-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.project-part-header-body .project-build-controls,
+.project-build-read {
+  border-top: 0;
+  border-left: 1px solid var(--color-border);
+  padding: 0 0 0 var(--space-3);
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: start;
+  gap: var(--space-2);
+}
+.project-part-header-body .project-build-controls > :first-child {
+  grid-column: 1 / -1;
+}
+.project-build-read {
+  display: block;
+  font-size: var(--text-small);
+}
+.project-build-read p {
+  margin: 0 0 var(--space-1);
+}
+.project-part-page [data-section="work-instructions"] {
+  overflow-anchor: none;
+  scroll-margin-top: var(--space-3);
+}
+.project-part-page [data-section="part-photo-section"] > .ui-section__body {
+  padding-top: var(--space-2);
+}
+.project-part-page .project-photo-gallery {
+  border: 0;
+  padding: 0;
+}
+@media (max-width: 640px) {
+  .project-part-header-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-part-header-body .project-build-controls,
+  .project-build-read {
+    border-left: 0;
+    border-top: 1px solid var(--color-border);
+    padding: var(--space-2) 0 0;
+  }
+}
+
+.project-part-reading .project-tree [data-page-edit] {
+  display: none;
+}
+
+.project-part-page:not(.is-editing)
+  .ui-section__actions:not(:has([data-page-read], a:not([data-page-edit]))) {
+  display: none;
+}
+
+.project-instruction-list [aria-current="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}

@@ -1,17 +1,21 @@
-import { projectHome } from "./project-home.js?v=single-workshop-specs-20261128";
+import {
+  initPartPageMode,
+  readControl,
+} from "./part-page-mode.js?v=part-page-mode-20261128";
+import { projectHome } from "./project-home.js?v=part-page-mode-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
 import {
   systemLabel,
   itemTypeLabel,
 } from "./system-labels.js?v=capitalized-labels-20261128";
-import { projectCadLinks } from "./project-cad-links.js?v=single-workshop-specs-20261128";
+import { projectCadLinks } from "./project-cad-links.js?v=part-page-mode-20261128";
 import { projectStatusChoices } from "./project-item-model.js?v=standard-cost-20261128";
 import { loadWebsiteSettings } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { summaryAssembly } from "./project-root-view.js";
 import { containerName } from "./project-presentation.js?v=workshop-values-20261128";
 import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
-import { createProjectClient } from "./project-client.js?v=save-upload-20261128";
+import { createProjectClient } from "./project-client.js?v=part-page-mode-20261128";
 import {
   node,
   field,
@@ -25,8 +29,8 @@ import {
   editRecord,
   projectSettings,
   confirmAction,
-} from "./project-editors.js?v=single-workshop-specs-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js?v=single-workshop-specs-20261128";
+} from "./project-editors.js?v=part-page-mode-20261128";
+import { workInstructions as instructionView } from "./project-instructions.js?v=part-page-mode-20261128";
 import {
   information,
   configurationView,
@@ -36,26 +40,26 @@ import {
 import {
   createHistoryView,
   latestHistory,
-} from "./project-history-view.js?v=single-workshop-specs-20261128";
+} from "./project-history-view.js?v=part-page-mode-20261128";
 import {
   partRevisions,
   partHistoryPrompt,
-} from "./project-part-history.js?v=standard-cost-20261128";
-import { renderProjectTree } from "./project-tree-view.js?v=single-workshop-specs-20261128";
+} from "./project-part-history.js?v=part-page-mode-20261128";
+import { renderProjectTree } from "./project-tree-view.js?v=part-page-mode-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js?v=workshop-values-20261128";
 import {
   partPicture,
   projectPicture,
-} from "./project-media.js?v=single-workshop-specs-20261128";
+} from "./project-media.js?v=part-page-mode-20261128";
 import {
   workshopPartEditor,
   workshopSourceView,
-} from "./project-workshop-editor.js?v=single-workshop-specs-20261128";
+} from "./project-workshop-editor.js?v=part-page-mode-20261128";
 import { projectCatalog } from "./project-catalog.js?v=workshop-values-20261128";
-import { projectSummary } from "./project-summary.js?v=single-workshop-specs-20261128";
-import { renderProjectParts } from "./project-parts-view.js?v=single-workshop-specs-20261128";
-import { downloadProjectHTML } from "./project-html-export.js?v=single-workshop-specs-20261128";
+import { projectSummary } from "./project-summary.js?v=part-page-mode-20261128";
+import { renderProjectParts } from "./project-parts-view.js?v=part-page-mode-20261128";
+import { downloadProjectHTML } from "./project-html-export.js?v=part-page-mode-20261128";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function initProjectWorkspace(root = document) {
@@ -241,8 +245,8 @@ export function initProjectWorkspace(root = document) {
       const picture = partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
         identity = node("div", "", "project-part-identity");
+      overview.append(node("h2", containerName(item), "project-part-title"));
       identity.append(
-        node("h2", containerName(item)),
         node(
           "p",
           item.part_number +
@@ -254,7 +258,9 @@ export function initProjectWorkspace(root = document) {
       );
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));
-      overview.append(identity);
+      const headerBody = node("div", "", "project-part-header-body");
+      headerBody.append(identity);
+      overview.append(headerBody);
       container.append(overview);
       const placementTree = projectTree(state.items, state.occurrences),
         shared = state.occurrences.filter(
@@ -321,7 +327,13 @@ export function initProjectWorkspace(root = document) {
           updateBuild({ attention: value }),
         ),
       );
-      overview.append(headerControls);
+      const readBuild = node("div", "", "project-build-read");
+      readBuild.append(
+        node("p", "Status: " + systemLabel(occ.build_status)),
+        node("p", "Quantity: " + occ.quantity + " " + occ.unit),
+      );
+      if (occ.attention) readBuild.append(node("p", "Needs attention"));
+      headerBody.append(readBuild, headerControls);
       container.append(picture);
     }
     const details = window.BSUI.section({
@@ -340,6 +352,7 @@ export function initProjectWorkspace(root = document) {
       );
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
+    copy.dataset.pageEdit = "";
     copy.href =
       "workshop.html?" +
       new URLSearchParams({
@@ -396,7 +409,7 @@ export function initProjectWorkspace(root = document) {
     );
     container.append(details.root);
     const source = workshopSourceView(context, item);
-    if (source) container.append(source);
+
     if (item.is_assembly && !summary) {
       const assembly = window.BSUI.section({
         title: "Subassembly",
@@ -409,21 +422,29 @@ export function initProjectWorkspace(root = document) {
         button("Add subassembly", () =>
           editItem(context, null, null, { assembly: true, parentId: occ.id }),
         ),
-        button("Open subassembly BOM", () =>
-          navigate(projectId, item.id, "bom", occ.id),
+        readControl(
+          button("Open subassembly BOM", () =>
+            navigate(projectId, item.id, "bom", occ.id),
+          ),
         ),
-        button("Open Archive", () => openHistory(item.id, null, "archive")),
+        readControl(
+          button("Open Archive", () => openHistory(item.id, null, "archive")),
+        ),
       );
       container.append(assembly.root);
     }
     container.append(workInstructions(item, context), fileArea);
+    if (source) container.append(source);
+    if (!summary) initPartPageMode(container, pageActions, context);
     const history = window.BSUI.section({
       title: summary ? "Assembly history" : "History",
       role: "item-history",
     });
     window.BSUI.sectionActions(history.body, {
       primary: button("Add entry", () => editRecord(context)),
-      secondary: [button("View all history", () => openHistory(item.id))],
+      secondary: [
+        readControl(button("View all history", () => openHistory(item.id))),
+      ],
     });
     const panel = historyPanel || revisionsHistory();
     panel.body.append(history.root);

@@ -3,7 +3,8 @@ import { requestResult } from "./request-result.js";
 // edited content receives a new operation. Conflicts never retry automatically.
 export function createProjectClient({ fetcher = fetch } = {}) {
   let state = null,
-    loadSequence = 0;
+    loadSequence = 0,
+    uploading = 0;
   const pending = new Map(),
     uploads = new WeakMap();
   async function request(path, options = {}, valid) {
@@ -159,11 +160,13 @@ export function createProjectClient({ fetcher = fetch } = {}) {
       );
       return job.result;
     };
+    uploading++;
     job.running = run();
     try {
       return await job.running;
     } finally {
       job.running = null;
+      uploading--;
     }
   }
   return {
@@ -172,6 +175,18 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     write,
     upload,
     acknowledge,
+    get hasPendingChanges() {
+      return (
+        uploading > 0 ||
+        [...pending.values()].some(
+          (entry) =>
+            entry.running ||
+            (!entry.confirmed &&
+              (!state ||
+                entry.body.expectedRevision === state.project.revision)),
+        )
+      );
+    },
     get state() {
       return state;
     },

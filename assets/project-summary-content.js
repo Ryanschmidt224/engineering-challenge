@@ -9,7 +9,7 @@ import { normalizeOverview } from "./project-overview-model.js?v=cad-details-202
 import {
   editable,
   confirmAction,
-} from "./project-editors.js?v=single-workshop-specs-20261128";
+} from "./project-editors.js?v=part-page-mode-20261128";
 import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
 import { fileLink } from "./project-information.js?v=standard-cost-20261128";
 const button = (...args) => window.BSUI.button(...args);
