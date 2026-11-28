@@ -142,6 +142,14 @@ async function sourcePlan(env, project, input, data, previous = null) {
     ),
     requirements = data.requirements ?? previous?.requirements ?? {};
   validateFamilyValues(fields, requirements);
+  if (data.specifications !== undefined) {
+    if (previous || typeof data.importDetails !== "boolean")
+      throw Error("Use the new-part specification form.");
+    validateFamilyValues(
+      fields.filter((row) => !row.hidden),
+      data.specifications,
+    );
+  }
   for (const old of previous?.snapshot?.fields || []) {
     const current = fields.find((row) => row.id === old.id);
     if (
@@ -318,7 +326,13 @@ async function sourcePlan(env, project, input, data, previous = null) {
         field_id: row.id,
         label: row.label,
         unit: row.unit,
-        ...(row.value !== undefined ? { value: row.value } : {}),
+        ...(data.specifications !== undefined
+          ? present(data.specifications[row.id])
+            ? { value: data.specifications[row.id] }
+            : {}
+          : row.value !== undefined
+            ? { value: row.value }
+            : {}),
       })),
     },
   };

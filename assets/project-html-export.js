@@ -1,7 +1,7 @@
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { summaryParts } from "./project-summary.js?v=standard-cost-20261128";
+import { summaryParts } from "./project-summary.js?v=single-workshop-specs-20261128";
 
 // A display consumer of the existing verified .bsproject export. It neither
 // changes that format nor participates in import, recovery or guarded saves.

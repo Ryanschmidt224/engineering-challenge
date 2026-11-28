@@ -1,7 +1,7 @@
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { homePreference } from "./project-home-model.js?v=project-home-20261128";
-import { projectHomeOverview } from "./project-home-overview.js?v=standard-cost-20261128";
-import { projectHomeStatus } from "./project-home-status.js?v=standard-cost-20261128";
+import { projectHomeOverview } from "./project-home-overview.js?v=single-workshop-specs-20261128";
+import { projectHomeStatus } from "./project-home-status.js?v=single-workshop-specs-20261128";
 const preference = homePreference();
 export async function projectHome(ctx, main, renderDetails) {
   const toolbar = node("div", "", "project-home-toolbar"),

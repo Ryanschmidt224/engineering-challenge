@@ -127,3 +127,16 @@ test('package purchase basis freezes into projects, supports explicit edits and 
  const result=await(await handleProjectWorkspace(new Request(engineOrigin+'/api/project-engine/projects/'+target+'/state'),f.env,f.owner)).json();assert.deepEqual(result.items[0].fields.cost,item.fields.cost);
  }finally{f.db.close();}
 });
+
+
+test('single import specifications are project facts while source values remain frozen, including unchecked blanks',async()=>{
+ const f=await engineFixture();try{
+ const selection=await catalog(f,{photo:false});
+ const added=await f.call('/workshop-items','POST',{selection,importDetails:true,specifications:{bore:7,sealed:false},requirements:{bore:7}});assert.equal(added.status,200,JSON.stringify(added));
+ let state=(await f.call('/state')).result;assert.equal(state.items[0].fields.specs.find(row=>row.field_id==='bore').value,7);assert.equal(state.selections[0].snapshot.fields.find(row=>row.id==='bore').value,8);assert.equal(state.selections[0].snapshot.product.field_values.bore,8);
+ const blank=await f.call('/workshop-items','POST',{selection,importDetails:false,specifications:{}});assert.equal(blank.status,200,JSON.stringify(blank));state=(await f.call('/state')).result;assert.ok(state.items.find(row=>row.id===blank.result.itemId).fields.specs.every(row=>!Object.hasOwn(row,'value')));
+ const manual=await f.call('/workshop-items','POST',{selection,importDetails:false,specifications:{bore:'8–10, test fit'}});assert.equal(manual.status,200,JSON.stringify(manual));
+ assert.equal((await f.call('/workshop-items','POST',{selection,importDetails:true,specifications:{unknown:4}})).status,400);
+ assert.equal((await f.call('/workshop-items','POST',{selection,importDetails:'true',specifications:{bore:7}})).status,400);
+ }finally{f.db.close();}
+});
