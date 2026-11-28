@@ -48,26 +48,26 @@ function editor(ctx, title, label, data, fields) {
 export function overviewSections(ctx) {
   const data = normalizeOverview(ctx.client.state.project.overview || {}),
     summary = window.BSUI.section({
-      title: "Project summary",
+      title: "Project description",
       role: "summary-description",
       tooltip:
         "A working summary. Original intent below preserves what you originally set out to achieve.",
     }),
     intent = window.BSUI.section({
-      title: "Project Intent & Milestones",
+      title: "Project intent & milestones",
       role: "summary-milestones",
     }),
     notes = window.BSUI.section({
-      title: "Unstructured Notes",
+      title: "Project notes",
       role: "summary-notes",
       count: data.notes.length,
       countLabel: ["record", "records"],
     });
-  sectionEdit(summary, "Edit summary", () => {
+  sectionEdit(summary, "Edit description", () => {
     const { draft, e } = editor(
       ctx,
-      "Edit project summary",
-      "Save summary",
+      "Edit project description",
+      "Save description",
       {
         action: "summary",
         shortSummary: data.shortSummary,
@@ -75,8 +75,8 @@ export function overviewSections(ctx) {
         tags: data.tags,
       },
       [
-        ["shortSummary", "Short summary (40 characters max)", 40, "text"],
-        ["description", "Long summary", 12000],
+        ["shortSummary", "Short description (40 characters max)", 40, "text"],
+        ["description", "Description", 12000],
       ],
     );
     const tags = node("fieldset"),
@@ -103,7 +103,7 @@ export function overviewSections(ctx) {
   });
   if (data.shortSummary)
     summary.body.append(
-      node("strong", "Short summary (40 characters max)"),
+      node("strong", "Short description (40 characters max)"),
       node("p", data.shortSummary, "project-summary-short"),
     );
   if (data.description)

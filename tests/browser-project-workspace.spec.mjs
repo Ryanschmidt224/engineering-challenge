@@ -155,3 +155,6 @@ test("revision pagination appends each copy once when Load earlier is clicked tw
  for(let n=0;n<52;n++){const response=await context.request.post(base+"/items/"+itemId+"/revisions",{headers:{origin:"http://127.0.0.1:4173"},data:{operationId:crypto.randomUUID(),expectedRevision:revision,entryDetails:{whatChanged:"Checkpoint "+n}}});expect(response.ok(),await response.text()).toBe(true);revision=(await response.json()).revision;}
  await page.reload();const section=page.locator('[data-section="part-revisions"]');await openDetails(section);await expect(section.locator('[data-section="part-revision"]')).toHaveCount(50);await section.getByRole("button",{name:"Load earlier revisions",exact:true}).evaluate(button=>{button.click();button.click();});await expect(section.locator('[data-section="part-revision"]')).toHaveCount(52);await expect(section.getByRole("button",{name:"Load earlier revisions",exact:true})).not.toBeVisible();
 });
+
+// Revision/archive workflows use the existing working page, now named Details.
+test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("bs-project-home-view", "details")); });

@@ -53,3 +53,6 @@ test('CAD details start read-only, overrides survive refresh, and detected mode 
  await edit.getByRole('button',{name:'Save link',exact:true}).click();await expect(edit).not.toBeVisible();
  expect(JSON.parse((await f.state()).project.overview).cadLinks[0].manual).toBe(false);
 });
+
+// These workflows exercise the existing working page, now named Details.
+test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("bs-project-home-view", "details")); });

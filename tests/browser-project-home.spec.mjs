@@ -1,0 +1,39 @@
+import {test,expect} from '@playwright/test';
+const origin='http://127.0.0.1:4173';
+async function fixture(page,context,request){
+ const {cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);
+ const project=crypto.randomUUID(),base='/api/project-engine/projects/'+project;
+ const state=async()=>(await(await context.request.get(base+'/state')).json());
+ const write=async(path,data,method='POST')=>{const r=await context.request.fetch(base+path,{method,headers:{origin},data:{operationId:crypto.randomUUID(),expectedRevision:path===''?null:(await state()).project.revision,...data}});expect(r.ok(),await r.text()).toBe(true);return r.json();};
+ await write('',{name:'Three project views',prefix:'HB',digits:3});
+ const assembly=await write('/items',{details:{name:'Frame',is_assembly:true},build:{quantity:2,build_status:'in_progress'}});
+ const part=await write('/items',{parentId:assembly.occurrenceId,details:{name:'Plate',fields:{supply:'purchased',individual_cost:2.5}},build:{quantity:3,build_status:'complete',attention:true}});
+ const old=await write('/items',{details:{name:'Archived work'}});await write('/items/'+old.itemId+'/archive',{});
+ await write('/overview',{action:'summary',shortSummary:'Compact bench project',description:'Actual saved project description.',tags:['Electronics']},'PATCH');
+ await write('/overview',{action:'intent',record:{goal:'A stable bench assembly.',success:'Fits the workbench.',plan:''}},'PATCH');
+ await write('/overview',{action:'milestone',record:{title:'Fit checked',significance:'The mounting pattern fits.',result:'Keep the hole spacing.'}},'PATCH');
+ const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+ const files=[];
+ for(const name of ['First view.png','Second view.png']){
+  const prepared=await write('/files/prepare',{name,content_type:'image/png'});
+  const uploaded=await context.request.put(base+'/files/'+prepared.fileId+'/bytes',{headers:{origin,'x-operation-id':crypto.randomUUID(),'x-project-revision':(await state()).project.revision},data:bytes});expect(uploaded.ok(),await uploaded.text()).toBe(true);
+  await write('/files/'+prepared.fileId+'/admit',{role:'support'});files.push(prepared.fileId);
+ }
+ await write('/media',{role:'photo',fileIds:files});
+ await page.goto('/project.html?project='+project);return {project,base,state,part};
+}
+for(const width of [390,1440])test('home modes show saved data, preserve last selection and keep Overview status-free at '+width,async({page,context,request},info)=>{
+ await page.setViewportSize({width,height:1000});const f=await fixture(page,context,request),before=await f.state();let writes=0;page.on('request',request=>{if(request.url().includes(f.base)&&request.method()!=='GET')writes++;});
+ const overview=page.locator('[data-home-view="overview"]');await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await expect(overview).toContainText('Actual saved project description.');await expect(overview).toContainText('$15.00');await expect(overview).toContainText('A stable bench assembly.');await expect(overview).not.toContainText('Fit checked');await expect(overview).not.toContainText('Needs attention');await expect(overview).not.toContainText('Not started');await expect(overview.locator('input,textarea,select')).toHaveCount(0);
+ await expect(overview.getByRole('img')).toHaveAttribute('alt','First view.png');
+ await overview.getByRole('button',{name:'Next photo',exact:true}).click();await expect(overview.getByRole('img')).toHaveAttribute('alt','Second view.png');
+ await overview.getByRole('button',{name:'Previous photo',exact:true}).click();await expect(overview.getByRole('img')).toHaveAttribute('alt','First view.png');
+ await expect(page.getByRole('table',{name:'Overview bill of materials',exact:true})).toContainText('6');await expect(overview).not.toContainText('Archived work');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await overview.screenshot({path:info.outputPath('project-overview.png')});
+ await page.getByRole('button',{name:'Status',exact:true}).click();const status=page.locator('[data-home-view="status"]');await expect(status).toContainText('1 / 2');await expect(status).toContainText('Fit checked');await expect(status).toContainText('Keep the hole spacing.');await expect(status).not.toContainText('$15.00');await expect(status.locator('img')).toHaveCount(0);await status.getByLabel('Show tasks',{exact:true}).selectOption('attention');await expect(status.locator('.project-home-task')).toHaveCount(1);await expect(status).not.toContainText('Archived work');
+ await page.reload();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Details',exact:true}).click();const details=page.locator('[data-home-view="details"]');await details.locator('[data-section="summary-description"] > summary').click();await expect(details.getByRole('button',{name:'Edit description',exact:true})).toBeVisible();await page.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Details',exact:true}).click();await expect(details.locator('[data-section="summary-description"]')).toHaveAttribute('open','');
+ await page.reload();await expect(page.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await page.getByRole('button',{name:'Project home',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');expect(writes).toBe(0);expect(await f.state()).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+test('home remains usable when browser preference storage is unavailable',async({page,context,request})=>{
+ await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='bs-project-home-view')throw new DOMException('denied');return original.call(this,key,value);};});
+ await fixture(page,context,request);await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await page.getByRole('button',{name:'Project home',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');
+});
