@@ -1,4 +1,8 @@
-import { addWorkshopPart } from "./project-workshop-browser.js?v=workshop-fast-photos-20261128";
+import {
+  costRows,
+  workshopCost,
+} from "./cost-model.js?v=standard-cost-20261128";
+import { addWorkshopPart } from "./project-workshop-browser.js?v=standard-cost-20261128";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   node,
@@ -9,9 +13,9 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=workshop-fast-photos-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
-import { information } from "./project-information.js?v=cad-details-20261128";
+} from "./project-editors.js?v=standard-cost-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=standard-cost-20261128";
+import { information } from "./project-information.js?v=standard-cost-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
@@ -163,7 +167,7 @@ export function workshopPartEditor(
         ],
         ["Manufacturer", product?.manufacturer],
         ["Manufacturer part number", product?.mpn],
-        ["Unit price (USD)", product?.unit_price],
+        ...costRows(workshopCost(product)),
         ...rows
           .filter((row) => present(values[row.id]))
           .map((row) => [

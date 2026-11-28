@@ -50,7 +50,9 @@ for(const width of [1440,390])test("container identity and familiar field groups
  await page.goto("/project.html?"+new URLSearchParams({project:f.id,item:f.part.itemId,occurrence:f.part.occurrenceId}));
  await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part details",exact:true}).click();
  const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
- await expect(editor.locator("legend:visible")).toHaveText(["Part identity","Part details","Display options"]);
+ await expect(editor.locator("legend:visible")).toHaveText(["Part identity","Part details","Purchasing","Display options"]);
+ await expect(editor.getByLabel("Cost",{exact:true})).toBeVisible();await expect(editor.getByLabel("Outside vendor",{exact:true})).toBeHidden();
+ await editor.getByLabel("Purchased",{exact:true}).selectOption("per_package");await editor.getByLabel("Parts per package",{exact:true}).fill("5");await editor.getByLabel("Cost",{exact:true}).fill("12");await expect(editor.locator(".cost-fields")).toContainText("$2.40 per part");
  await expect(editor.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("A very long mounting bracket");
  await editor.getByLabel("Part Name (Generic)",{exact:true}).fill("Mounting bracket");
  await editor.getByLabel("Purpose (optional)",{exact:true}).fill("Hold the controller in place");
@@ -59,7 +61,7 @@ for(const width of [1440,390])test("container identity and familiar field groups
  await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor).not.toBeVisible();await page.reload();
  await expect(page.locator(".project-part-identity h2")).toHaveText("Mounting bracket");
  await expect(page.locator('[data-occurrence-id="'+f.part.occurrenceId+'"] strong')).toContainText("Mounting bracket");
- const saved=(await f.state()).items.find(item=>item.id===f.part.itemId);expect(saved.name).toBe("A very long mounting bracket");expect(saved.short_name).toBe("Mounting bracket");expect(saved.fields.purpose).toBe("Hold the controller in place");expect(saved.revision_level).toBe(1);
+ const saved=(await f.state()).items.find(item=>item.id===f.part.itemId);expect(saved.name).toBe("A very long mounting bracket");expect(saved.short_name).toBe("Mounting bracket");expect(saved.fields.purpose).toBe("Hold the controller in place");expect(saved.revision_level).toBe(1);expect(saved.fields.cost).toEqual({price:12,basis:"per_package",packageQuantity:5,currency:"USD"});
  await page.locator('[data-section="details"] > summary').click();await expect(page.locator('[data-section="details"]')).toContainText("A very long mounting bracket");
  await page.screenshot({path:testInfo.outputPath("familiar-container.png"),fullPage:true});
 });

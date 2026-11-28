@@ -1,4 +1,4 @@
-import { fieldHelp } from "./project-item-fields.js?v=cad-details-20261128";
+import { fieldHelp } from "./project-item-fields.js?v=standard-cost-20261128";
 import { checkbox, node } from "./workshop-ui.js?v=workshop-values-20261128";
 // Persist the user's choice; equal names alone do not imply linked fields.
 export function identityNameLink(

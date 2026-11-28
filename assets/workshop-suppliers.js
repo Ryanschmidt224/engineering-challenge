@@ -1,3 +1,8 @@
+import { costEditor } from "./cost-editor.js?v=standard-cost-20261128";
+import {
+  workshopCost,
+  unitCost,
+} from "./cost-model.js?v=standard-cost-20261128";
 import {
   panel,
   field,
@@ -6,19 +11,17 @@ import {
 } from "./workshop-ui.js?v=workshop-values-20261128";
 export function supplierLinksEditor(record, mark, repaint) {
   const ordering = panel("Supplier links");
-  const price = field(
-    "Unit price (USD)",
-    record.unit_price,
-    (value) => {
-      record.unit_price = value;
+  ordering.append(
+    costEditor(workshopCost(record), (cost) => {
+      Object.assign(record, {
+        cost_basis: cost.basis,
+        unit_price: unitCost(cost),
+        bulk_cost: cost.basis === "per_package" ? cost.price : null,
+        package_quantity: cost.packageQuantity,
+      });
       mark();
-    },
-    { type: "number" },
+    }),
   );
-  price.querySelector("input").min = "0";
-  price.querySelector("input").title =
-    "Price for one part, in USD. Leave blank when unknown; zero is allowed. Copies into project cost estimates when this product is selected. Existing project copies keep their recorded prices.";
-  ordering.append(price);
   record.supplier_links.forEach((supplier, index) => {
     const row = node("fieldset", "", "supplier-reference");
     row.append(node("legend", "Supplier " + (index + 1)));

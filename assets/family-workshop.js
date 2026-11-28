@@ -1,5 +1,9 @@
+import {
+  costRows,
+  workshopCost,
+} from "./cost-model.js?v=standard-cost-20261128";
 import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
-import { supplierLinksEditor } from "./workshop-suppliers.js?v=workshop-values-20261128";
+import { supplierLinksEditor } from "./workshop-suppliers.js?v=standard-cost-20261128";
 import { actionBar } from "./photo-editor.js";
 import { fieldLookupEvidence } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
@@ -879,7 +883,8 @@ function renderInstanceRead(entity, record, selected) {
   ) {
     const suppliers = panel("Supplier links");
     if (record.unit_price !== null && record.unit_price !== undefined)
-      appendRead(suppliers, "Unit price (USD)", record.unit_price);
+      for (const [label, value] of costRows(workshopCost(record)))
+        appendRead(suppliers, label, value);
     for (const supplier of record.supplier_links) {
       appendRead(suppliers, "Supplier", supplier.supplier);
       appendRead(suppliers, "Supplier part number", supplier.part_number);

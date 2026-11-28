@@ -1,3 +1,7 @@
+import {
+  costRows,
+  workshopCost,
+} from "./cost-model.js?v=standard-cost-20261128";
 import { workshopCatalog } from "./project-workshop-catalog.js?v=workshop-fast-photos-20261128";
 import {
   node,
@@ -9,8 +13,8 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=workshop-fast-photos-20261128";
-import { information } from "./project-information.js?v=cad-details-20261128";
+} from "./project-editors.js?v=standard-cost-20261128";
+import { information } from "./project-information.js?v=standard-cost-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 
@@ -458,7 +462,7 @@ export function addWorkshopPart(
           ],
           ["Manufacturer", p?.manufacturer],
           ["Manufacturer part number", p?.mpn],
-          ["Unit price (USD)", p?.unit_price],
+          ...costRows(workshopCost(p)),
           ...rows
             .filter((row) => present(values[row.id]))
             .map((row) => [
