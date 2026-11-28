@@ -1,5 +1,5 @@
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import { overviewSections } from "./project-summary-content.js?v=cad-details-20261128";
+import { overviewSections } from "./project-summary-content.js?v=project-home-20261128";
 import { costSection } from "./project-summary-cost.js?v=cad-details-20261128";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { dataTable } from "./data-table.js";

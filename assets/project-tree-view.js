@@ -303,7 +303,7 @@ export function renderProjectTree(
       small: true,
     });
   root.classList.add("project-tree-root");
-  root.setAttribute("aria-label", "Open project summary");
+  root.setAttribute("aria-label", "Open project home");
   root.setAttribute(
     "aria-current",
     String(
@@ -313,7 +313,7 @@ export function renderProjectTree(
   );
   root.append(
     node("strong", projectLabel(state.project)),
-    node("span", "Project summary", "project-tree-root-caption"),
+    node("span", "Project home", "project-tree-root-caption"),
   );
   rootMore.setAttribute("aria-label", "Project tree actions");
   const rootRow = node("div", "", "project-tree-row");

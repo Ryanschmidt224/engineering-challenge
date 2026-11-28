@@ -1,0 +1,184 @@
+/* Project home views. Details retains the existing section layout. */
+.project-home-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.project-home-toolbar h2 {
+  margin: 0;
+}
+.project-home-switch {
+  display: flex;
+  gap: var(--space-1);
+  padding: 3px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+.project-home-switch .ui-button {
+  border: 0;
+  min-height: 34px;
+}
+.project-home-switch .ui-button[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.project-home-panel,
+.project-home-overview,
+.project-home-status {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.project-home-panel[hidden] {
+  display: none;
+}
+.project-home-card {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  padding: var(--space-4);
+}
+.project-home-section-title {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-muted);
+  font-size: var(--text-body);
+}
+.project-home-hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: var(--space-5);
+}
+.project-home-cover {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.project-home-cover img {
+  display: block;
+  width: 100%;
+  height: 325px;
+  object-fit: contain;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-medium);
+  cursor: zoom-in;
+}
+.project-home-photo-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  gap: var(--space-2);
+}
+.project-home-no-photo {
+  min-height: 250px;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-muted);
+  margin: 0;
+  border-radius: var(--radius-medium);
+}
+.project-home-intro {
+  min-width: 0;
+}
+.project-home-intro h3 {
+  margin: var(--space-3) 0;
+  font-size: var(--text-title);
+}
+.project-home-intro p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-home-read-only {
+  display: block;
+  font-size: var(--text-small);
+  margin-top: var(--space-2);
+}
+.project-home-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.project-home-stat {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+.project-home-stat > span,
+.project-home-stat > small {
+  display: block;
+  font-size: var(--text-small);
+}
+.project-home-stat > strong {
+  display: block;
+  margin: var(--space-1) 0;
+  font-size: var(--text-title);
+  overflow-wrap: anywhere;
+}
+.project-home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.project-home-task {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.project-home-task > div {
+  min-width: 0;
+}
+.project-home-task small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.project-home-task-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.project-home-milestone {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) 0;
+}
+.project-home-milestone h4 {
+  margin: 0 0 var(--space-1);
+}
+@media (max-width: 1100px) {
+  .project-home-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .project-home-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .project-home-switch {
+    width: 100%;
+  }
+  .project-home-switch .ui-button {
+    flex: 1;
+    padding-inline: var(--space-2);
+  }
+  .project-home-cover img {
+    height: 245px;
+  }
+  .project-home-stats {
+    gap: var(--space-2);
+  }
+  .project-home-stat {
+    padding: var(--space-2);
+  }
+}

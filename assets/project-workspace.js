@@ -1,3 +1,4 @@
+import { projectHome } from "./project-home.js?v=project-home-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
 import {
@@ -40,7 +41,7 @@ import {
   partRevisions,
   partHistoryPrompt,
 } from "./project-part-history.js?v=cad-details-20261128";
-import { renderProjectTree } from "./project-tree-view.js?v=cad-details-20261128";
+import { renderProjectTree } from "./project-tree-view.js?v=project-home-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js?v=workshop-values-20261128";
 import {
@@ -52,9 +53,9 @@ import {
   workshopSourceView,
 } from "./project-workshop-editor.js?v=cad-details-20261128";
 import { projectCatalog } from "./project-catalog.js?v=workshop-values-20261128";
-import { projectSummary } from "./project-summary.js?v=cad-details-20261128";
+import { projectSummary } from "./project-summary.js?v=project-home-20261128";
 import { renderProjectParts } from "./project-parts-view.js?v=cad-details-20261128";
-import { downloadProjectHTML } from "./project-html-export.js?v=cad-details-20261128";
+import { downloadProjectHTML } from "./project-html-export.js?v=project-home-20261128";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function initProjectWorkspace(root = document) {
@@ -505,7 +506,7 @@ export function initProjectWorkspace(root = document) {
     const view = url.searchParams.get("view") || "part",
       pages = node("nav", "", "project-navigation ui-navigation-list");
     pages.setAttribute("aria-label", "Project pages");
-    const summary = button("Project summary", () => navigate(projectId)),
+    const summary = button("Project home", () => navigate(projectId)),
       parts = button("Parts Management", () =>
         navigate(projectId, null, "parts"),
       ),
@@ -603,59 +604,64 @@ export function initProjectWorkspace(root = document) {
     }
     if (itemId) await renderPart(main, itemId);
     else {
-      const rootAssembly = summaryAssembly(
-          projectTree(state.items, state.occurrences),
-        ),
-        photos = window.BSUI.section({
-          title: "Project photos",
-          role: "summary-photos",
-          open: summaryPhotoState.get(projectId) ?? true,
-        }),
-        picture = projectPicture(ctx(), {
-          assembly: rootAssembly?.item,
-          gallery: true,
-        });
-      const photoProjectId = projectId;
-      photos.root.addEventListener("toggle", () =>
-        summaryPhotoState.set(photoProjectId, photos.root.open),
+      await projectHome(ctx(), main, (area) =>
+        renderProjectDetails(area, state, sequence),
       );
-      photos.root.classList.add("project-summary-overview");
-      photos.body.append(picture);
-      main.append(photos.root, projectSummary(ctx()), projectCadLinks(ctx()));
-      const historyPanel = revisionsHistory();
-      if (rootAssembly) {
-        const assembly = window.BSUI.section({
-          title: "Top assembly · " + rootAssembly.item.part_number,
-          role: "summary-assembly",
-          open: true,
-        });
-        main.append(assembly.root);
-        await renderPart(assembly.body, rootAssembly.item.id, {
-          placement: rootAssembly.occurrence.id,
-          summary: true,
-          historyPanel,
-        });
-      }
-      const history = window.BSUI.section({
-          title: "Project history",
-          role: "project-history",
-        }),
-        archived = state.occurrences.filter((row) => row.removed_at !== null),
-        folder = window.BSUI.section({
-          title: "Archive",
-          role: "archive-folder",
-          count:
-            archived.length +
-            state.steps.filter((row) => row.retired_at).length,
-        });
-      folder.body.append(
-        button("Open Archive", () => openHistory("", null, "archive")),
-      );
-      history.body.append(folder.root);
-      historyPanel.body.append(history.root);
-      main.append(historyPanel.root);
     }
   }
+  async function renderProjectDetails(main, state, sequence) {
+    const rootAssembly = summaryAssembly(
+        projectTree(state.items, state.occurrences),
+      ),
+      photos = window.BSUI.section({
+        title: "Project photos",
+        role: "summary-photos",
+        open: summaryPhotoState.get(projectId) ?? true,
+      }),
+      picture = projectPicture(ctx(), {
+        assembly: rootAssembly?.item,
+        gallery: true,
+      });
+    const photoProjectId = projectId;
+    photos.root.addEventListener("toggle", () =>
+      summaryPhotoState.set(photoProjectId, photos.root.open),
+    );
+    photos.root.classList.add("project-summary-overview");
+    photos.body.append(picture);
+    main.append(photos.root, projectSummary(ctx()), projectCadLinks(ctx()));
+    const historyPanel = revisionsHistory();
+    if (rootAssembly) {
+      const assembly = window.BSUI.section({
+        title: "Top assembly · " + rootAssembly.item.part_number,
+        role: "summary-assembly",
+        open: true,
+      });
+      main.append(assembly.root);
+      await renderPart(assembly.body, rootAssembly.item.id, {
+        placement: rootAssembly.occurrence.id,
+        summary: true,
+        historyPanel,
+      });
+    }
+    const history = window.BSUI.section({
+        title: "Project history",
+        role: "project-history",
+      }),
+      archived = state.occurrences.filter((row) => row.removed_at !== null),
+      folder = window.BSUI.section({
+        title: "Archive",
+        role: "archive-folder",
+        count:
+          archived.length + state.steps.filter((row) => row.retired_at).length,
+      });
+    folder.body.append(
+      button("Open Archive", () => openHistory("", null, "archive")),
+    );
+    history.body.append(folder.root);
+    historyPanel.body.append(history.root);
+    main.append(historyPanel.root);
+  }
+
   function revealLinkedRecord(state, url) {
     const recordId = url.searchParams.get("record"),
       record = state.records.find(
