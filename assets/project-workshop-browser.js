@@ -241,7 +241,7 @@ export function addWorkshopPart(
     ),
     node(
       "p",
-      "The part’s source, specifications, price and attachments are copied. Changes in this project leave the Workshop original unchanged.",
+      "Changes in this project leave the Workshop original unchanged.",
       "muted",
     ),
   );
