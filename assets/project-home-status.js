@@ -8,7 +8,7 @@ import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import {
   homeCard,
   homeStat,
-} from "./project-home-overview.js?v=workshop-fast-photos-20261128";
+} from "./project-home-overview.js?v=standard-cost-20261128";
 export function projectHomeStatus(ctx) {
   const { tasks, complete, notStarted, attention, overview } = projectHomeData(
       ctx.client.state,

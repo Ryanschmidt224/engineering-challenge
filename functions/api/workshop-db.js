@@ -1,3 +1,4 @@
+import { workshopCost, workshopCostFields } from "../../assets/cost-model.js";
 import { verifyDocumentCompletion } from "./workshop-document-completion.js";
 import { normalizeLookupProvenance } from "../../assets/workshop-lookup-provenance.js";
 import { migrateWorkshop } from "./workshop-migrations.js";
@@ -6,7 +7,6 @@ import {
   validateFamilyValues,
   validId,
   isWebUrl,
-  workshopUnitPrice,
   workshopPartSource,
 } from "../../assets/family-model.js";
 import { isAdmin } from "./auth.js";
@@ -298,6 +298,25 @@ export async function saveWorkshopEntity(request, env, input) {
         provenance,
         parseRow(previous)?.lookup_provenance,
       );
+      const costs = workshopCostFields(
+        workshopCost({
+          unit_price:
+            record.unit_price === undefined
+              ? previous?.unit_price
+              : record.unit_price,
+          bulk_cost:
+            record.bulk_cost === undefined
+              ? record.unit_price !== undefined &&
+                record.unit_price !== previous?.unit_price
+                ? null
+                : previous?.bulk_cost
+              : record.bulk_cost,
+          package_quantity:
+            record.package_quantity === undefined
+              ? (previous?.package_quantity ?? 1)
+              : record.package_quantity,
+        }),
+      );
       return writeSimple(
         db,
         tables.product,
@@ -310,11 +329,7 @@ export async function saveWorkshopEntity(request, env, input) {
           supplier_links: JSON.stringify(suppliers),
           notes: text(record.notes, 12000),
           field_values: JSON.stringify(record.field_values),
-          unit_price: workshopUnitPrice(
-            record.unit_price === undefined
-              ? previous?.unit_price
-              : record.unit_price,
-          ),
+          ...costs,
           part_source: workshopPartSource(
             record.part_source ?? previous?.part_source ?? "purchased",
           ),

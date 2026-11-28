@@ -1,68 +1,11 @@
+import { costEditor } from "./cost-editor.js?v=standard-cost-20261128";
+import { money, recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { sectionEdit } from "./section-edit.js";
-import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
+import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
-import { editable } from "./project-editors.js?v=workshop-fast-photos-20261128";
-export function recordedPrice(item) {
-  const f = item.fields || {};
-  if (f.supply === "purchased") {
-    const quantity = f.package_quantity || 1;
-    if (typeof f.bulk_cost === "number")
-      return {
-        price: f.bulk_cost,
-        packageQuantity: quantity,
-        basis: "per_package",
-        currency: "USD",
-      };
-    if (typeof f.individual_cost === "number")
-      return {
-        price: f.individual_cost,
-        packageQuantity: quantity,
-        basis: "per_part",
-        currency: "USD",
-      };
-  }
-  if (typeof f.workshop_unit_price === "number")
-    return {
-      price: f.workshop_unit_price,
-      packageQuantity: 1,
-      basis: "per_part",
-      currency: "USD",
-    };
-  const specs = item.fields?.specs || [],
-    find = (labels) => {
-      const rows = specs.filter(
-        (s) =>
-          labels.includes(s.label) &&
-          typeof s.value === "number" &&
-          Number.isFinite(s.value) &&
-          s.value >= 0,
-      );
-      return rows.length === 1 ? rows[0] : null;
-    },
-    unit = find([
-      "Historical individual price",
-      "Historical part price",
-      "Unit price",
-    ]),
-    pack = find(["Historical package price", "Package price"]),
-    quantity = find(["Historical package quantity", "Package quantity"]);
-  if (pack?.unit === "USD" && quantity?.value > 0)
-    return {
-      price: pack.value,
-      packageQuantity: quantity.value,
-      basis: "per_package",
-      currency: "USD",
-    };
-  if (unit?.unit === "USD")
-    return {
-      price: unit.value,
-      packageQuantity: quantity?.value > 0 ? quantity.value : 1,
-      basis: "per_part",
-      currency: "USD",
-    };
-  return null;
-}
+import { editable } from "./project-editors.js?v=standard-cost-20261128";
+export { recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
 export function projectCosts(rows, overview) {
   const totals = { individual: 0, bulk: 0, priced: 0, total: 0 };
   for (const row of rows) {
@@ -71,7 +14,8 @@ export function projectCosts(rows, overview) {
     const p = overview.prices[row.item.id] || recordedPrice(row.item);
     if (!p) continue;
     const f = row.item.fields || {},
-      direct = !overview.prices[row.item.id] && f.supply === "purchased",
+      direct =
+        !overview.prices[row.item.id] && !f.cost && f.supply === "purchased",
       unit =
         direct && typeof f.individual_cost === "number"
           ? f.individual_cost
@@ -94,14 +38,9 @@ export function costSection(ctx, bom) {
       title: "Estimated project cost",
       role: "summary-cost",
       tooltip:
-        "Individual counts the quantities used. Bulk counts full packages. Tools, documents and assembly definitions are excluded. USD estimates only; missing prices are not treated as free.",
+        "Cost of parts used counts the quantities used. Purchase cost rounds up to full packages. Tools, documents and assembly definitions are excluded. USD estimates only; missing prices are not treated as free.",
     }),
-    totals = projectCosts(bom, overview),
-    money = (v) =>
-      new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: "USD",
-      }).format(v);
+    totals = projectCosts(bom, overview);
   sectionEdit(section, "Edit project prices", () => {
     const prices = structuredClone(overview.prices),
       drafts = new Map();
@@ -122,7 +61,7 @@ export function costSection(ctx, bom) {
     e.fields.append(
       node(
         "p",
-        "Enter recorded USD prices. Leave price blank when unknown. A zero price is allowed. Package quantity uses the same unit as the part placement. Recognized historical USD price specifications are used when no override is saved. These prices belong to this project; Workshop products are unchanged.",
+        "Enter USD costs per part or package. Blank clears the project override. Workshop products are unchanged.",
         "muted",
       ),
     );
@@ -142,21 +81,7 @@ export function costSection(ctx, bom) {
       };
       drafts.set(item.id, p);
       const panel = window.BSUI.informationPanel(partLabel(item, item.name));
-      panel.body.append(
-        field("Price (USD)", p.price, (v) => (p.price = v), { type: "number" }),
-        field("Price is for", p.basis, (v) => (p.basis = v), {
-          options: [
-            { value: "per_part", label: "One part" },
-            { value: "per_package", label: "One package" },
-          ],
-        }),
-        field(
-          "Quantity per package",
-          p.packageQuantity,
-          (v) => (p.packageQuantity = v),
-          { type: "number" },
-        ),
-      );
+      panel.body.append(costEditor(p, (value) => Object.assign(p, value)));
       e.fields.append(panel.root);
     }
   });
@@ -172,7 +97,7 @@ export function costSection(ctx, bom) {
       "muted",
     ),
     window.BSUI.fieldRow(
-      "Part Cost (individual)",
+      "Cost of parts used",
       totals.priced
         ? money(totals.individual) +
             " · " +
@@ -183,7 +108,7 @@ export function costSection(ctx, bom) {
         : "No prices recorded",
     ).root,
     window.BSUI.fieldRow(
-      "Part Cost (bulk)",
+      "Purchase cost",
       totals.priced
         ? money(totals.bulk) + " · full packages"
         : "No prices recorded",

@@ -1,3 +1,4 @@
+import { workshopCost } from "../../assets/cost-model.js";
 import { fieldLookupEvidence } from "../../assets/workshop-lookup-provenance.js";
 import { initializeWorkshop, dbRows } from "./workshop-db.js";
 import {
@@ -268,6 +269,8 @@ async function sourcePlan(env, project, input, data, previous = null) {
             revision: product.revision,
             supplier_links: product.supplier_links,
             unit_price: product.unit_price ?? null,
+            bulk_cost: product.bulk_cost ?? null,
+            package_quantity: product.package_quantity ?? 1,
             part_source: product.part_source || "purchased",
             notes: product.notes,
             lookup_provenance: product.lookup_provenance,
@@ -293,6 +296,9 @@ async function sourcePlan(env, project, input, data, previous = null) {
     is_tool: family.kind === "tool",
     fields: {
       supply: product?.part_source || "purchased",
+      ...(product && (product.unit_price != null || product.bulk_cost != null)
+        ? { cost: workshopCost(product) }
+        : { cost: null }),
       individual_cost:
         product?.part_source === "made" ? null : (product?.unit_price ?? null),
       workshop_unit_price:

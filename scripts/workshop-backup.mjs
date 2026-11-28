@@ -1,3 +1,4 @@
+import { workshopCost } from "../assets/cost-model.js";
 // Operator utility: verify a downloaded Workshop export and restore its catalog
 // into an isolated SQLite database. Never connects to production or deletes data.
 import { createReadStream } from "node:fs";
@@ -106,6 +107,7 @@ export function restoreCatalog(catalog, db, version = 2) {
     }
     for (const product of catalog.products) {
       workshopUnitPrice(product.unit_price);
+      workshopCost(product);
       workshopPartSource(product.part_source);
     }
     for (const file of catalog.attachments)

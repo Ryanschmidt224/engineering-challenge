@@ -111,3 +111,19 @@ test('Workshop browser categories include descendants and searches find specific
   found=(await f.call('/catalog?family=bearings&product=bearing-b')).result;assert.equal(found.products.length,0);
  }finally{f.db.close();}
 });
+
+
+test('package purchase basis freezes into projects, supports explicit edits and survives project recovery',async()=>{
+ const f=await engineFixture();try{
+ const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET unit_price=2.4,bulk_cost=12,package_quantity=5 WHERE id='bearing-a'").run();
+ const added=await f.call('/workshop-items','POST',{selection,build:{quantity:8}});assert.equal(added.status,200,JSON.stringify(added));
+ let state=(await f.call('/state')).result,item=state.items.find(row=>row.id===added.result.itemId);
+ assert.deepEqual(item.fields.cost,{price:12,basis:'per_package',packageQuantity:5,currency:'USD'});
+ assert.deepEqual(projectCosts([{item,quantity:8}],{prices:{}}),{individual:19.2,bulk:24,priced:1,total:1});
+ await f.db.prepare("UPDATE workshop_products SET unit_price=100,bulk_cost=500,revision=revision+1 WHERE id='bearing-a'").run();
+ assert.equal((await f.call('/state')).result.items.find(row=>row.id===item.id).fields.cost.price,12);
+ const exported=await handleProjectWorkspace(new Request(engineOrigin+'/api/project-engine/projects/'+f.projectId+'/export'),f.env,f.owner);const backup=await exported.text(),target=crypto.randomUUID();
+ const restored=await handleProjectWorkspace(new Request(engineOrigin+'/api/project-engine/projects/'+target+'/import-copy?name=CostCopy',{method:'POST',headers:{origin:engineOrigin,'x-operation-id':crypto.randomUUID(),'x-project-revision':'new'},body:backup}),f.env,f.owner);assert.equal(restored.status,200,await restored.clone().text());
+ const result=await(await handleProjectWorkspace(new Request(engineOrigin+'/api/project-engine/projects/'+target+'/state'),f.env,f.owner)).json();assert.deepEqual(result.items[0].fields.cost,item.fields.cost);
+ }finally{f.db.close();}
+});

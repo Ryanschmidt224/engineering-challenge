@@ -1,7 +1,7 @@
 import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
-import { projectStatusChoices } from "./project-item-model.js?v=cad-details-20261128";
+import { projectStatusChoices } from "./project-item-model.js?v=standard-cost-20261128";
 import {
   node,
   field,
@@ -9,8 +9,8 @@ import {
 } from "./workshop-ui.js?v=workshop-values-20261128";
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
-import { projectNumberKey } from "./project-item-model.js?v=cad-details-20261128";
-import { editItem } from "./project-editors.js?v=workshop-fast-photos-20261128";
+import { projectNumberKey } from "./project-item-model.js?v=standard-cost-20261128";
+import { editItem } from "./project-editors.js?v=standard-cost-20261128";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],

@@ -91,3 +91,18 @@ test('flexible specifications and numeric prices save, reject invalid prices and
  current=(await(await call('POST',{entity:'product',record:{...current,unit_price:0},expectedRevision:current.revision,expectedFamilyRevision:family.revision})).json()).record;assert.equal(current.unit_price,0);
  current=(await(await call('POST',{entity:'product',record:{...current,unit_price:null},expectedRevision:current.revision,expectedFamilyRevision:family.revision})).json()).record;assert.equal(current.unit_price,null);
 });
+
+
+test('package prices save with a calculated unit cost, reject bad package sizes and restore unchanged',async t=>{
+ const {env,call}=await setup(t),initial=await(await call()).json(),family=familyDraft(initial,'f-resistor');
+ let current={id:crypto.randomUUID(),family_id:family.id,name:'Five resistors',unit_price:99,bulk_cost:12,package_quantity:5,supplier_links:[],field_values:{}};
+ const save=record=>call('POST',{entity:'product',record,expectedRevision:current.revision??null,expectedFamilyRevision:family.revision});
+ const first=await save(current);assert.equal(first.status,200,await first.clone().text());current=(await first.json()).record;
+ assert.equal(current.unit_price,2.4);assert.equal(current.bulk_cost,12);assert.equal(current.package_quantity,5);
+ for(const package_quantity of [0,-1,1.5,null,'5']) assert.equal((await save({...current,package_quantity})).status,400);
+ for(const bulk_cost of [-1,'12 USD',true,1e10]) assert.equal((await save({...current,bulk_cost})).status,400);
+ const snapshot=await workshopSnapshot(env.WORKSHOP_DB),target=new DatabaseSync(':memory:');
+ try{restoreCatalog({...snapshot,knowledge_tiles:[],knowledge_links:[]},target);const restored=target.prepare('SELECT unit_price,bulk_cost,package_quantity FROM workshop_products WHERE id=?').get(current.id);assert.deepEqual({...restored},{unit_price:2.4,bulk_cost:12,package_quantity:5});}finally{target.close();}
+ const perPart=await save({...current,unit_price:3,bulk_cost:null,package_quantity:1});assert.equal(perPart.status,200);current=(await perPart.json()).record;assert.equal(current.unit_price,3);assert.equal(current.bulk_cost,null);
+ const blank=await save({...current,unit_price:null,bulk_cost:null});assert.equal(blank.status,200);assert.equal((await blank.json()).record.unit_price,null);
+});

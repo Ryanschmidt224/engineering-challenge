@@ -1,12 +1,12 @@
-import { projectHome } from "./project-home.js?v=workshop-fast-photos-20261128";
+import { projectHome } from "./project-home.js?v=standard-cost-20261128";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
 import {
   systemLabel,
   itemTypeLabel,
 } from "./system-labels.js?v=capitalized-labels-20261128";
-import { projectCadLinks } from "./project-cad-links.js?v=workshop-fast-photos-20261128";
-import { projectStatusChoices } from "./project-item-model.js?v=cad-details-20261128";
+import { projectCadLinks } from "./project-cad-links.js?v=standard-cost-20261128";
+import { projectStatusChoices } from "./project-item-model.js?v=standard-cost-20261128";
 import { loadWebsiteSettings } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { summaryAssembly } from "./project-root-view.js";
 import { containerName } from "./project-presentation.js?v=workshop-values-20261128";
@@ -25,37 +25,37 @@ import {
   editRecord,
   projectSettings,
   confirmAction,
-} from "./project-editors.js?v=workshop-fast-photos-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js?v=workshop-fast-photos-20261128";
+} from "./project-editors.js?v=standard-cost-20261128";
+import { workInstructions as instructionView } from "./project-instructions.js?v=standard-cost-20261128";
 import {
   information,
   configurationView,
   recordVersionView,
   fileLink,
-} from "./project-information.js?v=cad-details-20261128";
+} from "./project-information.js?v=standard-cost-20261128";
 import {
   createHistoryView,
   latestHistory,
-} from "./project-history-view.js?v=workshop-fast-photos-20261128";
+} from "./project-history-view.js?v=standard-cost-20261128";
 import {
   partRevisions,
   partHistoryPrompt,
-} from "./project-part-history.js?v=cad-details-20261128";
-import { renderProjectTree } from "./project-tree-view.js?v=workshop-fast-photos-20261128";
+} from "./project-part-history.js?v=standard-cost-20261128";
+import { renderProjectTree } from "./project-tree-view.js?v=standard-cost-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js?v=workshop-values-20261128";
 import {
   partPicture,
   projectPicture,
-} from "./project-media.js?v=workshop-fast-photos-20261128";
+} from "./project-media.js?v=standard-cost-20261128";
 import {
   workshopPartEditor,
   workshopSourceView,
-} from "./project-workshop-editor.js?v=workshop-fast-photos-20261128";
+} from "./project-workshop-editor.js?v=standard-cost-20261128";
 import { projectCatalog } from "./project-catalog.js?v=workshop-values-20261128";
-import { projectSummary } from "./project-summary.js?v=workshop-fast-photos-20261128";
-import { renderProjectParts } from "./project-parts-view.js?v=workshop-fast-photos-20261128";
-import { downloadProjectHTML } from "./project-html-export.js?v=workshop-fast-photos-20261128";
+import { projectSummary } from "./project-summary.js?v=standard-cost-20261128";
+import { renderProjectParts } from "./project-parts-view.js?v=standard-cost-20261128";
+import { downloadProjectHTML } from "./project-html-export.js?v=standard-cost-20261128";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function initProjectWorkspace(root = document) {

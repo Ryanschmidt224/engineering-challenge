@@ -1,4 +1,8 @@
 import {
+  normalizeCost,
+  costRows,
+} from "./cost-model.js?v=standard-cost-20261128";
+import {
   normalizeCadLinks,
   cadLinkSummary,
 } from "./cad-link-model.js?v=cad-details-20261128";
@@ -81,6 +85,7 @@ export function normalizeCustomItem(input) {
     fields,
     [
       ...Object.keys(textFields),
+      "cost",
       "cad_links",
       "specs",
       "name_linked",
@@ -92,6 +97,8 @@ export function normalizeCustomItem(input) {
     "Engineering fields",
   );
   const normalized = {};
+  if (owns(fields, "cost") && fields.cost !== null)
+    normalized.cost = normalizeCost(fields.cost);
   if (owns(fields, "cad_links"))
     normalized.cad_links = normalizeCadLinks(fields.cad_links);
   if (owns(fields, "name_linked"))
@@ -310,6 +317,26 @@ export function diffCustomItems(beforeInput, afterInput) {
       side(before.fields, key),
       side(after.fields, key),
     );
+  add(
+    "fields.cost",
+    "Cost",
+    {
+      present: !!before.fields.cost,
+      value: before.fields.cost
+        ? costRows(before.fields.cost)
+            .map((row) => row.join(": "))
+            .join(" · ") || "Cost not recorded"
+        : undefined,
+    },
+    {
+      present: !!after.fields.cost,
+      value: after.fields.cost
+        ? costRows(after.fields.cost)
+            .map((row) => row.join(": "))
+            .join(" · ") || "Cost not recorded"
+        : undefined,
+    },
+  );
   add(
     "fields.cad_links",
     "CAD links",

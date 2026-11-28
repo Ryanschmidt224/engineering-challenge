@@ -1,19 +1,19 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=workshop-fast-photos-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=standard-cost-20261128";
 import {
   customFields,
   purchaseFields,
   fieldHelp,
   sourceChoices,
   statusChoices,
-} from "./project-item-fields.js?v=cad-details-20261128";
-import { identityNameLink } from "./project-identity-link.js?v=cad-details-20261128";
+} from "./project-item-fields.js?v=standard-cost-20261128";
+import { identityNameLink } from "./project-identity-link.js?v=standard-cost-20261128";
 import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
 import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=standard-cost-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
@@ -28,7 +28,7 @@ import {
   diffCustomItems,
   formatRevisionValue,
   allocatePartNumber,
-} from "./project-item-model.js?v=cad-details-20261128";
+} from "./project-item-model.js?v=standard-cost-20261128";
 import {
   recordPrompts,
   normalizeProjectRecord,
@@ -378,14 +378,15 @@ export function editItem(
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
     if (importRow) importRow.hidden = !physical;
-    purchase.hidden =
-      !physical || itemSupply(details, selection) !== "purchased";
+    purchase.hidden = !physical;
+    for (const row of purchase.querySelectorAll("[data-purchase-supplier]")) {
+      row.hidden = itemSupply(details, selection) !== "purchased";
+      row.querySelector("input").disabled = row.hidden;
+    }
     for (const row of manufacturerRows) {
       row.hidden = !hasManufacturerFields(details, selection);
       row.querySelector("input").disabled = row.hidden;
     }
-    for (const input of purchase.querySelectorAll("input"))
-      input.disabled = purchase.hidden;
   };
   if (!details.is_assembly)
     container.append(

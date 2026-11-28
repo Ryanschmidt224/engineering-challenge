@@ -27,3 +27,7 @@ Combined part labels use `part number - name` through `partLabel`; separate tabl
 New part offers Import from Workshop directly below Part source, visible for either Purchased or Made in house. Workshop is a catalog origin, not an item type or physical source. Workshop products store their own source; importing freezes that source and price without converting made-in-house parts into purchased items.
 
 Built-in labels and selection choices use sentence case: capitalize the first word (Part, Complete, Not started). Use system-labels.js when presenting stored enums. Keep identifiers, units, manufacturer/part numbers and owner-written labels unchanged. Choice values remain the original stable values; human labels are separate.
+
+### Purchasing costs
+
+Use the shared compact Cost/Purchased form in Workshop supplier links, project part purchasing and project price overrides. Purchased offers Per part and Per package. Only packages show Parts per package, with calculated per-part cost alongside the quantity. Inputs are 34px tall, use numeric USD cost and a positive whole package size. Blank means unknown, zero means free. Project quantity is separate from package size. BOM used cost prorates the quantity used; purchase cost rounds up to whole packages. Workshop imports preserve a project-owned snapshot. Existing legacy evidence is retained.

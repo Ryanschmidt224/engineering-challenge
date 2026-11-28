@@ -1,9 +1,11 @@
+import { costEditor } from "./cost-editor.js?v=standard-cost-20261128";
+import { recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
 import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
 export const sourceChoices = [
   { value: "made", label: "Made in house" },
   { value: "purchased", label: "Purchased from outside vendor" },
 ];
-export { projectStatusChoices as statusChoices } from "./project-item-model.js?v=cad-details-20261128";
+export { projectStatusChoices as statusChoices } from "./project-item-model.js?v=standard-cost-20261128";
 export function fieldHelp(row, label, text) {
   const help = window.BSDialogs.helpButton("About " + label, text);
   help.setAttribute("aria-label", "About " + label);
@@ -30,9 +32,6 @@ export function purchaseFields(fields) {
     ["vendor", "Outside vendor", "text"],
     ["supplier_number", "Supplier part number", "text"],
     ["order_url", "Order website", "url"],
-    ["individual_cost", "Part Cost (individual)", "number"],
-    ["bulk_cost", "Part Cost (bulk)", "number"],
-    ["package_quantity", "Package quantity", "number"],
   ]) {
     const row = field(
       label,
@@ -46,8 +45,14 @@ export function purchaseFields(fields) {
     if (type === "number") {
       row.querySelector("input").min = key === "package_quantity" ? "1" : "0";
     }
+    row.dataset.purchaseSupplier = "true";
     area.append(row);
   }
+  area.append(
+    costEditor(recordedPrice({ fields }), (cost) => {
+      fields.cost = cost;
+    }),
+  );
   return area;
 }
 export function customFields(specs) {
