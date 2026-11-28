@@ -4,7 +4,7 @@ import {
   editStep,
   editRecord,
   retireInstruction,
-} from "./project-editors.js?v=workshop-browser-20261128";
+} from "./project-editors.js?v=workshop-fast-photos-20261128";
 import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
 import {
   recordVersionView,

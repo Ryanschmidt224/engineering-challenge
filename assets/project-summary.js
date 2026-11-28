@@ -1,6 +1,6 @@
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import { overviewSections } from "./project-summary-content.js?v=workshop-browser-20261128";
-import { costSection } from "./project-summary-cost.js?v=workshop-browser-20261128";
+import { overviewSections } from "./project-summary-content.js?v=workshop-fast-photos-20261128";
+import { costSection } from "./project-summary-cost.js?v=workshop-fast-photos-20261128";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { dataTable } from "./data-table.js";
 import { projectTree, projectBOM } from "./project-tree-model.js";

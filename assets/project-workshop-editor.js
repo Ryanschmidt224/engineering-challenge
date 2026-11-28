@@ -1,4 +1,4 @@
-import { addWorkshopPart } from "./project-workshop-browser.js?v=workshop-browser-20261128";
+import { addWorkshopPart } from "./project-workshop-browser.js?v=workshop-fast-photos-20261128";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   node,
@@ -9,7 +9,7 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=workshop-browser-20261128";
+} from "./project-editors.js?v=workshop-fast-photos-20261128";
 import { partHistoryPrompt } from "./project-part-history.js?v=cad-details-20261128";
 import { information } from "./project-information.js?v=cad-details-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";

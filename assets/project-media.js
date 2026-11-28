@@ -5,7 +5,7 @@ import {
   field,
   actions,
 } from "./workshop-ui.js?v=workshop-values-20261128";
-import { confirmAction } from "./project-editors.js?v=workshop-browser-20261128";
+import { confirmAction } from "./project-editors.js?v=workshop-fast-photos-20261128";
 
 // Project/part photo galleries and the part picture. Removing a photo hides it;
 // the stored file and its row are kept. Double-click a photo for full size.
