@@ -23,3 +23,5 @@ Workshop product identity and specifications use compact, content-height read ro
 Workshop specifications allow qualified text by default, including number-or-text fields. Preserve existing numeric values and explicit AI conditions; fields marked Numbers only stay numeric for calculations or numeric filters. Yes/No and defined choices retain their controls. Supplier links contains optional numeric Unit price (USD), per part; blank is unknown and zero is a recorded zero. New Workshop project selections freeze that price for cost estimates; existing project copies do not synchronize automatically.
 
 Combined part labels use `part number - name` through `partLabel`; separate table columns remain separate. Project Status and Quantity controls use a compact 32 px height and reduced row spacing.
+
+New part offers Import from Workshop directly below Part source, visible for either Purchased or Made in house. Workshop is a catalog origin, not an item type or physical source. Workshop products store their own source; importing freezes that source and price without converting made-in-house parts into purchased items.

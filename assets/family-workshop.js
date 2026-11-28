@@ -608,6 +608,17 @@ function renderProductEditor(form, record, set) {
     field("Product name", record.name, (value) => set("name", value), {
       required: true,
     }),
+    field(
+      "Part source",
+      record.part_source || "purchased",
+      (value) => set("part_source", value),
+      {
+        options: [
+          { value: "purchased", label: "Purchased from outside vendor" },
+          { value: "made", label: "Made in house" },
+        ],
+      },
+    ),
     field("Manufacturer", record.manufacturer, (value) =>
       set("manufacturer", value),
     ),
@@ -818,6 +829,13 @@ function renderInstanceRead(entity, record, selected) {
   identity.classList.add("workshop-product-read");
   appendRead(identity, "Manufacturer", record.manufacturer);
   appendRead(identity, "Manufacturer part number", record.mpn);
+  appendRead(
+    identity,
+    "Part source",
+    record.part_source === "made"
+      ? "Made in house"
+      : "Purchased from outside vendor",
+  );
   detail.append(identity);
   detail.append(productPhotos(record));
   if (product.lookup_provenance?.documentUpload?.status === "pending")

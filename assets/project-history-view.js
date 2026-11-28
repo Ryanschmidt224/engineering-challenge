@@ -17,7 +17,7 @@ import {
   actions,
   listCard,
 } from "./workshop-ui.js?v=workshop-values-20261128";
-import { formatRevisionValue } from "./project-item-model.js?v=cad-links-20261128";
+import { formatRevisionValue } from "./project-item-model.js?v=workshop-values-20261128";
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { initSplitPanes } from "./split-panes.js";

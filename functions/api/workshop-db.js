@@ -7,6 +7,7 @@ import {
   validId,
   isWebUrl,
   workshopUnitPrice,
+  workshopPartSource,
 } from "../../assets/family-model.js";
 import { isAdmin } from "./auth.js";
 import { projectSelectionUses } from "./project-selection-uses.js";
@@ -313,6 +314,9 @@ export async function saveWorkshopEntity(request, env, input) {
             record.unit_price === undefined
               ? previous?.unit_price
               : record.unit_price,
+          ),
+          part_source: workshopPartSource(
+            record.part_source ?? previous?.part_source ?? "purchased",
           ),
           lookup_provenance: JSON.stringify(provenance),
         },

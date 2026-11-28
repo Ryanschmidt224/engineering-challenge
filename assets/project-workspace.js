@@ -1,7 +1,7 @@
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
 import { projectCadLinks } from "./project-cad-links.js?v=workshop-values-20261128";
-import { projectStatusChoices } from "./project-item-model.js?v=cad-links-20261128";
+import { projectStatusChoices } from "./project-item-model.js?v=workshop-values-20261128";
 import { loadWebsiteSettings } from "./website-settings-client.js?v=offsite-backup-20261128";
 import { summaryAssembly } from "./project-root-view.js";
 import { containerName } from "./project-presentation.js?v=workshop-values-20261128";

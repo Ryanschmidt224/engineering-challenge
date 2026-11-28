@@ -150,6 +150,12 @@ export function workshopPartEditor(ctx, { item = null, parentId = null } = {}) {
       information("Selected Workshop source", [
         ["Family", family.name],
         ["Product", product?.name || "Generic family — no product selected"],
+        [
+          "Part source",
+          product?.part_source === "made"
+            ? "Made in house"
+            : "Purchased from outside vendor",
+        ],
         ["Manufacturer", product?.manufacturer],
         ["Manufacturer part number", product?.mpn],
         ["Unit price (USD)", product?.unit_price],

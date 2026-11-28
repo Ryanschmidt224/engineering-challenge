@@ -86,3 +86,10 @@ test("pre-assembly backups still import with root placements and empty selection
   const state=await(await handleProjectWorkspace(new Request(engineOrigin+"/api/project-engine/projects/"+f.projectId+"/state"),env,f.owner)).json();assert.equal(state.items[0].is_assembly,false);assert.equal(state.items[0].revision_level,1);assert.equal(state.occurrences[0].parent_id,null);assert.deepEqual(state.selections,[]);assert.deepEqual(state.archive_groups,[]);
  }finally{f.db.close();db.close();}
 });
+
+test('made-in-house Workshop imports preserve their origin and frozen estimate without becoming purchased parts',async()=>{
+ const f=await engineFixture();try{
+  const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET part_source='made',unit_price=3.25 WHERE id='bearing-a'").run();
+  const added=await f.call('/workshop-items','POST',{selection,build:{quantity:2}});assert.equal(added.status,200,JSON.stringify(added));const state=(await f.call('/state')).result,item=state.items[0];assert.equal(item.fields.supply,'made');assert.equal(item.fields.workshop_unit_price,3.25);assert.equal(item.fields.individual_cost,undefined);assert.equal(projectCosts([{item,quantity:2}],normalizeOverview({})).individual,6.5);assert.equal(state.selections[0].snapshot.product.part_source,'made');
+ }finally{f.db.close();}
+});

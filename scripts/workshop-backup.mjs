@@ -14,6 +14,7 @@ import {
   validateFamilyValues,
   isWebUrl,
   workshopUnitPrice,
+  workshopPartSource,
 } from "../assets/family-model.js";
 import { validateTile, validateLink } from "./knowledge-archive-model.mjs";
 
@@ -103,8 +104,10 @@ export function restoreCatalog(catalog, db, version = 2) {
       ))
         validateFamilyValues(fields, record.field_values);
     }
-    for (const product of catalog.products)
+    for (const product of catalog.products) {
       workshopUnitPrice(product.unit_price);
+      workshopPartSource(product.part_source);
+    }
     for (const file of catalog.attachments)
       if (file.url && !isWebUrl(file.url))
         throw Error("Unsafe attachment link");

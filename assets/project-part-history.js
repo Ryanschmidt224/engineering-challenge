@@ -4,7 +4,7 @@ import {
   normalizeOccurrence,
   diffProjectItems,
   formatRevisionValue,
-} from "./project-item-model.js?v=cad-links-20261128";
+} from "./project-item-model.js?v=workshop-values-20261128";
 import { openHistoryEntryDialog } from "./history-entry-dialog.js";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";

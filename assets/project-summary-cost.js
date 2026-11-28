@@ -22,6 +22,13 @@ export function recordedPrice(item) {
         currency: "USD",
       };
   }
+  if (typeof f.workshop_unit_price === "number")
+    return {
+      price: f.workshop_unit_price,
+      packageQuantity: 1,
+      basis: "per_part",
+      currency: "USD",
+    };
   const specs = item.fields?.specs || [],
     find = (labels) => {
       const rows = specs.filter(

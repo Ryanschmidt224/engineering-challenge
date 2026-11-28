@@ -2,6 +2,11 @@ export const present = (value) =>
   value !== undefined && value !== null && value !== "";
 export const numberOnly = (field) =>
   field.type === "number" && !!field.numeric_only;
+export function workshopPartSource(value = "purchased") {
+  if (!["purchased", "made"].includes(value))
+    throw Error("Choose Purchased or Made in house.");
+  return value;
+}
 export function specificationInput(field, value) {
   if (field.type !== "number") return value;
   if (!value.trim()) return null;

@@ -3,7 +3,7 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   diffCustomItems,
   formatRevisionValue,
-} from "./project-item-model.js?v=cad-links-20261128";
+} from "./project-item-model.js?v=workshop-values-20261128";
 import { recordPrompts } from "./project-record-model.js";
 import { instructionTree } from "./project-instruction-model.js";
 import { detailsFor } from "./project-editors.js?v=workshop-values-20261128";

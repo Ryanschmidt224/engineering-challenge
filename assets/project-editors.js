@@ -28,7 +28,7 @@ import {
   diffCustomItems,
   formatRevisionValue,
   allocatePartNumber,
-} from "./project-item-model.js?v=cad-links-20261128";
+} from "./project-item-model.js?v=workshop-values-20261128";
 import {
   recordPrompts,
   normalizeProjectRecord,
@@ -341,15 +341,22 @@ export function editItem(
     { options: sourceChoices },
   );
   const purchase = editorGroup("Purchasing", purchaseFields(details.fields));
-  if (!item)
-    purchase.append(
-      button("Choose from Workshop", () =>
-        workshopPartEditor(ctx, { parentId }),
-      ),
-    );
+  const importWorkshop =
+    !item && !details.is_assembly
+      ? button("Import from Workshop", () =>
+          workshopPartEditor(ctx, { parentId }),
+        )
+      : null;
+  const importRow = importWorkshop ? node("div", "", "field-row") : null;
+  if (importRow) {
+    importWorkshop.title =
+      "Copy a Workshop part or tool into this project. Its source may be Purchased or Made in house; later catalog changes do not change the project copy.";
+    importRow.append(node("span"), actions(importWorkshop));
+  }
   const updateSource = () => {
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
+    if (importRow) importRow.hidden = !physical;
     purchase.hidden =
       !physical || itemSupply(details, selection) !== "purchased";
     for (const row of manufacturerRows) {
@@ -379,6 +386,7 @@ export function editItem(
         },
       ),
       source,
+      ...(importRow ? [importRow] : []),
     );
   const generic = containerField(details, update);
   container.append(
