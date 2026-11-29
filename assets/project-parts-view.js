@@ -10,7 +10,7 @@ import {
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { projectNumberKey } from "./project-item-model.js?v=standard-cost-20261128";
-import { editItem } from "./project-editors.js?v=part-page-mode-20261128";
+import { editItem } from "./project-editors.js?v=framed-instructions-20261128";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],

@@ -1,6 +1,6 @@
 import { backupReminderSettings } from "./backup-reminder-settings.js?v=workshop-values-20261128";
 import { projectRestorePicker } from "./project-restore-controls.js?v=workshop-values-20261128";
-import { createProjectClient } from "./project-client.js?v=part-page-mode-20261128";
+import { createProjectClient } from "./project-client.js?v=framed-instructions-20261128";
 import { automaticSiteBackupStatus } from "./automatic-site-backups.js?v=workshop-values-20261128";
 import { automaticBackupStatus } from "./automatic-backup-status.js?v=workshop-values-20261128";
 import { backupAllDataButton } from "./site-data-backup.js?v=workshop-values-20261128";

@@ -1,10 +1,10 @@
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { summaryParts } from "./project-summary.js?v=part-page-mode-20261128";
-import { projectCosts } from "./project-summary-cost.js?v=part-page-mode-20261128";
+import { summaryParts } from "./project-summary.js?v=framed-instructions-20261128";
+import { projectCosts } from "./project-summary-cost.js?v=framed-instructions-20261128";
 import { projectHomeData } from "./project-home-model.js?v=project-home-20261128";
 import { projectNumber } from "./project-identity.js";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import { photosFor } from "./project-media.js?v=part-page-mode-20261128";
+import { photosFor } from "./project-media.js?v=framed-instructions-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { summaryAssembly } from "./project-root-view.js";
 import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";

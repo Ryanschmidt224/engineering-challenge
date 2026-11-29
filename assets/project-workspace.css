@@ -840,3 +840,133 @@
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
 }
+
+/* Approved reading layout: static framed steps, level title/detail rows. */
+.project-instruction-card {
+  scroll-margin-top: var(--space-3);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+.project-instruction-card > .ui-section__header {
+  cursor: default;
+  min-height: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-strong);
+  background: var(--color-surface-inset);
+}
+.project-instruction-card > .ui-section__header::before,
+.project-instruction-card > .ui-section__header::after {
+  content: none;
+}
+.project-instruction-card > .ui-section__header > .ui-section__title {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+.project-instruction-number {
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.project-instruction-card > .ui-section__body {
+  padding: var(--space-3);
+}
+.project-instruction-card .project-instruction-text {
+  margin: 0 0 var(--space-2);
+}
+.project-instruction-card[data-section="instruction-record"] {
+  display: grid;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: var(--space-3) 0;
+}
+.project-instruction-card[data-section="instruction-record"]
+  > .ui-section__header {
+  align-items: start;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.project-instruction-card[data-section="instruction-record"]
+  > .ui-section__header
+  > .ui-section__title {
+  font-size: var(--text-small);
+}
+.project-instruction-card[data-section="instruction-record"]
+  > .ui-section__body,
+.project-instruction-entry-content {
+  display: contents;
+}
+.project-instruction-entry-text {
+  grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-instruction-entry-text .ui-field-row {
+  grid-template-columns: minmax(5rem, 0.4fr) minmax(0, 1fr);
+  padding: var(--space-1) 0;
+  gap: var(--space-2);
+}
+.project-instruction-entry-text .ui-field-row__value {
+  white-space: pre-wrap;
+}
+.project-instruction-attachments,
+.project-instruction-children {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.project-instruction-attachments .project-picture {
+  width: min(100%, 24rem);
+  max-height: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  margin: var(--space-2) 0 0;
+}
+.project-instruction-next {
+  display: flex;
+  justify-content: end;
+  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+}
+.project-instruction-card [data-section="instruction-revisions"] {
+  border: 0;
+  background: transparent;
+}
+.project-instruction-card
+  [data-section="instruction-revisions"]
+  > .ui-section__header {
+  min-height: var(--control-height-small);
+  padding: var(--space-1) var(--space-2) var(--space-1)
+    var(--section-label-inset);
+  background: transparent;
+  border: 0;
+  color: var(--color-text-muted);
+}
+.project-instruction-card
+  [data-section="instruction-revisions"]
+  > .ui-section__header
+  .ui-section__title {
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+@media (max-width: 640px) {
+  .project-instruction-card[data-section="instruction-record"] {
+    grid-template-columns: minmax(5rem, 0.7fr) minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+  .project-instruction-entry-text .ui-field-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+.project-instruction-card
+  [data-section="instruction-revisions"]
+  > .ui-section__header::before {
+  top: 50%;
+}

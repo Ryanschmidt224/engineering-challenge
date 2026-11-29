@@ -1,21 +1,38 @@
-import { readControl } from "./part-page-mode.js?v=part-page-mode-20261128";
+import { readControl } from "./part-page-mode.js?v=framed-instructions-20261128";
 import { contextMenu } from "./context-menu.js";
 const selections = new Map();
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { instructionTree, recordTree } from "./project-instruction-model.js";
+import {
+  instructionTree,
+  recordTree,
+  recordParentAllowed,
+} from "./project-instruction-model.js?v=framed-instructions-20261128";
 import {
   editStep,
   editRecord,
   retireInstruction,
-} from "./project-editors.js?v=part-page-mode-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-page-mode-20261128";
+} from "./project-editors.js?v=framed-instructions-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
 import {
   recordVersionView,
   savedPartView,
-} from "./project-information.js?v=standard-cost-20261128";
+} from "./project-information.js?v=framed-instructions-20261128";
 import { initSplitPanes } from "./split-panes.js";
 
 const button = (...args) => window.BSUI.button(...args);
+// Reading instructions are static sections; only historical disclosures collapse.
+function instructionSection(title, role) {
+  const root = node("section", "", "ui-section project-instruction-card");
+  root.dataset.section = role;
+  const header = node("header", "", "ui-section__header"),
+    heading = node("h3", title, "ui-section__title"),
+    aside = node("span", "", "ui-section__aside"),
+    body = node("div", "", "ui-section__body");
+  header.tabIndex = 0;
+  header.append(heading, aside);
+  root.append(header, body);
+  return { root, header, title: heading, aside, body };
+}
 function ordering(header, id, ids, index, save, type) {
   const move = (delta) => {
     const next = [...ids],
@@ -170,12 +187,7 @@ export function workInstructions(ctx, item) {
       state.steps.filter((row) => row.item_id === item.id),
     ),
     active = [...tree.byId.values()].filter(tree.active),
-    section = window.BSUI.section({
-      title: "Work instructions",
-      count: active.length,
-      countLabel: ["step", "steps"],
-      role: "work-instructions",
-    });
+    section = instructionSection("Work instructions", "work-instructions");
   const action = async (path, data) => {
     try {
       await ctx.client.write(ctx.projectId, path, "POST", data);
@@ -188,46 +200,63 @@ export function workInstructions(ctx, item) {
   window.BSUI.sectionActions(section.body, {
     primary: button("Add step", () => editStep(ctx)),
   });
-  function editMenu(block, controls, label) {
-    const trigger = button("⋯", () => open(null), {
-      variant: "quiet",
-      small: true,
-    });
+  function editMenu(block, controls, label, readActions = []) {
+    const trigger = readControl(
+      button("⋯", () => open(null), {
+        variant: "quiet",
+        small: true,
+      }),
+    );
     trigger.setAttribute("aria-label", label + " actions");
     trigger.setAttribute("aria-haspopup", "menu");
     const open = (event) => {
       const page = section.root.closest(".project-part-page");
-      if (page && !page.classList.contains("is-editing")) return;
+      const viewing = page && !page.classList.contains("is-editing");
       contextMenu(
         trigger,
         event,
-        controls.map((control) => ({
-          label: control.textContent,
-          run: () => control.click(),
-        })),
+        viewing
+          ? [
+              { label: "Edit page", run: () => page.bsEditPage?.() },
+              ...readActions,
+            ]
+          : [
+              ...controls.map((control) => ({
+                label: control.textContent,
+                run: () => control.click(),
+              })),
+              ...readActions,
+            ],
         { label: label + " actions" },
       );
     };
     block.aside.append(trigger);
     trigger.addEventListener("click", (event) => event.stopPropagation());
-    block.header.addEventListener("contextmenu", (event) => {
-      const page = section.root.closest(".project-part-page");
-      if (page && !page.classList.contains("is-editing")) return;
+    block.root.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       event.stopPropagation();
       open(event);
     });
+    block.header.addEventListener("keydown", (event) => {
+      if (
+        event.key === "ContextMenu" ||
+        (event.shiftKey && event.key === "F10")
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        open(null);
+      }
+    });
     return open;
   }
-  function render(parentId, holder, only = null) {
+  function render(parentId, holder) {
     const siblings = tree.children(parentId).filter(tree.active),
       ids = siblings.map((row) => row.id);
     for (const [index, step] of siblings.entries()) {
-      if (only && step.id !== only) continue;
-      const block = window.BSUI.section({
-          title: step.title,
-          role: step.is_group ? "instruction-group" : "step",
-        }),
+      const block = instructionSection(
+          step.title,
+          step.is_group ? "instruction-group" : "step",
+        ),
         save = (ids) =>
           action("/items/" + item.id + "/steps/reorder", { ids, parentId }),
         order = ordering(
@@ -246,7 +275,16 @@ export function workInstructions(ctx, item) {
             a.created_at.localeCompare(b.created_at) ||
             a.id.localeCompare(b.id),
         );
-      block.setCount(records.length);
+      block.root.dataset.instructionId = step.id;
+      block.header.prepend(
+        node(
+          "span",
+          String(
+            activeOrder.findIndex((row) => row.id === step.id) + 1,
+          ).padStart(2, "0"),
+          "project-instruction-number",
+        ),
+      );
       block.body.append(node("p", step.body, "project-instruction-text"));
       const add = button("Add entry", () =>
         editRecord(ctx, { stepId: step.id }),
@@ -274,10 +312,7 @@ export function workInstructions(ctx, item) {
       function renderRecords(parentRecordId, holder) {
         const siblings = entries.children(parentRecordId);
         for (const [recordIndex, record] of siblings.entries()) {
-          const entry = window.BSUI.section({
-              title: record.title,
-              role: "instruction-record",
-            }),
+          const entry = instructionSection(record.title, "instruction-record"),
             fileIds = state.file_links
               .filter((link) => link.record_id === record.id && link.active)
               .map((link) => link.file_id),
@@ -291,7 +326,7 @@ export function workInstructions(ctx, item) {
               { ...record, fileIds },
               "Record",
               state.files,
-              {},
+              { compact: true },
             ),
           );
           const order = ordering(
@@ -310,30 +345,53 @@ export function workInstructions(ctx, item) {
             entry,
             [
               button("Edit entry", () => editRecord(ctx, { record })),
-              button("Add nested entry", () =>
-                editRecord(ctx, { stepId: step.id, parentRecordId: record.id }),
-              ),
+              ...(recordParentAllowed(records, null, record.id)
+                ? [
+                    button("Add nested entry", () =>
+                      editRecord(ctx, {
+                        stepId: step.id,
+                        parentRecordId: record.id,
+                      }),
+                    ),
+                  ]
+                : []),
               ...order,
             ],
             record.title,
+            event
+              ? [
+                  {
+                    label: "Entry details",
+                    run: () => ctx.openHistory(item.id, event.id),
+                  },
+                ]
+              : [],
           );
-          if (event)
-            entry.body.append(
-              readControl(
-                button(
-                  "View tested configuration and history",
-                  () => ctx.openHistory(item.id, event.id),
-                  { variant: "quiet" },
-                ),
-              ),
-            );
-          renderRecords(record.id, entry.body);
+          const children = node("div", "", "project-instruction-children");
+          renderRecords(record.id, children);
+          if (children.childElementCount) entry.body.append(children);
           holder.append(entry.root);
         }
       }
       renderRecords(null, block.body);
       render(step.id, block.body);
       block.body.append(revisions(ctx, item, step));
+      const subtree = new Set(tree.subtree(step.id).map((row) => row.id));
+      const next = activeOrder
+        .slice(activeOrder.findIndex((row) => row.id === step.id) + 1)
+        .find((row) => !subtree.has(row.id));
+      if (next) {
+        const footer = node("footer", "", "project-instruction-next");
+        footer.append(
+          readControl(
+            button("Next: " + next.title, () => choose(next.id, true), {
+              variant: "quiet",
+              small: true,
+            }),
+          ),
+        );
+        block.body.append(footer);
+      }
       holder.append(block.root);
     }
   }
@@ -347,10 +405,17 @@ export function workInstructions(ctx, item) {
   list.setAttribute("aria-label", "Instruction list");
   panes.append(list, detail);
   section.body.append(panes);
+  const activeOrder = [];
+  const collect = (parent = null) => {
+    for (const step of tree.children(parent).filter(tree.active)) {
+      activeOrder.push(step);
+      collect(step.id);
+    }
+  };
+  collect();
   const key = ctx.projectId + ":" + item.id;
   let selected = selections.get(key);
-  const choose = (value) => {
-    const scroll = window.scrollY;
+  const choose = (value, scroll = false) => {
     selected = value;
     selections.set(key, value);
     for (const control of list.querySelectorAll("[data-instruction]"))
@@ -358,32 +423,25 @@ export function workInstructions(ctx, item) {
         "aria-current",
         String(control.dataset.instruction === selected),
       );
-    detail.replaceChildren();
-    const step = tree.byId.get(selected);
-    if (step) {
-      render(step.parent_id, detail, selected);
-      detail.firstElementChild.open = true;
-    } else detail.append(node("p", "No work instructions yet.", "muted"));
-    section.root.dispatchEvent(
-      new Event("part-content-change", { bubbles: true }),
-    );
-    if (section.root.isConnected)
-      window.scrollTo({ top: scroll, behavior: "instant" });
+    if (scroll)
+      detail
+        .querySelector('[data-instruction-id="' + value + '"]')
+        ?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const addChoices = (parent = null, depth = 0) => {
     for (const step of tree.children(parent).filter(tree.active)) {
       const entry = readControl(
-        button(step.title, () => choose(step.id), { variant: "quiet" }),
+        button(step.title, () => choose(step.id, true), { variant: "quiet" }),
       );
       entry.dataset.instruction = step.id;
       entry.style.paddingInlineStart = 12 + depth * 14 + "px";
       entry.setAttribute("aria-label", "Show instruction " + step.title);
       entry.addEventListener("contextmenu", (event) => {
-        const page = section.root.closest(".project-part-page");
-        if (page && !page.classList.contains("is-editing")) return;
         event.preventDefault();
         choose(step.id);
-        detail.firstElementChild?.bsInstructionMenu?.(event);
+        detail
+          .querySelector('[data-instruction-id="' + step.id + '"]')
+          ?.bsInstructionMenu?.(event);
       });
       list.append(entry);
       addChoices(step.id, depth + 1);
@@ -392,6 +450,9 @@ export function workInstructions(ctx, item) {
   addChoices();
   if (!active.some((step) => step.id === selected))
     selected = tree.children(null).find(tree.active)?.id;
+  render(null, detail);
+  if (!active.length)
+    detail.append(node("p", "No work instructions yet.", "muted"));
   choose(selected);
   let returnScroll = null;
   const focus = readControl(
@@ -400,7 +461,6 @@ export function workInstructions(ctx, item) {
       () => {
         if (returnScroll === null) {
           returnScroll = window.scrollY;
-          section.root.open = true;
           section.root.scrollIntoView({ block: "start", behavior: "instant" });
           focus.textContent = "Return to page";
         } else {

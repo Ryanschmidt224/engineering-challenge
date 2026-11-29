@@ -20,10 +20,10 @@ import {
 import {
   editItem,
   placementEditor,
-} from "./project-editors.js?v=part-page-mode-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-page-mode-20261128";
+} from "./project-editors.js?v=framed-instructions-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
 import { contextMenu as openContextMenu } from "./context-menu.js";
-import { partEditing } from "./part-page-mode.js?v=part-page-mode-20261128";
+import { partEditing } from "./part-page-mode.js?v=framed-instructions-20261128";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
 const filterMemory = new Set();

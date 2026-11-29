@@ -1,4 +1,4 @@
-import { readControl } from "./part-page-mode.js?v=part-page-mode-20261128";
+import { readControl } from "./part-page-mode.js?v=framed-instructions-20261128";
 import { uploadPanel } from "./photo-editor.js";
 import {
   normalizeCustomItem,
@@ -12,7 +12,7 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   savedPartView,
   configurationView,
-} from "./project-information.js?v=standard-cost-20261128";
+} from "./project-information.js?v=framed-instructions-20261128";
 
 export function partHistoryPrompt(
   ctx,

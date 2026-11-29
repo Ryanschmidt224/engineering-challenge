@@ -125,3 +125,33 @@ test("problem resolution and photos variants validate explicitly; archive reason
   ok(await f.call("/steps/"+scope+"/retire","POST",{reason:"Superseded procedure"}));const revision=ok(await f.call("/items/"+f.itemId+"/revisions","POST"));assert.equal((await saved(f,revision.eventId)).steps[0].archive_reason,"Superseded procedure");const archive=await backup(f),recovered=await copy(f,archive),current=await(await handleProjectWorkspace(new Request(base+recovered.project+"/state"),f.env,f.owner)).json();assert.equal(current.steps[0].archive_reason,"Superseded procedure");
  }finally{f.db.close();}
 });
+
+test("entry writes allow one nesting level and refuse moving a parent beneath another entry",async()=>{
+ const f=await fixture();try{
+  const scope=await step(f,"Read procedure"),root=ok(await record(f,scope,"Root")),other=ok(await record(f,scope,"Other"));
+  const add=(parentRecordId)=>f.call("/items/"+f.itemId+"/records","POST",{stepId:scope,parentRecordId,record:{type:"note",fields:{text:"Child evidence"}}});
+  const child=ok(await add(root.recordId)),before=await state(f);
+  assert.equal((await add(child.recordId)).status,400);
+  const move=(id,parentRecordId)=>f.call("/records/"+id,"PATCH",{parentRecordId,record:{type:"note",fields:{text:"Moved evidence"}}});
+  assert.equal((await move(root.recordId,other.recordId)).status,400);
+  assert.equal((await move(other.recordId,child.recordId)).status,400);
+  assert.deepEqual(await state(f),before,"Rejected nesting writes change no records, revision, or evidence");
+  ok(await move(child.recordId,other.recordId));
+  ok(await move(child.recordId,null));
+  ok(await move(root.recordId,child.recordId));
+  const current=await state(f);assert.equal(current.records.find(row=>row.id===root.recordId).parent_record_id,child.recordId);
+ }finally{f.db.close();}
+});
+
+test("legacy deeper evidence remains editable, readable and recoverable without permitting deeper new writes",async()=>{
+ const f=await fixture();try{
+  const scope=await step(f,"Existing procedure"),root=ok(await record(f,scope,"Root"));
+  const child=ok(await f.call("/items/"+f.itemId+"/records","POST",{stepId:scope,parentRecordId:root.recordId,record:{type:"note",fields:{text:"Child"}}}));
+  const deep=ok(await record(f,scope,"Legacy evidence"));
+  await f.db.prepare("UPDATE engine_records SET parent_record_id=? WHERE id=?").bind(child.recordId,deep.recordId).run();
+  ok(await f.call("/records/"+deep.recordId,"PATCH",{parentRecordId:child.recordId,record:{type:"note",fields:{text:"Clarified legacy evidence"}}}));
+  const archive=await backup(f),recovered=await copy(f,archive),current=await(await handleProjectWorkspace(new Request(base+recovered.project+"/state"),f.env,f.owner)).json();
+  assert.equal(current.records.find(row=>row.id===deep.recordId).parent_record_id,child.recordId);
+  assert.equal(current.records.find(row=>row.id===deep.recordId).fields.text,"Clarified legacy evidence");
+ }finally{f.db.close();}
+});
