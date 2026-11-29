@@ -68,7 +68,7 @@ test("framed instructions stay expanded with inline titles, photos below text an
 });
 
 for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);const dragEvents=[];page.on('console',msg=>{if(msg.text().includes('instruction-drag'))dragEvents.push(msg.text());});
  await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
@@ -82,12 +82,12 @@ for(const width of [390,1440])test('instruction pane scrolls independently and s
  await expect(step(f.first)).toHaveAttribute('draggable','true');
  // Follow a continuous pointer path so the browser enters HTML drag-over mode.
  await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
- await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'),{steps:20});
- await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
+ await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'),{sourcePosition:{x:12,y:12},targetPosition:{x:12,y:12}});
+ await expect.poll(async()=>{const s=await f.state();return {order:s.steps.find(x=>x.id===f.second).sort_order,events:dragEvents};}).toMatchObject({order:0});
  let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
  await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
  const record=id=>section.locator('[data-record-id="'+id+'"]');
- await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'),{steps:20});
+ await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'),{sourcePosition:{x:6,y:12},targetPosition:{x:6,y:12}});
  await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
  await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
