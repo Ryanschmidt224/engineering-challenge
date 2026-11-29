@@ -1,16 +1,11 @@
-import {
-  node,
-  actions,
-  readValue,
-  field,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { node, actions, readValue, field } from "./workshop-ui.js";
 import {
   readBackupReminder,
   changeBackupReminder,
   watchBackupReminder,
   confirmOutsideCopy,
-} from "./backup-reminder-client.js?v=workshop-values-20261128";
-import { backupDateLabel } from "./automatic-backup-status.js?v=workshop-values-20261128";
+} from "./backup-reminder-client.js";
+import { backupDateLabel } from "./automatic-backup-status.js";
 export function backupReminderSettings() {
   const root = node("div"),
     status = node("div"),

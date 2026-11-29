@@ -1,18 +1,15 @@
-import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
+import { readControl } from "./part-page-mode.js";
 import { uploadPanel } from "./photo-editor.js";
 import {
   normalizeCustomItem,
   normalizeOccurrence,
   diffProjectItems,
   formatRevisionValue,
-} from "./project-item-model.js?v=standard-cost-20261128";
+} from "./project-item-model.js";
 import { openHistoryEntryDialog } from "./history-entry-dialog.js";
-import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  savedPartView,
-  configurationView,
-} from "./project-information.js?v=instruction-dated-history-20261129";
+import { partHelp } from "./part-help.js";
+import { node } from "./workshop-ui.js";
+import { savedPartView, configurationView } from "./project-information.js";
 
 export function partHistoryPrompt(
   ctx,

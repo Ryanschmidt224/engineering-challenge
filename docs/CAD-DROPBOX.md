@@ -1,8 +1,8 @@
 # CAD Dropbox links
 
-CAD stays in Dropbox. The website saves a link, inferred details and optional manual overrides. Project Name follows the current feature-tree label. Dropbox part numbers are inferred from filenames containing an identifier with digits; they are not read from SolidWorks custom properties. Unclear values show Not detected. A Folder has no individual file extension. No CAD revision controls are added.
+CAD stays in Dropbox. The website saves a link, the detected Dropbox name, inferred details and optional manual overrides. Project Name follows the current feature-tree label; Dropbox name is an independent filename/folder name. The CAD reading section displays Dropbox name and File type in standard label/value rows. Dropbox part numbers are inferred from filenames containing an identifier with digits; they are not read from SolidWorks custom properties. Unclear values show Not detected. A Folder has no individual file extension. No CAD revision controls are added.
 
-Details refresh when an existing CAD section or the link editor opens, after a new URL is pasted, and through Refresh. The section refresh changes only its displayed metadata; Save link persists the editor's details using the normal version-checked command. Refresh never overwrites manual overrides. Switching back to Use detected details discards overrides. Failed checks leave saved details available. Project and whole-site backups preserve link details, not Dropbox bytes.
+Details refresh when an existing CAD section or the link editor opens, after a new URL is pasted, and through Refresh. The section refresh changes only its displayed metadata; Save link persists the editor's details using the normal version-checked command. Refresh never overwrites manual part-number/type overrides. A live Dropbox rename updates the name; URL-only inference preserves an already known name. Switching back to Use detected details discards overrides. Failed checks leave saved details available. Project and whole-site backups preserve link details, not Dropbox bytes.
 
 ## Optional live Dropbox connection
 

@@ -5,10 +5,10 @@ Private owner application on Cloudflare Workers with D1 metadata and immutable R
 | Owner | Entry points / modules | Responsibility |
 | --- | --- | --- |
 | Current project app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
-| Project views | `project-tree-view.js`, `project-bom-view.js`, `project-instructions.js`, `project-history-view.js` | Presentation over current project identities and placements |
+| Project views | `project-tree-view.js`, `project-bom-view.js`, `instructions/index.js`, `project-history-view.js` | Presentation over current project identities and placements |
 | Owner account | `site-header.js`, `project-signin.js`, `functions/api/accounts.js` | One Account menu and current-page owner dialog; existing account/session format |
 | Global settings | `website-settings-page.js`, `website-settings-client.js` | Tags, owner labels, refresh without replacing drafts, backup/restore entry points |
-| Workshop | `family-workshop.js`, `workshop-db.js` | Current families/products, evidence and current project-use projection |
+| Workshop | `family-workshop.js`, `workshop-template-editor.js`, `workshop-references.js`, `workshop-db.js` | Controller state/save recovery, template fields, photos/references, persistence and project-use projection |
 | Lessons Learned | `lessons-learned.js`, `lessons-model.js`, `functions/api/lessons-learned.js` | Notebook steps, autosave with revisions and retry identity, title links, archive/restore and photo ownership |
 | Calculators | `calculators.js`, `calculator-directory.js`, `calculator-catalog.js` | Independent calculators embedded in Lessons Learned or opened standalone |
 | Project photos | `project-media.js`, `functions/api/project-media.js` | One ordered component for summaries/parts/assemblies; first photo is main; old standalone pictures remain readable |
@@ -73,7 +73,7 @@ Failure-injection browser workflows cover lost committed replies, malformed succ
 
 ## CAD links
 
-`cad-link-model.js` owns bounded Dropbox shared-link validation (20 links per scope, file/folder kind, names, stable IDs, HTTPS/host/path checks, full query preservation) and the recognized CAD upload filename policy. `project-cad-links.js` uses guarded item edits for part/assembly `fields.cad_links`, and the `cad-links` overview action for project-level `cadLinks`. Every summary has a separate CAD files section, independent of its top assembly. Link edits merge against the current loaded item/overview and preserve unrelated fields; conflicts still require review. Remove link removes metadata only. No schema migration or Dropbox API/binding is needed.
+`cad-link-model.js` owns bounded Dropbox shared-link validation (20 links per scope, file/folder kind, names, stable IDs, HTTPS/host/path checks, full query preservation) and the recognized CAD upload filename policy. `project-cad-links.js` uses guarded item edits for part/assembly `fields.cad_links`, and the `cad-links` overview action for project-level `cadLinks`. Every summary has a separate CAD files section, independent of its top assembly. Link edits merge against the current loaded item/overview and preserve unrelated fields; conflicts still require review. Remove link removes metadata only. No schema migration or new storage binding is needed. Optional live metadata checks use `functions/api/cad-metadata.js`; configuration and credential names (`DROPBOX_APP_KEY`, `DROPBOX_APP_SECRET`, or overriding `DROPBOX_ACCESS_TOKEN`) are documented in `CAD-DROPBOX.md`. Credentials stay on the Worker; no credential values belong in source or handoffs.
 
 `cad-link-view.js` renders safe external anchors in live and captured configuration views. Existing project capture/export/import retains link metadata through ordinary fields/overview JSON; imported legacy CAD bytes remain readable and recoverable. Dropbox content/permissions/names do not synchronize automatically, and backups contain URLs, not external bytes. To freeze CAD content, keep a separate Dropbox revision copy and link to it.
 
@@ -81,10 +81,18 @@ New recognized CAD filename uploads are refused at project preparation and befor
 
 ## Instruction workspace
 
-`assets/instructions/` owns the Checklist/Detailed presentation, contextual editors, pointer drag controller and the project repository adapter. Checklist progress is local to the current browser and is independent of instruction content and project revisions. `project-instructions.js` mounts the workspace on current project data. No lab fixtures, sample photos, localhost gates or local instruction-content storage are shipped.
+`assets/instructions/` owns the Checklist/Detailed presentation, contextual editors, pointer drag controller and the project repository adapter. Checklist progress is local to the current browser and is independent of instruction content and project revisions. `instructions/index.js` mounts the workspace on current project data. No lab fixtures, sample photos, localhost gates or local instruction-content storage are shipped.
 
 Step body is the short Checklist Note. Migration 18 adds Detailed Note, a bounded list of authenticated photo file IDs, and an optional same-part development source ID. Named record prompt fields and attachments are preserved when a legacy entry is edited. New repeatable entries use the existing note record with an explicit instruction category; development entries use a development category without a step. Existing unscoped evidence remains in its original record form. No automatic reclassification runs.
 
 `project-instruction-order.js` admits a complete active sequence and entry topology in one guarded command, validates ownership and one-level parent changes, and records before/after order evidence. It preserves original record configurations, step snapshots and immutable attachments. Reordering the legacy grouped sequence explicitly makes its active steps one continuous sequence; archived descendants remain excluded.
 
 Step photo IDs are checked against ready project images and included in frozen part/instruction snapshots. Project backup columns/defaults and streaming validation retain the added metadata. Older backups get empty defaults. Source sample images never become website project data.
+
+## Static asset identity and freshness
+
+Use canonical script/style URLs without version query strings or fragments, in HTML and imports. `functions/asset-cache-policy.js` owns static HTTP revalidation; the existing header generator emits that policy to `_headers`. Browsers may keep bytes but must revalidate before reuse; Cloudflare ETags permit 304 replies. Changing only an entry script URL cannot refresh cached child imports, so there is no manual release label to propagate. API/file handlers and protected page cache policies are unchanged.
+
+`scripts/check-asset-imports.mjs` parses the browser dependency graph with esbuild and checks all maintained HTML references. It rejects versioned module identities and classic/module double execution. The classic `ui-kit.js` bridge is loaded once per HTML page, not re-imported from module helpers. Native Cloudflare tests verify no-cache, ETags and conditional 304 behavior.
+
+CAD `dropboxName` is optional for older records and preserves the actual external filename separately from `name` (the project label), `partNumber` and `fileType`. Live metadata names update independently of manual part/type overrides. URL-only inference cannot replace a known saved name. Shared read rendering is used for current and captured configurations; it never fetches external metadata when showing historical evidence. Link saves retain normal operation IDs, expected revisions and backup/history formats.

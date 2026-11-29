@@ -1,5 +1,5 @@
-import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
-import { initSplitPanes } from "./split-panes.js?v=save-upload-20261128";
+import { initSiteHeader } from "./site-header.js";
+import { initSplitPanes } from "./split-panes.js";
 initSiteHeader();
 initSplitPanes(document.querySelector(".workshop-layout"), {
   key: "workshop",

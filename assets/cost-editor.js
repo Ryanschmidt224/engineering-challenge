@@ -1,9 +1,5 @@
-import { field, node } from "./workshop-ui.js?v=standard-cost-20261128";
-import {
-  emptyCost,
-  money,
-  unitCost,
-} from "./cost-model.js?v=standard-cost-20261128";
+import { field, node } from "./workshop-ui.js";
+import { emptyCost, money, unitCost } from "./cost-model.js";
 // One compact editor shared by Workshop, part details and project price overrides.
 export function costEditor(initial, change) {
   const cost = { ...(initial || emptyCost()) },

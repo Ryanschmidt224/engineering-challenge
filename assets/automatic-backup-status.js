@@ -1,8 +1,4 @@
-import {
-  node,
-  readValue,
-  actions,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { node, readValue, actions } from "./workshop-ui.js";
 
 const messages = {
   never: "No nightly run recorded yet",

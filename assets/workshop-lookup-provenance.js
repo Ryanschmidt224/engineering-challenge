@@ -1,7 +1,4 @@
-import {
-  present,
-  isWebUrl,
-} from "./family-model.js?v=workshop-values-20261128";
+import { present, isWebUrl } from "./family-model.js";
 const object = (value) =>
   value && typeof value === "object" && !Array.isArray(value);
 const clip = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");

@@ -1,12 +1,8 @@
-import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
-import { mediaUploadFeedback } from "./media-upload-feedback.js?v=workshop-values-20261128";
+import { readControl } from "./part-page-mode.js";
+import { mediaUploadFeedback } from "./media-upload-feedback.js";
 import { fileDropTarget } from "./file-selection.js";
-import {
-  node,
-  field,
-  actions,
-} from "./workshop-ui.js?v=workshop-values-20261128";
-import { confirmAction } from "./project-editors.js?v=instruction-workspace-20261128";
+import { node, field, actions } from "./workshop-ui.js";
+import { confirmAction } from "./project-editors.js";
 
 // Project/part photo galleries and the part picture. Removing a photo hides it;
 // the stored file and its row are kept. Double-click a photo for full size.

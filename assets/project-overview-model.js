@@ -1,4 +1,4 @@
-import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
+import { normalizeCadLinks } from "./cad-link-model.js";
 // Project-level content, independent of part definitions and numbered revisions.
 const text = (v, max, label) => {
   if (typeof v !== "string" || v.length > max || v.includes("\0"))

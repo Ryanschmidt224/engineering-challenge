@@ -1,6 +1,6 @@
 import {requestResult} from "./request-result.js";
 import {interfaceHelp} from "./interface-help.js";
-import {present,isWebUrl,numberOnly,specificationInput} from "./family-model.js?v=workshop-values-20261128";
+import {present,isWebUrl,numberOnly,specificationInput} from "./family-model.js";
 
 export const node=(tag,text="",className="")=>{const element=document.createElement(tag);element.className=className;element.textContent=text;return element;};
 export const button=(label,action,variant="")=>{const element=node("button",label,"button "+variant);element.type="button";element.onclick=action;return element;};

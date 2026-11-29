@@ -1,4 +1,4 @@
-import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
+import { isWebUrl } from "./family-model.js";
 // Shared presentation for current Workshop values and frozen project sources.
 export function lookupEvidenceView(
   evidence,

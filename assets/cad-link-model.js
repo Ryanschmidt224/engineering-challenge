@@ -15,6 +15,7 @@ export function normalizeCadLinks(value = []) {
             "name",
             "kind",
             "url",
+            "dropboxName",
             "partNumber",
             "fileType",
             "manual",
@@ -69,6 +70,13 @@ export function normalizeCadLinks(value = []) {
       throw Error("Choose the type matching this Dropbox file or folder link.");
     if (link.manual !== undefined && typeof link.manual !== "boolean")
       throw Error("Invalid CAD details mode.");
+    if (
+      link.dropboxName !== undefined &&
+      (typeof link.dropboxName !== "string" ||
+        link.dropboxName.length > 1024 ||
+        /[\x00-\x1f\x7f]/.test(link.dropboxName))
+    )
+      throw Error("Invalid Dropbox name.");
     for (const key of ["partNumber", "fileType", "checkedAt"])
       if (
         link[key] !== undefined &&
@@ -79,7 +87,7 @@ export function normalizeCadLinks(value = []) {
         throw Error("Invalid CAD details.");
     return {
       ...Object.fromEntries(
-        ["partNumber", "fileType", "manual", "checkedAt"]
+        ["dropboxName", "partNumber", "fileType", "manual", "checkedAt"]
           .filter((key) => link[key] !== undefined)
           .map((key) => [key, link[key]]),
       ),
@@ -99,7 +107,12 @@ export const cadLinkSummary = (links) =>
         l.kind +
         "): " +
         l.url +
-        [l.partNumber, l.fileType, l.manual ? "Manual details" : ""]
+        [
+          l.dropboxName,
+          l.partNumber,
+          l.fileType,
+          l.manual ? "Manual details" : "",
+        ]
           .filter(Boolean)
           .map((value) => " · " + value)
           .join(""),
@@ -121,7 +134,7 @@ export function cadDetails(url, filename = null, kind = null) {
   try {
     parsed = new URL(url);
   } catch {
-    return { kind: "file", partNumber: "", fileType: "" };
+    return { kind: "file", dropboxName: "", partNumber: "", fileType: "" };
   }
   kind ||= /^\/(scl\/fo|sh)\//.test(parsed.pathname) ? "folder" : "file";
   if (filename === null) {
@@ -147,16 +160,45 @@ export function cadDetails(url, filename = null, kind = null) {
       : "";
   return {
     kind,
+    dropboxName: filename,
     partNumber,
     fileType: kind === "folder" ? "Folder" : extension,
   };
 }
-export function applyCadDetails(link, detected) {
+export function applyCadDetails(link, detected, { useDetected = false } = {}) {
+  const keepKnown =
+    detected.source === "link" && !!link.dropboxName && !useDetected;
   return {
     ...link,
     kind: detected.kind,
-    ...(!link.manual
+    // A live rename wins. URL inference must not replace an already known name.
+    ...((!link.dropboxName || detected.source === "dropbox") &&
+    detected.dropboxName
+      ? { dropboxName: detected.dropboxName }
+      : {}),
+    ...(!link.manual && !keepKnown
       ? { partNumber: detected.partNumber, fileType: detected.fileType }
       : {}),
   };
+}
+
+export function cadFileTypeLabel(link) {
+  if (link.kind === "folder") return "Folder";
+  const type = (link.fileType || "").toUpperCase();
+  const names = {
+    SLDPRT: "SolidWorks part",
+    SLDASM: "SolidWorks assembly",
+    SLDDRW: "SolidWorks drawing",
+    PDF: "PDF document",
+    STEP: "STEP model",
+    STP: "STEP model",
+    STL: "STL mesh",
+    DXF: "DXF drawing",
+    DWG: "DWG drawing",
+  };
+  return names[type]
+    ? names[type] + " (." + type.toLowerCase() + ")"
+    : type
+      ? type + " file"
+      : "Not detected";
 }

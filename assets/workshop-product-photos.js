@@ -1,10 +1,6 @@
 import { requestResult } from "./request-result.js";
 import { actionBar, uploadPanel } from "./photo-editor.js";
-import {
-  node,
-  button,
-  panel,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { node, button, panel } from "./workshop-ui.js";
 
 // Product photos use the existing Workshop attachment storage and shared upload
 // controls. Stable upload IDs make a retry after a lost response safe.
