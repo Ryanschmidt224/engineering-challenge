@@ -30,21 +30,21 @@ import {
   projectSettings,
   confirmAction,
 } from "./project-editors.js?v=instruction-workspace-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js?v=instruction-header-polish-20261129";
+import { workInstructions as instructionView } from "./project-instructions.js?v=instruction-dated-history-20261129";
 import {
   information,
   configurationView,
   recordVersionView,
   fileLink,
-} from "./project-information.js?v=approved-instructions-20261129";
+} from "./project-information.js?v=instruction-dated-history-20261129";
 import {
   createHistoryView,
   latestHistory,
-} from "./project-history-view.js?v=instruction-workspace-20261128";
+} from "./project-history-view.js?v=instruction-dated-history-20261129";
 import {
   partRevisions,
   partHistoryPrompt,
-} from "./project-part-history.js?v=instruction-workspace-20261128";
+} from "./project-part-history.js?v=instruction-dated-history-20261129";
 import { renderProjectTree } from "./project-tree-view.js?v=instruction-workspace-20261128";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js?v=workshop-values-20261128";

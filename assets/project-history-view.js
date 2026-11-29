@@ -11,7 +11,7 @@ import {
   savedPartView,
   buildContextView,
   recordVersionView,
-} from "./project-information.js?v=instruction-workspace-20261128";
+} from "./project-information.js?v=instruction-dated-history-20261129";
 import {
   node,
   field,
@@ -27,11 +27,11 @@ import {
   confirmAction,
 } from "./project-editors.js?v=instruction-workspace-20261128";
 import { instructionTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
-import { savedComparison } from "./project-history-comparison.js?v=instruction-workspace-20261128";
+import { savedComparison } from "./project-history-comparison.js?v=instruction-dated-history-20261129";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
-  instruction_revision: "Instruction revision",
+  instruction_revision: "Instruction history",
   record_edited: "Record edited",
   part_renumbered: "Part number changed",
   revision: "Revision",
@@ -48,9 +48,14 @@ function entryCard(entry, select) {
   row.append(
     node(
       "strong",
-      entry.type === "file_replaced"
-        ? cadFileLabel(entry.display_title || entry.title)
-        : entry.display_title || entry.title,
+      entry.type === "instruction_revision"
+        ? "Instruction saved" +
+            (entry.payload.source?.step_title
+              ? ": " + entry.payload.source.step_title
+              : "")
+        : entry.type === "file_replaced"
+          ? cadFileLabel(entry.display_title || entry.title)
+          : entry.display_title || entry.title,
     ),
     node(
       "small",
@@ -79,9 +84,14 @@ export async function showEvent(ctx, id, container) {
     node(
       "h2",
       record?.title ||
-        (event.type === "file_replaced"
-          ? cadFileLabel(event.title)
-          : event.title),
+        (event.type === "instruction_revision"
+          ? "Instruction saved" +
+            (event.payload.source?.step_title
+              ? ": " + event.payload.source.step_title
+              : "")
+          : event.type === "file_replaced"
+            ? cadFileLabel(event.title)
+            : event.title),
     ),
     node(
       "p",
@@ -728,7 +738,7 @@ export function createHistoryView(ctx, memo) {
                   { value: "revisions", label: "Part revisions" },
                   {
                     value: "instruction_revisions",
-                    label: "Instruction revisions",
+                    label: "Instruction history",
                   },
                 ],
         },

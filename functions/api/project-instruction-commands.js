@@ -40,16 +40,16 @@ export async function editStep(db,input,project,id,data,{revision=false}={}){
  instructionTree([...tree.byId.values()].map(row=>row.id===id?{...row,parent_id,sort_order}:row));
  const details=await stepDetails(db,project,step.item_id,data,step);
  const changed=title!==step.title||body!==step.body||moved||details.detailed_note!==(step.detailed_note||"")||details.photo_ids!==JSON.stringify(step.photo_ids||[])||details.source_log_id!==(step.source_log_id||null);
- // Standalone revision deliberately captures unchanged saved content. Saving
- // an unedited editor as a revision is a no-op, like an ordinary empty save.
+ // A dated history copy can capture unchanged content. An unedited editor
+ // remains a no-op. Legacy level fields stay readable but no longer advance.
  if(!changed&&(!revision||["title","body","parentId","detailedNote","fileIds","sourceLogId"].some(key=>Object.hasOwn(data,key))))return unchangedProject(db,project,input);
  const evidence=revision?await entryEvidence(db,project,data):null,capture=revision?await captureProjectPart(db,project,context.item,context.occurrence,{instructionId:id}):null,level=step.revision_level;
  return commitProjectCommand(db,input,w=>{
   if(capture)capture.write(w);
-  w.update("engine_steps",{title,body,...details,parent_id,sort_order,...(revision?{revision_level:level+1}:{})},{project_id:project.id,id,retired_at:null});
+  w.update("engine_steps",{title,body,...details,parent_id,sort_order},{project_id:project.id,id,retired_at:null});
   let eventId=null;
-  if(revision){eventId=addEvent(w,project.id,step.item_id,"instruction_revision",(step.is_group?"Group":"Instruction")+" revision "+level,{step_id:id,level,scope_type:step.is_group?"group":"instruction",snapshot:capture.snapshot,entryDetails:evidence.details,source:{id:context.item.id,name:context.item.name,part_number:context.item.part_number,step_title:step.title}},evidence.details.whatChanged);addFileLinks(w,project.id,{event_id:eventId},evidence.photos);}
-  return {stepId:id,eventId,revisionLevel:revision?level+1:level};
+  if(revision){eventId=addEvent(w,project.id,step.item_id,"instruction_revision","Instruction saved",{step_id:id,scope_type:step.is_group?"group":"instruction",snapshot:capture.snapshot,entryDetails:evidence.details,source:{id:context.item.id,name:context.item.name,part_number:context.item.part_number,step_title:step.title}},evidence.details.whatChanged);addFileLinks(w,project.id,{event_id:eventId},evidence.photos);}
+  return {stepId:id,eventId,revisionLevel:level};
  });
 }
 export async function reorderSteps(db,input,project,itemId,data){

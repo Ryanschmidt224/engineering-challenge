@@ -768,7 +768,7 @@ export function editStep(
   editor.saveButton.title =
     "Overwrite this working instruction without creating a revision.";
   if (step) {
-    const revision = button("Save as revision", () => {
+    const revision = button("Save with dated copy", () => {
       if (!editor.form.reportValidity()) return;
       if (
         draft.title.trim() === step.title &&
@@ -776,7 +776,7 @@ export function editStep(
         draft.parentId === step.parent_id
       ) {
         editor.error.textContent =
-          "No instruction changes to save. Use Create a Revision to capture the unchanged saved scope.";
+          "No instruction changes to save. Use Save dated copy in Instruction history to save the current instruction.";
         return;
       }
       const item = ctx.client.state.items.find((row) => row.id === ctx.itemId);
@@ -790,7 +790,7 @@ export function editStep(
       });
     });
     revision.title =
-      "Preserve the saved instruction scope in revision history, then save these edits.";
+      "Keep a dated copy of the saved instruction, then save these edits.";
     editor.saveButton.after(revision);
   }
 }

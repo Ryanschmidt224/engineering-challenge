@@ -1,33 +1,27 @@
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
-import { partHistoryPrompt } from "../project-part-history.js";
-import { savedPartView } from "../project-information.js?v=approved-instructions-20261129";
+import { partHistoryPrompt } from "../project-part-history.js?v=instruction-dated-history-20261129";
+import { savedPartView } from "../project-information.js?v=instruction-dated-history-20261129";
 const button = (...args) => window.BSUI.button(...args);
 export function revisions(ctx, item, step) {
   const section = window.BSUI.section({
-      title: "Instruction revisions",
+      title: "Instruction history",
       role: "instruction-revisions",
       countLabel: ["saved", "saved"],
     }),
     list = node("div"),
     status = node("p"),
-    more = button("Load earlier instruction revisions", () => load());
+    more = button("Load earlier instruction history", () => load());
   status.setAttribute("role", "status");
   readControl(more);
   more.hidden = true;
-  const create = button("Create a Revision", () =>
+  const create = button("Save dated copy", () =>
     partHistoryPrompt(ctx, item, create, {
       scope: step,
       path: "/steps/" + step.id + "/revisions",
     }),
   );
-  section.body.append(
-    node("p", "Working revision " + step.revision_level, "muted"),
-    create,
-    list,
-    status,
-    more,
-  );
+  section.body.append(create, list, status, more);
   let cursor = null,
     loaded = false,
     busy = false;
@@ -52,20 +46,19 @@ export function revisions(ctx, item, step) {
         if (seen.has(event.id)) continue;
         seen.add(event.id);
         const entry = window.BSUI.section({
-            title: "Revision " + event.payload.level,
+            title: "",
             role: "instruction-revision",
           }),
           date = node(
             "time",
-            event.created_at.slice(0, 10),
+            new Date(event.created_at).toLocaleString(),
             "ui-revision-date",
           );
         date.dateTime = event.created_at;
+        entry.title.append(date);
         entry.count.remove();
         entry.aside.remove();
-        entry.header.classList.add("ui-revision-header");
         entry.header.append(
-          date,
           node(
             "span",
             event.payload.entryDetails?.whatChanged || "",
@@ -93,7 +86,7 @@ export function revisions(ctx, item, step) {
       }
       more.hidden = !cursor;
       loaded = true;
-      status.textContent = page.total ? "" : "No saved instruction revisions.";
+      status.textContent = page.total ? "" : "No saved instruction history.";
     } catch (error) {
       status.textContent = error.message;
     } finally {

@@ -12,7 +12,7 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   savedPartView,
   configurationView,
-} from "./project-information.js?v=instruction-workspace-20261128";
+} from "./project-information.js?v=instruction-dated-history-20261129";
 
 export function partHistoryPrompt(
   ctx,
@@ -35,23 +35,25 @@ export function partHistoryPrompt(
     : "Archive part";
   const form = openHistoryEntryDialog({
     trigger,
-    title: archive
-      ? archiveLabel
-      : Object.keys(changes).length
-        ? "Save as revision"
-        : "Create a Revision",
+    title: scope
+      ? "Save instruction history"
+      : archive
+        ? archiveLabel
+        : Object.keys(changes).length
+          ? "Save as revision"
+          : "Create a Revision",
     description: scope
-      ? "Save a historical copy of this " +
-        (scope.is_group
-          ? "instruction group and its entire nested subtree"
-          : "instruction and its records") +
-        ", including order and exact attachments. The saved copy keeps its revision number; this working scope advances once. The part revision stays unchanged."
+      ? "Save a dated copy of this instruction and its entries, including photos and attachments."
       : archive
         ? partHelp.archive
         : Object.keys(changes).length
           ? partHelp.saveAsRevision
           : partHelp.revisions,
-    submitLabel: archive ? archiveLabel : "Save revision",
+    submitLabel: scope
+      ? "Save dated copy"
+      : archive
+        ? archiveLabel
+        : "Save revision",
     archive,
     ui: window.BSUI,
     photoEditor: { uploadPanel },

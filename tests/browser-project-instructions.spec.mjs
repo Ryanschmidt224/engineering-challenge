@@ -357,3 +357,46 @@ test("pointer drag reorders real steps while the instruction pane auto-scrolls",
     })
     .not.toBe(f.first);
 });
+
+test("instruction history uses dates and conceals duplicate saved instruction metadata", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  const saved = await f.write("/steps/" + f.first + "/revisions", {
+    entryDetails: { whatChanged: "Connector setup saved" },
+  });
+  await page.reload();
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  const step = f.work.locator('[data-wi-step="' + f.first + '"]');
+  const history = step.locator('[data-section="instruction-revisions"]');
+  await history.locator(":scope > summary").click();
+  await expect(history).not.toContainText("Working revision");
+  const entry = history.locator('[data-section="instruction-revision"]');
+  await expect(entry).toHaveCount(1);
+  const date = entry.locator(":scope > summary time");
+  await expect(date).toHaveAttribute("datetime", /.+/);
+  expect(Number.isFinite(Date.parse(await date.getAttribute("datetime")))).toBe(
+    true,
+  );
+  await expect(entry.locator(":scope > summary")).not.toContainText("Revision");
+  await entry.locator(":scope > summary").click();
+  await expect(entry).toContainText("Connector setup saved");
+  await expect(
+    entry.getByRole("heading", { name: "Saved instruction", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    entry.getByRole("heading", { name: "Solder", exact: true }),
+  ).toHaveCount(0);
+  await expect(entry).not.toContainText("Instruction revision");
+  expect(
+    (await f.state()).steps.find((s) => s.id === f.first).revision_level,
+  ).toBe(1);
+  const original = await (
+    await context.request.get(f.base + "/history/" + saved.eventId)
+  ).json();
+  expect(original.event.payload.snapshot.steps[0].detailed_note).toBe(
+    "Inspect alignment before finishing the joints",
+  );
+});
