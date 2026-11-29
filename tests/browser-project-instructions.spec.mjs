@@ -80,14 +80,14 @@ for(const width of [390,1440])test('instruction pane scrolls independently and s
  await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
  const step=id=>section.locator('[data-instruction-id="'+id+'"]');
  await expect(step(f.first)).toHaveAttribute('draggable','true');
- // A real drag from a whole tile's header moves it after its following sibling.
+ // Follow a continuous pointer path so the browser enters HTML drag-over mode.
  await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
- await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'));
+ await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'),{steps:20});
  await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
  let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
  await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
  const record=id=>section.locator('[data-record-id="'+id+'"]');
- await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'));
+ await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'),{steps:20});
  await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
  await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
