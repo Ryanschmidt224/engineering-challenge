@@ -3,6 +3,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/instructions/repository.js",
+  "assets/instructions/workspace.js",
+  "assets/instructions/model.js",
+  "assets/instructions/checklist.js",
+  "assets/instructions/editor.js",
+  "assets/instructions/revisions.js",
+  "assets/instructions/drag.js",
+  "functions/api/project-instruction-order.js",
   "assets/part-page-mode.js",
   "assets/cost-model.js",
   "assets/cost-editor.js",

@@ -1,5 +1,5 @@
 import { instructionTree, recordTree } from "../project-instruction-model.js";
-import { recordVersionView } from "../project-information.js";
+import { recordVersionView } from "../project-information.js?v=approved-instructions-20261129";
 import { node } from "../workshop-ui.js";
 import { editRecord, retireInstruction } from "../project-editors.js";
 import { revisions } from "./revisions.js";
@@ -12,11 +12,20 @@ export function instructionRepository(ctx, item) {
     "/files/" +
     id +
     "?inline=1";
-  const photos = (ids) =>
+  const photos = (ids, names = {}) =>
     ids.flatMap((id) => {
       const f = state().files.find((f) => f.id === id);
       return f?.content_type.startsWith("image/")
-        ? [{ id, src: fileUrl(id), name: f.name }]
+        ? [
+            {
+              id,
+              src: fileUrl(id),
+              name:
+                Object.values(names)
+                  .flat()
+                  .find((row) => row.id === id)?.name || f.name,
+            },
+          ]
         : [];
     });
   const filesFor = (r) =>
@@ -46,7 +55,7 @@ export function instructionRepository(ctx, item) {
       checklistNote: r.fields.checklist_note ?? fallback,
       detailedNote: r.fields.detailed_note || "",
       parentId: r.parent_record_id,
-      photos: photos(filesFor(r)),
+      photos: photos(filesFor(r), r.fields.attachments),
       support: filesFor(r).flatMap((id) => {
         const f = state().files.find((f) => f.id === id);
         return f && !f.content_type.startsWith("image/")
@@ -98,7 +107,7 @@ export function instructionRepository(ctx, item) {
         id: r.id,
         title: r.title,
         createdAt: r.created_at,
-        photos: photos(filesFor(r)),
+        photos: photos(filesFor(r), r.fields.attachments),
         original: r,
       }));
     return { steps, logs };
@@ -130,12 +139,22 @@ export function instructionRepository(ctx, item) {
               ?.content_type.startsWith("image/"),
         )
       : [];
+    const ids = [...retained, ...r.photos.map((p) => p.id)];
+    if (fields.attachments)
+      fields.attachments = Object.fromEntries(
+        Object.entries(fields.attachments)
+          .map(([key, list]) => [
+            key,
+            list.filter((photo) => ids.includes(photo.id)),
+          ])
+          .filter(([, list]) => list.length),
+      );
     return {
       type: old?.type || "note",
       title: r.title,
       fields,
       event_date: old?.event_date || null,
-      fileIds: [...retained, ...r.photos.map((p) => p.id)],
+      fileIds: ids,
     };
   }
   async function save(before, next, reason, token) {

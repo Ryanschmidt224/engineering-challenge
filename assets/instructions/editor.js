@@ -151,17 +151,23 @@ export function editor(
   };
   const review = button("Review newer changes", async () => {
     const saved = await ctx.client.load(ctx.projectId);
-    const current = node(
-      "pre",
-      JSON.stringify(
-        {
-          steps: saved.steps.filter((s) => s.item_id === ctx.itemId),
-          records: saved.records.filter((r) => r.item_id === ctx.itemId),
-        },
-        null,
-        2,
-      ),
-    );
+    const current = node("div");
+    current.append(node("h3", "Current saved instructions and records"));
+    for (const step of saved.steps.filter((s) => s.item_id === ctx.itemId)) {
+      current.append(
+        node("h4", step.title),
+        node("p", step.body || ""),
+        node("p", step.detailed_note || ""),
+      );
+    }
+    for (const record of saved.records.filter(
+      (r) => r.item_id === ctx.itemId,
+    )) {
+      current.append(node("h4", record.title));
+      for (const [key, value] of Object.entries(record.fields))
+        if (key !== "category" && typeof value === "string")
+          current.append(node("p", value));
+    }
     const confirm = button("Use newer version after review", () => {
       revision = saved.project.revision;
       current.remove();

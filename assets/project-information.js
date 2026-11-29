@@ -11,7 +11,10 @@ import {
 import { legacyRecordContext } from "./project-record-context.js";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-20261128";
-import { recordPrompts, projectRecordPrompts } from "./project-record-model.js";
+import {
+  recordPrompts,
+  projectRecordPrompts,
+} from "./project-record-model.js?v=approved-instructions-20261129";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
 import { recordTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
@@ -347,7 +350,8 @@ function appendSavedRecords(ctx, body, snapshot) {
         body.append(
           information("Step when recorded", [
             ["Title", record.step_snapshot.title],
-            ["Instructions", record.step_snapshot.body],
+            ["Checklist Note", record.step_snapshot.body],
+            ["Detailed Note", record.step_snapshot.detailed_note],
           ]),
         );
       const captured = snapshot.record_events?.find(

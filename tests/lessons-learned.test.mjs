@@ -346,5 +346,6 @@ test('two simultaneous lesson saves at the same timestamp cannot archive the win
  const OriginalDate=Date;globalThis.Date=class extends OriginalDate {toISOString(){return '2026-11-27T00:00:00.000Z';}};t.after(()=>{globalThis.Date=OriginalDate;});
  const withPhoto={...record,steps:[{...record.steps[0],photos:[photo]}]};
  const responses=await Promise.all([save(withPhoto,1),save(record,1)]);
- assert.equal(responses[0].status,200);assert.equal(responses[1].status,409);const snapshot=await(await call('/api/lessons-learned')).json();assert.equal(snapshot.photos.length,1);assert.deepEqual(snapshot.bits[0].steps[0].photos,[photo]);
+ // Either request may reach the conditional write first; promise order is not admission order.
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);const snapshot=await(await call('/api/lessons-learned')).json();const winningPhotos=responses[0].status===200?[photo]:[];assert.deepEqual(snapshot.bits[0].steps[0].photos,winningPhotos);for(const id of winningPhotos)assert.ok(snapshot.photos.some(row=>row.id===id), 'The winning photo must remain readable');
 });

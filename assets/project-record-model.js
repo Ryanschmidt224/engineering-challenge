@@ -86,7 +86,8 @@ export function normalizeProjectRecord(input) {
       5000,
       recordPrompts[input.type][key] || extraPrompts[key],
     );
-    if (value) normalized[key] = value;
+    if (value || ["checklist_note", "detailed_note"].includes(key))
+      normalized[key] = value;
   }
   if (input.type === "problem") {
     if (

@@ -1,7 +1,7 @@
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
 import { partHistoryPrompt } from "../project-part-history.js";
-import { savedPartView } from "../project-information.js";
+import { savedPartView } from "../project-information.js?v=approved-instructions-20261129";
 const button = (...args) => window.BSUI.button(...args);
 export function revisions(ctx, item, step) {
   const section = window.BSUI.section({

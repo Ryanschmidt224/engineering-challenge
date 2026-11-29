@@ -49,7 +49,6 @@ export function workInstructions(ctx, item, repository) {
   const key = "bs-instructions:" + ctx.projectId + ":" + item.id,
     host = node("div", "", "wi-workspace");
   let data = repository.read(),
-    storageError = "",
     editRevision = null,
     saving = false;
   const editor = (title, fields, save, options) =>
