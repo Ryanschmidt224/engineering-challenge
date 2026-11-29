@@ -69,11 +69,12 @@ export function dragHandle(handle, { pane, kind, id, drop, notify }) {
         };
         tile.classList.add(after ? "lab-drop-after" : "lab-drop-before");
       } else if (kind === "entry") {
-        const list = hit.closest("[data-lab-list]");
+        const list =
+          hit.closest("[data-lab-list]") || hit.closest("[data-lab-step]");
         if (list) {
           target = {
             element: list,
-            stepId: list.dataset.labList,
+            stepId: list.dataset.labList || list.dataset.labStep,
             entryId: null,
             after: true,
           };

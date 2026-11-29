@@ -447,7 +447,8 @@ export function workInstructions(ctx, item) {
           pane,
           kind: "entry",
           id: entry.id,
-          drop: (target) =>
+          drop: (target) => {
+            state.closed.delete(target.stepId);
             attempt("Entry moved", (next) => {
               if (
                 !moveEntry(
@@ -461,7 +462,8 @@ export function workInstructions(ctx, item) {
                 throw Error(
                   "Choose another entry at an allowed nesting level.",
                 );
-            }),
+            });
+          },
           notify: ctx.notify,
         }),
       );
