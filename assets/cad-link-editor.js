@@ -35,7 +35,10 @@ export function cadLinkEditor(root, draft, name) {
       () => {
         draft.manual = !draft.manual;
         if (!draft.manual) {
-          Object.assign(draft, applyCadDetails(draft, detected));
+          Object.assign(
+            draft,
+            applyCadDetails(draft, detected, { useDetected: true }),
+          );
         }
         paint();
       },

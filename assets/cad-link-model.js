@@ -165,7 +165,9 @@ export function cadDetails(url, filename = null, kind = null) {
     fileType: kind === "folder" ? "Folder" : extension,
   };
 }
-export function applyCadDetails(link, detected) {
+export function applyCadDetails(link, detected, { useDetected = false } = {}) {
+  const keepKnown =
+    detected.source === "link" && !!link.dropboxName && !useDetected;
   return {
     ...link,
     kind: detected.kind,
@@ -174,7 +176,7 @@ export function applyCadDetails(link, detected) {
     detected.dropboxName
       ? { dropboxName: detected.dropboxName }
       : {}),
-    ...(!link.manual
+    ...(!link.manual && !keepKnown
       ? { partNumber: detected.partNumber, fileType: detected.fileType }
       : {}),
   };

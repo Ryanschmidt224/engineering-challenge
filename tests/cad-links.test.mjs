@@ -56,8 +56,8 @@ test('filename detection is conservative and manual overrides survive metadata r
 });
 
 test('Dropbox names are bounded, live renames win and URL inference retains a confirmed name',()=>{
- const link={...make(),dropboxName:'Renamed part.sldprt'};
- assert.equal(applyCadDetails(link,{...cadDetails(link.url),dropboxName:'Old name.sldprt',source:'link'}).dropboxName,'Renamed part.sldprt');
+ const link={...make(),dropboxName:'Renamed part.sldprt',fileType:'SLDPRT',partNumber:'NEW101'};
+ const fallback=applyCadDetails(link,{...cadDetails(link.url),dropboxName:'Old name.sldprt',fileType:'STEP',partNumber:'OLD200',source:'link'});assert.equal(fallback.dropboxName,'Renamed part.sldprt');assert.equal(fallback.fileType,'SLDPRT');assert.equal(fallback.partNumber,'NEW101');
  assert.equal(applyCadDetails({...link,manual:true},{kind:'file',dropboxName:'New name.step',fileType:'STEP',partNumber:'',source:'dropbox'}).dropboxName,'New name.step');
  assert.throws(()=>normalizeCadLinks([{...link,dropboxName:'bad\nname'}]));assert.throws(()=>normalizeCadLinks([{...link,dropboxName:'a'.repeat(1025)}]));
 });

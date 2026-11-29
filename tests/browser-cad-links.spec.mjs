@@ -66,6 +66,6 @@ for(const width of [390,1440])test('CAD rows display live Dropbox names and type
  await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toHaveAttribute('href',file);
  await expect(section.getByText('SolidWorks part (.sldprt)',{exact:true})).toBeVisible();
  const rows=section.locator('.cad-link-details .ui-field-row');const label=await rows.first().locator('.ui-field-row__label').boundingBox(),value=await rows.first().locator('.ui-field-row__value').boundingBox();expect(value.x).toBeGreaterThan(label.x);expect(Math.abs(label.y-value.y)).toBeLessThan(5);
- offline=true;await page.reload();await open(section);await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toBeVisible();
+ offline=true;await page.reload();await open(section);await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toBeVisible();await expect(section.getByText('SolidWorks part (.sldprt)',{exact:true})).toBeVisible();
  expect(JSON.parse((await f.state()).project.overview).cadLinks[0].dropboxName).toBe('USB101 - Renamed Trigger Board.SLDPRT');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

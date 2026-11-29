@@ -130,7 +130,8 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   for (const link of links) {
     const rows = cadLinkRows([
       {
-        ...applyCadDetails(link, cadDetails(link.url)),
+        ...cadDetails(link.url),
+        ...link,
         name: "Name not detected",
       },
     ]);
