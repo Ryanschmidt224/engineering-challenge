@@ -5,8 +5,8 @@ import {
   formatRevisionValue,
 } from "./project-item-model.js?v=standard-cost-20261128";
 import { recordPrompts } from "./project-record-model.js";
-import { instructionTree } from "./project-instruction-model.js?v=framed-instructions-20261128";
-import { detailsFor } from "./project-editors.js?v=framed-instructions-20261128";
+import { instructionTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
+import { detailsFor } from "./project-editors.js?v=instruction-workspace-20261128";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const side = (value) =>

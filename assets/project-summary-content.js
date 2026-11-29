@@ -9,9 +9,9 @@ import { normalizeOverview } from "./project-overview-model.js?v=cad-details-202
 import {
   editable,
   confirmAction,
-} from "./project-editors.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
 import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
-import { fileLink } from "./project-information.js?v=framed-instructions-20261128";
+import { fileLink } from "./project-information.js?v=instruction-workspace-20261128";
 const button = (...args) => window.BSUI.button(...args);
 const write = (ctx, data, token) =>
   ctx.client.write(ctx.projectId, "/overview", "PATCH", data, token);

@@ -10,7 +10,7 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 

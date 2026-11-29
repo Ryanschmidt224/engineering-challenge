@@ -66,3 +66,48 @@ test("framed instructions stay expanded with inline titles, photos below text an
  await section.getByRole('button',{name:'Next: Inspect',exact:true}).click();await expect(section.getByRole('button',{name:'Show instruction Inspect',exact:true})).toHaveAttribute('aria-current','true');
  await page.screenshot({path:testInfo.outputPath('framed-instructions.png'),fullPage:true});
 });
+
+async function dragInstructionTile(page,source,target,pane){
+ await source.scrollIntoViewIfNeeded();
+ const a=await source.boundingBox(),b=await target.boundingBox(),view=await pane.boundingBox();
+ const from={x:a.x+6,y:a.y+12},to={x:b.x+6,y:Math.min(b.y+b.height-12,view.y+view.height-12)};
+ expect(to.y).toBeGreaterThan(view.y+4);
+ await page.mouse.move(from.x,from.y);await page.mouse.down();
+ await page.mouse.move(from.x+8,from.y,{steps:3});
+ await page.mouse.move(to.x,to.y,{steps:20});
+ await page.mouse.move(to.x+1,to.y+1);await page.mouse.up();
+}
+
+for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
+ await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
+ await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
+ await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
+ await page.reload();const {section}=await f.open(),pane=section.locator('.project-instruction-scroll');
+ await section.locator(':scope > summary').click();await expect(section).not.toHaveAttribute('open','');await section.locator(':scope > summary').click();
+ await section.getByRole('button',{name:'Focus instructions',exact:true}).click();const windowTop=await page.evaluate(()=>scrollY);await pane.hover();await page.mouse.wheel(0,300);await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
+ const step=id=>section.locator('[data-instruction-id="'+id+'"]');
+ await expect(step(f.first)).toHaveAttribute('draggable','true');
+
+ // Drag from the visible grip, keeping title text and action buttons out of the gesture.
+ await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
+ await dragInstructionTile(page,step(f.second).locator(':scope > header'),step(f.first),pane);
+ await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
+ let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
+ await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
+ const record=id=>section.locator('[data-record-id="'+id+'"]');
+ await dragInstructionTile(page,record(second.id).locator(':scope > header'),record(first.id),pane);
+ await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
+ await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
+});
+
+test('newly created instruction opens its workspace, selects the new tile and focuses Add entry',async({page,request,context})=>{
+ const f=await setup(page,request,context);const {section}=await f.open();await section.getByRole('button',{name:'Add step',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add step',exact:true});await editor.getByLabel('Step title',{exact:true}).fill('New procedure');await editor.getByLabel('Instructions',{exact:true}).fill('Ready for the first entry');await editor.getByRole('button',{name:'Save step',exact:true}).click();await expect(editor).not.toBeVisible();
+ await expect(section).toHaveAttribute('open','');await expect(section.getByRole('button',{name:'Show instruction New procedure',exact:true})).toHaveAttribute('aria-current','true');
+ const tile=section.locator('[data-section="step"]').filter({has:page.getByRole('heading',{name:'New procedure',exact:true})});await expect(tile.locator(':scope > summary')).toHaveCount(0);await expect(tile.getByRole('button',{name:'Add entry',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:'Add entry',exact:true})).toBeVisible();await page.getByRole('dialog',{name:'Add entry',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+});

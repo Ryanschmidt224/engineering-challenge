@@ -20,11 +20,11 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(root.getByLabel('Status',{exact:true})).toBeHidden();await expect(root.getByLabel('Quantity',{exact:true})).toBeHidden();
  await expect(photos).toHaveAttribute('open','');await expect(photos.getByRole('button',{name:'Edit photos',exact:true})).toBeHidden();
  await photos.locator(':scope > summary').click();await expect(photos).not.toHaveAttribute('open','');await photos.locator(':scope > summary').click();
- await expect(instructions.locator(':scope > summary')).toHaveCount(0);
+ await expect(instructions.locator(':scope > summary')).toHaveCount(1);await instructions.locator(':scope > summary').click();await expect(instructions).not.toHaveAttribute('open','');await instructions.locator(':scope > summary').click();
  await expect(instructions.getByRole('button',{name:'Add step',exact:true})).toBeHidden();
  await expect(instructions.getByRole('button',{name:'All instructions',exact:true})).toHaveCount(0);await expect(instructions.getByRole('button',{name:'Add instruction group',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Focus instructions',exact:true}).click();expect((await instructions.boundingBox()).y).toBeLessThan(30);
- const before=await page.evaluate(()=>scrollY);await page.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
+ const before=await page.evaluate(()=>scrollY);await page.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();expect(Math.abs(await page.evaluate(()=>scrollY)-before)).toBeLessThan(2);await expect.poll(()=>instructions.locator('.project-instruction-scroll').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
  await expect(instructions.getByRole('button',{name:'Show instruction Inspect',exact:true})).toHaveAttribute('aria-current','true');await expect(instructions.locator('[data-section="step"]')).toHaveCount(2);await expect(instructions).toContainText('Inspect both joints.');
  let writes=0;page.on('request',r=>{if(r.url().includes(f.base)&&r.method()!=='GET')writes++;});
  await instructions.locator('[data-section="step"] > header').last().click({button:'right'});await expect(page.getByRole('menuitem',{name:'Edit page',exact:true})).toBeVisible();await page.keyboard.press('Escape');expect(writes).toBe(0);

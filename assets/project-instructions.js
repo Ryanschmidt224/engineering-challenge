@@ -1,22 +1,22 @@
-import { readControl } from "./part-page-mode.js?v=framed-instructions-20261128";
+import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
 import { contextMenu } from "./context-menu.js";
-const selections = new Map();
+import { instructionWorkspaceState } from "./project-instruction-state.js";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   instructionTree,
   recordTree,
   recordParentAllowed,
-} from "./project-instruction-model.js?v=framed-instructions-20261128";
+} from "./project-instruction-model.js?v=instruction-workspace-20261128";
 import {
   editStep,
   editRecord,
   retireInstruction,
-} from "./project-editors.js?v=framed-instructions-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
 import {
   recordVersionView,
   savedPartView,
-} from "./project-information.js?v=framed-instructions-20261128";
+} from "./project-information.js?v=instruction-workspace-20261128";
 import { initSplitPanes } from "./split-panes.js";
 
 const button = (...args) => window.BSUI.button(...args);
@@ -33,7 +33,7 @@ function instructionSection(title, role) {
   root.append(header, body);
   return { root, header, title: heading, aside, body };
 }
-function ordering(header, id, ids, index, save, type) {
+function ordering(tile, id, ids, index, save, type) {
   const move = (delta) => {
     const next = [...ids],
       to = index + delta;
@@ -41,36 +41,74 @@ function ordering(header, id, ids, index, save, type) {
     [next[index], next[to]] = [next[to], next[index]];
     return save(next);
   };
-  header.dataset.reorderable = "";
-  header.draggable = true;
-  header.addEventListener("dragstart", (event) => {
-    event.stopPropagation();
-    event.dataTransfer.setData(type, id);
-  });
-  header.addEventListener("dragover", (event) => {
-    if ([...event.dataTransfer.types].includes(type)) {
+  tile.dataset.reorderable = "";
+  tile.draggable = true;
+  const owns = (event) =>
+    event.target.closest(
+      type === "application/x-bs-instruction"
+        ? "[data-instruction-id]"
+        : "[data-record-id]",
+    ) === tile;
+  tile.addEventListener("dragstart", (event) => {
+    if (!owns(event)) return;
+    if (event.target.closest("button,a,input,textarea,select")) {
       event.preventDefault();
-      event.stopPropagation();
+      return;
     }
+    event.stopPropagation();
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(type, id);
+    tile.classList.add("is-instruction-dragging");
   });
-  header.addEventListener("drop", (event) => {
+  tile.addEventListener("dragend", () => {
+    tile.classList.remove("is-instruction-dragging");
+    tile
+      .closest('[data-section="work-instructions"]')
+      ?.querySelectorAll(".is-instruction-drop-target")
+      .forEach((el) => el.classList.remove("is-instruction-drop-target"));
+  });
+  tile.addEventListener("dragover", (event) => {
+    if (!owns(event) || ![...event.dataTransfer.types].includes(type)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    tile.classList.add("is-instruction-drop-target");
+  });
+  tile.addEventListener("dragleave", (event) => {
+    if (!tile.contains(event.relatedTarget))
+      tile.classList.remove("is-instruction-drop-target");
+  });
+  tile.addEventListener("drop", (event) => {
+    if (!owns(event)) return;
+    tile.classList.remove("is-instruction-drop-target");
     const source = event.dataTransfer.getData(type);
     if (!ids.includes(source) || source === id) return;
     event.preventDefault();
     event.stopPropagation();
     const next = ids.filter((value) => value !== source);
-    next.splice(next.indexOf(id), 0, source);
-    save(next);
+    next.splice(index, 0, source);
+    void save(next);
   });
-  header.addEventListener("keydown", (event) => {
-    if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+  tile.addEventListener("keydown", (event) => {
+    if (
+      owns(event) &&
+      event.altKey &&
+      ["ArrowUp", "ArrowDown"].includes(event.key)
+    ) {
       event.preventDefault();
       event.stopPropagation();
       move(event.key === "ArrowUp" ? -1 : 1);
     }
   });
+  const header = tile.querySelector(":scope > .ui-section__header");
+  header.dataset.reorderable = "";
+  header.draggable = true;
   header.title =
-    "Drag to reorder among siblings, or focus this header and press Alt + Up/Down.";
+    "Drag this tile to reorder within its group, or focus the header and press Alt + Up/Down.";
+  const grip = node("span", "⠿", "project-instruction-grip");
+  grip.dataset.pageEdit = "";
+  grip.setAttribute("aria-hidden", "true");
+  header.prepend(grip);
   return [
     ...(index ? [button("Move up", () => move(-1), { variant: "quiet" })] : []),
     ...(index < ids.length - 1
@@ -187,7 +225,30 @@ export function workInstructions(ctx, item) {
       state.steps.filter((row) => row.item_id === item.id),
     ),
     active = [...tree.byId.values()].filter(tree.active),
-    section = instructionSection("Work instructions", "work-instructions");
+    workspace = instructionWorkspaceState(ctx.projectId, item.id),
+    section = window.BSUI.section({
+      title: "Work instructions",
+      role: "work-instructions",
+      open: workspace.open,
+    });
+  section.root.classList.add("project-instruction-workspace");
+  section.root.addEventListener("toggle", () => {
+    workspace.open = section.root.open;
+  });
+  const refresh = ctx.refresh;
+  ctx = {
+    ...ctx,
+    refresh: async () => {
+      const pageTop = window.scrollY,
+        created = !!workspace.pendingStep;
+      const result = await refresh();
+      if (result !== false && !created)
+        requestAnimationFrame(() =>
+          window.scrollTo({ top: pageTop, behavior: "instant" }),
+        );
+      return result;
+    },
+  };
   const action = async (path, data) => {
     try {
       await ctx.client.write(ctx.projectId, path, "POST", data);
@@ -260,7 +321,7 @@ export function workInstructions(ctx, item) {
         save = (ids) =>
           action("/items/" + item.id + "/steps/reorder", { ids, parentId }),
         order = ordering(
-          block.header,
+          block.root,
           step.id,
           ids,
           index,
@@ -308,6 +369,11 @@ export function workInstructions(ctx, item) {
         step.title,
       );
       block.root.bsInstructionMenu = openMenu;
+      block.root.bsInstructionAdd = add;
+      block.header.addEventListener("click", (event) => {
+        if (!event.target.closest("button,a,input,textarea,select"))
+          choose(step.id, true);
+      });
       const entries = recordTree(records);
       function renderRecords(parentRecordId, holder) {
         const siblings = entries.children(parentRecordId);
@@ -330,7 +396,7 @@ export function workInstructions(ctx, item) {
             ),
           );
           const order = ordering(
-            entry.header,
+            entry.root,
             record.id,
             siblings.map((row) => row.id),
             recordIndex,
@@ -401,7 +467,20 @@ export function workInstructions(ctx, item) {
       "",
       "project-instruction-list project-stack ui-navigation-list",
     ),
-    detail = node("div", "", "project-main project-stack");
+    detail = node(
+      "div",
+      "",
+      "project-main project-stack project-instruction-scroll",
+    );
+  detail.tabIndex = 0;
+  detail.setAttribute("role", "region");
+  detail.setAttribute("aria-label", "Instruction steps (scrollable)");
+  detail.addEventListener("scroll", () => {
+    workspace.scrollTop = detail.scrollTop;
+  });
+  list.addEventListener("scroll", () => {
+    workspace.listScrollTop = list.scrollTop;
+  });
   list.setAttribute("aria-label", "Instruction list");
   panes.append(list, detail);
   section.body.append(panes);
@@ -413,20 +492,31 @@ export function workInstructions(ctx, item) {
     }
   };
   collect();
-  const key = ctx.projectId + ":" + item.id;
-  let selected = selections.get(key);
+  let selected = workspace.selected;
   const choose = (value, scroll = false) => {
     selected = value;
-    selections.set(key, value);
+    workspace.selected = value;
     for (const control of list.querySelectorAll("[data-instruction]"))
       control.setAttribute(
         "aria-current",
         String(control.dataset.instruction === selected),
       );
-    if (scroll)
-      detail
-        .querySelector('[data-instruction-id="' + value + '"]')
-        ?.scrollIntoView({ block: "start", behavior: "smooth" });
+    if (scroll) {
+      section.root.open = true;
+      const target = detail.querySelector(
+        '[data-instruction-id="' + value + '"]',
+      );
+      if (target) {
+        detail.scrollTo({
+          top:
+            detail.scrollTop +
+            target.getBoundingClientRect().top -
+            detail.getBoundingClientRect().top,
+          behavior: "instant",
+        });
+        workspace.scrollTop = detail.scrollTop;
+      }
+    }
   };
   const addChoices = (parent = null, depth = 0) => {
     for (const step of tree.children(parent).filter(tree.active)) {
@@ -454,6 +544,23 @@ export function workInstructions(ctx, item) {
   if (!active.length)
     detail.append(node("p", "No work instructions yet.", "muted"));
   choose(selected);
+  requestAnimationFrame(() => {
+    if (!section.root.isConnected) return;
+    if (workspace.pendingStep) {
+      const id = workspace.pendingStep;
+      workspace.pendingStep = null;
+      section.root.open = true;
+      section.root.closest(".project-part-page")?.bsEditPage?.();
+      choose(id, true);
+      const paneBox = detail.getBoundingClientRect();
+      if (paneBox.bottom > innerHeight || paneBox.top < 0)
+        section.root.scrollIntoView({ block: "start", behavior: "instant" });
+      detail
+        .querySelector('[data-instruction-id="' + id + '"]')
+        ?.bsInstructionAdd?.focus({ preventScroll: true });
+    } else detail.scrollTop = workspace.scrollTop;
+    list.scrollTop = workspace.listScrollTop;
+  });
   let returnScroll = null;
   const focus = readControl(
     button(
@@ -461,6 +568,7 @@ export function workInstructions(ctx, item) {
       () => {
         if (returnScroll === null) {
           returnScroll = window.scrollY;
+          section.root.open = true;
           section.root.scrollIntoView({ block: "start", behavior: "instant" });
           focus.textContent = "Return to page";
         } else {

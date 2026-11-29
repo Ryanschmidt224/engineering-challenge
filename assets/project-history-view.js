@@ -1,4 +1,4 @@
-import { readControl } from "./part-page-mode.js?v=framed-instructions-20261128";
+import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
 import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
 import {
   recordLabels,
@@ -11,7 +11,7 @@ import {
   savedPartView,
   buildContextView,
   recordVersionView,
-} from "./project-information.js?v=framed-instructions-20261128";
+} from "./project-information.js?v=instruction-workspace-20261128";
 import {
   node,
   field,
@@ -25,9 +25,9 @@ import { initSplitPanes } from "./split-panes.js";
 import {
   editRecord,
   confirmAction,
-} from "./project-editors.js?v=framed-instructions-20261128";
-import { instructionTree } from "./project-instruction-model.js?v=framed-instructions-20261128";
-import { savedComparison } from "./project-history-comparison.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
+import { instructionTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
+import { savedComparison } from "./project-history-comparison.js?v=instruction-workspace-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
