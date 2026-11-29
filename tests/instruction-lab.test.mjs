@@ -73,3 +73,30 @@ test("failed browser save keeps the last confirmed bytes and history", () => {
   assert.equal(raw, before);
   assert.equal(d.history.length, count);
 });
+
+import {
+  checklistProgress,
+  checklistEntries,
+} from "../assets/instruction-lab/checklist.js";
+test("checklist counts actions and checks, leaves notes informational and includes empty steps", () => {
+  const d = samplePart(),
+    checked = new Set([d.steps[0].entries[0].id]);
+  assert.deepEqual(checklistProgress(d.steps, checked), { done: 1, total: 8 });
+  assert.equal(
+    checklistProgress(d.steps, new Set([d.steps[0].entries[1].id])).done,
+    0,
+  );
+});
+test("checklist keeps a newly added child beneath its clicked parent", () => {
+  const step = samplePart().steps[0];
+  step.entries.push({
+    id: "child",
+    parentId: step.entries[0].id,
+    type: "Check / measurement",
+    title: "Nested check",
+  });
+  assert.deepEqual(
+    checklistEntries(step).map((e) => e.id),
+    [step.entries[0].id, "child", step.entries[1].id],
+  );
+});

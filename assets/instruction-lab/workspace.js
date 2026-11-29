@@ -1,3 +1,4 @@
+import { renderChecklist, checklistProgress } from "./checklist.js";
 import { contextMenu } from "../context-menu.js";
 import { node } from "../workshop-ui.js";
 import {
@@ -53,6 +54,22 @@ export function workInstructions(ctx, item) {
     prototype: "",
     logOpen: true,
   };
+  if (!state.view) {
+    state.view = "checklist";
+    try {
+      const preferred = localStorage.getItem("bs-lab-instruction-view");
+      if (["details", "checklist"].includes(preferred)) state.view = preferred;
+    } catch {}
+  }
+  if (!state.checked) {
+    try {
+      state.checked = new Set(
+        JSON.parse(localStorage.getItem(key + ":checks") || "[]"),
+      );
+    } catch {
+      state.checked = new Set();
+    }
+  }
   transient.set(key, state);
   let pane,
     list,
@@ -82,6 +99,38 @@ export function workInstructions(ctx, item) {
     const b = button(label, fn, variant);
     b.dataset.pageEdit = "";
     return b;
+  }
+  function readButton(label, fn) {
+    const b = button(label, fn);
+    b.dataset.pageRead = "";
+    return b;
+  }
+  function setView(view) {
+    state.view = view;
+    try {
+      localStorage.setItem("bs-lab-instruction-view", view);
+    } catch {}
+    if (pane) pane.scrollTop = 0;
+    state.scroll = 0;
+    render();
+    if (view === "details" && state.selected) select(state.selected);
+  }
+  function checkTasks(ids, value, stepId, focusId) {
+    const next = new Set(state.checked);
+    for (const id of ids) value ? next.add(id) : next.delete(id);
+    try {
+      localStorage.setItem(key + ":checks", JSON.stringify([...next]));
+      state.checked = next;
+      state.selected = stepId;
+      render();
+      pane
+        .querySelector('[data-check-id="' + focusId + '"]')
+        ?.focus({ preventScroll: true });
+    } catch {
+      notice.textContent =
+        "The browser could not save your checklist progress. Your previous checks are kept.";
+      render();
+    }
   }
   function section(title, role, open = true) {
     return window.BSUI.section({ title, role, open });
@@ -482,20 +531,49 @@ export function workInstructions(ctx, item) {
         true,
       ),
       toolbar = node("div", "", "lab-toolbar");
-    toolbar.append(
-      editButton("Add step", () => showStep(), ""),
-      button("Expand all", () => {
-        state.closed.clear();
-        render();
-      }),
-      button("Collapse all", () => {
-        for (const s of data.steps) {
-          state.closed.add(s.id);
-          for (const e of s.entries) state.closed.add(e.id);
-        }
-        render();
-      }),
-    );
+    const checklist = state.view === "checklist";
+    host.classList.toggle("lab-checklist-view", checklist);
+    const choices = node("div", "", "lab-view-choices");
+    choices.setAttribute("role", "group");
+    choices.setAttribute("aria-label", "Instruction view");
+    for (const [view, label] of [
+      ["checklist", "Checklist"],
+      ["details", "Detailed"],
+    ]) {
+      const control = readButton(label, () => setView(view));
+      control.setAttribute("aria-pressed", String(state.view === view));
+      choices.append(control);
+    }
+    toolbar.append(choices);
+    if (checklist) {
+      const progress = checklistProgress(data.steps, state.checked),
+        count = node(
+          "span",
+          progress.done + " / " + progress.total + " complete",
+          "lab-checklist-progress",
+        );
+      count.setAttribute("role", "status");
+      toolbar.append(
+        count,
+        readButton("Clear checks", () =>
+          checkTasks([...state.checked], false, state.selected, null),
+        ),
+      );
+    } else
+      toolbar.append(
+        editButton("Add step", () => showStep(), ""),
+        readButton("Expand all", () => {
+          state.closed.clear();
+          render();
+        }),
+        readButton("Collapse all", () => {
+          for (const step of data.steps) {
+            state.closed.add(step.id);
+            for (const entry of step.entries) state.closed.add(entry.id);
+          }
+          render();
+        }),
+      );
     instructions.body.append(toolbar);
     const grid = node("div", "", "lab-grid");
     list = node("nav", "", "lab-list");
@@ -508,87 +586,90 @@ export function workInstructions(ctx, item) {
     grid.append(list, pane);
     instructions.body.append(grid);
     host.append(instructions.root);
-    for (const [index, step] of data.steps.entries()) {
-      const nav = button(
-        String(index + 1).padStart(2, "0") + " " + step.title,
-        () => select(step.id),
-      );
-      nav.dataset.id = step.id;
-      nav.setAttribute("aria-current", String(state.selected === step.id));
-      list.append(nav);
-      const tile = disclosure(step.title, step.id, "lab-step");
-      tile.root.dataset.labStep = step.id;
-      const number = node(
-          "span",
-          String(index + 1).padStart(2, "0"),
-          "lab-step-number",
-        ),
-        grip = editButton("⠿", () => {});
-      grip.classList.add("lab-grip");
-      grip.title =
-        "Drag this step; the instruction pane scrolls near its edges.";
-      tile.summary.prepend(number, grip);
-      const tools = node("span", "", "lab-tools");
-      tools.append(
-        editButton("Edit step", () => showStep(step)),
-        editButton("Move up", () =>
-          attempt("Step moved up", (next) => {
-            const at = next.steps.findIndex((s) => s.id === step.id);
-            if (at > 0) moveStep(next, step.id, next.steps[at - 1].id);
-          }),
-        ),
-        editButton("Move down", () =>
-          attempt("Step moved down", (next) => {
-            const at = next.steps.findIndex((s) => s.id === step.id);
-            if (at < next.steps.length - 1)
-              moveStep(next, step.id, next.steps[at + 1].id, true);
-          }),
-        ),
-      );
-      compactTools(tools, step.title);
-      tile.summary.append(tools);
-      const body = node("div", "", "lab-step-body");
-      body.append(node("p", step.text));
-      photoGallery(body, step.photos);
-      if (step.sourceLogId) {
-        const source = data.logs.find((l) => l.id === step.sourceLogId);
-        if (source)
-          body.append(
-            button("Development source: " + source.title, () => {
-              state.logOpen = true;
-              const log = host.querySelector(
-                '[data-lab-log="' + source.id + '"]',
-              );
-              if (log) {
-                log.closest('[data-section="development-log"]').open = true;
-                log.open = true;
-                log.scrollIntoView({ block: "center" });
-              }
+    if (checklist) renderChecklist(pane, data.steps, state.checked, checkTasks);
+    else {
+      for (const [index, step] of data.steps.entries()) {
+        const nav = button(
+          String(index + 1).padStart(2, "0") + " " + step.title,
+          () => select(step.id),
+        );
+        nav.dataset.id = step.id;
+        nav.setAttribute("aria-current", String(state.selected === step.id));
+        list.append(nav);
+        const tile = disclosure(step.title, step.id, "lab-step");
+        tile.root.dataset.labStep = step.id;
+        const number = node(
+            "span",
+            String(index + 1).padStart(2, "0"),
+            "lab-step-number",
+          ),
+          grip = editButton("⠿", () => {});
+        grip.classList.add("lab-grip");
+        grip.title =
+          "Drag this step; the instruction pane scrolls near its edges.";
+        tile.summary.prepend(number, grip);
+        const tools = node("span", "", "lab-tools");
+        tools.append(
+          editButton("Edit step", () => showStep(step)),
+          editButton("Move up", () =>
+            attempt("Step moved up", (next) => {
+              const at = next.steps.findIndex((s) => s.id === step.id);
+              if (at > 0) moveStep(next, step.id, next.steps[at - 1].id);
             }),
-          );
+          ),
+          editButton("Move down", () =>
+            attempt("Step moved down", (next) => {
+              const at = next.steps.findIndex((s) => s.id === step.id);
+              if (at < next.steps.length - 1)
+                moveStep(next, step.id, next.steps[at + 1].id, true);
+            }),
+          ),
+        );
+        compactTools(tools, step.title);
+        tile.summary.append(tools);
+        const body = node("div", "", "lab-step-body");
+        body.append(node("p", step.text));
+        photoGallery(body, step.photos);
+        if (step.sourceLogId) {
+          const source = data.logs.find((l) => l.id === step.sourceLogId);
+          if (source)
+            body.append(
+              button("Development source: " + source.title, () => {
+                state.logOpen = true;
+                const log = host.querySelector(
+                  '[data-lab-log="' + source.id + '"]',
+                );
+                if (log) {
+                  log.closest('[data-section="development-log"]').open = true;
+                  log.open = true;
+                  log.scrollIntoView({ block: "center" });
+                }
+              }),
+            );
+        }
+        const entries = node("div", "", "lab-entry-list");
+        entries.dataset.labList = step.id;
+        renderEntries(step, null, entries);
+        if (!step.entries.length)
+          entries.append(node("p", "No entries yet.", "muted"));
+        const add = editButton("Add entry", () => showEntry(step));
+        add.classList.add("lab-add-entry");
+        body.append(entries, add);
+        tile.root.append(body);
+        pane.append(tile.root);
+        cleanup.push(
+          dragHandle(grip, {
+            pane,
+            kind: "step",
+            id: step.id,
+            drop: (target) =>
+              attempt("Step moved", (next) =>
+                moveStep(next, step.id, target.stepId, target.after),
+              ),
+            notify: ctx.notify,
+          }),
+        );
       }
-      const entries = node("div", "", "lab-entry-list");
-      entries.dataset.labList = step.id;
-      renderEntries(step, null, entries);
-      if (!step.entries.length)
-        entries.append(node("p", "No entries yet.", "muted"));
-      const add = editButton("Add entry", () => showEntry(step));
-      add.classList.add("lab-add-entry");
-      body.append(entries, add);
-      tile.root.append(body);
-      pane.append(tile.root);
-      cleanup.push(
-        dragHandle(grip, {
-          pane,
-          kind: "step",
-          id: step.id,
-          drop: (target) =>
-            attempt("Step moved", (next) =>
-              moveStep(next, step.id, target.stepId, target.after),
-            ),
-          notify: ctx.notify,
-        }),
-      );
     }
     if (!data.steps.length)
       pane.append(

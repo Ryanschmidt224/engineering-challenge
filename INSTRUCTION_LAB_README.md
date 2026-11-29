@@ -15,6 +15,8 @@ Open http://127.0.0.1:4173/ . The local test server creates a disposable owner, 
 
 ## Try
 
+- Checklist is the default instruction view: plain rows, completion boxes, and a count. Note entries stay informational. Detailed keeps editing, photos, dragging and collapsing available. Checks save separately in this browser and never change the instruction text or development history. Clear checks starts the checklist again.
+
 - Instructions form one continuous ordered sequence, without Assembly/Verification groups. Open/collapse steps and entries. Use Expand all / Collapse all, or select a step in the left list.
 - Enter Edit page to expose mutation controls. Use the grips to reorder steps and entries; hold near an instruction-pane edge to scroll it. Entries can move between steps. One nested entry level is supported. Add entry inserts at the end of the selected step; Add nested entry inserts beneath the entry whose menu you used. The editor does not ask you to choose the parent again, and editing keeps the existing placement. Menu movement remains available.
 - Add an Action, Check / measurement, or Note; attach photos to any entry or step. Double-click a photo to view it.

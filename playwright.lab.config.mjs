@@ -12,7 +12,10 @@ export default defineConfig({
       origins: [
         {
           origin: "http://127.0.0.1:4173",
-          localStorage: [{ name: "bs-part-page-mode", value: "edit" }],
+          localStorage: [
+            { name: "bs-part-page-mode", value: "edit" },
+            { name: "bs-lab-instruction-view", value: "details" },
+          ],
         },
       ],
     },

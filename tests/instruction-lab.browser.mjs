@@ -197,3 +197,38 @@ test("nested entry drag scrolls to another step and retains the child", async ({
     "Nested inspection detail",
   );
 });
+
+test("plain checklist works in View mode, remembers checks and can reset without editing instructions", async ({
+  page,
+}) => {
+  await page.goto("/__test__/instruction-lab");
+  await page.getByRole("button", { name: "Checklist", exact: true }).click();
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  const work = page.locator('[data-section="work-instructions"]');
+  await expect(work.locator(".lab-list")).toBeHidden();
+  await expect(work.locator(".lab-checklist-progress")).toHaveText(
+    "0 / 8 complete",
+  );
+  await work
+    .getByRole("checkbox", {
+      name: "Complete step: Prepare the trigger board",
+      exact: true,
+    })
+    .check();
+  await expect(work.locator(".lab-checklist-progress")).toHaveText(
+    "1 / 8 complete",
+  );
+  await page.reload();
+  await expect(
+    work.getByRole("checkbox", {
+      name: "Complete entry: Inspect the board",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await work.getByRole("button", { name: "Clear checks", exact: true }).click();
+  await expect(work.locator(".lab-checklist-progress")).toHaveText(
+    "0 / 8 complete",
+  );
+  await work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await expect(work.locator("[data-lab-step]")).toHaveCount(6);
+});
