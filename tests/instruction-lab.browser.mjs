@@ -1,0 +1,193 @@
+import { test, expect } from "@playwright/test";
+test("instructions collapse and development promotion requires an editable reviewed save", async ({
+  page,
+}) => {
+  await page.goto("/__test__/instruction-lab");
+  const pane = page.getByRole("region", {
+      name: "Instruction steps (scrollable)",
+      exact: true,
+    }),
+    work = page.locator('[data-section="work-instructions"]');
+  await expect(pane).toBeVisible();
+  await work.getByRole("button", { name: "Collapse all", exact: true }).click();
+  await expect(pane.locator("[data-lab-step][open]")).toHaveCount(0);
+  await work
+    .getByRole("button", { name: "01 Prepare the trigger board", exact: true })
+    .click();
+  await expect(pane.locator("[data-lab-step][open]")).toHaveCount(1);
+  const logs = page.locator('[data-section="development-log"]');
+  await logs
+    .getByRole("button", { name: "Update work instructions", exact: true })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Update work instructions",
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(pane.locator("[data-lab-step]")).toHaveCount(6);
+  await logs
+    .getByRole("button", { name: "Update work instructions", exact: true })
+    .first()
+    .click();
+  await dialog
+    .getByLabel("Step title", { exact: true })
+    .fill("Verify loaded output");
+  await dialog
+    .getByLabel("Instruction draft — review before saving", { exact: true })
+    .fill("Verify output is 12 V ±0.2 V with the intended load.");
+  await dialog
+    .getByRole("button", { name: "Save reviewed instruction", exact: true })
+    .click();
+  await expect(pane.locator("[data-lab-step]")).toHaveCount(7);
+  await expect(
+    logs.getByText("Check voltage drift under load", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    pane.getByText("Verify loaded output", { exact: true }),
+  ).toBeVisible();
+});
+test("pointer drag scrolls only its pane and moves a step beyond the initial viewport", async ({
+  page,
+}) => {
+  await page.goto("/__test__/instruction-lab");
+  const pane = page.getByRole("region", {
+    name: "Instruction steps (scrollable)",
+    exact: true,
+  });
+  await pane.scrollIntoViewIfNeeded();
+  const steps = pane.locator("[data-lab-step]"),
+    first = steps.first(),
+    id = await first.getAttribute("data-lab-step");
+  const grip = first.locator(":scope > summary .lab-grip");
+  const source = await grip.boundingBox(),
+    box = await pane.boundingBox(),
+    pageTop = await page.evaluate(() => scrollY);
+  await page.mouse.move(source.x + 10, source.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(source.x + 15, source.y + 20);
+  await page.mouse.move(box.x + 80, box.y + box.height - 8, { steps: 20 });
+  await expect
+    .poll(() => pane.evaluate((e) => e.scrollTop))
+    .toBeGreaterThan(200);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - pageTop)).toBeLessThan(
+    2,
+  );
+  await page.mouse.up();
+  await expect
+    .poll(() => steps.first().getAttribute("data-lab-step"))
+    .not.toBe(id);
+});
+test("development entry, prototype filter and one-level nested entry survive reload at phone width", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/__test__/instruction-lab");
+  const log = page.locator('[data-section="development-log"]');
+  await log
+    .getByRole("button", { name: "Add development entry", exact: true })
+    .click();
+  let form = page.getByRole("dialog", {
+    name: "Add development entry",
+    exact: true,
+  });
+  await form.getByLabel("Entry title", { exact: true }).fill("Enclosure trial");
+  await form
+    .getByLabel("Prototype / attempt (optional)", { exact: true })
+    .fill("Prototype 3");
+  await form
+    .getByLabel("What are we trying, and why?", { exact: true })
+    .fill("Check connector clearance.");
+  await form
+    .getByRole("button", { name: "Save development entry", exact: true })
+    .click();
+  await log
+    .getByLabel("Filter development by prototype", { exact: true })
+    .selectOption("Prototype 3");
+  await expect(log.locator("[data-lab-log]")).toHaveCount(1);
+  const pane = page.getByRole("region", {
+      name: "Instruction steps (scrollable)",
+      exact: true,
+    }),
+    step = pane.locator("[data-lab-step]").first();
+  await step
+    .getByRole("button", { name: "Actions for Inspect the board", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Add nested entry", exact: true })
+    .click();
+  form = page.getByRole("dialog", { name: "Add entry", exact: true });
+  await form
+    .getByLabel("Title", { exact: true })
+    .fill("Confirm terminal condition");
+  await form
+    .getByLabel("Details / acceptance check", { exact: true })
+    .fill("No damaged terminals.");
+  await form.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(step.locator(".lab-nested")).toContainText(
+    "Confirm terminal condition",
+  );
+  await page.reload();
+  await expect(step.locator(".lab-nested")).toContainText(
+    "Confirm terminal condition",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("nested entry drag scrolls to another step and retains the child", async ({
+  page,
+}) => {
+  await page.goto("/__test__/instruction-lab");
+  const pane = page.getByRole("region", {
+      name: "Instruction steps (scrollable)",
+      exact: true,
+    }),
+    first = pane.locator("[data-lab-step]").first(),
+    stepId = await first.getAttribute("data-lab-step");
+  await first
+    .getByRole("button", { name: "Actions for Inspect the board", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Add nested entry", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add entry", exact: true });
+  await dialog
+    .getByLabel("Title", { exact: true })
+    .fill("Nested inspection detail");
+  await dialog
+    .getByLabel("Details / acceptance check", { exact: true })
+    .fill("Check terminals before assembly.");
+  await dialog.getByRole("button", { name: "Save entry", exact: true }).click();
+  await pane.scrollIntoViewIfNeeded();
+  const parent = first.locator("[data-lab-entry]").first(),
+    id = await parent.getAttribute("data-lab-entry"),
+    grip = await parent.locator(":scope > summary .lab-grip").boundingBox(),
+    box = await pane.boundingBox(),
+    pageTop = await page.evaluate(() => scrollY);
+  await page.mouse.move(grip.x + 10, grip.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 18, grip.y + 20);
+  await page.mouse.move(box.x + 90, box.y + box.height - 8, { steps: 20 });
+  await expect
+    .poll(() => pane.evaluate((e) => e.scrollTop))
+    .toBeGreaterThan(250);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - pageTop)).toBeLessThan(
+    2,
+  );
+  await page.mouse.up();
+  const moved = pane.locator('[data-lab-entry="' + id + '"]');
+  await expect
+    .poll(() =>
+      moved.evaluate((e) => e.closest("[data-lab-step]").dataset.labStep),
+    )
+    .not.toBe(stepId);
+  await expect(moved.locator(".lab-nested")).toContainText(
+    "Nested inspection detail",
+  );
+});

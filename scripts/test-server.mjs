@@ -1,3 +1,4 @@
+import { instructionLabUrl } from "./instruction-lab-seed.mjs";
 // Internal QA only: real Worker handlers with disposable SQLite/R2 fixtures.
 // This file is not imported or served by the deployed Cloudflare Worker.
 import { createServer } from "node:http";
@@ -132,6 +133,18 @@ const server = createServer(async (req, res) => {
       res.writeHead(302, {
         "set-cookie": cookie + "; Path=/; HttpOnly; SameSite=Strict",
         location: "/workshop.html",
+      });
+      res.end();
+      return;
+    }
+    if (
+      process.env.BS_UI_LAB === "1" &&
+      ["/", "/__test__/instruction-lab"].includes(url.pathname)
+    ) {
+      const destination = await instructionLabUrl(env, cookie, origin);
+      res.writeHead(302, {
+        "set-cookie": cookie + "; Path=/; HttpOnly; SameSite=Strict",
+        location: destination,
       });
       res.end();
       return;

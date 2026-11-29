@@ -20,7 +20,7 @@ import {
   projectSettings,
   confirmAction,
 } from "./project-editors.js";
-import { workInstructions as instructionView } from "./project-instructions.js";
+import { workInstructions as instructionView } from "./instruction-lab/workspace.js";
 import {
   information,
   configurationView,

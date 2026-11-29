@@ -89,7 +89,6 @@ export const ownedModules = [
   "scripts/test-server.mjs",
   "assets/family-workshop.js",
   "assets/project-workspace.js",
-  "assets/project-instructions.js",
   "assets/project-information.js",
   "assets/project-product-copy.js",
   "assets/project-signin.js",

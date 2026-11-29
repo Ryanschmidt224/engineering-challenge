@@ -6,12 +6,14 @@
     "test": "node --test tests/*.test.mjs",
     "check": "node scripts/check-syntax.mjs && node scripts/check-js.mjs && node scripts/check-asset-imports.mjs && npm run check:js-format && npm run check:css && node scripts/check-security-headers.mjs && node --test tests/*.test.mjs",
     "test:browser": "playwright test --config=playwright.config.mjs",
-    "dev": "node scripts/test-server.mjs",
+    "dev": "node scripts/instruction-lab-server.mjs",
     "format:css": "prettier --write \"assets/*.css\"",
     "check:css": "prettier --check \"assets/*.css\" && node scripts/check-css.mjs && node scripts/prune-retired-css.mjs --check && node scripts/check-css-producers.mjs",
     "format:js": "node scripts/format-owned.mjs --write",
     "check:js-format": "node scripts/format-owned.mjs",
-    "check:dependencies": "npm audit --audit-level=high"
+    "check:dependencies": "npm audit --audit-level=high",
+    "test:lab": "node --test tests/instruction-lab.test.mjs",
+    "test:lab-browser": "playwright test --config=playwright.lab.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

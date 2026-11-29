@@ -1,3 +1,5 @@
+> Disconnected design-lab copy. See INSTRUCTION_LAB_README.md for its local-only instruction/log storage and test configuration. Do not deploy this copy.
+
 # Building Schmidt — codebase guide
 
 Private owner application on Cloudflare Workers with D1 metadata and immutable R2 files. `docs/STATUS.md` owns release status; this document owns the code map. The retired R2 project application is no longer an implementation or rollback target.
@@ -5,7 +7,7 @@ Private owner application on Cloudflare Workers with D1 metadata and immutable R
 | Owner | Entry points / modules | Responsibility |
 | --- | --- | --- |
 | Current project app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
-| Project views | `project-tree-view.js`, `project-bom-view.js`, `project-instructions.js`, `project-history-view.js` | Presentation over current project identities and placements |
+| Project views | `project-tree-view.js`, `project-bom-view.js`, `instruction-lab/workspace.js`, `project-history-view.js` | Presentation over current project identities and placements |
 | Owner account | `site-header.js`, `project-signin.js`, `functions/api/accounts.js` | One Account menu and current-page owner dialog; existing account/session format |
 | Global settings | `website-settings-page.js`, `website-settings-client.js` | Tags, owner labels, refresh without replacing drafts, backup/restore entry points |
 | Workshop | `family-workshop.js`, `workshop-template-editor.js`, `workshop-references.js`, `workshop-db.js` | Controller state/save recovery, template fields, photos/references, persistence and project-use projection |
