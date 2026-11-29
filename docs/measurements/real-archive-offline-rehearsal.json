@@ -1,0 +1,32 @@
+{
+  "format": "building-schmidt-offline-rehearsal",
+  "archiveSha256": "bfbb34650046c7b1bfedd302581eab28cb63c826b1027e02471e3899509ec14d",
+  "objects": 32,
+  "foreignKeyErrors": 0,
+  "restoredRows": 758,
+  "coldRestart": true,
+  "authenticatedRoutes": {
+    "/api/project-engine/projects": {
+      "status": 200,
+      "bytes": 15
+    },
+    "/api/workshop": {
+      "status": 200,
+      "bytes": 114189
+    },
+    "/api/lessons-learned": {
+      "status": 200,
+      "bytes": 1019
+    }
+  },
+  "originalOwnerPasswordTested": false,
+  "hosted": false,
+  "tables": 32,
+  "databaseRowsMatchIndependentReference": true,
+  "objectBytesAndMetadataMatch": true,
+  "restoredProjects": 3,
+  "projectStatesReadable": 3,
+  "projectFileDownloads": 23,
+  "projectDomainReadsUseExplicitOwnerContext": true,
+  "independentWrite": true
+}

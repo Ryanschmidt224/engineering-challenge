@@ -28,3 +28,9 @@ The owner is using the current work-instructions design on a real project. Keep 
 - The outside-copy confirmation is a recorded owner statement. The website cannot inspect its external storage location.
 - Independent public/project hosting stays a late priority. Do not expand the private single-owner architecture as housekeeping.
 - No blanket purge of working or historical files, migrations, compatibility readers or operation receipts is authorized by this plan.
+
+## Recovery and measurement work in progress
+
+The actual November 28 nightly archive passed independent offline reconstruction in a native Cloudflare runtime: all 758 rows and 32 objects match, foreign keys pass after restart, all three saved project states and 23 project files read correctly, and an isolated write succeeds. This does not complete the hosted/private-clone or original-owner-login checks. Cloudflare sign-in is required for that stage.
+
+Repeatable synthetic collection timing and real-archive photo-size measurements are recorded in [measurement evidence](measurements/README.md). They establish a baseline without changing application behavior. Hosted/browser network, rendering and long-session memory measurements remain pending; no speculative image or pagination changes have been made.

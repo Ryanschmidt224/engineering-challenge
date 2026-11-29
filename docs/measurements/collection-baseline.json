@@ -1,0 +1,148 @@
+{
+  "format": "building-schmidt-collection-baseline",
+  "runtime": "v24.22.3",
+  "storage": "in-process SQLite D1 test adapter; no network",
+  "collections": [
+    {
+      "name": "Workshop",
+      "items": 100,
+      "photosMetadata": 0,
+      "firstReadMs": 10.41,
+      "repeatRead": {
+        "medianMs": 3.74,
+        "p95Ms": 8.24
+      },
+      "encode": {
+        "medianMs": 1.27,
+        "p95Ms": 2.86
+      },
+      "parse": {
+        "medianMs": 0.45,
+        "p95Ms": 0.58
+      },
+      "jsonBytes": 192048,
+      "gzipBytes": 14845,
+      "searchAndTitleIndex": null
+    },
+    {
+      "name": "Lessons Learned",
+      "items": 100,
+      "photosMetadata": 200,
+      "firstReadMs": 1.19,
+      "repeatRead": {
+        "medianMs": 0.7,
+        "p95Ms": 1.7
+      },
+      "encode": {
+        "medianMs": 0.59,
+        "p95Ms": 0.71
+      },
+      "parse": {
+        "medianMs": 0.34,
+        "p95Ms": 0.95
+      },
+      "jsonBytes": 266941,
+      "gzipBytes": 13679,
+      "searchAndTitleIndex": {
+        "medianMs": 0.26,
+        "p95Ms": 8.74
+      }
+    },
+    {
+      "name": "Workshop",
+      "items": 1000,
+      "photosMetadata": 0,
+      "firstReadMs": 20.98,
+      "repeatRead": {
+        "medianMs": 8.47,
+        "p95Ms": 27.58
+      },
+      "encode": {
+        "medianMs": 7.62,
+        "p95Ms": 12.42
+      },
+      "parse": {
+        "medianMs": 2.01,
+        "p95Ms": 5.15
+      },
+      "jsonBytes": 945238,
+      "gzipBytes": 28560,
+      "searchAndTitleIndex": null
+    },
+    {
+      "name": "Lessons Learned",
+      "items": 1000,
+      "photosMetadata": 2000,
+      "firstReadMs": 21.32,
+      "repeatRead": {
+        "medianMs": 8.82,
+        "p95Ms": 26.83
+      },
+      "encode": {
+        "medianMs": 11.89,
+        "p95Ms": 30.19
+      },
+      "parse": {
+        "medianMs": 12.06,
+        "p95Ms": 12.85
+      },
+      "jsonBytes": 2677141,
+      "gzipBytes": 130756,
+      "searchAndTitleIndex": {
+        "medianMs": 2.33,
+        "p95Ms": 4.08
+      }
+    },
+    {
+      "name": "Workshop",
+      "items": 5000,
+      "photosMetadata": 0,
+      "firstReadMs": 32.02,
+      "repeatRead": {
+        "medianMs": 35.01,
+        "p95Ms": 40.01
+      },
+      "encode": {
+        "medianMs": 30.68,
+        "p95Ms": 57.33
+      },
+      "parse": {
+        "medianMs": 8.38,
+        "p95Ms": 14.73
+      },
+      "jsonBytes": 4308538,
+      "gzipBytes": 81519,
+      "searchAndTitleIndex": null
+    },
+    {
+      "name": "Lessons Learned",
+      "items": 5000,
+      "photosMetadata": 10000,
+      "firstReadMs": 37.32,
+      "repeatRead": {
+        "medianMs": 44.59,
+        "p95Ms": 48.1
+      },
+      "encode": {
+        "medianMs": 38.7,
+        "p95Ms": 72.78
+      },
+      "parse": {
+        "medianMs": 17.23,
+        "p95Ms": 23.14
+      },
+      "jsonBytes": 13421141,
+      "gzipBytes": 644692,
+      "searchAndTitleIndex": {
+        "medianMs": 13.51,
+        "p95Ms": 19.6
+      }
+    }
+  ],
+  "reorderAndRefresh": {
+    "medianMs": 2.29,
+    "p95Ms": 2.74,
+    "networkIncluded": false,
+    "iterations": 30
+  }
+}
