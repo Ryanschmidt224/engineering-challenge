@@ -78,6 +78,47 @@
   font-size: 1.2rem;
   transform: rotate(0);
 }
+.wi-step[data-selected="true"] > summary {
+  background: var(--color-accent-soft);
+}
+.wi-workspace [data-section="instruction-revisions"] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin: var(--space-3) 0 0;
+}
+.wi-workspace [data-section="instruction-revisions"] > .ui-section__header {
+  width: fit-content;
+  min-height: 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-accent);
+}
+.wi-workspace
+  [data-section="instruction-revisions"]
+  > .ui-section__header::before {
+  display: none;
+}
+.wi-workspace
+  [data-section="instruction-revisions"]
+  > .ui-section__header
+  .ui-section__title {
+  font-size: var(--text-small);
+  font-weight: var(--font-normal);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.wi-workspace
+  [data-section="instruction-revisions"]
+  > .ui-section__header:hover {
+  text-decoration: underline;
+}
+.wi-workspace [data-section="instruction-revisions"] > .ui-section__body {
+  padding: var(--space-2) 0;
+}
 .wi-step[open] > summary::before,
 .wi-entry[open] > summary::before,
 .wi-log[open] > summary::before {
