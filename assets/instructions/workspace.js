@@ -269,6 +269,8 @@ export function workInstructions(ctx, item, repository) {
     scrollWithinPane(target);
     for (const b of list.querySelectorAll("button"))
       b.setAttribute("aria-current", String(b.dataset.id === id));
+    for (const tile of pane.querySelectorAll("[data-wi-step]"))
+      tile.dataset.selected = String(tile.dataset.wiStep === id);
   }
   function scrollWithinPane(target) {
     pane.scrollTo({
@@ -668,6 +670,7 @@ export function workInstructions(ctx, item, repository) {
         list.append(nav);
         const tile = disclosure(step.title, step.id, "wi-step");
         tile.root.dataset.wiStep = step.id;
+        tile.root.dataset.selected = String(state.selected === step.id);
         tile.root.dataset.section = "step";
         const number = node(
             "span",
