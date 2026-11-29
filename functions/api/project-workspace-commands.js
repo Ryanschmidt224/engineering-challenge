@@ -87,13 +87,15 @@ export async function createRecord(db,input,project,itemId,data){
  photoRecordFiles(record,files);
  const parent_record_id=data.parentRecordId??null;
  if(parent_record_id!==null){const existing=await rows(db,"SELECT id,project_id,item_id,step_id,parent_record_id FROM engine_records WHERE project_id=? AND item_id=?",project.id,itemId);if(!recordParentAllowed(existing,null,parent_record_id))throw Error("Entries can only be nested one level. Choose a top-level parent entry.");recordTree([...existing,{id,project_id:project.id,item_id:itemId,step_id:step?.id||null,parent_record_id}]);}
+ const stepPhotos=step?await readyFiles(db,project.id,step.photo_ids||[],20):[];
  const file=await currentEngineeringFile(db,project.id,itemId),configuration=await configurationPlan(db,project,item,occurrence,file),sort_order=(await statement(db,"SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM engine_records WHERE project_id=? AND item_id=? AND step_id IS ? AND parent_record_id IS ?",project.id,itemId,step?.id||null,parent_record_id).first()).next;
  return commitProjectCommand(db,input,w=>{
   configuration.write(w);
   if(step)w.require("EXISTS(SELECT 1 FROM engine_steps WHERE project_id=? AND id=? AND item_id=? AND retired_at IS NULL)",project.id,step.id,itemId);
-  w.insert("engine_records",{id,project_id:project.id,item_id:itemId,step_id:step?.id||null,parent_record_id,configuration_id:configuration.id,type:record.type,title:record.title,fields:JSON.stringify(record.fields),event_date:record.event_date,step_snapshot:step?JSON.stringify({id:step.id,title:step.title,body:step.body,revision_level:step.revision_level,parent_id:step.parent_id}):null,sort_order,created_at:w.createdAt,updated_at:w.createdAt});
+  w.insert("engine_records",{id,project_id:project.id,item_id:itemId,step_id:step?.id||null,parent_record_id,configuration_id:configuration.id,type:record.type,title:record.title,fields:JSON.stringify(record.fields),event_date:record.event_date,step_snapshot:step?JSON.stringify({id:step.id,title:step.title,body:step.body,detailed_note:step.detailed_note,photo_ids:step.photo_ids,revision_level:step.revision_level,parent_id:step.parent_id}):null,sort_order,created_at:w.createdAt,updated_at:w.createdAt});
   addFileLinks(w,project.id,{record_id:id},files);
   const eventId=addEvent(w,project.id,itemId,record.type,record.title,{record_id:id,configuration_id:configuration.id,occurrence_id:occurrence.id,record_context:buildContext(project,occurrence,item,configuration.cache?.tree),source:{id:itemId,name:item.name,part_number:item.part_number,step_title:step?.title||null}},Object.values(record.fields).filter(value=>typeof value==="string").join(" · ").slice(0,300));
+  addFileLinks(w,project.id,{event_id:eventId},stepPhotos);
   return {recordId:id,eventId,configurationId:configuration.id};
  });
 }

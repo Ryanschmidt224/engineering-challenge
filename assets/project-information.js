@@ -11,7 +11,10 @@ import {
 import { legacyRecordContext } from "./project-record-context.js";
 import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-20261128";
-import { recordPrompts } from "./project-record-model.js";
+import {
+  recordPrompts,
+  projectRecordPrompts,
+} from "./project-record-model.js?v=approved-instructions-20261129";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
 import { recordTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
@@ -220,7 +223,8 @@ export function recordVersionView(
           named
             .map(
               (entry) =>
-                (recordPrompts[value.type]?.[entry.key] || "Supporting file") +
+                (projectRecordPrompts(value)?.[entry.key] ||
+                  "Supporting file") +
                 ": " +
                 (entry.name || file?.name || "Attachment"),
             )
@@ -253,7 +257,7 @@ export function recordVersionView(
     const content = node("div", "", "project-instruction-entry-content"),
       text = node("div", "", "project-instruction-entry-text");
     for (const [key, label] of Object.entries(
-      recordPrompts[value.type] || {},
+      projectRecordPrompts(value) || {},
     )) {
       const detail = value.fields[key];
       if (!detail) continue;
@@ -293,7 +297,7 @@ export function recordVersionView(
         : recordLabels[value.type] || value.type,
     ],
     ["Title", value.title],
-    ...Object.entries(recordPrompts[value.type] || {}).map(([key, label]) => [
+    ...Object.entries(projectRecordPrompts(value) || {}).map(([key, label]) => [
       key === "resolution" && value.fields.did_fix
         ? value.fields.did_fix === "no"
           ? "Why?"
@@ -346,7 +350,8 @@ function appendSavedRecords(ctx, body, snapshot) {
         body.append(
           information("Step when recorded", [
             ["Title", record.step_snapshot.title],
-            ["Instructions", record.step_snapshot.body],
+            ["Checklist Note", record.step_snapshot.body],
+            ["Detailed Note", record.step_snapshot.detailed_note],
           ]),
         );
       const captured = snapshot.record_events?.find(
@@ -453,7 +458,8 @@ export function savedPartView(ctx, event) {
           snapshot.steps.find((row) => row.id === step.parent_id)?.title,
         ],
         ["Order", step.sort_order + 1],
-        ["Instructions", step.body],
+        ["Checklist Note", step.body],
+        ["Detailed Note", step.detailed_note],
         ["State", step.retired_at ? "Retired" : null],
       ]),
     );
@@ -469,7 +475,8 @@ export function savedPartView(ctx, event) {
     for (const step of child.steps || [])
       section.body.append(
         information(step.title, [
-          ["Instructions", step.body],
+          ["Checklist Note", step.body],
+          ["Detailed Note", step.detailed_note],
           ["State", step.retired_at ? "Retired" : null],
         ]),
       );

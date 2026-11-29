@@ -67,7 +67,11 @@ export function validateManifest(manifest,projectId){
  const files=new Map(manifest.tables.files.map(file=>[file.id,file]));
  const instructions=instructionTree(manifest.tables.steps);
  recordTree(manifest.tables.records);
- for(const step of manifest.tables.steps)if(!tree.definitions.has(step.item_id))throw Error("An instruction has no part in the backup.");
+ for(const step of manifest.tables.steps){
+ if(!tree.definitions.has(step.item_id))throw Error("An instruction has no part in the backup.");
+ const photos=JSON.parse(step.photo_ids||"[]");if(!Array.isArray(photos)||photos.length>20||new Set(photos).size!==photos.length||photos.some(id=>!readyIds.has(id)||!manifest.tables.files.find(file=>file.id===id)?.content_type?.startsWith("image/")))throw Error("An instruction photo is missing or invalid.");
+ if(step.detailed_note!==undefined&&(typeof step.detailed_note!=="string"||step.detailed_note.length>12000))throw Error("Invalid Detailed Note in backup.");
+ }
  for(const record of manifest.tables.records)if(!tree.definitions.has(record.item_id)||record.step_id&&instructions.byId.get(record.step_id)?.item_id!==record.item_id)throw Error("A record has an invalid instruction owner in the backup.");
  for(const file of files.values())if(!["prepared","ready"].includes(file.state)||file.state==="ready"&&(!Number.isInteger(file.size)||file.size<0||file.size>MAX_ENGINE_FILE||!/^[a-f0-9]{64}$/.test(file.sha256)))throw Error("Invalid file metadata in backup.");
  for(const link of manifest.tables.file_links)if(!files.has(link.file_id)||files.get(link.file_id).state!=="ready")throw Error("A file link has no verified file.");

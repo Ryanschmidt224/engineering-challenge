@@ -155,3 +155,33 @@ test("legacy deeper evidence remains editable, readable and recoverable without 
   assert.equal(current.records.find(row=>row.id===deep.recordId).fields.text,"Clarified legacy evidence");
  }finally{f.db.close();}
 });
+
+test("detailed step notes, photos and development source survive immutable revisions and project recovery",async()=>{
+ const f=await fixture();try{
+  const photo=await upload(f,"board.png",new Uint8Array([137,80,78,71]),"support",{contentType:"image/png"});
+  const log=ok(await f.call("/items/"+f.itemId+"/records","POST",{record:{type:"note",title:"Prototype trial",fields:{category:"development",trying:"Check clearance",learned:"Leave a gap"}}}));
+  const created=ok(await f.call("/items/"+f.itemId+"/steps","POST",{title:"Fit connector",body:"Connector sits square",detailedNote:"Inspect both edges",fileIds:[photo.fileId],sourceLogId:log.recordId}));
+  const revision=ok(await revise(f,created.stepId));const frozen=await saved(f,revision.eventId);
+  assert.equal(frozen.steps[0].detailed_note,"Inspect both edges");assert.deepEqual(frozen.steps[0].photo_ids,[photo.fileId]);assert.ok(frozen.files.some(file=>file.id===photo.fileId));
+  ok(await f.call("/steps/"+created.stepId,"PATCH",{detailedNote:"Updated detail",fileIds:[]}));assert.deepEqual(await saved(f,revision.eventId),frozen);
+  const archive=await backup(f),copied=await copy(f,archive);const current=await(await handleProjectWorkspace(new Request(base+copied.project+"/state"),f.env,f.owner)).json();
+  assert.equal(current.steps[0].detailed_note,"Updated detail");assert.deepEqual(current.steps[0].photo_ids,[]);assert.equal(current.steps[0].source_log_id,log.recordId);assert.equal(current.records[0].fields.category,"development");
+  const detail=await(await handleProjectWorkspace(new Request(base+copied.project+"/history/"+revision.eventId),f.env,f.owner)).json();assert.deepEqual(detail.event.payload.snapshot,frozen);
+  const foreign=ok(await f.call("/items","POST",{details:{name:"Other"}}));assert.equal((await f.call("/items/"+foreign.itemId+"/steps","POST",{title:"Foreign",sourceLogId:log.recordId})).status,400);
+ }finally{f.db.close();}
+});
+test("one guarded order command moves a parent and child across steps and rejects missing, foreign, cyclic or stale structure",async()=>{
+ const f=await fixture();try{
+  const a=await step(f,"A"),b=await step(f,"B"),parent=ok(await record(f,a,"Parent")),child=ok(await f.call("/items/"+f.itemId+"/records","POST",{stepId:a,parentRecordId:parent.recordId,record:{type:"note",fields:{text:"Child"}}})),other=ok(await record(f,b,"Other"));
+  const order={order:[b,a],entries:[{id:other.recordId,stepId:b,parentId:null},{id:parent.recordId,stepId:b,parentId:null},{id:child.recordId,stepId:b,parentId:parent.recordId}]};
+  const path="/items/"+f.itemId+"/instruction-order",old=f.revision();ok(await f.call(path,"POST",order));
+  let current=await state(f);assert.equal(current.records.find(r=>r.id===child.recordId).step_id,b);assert.equal(current.records.find(r=>r.id===child.recordId).parent_record_id,parent.recordId);assert.equal(current.steps.find(s=>s.id===b).sort_order,0);
+  const before=current;assert.equal((await f.call(path,"POST",{...order,entries:order.entries.slice(1)})).status,400);assert.equal((await f.call(path,"POST",{...order,entries:order.entries.map(r=>r.id===parent.recordId?{...r,parentId:child.recordId}:r)})).status,400);assert.equal((await f.call(path,"POST",order,{revision:old})).status,409);assert.deepEqual(await state(f),before);
+  const archived=await backup(f),copied=await copy(f,archived);current=await(await handleProjectWorkspace(new Request(base+copied.project+"/state"),f.env,f.owner)).json();assert.equal(current.records.find(r=>r.id===child.recordId).step_id,b);
+ }finally{f.db.close();}
+});
+
+test("explicitly clearing a legacy checklist note does not resurrect old result text",()=>{
+ const saved=normalizeProjectRecord({type:"test",title:"Retained test",fields:{result:"Original evidence",checklist_note:"",detailed_note:"New long method"}});
+ assert.equal(saved.fields.checklist_note,"");assert.equal(saved.fields.result,"Original evidence");
+});

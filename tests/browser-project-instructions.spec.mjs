@@ -1,113 +1,359 @@
-import {test,expect} from "@playwright/test";
-test.describe.configure({mode:"serial"});
-async function setup(page,request,context){
- const {cookie}=await(await request.post("/__test__/reset?engine=1")).json(),at=cookie.indexOf("=");await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:"http://127.0.0.1:4173",httpOnly:true,sameSite:"Strict"}]);
- const project=crypto.randomUUID(),base="/api/project-engine/projects/"+project;let revision=null;
- const write=async(path,data,method="POST")=>{const response=await context.request.fetch(base+path,{method,headers:{origin:"http://127.0.0.1:4173"},data:{...data,expectedRevision:revision,operationId:crypto.randomUUID()}});expect(response.ok(),await response.text()).toBe(true);const value=await response.json();revision=value.revision;return value;};
- await write("",{name:"Instruction build",prefix:"BB",digits:3});const {itemId,occurrenceId}=await write("/items",{details:{name:"Board"}}),{stepId:group}=await write("/items/"+itemId+"/steps",{title:"Assemble",isGroup:true}),{stepId:first}=await write("/items/"+itemId+"/steps",{title:"Solder",body:"Original solder instructions",parentId:group}),{stepId:second}=await write("/items/"+itemId+"/steps",{title:"Inspect",body:"Inspect joints",parentId:group});
- await page.goto("/project.html?"+new URLSearchParams({project,item:itemId,occurrence:occurrenceId}));
- const state=async()=>{const value=await(await context.request.get(base+"/state")).json();revision=value.project.revision;return value;};
- const open=async()=>{const section=page.locator('[data-section="work-instructions"]');await section.evaluate(node=>node.open=true);const parent=section.locator('[data-section="instruction-group"]').first();await parent.evaluate(node=>node.open=true);const child=parent.locator('[data-section="step"]').filter({has:page.locator(':scope > header',{hasText:"Solder"})});await child.evaluate(node=>node.open=true);return {section,parent,child};};
- return {project,itemId,group,first,second,base,write,state,open};
+import { test, expect } from "@playwright/test";
+async function setup(page, request, context) {
+  const { cookie } = await (
+      await request.post("/__test__/reset?engine=1")
+    ).json(),
+    at = cookie.indexOf("=");
+  await context.addCookies([
+    {
+      name: cookie.slice(0, at),
+      value: cookie.slice(at + 1),
+      url: "http://127.0.0.1:4173",
+      httpOnly: true,
+      sameSite: "Strict",
+    },
+  ]);
+  const project = crypto.randomUUID(),
+    base = "/api/project-engine/projects/" + project;
+  let revision = null;
+  const state = async () => {
+    const value = await (await context.request.get(base + "/state")).json();
+    revision = value.project.revision;
+    return value;
+  };
+  const write = async (path, data, method = "POST") => {
+    const response = await context.request.fetch(base + path, {
+      method,
+      headers: { origin: "http://127.0.0.1:4173" },
+      data: {
+        ...data,
+        expectedRevision: revision,
+        operationId: crypto.randomUUID(),
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    const value = await response.json();
+    revision = value.revision;
+    return value;
+  };
+  await write("", { name: "Instruction build", prefix: "BB", digits: 3 });
+  const { itemId, occurrenceId } = await write("/items", {
+    details: { name: "Board" },
+  });
+  const { stepId: first } = await write("/items/" + itemId + "/steps", {
+    title: "Solder",
+    body: "Keep connector square",
+    detailedNote: "Inspect alignment before finishing the joints",
+  });
+  const { stepId: second } = await write("/items/" + itemId + "/steps", {
+    title: "Inspect",
+    body: "Inspect both joints",
+  });
+  await write("/items/" + itemId + "/records", {
+    stepId: first,
+    record: {
+      type: "test",
+      title: "Continuity",
+      fields: { checked: "Terminals", result: "0.2 ohms" },
+    },
+  });
+  await page.goto(
+    "/project.html?" +
+      new URLSearchParams({ project, item: itemId, occurrence: occurrenceId }),
+  );
+  return {
+    project,
+    itemId,
+    occurrenceId,
+    first,
+    second,
+    base,
+    state,
+    write,
+    work: page.locator('[data-section="work-instructions"]'),
+  };
 }
-for(const width of [1440,390])test("instruction scope edits, named evidence and independent group revisions at "+width+"px",async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1050});const f=await setup(page,request,context);let {child}=await f.open();await child.getByRole("button",{name:"Add entry",exact:true}).click();
- const editor=page.getByRole("dialog",{name:"Add entry",exact:true});await expect(editor.locator('input[type="file"]')).toHaveCount(1);await expect(editor.getByLabel("Event date (optional)",{exact:true})).toHaveCount(0);await expect(editor.getByLabel("Parent entry",{exact:true}).locator("option").first()).toHaveText("Top-level entry");await editor.getByLabel("What was checked?",{exact:true}).fill("Joint continuity");await editor.getByLabel("Result",{exact:true}).fill("0.2 ohms");const files=editor.locator('[data-section="entry-attachments"]');await files.getByLabel("Attachments",{exact:true}).setInputFiles({name:"meter.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")});await editor.getByLabel("Attach files to",{exact:true}).selectOption("result");await files.getByRole("button",{name:"Upload attachments",exact:true}).click();await expect(files).toContainText("Attachments uploaded");await files.getByLabel("Attachment name",{exact:true}).fill("Meter at solder joint");await editor.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editor).not.toBeVisible();
- ({child}=await f.open());await child.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Edit step",exact:true}).click();const stepEditor=page.getByRole("dialog",{name:"Edit step",exact:true});await expect(stepEditor.getByRole("button",{name:"Save step",exact:true})).toHaveAttribute("title",/without creating a revision/);await stepEditor.getByLabel("Instructions",{exact:true}).fill("Add strain relief");await stepEditor.getByRole("button",{name:"Save as revision",exact:true}).click();const prompt=page.getByRole("dialog",{name:"Save as revision",exact:true});await prompt.getByLabel("What changed",{exact:true}).fill("Add strain relief");await f.state();await f.write("",{name:"Concurrent project rename"},"PATCH");await prompt.getByRole("button",{name:"Save revision",exact:true}).click();await expect(prompt.getByRole("status")).toContainText("changed");await prompt.getByRole("button",{name:"Review newer changes",exact:true}).click();await expect(prompt).toContainText("Original solder instructions");await expect(prompt).toContainText("Your instruction draft");await prompt.getByRole("button",{name:"Use newer version after review",exact:true}).click();await prompt.getByRole("button",{name:"Save revision",exact:true}).click();await expect(prompt).not.toBeVisible();await expect(stepEditor).not.toBeVisible();
- let current=await f.state();expect(current.records[0].fields.attachments.result[0].name).toBe("Meter at solder joint");expect(current.items[0].revision_level).toBe(1);expect(current.steps.find(row=>row.id===f.first).revision_level).toBe(2);expect(current.steps.find(row=>row.id===f.group).revision_level).toBe(1);
- let {parent}=await f.open();const groupRevisions=parent.locator(':scope > .ui-section__body > [data-section="instruction-revisions"]');
- // Scope by the group's direct revision section; descendants have their own.
- const groupVersions=groupRevisions;await expect(groupVersions).toHaveCount(1);await groupVersions.evaluate(node=>node.open=true);await groupVersions.getByRole("button",{name:"Create a Revision",exact:true}).click();const groupPrompt=page.getByRole("dialog",{name:"Create a Revision",exact:true});await expect(groupPrompt).toContainText("entire nested subtree");await groupPrompt.getByLabel("What changed",{exact:true}).fill("Assembly checkpoint");await groupPrompt.getByRole("button",{name:"Save revision",exact:true}).click();await expect(groupPrompt).not.toBeVisible();
- ({child}=await f.open());const record=child.locator('[data-section="instruction-record"]');await record.evaluate(node=>node.open=true);await expect(record.getByRole("img",{name:"Meter at solder joint",exact:true})).toBeVisible();const imageBox=await record.getByRole("img",{name:"Meter at solder joint",exact:true}).boundingBox(),textBox=await record.locator(".project-instruction-entry-text").boundingBox();expect(imageBox.y).toBeGreaterThanOrEqual(textBox.y+textBox.height);await record.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Edit entry",exact:true}).click();const editRecord=page.getByRole("dialog",{name:"Edit entry",exact:true});await editRecord.getByLabel("Result",{exact:true}).fill("Retested at 0.3 ohms");await editRecord.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editRecord).not.toBeVisible();
- ({parent}=await f.open());const history=parent.locator(':scope > .ui-section__body > [data-section="instruction-revisions"]');await history.evaluate(node=>node.open=true);const revision=history.locator('[data-section="instruction-revision"]');await expect(revision).toHaveCount(1);await expect(revision.locator(":scope > summary")).toContainText("Assembly checkpoint");await expect(revision.locator("time")).toHaveText(/\d{4}-\d{2}-\d{2}/);await revision.evaluate(node=>node.open=true);await expect(revision).toContainText("0.2 ohms");await expect(revision).not.toContainText("Retested at 0.3 ohms");await expect(revision.getByRole("img",{name:"Meter at solder joint",exact:true})).toBeVisible();
- current=await f.state();expect(current.items[0].revision_level).toBe(1);expect(current.steps.find(row=>row.id===f.group).revision_level).toBe(2);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await parent.screenshot({path:testInfo.outputPath("instruction-subtree-revision-"+width+".png")});
+for (const width of [1440, 390])
+  test(
+    "approved checklist links, three fields and real photos persist at " +
+      width,
+    async ({ page, request, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const f = await setup(page, request, context),
+        w = f.work;
+      await expect(w.locator(".wi-list")).toBeHidden();
+      await expect(w).toContainText("0.2 ohms");
+      await expect(w.locator(".wi-checklist-extras").first()).toHaveText(
+        "Details",
+      );
+      await w
+        .getByRole("button", {
+          name: "Open detailed instructions: Solder",
+          exact: true,
+        })
+        .click();
+      await expect(
+        w.getByRole("navigation", { name: "Instruction list", exact: true }),
+      ).toBeVisible();
+      let step = w.locator("[data-wi-step]").first();
+      await step
+        .getByRole("button", { name: "Edit step", exact: true })
+        .click();
+      let d = page.getByRole("dialog", { name: "Edit step", exact: true });
+      await expect(d.locator(".field-row")).toHaveCount(3);
+      await d
+        .getByLabel("Checklist Note", { exact: true })
+        .fill("Short acceptance check");
+      await d
+        .getByLabel("Detailed Note", { exact: true })
+        .fill("Long method only in Detailed");
+      await d.getByLabel("Add photos", { exact: true }).setInputFiles({
+        name: "connector.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+      await expect(d.getByRole("alert")).toContainText("Photos uploaded");
+      await d.getByRole("button", { name: "Save step", exact: true }).click();
+      await expect(d).not.toBeVisible();
+      await expect(
+        step.getByRole("img", { name: "connector.png", exact: true }),
+      ).toBeVisible();
+      await w
+        .getByRole("button", { name: "Back to checklist", exact: true })
+        .click();
+      await expect(w).toContainText("Short acceptance check");
+      await expect(w).not.toContainText("Long method only in Detailed");
+      await expect(w.locator(".wi-checklist-extras").first()).toHaveText(
+        "Details · 1 photo",
+      );
+      await expect(w.locator("img")).toHaveCount(0);
+      await w
+        .getByRole("checkbox", {
+          name: "Complete entry: Continuity",
+          exact: true,
+        })
+        .check();
+      await w
+        .getByRole("button", {
+          name: "Open detailed instructions: Continuity",
+          exact: true,
+        })
+        .click();
+      await expect(
+        w.getByRole("heading", { name: "Continuity", exact: true }),
+      ).toBeFocused();
+      await w
+        .getByRole("button", { name: "Back to checklist", exact: true })
+        .click();
+      await expect(
+        w.getByRole("checkbox", {
+          name: "Complete entry: Continuity",
+          exact: true,
+        }),
+      ).toBeChecked();
+      await page.reload();
+      await expect(
+        w.getByRole("checkbox", {
+          name: "Complete entry: Continuity",
+          exact: true,
+        }),
+      ).toBeChecked();
+      await w.getByRole("button", { name: "Detailed", exact: true }).click();
+      await w.getByRole("button", { name: "Add step", exact: true }).click();
+      d = page.getByRole("dialog", { name: "Add step", exact: true });
+      await d.getByLabel("Title", { exact: true }).fill("Fit enclosure");
+      await d.getByRole("button", { name: "Save step", exact: true }).click();
+      await expect(d).not.toBeVisible();
+      step = w.locator("[data-wi-step]").filter({
+        has: page.getByRole("heading", {
+          name: "Fit enclosure",
+          exact: true,
+        }),
+      });
+      await expect(
+        step.getByRole("button", { name: "Add entry", exact: true }),
+      ).toBeFocused();
+      await step
+        .getByRole("button", { name: "Add entry", exact: true })
+        .click();
+      d = page.getByRole("dialog", { name: "Add entry", exact: true });
+      await expect(d.getByLabel("Parent entry", { exact: true })).toHaveCount(
+        0,
+      );
+      await d.getByLabel("Title", { exact: true }).fill("Check clearance");
+      await d
+        .getByLabel("Checklist Note", { exact: true })
+        .fill("Cable clears the lid");
+      await d
+        .getByLabel("Detailed Note", { exact: true })
+        .fill("Check with the lid fully seated");
+      await d.getByRole("button", { name: "Save entry", exact: true }).click();
+      await expect(d).not.toBeVisible();
+      await page.reload();
+      await expect(w).toContainText("Check with the lid fully seated");
+      expect(
+        (await f.state()).steps.find((s) => s.title === "Fit enclosure"),
+      ).toBeTruthy();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBe(0);
+    },
+  );
+test("a lost committed step save retries once, and stale edits retain the draft for review", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await f.work.getByRole("button", { name: "Add step", exact: true }).click();
+  let d = page.getByRole("dialog", { name: "Add step", exact: true });
+  await d.getByLabel("Title", { exact: true }).fill("One new step");
+  let lost = false;
+  await page.route("**/items/" + f.itemId + "/steps", async (route) => {
+    if (!lost) {
+      lost = true;
+      await route.fetch();
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await d.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(d.getByRole("alert")).not.toBeEmpty();
+  await d.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(d).not.toBeVisible();
+  expect(
+    (await f.state()).steps.filter((s) => s.title === "One new step"),
+  ).toHaveLength(1);
+  const step = f.work.locator("[data-wi-step]").first();
+  await step.getByRole("button", { name: "Edit step", exact: true }).click();
+  d = page.getByRole("dialog", { name: "Edit step", exact: true });
+  await d
+    .getByLabel("Detailed Note", { exact: true })
+    .fill("My retained draft");
+  await f.state();
+  await f.write("", { name: "Concurrent rename" }, "PATCH");
+  await d.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(d.getByLabel("Detailed Note", { exact: true })).toHaveValue(
+    "My retained draft",
+  );
+  await d
+    .getByRole("button", { name: "Review newer changes", exact: true })
+    .click();
+  await d
+    .getByRole("button", {
+      name: "Use newer version after review",
+      exact: true,
+    })
+    .click();
+  await d.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(d).not.toBeVisible();
+  await page.reload();
+  await expect(f.work).toContainText("My retained draft");
 });
-test("instruction revision lost response replays once, cancel does not save, and keyboard order stays in its group",async({page,request,context})=>{
- const f=await setup(page,request,context);let {parent}=await f.open();const inspect=parent.locator('[data-section="step"]').filter({has:page.locator(':scope > header',{hasText:"Inspect"})});await inspect.locator(":scope > header").focus();await page.keyboard.press("Alt+ArrowUp");await expect.poll(async()=>{const state=await f.state();return state.steps.find(row=>row.id===f.second).sort_order;}).toBe(0);await expect(page.locator('[data-notice]')).toContainText("Saved.");
- ({parent}=await f.open());const versions=parent.locator(':scope > .ui-section__body > [data-section="instruction-revisions"]');await versions.evaluate(node=>node.open=true);await versions.getByRole("button",{name:"Create a Revision",exact:true}).click();let prompt=page.getByRole("dialog",{name:"Create a Revision",exact:true});await prompt.getByLabel("What changed",{exact:true}).fill("Cancelled");await prompt.getByRole("button",{name:"Cancel",exact:true}).click();expect((await f.state()).steps.find(row=>row.id===f.group).revision_level).toBe(1);
- let lost=false;await page.route("**/steps/"+f.group+"/revisions",async route=>{if(!lost){lost=true;await route.fetch();await route.abort("failed");}else await route.continue();});
- await versions.getByRole("button",{name:"Create a Revision",exact:true}).dblclick();await expect(page.getByRole("dialog",{name:"Create a Revision",exact:true})).toHaveCount(1);prompt=page.getByRole("dialog",{name:"Create a Revision",exact:true});await prompt.getByLabel("What changed",{exact:true}).fill("One checkpoint");await prompt.getByRole("button",{name:"Save revision",exact:true}).click();await expect.poll(async()=>(await f.state()).steps.find(row=>row.id===f.group).revision_level).toBe(2);await prompt.getByRole("button",{name:"Save revision",exact:true}).click();await expect(prompt).not.toBeVisible();expect((await f.state()).steps.find(row=>row.id===f.group).revision_level).toBe(2);const events=await(await context.request.get(f.base+"/history?type=instruction_revisions")).json();expect(events.total).toBe(1);
+test("development stays separate and promotes an editable draft without removing the log", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context),
+    logs = page.locator('[data-section="development-log"]');
+  await logs
+    .getByRole("button", { name: "Add development entry", exact: true })
+    .click();
+  let d = page.getByRole("dialog", {
+    name: "Add development entry",
+    exact: true,
+  });
+  await d.getByLabel("Entry title", { exact: true }).fill("Connector trial");
+  await d
+    .getByLabel("Prototype / attempt (optional)", { exact: true })
+    .fill("Prototype 2");
+  await d
+    .getByLabel("What are we trying, and why?", { exact: true })
+    .fill("Check assembly clearance");
+  await d
+    .getByLabel("What did we learn?", { exact: true })
+    .fill("Leave room for the cable");
+  await d
+    .getByRole("button", { name: "Save development entry", exact: true })
+    .click();
+  await expect(d).not.toBeVisible();
+  await expect(f.work).not.toContainText("Connector trial");
+  await logs
+    .getByRole("button", { name: "Update work instructions", exact: true })
+    .click();
+  d = page.getByRole("dialog", {
+    name: "Update work instructions",
+    exact: true,
+  });
+  await d.getByLabel("Title", { exact: true }).fill("Check cable clearance");
+  await d
+    .getByRole("button", { name: "Save reviewed instruction", exact: true })
+    .click();
+  await expect(d).not.toBeVisible();
+  await expect(logs).toContainText("Connector trial");
+  await expect(f.work).toContainText("Check cable clearance");
+  await page.reload();
+  const saved = await f.state();
+  expect(
+    saved.records.find((r) => r.fields.category === "development").step_id,
+  ).toBeNull();
+  expect(
+    saved.steps.find((s) => s.title === "Check cable clearance").source_log_id,
+  ).toBeTruthy();
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(
+    f.work.getByRole("button", {
+      name: "Development source: Connector trial",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await logs
+    .getByLabel("Filter development by prototype", { exact: true })
+    .selectOption("Prototype 2");
+  await expect(logs).toContainText("Connector trial");
 });
-test("nested photo entries, problem resolution and instruction archive reasons use retained controls",async({page,request,context},testInfo)=>{
- await page.setViewportSize({width:390,height:1000});const f=await setup(page,request,context);let {child}=await f.open();await child.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Edit step",exact:true}).click();let editor=page.getByRole("dialog",{name:"Edit step",exact:true});await editor.getByRole("button",{name:"Save as revision",exact:true}).click();await expect(editor.getByRole("alert")).toContainText("No instruction changes");await editor.getByRole("button",{name:"Cancel",exact:true}).click();
- await child.getByRole("button",{name:"Add entry",exact:true}).click();editor=page.getByRole("dialog",{name:"Add entry",exact:true});await editor.getByLabel("Entry type",{exact:true}).selectOption("problem");await editor.getByLabel("Title (optional)", {exact:true}).fill("No continuity");await editor.getByLabel("What happened?",{exact:true}).fill("Open connection");await editor.getByLabel("Did you fix it?",{exact:true}).selectOption("yes");await editor.getByLabel("How?",{exact:true}).fill("Unsaved fix");await editor.getByLabel("Did you fix it?",{exact:true}).selectOption("no");await expect(editor.getByLabel("Why?",{exact:true})).toHaveValue("");await editor.getByLabel("Why?",{exact:true}).fill("Need replacement fuse");await editor.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editor).not.toBeVisible();
- ({child}=await f.open());let entry=child.locator('[data-section="instruction-record"]').first();await entry.evaluate(node=>node.open=true);await entry.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Add nested entry",exact:true}).click();editor=page.getByRole("dialog",{name:"Add entry",exact:true});await editor.getByLabel("Entry type",{exact:true}).selectOption("photos");await editor.getByLabel("Title (optional)",{exact:true}).fill("Fuse photo");const support=editor.locator('[data-section="entry-attachments"]');
- await support.evaluate(node=>{const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),c=>c.charCodeAt(0))],"fuse.png",{type:"image/png"}));node.querySelector(".ui-section__body").dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));});await expect(support).toContainText("Attachments uploaded");await support.getByLabel("Attachment name",{exact:true}).fill("Open fuse");await editor.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editor).not.toBeVisible();
- ({child}=await f.open());entry=child.locator(':scope > .ui-section__body > [data-section="instruction-record"]').first();await entry.evaluate(node=>node.open=true);const nested=entry.locator('[data-section="instruction-record"]');await expect(nested).toHaveCount(1);await nested.evaluate(node=>node.open=true);await expect(nested.getByRole("img",{name:"Open fuse",exact:true})).toBeVisible();await expect(nested.getByText("Entry type",{exact:true})).toHaveCount(0);await expect(entry).toContainText("Need replacement fuse");await child.screenshot({path:testInfo.outputPath("nested-photos-and-resolution.png")});
- let current=await f.state();const parentRecord=current.records.find(row=>row.title==="No continuity");expect(current.records.find(row=>row.title==="Fuse photo").parent_record_id).toBe(parentRecord.id);expect(parentRecord.fields.status).toBe("open");const {parent}=await f.open();await parent.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Archive step",exact:true}).click();editor=page.getByRole("dialog",{name:"Archive step",exact:true});await editor.getByLabel("Archive reason (optional)",{exact:true}).fill("Use the revised assembly process");await editor.getByRole("button",{name:"Archive step",exact:true}).click();await expect(editor).not.toBeVisible();const section=page.locator('[data-section="work-instructions"]');await section.evaluate(node=>node.open=true);const archive=section.locator('[data-section="instruction-archive"]');await archive.evaluate(node=>node.open=true);await expect(archive).toContainText("Use the revised assembly process");await archive.getByRole("button",{name:"Restore Assemble",exact:true}).click();await expect(page.locator('[data-notice]')).toContainText("Saved.");({child}=await f.open());await expect(child).toContainText("No continuity");current=await f.state();expect(current.items[0].revision_level).toBe(1);expect(current.steps.find(row=>row.id===f.group).revision_level).toBe(1);
-});
-
-test("editing a dated note preserves its saved date with one attachment area",async({page,request,context})=>{
- const f=await setup(page,request,context);await f.write("/items/"+f.itemId+"/records",{stepId:f.first,record:{type:"note",title:"Earlier note",fields:{text:"Keep this evidence"},event_date:"2026-01-02"}});await page.reload();const {child}=await f.open(),entry=child.locator('[data-section="instruction-record"]').first();await entry.evaluate(node=>node.open=true);await entry.locator(':scope > header').click({button:"right"});await page.getByRole("menuitem",{name:"Edit entry",exact:true}).click();const editor=page.getByRole("dialog",{name:"Edit entry",exact:true});await expect(editor.locator('input[type="file"]')).toHaveCount(1);await expect(editor.locator('input[type="date"]')).toHaveCount(0);await expect(editor.getByLabel("Attach files to",{exact:true})).toHaveCount(0);await editor.getByLabel("Title (optional)",{exact:true}).fill("Earlier note clarified");await editor.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editor).not.toBeVisible();const saved=(await f.state()).records.find(row=>row.title==="Earlier note clarified");expect(saved.event_date).toBe("2026-01-02");expect(saved.fields.text).toBe("Keep this evidence");
-});
-
-for(const width of [390,1440])test("shared attachment picker accepts file drops and image paste exactly once at "+width,async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context),{child}=await f.open();await child.getByRole("button",{name:"Add entry",exact:true}).click();const editor=page.getByRole("dialog",{name:"Add entry",exact:true});await editor.getByLabel("What was checked?",{exact:true}).fill("Evidence transfer");const attachments=editor.locator('[data-section="entry-attachments"]'),drop=attachments.getByRole("textbox",{name:"Drop attachments or paste an image",exact:true});await expect(attachments.getByRole("button",{name:"Choose files",exact:true})).toHaveClass(/ui-button/);await expect(attachments.getByLabel("Attachments",{exact:true})).toBeHidden();await expect(drop).toHaveAttribute("contenteditable","true");
- await drop.evaluate(el=>{const data=new DataTransfer();data.items.add(new File(["CAD evidence"],"bracket.dat",{type:"application/octet-stream"}));el.dispatchEvent(new DragEvent("drop",{dataTransfer:data,bubbles:true,cancelable:true}));});await expect(attachments.getByLabel("Attachment name",{exact:true})).toHaveCount(1);await expect(attachments.getByLabel("Attachment name",{exact:true})).toHaveValue("bracket.dat");
- await drop.focus();await drop.evaluate(el=>{const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),c=>c.charCodeAt(0))],"pasted.png",{type:"image/png"}));el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));});await expect(attachments.getByLabel("Attachment name",{exact:true})).toHaveCount(2);await page.screenshot({path:testInfo.outputPath("shared-attachment-picker.png"),fullPage:true});await editor.getByRole("button",{name:"Save entry",exact:true}).click();await expect(editor).not.toBeVisible();const state=await f.state(),record=state.records.find(row=>row.fields.checked==="Evidence transfer");expect(record.fields.attachments.support).toHaveLength(2);expect(new Set(record.fields.attachments.support.map(file=>file.id)).size).toBe(2);expect(state.files).toHaveLength(2);
-});
-
-test("framed instructions stay expanded with inline titles, photos below text and one nesting level",async({page,request,context},testInfo)=>{
- const f=await setup(page,request,context);
- await f.write("/items/"+f.itemId+"/records",{stepId:f.first,record:{type:"note",title:"Prepare joint",fields:{text:"Clean the contact before soldering"}}});
- let state=await f.state();const parent=state.records[0];
- await f.write("/items/"+f.itemId+"/records",{stepId:f.first,parentRecordId:parent.id,record:{type:"note",title:"Inspect the pad",fields:{text:"No damaged copper"}}});
- await page.reload();let {section,child}=await f.open();
- await expect(section.locator('[data-section="step"]')).toHaveCount(2);
- await expect(child.locator('summary').filter({hasText:'Prepare joint'})).toHaveCount(0);
- const entry=child.locator('[data-record-id="'+parent.id+'"]');
- await expect(entry.getByText('Entry type',{exact:true})).toHaveCount(0);
- const title=entry.locator(':scope > header .ui-section__title'),body=entry.locator(':scope > .ui-section__body > .project-instruction-entry-content > .project-instruction-entry-text');
- const t=await title.boundingBox(),b=await body.boundingBox();expect(b.x).toBeGreaterThan(t.x);expect(Math.abs(t.y-b.y)).toBeLessThan(15);
- await title.click();await expect(entry.getByText('Clean the contact before soldering',{exact:true})).toBeVisible();
- const nested=entry.locator('[data-section="instruction-record"]');await nested.locator(':scope > header').click({button:'right'});await expect(page.getByRole('menuitem',{name:'Add nested entry',exact:true})).toHaveCount(0);await page.keyboard.press('Escape');
- await entry.locator(':scope > header').click({button:'right'});await page.getByRole('menuitem',{name:'Add nested entry',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add entry',exact:true});await expect(editor.getByLabel('Parent entry',{exact:true})).toHaveValue(parent.id);await expect(editor.getByLabel('Parent entry',{exact:true}).locator('option')).toHaveCount(2);await editor.getByRole('button',{name:'Cancel',exact:true}).click();
- await page.getByRole('button',{name:'Done editing',exact:true}).click();await title.click({button:'right'});await page.getByRole('menuitem',{name:'Edit page',exact:true}).click();await expect(page.getByRole('button',{name:'Done editing',exact:true})).toBeVisible();
- await section.getByRole('button',{name:'Next: Inspect',exact:true}).click();await expect(section.getByRole('button',{name:'Show instruction Inspect',exact:true})).toHaveAttribute('aria-current','true');
- await page.screenshot({path:testInfo.outputPath('framed-instructions.png'),fullPage:true});
-});
-
-async function dragInstructionTile(page,source,target,pane){
- await source.scrollIntoViewIfNeeded();
- const a=await source.boundingBox(),b=await target.boundingBox(),view=await pane.boundingBox();
- const from={x:a.x+6,y:a.y+12},to={x:b.x+6,y:Math.min(b.y+b.height-12,view.y+view.height-12)};
- expect(to.y).toBeGreaterThan(view.y+4);
- await page.mouse.move(from.x,from.y);await page.mouse.down();
- await page.mouse.move(from.x+8,from.y,{steps:3});
- await page.mouse.move(to.x,to.y,{steps:20});
- await page.mouse.move(to.x+1,to.y+1);await page.mouse.up();
-}
-
-for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
- await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
- await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
- await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
- await page.reload();const {section}=await f.open(),pane=section.locator('.project-instruction-scroll');
- await section.locator(':scope > summary').click();await expect(section).not.toHaveAttribute('open','');await section.locator(':scope > summary').click();
- await section.getByRole('button',{name:'Focus instructions',exact:true}).click();const windowTop=await page.evaluate(()=>scrollY);await pane.hover();await page.mouse.wheel(0,300);await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
- await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
- await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
- await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
- const step=id=>section.locator('[data-instruction-id="'+id+'"]');
- await expect(step(f.first)).toHaveAttribute('draggable','true');
-
- // Drag from the visible grip, keeping title text and action buttons out of the gesture.
- await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
- await dragInstructionTile(page,step(f.second).locator(':scope > header'),step(f.first),pane);
- await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
- let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
- await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
- const record=id=>section.locator('[data-record-id="'+id+'"]');
- await dragInstructionTile(page,record(second.id).locator(':scope > header'),record(first.id),pane);
- await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
- await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
-});
-
-test('newly created instruction opens its workspace, selects the new tile and focuses Add entry',async({page,request,context})=>{
- const f=await setup(page,request,context);const {section}=await f.open();await section.getByRole('button',{name:'Add step',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add step',exact:true});await editor.getByLabel('Step title',{exact:true}).fill('New procedure');await editor.getByLabel('Instructions',{exact:true}).fill('Ready for the first entry');await editor.getByRole('button',{name:'Save step',exact:true}).click();await expect(editor).not.toBeVisible();
- await expect(section).toHaveAttribute('open','');await expect(section.getByRole('button',{name:'Show instruction New procedure',exact:true})).toHaveAttribute('aria-current','true');
- const tile=section.locator('[data-section="step"]').filter({has:page.getByRole('heading',{name:'New procedure',exact:true})});await expect(tile.locator(':scope > summary')).toHaveCount(0);await expect(tile.getByRole('button',{name:'Add entry',exact:true})).toBeFocused();
- await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:'Add entry',exact:true})).toBeVisible();await page.getByRole('dialog',{name:'Add entry',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+test("pointer drag reorders real steps while the instruction pane auto-scrolls", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  for (let i = 0; i < 7; i++)
+    await f.write("/items/" + f.itemId + "/steps", {
+      title: "Long step " + i,
+      body: "Instruction details.\n".repeat(12),
+    });
+  await page.reload();
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  const pane = f.work.getByRole("region", {
+    name: "Instruction steps (scrollable)",
+    exact: true,
+  });
+  await pane.scrollIntoViewIfNeeded();
+  const first = pane.locator("[data-wi-step]").first(),
+    grip = await first.locator(":scope > summary .wi-grip").boundingBox(),
+    box = await pane.boundingBox();
+  const top = await page.evaluate(() => scrollY);
+  await page.mouse.move(grip.x + 8, grip.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 15, grip.y + 18);
+  await page.mouse.move(box.x + 90, box.y + box.height - 8, { steps: 20 });
+  await expect
+    .poll(() => pane.evaluate((e) => e.scrollTop))
+    .toBeGreaterThan(200);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - top)).toBeLessThan(2);
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const state = await f.state();
+      return state.steps.sort((a, b) => a.sort_order - b.sort_order)[0].id;
+    })
+    .not.toBe(f.first);
 });

@@ -78,3 +78,13 @@ Failure-injection browser workflows cover lost committed replies, malformed succ
 `cad-link-view.js` renders safe external anchors in live and captured configuration views. Existing project capture/export/import retains link metadata through ordinary fields/overview JSON; imported legacy CAD bytes remain readable and recoverable. Dropbox content/permissions/names do not synchronize automatically, and backups contain URLs, not external bytes. To freeze CAD content, keep a separate Dropbox revision copy and link to it.
 
 New recognized CAD filename uploads are refused at project preparation and before first byte storage (including old pending preparations), and at Workshop upload admission. Exact completed legacy byte retries remain replayable; downloads, exports and restores are untouched. Unknown or disguised file types are not content-sniffed as CAD. Existing synthetic recovery fixtures now use inert generic engineering file names rather than the retired CAD upload UI; dedicated CAD tests also prove actual legacy `.step` download and restore compatibility.
+
+## Instruction workspace
+
+`assets/instructions/` owns the Checklist/Detailed presentation, contextual editors, pointer drag controller and the project repository adapter. Checklist progress is local to the current browser and is independent of instruction content and project revisions. `project-instructions.js` mounts the workspace on current project data. No lab fixtures, sample photos, localhost gates or local instruction-content storage are shipped.
+
+Step body is the short Checklist Note. Migration 18 adds Detailed Note, a bounded list of authenticated photo file IDs, and an optional same-part development source ID. Named record prompt fields and attachments are preserved when a legacy entry is edited. New repeatable entries use the existing note record with an explicit instruction category; development entries use a development category without a step. Existing unscoped evidence remains in its original record form. No automatic reclassification runs.
+
+`project-instruction-order.js` admits a complete active sequence and entry topology in one guarded command, validates ownership and one-level parent changes, and records before/after order evidence. It preserves original record configurations, step snapshots and immutable attachments. Reordering the legacy grouped sequence explicitly makes its active steps one continuous sequence; archived descendants remain excluded.
+
+Step photo IDs are checked against ready project images and included in frozen part/instruction snapshots. Project backup columns/defaults and streaming validation retain the added metadata. Older backups get empty defaults. Source sample images never become website project data.

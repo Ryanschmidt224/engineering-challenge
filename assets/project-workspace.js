@@ -30,13 +30,13 @@ import {
   projectSettings,
   confirmAction,
 } from "./project-editors.js?v=instruction-workspace-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js?v=instruction-workspace-20261128";
+import { workInstructions as instructionView } from "./project-instructions.js?v=approved-instructions-20261129";
 import {
   information,
   configurationView,
   recordVersionView,
   fileLink,
-} from "./project-information.js?v=instruction-workspace-20261128";
+} from "./project-information.js?v=approved-instructions-20261129";
 import {
   createHistoryView,
   latestHistory,
@@ -59,7 +59,7 @@ import {
 import { projectCatalog } from "./project-catalog.js?v=workshop-values-20261128";
 import { projectSummary } from "./project-summary.js?v=instruction-workspace-20261128";
 import { renderProjectParts } from "./project-parts-view.js?v=instruction-workspace-20261128";
-import { downloadProjectHTML } from "./project-html-export.js?v=instruction-workspace-20261128";
+import { downloadProjectHTML } from "./project-html-export.js?v=approved-instructions-20261129";
 import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);
 export function initProjectWorkspace(root = document) {

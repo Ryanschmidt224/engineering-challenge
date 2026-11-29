@@ -97,6 +97,8 @@ export function initSplitPanes(root, {key, panes}) {
   const layoutChanged = () => { endDrag(true); apply(); };
   narrow.addEventListener("change", layoutChanged); wide.addEventListener("change", layoutChanged);
   let lastWidth = 0;
-  new ResizeObserver(entries => { const width = entries[0].contentRect.width; if (width !== lastWidth) { lastWidth = width; layoutChanged(); } }).observe(root);
+  const observer = new ResizeObserver(entries => { const width = entries[0].contentRect.width; if (width !== lastWidth) { lastWidth = width; layoutChanged(); } });
+  observer.observe(root);
   apply();
+  return () => {endDrag(true); observer.disconnect(); narrow.removeEventListener("change",layoutChanged); wide.removeEventListener("change",layoutChanged);};
 }

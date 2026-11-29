@@ -15,6 +15,25 @@ export const recordLabels = Object.freeze({
   note: "Note",
   change_note: "Change record",
 });
+const extraPrompts = {
+  checklist_note: "Checklist Note",
+  detailed_note: "Detailed Note",
+  prototype: "Prototype / attempt",
+  trying: "What are we trying, and why?",
+  happened: "What happened?",
+  learned: "What did we learn?",
+  next: "What next?",
+};
+export function projectRecordPrompts(value) {
+  return {
+    ...recordPrompts[value.type],
+    ...Object.fromEntries(
+      Object.entries(extraPrompts).filter(([key]) =>
+        Object.hasOwn(value.fields || {}, key),
+      ),
+    ),
+  };
+}
 export const MAX_RECORD_FILES = 60;
 export function normalizeProjectRecord(input) {
   if (
@@ -42,9 +61,9 @@ export function normalizeProjectRecord(input) {
     if (
       key === "category" &&
       input.type === "note" &&
-      fields.category === "photos"
+      ["photos", "instruction", "development"].includes(fields.category)
     ) {
-      normalized.category = "photos";
+      normalized.category = fields.category;
       continue;
     }
     if (
@@ -57,12 +76,18 @@ export function normalizeProjectRecord(input) {
     }
     if (
       !Object.hasOwn(recordPrompts[input.type], key) &&
+      !Object.hasOwn(extraPrompts, key) &&
       !(input.type === "problem" && key === "status")
     )
       throw Error("Unknown record prompt: " + key);
     if (key === "status") continue;
-    const value = text(fields[key], 5000, recordPrompts[input.type][key]);
-    if (value) normalized[key] = value;
+    const value = text(
+      fields[key],
+      5000,
+      recordPrompts[input.type][key] || extraPrompts[key],
+    );
+    if (value || ["checklist_note", "detailed_note"].includes(key))
+      normalized[key] = value;
   }
   if (input.type === "problem") {
     if (
@@ -124,7 +149,13 @@ export function normalizeProjectRecord(input) {
         !["status", "category", "did_fix", "attachments"].includes(key) &&
         !!value,
     ) &&
-    !fileIds.length
+    !fileIds.length &&
+    !(
+      input.type === "note" &&
+      fields.category === "instruction" &&
+      typeof input.title === "string" &&
+      input.title.trim()
+    )
   )
     throw Error("Add at least one meaningful field or attachment.");
   const event_date = text(
