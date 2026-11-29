@@ -233,6 +233,20 @@ export function workInstructions(ctx, item) {
   section.root.addEventListener("toggle", () => {
     workspace.open = section.root.open;
   });
+  const refresh = ctx.refresh;
+  ctx = {
+    ...ctx,
+    refresh: async () => {
+      const pageTop = window.scrollY,
+        created = !!workspace.pendingStep;
+      const result = await refresh();
+      if (result !== false && !created)
+        requestAnimationFrame(() =>
+          window.scrollTo({ top: pageTop, behavior: "instant" }),
+        );
+      return result;
+    },
+  };
   const action = async (path, data) => {
     try {
       await ctx.client.write(ctx.projectId, path, "POST", data);
@@ -536,6 +550,9 @@ export function workInstructions(ctx, item) {
       section.root.open = true;
       section.root.closest(".project-part-page")?.bsEditPage?.();
       choose(id, true);
+      const paneBox = detail.getBoundingClientRect();
+      if (paneBox.bottom > innerHeight || paneBox.top < 0)
+        section.root.scrollIntoView({ block: "start", behavior: "instant" });
       detail
         .querySelector('[data-instruction-id="' + id + '"]')
         ?.bsInstructionAdd?.focus({ preventScroll: true });
