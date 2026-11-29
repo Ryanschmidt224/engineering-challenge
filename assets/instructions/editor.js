@@ -6,7 +6,7 @@ export function editor(
   title,
   fields,
   onSave,
-  { photos = [], saveLabel = "Save", help = "" } = {},
+  { photos = [], saveLabel = "Save", help = "", onSaved = null } = {},
 ) {
   const dialog = node("dialog", "", "wi-editor"),
     form = node("form"),
@@ -140,6 +140,7 @@ export function editor(
       );
       await onSave(values, images, revision);
       dialog.close();
+      queueMicrotask(() => onSaved?.());
     } catch (e) {
       error.textContent = e.message;
       if (e.status === 409) review.hidden = false;

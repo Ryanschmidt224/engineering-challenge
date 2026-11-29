@@ -180,3 +180,8 @@ test("one guarded order command moves a parent and child across steps and reject
   const archived=await backup(f),copied=await copy(f,archived);current=await(await handleProjectWorkspace(new Request(base+copied.project+"/state"),f.env,f.owner)).json();assert.equal(current.records.find(r=>r.id===child.recordId).step_id,b);
  }finally{f.db.close();}
 });
+
+test("explicitly clearing a legacy checklist note does not resurrect old result text",()=>{
+ const saved=normalizeProjectRecord({type:"test",title:"Retained test",fields:{result:"Original evidence",checklist_note:"",detailed_note:"New long method"}});
+ assert.equal(saved.fields.checklist_note,"");assert.equal(saved.fields.result,"Original evidence");
+});

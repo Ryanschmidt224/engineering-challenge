@@ -20,7 +20,10 @@
 }
 .wi-grid {
   display: grid;
-  grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+  --pane-default-instructions: 13rem;
+  grid-template-columns:
+    var(--pane-instructions, var(--pane-default-instructions))
+    var(--pane-handle-size) minmax(0, 1fr);
   gap: var(--space-3);
 }
 .wi-list {
@@ -235,6 +238,9 @@
 @media (max-width: 800px) {
   .wi-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .wi-grid > .ui-pane-resizer {
+    display: none;
   }
   .wi-list {
     max-height: 7rem;

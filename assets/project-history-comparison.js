@@ -81,6 +81,23 @@ function stepChanges(saved, current, changes) {
         key === "sort_order" ? before[key] + 1 : before[key],
         key === "sort_order" ? after[key] + 1 : after[key],
       );
+    row(
+      changes,
+      label + "Detailed Note",
+      before.detailed_note || "",
+      after.detailed_note || "",
+    );
+    const oldPhotos = before.photo_ids || [],
+      newPhotos = after.photo_ids || [];
+    if (JSON.stringify(oldPhotos) !== JSON.stringify(newPhotos))
+      row(
+        changes,
+        label + "Photos",
+        oldPhotos.length + " photos",
+        newPhotos.length +
+          " photos" +
+          (oldPhotos.length === newPhotos.length ? " (updated)" : ""),
+      );
     // Compare stable parent identities; names are display values, never identity.
     if (before.parent_id !== after.parent_id)
       row(

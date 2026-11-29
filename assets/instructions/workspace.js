@@ -1,3 +1,4 @@
+import { initSplitPanes } from "../split-panes.js";
 import { renderChecklist, checklistProgress } from "./checklist.js";
 import { contextMenu } from "../context-menu.js";
 import { node } from "../workshop-ui.js";
@@ -317,6 +318,14 @@ export function workInstructions(ctx, item, repository) {
       {
         photos: step?.photos || [],
         saveLabel: draft ? "Save reviewed instruction" : "Save step",
+        onSaved: () => {
+          select(state.selected);
+          pane
+            .querySelector(
+              '[data-wi-step="' + state.selected + '"] .wi-add-entry',
+            )
+            ?.focus({ preventScroll: true });
+        },
         help: draft
           ? "Review and edit this draft before saving. The development entry is kept unchanged."
           : "",
@@ -565,7 +574,7 @@ export function workInstructions(ctx, item, repository) {
     }
   }
   function render(scrollOverride = null) {
-    for (const dispose of cleanup) dispose();
+    for (const dispose of cleanup) dispose?.();
     cleanup = [];
     const top = scrollOverride ?? pane?.scrollTop ?? state.scroll;
     host.replaceChildren();
@@ -630,6 +639,19 @@ export function workInstructions(ctx, item, repository) {
     pane.tabIndex = 0;
     pane.onscroll = () => (state.scroll = pane.scrollTop);
     grid.append(list, pane);
+    if (!checklist)
+      cleanup.push(
+        initSplitPanes(grid, {
+          key: "instructions-" + key,
+          panes: [
+            {
+              key: "instructions",
+              name: "instruction list",
+              selector: ".wi-list",
+            },
+          ],
+        }),
+      );
     instructions.body.append(grid);
     host.append(instructions.root);
     if (checklist)
