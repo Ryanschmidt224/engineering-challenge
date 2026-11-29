@@ -200,7 +200,7 @@ export function workInstructions(ctx, item) {
   window.BSUI.sectionActions(section.body, {
     primary: button("Add step", () => editStep(ctx)),
   });
-  function editMenu(block, controls, label) {
+  function editMenu(block, controls, label, readActions = []) {
     const trigger = readControl(
       button("⋯", () => open(null), {
         variant: "quiet",
@@ -216,11 +216,17 @@ export function workInstructions(ctx, item) {
         trigger,
         event,
         viewing
-          ? [{ label: "Edit page", run: () => page.bsEditPage?.() }]
-          : controls.map((control) => ({
-              label: control.textContent,
-              run: () => control.click(),
-            })),
+          ? [
+              { label: "Edit page", run: () => page.bsEditPage?.() },
+              ...readActions,
+            ]
+          : [
+              ...controls.map((control) => ({
+                label: control.textContent,
+                run: () => control.click(),
+              })),
+              ...readActions,
+            ],
         { label: label + " actions" },
       );
     };
@@ -352,17 +358,15 @@ export function workInstructions(ctx, item) {
               ...order,
             ],
             record.title,
+            event
+              ? [
+                  {
+                    label: "Entry details",
+                    run: () => ctx.openHistory(item.id, event.id),
+                  },
+                ]
+              : [],
           );
-          if (event)
-            entry.body.append(
-              readControl(
-                button(
-                  "Entry details",
-                  () => ctx.openHistory(item.id, event.id),
-                  { variant: "quiet", small: true },
-                ),
-              ),
-            );
           const children = node("div", "", "project-instruction-children");
           renderRecords(record.id, children);
           if (children.childElementCount) entry.body.append(children);

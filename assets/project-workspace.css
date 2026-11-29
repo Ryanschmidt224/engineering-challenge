@@ -926,14 +926,6 @@
   border-radius: var(--radius-small);
   margin: var(--space-2) 0 0;
 }
-.project-instruction-card[data-section="instruction-record"]
-  > .ui-section__body
-  > button {
-  grid-column: 2;
-  justify-self: end;
-  font-size: var(--text-small);
-  color: var(--color-text-muted);
-}
 .project-instruction-next {
   display: flex;
   justify-content: end;
