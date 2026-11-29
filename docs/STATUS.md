@@ -14,7 +14,7 @@ The approved Checklist/Detailed workspace, matching selected-step shade, date-ba
 - Lessons Learned supports autosave, rename-safe links, archive/restore and step photos. Its editor and read view share the framed field layout. The old Info Bits runtime is retired, with old rows retained in exports.
 - Projects use ordered photo galleries with immediate reorder feedback and full-screen cycling. Workshop keeps a single cover, and lesson steps have no cover slot.
 - Archive, restore, discard, guarded save and permanent-delete confirmations share the centered template. Existing revision, retry and typed-name safeguards remain.
-- The nightly job retains per-project archives and now has a whole-site recovery writer, covering Projects, Workshop, Lessons, account data and stored files without recursively copying earlier backups. It keeps seven verified copies, with bounded streaming and tracked interrupted-upload cleanup. Manual whole-site download remains available. Native local Cloudflare recovery is tested; hosted production-snapshot data/API recovery passed on November 29 in disposable resources; original-owner sign-in and restored browser UI remain untested.
+- The nightly job retains per-project archives and now has a whole-site recovery writer, covering Projects, Workshop, Lessons, account data and stored files without recursively copying earlier backups. It keeps seven verified copies, with bounded streaming and tracked interrupted-upload cleanup. Manual whole-site download remains available. Native local Cloudflare recovery is tested; hosted production-snapshot data/API recovery passed on November 29 in disposable resources; original-owner sign-in and authenticated access to both restored projects and 19 files subsequently passed in hosted run 46280797133.
 
 ## Reliability work
 
@@ -81,3 +81,7 @@ The approved CAD reading layout uses standard field rows for Dropbox name and Fi
 Development log is an owner-approved separate place for prototype/attempt notes: what was tried and why, what happened, what was learned and what to try next. It does not automatically add noise to the current method. An explicit promotion opens a draft for review before an instruction is saved, and keeps the original log entry. Checklist ticks remain browser-local build-session progress.
 
 The canonical-asset guard recursively scans all browser modules, including `assets/instructions/`, and checks HTML references to `instructions.css`. The replaced top-level instruction script and stylesheet are removed; their live mount and styles now belong to the instruction component.
+
+## Recovery maintenance closure
+
+The original-owner sign-in rehearsal passed November 29 in disposable Cloudflare stores using unchanged restored account records, a fresh session and the normal application authentication boundary. Both restored projects and all 19 ready files opened under that session; all temporary resources were removed. No password reset or synthetic account was used. See MAINTENANCE.md and measurements/restored-owner-login.json for exact evidence and scope. The owner chose to close this maintenance batch and defer deeper performance measurements until a demonstrated slowdown warrants them. The application UI and production data were not changed by the rehearsal.
