@@ -30,7 +30,7 @@ import {
   projectSettings,
   confirmAction,
 } from "./project-editors.js?v=instruction-workspace-20261128";
-import { workInstructions as instructionView } from "./project-instructions.js?v=instruction-workspace-20261128";
+import { workInstructions as instructionView } from "./project-instructions.js?v=approved-instructions-20261129";
 import {
   information,
   configurationView,

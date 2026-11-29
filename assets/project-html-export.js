@@ -75,6 +75,7 @@ const jsonFields = new Set([
   "snapshot",
   "payload",
   "step_snapshot",
+  "photo_ids",
   "removed_path",
   "retired_path",
   "requirements",

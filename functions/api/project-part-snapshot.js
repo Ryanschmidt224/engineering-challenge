@@ -27,7 +27,7 @@ export async function captureProjectPart(db,project,item,occurrence,{shallow=fal
   const references={},list=async(kind,rows)=>{const ids=[];for(const row of rows)ids.push(await values.reference(kind,row));return ids;};
   references.steps=await list("step",ownedSteps);references.records=await list("record",ownedRecords);
   references.record_events=await list("event",recordEvents);references.file_links=await list("link",ownedLinks);references.configurations=await list("configuration",ownedConfigs);
-  references.files=await list("file",files.filter(saved=>ownedLinks.some(link=>link.file_id===saved.id)));references.file=await values.reference("file",file);
+  references.files=await list("file",files.filter(saved=>ownedLinks.some(link=>link.file_id===saved.id)||ownedSteps.some(step=>step.photo_ids?.includes(saved.id))));references.file=await values.reference("file",file);
   if(selected)references.selection=await values.reference("selection",selected);
   return {format:5,item:{id:definition.id,...itemDetails(definition),revision_level:definition.revision_level||1},occurrence:{id:placement.id,...buildDetails(placement),root:{id:project.id,name:project.name},parent_id:placement.parent_id||null},references};
  }

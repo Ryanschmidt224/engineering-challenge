@@ -6,7 +6,7 @@ import {projectTree} from "../../assets/project-tree-model.js";
 export const uuid=value=>typeof value==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
 export const statement=(db,sql,...values)=>db.prepare(sql).bind(...values);
 export async function rows(db,sql,...values){return (await statement(db,sql,...values).all()).results;}
-export function decode(row){return row&&Object.fromEntries(Object.entries(row).map(([key,value])=>[key,key==="is_assembly"?!!value:["fields","snapshot","payload","step_snapshot","removed_path","retired_path","requirements","members"].includes(key)&&value!==null?JSON.parse(value):value]));}
+export function decode(row){return row&&Object.fromEntries(Object.entries(row).map(([key,value])=>[key,key==="is_assembly"?!!value:["photo_ids","fields","snapshot","payload","step_snapshot","removed_path","retired_path","requirements","members"].includes(key)&&value!==null?JSON.parse(value):value]));}
 export class ProjectNotFound extends Error {constructor(message="Project or item not found."){super(message);this.status=404;}}
 export const text=(value,max,label,required=false)=>{if(value===undefined)value="";if(typeof value!=="string"||value.length>max||value.includes("\0")||required&&!value.trim())throw Error(label+" must be valid text"+(required?" (required)":"")+" of at most "+max+" characters.");return value.trim();};
 export async function ownedProject(db,id,actor){

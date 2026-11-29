@@ -3,7 +3,7 @@
 export const backupColumns={
  items:"id project_id name short_name part_number kind source is_tool fields created_at revision_level is_assembly",
  occurrences:"id project_id item_id parent_id archive_group_id quantity unit build_status attention attention_note hidden sort_order removed_at removed_path",
- steps:"id project_id item_id title body sort_order retired_at retired_path created_at parent_id is_group revision_level archive_reason",
+ steps:"id project_id item_id title body sort_order retired_at retired_path created_at parent_id is_group revision_level archive_reason detailed_note photo_ids source_log_id",
  configurations:"id project_id item_id fingerprint snapshot created_at",
  records:"id project_id item_id step_id configuration_id type title fields event_date step_snapshot created_at updated_at sort_order parent_record_id",
  events:"id project_id item_id type title summary payload created_at",
@@ -17,7 +17,7 @@ export const backupColumns={
 const defaults={
  items:{short_name:"",is_tool:0,revision_level:1,is_assembly:0},
  occurrences:{parent_id:null,archive_group_id:null,quantity:1,unit:"pcs",build_status:"not_started",attention:0,attention_note:"",hidden:0,sort_order:0,removed_at:null,removed_path:null},
- steps:{body:"",sort_order:0,retired_at:null,retired_path:null,parent_id:null,is_group:0,revision_level:1,archive_reason:""},
+ steps:{body:"",sort_order:0,retired_at:null,retired_path:null,parent_id:null,is_group:0,revision_level:1,archive_reason:"",detailed_note:"",photo_ids:"[]",source_log_id:null},
  records:{step_id:null,event_date:null,step_snapshot:null,sort_order:0,parent_record_id:null},events:{summary:""},files:{size:null,sha256:null},
  file_links:{item_id:null,record_id:null,event_id:null,configuration_id:null,active:1},selections:{product_id:null,product_revision:null},
  media:{item_id:null,caption:"",sort_order:0,active:1,removed_at:null}
@@ -37,9 +37,9 @@ export function backupOutline(project){
    const identity={id:row.id,project_id:row.project_id};
    if(table==="items")tables.items.push({...identity,part_number:row.part_number,kind:row.kind,...Object.fromEntries(["is_assembly","is_tool","revision_level"].filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]))});
    if(table==="occurrences")tables.occurrences.push(row);
-   if(table==="steps")tables.steps.push({...identity,item_id:row.item_id,parent_id:row.parent_id??null,is_group:row.is_group??0,revision_level:row.revision_level??1,sort_order:row.sort_order??0});
+   if(table==="steps")tables.steps.push({...identity,item_id:row.item_id,parent_id:row.parent_id??null,is_group:row.is_group??0,revision_level:row.revision_level??1,sort_order:row.sort_order??0,photo_ids:row.photo_ids??"[]",source_log_id:row.source_log_id??null});
    if(table==="records")tables.records.push({...identity,item_id:row.item_id,step_id:row.step_id??null,parent_record_id:row.parent_record_id??null,sort_order:row.sort_order??0,created_at:row.created_at});
-   if(table==="files")tables.files.push({...identity,state:row.state,size:row.size,sha256:row.sha256});
+   if(table==="files")tables.files.push({...identity,state:row.state,size:row.size,sha256:row.sha256,content_type:row.content_type});
    if(table==="selections")tables.selections.push(identity);
    if(table==="media")tables.media.push({...identity,item_id:row.item_id??null,file_id:row.file_id,role:row.role,active:row.active??1});
    if(table==="snapshot_values")tables.snapshot_values.push({...identity,kind:row.kind});

@@ -1,3 +1,4 @@
+import {orderInstructions} from "./project-instruction-order.js";
 import {backupReminderResponse} from './backup-reminder.js';
 import {websiteSettingsBody,websiteSettingsResponse} from './website-settings.js';
 import {editOverview} from "./project-overview.js";
@@ -93,6 +94,7 @@ export async function handleProjectWorkspace(request,env,owner){
      if(action==="revisions")return engineJSON(await commands.editItem(db,input,project,id,body,{revision:true}));
      if(action==="duplicate")return engineJSON(await commands.createItem(db,input,project,body,{from:await itemContext(db,projectId,id)}));
      if(["archive","restore"].includes(action))return engineJSON(await commands.changeItemLife(db,input,project,id,action==="restore",body));
+     if(action==="instruction-order")return engineJSON(await orderInstructions(db,input,project,id,body));
      if(action==="steps")return engineJSON(await commands.createStep(db,input,project,id,body));
      if(action==="records")return engineJSON(await commands.createRecord(db,input,project,id,body));
     }

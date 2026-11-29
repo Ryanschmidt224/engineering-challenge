@@ -19,7 +19,7 @@ export async function fixture(){
 }
 export const counts=async db=>({...await db.prepare("SELECT (SELECT COUNT(*) FROM engine_configurations) AS configurations,(SELECT COUNT(*) FROM engine_events) AS events,(SELECT COUNT(*) FROM engine_operations) AS receipts").first()});
 export async function upload(f,name,bytes,role="engineering",options={}){
- const prepared=await f.call("/files/prepare","POST",{name,content_type:"application/octet-stream"});assert.equal(prepared.status,200,JSON.stringify(prepared));
+ const prepared=await f.call("/files/prepare","POST",{name,content_type:options.contentType||"application/octet-stream"});assert.equal(prepared.status,200,JSON.stringify(prepared));
  const fileId=prepared.result.fileId,operationId=id(),revision=f.revision();
  const raw=()=>new Request(origin+"/api/project-engine/projects/"+f.projectId+"/files/"+fileId+"/bytes",{method:"PUT",headers:{origin,"x-operation-id":operationId,"x-project-revision":revision},body:bytes});
  const send=()=>handleProjectWorkspace(raw(),f.env,f.owner),response=await send();assert.equal(response.status,200,await response.clone().text());
