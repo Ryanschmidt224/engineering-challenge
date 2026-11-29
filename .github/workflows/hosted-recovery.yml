@@ -1,0 +1,35 @@
+name: Isolated hosted recovery rehearsal
+on:
+  push:
+    branches: [codex/recovery-performance]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: buildingschmidt-hosted-recovery
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.repository == 'Ryanschmidt224/engineering-challenge' && github.ref == 'refs/heads/codex/recovery-performance' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-recovery]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Check isolation before receiving the Cloudflare credential
+        run: node --test tests/hosted-recovery-guards.test.mjs
+      - name: Restore and verify in disposable hosted resources
+        env:
+          BUILDINGSCHMIDT_RECOVERY_CF_TOKEN: ${{ secrets.BUILDINGSCHMIDT_RECOVERY_CF_TOKEN }}
+        run: node scripts/recovery/hosted.mjs
+      - name: Preserve aggregate evidence only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hosted-recovery-summary
+          path: test-results/hosted-recovery-summary.json
+          retention-days: 7
+          if-no-files-found: ignore
