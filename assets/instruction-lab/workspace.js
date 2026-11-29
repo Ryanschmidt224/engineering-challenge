@@ -105,6 +105,12 @@ export function workInstructions(ctx, item) {
     b.dataset.pageRead = "";
     return b;
   }
+  function createButton(label, action) {
+    return readButton(label, () => {
+      if (!isEditing()) host.closest(".project-part-page")?.bsEditPage?.();
+      action();
+    });
+  }
   function setView(view) {
     state.view = view;
     try {
@@ -195,7 +201,6 @@ export function workInstructions(ctx, item) {
           value: draft?.text || step?.text,
           multiline: true,
           rows: 5,
-          required: true,
         },
       ],
       (values, photos) => {
@@ -561,7 +566,7 @@ export function workInstructions(ctx, item) {
       );
     } else
       toolbar.append(
-        editButton("Add step", () => showStep(), ""),
+        createButton("Add step", () => showStep()),
         readButton("Expand all", () => {
           state.closed.clear();
           render();
@@ -589,7 +594,7 @@ export function workInstructions(ctx, item) {
     if (checklist) renderChecklist(pane, data.steps, state.checked, checkTasks);
     else {
       for (const [index, step] of data.steps.entries()) {
-        const nav = button(
+        const nav = readButton(
           String(index + 1).padStart(2, "0") + " " + step.title,
           () => select(step.id),
         );
@@ -652,7 +657,7 @@ export function workInstructions(ctx, item) {
         renderEntries(step, null, entries);
         if (!step.entries.length)
           entries.append(node("p", "No entries yet.", "muted"));
-        const add = editButton("Add entry", () => showEntry(step));
+        const add = createButton("Add entry", () => showEntry(step));
         add.classList.add("lab-add-entry");
         body.append(entries, add);
         tile.root.append(body);

@@ -232,3 +232,77 @@ test("plain checklist works in View mode, remembers checks and can reset without
   await work.getByRole("button", { name: "Detailed", exact: true }).click();
   await expect(work.locator("[data-lab-step]")).toHaveCount(6);
 });
+
+test("Detailed shows working navigation and creates a step and entry directly from View mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/__test__/instruction-lab");
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await page.getByRole("button", { name: "Checklist", exact: true }).click();
+  const work = page.locator('[data-section="work-instructions"]');
+  await expect(
+    work.getByRole("navigation", { name: "Instruction list", exact: true }),
+  ).toBeHidden();
+  await expect(
+    work.getByRole("button", { name: "Add step", exact: true }),
+  ).toHaveCount(0);
+  await work.getByRole("button", { name: "Detailed", exact: true }).click();
+  const nav = work.getByRole("navigation", {
+      name: "Instruction list",
+      exact: true,
+    }),
+    pane = work.getByRole("region", {
+      name: "Instruction steps (scrollable)",
+      exact: true,
+    });
+  await expect(nav).toBeVisible();
+  const n = await nav.boundingBox(),
+    p = await pane.boundingBox();
+  expect(n.x + n.width).toBeLessThan(p.x + 1);
+  const last = nav.getByRole("button").last();
+  await last.scrollIntoViewIfNeeded();
+  const top = await page.evaluate(() => scrollY);
+  await last.click();
+  await expect.poll(() => pane.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(Math.abs((await page.evaluate(() => scrollY)) - top)).toBeLessThan(2);
+  await work.getByRole("button", { name: "Add step", exact: true }).click();
+  let editor = page.getByRole("dialog", { name: "Add step", exact: true });
+  await editor
+    .getByLabel("Step title", { exact: true })
+    .fill("Choose connector");
+  await editor.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(editor).not.toBeVisible();
+  await expect(
+    nav.getByRole("button", { name: "07 Choose connector", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
+  const newStep = pane
+    .locator("[data-lab-step]")
+    .filter({
+      has: page.getByRole("heading", { name: "Choose connector", exact: true }),
+    });
+  await expect(
+    newStep.getByRole("button", { name: "Add entry", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await newStep.getByRole("button", { name: "Add entry", exact: true }).click();
+  editor = page.getByRole("dialog", { name: "Add entry", exact: true });
+  await editor
+    .getByLabel("Title", { exact: true })
+    .fill("Inspect connector seating");
+  await editor
+    .getByLabel("Details / acceptance check", { exact: true })
+    .fill("Seat the connector fully.");
+  await editor.getByRole("button", { name: "Save entry", exact: true }).click();
+  await expect(newStep).toContainText("Inspect connector seating");
+  await page.reload();
+  await expect(pane).toContainText("Inspect connector seating");
+  await work.getByRole("button", { name: "Checklist", exact: true }).click();
+  await expect(nav).toBeHidden();
+  await expect(
+    work.getByRole("checkbox", {
+      name: "Complete entry: Inspect connector seating",
+      exact: true,
+    }),
+  ).toBeVisible();
+});
