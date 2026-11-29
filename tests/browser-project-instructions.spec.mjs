@@ -107,16 +107,14 @@ for (const width of [1440, 390])
       await d
         .getByLabel("Detailed Note", { exact: true })
         .fill("Long method only in Detailed");
-      await d
-        .getByLabel("Add photos", { exact: true })
-        .setInputFiles({
-          name: "connector.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-            "base64",
-          ),
-        });
+      await d.getByLabel("Add photos", { exact: true }).setInputFiles({
+        name: "connector.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
       await expect(d.getByRole("alert")).toContainText("Photos uploaded");
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
@@ -169,14 +167,12 @@ for (const width of [1440, 390])
       await d.getByLabel("Title", { exact: true }).fill("Fit enclosure");
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
-      step = w
-        .locator("[data-wi-step]")
-        .filter({
-          has: page.getByRole("heading", {
-            name: "Fit enclosure",
-            exact: true,
-          }),
-        });
+      step = w.locator("[data-wi-step]").filter({
+        has: page.getByRole("heading", {
+          name: "Fit enclosure",
+          exact: true,
+        }),
+      });
       await expect(
         step.getByRole("button", { name: "Add entry", exact: true }),
       ).toBeFocused();
@@ -310,6 +306,18 @@ test("development stays separate and promotes an editable draft without removing
   expect(
     saved.steps.find((s) => s.title === "Check cable clearance").source_log_id,
   ).toBeTruthy();
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(
+    f.work.getByRole("button", {
+      name: "Development source: Connector trial",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await logs
+    .getByLabel("Filter development by prototype", { exact: true })
+    .selectOption("Prototype 2");
+  await expect(logs).toContainText("Connector trial");
 });
 test("pointer drag reorders real steps while the instruction pane auto-scrolls", async ({
   page,

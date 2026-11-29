@@ -707,7 +707,7 @@ export function workInstructions(ctx, item, repository) {
           const source = data.logs.find((l) => l.id === step.sourceLogId);
           if (source)
             body.append(
-              button("Development source: " + source.title, () => {
+              readButton("Development source: " + source.title, () => {
                 state.logOpen = true;
                 const log = host.querySelector(
                   '[data-wi-log="' + source.id + '"]',
@@ -761,6 +761,7 @@ export function workInstructions(ctx, item, repository) {
     const label = node("label", "Prototype / attempt "),
       filter = node("select");
     filter.setAttribute("aria-label", "Filter development by prototype");
+    filter.dataset.pageRead = "";
     for (const value of [
       "",
       ...new Set(data.logs.map((l) => l.prototype).filter(Boolean)),
