@@ -72,7 +72,6 @@ function stepChanges(saved, current, changes) {
     for (const [key, title] of [
       ["title", "Title"],
       ["body", "Instructions"],
-      ["revision_level", "Revision"],
       ["sort_order", "Order"],
     ])
       row(

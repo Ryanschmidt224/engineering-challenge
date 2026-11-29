@@ -440,24 +440,16 @@ export function savedPartView(ctx, event) {
       id +
       "?inline=1",
   });
-  if (snapshot.scope)
-    body.append(
-      information("Saved " + snapshot.scope.type, [
-        ["Title", snapshot.scope.title],
-        ["Revision", snapshot.scope.revision_level],
-      ]),
-    );
-  else body.append(configurationView({ snapshot }, "Saved part information"));
-  for (const step of snapshot.steps || [])
+  if (!snapshot.scope)
+    body.append(configurationView({ snapshot }, "Saved part information"));
+  for (const step of snapshot.scope ? [] : snapshot.steps || [])
     body.append(
       information(step.title, [
-        ["Instruction revision", step.revision_level],
         ["Group", step.is_group ? "Yes" : null],
         [
           "Parent instruction",
           snapshot.steps.find((row) => row.id === step.parent_id)?.title,
         ],
-        ["Order", step.sort_order + 1],
         ["Checklist Note", step.body],
         ["Detailed Note", step.detailed_note],
         ["State", step.retired_at ? "Retired" : null],

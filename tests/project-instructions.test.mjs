@@ -16,7 +16,21 @@ const record=(f,scope,text,fileIds=[],fields={})=>f.call("/items/"+f.itemId+"/re
 const backup=async f=>{const response=await handleProjectWorkspace(new Request(base+f.projectId+"/export"),f.env,f.owner);assert.equal(response.status,200);return response.text();};
 async function copy(f,body){const project=id(),operation=id(),response=await handleProjectWorkspace(new Request(base+project+"/import-copy?name=Instruction%20copy",{method:"POST",headers:{"x-operation-id":operation,"x-project-revision":"new"},body}),f.env,f.owner);assert.equal(response.status,200,await response.clone().text());return {project,result:await response.json()};}
 
-test("instruction and header revisions freeze explicit scopes, order, record audits and exact attachments independently",async()=>{
+test("dated instruction history keeps old levels inert and saves independent timestamped copies",async()=>{
+ const f=await fixture();try{
+  const scope=await step(f,"Clamp");
+  await f.db.prepare("UPDATE engine_steps SET revision_level=7 WHERE id=?").bind(scope).run();
+  const first=ok(await revise(f,scope)),second=ok(await revise(f,scope));
+  assert.notEqual(first.eventId,second.eventId);
+  const history=ok(await f.call("/history?instruction="+scope));
+  assert.equal(history.total,2);
+  for(const event of history.entries){assert.ok(Number.isFinite(Date.parse(event.created_at)));assert.equal(event.title,"Instruction saved");assert.equal(Object.hasOwn(event.payload,"level"),false);}
+  assert.equal((await state(f)).steps[0].revision_level,7);
+  assert.equal((await saved(f,first.eventId)).steps[0].revision_level,7);
+ }finally{f.db.close();}
+});
+
+test("dated instruction copies freeze explicit scopes, order, record audits and exact attachments independently",async()=>{
  const f=await fixture();try{
   const group=await step(f,"Assembly",{isGroup:true}),a=await step(f,"Solder",{parentId:group}),nested=await step(f,"Inspection",{parentId:group,isGroup:true}),b=await step(f,"Measure",{parentId:nested}),outside=await step(f,"Packing");
   const file=await upload(f,"scope.txt",new TextEncoder().encode("Original scope bytes"),"support"),created=ok(await record(f,a,"Original result",[file.fileId],{attachments:{text:[{id:file.fileId,name:"Solder result"}]}}));
@@ -27,24 +41,24 @@ test("instruction and header revisions freeze explicit scopes, order, record aud
   assert.deepEqual(instructionTree(whole.steps).children(group).map(row=>row.id),[nested,a]);assert.deepEqual(new Set(whole.steps.map(row=>row.id)),new Set([group,nested,a,b]));assert.equal(whole.records.length,2);assert.equal(whole.records.some(row=>row.fields.text==="Unrelated result"),false);
   ok(await f.call("/steps/"+a,"PATCH",{body:"Later instructions"}));ok(await f.call("/records/"+created.recordId,"PATCH",{record:{type:"note",fields:{text:"Changed result"}}}));
   assert.deepEqual(await saved(f,first.eventId),before);assert.deepEqual(await saved(f,groupRevision.eventId),whole);
-  const current=await state(f);assert.equal(current.items[0].revision_level,1);assert.equal(current.steps.find(row=>row.id===a).revision_level,2);assert.equal(current.steps.find(row=>row.id===group).revision_level,2);assert.equal(current.steps.find(row=>row.id===b).revision_level,1);
+  const current=await state(f);assert.equal(current.items[0].revision_level,1);assert.equal(current.steps.find(row=>row.id===a).revision_level,1);assert.equal(current.steps.find(row=>row.id===group).revision_level,1);assert.equal(current.steps.find(row=>row.id===b).revision_level,1);
   const history=ok(await f.call("/history?type=instruction_revisions&instruction="+a));assert.equal(history.total,1);assert.equal(ok(await f.call("/history?type=revisions")).total,0);assert.equal(ok(await f.call("/history?type=instruction_revisions")).total,2,"A group produces one event, not one per descendant");
  }finally{f.db.close();}
 });
-test("Save as revision freezes the saved instruction then edits it; ordinary and no-op saves keep its level",async()=>{
+test("Save with a dated copy freezes the saved instruction then edits it without advancing levels",async()=>{
  const f=await fixture();try{
   const scope=await step(f,"Cut"),noop=ok(await revise(f,scope,{title:"Cut",body:"Cut body",parentId:null}));assert.equal(noop.noop,true);
   const revision=ok(await revise(f,scope,{title:"Deburr",body:"Deburr both edges",parentId:null,entryDetails:{whatChanged:"Added deburring"}}));assert.equal((await saved(f,revision.eventId)).steps[0].title,"Cut");
-  ok(await f.call("/steps/"+scope,"PATCH",{body:"Use a file"}));const current=await state(f);assert.equal(current.steps[0].title,"Deburr");assert.equal(current.steps[0].revision_level,2);assert.equal(current.items[0].revision_level,1);
-  const part=ok(await f.call("/items/"+f.itemId+"/revisions","POST"));assert.equal((await saved(f,part.eventId)).steps[0].revision_level,2);assert.equal((await state(f)).steps[0].revision_level,2);
+  ok(await f.call("/steps/"+scope,"PATCH",{body:"Use a file"}));const current=await state(f);assert.equal(current.steps[0].title,"Deburr");assert.equal(current.steps[0].revision_level,1);assert.equal(current.items[0].revision_level,1);
+  const part=ok(await f.call("/items/"+f.itemId+"/revisions","POST"));assert.equal((await saved(f,part.eventId)).steps[0].revision_level,1);assert.equal((await state(f)).steps[0].revision_level,1);
  }finally{f.db.close();}
 });
-test("scope revision replay precedes stale/domain checks and mismatched retries never advance twice",async()=>{
+test("dated copy replay precedes stale/domain checks and mismatched retries never duplicate history",async()=>{
  const f=await fixture();try{
   const scope=await step(f,"Cut"),operationId=id(),revision=f.revision(),payload={entryDetails:{whatChanged:"Keep evidence"}},first=ok(await revise(f,scope,payload,{operationId,revision}));
   ok(await f.call("/steps/"+scope+"/retire","POST"));assert.deepEqual(ok(await revise(f,scope,payload,{operationId,revision})),first);
   assert.equal((await revise(f,scope,{entryDetails:{whatChanged:"Other content"}},{operationId,revision})).status,409);
-  assert.equal((await revise(f,scope,payload,{revision})).status,409);assert.equal((await state(f)).steps[0].revision_level,2);
+  assert.equal((await revise(f,scope,payload,{revision})).status,409);assert.equal((await state(f)).steps[0].revision_level,1);
  }finally{f.db.close();}
 });
 test("retiring a group hides its descendants without discarding their independent archive state",async()=>{
@@ -69,14 +83,14 @@ test("failed revision event rolls back frozen values, instruction level and comm
   const scope=await step(f,"Cut");ok(await record(f,scope,"Evidence"));const before=await state(f),values=await f.db.prepare("SELECT count(*) AS n FROM engine_snapshot_values").first();
   f.db.sqlite.exec("CREATE TRIGGER refuse_instruction_revision BEFORE INSERT ON engine_events WHEN NEW.type='instruction_revision' BEGIN SELECT RAISE(ABORT,'fixture constraint failed'); END");
   assert.equal((await revise(f,scope,{body:"Unsaved edit"})).status,500);assert.deepEqual(await state(f),before);assert.deepEqual(await f.db.prepare("SELECT count(*) AS n FROM engine_snapshot_values").first(),values);
-  f.db.sqlite.exec("DROP TRIGGER refuse_instruction_revision");ok(await revise(f,scope,{body:"Now saved"}));assert.equal((await state(f)).steps[0].revision_level,2);
+  f.db.sqlite.exec("DROP TRIGGER refuse_instruction_revision");ok(await revise(f,scope,{body:"Now saved"}));assert.equal((await state(f)).steps[0].revision_level,1);
  }finally{f.db.close();}
 });
 test("scope revisions and named evidence survive copy recovery byte-for-byte with stable IDs",async()=>{
  const f=await fixture();try{
   const root=await step(f,"Group",{isGroup:true}),child=await step(f,"Measure",{parentId:root}),file=await upload(f,"result.dat",new TextEncoder().encode("Measured bytes"),"support");ok(await record(f,child,"Old result",[file.fileId],{attachments:{text:[{id:file.fileId,name:"Original reading"}]}}));const revision=ok(await revise(f,root,{entryDetails:{whatChanged:"Measurements saved"}}));
   const original=await saved(f,revision.eventId),archive=await backup(f),copied=await copy(f,archive),detail=await(await handleProjectWorkspace(new Request(base+copied.project+"/history/"+revision.eventId),f.env,f.owner)).json();assert.deepEqual(detail.event.payload.snapshot,original);
-  const current=await(await handleProjectWorkspace(new Request(base+copied.project+"/state"),f.env,f.owner)).json();assert.equal(current.steps.find(row=>row.id===child).parent_id,root);assert.equal(current.steps.find(row=>row.id===root).revision_level,2);assert.equal(await(await handleProjectWorkspace(new Request(base+copied.project+"/files/"+file.fileId),f.env,f.owner)).text(),"Measured bytes");assert.equal(await backup(f),archive);
+  const current=await(await handleProjectWorkspace(new Request(base+copied.project+"/state"),f.env,f.owner)).json();assert.equal(current.steps.find(row=>row.id===child).parent_id,root);assert.equal(current.steps.find(row=>row.id===root).revision_level,1);assert.equal(await(await handleProjectWorkspace(new Request(base+copied.project+"/files/"+file.fileId),f.env,f.owner)).text(),"Measured bytes");assert.equal(await backup(f),archive);
   const malformed=JSON.parse(archive.split("\n")[0]).manifest;malformed.tables.steps.find(row=>row.id===root).parent_id=child;assert.throws(()=>validateManifest(malformed,f.projectId),/instruction group|cycle/);
  }finally{f.db.close();}
 });
