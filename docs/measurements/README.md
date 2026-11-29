@@ -10,7 +10,7 @@ The owner-authorized November 28 2:17 AM Arizona archive was downloaded through 
 
 The real archive passed: 32 tables, 758 rows, 32 matching objects, zero foreign-key errors, three restored project states and 23 matching project-file downloads, plus cold restart and an independent write. This is a point-in-time backup from before later work-instruction edits and later project deletion; the current site's later content is not expected in this archive.
 
-Authentication scope matters: a fresh synthetic operator exists only in the isolated target and exercises the real authentication boundary, Workshop and Lessons APIs. The operator owns no restored projects, so its empty project directory is expected. Restored private project reads use explicit original owner context at the domain handler. Original owner credentials were not supplied or tested. A hosted private clone and original-owner sign-in remain separate pending checks; the offline rehearsal is not presented as a hosted restore.
+Authentication scope matters: a fresh synthetic operator exists only in the isolated target and exercises the real authentication boundary, Workshop and Lessons APIs. The operator owns no restored projects, so its empty project directory is expected. Restored private project reads use explicit original owner context at the domain handler. Original owner credentials were not supplied or tested. The later hosted data/API rehearsal below also passed; original-owner sign-in and restored browser UI remain separate pending checks.
 
 ## Collection baseline
 
@@ -30,9 +30,11 @@ The downloaded real archive's authenticated collection reads were approximately 
 
 Read image headers and object sizes from the verified real archive without editing or publishing images: 21 images, 18,560,696 bytes total, median 177,965 bytes, largest 2,484,083 bytes and largest pixel count 3,283,450. Current thumbnail sources use original protected image URLs; existing lazy loading already limits eager fetches. Image derivatives may help large-photo workflows, but request/decode timings must establish the actual delay first.
 
-## Hosted rehearsal boundary
+## Hosted data/API rehearsal result
 
-Cloudflare account access is required. Create new, clearly named D1/R2 stores and a private owner-authenticated Worker with production bindings, routes, cron and paid AI disabled. Import the verified SQL/objects, preserve original identities, cold-restart, check owner sign-in, API/UI reads, original-file hashes and independent writes, then record the exact build/bindings and outcome. Never import recovery SQL over the production database, publish backup material, or place private recovery data in GitHub artifacts. No hosted resources have been created by the offline rehearsal.
+[Run 46278891598](https://github.com/Ryanschmidt224/engineering-challenge/actions/runs/46278891598), source `6d6810d1d64e9ee639692b9e2061e002940f6e38`, passed November 29 at approximately 8:32 AM Arizona time. It used the newer November 29 2:18 AM nightly archive, so its counts differ from the November 28 offline snapshot. The [aggregate JSON](hosted-recovery.json) records 26,830,693 archive bytes, 33 tables, 776 matching rows, 31 matching objects including HTTP/custom metadata, zero foreign-key errors, two restored project states and 19 matching project-file downloads. Persistence after code redeployment and an independent write passed. Workshop/Lessons authenticated response sizes were 118,142/1,019 bytes. All test resources were deleted with no cleanup errors.
+
+This verifies hosted D1/R2 data and API recovery with a fresh synthetic test operator. It does not verify original-owner password/login, browser UI recovery, a physical cold start, browser/network performance or long-session memory. The helper had no static UI, production database binding, production routes, cron or AI credentials. Its temporary production R2 source binding was removed before target restore. Source-bucket writes were zero. Private archive material remained in the runner's temporary directory and was deleted; only aggregate evidence was uploaded. The original-owner/browser checks remain open because this session's execution/browser environment became unavailable.
 
 ## Guarded hosted runner
 

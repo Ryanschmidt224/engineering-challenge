@@ -1,0 +1,30 @@
+{
+  "target": "bs-recovery-46278891598-1",
+  "hosted": true,
+  "sourceBucketWrites": 0,
+  "productionDatabaseBound": false,
+  "originalOwnerPasswordTested": false,
+  "archiveCreatedAt": "2026-11-29T09:18:06.634Z",
+  "archiveBytes": 26830693,
+  "tables": 33,
+  "rows": 776,
+  "objects": 31,
+  "databaseRowsMatch": true,
+  "objectBytesAndMetadataMatch": true,
+  "foreignKeyErrors": 0,
+  "redeploymentPersistence": true,
+  "application": {
+    "projectStates": 2,
+    "projectFiles": 19,
+    "authenticatedRoutes": {
+      "/api/workshop": 118142,
+      "/api/lessons-learned": 1019
+    },
+    "independentWrite": true,
+    "originalOwnerPasswordTested": false
+  },
+  "passed": true,
+  "cleanupErrors": [],
+  "workflowRun": 46278891598,
+  "sourceCommit": "6d6810d1d64e9ee639692b9e2061e002940f6e38"
+}
