@@ -13,16 +13,19 @@ export function showProjectDeletion(ctx, project) {
     operationId = project.deletion_operation_id || crypto.randomUUID(),
     expectedRevision = project.deletion_expected_revision || project.revision;
   let busy = false;
+  const confirmationName = projectLabel(project);
+  const nameMatches = () =>
+    input.value === project.name || input.value === confirmationName;
   const name = field(
       "Type project name",
       "",
       () => {
-        submit.disabled = input.value !== project.name;
+        submit.disabled = !nameMatches();
       },
-      { required: true },
+      { required: true, placeholder: confirmationName },
     ),
     input = name.querySelector("input");
-  input.maxLength = 180;
+  input.maxLength = Math.max(180, confirmationName.length);
   input.autocomplete = "off";
   const submit = button(
       project.deletion_state
@@ -48,13 +51,18 @@ export function showProjectDeletion(ctx, project) {
       "muted",
     ),
     name,
+    node(
+      "p",
+      "Enter the project name, with or without the project number shown above.",
+      "muted",
+    ),
     error,
     status,
     actions(cancel, submit),
   );
   form.onsubmit = async (event) => {
     event.preventDefault();
-    if (busy || input.value !== project.name) return;
+    if (busy || !nameMatches()) return;
     busy = true;
     submit.disabled = true;
     cancel.disabled = true;
@@ -69,7 +77,7 @@ export function showProjectDeletion(ctx, project) {
           body: JSON.stringify({
             operationId,
             expectedRevision,
-            name: input.value,
+            name: project.name,
           }),
         });
         if (result.deleted === true) {

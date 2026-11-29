@@ -15,3 +15,17 @@ test('a lost deletion response retries the same operation and cannot recreate th
  const project=await create(page,'Retry deletion');let failed=false;const bodies=[];await page.route('**/api/project-engine/projects/'+project+'/delete',async route=>{bodies.push(route.request().postDataJSON());if(!failed){failed=true;const response=await route.fetch();expect(response.ok()).toBe(true);await route.fulfill({status:503,json:{error:'Synthetic lost deletion response. Retry deletion.'}});}else await route.continue();});
  await deletionDialog(page);await page.getByLabel('Type project name',{exact:true}).fill('Retry deletion');await page.getByRole('button',{name:'Permanently delete project',exact:true}).click();await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Synthetic lost deletion response');await page.getByRole('button',{name:'Retry deletion',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();expect(bodies).toHaveLength(2);expect(bodies[1]).toEqual(bodies[0]);expect((await page.request.get(base+'/'+project+'/state')).status()).toBe(404);
 });
+
+for (const width of [390,1440]) test('deletion accepts the displayed project label and sends the exact saved name at '+width,async({page})=>{
+ await page.setViewportSize({width,height:1000});
+ const project=await create(page,'USB-C Variable Power Supply'),state=await(await page.request.get(base+'/'+project+'/state')).json(),label='P'+state.project.project_number+' — '+state.project.name;
+ const bodies=[];await page.route('**/api/project-engine/projects/'+project+'/delete',async route=>{bodies.push(route.request().postDataJSON());await route.continue();});
+ await deletionDialog(page);const confirm=page.getByLabel('Type project name',{exact:true}),remove=page.getByRole('button',{name:'Permanently delete project',exact:true});
+ await expect(confirm).toHaveAttribute('placeholder',label);
+ await confirm.fill('P9999 — '+state.project.name);await expect(remove).toBeDisabled();
+ await confirm.fill(label+' extra');await expect(remove).toBeDisabled();
+ await confirm.fill(label);await expect(remove).toBeEnabled();
+ await remove.click();await expect(page.getByRole('dialog')).not.toBeVisible();
+ expect(bodies.length).toBeGreaterThan(0);for(const body of bodies)expect(body.name).toBe(state.project.name);
+ expect((await page.request.get(base+'/'+project+'/state')).status()).toBe(404);
+});
