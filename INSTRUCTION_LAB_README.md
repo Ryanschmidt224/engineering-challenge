@@ -15,8 +15,8 @@ Open http://127.0.0.1:4173/ . The local test server creates a disposable owner, 
 
 ## Try
 
-- Open/collapse steps and entries. Use Expand all / Collapse all, or select a step in the left list.
-- Enter Edit page to expose mutation controls. Use the grips to reorder steps and entries; hold near an instruction-pane edge to scroll it. Entries can move between steps. One nested entry level is supported; choose Parent entry in the editor to change nesting. Menu movement remains available.
+- Instructions form one continuous ordered sequence, without Assembly/Verification groups. Open/collapse steps and entries. Use Expand all / Collapse all, or select a step in the left list.
+- Enter Edit page to expose mutation controls. Use the grips to reorder steps and entries; hold near an instruction-pane edge to scroll it. Entries can move between steps. One nested entry level is supported. Add entry inserts at the end of the selected step; Add nested entry inserts beneath the entry whose menu you used. The editor does not ask you to choose the parent again, and editing keeps the existing placement. Menu movement remains available.
 - Add an Action, Check / measurement, or Note; attach photos to any entry or step. Double-click a photo to view it.
 - Add a Development log entry: What are we trying and why? What happened? What did we learn? What next? An optional prototype label groups related attempts.
 - Use Update work instructions from a development entry. This opens an editable draft and a destination selector. Cancel changes nothing. Save reviewed instruction explicitly creates/updates a step and retains the original log entry. Existing step entries/photos are retained when updating a step.

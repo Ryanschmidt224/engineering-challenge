@@ -9,13 +9,12 @@ import {
   loadPart,
   savePart,
 } from "../assets/instruction-lab/model.js";
-test("step ordering works in both directions and adopts the target section", () => {
+test("step ordering works in both directions in one continuous sequence", () => {
   const d = samplePart(),
     first = d.steps[0],
     last = d.steps.at(-1);
   assert.ok(moveStep(d, first.id, last.id, true));
   assert.equal(d.steps.at(-1).id, first.id);
-  assert.equal(first.section, last.section);
   assert.ok(moveStep(d, first.id, d.steps[0].id));
   assert.equal(d.steps[0].id, first.id);
 });

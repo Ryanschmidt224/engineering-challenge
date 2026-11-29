@@ -9,6 +9,7 @@ test("instructions collapse and development promotion requires an editable revie
     }),
     work = page.locator('[data-section="work-instructions"]');
   await expect(pane).toBeVisible();
+  await expect(pane.locator(".lab-section-title")).toHaveCount(0);
   await work.getByRole("button", { name: "Collapse all", exact: true }).click();
   await expect(pane.locator("[data-lab-step][open]")).toHaveCount(0);
   await work
@@ -119,6 +120,7 @@ test("development entry, prototype filter and one-level nested entry survive rel
     .getByRole("menuitem", { name: "Add nested entry", exact: true })
     .click();
   form = page.getByRole("dialog", { name: "Add entry", exact: true });
+  await expect(form.getByLabel("Parent entry", { exact: true })).toHaveCount(0);
   await form
     .getByLabel("Title", { exact: true })
     .fill("Confirm terminal condition");

@@ -34,7 +34,6 @@ export function workInstructions(ctx, item) {
           id: s.id,
           title: s.title,
           text: s.body || "",
-          section: existing.find((p) => p.id === s.parent_id)?.title || "",
           entries: [],
           photos: [],
         }));
@@ -142,11 +141,6 @@ export function workInstructions(ctx, item) {
           required: true,
         },
         {
-          key: "section",
-          label: "Section (optional)",
-          value: step?.section || "",
-        },
-        {
           key: "text",
           label: "Instructions",
           value: draft?.text || step?.text,
@@ -195,12 +189,7 @@ export function workInstructions(ctx, item) {
     );
   }
   function showEntry(step, entry = null, parent = null) {
-    const parents = step.entries.filter(
-      (e) =>
-        !e.parentId &&
-        e.id !== entry?.id &&
-        !step.entries.some((c) => c.parentId === entry?.id),
-    );
+    const parentId = entry?.parentId ?? parent ?? null;
     editor(
       entry ? "Edit entry" : "Add entry",
       [
@@ -209,15 +198,6 @@ export function workInstructions(ctx, item) {
           label: "Entry type",
           value: entry?.type || "Action",
           options: entryTypes.map((value) => ({ value, label: value })),
-        },
-        {
-          key: "parentId",
-          label: "Parent entry",
-          value: entry?.parentId || parent || "",
-          options: [
-            { value: "", label: "Top-level entry" },
-            ...parents.map((e) => ({ value: e.id, label: e.title })),
-          ],
         },
         { key: "title", label: "Title", value: entry?.title, required: true },
         {
@@ -233,14 +213,14 @@ export function workInstructions(ctx, item) {
         const id = entry?.id || crypto.randomUUID();
         state.closed.delete(step.id);
         state.closed.delete(id);
-        if (values.parentId) state.closed.delete(values.parentId);
+        if (parentId) state.closed.delete(parentId);
         change(entry ? "Entry updated" : "Entry added", (next) => {
           const owner = next.steps.find((s) => s.id === step.id),
             updated = {
               ...values,
               id,
               photos,
-              parentId: values.parentId || null,
+              parentId,
             };
           const at = owner.entries.findIndex((e) => e.id === id);
           if (at < 0) owner.entries.push(updated);
@@ -374,7 +354,6 @@ export function workInstructions(ctx, item) {
                   ]),
                 ).values(),
               ],
-              section: old?.section || "",
               entries: old?.entries || [],
               sourceLogId: log.id,
             };
@@ -529,11 +508,7 @@ export function workInstructions(ctx, item) {
     grid.append(list, pane);
     instructions.body.append(grid);
     host.append(instructions.root);
-    let previousSection = "";
     for (const [index, step] of data.steps.entries()) {
-      if (step.section && step.section !== previousSection)
-        pane.append(node("h3", step.section, "lab-section-title"));
-      previousSection = step.section;
       const nav = button(
         String(index + 1).padStart(2, "0") + " " + step.title,
         () => select(step.id),

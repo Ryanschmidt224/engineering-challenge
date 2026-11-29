@@ -13,7 +13,7 @@ export function samplePart() {
     steps: [
       {
         id: crypto.randomUUID(),
-        section: "Assembly",
+
         title: "Prepare the trigger board",
         text: "Confirm the board matches the selected USB-C supply. Work with power disconnected.",
         photos: [],
@@ -32,7 +32,7 @@ export function samplePart() {
       },
       {
         id: crypto.randomUUID(),
-        section: "Assembly",
+
         title: "Fit and solder the connector",
         text: "Support the board while soldering. Keep the connector square to the board.",
         photos: [],
@@ -51,7 +51,7 @@ export function samplePart() {
       },
       {
         id: crypto.randomUUID(),
-        section: "Verification",
+
         title: "Check before applying power",
         text: "Use the checks below before connecting a load.",
         photos: [],
@@ -70,7 +70,7 @@ export function samplePart() {
       },
       ...Array.from({ length: 3 }, (_, i) => ({
         id: crypto.randomUUID(),
-        section: "Verification",
+
         title: [
           "Fit the enclosure",
           "Check the cable routing",
@@ -123,7 +123,6 @@ export function moveStep(data, source, target, after = false) {
     to = data.steps.findIndex((s) => s.id === target);
   if (from < 0 || to < 0 || source === target) return false;
   const [step] = data.steps.splice(from, 1);
-  step.section = data.steps.find((s) => s.id === target).section;
   data.steps.splice(
     data.steps.findIndex((s) => s.id === target) + (after ? 1 : 0),
     0,
