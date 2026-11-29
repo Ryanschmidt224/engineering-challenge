@@ -1,0 +1,26 @@
+{
+  "target": "bs-recovery-46280797133-1",
+  "hosted": true,
+  "sourceBucketWrites": 0,
+  "productionDatabaseBound": false,
+  "originalOwnerPasswordTested": true,
+  "archiveCreatedAt": "2026-11-29T09:18:06.634Z",
+  "archiveBytes": 26830693,
+  "tables": 33,
+  "rows": 776,
+  "objects": 31,
+  "databaseRowsMatch": true,
+  "objectBytesAndMetadataMatch": true,
+  "foreignKeyErrors": 0,
+  "redeploymentPersistence": true,
+  "ownerLogin": {
+    "passed": true,
+    "originalOwnerPasswordTested": true,
+    "projectStates": 2,
+    "projectFiles": 19
+  },
+  "passed": true,
+  "cleanupErrors": [],
+  "workflowRun": 46280797133,
+  "sourceCommit": "60b4acf0d6230f3db22aa54bf885dc868ffae3b3"
+}
