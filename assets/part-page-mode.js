@@ -86,11 +86,18 @@ export function initPartPageMode(root, actions, ctx) {
   root.addEventListener(
     "contextmenu",
     (event) => {
-      if (!editing && event.target.closest("[data-reorderable]"))
+      if (
+        !editing &&
+        event.target.closest("[data-reorderable]") &&
+        !event.target.closest('[data-section="work-instructions"]')
+      )
         event.stopImmediatePropagation();
     },
     true,
   );
+  root.bsEditPage = () => {
+    if (!editing) toggle.click();
+  };
   actions.append(toggle);
   root.addEventListener("part-content-change", sync);
   sync();

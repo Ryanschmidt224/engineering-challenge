@@ -1,7 +1,7 @@
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=part-page-mode-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=framed-instructions-20261128";
 import {
   customFields,
   purchaseFields,
@@ -13,7 +13,7 @@ import { identityNameLink } from "./project-identity-link.js?v=standard-cost-202
 import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
 import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=part-page-mode-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
@@ -33,7 +33,11 @@ import {
   recordPrompts,
   normalizeProjectRecord,
 } from "./project-record-model.js";
-import { instructionTree, recordTree } from "./project-instruction-model.js";
+import {
+  instructionTree,
+  recordTree,
+  recordParentAllowed,
+} from "./project-instruction-model.js?v=framed-instructions-20261128";
 import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
 import { automaticBackupSection } from "./project-backup-settings.js?v=workshop-values-20261128";
 import {
@@ -673,7 +677,12 @@ export function editRecord(
           options: [
             { value: "", label: "Top-level entry" },
             ...records
-              .filter((row) => !excluded.has(row.id))
+              .filter(
+                (row) =>
+                  !excluded.has(row.id) &&
+                  (row.id === record?.parent_record_id ||
+                    recordParentAllowed(records, record, row.id)),
+              )
               .map((row) => ({ value: row.id, label: row.title })),
           ],
         },

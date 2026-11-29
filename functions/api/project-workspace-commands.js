@@ -7,7 +7,7 @@ import {commitProjectCommand,canonicalJSON,CommandConflict} from "./project-comm
 import {normalizeCustomItem,normalizeOccurrence,allocatePartNumber,diffProjectItems,projectNumberKey} from "../../assets/project-item-model.js";
 import {normalizeProjectRecord,MAX_RECORD_FILES} from "../../assets/project-record-model.js";
 import {stepRow,instructionState} from "./project-instruction-commands.js";
-import {recordTree} from "../../assets/project-instruction-model.js";
+import {recordTree,recordParentAllowed} from "../../assets/project-instruction-model.js";
 export {createStep,stepRow,editStep,reorderSteps,changeStepLife,reorderRecords} from "./project-instruction-commands.js";
 import {rows,statement,decode,uuid,text,itemContext,itemDetails,buildDetails,storedItem,storedBuild,buildContext,configurationPlan,currentEngineeringFile,readyFiles,addFileLinks,addEvent,originalPath,ProjectNotFound} from "./project-state.js";
 const same=(a,b)=>canonicalJSON(a)===canonicalJSON(b);
@@ -86,7 +86,7 @@ export async function createRecord(db,input,project,itemId,data){
  const files=await readyFiles(db,project.id,record.fileIds,MAX_RECORD_FILES),id=crypto.randomUUID();
  photoRecordFiles(record,files);
  const parent_record_id=data.parentRecordId??null;
- if(parent_record_id!==null){const existing=await rows(db,"SELECT id,project_id,item_id,step_id,parent_record_id FROM engine_records WHERE project_id=? AND item_id=?",project.id,itemId);recordTree([...existing,{id,project_id:project.id,item_id:itemId,step_id:step?.id||null,parent_record_id}]);}
+ if(parent_record_id!==null){const existing=await rows(db,"SELECT id,project_id,item_id,step_id,parent_record_id FROM engine_records WHERE project_id=? AND item_id=?",project.id,itemId);if(!recordParentAllowed(existing,null,parent_record_id))throw Error("Entries can only be nested one level. Choose a top-level parent entry.");recordTree([...existing,{id,project_id:project.id,item_id:itemId,step_id:step?.id||null,parent_record_id}]);}
  const file=await currentEngineeringFile(db,project.id,itemId),configuration=await configurationPlan(db,project,item,occurrence,file),sort_order=(await statement(db,"SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM engine_records WHERE project_id=? AND item_id=? AND step_id IS ? AND parent_record_id IS ?",project.id,itemId,step?.id||null,parent_record_id).first()).next;
  return commitProjectCommand(db,input,w=>{
   configuration.write(w);
@@ -108,7 +108,7 @@ export async function editRecord(db,input,project,id,data){
  const parent_record_id=data.parentRecordId===undefined?old.parent_record_id:data.parentRecordId;
  const sort_order=parent_record_id===old.parent_record_id?old.sort_order:(await statement(db,"SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM engine_records WHERE project_id=? AND item_id=? AND step_id IS ? AND parent_record_id IS ?",project.id,old.item_id,old.step_id,parent_record_id).first()).next;
  let structure=null;
- if(parent_record_id!==old.parent_record_id){const existing=await rows(db,"SELECT id,project_id,item_id,step_id,parent_record_id,title FROM engine_records WHERE project_id=? AND item_id=?",project.id,old.item_id);recordTree(existing.map(row=>row.id===id?{...row,parent_record_id}:row));structure={before:{parent_record_id:old.parent_record_id,parent_title:existing.find(row=>row.id===old.parent_record_id)?.title||null,sort_order:old.sort_order},after:{parent_record_id,parent_title:existing.find(row=>row.id===parent_record_id)?.title||null,sort_order}};}
+ if(parent_record_id!==old.parent_record_id){const existing=await rows(db,"SELECT id,project_id,item_id,step_id,parent_record_id,title FROM engine_records WHERE project_id=? AND item_id=?",project.id,old.item_id);if(!recordParentAllowed(existing,old,parent_record_id))throw Error("Entries can only be nested one level. Move child entries out before nesting their parent.");recordTree(existing.map(row=>row.id===id?{...row,parent_record_id}:row));structure={before:{parent_record_id:old.parent_record_id,parent_title:existing.find(row=>row.id===old.parent_record_id)?.title||null,sort_order:old.sort_order},after:{parent_record_id,parent_title:existing.find(row=>row.id===parent_record_id)?.title||null,sort_order}};}
  if(same(oldValue,nextValue)&&parent_record_id===old.parent_record_id)return unchanged(db,project,input);
  const creation=decode(await statement(db,"SELECT * FROM engine_events WHERE project_id=? AND json_extract(payload,'$.record_id')=? ORDER BY created_at,id LIMIT 1",project.id,id).first());
  const configuration=decode(await statement(db,"SELECT * FROM engine_configurations WHERE project_id=? AND id=?",project.id,old.configuration_id).first());

@@ -14,7 +14,7 @@ import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-202
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
-import { recordTree } from "./project-instruction-model.js";
+import { recordTree } from "./project-instruction-model.js?v=framed-instructions-20261128";
 export function information(title, values) {
   const panel = window.BSUI.informationPanel(title);
   for (const [label, value] of values)
@@ -195,7 +195,13 @@ export function buildContextView(
   return body;
 }
 
-export function recordVersionView(ctx, value, title, files, { onEdit } = {}) {
+export function recordVersionView(
+  ctx,
+  value,
+  title,
+  files,
+  { onEdit, compact = false } = {},
+) {
   const ids = value.fileIds,
     links = node("div", "", "project-stack");
   for (const id of ids || []) {
@@ -242,6 +248,42 @@ export function recordVersionView(ctx, value, title, files, { onEdit } = {}) {
         });
     }
     links.append(item);
+  }
+  if (compact) {
+    const content = node("div", "", "project-instruction-entry-content"),
+      text = node("div", "", "project-instruction-entry-text");
+    for (const [key, label] of Object.entries(
+      recordPrompts[value.type] || {},
+    )) {
+      const detail = value.fields[key];
+      if (!detail) continue;
+      if (value.type === "note")
+        text.append(node("p", detail, "project-instruction-text"));
+      else
+        text.append(
+          window.BSUI.fieldRow(
+            key === "resolution" && value.fields.did_fix
+              ? value.fields.did_fix === "no"
+                ? "Why?"
+                : "How?"
+              : label,
+            detail,
+          ).root,
+        );
+    }
+    if (value.type === "problem" && value.fields.did_fix)
+      text.append(
+        window.BSUI.fieldRow(
+          "Did you fix it?",
+          systemLabel(value.fields.did_fix),
+        ).root,
+      );
+    content.append(text);
+    if (ids?.length) {
+      links.classList.add("project-instruction-attachments");
+      content.append(links);
+    }
+    return content;
   }
   const panel = information(title, [
     [

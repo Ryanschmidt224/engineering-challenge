@@ -116,3 +116,20 @@ export function recordTree(records) {
   };
   return { byId, children, descendants };
 }
+
+// Only top-level entries can receive children. Keep legacy trees readable;
+// apply this admission rule to new entries and changed parent relationships.
+export function recordParentAllowed(records, record, parentId) {
+  if (!parentId) return parentId === null || parentId === undefined;
+  const parent = records.find((row) => row.id === parentId);
+  if (!parent || parent.parent_record_id || parent.id === record?.id)
+    return false;
+  if (
+    record &&
+    (parent.item_id !== record.item_id ||
+      parent.project_id !== record.project_id ||
+      (parent.step_id || null) !== (record.step_id || null))
+  )
+    return false;
+  return !record || !records.some((row) => row.parent_record_id === record.id);
+}
