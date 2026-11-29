@@ -1,17 +1,14 @@
 import { requestResult } from "./request-result.js";
-import { applyCadDetails } from "./cad-link-model.js?v=cad-details-20261128";
-import { cadLinkEditor } from "./cad-link-editor.js?v=cad-details-20261128";
+import { applyCadDetails, cadDetails } from "./cad-link-model.js";
+import { cadLinkEditor } from "./cad-link-editor.js";
 import { partLabel } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
-import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  editable,
-  detailsFor,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { fileLink } from "./project-information.js?v=instruction-workspace-20261128";
-import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
-import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
+import { normalizeOverview } from "./project-overview-model.js";
+import { node } from "./workshop-ui.js";
+import { editable, detailsFor } from "./project-editors.js";
+import { fileLink } from "./project-information.js";
+import { normalizeCadLinks } from "./cad-link-model.js";
+import { cadLinkRows } from "./cad-link-view.js";
 const button = (...args) => window.BSUI.button(...args);
 export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   const links = normalizeCadLinks(
@@ -35,11 +32,7 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
     countLabel: ["link", "links"],
   });
   section.body.append(
-    node(
-      "p",
-      "CAD stays in Dropbox. Add a link to a file or an assembly folder.",
-      "muted",
-    ),
+    node("p", "Files and folders linked from Dropbox.", "muted"),
   );
   const edit = (link = null, remove = false) => {
     const draft = link
@@ -131,24 +124,32 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
       );
     }
   };
-  window.BSUI.sectionActions(section.body, {
-    primary: button("+ Add Dropbox link", () => edit()),
-  });
+  const add = button("Add Dropbox link", () => edit());
+  add.dataset.pageEdit = "";
+  window.BSUI.sectionActions(section.body, { primary: add });
   for (const link of links) {
     const rows = cadLinkRows([
       {
-        ...link,
-        name: item ? partLabel(item) : projectLabel(ctx.client.state.project),
+        ...applyCadDetails(link, cadDetails(link.url)),
+        name: "Name not detected",
       },
     ]);
-    rows.append(
-      button("Edit", () => edit(link), { variant: "quiet" }),
-      button("Remove link", () => edit(link, true), { variant: "quiet" }),
-    );
+    const actions = node("div", "", "cad-link-actions");
+    for (const control of [
+      button("Edit", () => edit(link), { variant: "quiet", small: true }),
+      button("Remove link", () => edit(link, true), {
+        variant: "quiet",
+        small: true,
+      }),
+    ]) {
+      control.dataset.pageEdit = "";
+      actions.append(control);
+    }
+    rows.firstElementChild.append(actions);
     section.body.append(rows);
     let checked = false;
     section.root.addEventListener("toggle", async () => {
-      if (!section.root.open || checked || link.manual) return;
+      if (!section.root.open || checked) return;
       checked = true;
       try {
         const metadata = await requestResult(
@@ -165,12 +166,12 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
         const updated = cadLinkRows([
           {
             ...applyCadDetails(link, metadata),
-            name: item
-              ? partLabel(item)
-              : projectLabel(ctx.client.state.project),
+            name: "Name not detected",
           },
         ]);
-        rows.firstElementChild.replaceWith(updated.firstElementChild);
+        rows
+          .querySelector(".cad-link-details")
+          .replaceWith(updated.querySelector(".cad-link-details"));
       } catch {
         /* Keep the saved link and details available offline. */
       }

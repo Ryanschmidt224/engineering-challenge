@@ -1,5 +1,5 @@
 import { projectTree } from "./project-tree-model.js";
-import { normalizeOverview } from "./project-overview-model.js?v=cad-details-20261128";
+import { normalizeOverview } from "./project-overview-model.js";
 export const homeViews = ["details", "overview", "status"];
 export const homeViewKey = "bs-project-home-view";
 export function homePreference(storage = () => localStorage) {

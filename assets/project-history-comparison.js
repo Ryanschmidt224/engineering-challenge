@@ -1,12 +1,9 @@
-import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  diffCustomItems,
-  formatRevisionValue,
-} from "./project-item-model.js?v=standard-cost-20261128";
+import { recordLabels } from "./project-presentation.js";
+import { node } from "./workshop-ui.js";
+import { diffCustomItems, formatRevisionValue } from "./project-item-model.js";
 import { recordPrompts } from "./project-record-model.js";
-import { instructionTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
-import { detailsFor } from "./project-editors.js?v=instruction-workspace-20261128";
+import { instructionTree } from "./project-instruction-model.js";
+import { detailsFor } from "./project-editors.js";
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const side = (value) =>

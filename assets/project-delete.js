@@ -1,9 +1,5 @@
 import { projectLabel } from "./project-identity.js";
-import {
-  node,
-  field,
-  actions,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { node, field, actions } from "./workshop-ui.js";
 const button = (...args) => window.BSUI.button(...args);
 export function showProjectDeletion(ctx, project) {
   const dialog = ctx.dialog,

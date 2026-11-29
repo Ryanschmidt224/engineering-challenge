@@ -1,27 +1,21 @@
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
+import { node } from "./workshop-ui.js";
+import { normalizeCadLinks, cadFileTypeLabel } from "./cad-link-model.js";
 export function cadLinkRows(links) {
-  const root = node("div");
+  const root = node("div", "", "cad-link-list");
   for (const link of normalizeCadLinks(links)) {
-    const row = window.BSUI.fieldRow(
-      link.kind === "folder" ? "Dropbox folder" : "Dropbox file",
-      "",
-    ).root;
-    const value = row.lastElementChild,
-      anchor = node("a", link.name);
+    const entry = node("article", "", "cad-link-entry"),
+      details = node("div", "", "cad-link-details"),
+      anchor = node("a", link.dropboxName || link.name);
     anchor.href = link.url;
     anchor.target = "_blank";
     anchor.rel = "noopener noreferrer";
     anchor.title = "Open in Dropbox";
-    value.append(anchor);
-    const description = [
-      link.partNumber && "Dropbox part: " + link.partNumber,
-      link.fileType,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    if (description) value.append(node("small", description, "muted"));
-    root.append(row);
+    details.append(
+      window.BSUI.fieldRow("Dropbox name", anchor).root,
+      window.BSUI.fieldRow("File type", cadFileTypeLabel(link)).root,
+    );
+    entry.append(details);
+    root.append(entry);
   }
   return root;
 }

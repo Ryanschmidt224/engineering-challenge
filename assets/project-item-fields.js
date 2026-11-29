@@ -1,11 +1,11 @@
-import { costEditor } from "./cost-editor.js?v=standard-cost-20261128";
-import { recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
-import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
+import { costEditor } from "./cost-editor.js";
+import { recordedPrice } from "./cost-model.js";
+import { node, field } from "./workshop-ui.js";
 export const sourceChoices = [
   { value: "made", label: "Made in house" },
   { value: "purchased", label: "Purchased from outside vendor" },
 ];
-export { projectStatusChoices as statusChoices } from "./project-item-model.js?v=standard-cost-20261128";
+export { projectStatusChoices as statusChoices } from "./project-item-model.js";
 export function fieldHelp(row, label, text) {
   const help = window.BSDialogs.helpButton("About " + label, text);
   help.setAttribute("aria-label", "About " + label);

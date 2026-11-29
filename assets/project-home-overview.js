@@ -1,13 +1,13 @@
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { summaryParts } from "./project-summary.js?v=instruction-workspace-20261128";
-import { projectCosts } from "./project-summary-cost.js?v=instruction-workspace-20261128";
-import { projectHomeData } from "./project-home-model.js?v=project-home-20261128";
+import { node } from "./workshop-ui.js";
+import { summaryParts } from "./project-summary.js";
+import { projectCosts } from "./project-summary-cost.js";
+import { projectHomeData } from "./project-home-model.js";
 import { projectNumber } from "./project-identity.js";
-import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import { photosFor } from "./project-media.js?v=instruction-workspace-20261128";
+import { partLabel } from "./project-presentation.js";
+import { photosFor } from "./project-media.js";
 import { projectTree } from "./project-tree-model.js";
 import { summaryAssembly } from "./project-root-view.js";
-import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
+import { cadLinkRows } from "./cad-link-view.js";
 import { dataTable } from "./data-table.js";
 export const homeCard = (title) => {
   const root = node("section", "", "project-home-card");

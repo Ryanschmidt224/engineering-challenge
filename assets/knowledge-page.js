@@ -1,6 +1,6 @@
-import { initLessons } from "./lessons-learned.js?v=workshop-values-20261128";
-import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
-import { initInformationCalculators } from "./calculators.js?v=cad-details-20261128";
+import { initLessons } from "./lessons-learned.js";
+import { initSiteHeader } from "./site-header.js";
+import { initInformationCalculators } from "./calculators.js";
 initSiteHeader();
 initLessons(document.getElementById("lessons-learned"));
 initInformationCalculators(document.getElementById("calculators"));

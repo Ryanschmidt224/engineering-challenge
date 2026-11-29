@@ -1,22 +1,15 @@
-import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
+import { readControl } from "./part-page-mode.js";
 import { contextMenu } from "./context-menu.js";
 import { instructionWorkspaceState } from "./project-instruction-state.js";
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
+import { node } from "./workshop-ui.js";
 import {
   instructionTree,
   recordTree,
   recordParentAllowed,
-} from "./project-instruction-model.js?v=instruction-workspace-20261128";
-import {
-  editStep,
-  editRecord,
-  retireInstruction,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
-import {
-  recordVersionView,
-  savedPartView,
-} from "./project-information.js?v=instruction-workspace-20261128";
+} from "./project-instruction-model.js";
+import { editStep, editRecord, retireInstruction } from "./project-editors.js";
+import { partHistoryPrompt } from "./project-part-history.js";
+import { recordVersionView, savedPartView } from "./project-information.js";
 import { initSplitPanes } from "./split-panes.js";
 
 const button = (...args) => window.BSUI.button(...args);

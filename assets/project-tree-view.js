@@ -1,9 +1,6 @@
-import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
+import { systemLabel } from "./system-labels.js";
 import { projectLabel } from "./project-identity.js";
-import {
-  partNumberSeparator,
-  partLabel,
-} from "./project-presentation.js?v=workshop-values-20261128";
+import { partNumberSeparator, partLabel } from "./project-presentation.js";
 import {
   summaryAssembly,
   showAssemblyRow,
@@ -11,19 +8,11 @@ import {
 } from "./project-root-view.js";
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
-import {
-  node,
-  checkbox,
-  listCard,
-  actions,
-} from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  editItem,
-  placementEditor,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
+import { node, checkbox, listCard, actions } from "./workshop-ui.js";
+import { editItem, placementEditor } from "./project-editors.js";
+import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu as openContextMenu } from "./context-menu.js";
-import { partEditing } from "./part-page-mode.js?v=instruction-workspace-20261128";
+import { partEditing } from "./part-page-mode.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
 const filterMemory = new Set();

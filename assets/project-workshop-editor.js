@@ -1,23 +1,12 @@
-import {
-  costRows,
-  workshopCost,
-} from "./cost-model.js?v=standard-cost-20261128";
-import { addWorkshopPart } from "./project-workshop-browser.js?v=instruction-workspace-20261128";
-import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
-import {
-  node,
-  field,
-  actions,
-  valuesEditor,
-} from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  editable,
-  parentPicker,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
-import { information } from "./project-information.js?v=instruction-workspace-20261128";
-import { present } from "./family-model.js?v=workshop-values-20261128";
-import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
+import { costRows, workshopCost } from "./cost-model.js";
+import { addWorkshopPart } from "./project-workshop-browser.js";
+import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
+import { node, field, actions, valuesEditor } from "./workshop-ui.js";
+import { editable, parentPicker } from "./project-editors.js";
+import { partHistoryPrompt } from "./project-part-history.js";
+import { information } from "./project-information.js";
+import { present } from "./family-model.js";
+import { isWebUrl } from "./family-model.js";
 const button = (...args) => window.BSUI.button(...args);
 export function workshopPartEditor(
   ctx,

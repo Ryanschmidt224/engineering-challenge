@@ -1,20 +1,20 @@
-import { costRows } from "./cost-model.js?v=standard-cost-20261128";
-import { recordedPrice } from "./cost-model.js?v=standard-cost-20261128";
-import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
-import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
+import { costRows } from "./cost-model.js";
+import { recordedPrice } from "./cost-model.js";
+import { systemLabel } from "./system-labels.js";
+import { cadLinkRows } from "./cad-link-view.js";
 import { actionBar } from "./photo-editor.js";
 import {
   recordLabels,
   containerName,
   partLabel,
-} from "./project-presentation.js?v=workshop-values-20261128";
+} from "./project-presentation.js";
 import { legacyRecordContext } from "./project-record-context.js";
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
-import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-20261128";
+import { node } from "./workshop-ui.js";
+import { formatRevisionValue } from "./project-item-model.js";
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
-import { recordTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
+import { recordTree } from "./project-instruction-model.js";
 export function information(title, values) {
   const panel = window.BSUI.informationPanel(title);
   for (const [label, value] of values)

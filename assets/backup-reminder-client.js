@@ -1,4 +1,4 @@
-import { backupDateLabel } from "./automatic-backup-status.js?v=workshop-values-20261128";
+import { backupDateLabel } from "./automatic-backup-status.js";
 import { normalizeBackupReminder } from "./backup-reminder-model.js";
 const endpoint = "/api/project-engine/backup-reminder";
 const changed = "bs:backup-reminder-changed";

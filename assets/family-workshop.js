@@ -1,20 +1,17 @@
-import {
-  costRows,
-  workshopCost,
-} from "./cost-model.js?v=standard-cost-20261128";
-import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
-import { supplierLinksEditor } from "./workshop-suppliers.js?v=standard-cost-20261128";
-import { actionBar } from "./photo-editor.js";
-import { fieldLookupEvidence } from "./workshop-lookup-provenance.js?v=workshop-values-20261128";
-import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
+import { workshopReferences } from "./workshop-references.js";
+import { renderFamilyEditor } from "./workshop-template-editor.js";
+import { costRows, workshopCost } from "./cost-model.js";
+import { systemLabel } from "./system-labels.js";
+import { supplierLinksEditor } from "./workshop-suppliers.js";
+import { fieldLookupEvidence } from "./workshop-lookup-provenance.js";
+import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
 import {
   saveLookupDocument,
   prepareLookupDocument,
   identityRequired,
   requireLookupIdentity,
   clearLookupDocuments,
-} from "./workshop-lookup-documents.js?v=workshop-values-20261128";
-import "./ui-kit.js";
+} from "./workshop-lookup-documents.js";
 import { dataTable } from "./data-table.js";
 import {
   node,
@@ -28,21 +25,20 @@ import {
   valuesEditor,
   help,
   requestWorkshop,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+} from "./workshop-ui.js";
 import {
   present,
   resolveFamilyValues,
   validateFamilyFields,
   validateFamilyValues,
   isWebUrl,
-} from "./family-model.js?v=workshop-values-20261128";
-import { initProjectProductCopy } from "./project-product-copy.js?v=workshop-values-20261128";
+} from "./family-model.js";
+import { initProjectProductCopy } from "./project-product-copy.js";
 import {
   renderWorkshopProjectUses,
   projectReturnLink,
-} from "./workshop-project-uses.js?v=workshop-values-20261128";
-import { workshopProductLookup } from "./workshop-product-lookup.js?v=workshop-values-20261128";
-import { workshopProductPhotos } from "./workshop-product-photos.js?v=workshop-values-20261128";
+} from "./workshop-project-uses.js";
+import { workshopProductLookup } from "./workshop-product-lookup.js";
 
 const $ = (selector) => document.querySelector(selector),
   detail = $("#workshop-detail"),
@@ -419,7 +415,13 @@ function editor(entity, title, record) {
     record[key] = value;
     mark();
   };
-  if (entity === "family") renderFamilyEditor(form, record, set);
+  if (entity === "family")
+    renderFamilyEditor(form, record, set, {
+      categories: data.categories,
+      categoryPath,
+      mark,
+      repaint: renderDetail,
+    });
   if (entity === "product") renderProductEditor(form, record, set);
   const footer = actions(
     button(
@@ -443,168 +445,6 @@ function editor(entity, title, record) {
   detail.append(form);
   if (record.revision) renderAttachments(detail, entity, record.id, true);
   else header.append(help("Files & links", "saveBeforeFiles"));
-}
-function renderFamilyEditor(form, record, set) {
-  const identity = panel("Family");
-  identity.append(
-    field("Family name", record.name, (value) => set("name", value), {
-      required: true,
-    }),
-    field(
-      "Category",
-      record.category_id || "",
-      (value) => set("category_id", value || null),
-      {
-        options: [
-          { value: "", label: "Uncategorized" },
-          ...data.categories
-            .filter((c) => !c.archived)
-            .map((c) => ({ value: c.id, label: categoryPath(c.id) })),
-        ],
-      },
-    ),
-    field("Kind", record.kind, (value) => set("kind", value), {
-      options: [
-        { value: "part", label: "Part" },
-        { value: "material", label: "Material" },
-        { value: "tool", label: "Tool" },
-      ],
-    }),
-    field(
-      "Description",
-      record.description,
-      (value) => set("description", value),
-      { type: "textarea" },
-    ),
-    field("Notes", record.notes, (value) => set("notes", value), {
-      type: "textarea",
-    }),
-  );
-  form.append(identity);
-  const definitions = panel("Family fields", "familyFields");
-  const repaint = () => {
-    renderDetail();
-  };
-  record.fields.forEach((definition, index) => {
-    const row = node("fieldset", "", "field-definition");
-    row.dataset.fieldId = definition.id;
-    row.append(node("legend", definition.label || "New field"));
-    if (definition.hidden) {
-      row.append(
-        node("p", "Hidden; stored values are retained.", "muted"),
-        button("Restore field", () => {
-          definition.hidden = 0;
-          mark();
-          repaint();
-        }),
-      );
-      definitions.append(row);
-      return;
-    }
-    const update = (key, value) => {
-      definition[key] = value;
-      mark();
-    };
-    row.append(
-      field(
-        "Field label",
-        definition.label,
-        (value) => update("label", value),
-        { required: true },
-      ),
-      field("Unit", definition.unit, (value) => update("unit", value)),
-      field(
-        "Type",
-        definition.type,
-        (value) => {
-          update("type", value);
-          if (value !== "number") definition.numeric_only = 0;
-          repaint();
-        },
-        {
-          options: [
-            { value: "text", label: "Text" },
-            { value: "number", label: "Number or text" },
-            { value: "choice", label: "Choice" },
-            { value: "boolean", label: "Yes / No" },
-          ],
-        },
-      ),
-    );
-    if (definition.type === "number")
-      row.append(
-        checkbox(
-          "Numbers only (calculations or numeric filters)",
-          !!definition.numeric_only,
-          (value) => update("numeric_only", value ? 1 : 0),
-        ),
-      );
-    if (definition.type === "choice")
-      row.append(
-        field(
-          "Choices, one per line",
-          definition.choices.join("\n"),
-          (value) =>
-            update(
-              "choices",
-              value
-                .split("\n")
-                .map((s) => s.trim())
-                .filter(Boolean),
-            ),
-          { type: "textarea" },
-        ),
-      );
-    row.append(
-      checkbox(
-        "Usually filled in for a project",
-        definition.filled_on_use,
-        (value) => update("filled_on_use", value ? 1 : 0),
-      ),
-    );
-    const move = (offset) => {
-      const next = index + offset;
-      if (next < 0 || next >= record.fields.length) return;
-      [record.fields[index], record.fields[next]] = [
-        record.fields[next],
-        record.fields[index],
-      ];
-      mark();
-      repaint();
-    };
-    row.append(
-      actions(
-        button("Move up", () => move(-1), "button--quiet"),
-        button("Move down", () => move(1), "button--quiet"),
-        button(
-          "Hide field",
-          () => {
-            definition.hidden = 1;
-            mark();
-            repaint();
-          },
-          "button--quiet",
-        ),
-      ),
-    );
-    definitions.append(row);
-  });
-  definitions.append(
-    button("Add field", () => {
-      record.fields.push({
-        id: crypto.randomUUID(),
-        label: "New field",
-        unit: "",
-        type: "text",
-        choices: [],
-        hidden: 0,
-        filled_on_use: 0,
-      });
-      mark();
-      repaint();
-    }),
-  );
-  form.append(definitions);
 }
 function renderProductEditor(form, record, set) {
   form.classList.add("workshop-product-editor", "ui-editor-fields");
@@ -1061,218 +901,18 @@ function editOwner(entity, record) {
   if (entity === "family") next.fields = copy(familyFields());
   begin(entity, next);
 }
-function productPhotos(record) {
-  return workshopProductPhotos({
-    product: record,
-    attachments: data.attachments,
-    canEdit: !!record.revision && !record.archived && !family()?.archived,
-    run,
-    status,
-    onChanged: async () => {
-      await refresh();
-      renderDetail();
-      status(
-        dirty
-          ? "Photos saved. Your other edits are still unsaved."
-          : "Photos saved.",
-      );
-    },
-    onArchive: async (file) => {
-      if (
-        !(await window.BSDialogs.confirm(
-          "Hide this photo from the Workshop product? Stored files and existing project copies are kept.",
-          { title: "Archive photo?", confirmLabel: "Archive photo" },
-        ))
-      )
-        return;
-      await run(async () => {
-        await requestWorkshop("/api/workshop", "PATCH", {
-          entity: "attachment",
-          id: file.id,
-          expectedRevision: file.revision,
-          archived: true,
-        });
-        await refresh();
-        renderDetail();
-        status("Photo archived.");
-      });
-    },
-  });
-}
-function renderAttachments(host, ownerType, ownerId, canEdit) {
-  const files = data.attachments.filter(
-    (file) =>
-      !file.archived &&
-      file[ownerType + "_id"] === ownerId &&
-      !(ownerType === "product" && file.kind === "photo"),
-  );
-  if (!files.length && !canEdit) return;
-  const section = panel("Files & links"),
-    list = node("ul", "", "attachment-list");
-  for (const file of files) {
-    const row = node("li"),
-      link = node("a", file.title);
-    link.href = file.url || "/api/workshop/file?id=" + file.id;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    row.append(link);
-    let image;
-    if (file.kind === "photo") {
-      image = node("img", "", "photo-thumb");
-      image.src = link.href;
-      image.alt = file.title;
-      row.prepend(image);
-    }
-    if (canEdit) {
-      const archiveButton = button(
-        "Archive reference",
-        () =>
-          void run(async () => {
-            await requestWorkshop("/api/workshop", "PATCH", {
-              entity: "attachment",
-              id: file.id,
-              expectedRevision: file.revision,
-              archived: true,
-            });
-            await refresh();
-            renderDetail();
-          }),
-        "button--quiet",
-      );
-      if (image) actionBar(image, { content: archiveButton });
-      else row.append(archiveButton);
-    } else if (image) {
-      const owner = (
-        ownerType === "family"
-          ? data.families
-          : ownerType === "product"
-            ? data.products
-            : data.uses
-      ).find((record) => record.id === ownerId);
-      if (owner)
-        actionBar(image, {
-          content: button(editLabel(ownerType), () =>
-            editOwner(ownerType, owner),
-          ),
-        });
-    }
-    list.append(row);
-  }
-  section.append(list);
-  if (canEdit) {
-    const fileInput = node("input");
-    fileInput.type = "file";
-    fileInput.multiple = true;
-    fileInput.hidden = true;
-    fileInput.accept =
-      "image/*,.pdf,.dwg,.dxf,.sldprt,.sldasm,.step,.stp,.stl,.iges,.igs,.zip,.csv,.txt";
-    fileInput.onchange = () =>
-      void run(async () => {
-        for (const file of fileInput.files) {
-          status("Uploading " + file.name + "…");
-          const response = await fetch(
-            "/api/workshop/file?owner=" +
-              ownerType +
-              "&id=" +
-              encodeURIComponent(ownerId),
-            {
-              method: "POST",
-              credentials: "same-origin",
-              headers: { "x-file-name": encodeURIComponent(file.name) },
-              body: file,
-            },
-          );
-          const value = await response.json();
-          if (!response.ok) throw Error(value.error || "Upload failed");
-        }
-        await refresh();
-        renderDetail();
-        status("Files uploaded.");
-      });
-    section.append(
-      actions(
-        button("Upload files", () => fileInput.click()),
-        button("Add link", () => attachmentDialog(ownerType, ownerId)),
-      ),
-      fileInput,
-    );
-  }
-  host.append(section);
-}
-function attachmentDialog(ownerType, ownerId) {
-  dialog.replaceChildren(node("h2", "Add reference link"));
-  const record = {
-    id: crypto.randomUUID(),
-    owner_type: ownerType,
-    owner_id: ownerId,
-    title: "",
-    url: "",
-    kind: "document",
-  };
-  const form = node("form");
-  form.append(
-    field(
-      "Title",
-      "",
-      (value) => {
-        record.title = value;
-      },
-      { required: true },
-    ),
-    field(
-      "Link",
-      "",
-      (value) => {
-        record.url = value;
-      },
-      { type: "url", required: true },
-    ),
-    field(
-      "Purpose",
-      record.kind,
-      (value) => {
-        record.kind = value;
-      },
-      {
-        options: [
-          "document",
-          "datasheet",
-          "pinout",
-          "photo",
-          "cad",
-          "manual",
-          "other",
-        ].map((value) => ({ value, label: systemLabel(value) })),
-      },
-    ),
-  );
-  const error = node("p", "", "error");
-  error.setAttribute("role", "alert");
-  form.append(
-    error,
-    actions(
-      button("Save reference", () => form.requestSubmit(), "button--primary"),
-      button("Cancel", () => dialog.close()),
-    ),
-  );
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    try {
-      await requestWorkshop("/api/workshop", "POST", {
-        entity: "attachment",
-        record,
-        expectedRevision: null,
-      });
-      await refresh();
-      dialog.close();
-      renderDetail();
-    } catch (problem) {
-      error.textContent = problem.message;
-    }
-  };
-  dialog.append(form);
-  dialog.showModal();
-}
+const { productPhotos, renderAttachments } = workshopReferences({
+  getData: () => data,
+  getFamily: family,
+  isDirty: () => dirty,
+  run,
+  status,
+  refresh,
+  renderDetail,
+  editLabel,
+  editOwner,
+  dialog,
+});
 $("#add-family").onclick = newFamily;
 $("#catalog-search").oninput = renderNavigation;
 $("#show-archived").onchange = () => {

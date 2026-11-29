@@ -1,4 +1,4 @@
-import {node} from './workshop-ui.js?v=workshop-values-20261128';
+import {node} from './workshop-ui.js';
 // Temporary browser feedback only: never publish a local preview as saved data.
 export function mediaUploadFeedback(cover=null){
  const root=node('div','','project-upload-feedback'),progress=node('progress'),message=node('span');

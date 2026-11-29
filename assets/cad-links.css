@@ -1,0 +1,36 @@
+.cad-link-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+.cad-link-list + .cad-link-list {
+  border-top: 1px solid var(--color-border);
+}
+.cad-link-details {
+  min-width: 0;
+}
+.cad-link-details .ui-field-row {
+  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+  border: 0;
+  padding: var(--space-2) 0;
+}
+.cad-link-details a {
+  font-weight: var(--font-semibold);
+}
+.cad-link-actions {
+  display: flex;
+  align-items: start;
+  gap: var(--space-1);
+}
+@media (max-width: 640px) {
+  .cad-link-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cad-link-details .ui-field-row {
+    grid-template-columns: minmax(6rem, 7rem) minmax(0, 1fr);
+  }
+  .cad-link-actions {
+    justify-content: end;
+  }
+}

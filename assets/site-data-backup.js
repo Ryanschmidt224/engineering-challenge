@@ -3,7 +3,7 @@ import {
   saveBackupFile,
   directBackupSaveSupported,
   backupSaveHelp,
-} from "./backup-file-save.js?v=workshop-values-20261128";
+} from "./backup-file-save.js";
 export function backupAllDataButton() {
   const button = window.BSUI.button("Backup all data", async () => {
     button.disabled = true;

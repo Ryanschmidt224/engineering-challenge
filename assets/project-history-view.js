@@ -1,9 +1,6 @@
-import { readControl } from "./part-page-mode.js?v=instruction-workspace-20261128";
-import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import {
-  recordLabels,
-  cadFileLabel,
-} from "./project-presentation.js?v=workshop-values-20261128";
+import { readControl } from "./part-page-mode.js";
+import { partLabel } from "./project-presentation.js";
+import { recordLabels, cadFileLabel } from "./project-presentation.js";
 import {
   information,
   configurationView,
@@ -11,23 +8,15 @@ import {
   savedPartView,
   buildContextView,
   recordVersionView,
-} from "./project-information.js?v=instruction-workspace-20261128";
-import {
-  node,
-  field,
-  actions,
-  listCard,
-} from "./workshop-ui.js?v=workshop-values-20261128";
-import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-20261128";
+} from "./project-information.js";
+import { node, field, actions, listCard } from "./workshop-ui.js";
+import { formatRevisionValue } from "./project-item-model.js";
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { initSplitPanes } from "./split-panes.js";
-import {
-  editRecord,
-  confirmAction,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { instructionTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
-import { savedComparison } from "./project-history-comparison.js?v=instruction-workspace-20261128";
+import { editRecord, confirmAction } from "./project-editors.js";
+import { instructionTree } from "./project-instruction-model.js";
+import { savedComparison } from "./project-history-comparison.js";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
