@@ -86,12 +86,12 @@ A check is only relaxed by an explicit, reviewed baseline change in the same PR,
 
 ## 6. How a change is made
 
-1. **Read first:** this file, `docs/UI_STANDARDS.md`, `docs/FEATURE_INVENTORY.md` and the relevant area code.
+1. **Read first:** this file, `docs/UI_STANDARDS.md`, `docs/STATUS.md`, `docs/MAINTENANCE.md` and the relevant area code.
 2. **One purpose per pull request.** Keep PRs reviewable: a rebuild of one area, one fix or one cleanup. No unrelated drive-by edits.
 3. **The PR description states:**
    - what changed and why
    - what was deleted, which should be the replaced code, CSS and tests
-   - which `FEATURE_INVENTORY.md` items this touches and their new status
+   - which current maintenance or owner-requested items this touches and their new status
    - any rule exception and why
    - screenshots for visual changes (desktop and phone width)
 4. **Review:** the owner asks Claude to review the PR before merging. Findings are labelled:
@@ -103,16 +103,11 @@ A check is only relaxed by an explicit, reviewed baseline change in the same PR,
 
 ---
 
-## 7. The rebuild of the main page
+## 7. Completed project-engine switch-over
 
-The legacy main page (projects, assembly, part, work instructions, history, photos, files, backups) is rebuilt **area by area on the new system**, the way Workshop and Knowledge were.
+The current project engine is the live application. Its former availability flag, old project runtime and deployed proof tools are retired. Do not apply the historical rollout instructions to current maintenance or reintroduce the old runtime.
 
-During the project-engine rebuild, legacy pages receive bug fixes only. New functionality and owner design refinements go into the new engine once. Review and integrate the existing engine dependency chain incrementally behind the disabled production flag; subsequent feature PRs branch from main after their dependency is integrated. Integration does not authorize production activation or data deletion. See `PREVIEW_ACCEPTANCE.md` for the review order and automated platform check.
-
-- **Order (suggested):** shared dialog and tooltip, then project list and settings, part page, assembly page and feature tree, work instructions and records, History (to the redesign doc), photos and markup, files and drawings, parts management and BOM, backups.
-- Each area: build it new → owner uses it on a preview → tick its items in `FEATURE_INVENTORY.md` → switch over → delete the area's legacy JS, CSS and tests in the same PR.
-- Work on a preview branch when a switch-over can't be done in one step. Previews use the separate preview database.
-- **Done means:** the four legacy CSS files, `site-assembly.js` and the classic-script loader are gone, and every page uses the shared kit.
+Current scope and remaining work are in [STATUS.md](STATUS.md) and [MAINTENANCE.md](MAINTENANCE.md). The original feature inventory and acceptance sequence remain historical references under `docs/history/`. Current native and browser tests retain source/independent-target recovery coverage through the disposable test server. Any new change continues to preserve owner/origin checks, operation replay, immutable evidence, file ownership and recovery fences.
 
 ---
 

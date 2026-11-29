@@ -1,5 +1,7 @@
 # BuildingSchmidt combined whole-site review and work plan
 
+Historical review; the current plan is [MAINTENANCE.md](../MAINTENANCE.md). This document records its original checkpoint and does not describe remaining work.
+
 November 27, 2026 · Ryan Schmidt · Baseline: `b99fab06326e9e37f632af2eb5a3991899006344` (#142)
 
 ## Decision
@@ -70,19 +72,19 @@ These are approved follow-ups, with no required order or immediate implementatio
 | “What happened?” looks separate from the lesson | Place it in a clearly related frame with label/input spacing consistent with the lesson's step segments. Retain its role as the lesson's opening description/title. | New and reopened lessons visibly group the opening field with their content on desktop and phone; autosave/focus behavior remains intact. |
 | Persistent “Saved” strip is unclear | Remove the idle Saved field/strip shown beneath Calculators. Retain concise feedback while saving and actionable errors/retry/conflict states. | The idle editor has no persistent Saved banner or empty banner gap; pending work and failures remain obvious. |
 
-The supplied screenshot illustrates the last two issues. The [photo/lesson feedback change](PHOTO-LESSON-FEEDBACK-2026-11-27.md) implements these additions with targeted browser acceptance; its PR records validation/publication state.
+The supplied screenshot illustrates the last two issues. The [photo/lesson feedback change](../PHOTO-LESSON-FEEDBACK-2026-11-27.md) implements these additions with targeted browser acceptance; its PR records validation/publication state.
 
 ## Implementation checkpoints
 
 - Cleanup #143 is merged and deployed: compressed project browser modules, retired tile/proof runtime, obsolete Projects flag, unused helpers, declared route guard and current documentation. Stored legacy data remains. All 289 code checks and 133 browser workflows passed on the final candidate.
-- The [photo/lesson feedback change](PHOTO-LESSON-FEEDBACK-2026-11-27.md) implements the three owner additions without altering server save/restore or file-ownership rules.
-- The [toolchain maintenance change](TOOLCHAIN-MAINTENANCE-2026-11-27.md) keeps stable Miniflare with narrowly scoped patched library versions, maintained pinned CI actions and weekly dependency PRs. The owner authorized full npm audit; it reports zero known vulnerabilities, and CI explicitly gates high/critical advisories. Native recovery and browser checks remain independent acceptance evidence.
+- The [photo/lesson feedback change](../PHOTO-LESSON-FEEDBACK-2026-11-27.md) implements the three owner additions without altering server save/restore or file-ownership rules.
+- The [toolchain maintenance change](../TOOLCHAIN-MAINTENANCE-2026-11-27.md) keeps stable Miniflare with narrowly scoped patched library versions, maintained pinned CI actions and weekly dependency PRs. The owner authorized full npm audit; it reports zero known vulnerabilities, and CI explicitly gates high/critical advisories. Native recovery and browser checks remain independent acceptance evidence.
 
 ## Work that stays out of this cycle
 
 No new frontend framework, community/multi-user infrastructure or independent hosted project URLs. Preserve the bulky delete/restore safety mechanisms. Do not merge old draft #91 automatically, reinterpret stored prices/quantities, or delete historical file bytes as a side effect of removing code.
 
-Current implementation and release checkpoint: [STATUS.md](STATUS.md). Code ownership: [CODEBASE_GUIDE.md](CODEBASE_GUIDE.md). Earlier audit history: [November 26 follow-ups](history/AUDIT-FOLLOWUPS-2026-11-26.md).
+Current implementation and release checkpoint: [STATUS.md](../STATUS.md). Code ownership: [CODEBASE_GUIDE.md](../CODEBASE_GUIDE.md). Earlier audit history: [November 26 follow-ups](AUDIT-FOLLOWUPS-2026-11-26.md).
 
 ## Owner additions — November 27
 
@@ -103,4 +105,4 @@ Automatic whole-site recovery remains next. Its acceptance boundary is still les
 
 ## Automatic whole-site recovery implementation — November 27
 
-[Automatic whole-site backups](AUTOMATIC-SITE-BACKUPS.md) implement scheduled coverage for Projects, Workshop, Lessons, account data and original stored files, with seven verified copies, a 512 MiB archive limit, nonrecursive inventory, fenced publication and interrupted multipart cleanup. Native independent restore covers subsequent notebook-only and Workshop-only changes, photos, documents, history and cold restart. Source data and project archive retention are preserved. The release PR records validation/deployment; no production cron or production recovery is claimed before it happens. Independent/offsite storage still requires an owner-held checked copy. Login-attempt limiting is next.
+[Automatic whole-site backups](../AUTOMATIC-SITE-BACKUPS.md) implement scheduled coverage for Projects, Workshop, Lessons, account data and original stored files, with seven verified copies, a 512 MiB archive limit, nonrecursive inventory, fenced publication and interrupted multipart cleanup. Native independent restore covers subsequent notebook-only and Workshop-only changes, photos, documents, history and cold restart. Source data and project archive retention are preserved. The release PR records validation/deployment; no production cron or production recovery is claimed before it happens. Independent/offsite storage still requires an owner-held checked copy. Login-attempt limiting is next.
