@@ -79,7 +79,7 @@ async function dragInstructionTile(page,source,target,pane){
 }
 
 for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);page.on('console',msg=>{if(msg.text().startsWith('drag-qa'))console.log(msg.text());});await page.evaluate(()=>{for(const type of ['dragstart','dragover','drop','dragend'])document.addEventListener(type,e=>console.log('drag-qa',type,e.target.tagName,e.defaultPrevented));});
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
  await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
@@ -91,7 +91,7 @@ for(const width of [390,1440])test('instruction pane scrolls independently and s
  await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
  const step=id=>section.locator('[data-instruction-id="'+id+'"]');
  await expect(step(f.first)).toHaveAttribute('draggable','true');
- await page.evaluate(()=>{for(const type of ['dragstart','dragover','drop','dragend'])document.addEventListener(type,e=>console.log('drag-qa',type,e.target.tagName,e.defaultPrevented));});
+
  // Drag from the visible grip, keeping title text and action buttons out of the gesture.
  await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
  await dragInstructionTile(page,step(f.second).locator(':scope > header'),step(f.first),pane);
