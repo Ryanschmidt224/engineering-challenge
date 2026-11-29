@@ -14,7 +14,7 @@ import { formatRevisionValue } from "./project-item-model.js?v=standard-cost-202
 import { recordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
-import { recordTree } from "./project-instruction-model.js?v=framed-instructions-20261128";
+import { recordTree } from "./project-instruction-model.js?v=instruction-workspace-20261128";
 export function information(title, values) {
   const panel = window.BSUI.informationPanel(title);
   for (const [label, value] of values)

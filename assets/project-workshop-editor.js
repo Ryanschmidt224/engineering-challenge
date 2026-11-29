@@ -2,7 +2,7 @@ import {
   costRows,
   workshopCost,
 } from "./cost-model.js?v=standard-cost-20261128";
-import { addWorkshopPart } from "./project-workshop-browser.js?v=framed-instructions-20261128";
+import { addWorkshopPart } from "./project-workshop-browser.js?v=instruction-workspace-20261128";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js?v=workshop-values-20261128";
 import {
   node,
@@ -13,9 +13,9 @@ import {
 import {
   editable,
   parentPicker,
-} from "./project-editors.js?v=framed-instructions-20261128";
-import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
-import { information } from "./project-information.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
+import { information } from "./project-information.js?v=instruction-workspace-20261128";
 import { present } from "./family-model.js?v=workshop-values-20261128";
 import { isWebUrl } from "./family-model.js?v=workshop-values-20261128";
 const button = (...args) => window.BSUI.button(...args);

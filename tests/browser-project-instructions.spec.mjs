@@ -66,3 +66,36 @@ test("framed instructions stay expanded with inline titles, photos below text an
  await section.getByRole('button',{name:'Next: Inspect',exact:true}).click();await expect(section.getByRole('button',{name:'Show instruction Inspect',exact:true})).toHaveAttribute('aria-current','true');
  await page.screenshot({path:testInfo.outputPath('framed-instructions.png'),fullPage:true});
 });
+
+for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
+ await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
+ await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
+ await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
+ await page.reload();const {section}=await f.open(),pane=section.locator('.project-instruction-scroll');
+ await section.locator(':scope > summary').click();await expect(section).not.toHaveAttribute('open','');await section.locator(':scope > summary').click();
+ await section.getByRole('button',{name:'Focus instructions',exact:true}).click();const windowTop=await page.evaluate(()=>scrollY);await pane.hover();await page.mouse.wheel(0,300);await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();await expect.poll(()=>pane.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();expect(Math.abs(await page.evaluate(()=>scrollY)-windowTop)).toBeLessThan(2);
+ await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
+ const step=id=>section.locator('[data-instruction-id="'+id+'"]');
+ await expect(step(f.first)).toHaveAttribute('draggable','true');
+ // A real drag from a whole tile's header moves it after its following sibling.
+ await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
+ await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'));
+ await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
+ let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
+ await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
+ const record=id=>section.locator('[data-record-id="'+id+'"]');
+ await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'));
+ await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
+ await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
+});
+
+test('newly created instruction opens its workspace, selects the new tile and focuses Add entry',async({page,request,context})=>{
+ const f=await setup(page,request,context);const {section}=await f.open();await section.getByRole('button',{name:'Add step',exact:true}).click();const editor=page.getByRole('dialog',{name:'Add step',exact:true});await editor.getByLabel('Step title',{exact:true}).fill('New procedure');await editor.getByLabel('Instructions',{exact:true}).fill('Ready for the first entry');await editor.getByRole('button',{name:'Save step',exact:true}).click();await expect(editor).not.toBeVisible();
+ await expect(section).toHaveAttribute('open','');await expect(section.getByRole('button',{name:'Show instruction New procedure',exact:true})).toHaveAttribute('aria-current','true');
+ const tile=section.locator('[data-section="step"]').filter({has:page.getByRole('heading',{name:'New procedure',exact:true})});await expect(tile.locator(':scope > summary')).toHaveCount(0);await expect(tile.getByRole('button',{name:'Add entry',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:'Add entry',exact:true})).toBeVisible();await page.getByRole('dialog',{name:'Add entry',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+});

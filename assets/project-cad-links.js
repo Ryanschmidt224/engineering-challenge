@@ -8,8 +8,8 @@ import { node } from "./workshop-ui.js?v=workshop-values-20261128";
 import {
   editable,
   detailsFor,
-} from "./project-editors.js?v=framed-instructions-20261128";
-import { fileLink } from "./project-information.js?v=framed-instructions-20261128";
+} from "./project-editors.js?v=instruction-workspace-20261128";
+import { fileLink } from "./project-information.js?v=instruction-workspace-20261128";
 import { normalizeCadLinks } from "./cad-link-model.js?v=cad-details-20261128";
 import { cadLinkRows } from "./cad-link-view.js?v=cad-details-20261128";
 const button = (...args) => window.BSUI.button(...args);

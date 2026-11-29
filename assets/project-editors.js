@@ -1,7 +1,8 @@
+import { focusCreatedInstruction } from "./project-instruction-state.js";
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=framed-instructions-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js?v=instruction-workspace-20261128";
 import {
   customFields,
   purchaseFields,
@@ -13,7 +14,7 @@ import { identityNameLink } from "./project-identity-link.js?v=standard-cost-202
 import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
 import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=framed-instructions-20261128";
+import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
 import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
 import { projectHelp } from "./project-help.js";
 import {
@@ -37,7 +38,7 @@ import {
   instructionTree,
   recordTree,
   recordParentAllowed,
-} from "./project-instruction-model.js?v=framed-instructions-20261128";
+} from "./project-instruction-model.js?v=instruction-workspace-20261128";
 import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
 import { automaticBackupSection } from "./project-backup-settings.js?v=workshop-values-20261128";
 import {
@@ -711,14 +712,18 @@ export function editStep(
       step ? "Edit step" : isGroup ? "Add instruction group" : "Add step",
       "Save step",
       () => ({ ...draft }),
-      (data, token) =>
-        ctx.client.write(
+      async (data, token) => {
+        const result = await ctx.client.write(
           ctx.projectId,
           step ? "/steps/" + step.id : "/items/" + ctx.itemId + "/steps",
           step ? "PATCH" : "POST",
           data,
           token,
-        ),
+        );
+        if (!step)
+          focusCreatedInstruction(ctx.projectId, ctx.itemId, result.stepId);
+        return result;
+      },
       {
         review: (state) => {
           const current = state.steps.find((row) => row.id === step?.id);
