@@ -50,14 +50,6 @@ function ordering(tile, id, ids, index, save, type) {
         : "[data-record-id]",
     ) === tile;
   tile.addEventListener("dragstart", (event) => {
-    console.debug(
-      "instruction-drag",
-      "dragstart",
-      id,
-      event.target.tagName,
-      owns(event),
-      [...event.dataTransfer.types],
-    );
     if (!owns(event)) return;
     if (event.target.closest("button,a,input,textarea,select")) {
       event.preventDefault();
@@ -67,12 +59,6 @@ function ordering(tile, id, ids, index, save, type) {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData(type, id);
     tile.classList.add("is-instruction-dragging");
-    console.debug(
-      "instruction-drag",
-      "start-finished",
-      event.defaultPrevented,
-      [...event.dataTransfer.types],
-    );
   });
   tile.addEventListener("dragend", () => {
     tile.classList.remove("is-instruction-dragging");
@@ -82,14 +68,6 @@ function ordering(tile, id, ids, index, save, type) {
       .forEach((el) => el.classList.remove("is-instruction-drop-target"));
   });
   tile.addEventListener("dragover", (event) => {
-    console.debug(
-      "instruction-drag",
-      "dragover",
-      id,
-      event.target.tagName,
-      owns(event),
-      [...event.dataTransfer.types],
-    );
     if (!owns(event) || ![...event.dataTransfer.types].includes(type)) return;
     event.preventDefault();
     event.stopPropagation();
@@ -101,14 +79,6 @@ function ordering(tile, id, ids, index, save, type) {
       tile.classList.remove("is-instruction-drop-target");
   });
   tile.addEventListener("drop", (event) => {
-    console.debug(
-      "instruction-drag",
-      "drop",
-      id,
-      event.target.tagName,
-      owns(event),
-      [...event.dataTransfer.types],
-    );
     if (!owns(event)) return;
     tile.classList.remove("is-instruction-drop-target");
     const source = event.dataTransfer.getData(type);

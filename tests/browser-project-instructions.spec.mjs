@@ -67,8 +67,19 @@ test("framed instructions stay expanded with inline titles, photos below text an
  await page.screenshot({path:testInfo.outputPath('framed-instructions.png'),fullPage:true});
 });
 
+async function dragInstructionTile(page,source,target,pane){
+ await source.scrollIntoViewIfNeeded();
+ const a=await source.boundingBox(),b=await target.boundingBox(),view=await pane.boundingBox();
+ const from={x:a.x+6,y:a.y+12},to={x:b.x+6,y:Math.min(b.y+b.height-12,view.y+view.height-12)};
+ expect(to.y).toBeGreaterThan(view.y+4);
+ await page.mouse.move(from.x,from.y);await page.mouse.down();
+ await page.mouse.move(from.x+8,from.y,{steps:3});
+ await page.mouse.move(to.x,to.y,{steps:20});
+ await page.mouse.move(to.x+1,to.y+1);await page.mouse.up();
+}
+
 for(const width of [390,1440])test('instruction pane scrolls independently and step/entry tiles reorder at '+width,async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);const dragEvents=[];page.on('console',msg=>{if(msg.text().includes('instruction-drag'))dragEvents.push(msg.text());});
+ await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);page.on('console',msg=>{if(msg.text().startsWith('drag-qa'))console.log(msg.text());});await page.evaluate(()=>{for(const type of ['dragstart','dragover','drop','dragend'])document.addEventListener(type,e=>console.log('drag-qa',type,e.target.tagName,e.defaultPrevented));});
  await f.write('/steps/'+f.first,{body:'Inspect the solder joint before power.\n'.repeat(65)},'PATCH');
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'First entry',fields:{text:'First evidence'}}});
  await f.write('/items/'+f.itemId+'/records',{stepId:f.first,record:{type:'note',title:'Second entry',fields:{text:'Second evidence'}}});
@@ -80,14 +91,15 @@ for(const width of [390,1440])test('instruction pane scrolls independently and s
  await f.state();await f.write('/steps/'+f.first,{body:'Inspect before applying power.'},'PATCH');await page.reload();await section.evaluate(el=>el.open=true);
  const step=id=>section.locator('[data-instruction-id="'+id+'"]');
  await expect(step(f.first)).toHaveAttribute('draggable','true');
- // Follow a continuous pointer path so the browser enters HTML drag-over mode.
+ await page.evaluate(()=>{for(const type of ['dragstart','dragover','drop','dragend'])document.addEventListener(type,e=>console.log('drag-qa',type,e.target.tagName,e.defaultPrevented));});
+ // Drag from the visible grip, keeping title text and action buttons out of the gesture.
  await section.getByRole('button',{name:'Show instruction Inspect',exact:true}).click();
- await step(f.second).locator(':scope > header').dragTo(step(f.first).locator(':scope > header'),{sourcePosition:{x:12,y:12},targetPosition:{x:12,y:12}});
- await expect.poll(async()=>{const s=await f.state();return {order:s.steps.find(x=>x.id===f.second).sort_order,events:dragEvents};}).toMatchObject({order:0});
+ await dragInstructionTile(page,step(f.second).locator(':scope > header'),step(f.first),pane);
+ await expect.poll(async()=>{const s=await f.state();return s.steps.find(x=>x.id===f.second).sort_order;}).toBe(0);
  let current=await f.state();const first=current.records.find(r=>r.title==='First entry'),second=current.records.find(r=>r.title==='Second entry');
  await section.getByRole('button',{name:'Show instruction Solder',exact:true}).click();
  const record=id=>section.locator('[data-record-id="'+id+'"]');
- await record(second.id).locator(':scope > header').dragTo(record(first.id).locator(':scope > header'),{sourcePosition:{x:6,y:12},targetPosition:{x:6,y:12}});
+ await dragInstructionTile(page,record(second.id).locator(':scope > header'),record(first.id),pane);
  await expect.poll(async()=>{const s=await f.state();return s.records.find(x=>x.id===second.id).sort_order;}).toBe(0);
  await page.reload();await section.evaluate(el=>el.open=true);current=await f.state();expect(current.steps.find(x=>x.id===f.second).sort_order).toBe(0);expect(current.records.find(x=>x.id===second.id).sort_order).toBe(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await section.screenshot({path:testInfo.outputPath('instruction-scroll-'+width+'.png')});
