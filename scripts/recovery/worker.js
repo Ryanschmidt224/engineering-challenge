@@ -1,5 +1,6 @@
 // Never deployed as the production app. Every operation requires a one-run key.
 import app from "../../worker.js";
+import { ownerCheck, ownerReceipt } from "./owner-check.js";
 import { handleProjectWorkspace } from "../../functions/api/project-workspace-api.js";
 import { loadSiteBackupState } from "../../functions/api/site-backup-state.js";
 import { provisionTestAccount } from "../../tests/helpers/accounts.mjs";
@@ -17,6 +18,10 @@ const digest = async (bytes) =>
   ).join("");
 export default {
   async fetch(request, env) {
+    if (!/^bs-recovery-\d+-\d+$/.test(env.TARGET_NAME || ""))
+      return new Response("Not found", { status: 404 });
+    const ownerResponse = await ownerCheck(request, env);
+    if (ownerResponse) return ownerResponse;
     if (
       !/^bs-recovery-\d+-\d+$/.test(env.TARGET_NAME || "") ||
       request.headers.get("authorization") !== "Bearer " + env.RPC_KEY
@@ -24,6 +29,7 @@ export default {
       return new Response("Not found", { status: 404 });
     try {
       const path = new URL(request.url).pathname;
+      if (path === "/owner-result") return json(await ownerReceipt(env));
       if (path === "/ping")
         return json({
           target: env.TARGET_NAME,

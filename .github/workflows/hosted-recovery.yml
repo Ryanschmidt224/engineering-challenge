@@ -1,7 +1,7 @@
 name: Isolated hosted recovery rehearsal
 on:
   push:
-    branches: [codex/recovery-performance]
+    branches: [codex/recovery-performance, codex/restored-owner-login]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   recovery:
-    if: github.repository == 'Ryanschmidt224/engineering-challenge' && github.ref == 'refs/heads/codex/recovery-performance' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-recovery]'))
+    if: github.repository == 'Ryanschmidt224/engineering-challenge' && (github.ref == 'refs/heads/codex/recovery-performance' || github.ref == 'refs/heads/codex/restored-owner-login') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[run-recovery]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -20,9 +20,10 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund
       - name: Check isolation before receiving the Cloudflare credential
-        run: node --test tests/hosted-recovery-guards.test.mjs
+        run: node --test tests/hosted-recovery-guards.test.mjs tests/recovery-owner-login.test.mjs
       - name: Restore and verify in disposable hosted resources
         env:
+          RECOVERY_OWNER_LOGIN: ${{ github.ref == 'refs/heads/codex/restored-owner-login' && '1' || '0' }}
           BUILDINGSCHMIDT_RECOVERY_CF_TOKEN: ${{ secrets.BUILDINGSCHMIDT_RECOVERY_CF_TOKEN }}
         run: node scripts/recovery/hosted.mjs
       - name: Preserve aggregate evidence only

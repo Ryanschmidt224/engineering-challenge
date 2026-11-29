@@ -20,7 +20,14 @@ assert.equal(
   process.env.GITHUB_REPOSITORY,
   "Ryanschmidt224/engineering-challenge",
 );
-assert.equal(process.env.GITHUB_REF, "refs/heads/codex/recovery-performance");
+assert.ok(
+  [
+    "refs/heads/codex/recovery-performance",
+    "refs/heads/codex/restored-owner-login",
+  ].includes(process.env.GITHUB_REF),
+);
+const ownerLogin = process.env.RECOVERY_OWNER_LOGIN === "1";
+let ownerDeadline = 0;
 const name = recoveryName(
   process.env.GITHUB_RUN_ID,
   process.env.GITHUB_RUN_ATTEMPT,
@@ -99,9 +106,28 @@ async function upload(source, nonce) {
   const form = new FormData();
   form.append(
     "metadata",
-    new Blob([JSON.stringify(metadata(name, dbId, rpc, signing, source))], {
-      type: "application/json",
-    }),
+    new Blob(
+      [
+        JSON.stringify({
+          ...metadata(name, dbId, rpc, signing, source),
+          bindings: [
+            ...metadata(name, dbId, rpc, signing, source).bindings,
+            ...(ownerDeadline
+              ? [
+                  {
+                    name: "OWNER_CHECK_UNTIL",
+                    type: "plain_text",
+                    text: String(ownerDeadline),
+                  },
+                ]
+              : []),
+          ],
+        }),
+      ],
+      {
+        type: "application/json",
+      },
+    ),
   );
   form.append(
     "recovery.js",
@@ -271,12 +297,33 @@ print(json.dumps({n:[{k:v(x) for k,x in dict(r).items()} for r in c.execute('SEL
   const after = await call("/audit", "POST", { objects: [] });
   assert.deepEqual(after.tableDigests, audit.tableDigests);
   report.redeploymentPersistence = true;
-  report.application = await call("/application", "POST");
+  if (ownerLogin) {
+    ownerDeadline = Date.now() + 10 * 60 * 1000;
+    await upload(false, "owner-login");
+    await ready(false);
+    console.log("OWNER_CHECK_URL " + baseURL + "/owner-check");
+    let result;
+    while (Date.now() < ownerDeadline) {
+      result = await call("/owner-result");
+      if (result.passed) break;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    assert.ok(
+      result?.passed,
+      "Owner login window expired without verification",
+    );
+    report.ownerLogin = result;
+    report.originalOwnerPasswordTested = true;
+    ownerDeadline = 0;
+  } else {
+    report.application = await call("/application", "POST");
+  }
   report.passed = true;
 } finally {
   // Only delete objects/resources created in this invocation. Production names
   // and IDs can never flow into a write or cleanup path.
   const cleanupErrors = [];
+  ownerDeadline = 0;
   if (bucketCreated) {
     try {
       assertTarget(name, name);
