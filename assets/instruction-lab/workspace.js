@@ -435,7 +435,10 @@ export function workInstructions(ctx, item) {
       const body = node("div", "", "lab-entry-body");
       body.append(node("p", entry.text));
       photoGallery(body, entry.photos);
-      if (!entry.parentId) {
+      if (
+        !entry.parentId &&
+        step.entries.some((child) => child.parentId === entry.id)
+      ) {
         const children = node("div", "", "lab-nested");
         renderEntries(step, entry.id, children);
         body.append(children);

@@ -126,13 +126,17 @@ test("development entry, prototype filter and one-level nested entry survive rel
     .getByLabel("Details / acceptance check", { exact: true })
     .fill("No damaged terminals.");
   await form.getByRole("button", { name: "Save entry", exact: true }).click();
-  await expect(step.locator(".lab-nested")).toContainText(
-    "Confirm terminal condition",
-  );
+  await expect(
+    step
+      .locator(".lab-nested")
+      .filter({ hasText: "Confirm terminal condition" }),
+  ).toContainText("Confirm terminal condition");
   await page.reload();
-  await expect(step.locator(".lab-nested")).toContainText(
-    "Confirm terminal condition",
-  );
+  await expect(
+    step
+      .locator(".lab-nested")
+      .filter({ hasText: "Confirm terminal condition" }),
+  ).toContainText("Confirm terminal condition");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
