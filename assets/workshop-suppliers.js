@@ -1,14 +1,6 @@
-import { costEditor } from "./cost-editor.js?v=standard-cost-20261128";
-import {
-  workshopCost,
-  unitCost,
-} from "./cost-model.js?v=standard-cost-20261128";
-import {
-  panel,
-  field,
-  node,
-  button,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { costEditor } from "./cost-editor.js";
+import { workshopCost, unitCost } from "./cost-model.js";
+import { panel, field, node, button } from "./workshop-ui.js";
 export function supplierLinksEditor(record, mark, repaint) {
   const ordering = panel("Supplier links");
   ordering.append(

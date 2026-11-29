@@ -1,5 +1,5 @@
-import {partLabel} from "./project-presentation.js?v=workshop-values-20261128";
-import {node,panel,button} from "./workshop-ui.js?v=workshop-values-20261128";
+import {partLabel} from "./project-presentation.js";
+import {node,panel,button} from "./workshop-ui.js";
 export function renderWorkshopProjectUses(host,data,familyId,productId,showArchived=false){
  const current=(data.project_uses||[]).filter(row=>row.family_id===familyId&&(!productId||row.product_id===productId)&&(!row.archived||showArchived));
  if(!current.length)return;

@@ -7,7 +7,7 @@
 //
 // Pure functions only: no DOM, no fetch, no D1. Tested by
 // tests/lessons-learned.test.mjs.
-import { validId } from "./family-model.js?v=workshop-values-20261128";
+import { validId } from "./family-model.js";
 
 export const limits = Object.freeze({
   happened: 2000,

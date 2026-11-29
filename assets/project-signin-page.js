@@ -1,5 +1,5 @@
-import { initSiteHeader } from "./site-header.js?v=cad-details-20261128";
-import { initProjectSignin } from "./project-signin.js?v=workshop-values-20261128";
+import { initSiteHeader } from "./site-header.js";
+import { initProjectSignin } from "./project-signin.js";
 initSiteHeader();
 const open = initProjectSignin({
   onSignIn: () => location.reload(),

@@ -1,2 +1,2 @@
-import { initCalculators } from "./calculators.js?v=cad-details-20261128";
+import { initCalculators } from "./calculators.js";
 initCalculators();

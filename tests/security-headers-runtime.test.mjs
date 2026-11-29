@@ -19,7 +19,7 @@ test("native Cloudflare asset-first and Worker-first routing apply matching head
   const origin='https://fixture.test',request=(path,options={})=>runtime.dispatchFetch(origin+path,{redirect:'manual',...options}),check=response=>{for(const[name,value]of Object.entries(SECURITY_HEADERS))assert.equal(response.headers.get(name),value,name);};
   // Both extensionless canonical URLs and filename redirects use the asset router.
   for(const path of ['/workshop','/knowledge','/calculators','/assets/project-page.js']){const response=await request(path);assert.equal(response.status,200,path);check(response);}
-  const cached=await request('/assets/project-page.js');const revalidated=await request('/assets/project-page.js',{headers:{'if-none-match':cached.headers.get('etag')}});assert.equal(revalidated.status,304);check(revalidated);
+  const cached=await request('/assets/project-page.js');assert.equal(cached.headers.get('cache-control'),'no-cache');assert.ok(cached.headers.get('etag'));assert.equal((await request('/assets/theme.css')).headers.get('cache-control'),'no-cache');const revalidated=await request('/assets/project-page.js',{headers:{'if-none-match':cached.headers.get('etag')}});assert.equal(revalidated.status,304);check(revalidated);assert.equal(revalidated.headers.get('cache-control'),'no-cache');
   assert.equal((await request('/_headers')).status,404);
   for(const path of ['/project','/project/','/project.html','/website-settings.html']){const response=await request(path);assert.equal(response.status,401,path+' '+await response.clone().text());check(response);assert.match(await response.text(),/project-signin-page\.js/);}
   let response=await request('/');assert.equal(response.status,302);check(response);

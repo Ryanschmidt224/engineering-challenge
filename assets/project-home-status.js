@@ -1,14 +1,8 @@
-import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  projectHomeData,
-  matchesTask,
-} from "./project-home-model.js?v=project-home-20261128";
-import { partLabel } from "./project-presentation.js?v=workshop-values-20261128";
-import { systemLabel } from "./system-labels.js?v=capitalized-labels-20261128";
-import {
-  homeCard,
-  homeStat,
-} from "./project-home-overview.js?v=instruction-workspace-20261128";
+import { node, field } from "./workshop-ui.js";
+import { projectHomeData, matchesTask } from "./project-home-model.js";
+import { partLabel } from "./project-presentation.js";
+import { systemLabel } from "./system-labels.js";
+import { homeCard, homeStat } from "./project-home-overview.js";
 export function projectHomeStatus(ctx) {
   const { tasks, complete, notStarted, attention, overview } = projectHomeData(
       ctx.client.state,

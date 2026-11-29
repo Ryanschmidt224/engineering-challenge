@@ -1,11 +1,5 @@
-import {
-  normalizeCost,
-  costRows,
-} from "./cost-model.js?v=standard-cost-20261128";
-import {
-  normalizeCadLinks,
-  cadLinkSummary,
-} from "./cad-link-model.js?v=cad-details-20261128";
+import { normalizeCost, costRows } from "./cost-model.js";
+import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
 export const projectStatusChoices = [
   ["not_started", "Not started"],
   ["ordered", "Ordered"],

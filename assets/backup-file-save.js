@@ -1,4 +1,4 @@
-import { recordCompletedBackup } from "./backup-reminder-client.js?v=workshop-values-20261128";
+import { recordCompletedBackup } from "./backup-reminder-client.js";
 export const directBackupSaveSupported = () =>
   typeof window.showSaveFilePicker === "function";
 export const backupSaveHelp =

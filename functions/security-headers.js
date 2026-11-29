@@ -1,3 +1,4 @@
+import { staticCacheHeaders } from "./asset-cache-policy.js";
 // Keep asset-first and Worker-generated responses on the same policy. Regenerate
 // the checked-in _headers file with scripts/check-security-headers.mjs --write.
 export const SECURITY_HEADERS = Object.freeze({
@@ -40,7 +41,7 @@ export function secureResponse(response) {
 export function staticHeaderRules() {
   return (
     "# Generated from functions/security-headers.js; do not edit by hand.\n/*\n" +
-    Object.entries(SECURITY_HEADERS)
+    Object.entries({ ...SECURITY_HEADERS, ...staticCacheHeaders() })
       .map(([name, value]) => "  " + name + ": " + value)
       .join("\n") +
     "\n"

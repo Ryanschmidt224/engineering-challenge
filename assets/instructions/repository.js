@@ -1,8 +1,8 @@
 import { instructionTree, recordTree } from "../project-instruction-model.js";
-import { recordVersionView } from "../project-information.js?v=instruction-dated-history-20261129";
+import { recordVersionView } from "../project-information.js";
 import { node } from "../workshop-ui.js";
 import { editRecord, retireInstruction } from "../project-editors.js";
-import { revisions } from "./revisions.js?v=instruction-dated-history-20261129";
+import { revisions } from "./revisions.js";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function instructionRepository(ctx, item) {
   const state = () => ctx.client.state;

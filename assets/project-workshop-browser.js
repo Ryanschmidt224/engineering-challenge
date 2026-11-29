@@ -1,4 +1,4 @@
-import { workshopCatalog } from "./project-workshop-catalog.js?v=workshop-fast-photos-20261128";
+import { workshopCatalog } from "./project-workshop-catalog.js";
 import {
   node,
   field,
@@ -6,12 +6,9 @@ import {
   checkbox,
   valuesEditor,
   requestWorkshop,
-} from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  editable,
-  parentPicker,
-} from "./project-editors.js?v=instruction-workspace-20261128";
-import { present } from "./family-model.js?v=workshop-values-20261128";
+} from "./workshop-ui.js";
+import { editable, parentPicker } from "./project-editors.js";
+import { present } from "./family-model.js";
 const button = (...args) => window.BSUI.button(...args);
 
 export function addWorkshopPart(

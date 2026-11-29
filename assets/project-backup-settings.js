@@ -1,4 +1,4 @@
-import { node } from "./workshop-ui.js?v=workshop-values-20261128";
+import { node } from "./workshop-ui.js";
 import { dataTable } from "./data-table.js";
 
 const fileSize = (bytes) =>

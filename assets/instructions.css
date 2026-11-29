@@ -418,3 +418,21 @@
   margin-top: var(--space-3);
   opacity: 0.85;
 }
+.project-instruction-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.project-instruction-entry-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.project-instruction-entry-text .ui-field-row__value {
+  white-space: pre-wrap;
+}
+.project-instruction-attachments .project-picture {
+  width: min(100%, 24rem);
+  max-height: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  margin: var(--space-2) 0 0;
+}

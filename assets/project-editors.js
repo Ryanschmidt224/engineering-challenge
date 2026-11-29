@@ -2,34 +2,29 @@ import { focusCreatedInstruction } from "./project-instruction-state.js";
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
-import { workshopPartEditor } from "./project-workshop-editor.js?v=instruction-workspace-20261128";
+import { workshopPartEditor } from "./project-workshop-editor.js";
 import {
   customFields,
   purchaseFields,
   fieldHelp,
   sourceChoices,
   statusChoices,
-} from "./project-item-fields.js?v=standard-cost-20261128";
-import { identityNameLink } from "./project-identity-link.js?v=standard-cost-20261128";
-import { projectDeletionSection } from "./project-delete.js?v=workshop-values-20261128";
-import { recordLabels } from "./project-presentation.js?v=workshop-values-20261128";
+} from "./project-item-fields.js";
+import { identityNameLink } from "./project-identity-link.js";
+import { projectDeletionSection } from "./project-delete.js";
+import { recordLabels } from "./project-presentation.js";
 import { projectTree } from "./project-tree-model.js";
-import { partHistoryPrompt } from "./project-part-history.js?v=instruction-workspace-20261128";
-import { partHelp } from "./part-help.js?v=part-number-editing-20261128";
+import { partHistoryPrompt } from "./project-part-history.js";
+import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
-import {
-  node,
-  field,
-  checkbox,
-  actions,
-} from "./workshop-ui.js?v=workshop-values-20261128";
+import { node, field, checkbox, actions } from "./workshop-ui.js";
 import {
   normalizeCustomItem,
   normalizeOccurrence,
   diffCustomItems,
   formatRevisionValue,
   allocatePartNumber,
-} from "./project-item-model.js?v=standard-cost-20261128";
+} from "./project-item-model.js";
 import {
   recordPrompts,
   normalizeProjectRecord,
@@ -38,13 +33,10 @@ import {
   instructionTree,
   recordTree,
   recordParentAllowed,
-} from "./project-instruction-model.js?v=instruction-workspace-20261128";
-import { recordAttachments } from "./project-record-attachments.js?v=workshop-values-20261128";
-import { automaticBackupSection } from "./project-backup-settings.js?v=workshop-values-20261128";
-import {
-  websiteSettings,
-  ownerChoices,
-} from "./website-settings-client.js?v=offsite-backup-20261128";
+} from "./project-instruction-model.js";
+import { recordAttachments } from "./project-record-attachments.js";
+import { automaticBackupSection } from "./project-backup-settings.js";
+import { websiteSettings, ownerChoices } from "./website-settings-client.js";
 export const detailsFor = (item) =>
   normalizeCustomItem({
     name: item.name,

@@ -1,8 +1,5 @@
-import { node, field } from "./workshop-ui.js?v=workshop-values-20261128";
-import {
-  cadDetails,
-  applyCadDetails,
-} from "./cad-link-model.js?v=cad-details-20261128";
+import { node, field } from "./workshop-ui.js";
+import { cadDetails, applyCadDetails } from "./cad-link-model.js";
 import { requestResult } from "./request-result.js";
 const button = (...args) => window.BSUI.button(...args);
 export function cadLinkEditor(root, draft, name) {
@@ -38,13 +35,20 @@ export function cadLinkEditor(root, draft, name) {
       () => {
         draft.manual = !draft.manual;
         if (!draft.manual) {
-          Object.assign(draft, applyCadDetails(draft, detected));
+          Object.assign(
+            draft,
+            applyCadDetails(draft, detected, { useDetected: true }),
+          );
         }
         paint();
       },
       { variant: "secondary" },
     );
-    details.append(number, type, toggle);
+    const filename = field("Dropbox name", draft.dropboxName || "", () => {}, {
+      placeholder: "Not detected",
+    });
+    filename.lastElementChild.readOnly = true;
+    details.append(filename, number, type, toggle);
     if (draft.manual)
       details.append(node("p", "Your edits are kept during refresh.", "muted"));
   };
@@ -88,6 +92,7 @@ export function cadLinkEditor(root, draft, name) {
     draft.url,
     (value) => {
       draft.url = value.trim();
+      delete draft.dropboxName;
       generation++;
       clearTimeout(timer);
       detected = cadDetails(draft.url);
