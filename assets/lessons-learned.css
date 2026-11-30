@@ -292,6 +292,7 @@
   padding-bottom: var(--space-3);
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4, 1rem);
   padding-top: var(--space-4, 1.25rem);
@@ -304,7 +305,7 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  flex: 1;
+  flex: 1 1 8rem;
   background: transparent;
 }
 .ib-form__footer .button {
