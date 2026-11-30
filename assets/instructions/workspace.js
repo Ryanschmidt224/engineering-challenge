@@ -542,6 +542,7 @@ export function workInstructions(ctx, item, repository) {
           }),
         ),
       );
+      tools.append(...(repository.entryActions?.(entry) || []));
       compactTools(tools, entry.title);
       tile.summary.append(tools);
       const body = node("div", "", "wi-entry-body");
@@ -828,6 +829,7 @@ export function workInstructions(ctx, item, repository) {
       actions.append(
         editButton("Edit development entry", () => showLog(entry)),
         editButton("Update work instructions", () => promote(entry)),
+        ...(repository.logActions?.(entry) || []),
       );
       body.append(actions);
       tile.root.append(body);

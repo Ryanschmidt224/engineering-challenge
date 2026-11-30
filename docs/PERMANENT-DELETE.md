@@ -1,48 +1,29 @@
-# Permanent deletion: approved scope and implementation work
+# Restricted permanent deletion
 
-Owner request, November 29, 2026: provide permanent deletion throughout the website wherever Archive/Retire is offered, including feature-tree placements, instructions, photos and saved revisions. No existing user data may be deleted as part of implementation/testing.
+The owner chose restricted Delete for unused items, with Archive retained for referenced items. This supersedes the earlier request to erase individual items from saved revisions. No existing owner data is deleted by implementation or testing.
 
-## Owner decisions
+## Behavior
 
-- Delete only the selected placement. Keep the underlying engineering definition while any other placement remains. Erase definition-owned data only after its last placement is removed.
-- Latest decision supersedes the earlier history-erasure request: allow Delete only for unused items; if current content or saved revisions refer to the item, refuse Delete and retain Archive. Do not rewrite saved history.
-- Downloaded and earlier whole-site backups may retain prior copies. Existing whole-site backup retention remains unchanged.
+Delete remains visible beside the existing item actions, including archived-item views. Unavailable actions are greyed out and explain the dependency on hover/focus: “Cannot delete because other items or saved revisions use this item. Archive it instead.” Photo and revision controls explain their specific saved connection. The server enforces the same restriction; a preview is not authorization.
 
-## Surface inventory
+| Area | Allowed removal | Connections that block removal |
+| --- | --- | --- |
+| Feature tree | Selected leaf placement; its definition only after the last unused placement | Children, archive groups, saved references; last-placement definitions with instructions, records, media, linked files or history |
+| Work instructions | Unused step | Child steps, entries, photos, development sources, saved/current/staged references |
+| Instruction/development entries | Unreferenced entry metadata | Child records, linked files, source links or saved/current/staged references; normal recorded history keeps most entries referenced |
+| Workshop | Empty leaf category, template or unused product | Children, fields, products, uses, attachments and current/frozen project references |
+| Lessons Learned | Unused lesson | Attached photos, links including title aliases, and current/frozen project references |
+| Photos, attached files and saved revisions | Delete stays visible and disabled | They remain associated with their item or immutable evidence; existing Remove/Archive actions retain their meaning |
+| Projects | Existing full-project permanent deletion | Existing typed-name, receipt, cleanup and retry behavior is unchanged |
 
-| Area | Targets |
-| --- | --- |
-| Project feature tree | Part/tool placements; assemblies and their selected subtree; archived placements |
-| Work instructions | Steps, child entries, dated instruction copies and their attachments |
-| Development log | Attempts and attached photos; clear source links in surviving instructions |
-| Project photos/files | Gallery entries, history/record attachments, saved CAD uploads and CAD links |
-| Project history | Saved part revisions, records and archived content |
-| Workshop | Categories, templates/families, products, photos and references |
-| Lessons Learned | Lessons and attached photos |
-| Projects | Existing permanent project deletion remains the reference behavior |
+Removing one of several placements preserves the underlying part and its other placements. An independent imported Workshop copy remains unchanged. No cascading subtree deletion is introduced. Current or saved references block removal; saved history and frozen hashes stay unchanged. External Dropbox objects are never deleted.
 
-## Required implementation properties
+## Implementation boundaries
 
-Use the existing owner/origin/revision/operation guards and shared confirmation dialog. Present archive and permanent delete as distinct actions in active and archived views. Preview descendant/reference effects before confirmation. Preserve other placements, independent imported Workshop copies and unrelated content. A second command retry must finish or replay the original operation, never repeat its effects against replacement data.
+Project deletion commands reuse owner/origin, project revision, atomic admission and operation replay. Conditional metadata deletion checks dependencies again in the committed statement. Workshop and Lessons Learned reuse their existing owner/origin and integer revision contracts; a retry after successful removal returns success while the target remains absent. A stale revision or newly linked item refuses deletion.
 
-Deletion spans D1 and R2, so admission and completion need durable receipts, a bounded file-cleanup phase and visible retry state. Reject new conflicting writes while a deletion is admitted. Never delete an object merely because its UI link is removed: determine whether surviving current or saved content still uses it. Never delete an external Dropbox object; delete the website link only.
+The change has no migration, new dependency, history-redaction system or R2 cleanup job. Associated photo/file metadata blocks individual deletion, so these actions never delete stored bytes. Existing backups and downloads may retain older copies. Existing whole-project cleanup, deletion fences, project-number reservations, backup readers and restore fences remain intact.
 
-History uses content-deduplicated, hashed frozen values. Any current or historical reference blocks Delete. Keep these snapshots unchanged; no history-redaction or hash-rewriting system is in scope.
+## Verification
 
-For consistency, keep Delete in the same action position for every eligible item type. It remains visible but greyed out when blocked, with a hover/focus explanation: Cannot delete because other items or saved revisions use this item. Archive it instead. Enforce the same dependency check on the server; UI state is not authorization.
-
-Preserve permanent project-number reservations and operation/deletion fences. Define part-number behavior explicitly when moving its reservations out of erasable configuration records. Backups must include any new deletion/cleanup receipts. Test restore of both completed and interrupted deletion states.
-
-## Verification before release
-
-- Cross-project/owner isolation, stale revisions, same-origin refusal and operation replay.
-- Selected placement versus shared engineering definition; nested assemblies and archived descendants.
-- Saved-revision references block deletion; frozen-value hashes and unrelated evidence remain unchanged.
-- Shared photo retention; unreferenced bytes removed; failed/interrupted R2 deletion resumes.
-- Workshop/project independence, linked-category descendants and lesson attachments.
-- Active/archive menus, cancel/confirm/retry flows, desktop and phone.
-- New whole-site/project export and independent restore remain readable after deletion.
-
-## Status
-
-Inventory and latest restricted policy are recorded. Draft implementation now covers unused instruction-step preview/deletion, shared disabled-menu behavior and confirmation. It has native tests for ownership, concurrency, confirmation, retry and saved-reference refusal. It is not deployed; remaining item types and broader browser coverage are unfinished. The small Checklist Note limit, redundant-empty-message removal and Dropbox part-number field removal are separate UI work in PR #188.
+Native tests cover owner isolation, origin refusal, confirmation, stale revisions, project operation replay, shared placements, saved-reference refusal, lesson aliases, photo retention and unchanged history. Project export and independent import-copy are checked after a successful unused-step deletion. Browser tests cover confirmation/cancellation, disabled explanations, tree navigation and Workshop/Lessons workflows at desktop and phone widths. Release still requires all repository, browser and Cloudflare checks to pass.

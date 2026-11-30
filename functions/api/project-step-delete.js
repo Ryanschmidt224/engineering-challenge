@@ -2,7 +2,7 @@
 // rewritten and no file storage is touched by this command.
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
 import { stepRow } from "./project-instruction-commands.js";
-import { storageJSONColumns } from "./project-storage-references.js";
+import { projectReferenceConditions } from "./project-delete-references.js";
 const blocked =
   "Cannot delete because other items or saved revisions use this item. Archive it instead.";
 export function unusedStepConditions(projectId, stepId) {
@@ -20,14 +20,9 @@ export function unusedStepConditions(projectId, stepId) {
       values: [projectId, stepId],
     },
   ];
-  for (const [table, columns] of Object.entries(storageJSONColumns)) {
-    for (const column of columns) {
-      clauses.push({
-        sql: `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE t.project_id=? ${table === "steps" ? "AND t.id<>?" : ""} AND t.${column} IS NOT NULL AND (NOT json_valid(t.${column}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${column}) THEN t.${column} ELSE 'null' END) j WHERE j.type='text' AND j.atom=?)))`,
-        values: [projectId, ...(table === "steps" ? [stepId] : []), stepId],
-      });
-    }
-  }
+  clauses.push(
+    ...projectReferenceConditions(projectId, stepId, { ignoreStep: stepId }),
+  );
   return clauses;
 }
 export async function stepDeletePreview(db, project, id) {

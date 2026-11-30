@@ -1,3 +1,4 @@
+import { catalogUnusedDeleteControl } from "./catalog-unused-delete.js";
 import { workshopReferences } from "./workshop-references.js";
 import { renderFamilyEditor } from "./workshop-template-editor.js";
 import { costRows, workshopCost } from "./cost-model.js";
@@ -570,6 +571,27 @@ function renderDetail() {
       ),
     ),
   );
+  heading.querySelector(".actions")?.append(
+    catalogUnusedDeleteControl({
+      api: "/api/workshop",
+      kind: entity,
+      name: record.name,
+      id: record.id,
+      revision: record.revision,
+      onDeleted: async () => {
+        if (entity === "product") selectedProduct = "";
+        else {
+          selectedFamily = "";
+          selectedProduct = "";
+        }
+        await refresh();
+        renderDetail();
+        updateLocation();
+        status("Permanently deleted.");
+      },
+      onError: (message) => status(message, true),
+    }),
+  );
   if (entity !== "family")
     heading.append(
       button(
@@ -892,6 +914,26 @@ function categoryDialog(rename = false) {
         },
         "button--quiet",
       ),
+    );
+  if (old)
+    form.append(
+      catalogUnusedDeleteControl({
+        api: "/api/workshop",
+        kind: "category",
+        name: old.name,
+        id: old.id,
+        revision: old.revision,
+        onDeleted: async () => {
+          dialog.close();
+          selectedCategory = "";
+          await refresh();
+          renderDetail();
+          status("Category permanently deleted.");
+        },
+        onError: (message) => {
+          error.textContent = message;
+        },
+      }),
     );
   dialog.append(form);
   dialog.showModal();

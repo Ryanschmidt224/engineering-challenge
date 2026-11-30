@@ -1,3 +1,4 @@
+import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
 import { mediaUploadFeedback } from "./media-upload-feedback.js";
 import { fileDropTarget } from "./file-selection.js";
@@ -462,7 +463,20 @@ export function orderedPhotoGallery(
       "project-library-main-label",
     );
     tiles.set(photo.id, { tile, earlier, later, label });
-    tile.append(image, name, label, actions(earlier, later, remove));
+    tile.append(
+      image,
+      name,
+      label,
+      actions(
+        earlier,
+        later,
+        remove,
+        linkedDeleteControl(
+          "Delete photo",
+          "Cannot delete because this photo is attached to this item or saved history. Remove it from the gallery instead.",
+        ),
+      ),
+    );
     grid.append(tile);
   });
   const feedback = mediaUploadFeedback(),

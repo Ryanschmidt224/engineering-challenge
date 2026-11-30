@@ -1,3 +1,4 @@
+import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { systemLabel } from "./system-labels.js";
 import { projectLabel } from "./project-identity.js";
 import { partNumberSeparator, partLabel } from "./project-presentation.js";
@@ -430,6 +431,12 @@ export function renderProjectTree(
       } catch {
         archiveTooLarge = true;
       }
+      const deletion = unusedProjectDeleteControl(local, {
+        path: "/occurrences/" + occurrence.id,
+        title: item.name,
+        label: item.is_assembly ? "Delete subassembly" : "Delete part",
+        placement: true,
+      });
       const menu = (event) =>
         contextMenu(more, event, [
           ...(item.is_assembly ? addActions(occurrence.id) : []),
@@ -457,6 +464,13 @@ export function renderProjectTree(
                       " placements per action. Archive smaller child groups first; nothing has changed.",
                   )
                 : archivePlacement(local, item, more),
+          },
+          {
+            label: deletion.textContent,
+            disabled: deletion.disabled,
+            title: deletion.title,
+            load: deletion.bsMenuLoad,
+            run: () => deletion.click(),
           },
         ]);
       row.dataset.reorderable = "";

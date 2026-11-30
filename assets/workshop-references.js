@@ -1,3 +1,4 @@
+import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { systemLabel } from "./system-labels.js";
 import { actionBar } from "./photo-editor.js";
 import { workshopProductPhotos } from "./workshop-product-photos.js";
@@ -101,6 +102,7 @@ export function workshopReferences({
             }),
           "button--quiet",
         );
+        row.append(linkedDeleteControl("Delete reference"));
         if (image) actionBar(image, { content: archiveButton });
         else row.append(archiveButton);
       } else if (image) {

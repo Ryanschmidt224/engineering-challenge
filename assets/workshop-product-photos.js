@@ -1,3 +1,4 @@
+import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { requestResult } from "./request-result.js";
 import { actionBar, uploadPanel } from "./photo-editor.js";
 import { node, button, panel } from "./workshop-ui.js";
@@ -47,6 +48,7 @@ export function workshopProductPhotos({
           "button--quiet",
         ),
       });
+    if (canEdit) row.append(linkedDeleteControl("Delete photo"));
     list.append(row);
   }
   if (list.childElementCount) section.append(list);

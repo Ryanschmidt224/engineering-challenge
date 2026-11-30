@@ -1,3 +1,5 @@
+import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
+import {placementDeletePreview,deleteUnusedPlacement} from "./project-placement-delete.js";
 import {stepDeletePreview,deleteUnusedStep} from "./project-step-delete.js";
 import {orderInstructions} from "./project-instruction-order.js";
 import {backupReminderResponse} from './backup-reminder.js';
@@ -60,6 +62,8 @@ export async function handleProjectWorkspace(request,env,owner){
   const [,area,id,action]=path;
   if(method==="PUT"&&area==="files"&&path.length===4&&action==="bytes")return engineJSON(await uploadFile(request,env,owner,project,id));
   if(method==="GET"){
+   if(area==="records"&&path.length===4&&action==="delete-preview")return engineJSON(await recordDeletePreview(db,project,id));
+   if(area==="occurrences"&&path.length===4&&action==="delete-preview")return engineJSON(await placementDeletePreview(db,project,id));
    if(area==="steps"&&path.length===4&&action==="delete-preview")return engineJSON(await stepDeletePreview(db,project,id));
    if(area==="catalog"&&path.length===2)return engineJSON(await workshopChoices(db,url.searchParams));
    if(area==="bom"&&path.length===2){const state=await workspaceState(db,project);return engineJSON({rows:projectBOM(state.items,state.occurrences,url.searchParams.get("occurrence")||null)});}
@@ -78,6 +82,7 @@ export async function handleProjectWorkspace(request,env,owner){
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){
+    if(path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedPlacement(db,input,project,id,body));
     if(path.length===4&&method==="POST"&&action==="reorder")return engineJSON(await reorderPlacements(db,input,project,id,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await editPlacement(db,input,project,id,body));
     if(path.length===4&&method==="POST"&&["archive","restore"].includes(action))return engineJSON(await changePlacementLife(db,input,project,id,action==="restore",body));
@@ -109,6 +114,7 @@ export async function handleProjectWorkspace(request,env,owner){
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editStep(db,input,project,id,body));
     if(path.length===4&&method==="POST"&&["retire","restore"].includes(action))return engineJSON(await commands.changeStepLife(db,input,project,id,action==="restore",body));
    }
+   if(area==="records"&&path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedRecord(db,input,project,id,body));
    if(area==="records"&&path.length===3&&method==="PATCH")return engineJSON(await commands.editRecord(db,input,project,id,body));
    if(area==="media"){
     if(path.length===2&&method==="POST")return engineJSON(await addMedia(db,input,project,body));

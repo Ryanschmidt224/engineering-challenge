@@ -1,3 +1,7 @@
+import {
+  catalogUnusedDeleteControl,
+  linkedDeleteControl,
+} from "./catalog-unused-delete.js";
 import { requestResult } from "./request-result.js";
 // Lessons Learned page (browser). Mount with: initLessons(document.getElementById("lessons-learned")).
 //
@@ -661,6 +665,22 @@ export function initLessons(root) {
             }
           },
         }),
+        bit.archived
+          ? catalogUnusedDeleteControl({
+              api,
+              kind: "lesson",
+              id: bit.id,
+              name: titleOf(bit),
+              revision: bit.revision,
+              onDeleted: async () => {
+                state.selected = "";
+                rememberLocation();
+                await load();
+                say("Lesson permanently deleted.");
+              },
+              onError: (message) => say(message, true),
+            })
+          : null,
       ),
       h(
         "section",
@@ -936,7 +956,7 @@ export function initLessons(root) {
           h(
             "div",
             { class: "ib-photos" },
-            step.photos.map((id) =>
+            step.photos.flatMap((id) => [
               h(
                 "button",
                 {
@@ -952,7 +972,11 @@ export function initLessons(root) {
                 },
                 photoImg(id, "ib-photo ib-photo--small"),
               ),
-            ),
+              linkedDeleteControl(
+                "Delete photo",
+                "Cannot delete because this photo is attached to a lesson step. Remove it from the step instead.",
+              ),
+            ]),
             h("button", {
               type: "button",
               class: "button ib-add-photo",
@@ -1105,6 +1129,26 @@ export function initLessons(root) {
           class: "ib-text-button ib-text-button--danger",
           text: "Archive",
           onclick: removeBit,
+        }),
+        catalogUnusedDeleteControl({
+          api,
+          kind: "lesson",
+          name: () => titleOf(state.draft?.record || record),
+          id: record.id,
+          revision: () => state.draft?.expectedRevision,
+          prepare: async () => {
+            if (state.pendingPhotos)
+              throw Error("Finish the pending photo upload first.");
+            await save();
+          },
+          onDeleted: async () => {
+            state.draft = null;
+            state.selected = "";
+            persistDraft();
+            await load();
+            say("Lesson permanently deleted.");
+          },
+          onError: (message) => say(message, true),
         }),
         statusLine,
         h("button", {

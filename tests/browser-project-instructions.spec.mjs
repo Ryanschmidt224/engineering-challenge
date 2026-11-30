@@ -540,3 +540,39 @@ test("Delete remains visible with a dependency tooltip and deletes an unused ste
   ).toBeVisible();
   expect((await f.state()).steps.map((s) => s.title)).toEqual(["Solder"]);
 });
+
+test("unused tree placement deletion returns to project home and leaves other parts intact", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  const added = await f.write("/items", {
+    details: { name: "Unused bracket" },
+  });
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Actions for Unused bracket", exact: true })
+    .click();
+  const action = page.getByRole("menuitem", {
+    name: "Delete part",
+    exact: true,
+  });
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Permanently delete placement",
+    exact: true,
+  });
+  await expect(dialog).toContainText("Other placements remain");
+  await dialog
+    .getByRole("button", { name: "Delete part", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Project page view", exact: true }),
+  ).toBeVisible();
+  const state = await f.state();
+  expect(state.items.some((i) => i.id === added.itemId)).toBe(false);
+  expect(state.items.some((i) => i.id === f.itemId)).toBe(true);
+});

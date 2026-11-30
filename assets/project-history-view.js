@@ -1,3 +1,5 @@
+import { unusedProjectDeleteControl } from "./project-unused-delete.js";
+import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
 import { partLabel } from "./project-presentation.js";
 import { recordLabels, cadFileLabel } from "./project-presentation.js";
@@ -167,6 +169,12 @@ export async function showEvent(ctx, id, container) {
       );
   }
   if (event.payload.snapshot) {
+    const deletion = linkedDeleteControl(
+      "Delete revision",
+      "Cannot delete because this saved revision is linked to the part’s history.",
+    );
+    deletion.dataset.pageEdit = "";
+    body.append(deletion);
     const comparison = savedComparison(ctx, event);
     if (comparison) body.append(comparison);
     body.append(savedPartView(ctx, event));
@@ -414,7 +422,22 @@ async function showRemoved(ctx, entry, container) {
     body.append(
       node("p", "Restore the parent item before restoring this step."),
     );
+  const deletion = unusedProjectDeleteControl(
+    { ...ctx, itemId: item.id, occurrenceId: occurrence.id },
+    {
+      path: step ? "/steps/" + step.id : "/occurrences/" + occurrence.id,
+      title: step ? step.title : item.name,
+      label: step ? "Delete step" : "Delete item",
+      placement: !step,
+    },
+  );
+  body.append(deletion);
   container.replaceChildren(body);
+  void deletion.bsMenuLoad().catch(() => {
+    deletion.disabled = true;
+    deletion.title =
+      "Cannot check linked items right now. Reload and try again.";
+  });
 }
 export function createHistoryView(ctx, memo) {
   memo.archiveType ||= "all";
