@@ -28,6 +28,9 @@
   --color-text: #283b35;
   --color-text-muted: #5d7167;
   --color-text-subtle: #71867c;
+  --color-disabled-surface: #dfe3e0;
+  --color-disabled-text: #515c55;
+  --color-disabled-border: #aeb8b1;
   --color-on-accent: #ffffff;
   --color-on-media: #ffffff;
 

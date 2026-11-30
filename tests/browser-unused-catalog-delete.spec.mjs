@@ -106,8 +106,34 @@ for (const width of [390, 1440]) {
       });
       await expect(blocked).toContainText(/other items or saved revisions/);
       await expect(
-        blocked.getByRole("button", { name: "Delete template", exact: true }),
+        blocked.getByRole("button", {
+          name: "Delete unavailable",
+          exact: true,
+        }),
       ).toBeDisabled();
+      const unavailable = blocked.getByRole("button", {
+        name: "Delete unavailable",
+        exact: true,
+      });
+      await expect(unavailable).toHaveCSS(
+        "background-color",
+        "rgb(223, 227, 224)",
+      );
+      await expect(unavailable).toHaveCSS("color", "rgb(81, 92, 85)");
+      await expect(unavailable).toHaveCSS("opacity", "1");
+      await expect(unavailable).toHaveCSS("cursor", "not-allowed");
+      await expect(
+        unavailable.locator('svg[aria-hidden="true"]'),
+      ).toBeVisible();
+      await expect(unavailable).toHaveAttribute(
+        "aria-describedby",
+        /delete-check-/,
+      );
+      await unavailable.hover({ force: true });
+      await expect(unavailable).toHaveCSS(
+        "background-color",
+        "rgb(223, 227, 224)",
+      );
       await page.screenshot({
         path: info.outputPath("linked-template-delete-dialog.png"),
       });
@@ -201,7 +227,7 @@ for (const width of [390, 1440]) {
       await linked.click();
       await expect(dialog).toContainText(/other items or saved revisions/);
       await expect(
-        dialog.getByRole("button", { name: "Delete lesson", exact: true }),
+        dialog.getByRole("button", { name: "Delete unavailable", exact: true }),
       ).toBeDisabled();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     },

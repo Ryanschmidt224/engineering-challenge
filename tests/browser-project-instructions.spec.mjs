@@ -152,7 +152,10 @@ for (const width of [1440, 390])
       });
       await expect(photoDelete).toContainText(/saved connections/);
       await expect(
-        photoDelete.getByRole("button", { name: "Delete photo", exact: true }),
+        photoDelete.getByRole("button", {
+          name: "Delete unavailable",
+          exact: true,
+        }),
       ).toBeDisabled();
       await photoDelete
         .getByRole("button", { name: "Cancel", exact: true })
@@ -550,7 +553,7 @@ test("Delete checks links inside its dialog and deletes an unused step after con
   });
   await expect(blocked).toContainText(/used elsewhere/);
   await expect(
-    blocked.getByRole("button", { name: "Delete step", exact: true }),
+    blocked.getByRole("button", { name: "Delete unavailable", exact: true }),
   ).toBeDisabled();
   await blocked.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
@@ -783,18 +786,24 @@ for (const width of [390, 1440]) {
           exact: true,
         }),
       ).toBeVisible();
-      await expect(confirm).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Checking…", exact: true }),
+      ).toBeDisabled();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       release();
       await expect(dialog).not.toBeVisible();
       expect((await f.state()).steps.some((s) => s.id === f.second)).toBe(true);
       await (await open()).click();
       await expect(dialog).toContainText("Cannot check linked items right now");
-      await expect(confirm).toBeDisabled();
+      await expect(
+        dialog.getByRole("button", { name: "Delete unavailable", exact: true }),
+      ).toBeDisabled();
       await dialog
         .getByRole("button", { name: "Retry check", exact: true })
         .click();
       await expect(confirm).toBeEnabled();
+      await expect(confirm).not.toHaveClass(/ui-button--unavailable/);
+      await expect(confirm).toHaveCSS("background-color", "rgb(168, 63, 62)");
       await expect(dialog.getByRole("progressbar")).toBeHidden();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       expect((await f.state()).steps.some((s) => s.id === f.second)).toBe(true);
