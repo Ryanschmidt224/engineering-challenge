@@ -464,11 +464,12 @@ test("step checklist notes enforce 50 characters without truncating older notes"
   await page.reload();
   await f.work.locator(":scope > summary").click();
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
-  const tile = f.work
-    .locator("[data-wi-step]")
-    .filter({
-      has: page.getByRole("heading", { name: "Solder", exact: true }),
-    });
+  await expect(
+    f.work.getByText("No entries yet.", { exact: true }),
+  ).toHaveCount(0);
+  const tile = f.work.locator("[data-wi-step]").filter({
+    has: page.getByRole("heading", { name: "Solder", exact: true }),
+  });
   await tile.getByRole("button", { name: "Edit step", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Edit step", exact: true });
   const note = dialog.getByLabel("Checklist Note", { exact: true });

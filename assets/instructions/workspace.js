@@ -737,8 +737,7 @@ export function workInstructions(ctx, item, repository) {
         const entries = node("div", "", "wi-entry-list");
         entries.dataset.wiList = step.id;
         renderEntries(step, null, entries);
-        if (!step.entries.length)
-          entries.append(node("p", "No entries yet.", "muted"));
+
         const add = createButton("Add entry", () => showEntry(step));
         add.classList.add("wi-add-entry");
         body.append(entries, add);
