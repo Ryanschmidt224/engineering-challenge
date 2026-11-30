@@ -452,3 +452,38 @@ test("left instruction list shares step context actions and archives only after 
     page.getByRole("button", { name: "Show instruction Inspect", exact: true }),
   ).toBeVisible();
 });
+
+test("step checklist notes enforce 50 characters without truncating older notes", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  const old = "A".repeat(51);
+  await f.write("/steps/" + f.first, { title: "Solder", body: old }, "PATCH");
+  await page.reload();
+  await f.work.locator(":scope > summary").click();
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await expect(
+    f.work.getByText("No entries yet.", { exact: true }),
+  ).toHaveCount(0);
+  const tile = f.work.locator("[data-wi-step]").filter({
+    has: page.getByRole("heading", { name: "Solder", exact: true }),
+  });
+  await tile.getByRole("button", { name: "Edit step", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit step", exact: true });
+  const note = dialog.getByLabel("Checklist Note", { exact: true });
+  await expect(note).toHaveAttribute("maxlength", "50");
+  await expect(note).toHaveValue(old);
+  await dialog.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "50 characters or fewer",
+  );
+  expect((await f.state()).steps.find((s) => s.id === f.first).body).toBe(old);
+  await note.fill("B".repeat(50));
+  await dialog.getByRole("button", { name: "Save step", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  expect((await f.state()).steps.find((s) => s.id === f.first).body).toBe(
+    "B".repeat(50),
+  );
+});

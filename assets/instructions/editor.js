@@ -24,6 +24,7 @@ export function editor(
     });
     const input = row.lastElementChild;
     if (spec.rows) input.rows = spec.rows;
+    if (spec.maxLength) input.maxLength = spec.maxLength;
     form.append(row);
     controls[spec.key] = input;
   }
@@ -127,6 +128,14 @@ export function editor(
       error.textContent =
         "Finish or retry the selected photo uploads before saving.";
       return;
+    }
+    for (const spec of fields) {
+      if (spec.maxLength && controls[spec.key].value.length > spec.maxLength) {
+        error.textContent =
+          spec.label + " must be " + spec.maxLength + " characters or fewer.";
+        controls[spec.key].focus();
+        return;
+      }
     }
     busy = true;
     form.inert = true;
