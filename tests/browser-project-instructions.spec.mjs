@@ -61,6 +61,12 @@ async function setup(page, request, context) {
     "/project.html?" +
       new URLSearchParams({ project, item: itemId, occurrence: occurrenceId }),
   );
+  const work = page.locator('[data-section="work-instructions"]');
+  await expect(work).not.toHaveAttribute("open", "");
+  await expect(
+    page.locator('[data-section="development-log"]'),
+  ).not.toHaveAttribute("open", "");
+  await work.locator(":scope > summary").click();
   return {
     project,
     itemId,
@@ -155,6 +161,7 @@ for (const width of [1440, 390])
         }),
       ).toBeChecked();
       await page.reload();
+      await f.work.locator(":scope > summary").click();
       await expect(
         w.getByRole("checkbox", {
           name: "Complete entry: Continuity",
@@ -193,6 +200,7 @@ for (const width of [1440, 390])
       await d.getByRole("button", { name: "Save entry", exact: true }).click();
       await expect(d).not.toBeVisible();
       await page.reload();
+      await f.work.locator(":scope > summary").click();
       await expect(w).toContainText("Check with the lid fully seated");
       expect(
         (await f.state()).steps.find((s) => s.title === "Fit enclosure"),
@@ -253,6 +261,7 @@ test("a lost committed step save retries once, and stale edits retain the draft 
   await d.getByRole("button", { name: "Save step", exact: true }).click();
   await expect(d).not.toBeVisible();
   await page.reload();
+  await f.work.locator(":scope > summary").click();
   await expect(f.work).toContainText("My retained draft");
 });
 test("development stays separate and promotes an editable draft without removing the log", async ({
@@ -262,6 +271,7 @@ test("development stays separate and promotes an editable draft without removing
 }) => {
   const f = await setup(page, request, context),
     logs = page.locator('[data-section="development-log"]');
+  await logs.locator(":scope > summary").click();
   await logs
     .getByRole("button", { name: "Add development entry", exact: true })
     .click();
@@ -299,6 +309,7 @@ test("development stays separate and promotes an editable draft without removing
   await expect(logs).toContainText("Connector trial");
   await expect(f.work).toContainText("Check cable clearance");
   await page.reload();
+  await f.work.locator(":scope > summary").click();
   const saved = await f.state();
   expect(
     saved.records.find((r) => r.fields.category === "development").step_id,
@@ -314,6 +325,7 @@ test("development stays separate and promotes an editable draft without removing
       exact: true,
     }),
   ).toBeVisible();
+  await logs.locator(":scope > summary").click();
   await logs
     .getByLabel("Filter development by prototype", { exact: true })
     .selectOption("Prototype 2");
@@ -331,6 +343,7 @@ test("pointer drag reorders real steps while the instruction pane auto-scrolls",
       body: "Instruction details.\n".repeat(12),
     });
   await page.reload();
+  await f.work.locator(":scope > summary").click();
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
   const pane = f.work.getByRole("region", {
     name: "Instruction steps (scrollable)",
@@ -368,6 +381,7 @@ test("instruction history uses dates and conceals duplicate saved instruction me
     entryDetails: { whatChanged: "Connector setup saved" },
   });
   await page.reload();
+  await f.work.locator(":scope > summary").click();
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
   const step = f.work.locator('[data-wi-step="' + f.first + '"]');
   const history = step.locator('[data-section="instruction-revisions"]');
@@ -399,4 +413,42 @@ test("instruction history uses dates and conceals duplicate saved instruction me
   expect(original.event.payload.snapshot.steps[0].detailed_note).toBe(
     "Inspect alignment before finishing the joints",
   );
+});
+
+test("left instruction list shares step context actions and archives only after confirmation", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  const nav = page.getByRole("button", {
+    name: "Show instruction Solder",
+    exact: true,
+  });
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await nav.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit page", exact: true }).click();
+  await nav.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Edit step", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "Archive step", exact: true })
+    .click();
+  let dialog = page.getByRole("dialog", { name: "Archive step", exact: true });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(nav).toBeVisible();
+  await nav.click({ button: "right" });
+  await page
+    .getByRole("menuitem", { name: "Archive step", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Archive step", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(nav).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show instruction Inspect", exact: true }),
+  ).toBeVisible();
 });
