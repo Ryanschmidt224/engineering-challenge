@@ -53,12 +53,43 @@ export function contextMenu(
     control.className = "ui-button ui-button--quiet";
     control.textContent = item.label;
     control.setAttribute("role", "menuitem");
+    let blocked = !!item.disabled;
+    const update = (state) => {
+      blocked = !!state.disabled;
+      control.setAttribute("aria-disabled", String(blocked));
+      control.title = state.title || "";
+      if (state.title) control.setAttribute("aria-description", state.title);
+      else control.removeAttribute("aria-description");
+    };
+    update(
+      item.load
+        ? { ...item, disabled: true, title: "Checking linked items…" }
+        : item,
+    );
+    if (item.load)
+      Promise.resolve()
+        .then(item.load)
+        .then((state) => {
+          if (control.isConnected) update(state);
+        })
+        .catch(() => {
+          if (control.isConnected)
+            update({
+              disabled: true,
+              title:
+                "Cannot check linked items right now. Reload and try again.",
+            });
+        });
     if (item.href) {
       control.href = item.href;
-      control.addEventListener("click", close);
+      control.addEventListener("click", (e) => {
+        if (blocked) e.preventDefault();
+        else close();
+      });
     } else {
       control.type = "button";
       control.onclick = () => {
+        if (blocked) return;
         close();
         void item.run();
       };

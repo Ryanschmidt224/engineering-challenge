@@ -1,3 +1,4 @@
+import {stepDeletePreview,deleteUnusedStep} from "./project-step-delete.js";
 import {orderInstructions} from "./project-instruction-order.js";
 import {backupReminderResponse} from './backup-reminder.js';
 import {websiteSettingsBody,websiteSettingsResponse} from './website-settings.js';
@@ -59,6 +60,7 @@ export async function handleProjectWorkspace(request,env,owner){
   const [,area,id,action]=path;
   if(method==="PUT"&&area==="files"&&path.length===4&&action==="bytes")return engineJSON(await uploadFile(request,env,owner,project,id));
   if(method==="GET"){
+   if(area==="steps"&&path.length===4&&action==="delete-preview")return engineJSON(await stepDeletePreview(db,project,id));
    if(area==="catalog"&&path.length===2)return engineJSON(await workshopChoices(db,url.searchParams));
    if(area==="bom"&&path.length===2){const state=await workspaceState(db,project);return engineJSON({rows:projectBOM(state.items,state.occurrences,url.searchParams.get("occurrence")||null)});}
    if(area==="occurrences"&&path.length===4&&["archive-preview","restore-preview"].includes(action))return engineJSON(await lifePreview(db,project,id,action==="restore-preview"));
@@ -101,6 +103,7 @@ export async function handleProjectWorkspace(request,env,owner){
     if(path.length===5&&method==="POST"&&action==="steps"&&path[4]==="reorder")return engineJSON(await commands.reorderSteps(db,input,project,id,body));
    }
    if(area==="steps"){
+    if(path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedStep(db,input,project,id,body));
     if(path.length===4&&method==="POST"&&action==="revisions")return engineJSON(await commands.editStep(db,input,project,id,body,{revision:true}));
     if(path.length===4&&method==="POST"&&action==="reorder-records")return engineJSON(await commands.reorderRecords(db,input,project,id,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editStep(db,input,project,id,body));

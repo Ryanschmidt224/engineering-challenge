@@ -45,4 +45,4 @@ Preserve permanent project-number reservations and operation/deletion fences. De
 
 ## Status
 
-Inventory and latest restricted policy are recorded. Permanent item-deletion endpoints and menus are not implemented or deployed yet. The small Checklist Note limit, redundant-empty-message removal and Dropbox part-number field removal are separate UI work in PR #188.
+Inventory and latest restricted policy are recorded. Draft implementation now covers unused instruction-step preview/deletion, shared disabled-menu behavior and confirmation. It has native tests for ownership, concurrency, confirmation, retry and saved-reference refusal. It is not deployed; remaining item types and broader browser coverage are unfinished. The small Checklist Note limit, redundant-empty-message removal and Dropbox part-number field removal are separate UI work in PR #188.

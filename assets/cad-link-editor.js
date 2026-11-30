@@ -14,13 +14,6 @@ export function cadLinkEditor(root, draft, name) {
     timer;
   const paint = () => {
     details.replaceChildren();
-    const number = field(
-      "Dropbox part number",
-      draft.partNumber || "",
-      (value) => (draft.partNumber = value),
-      { placeholder: "Not detected" },
-    );
-    number.lastElementChild.readOnly = !draft.manual;
     const type = field(
       "File type",
       draft.fileType || "",
@@ -29,7 +22,6 @@ export function cadLinkEditor(root, draft, name) {
     );
     type.lastElementChild.readOnly = !draft.manual;
     type.lastElementChild.maxLength = 120;
-    number.lastElementChild.maxLength = 120;
     const toggle = button(
       draft.manual ? "Use detected details" : "Manually edit details",
       () => {
@@ -48,7 +40,7 @@ export function cadLinkEditor(root, draft, name) {
       placeholder: "Not detected",
     });
     filename.lastElementChild.readOnly = true;
-    details.append(filename, number, type, toggle);
+    details.append(filename, type, toggle);
     if (draft.manual)
       details.append(node("p", "Your edits are kept during refresh.", "muted"));
   };
@@ -113,7 +105,6 @@ export function cadLinkEditor(root, draft, name) {
     details,
     status,
     button("Refresh", refresh, { variant: "secondary" }),
-    node("p", "Website and Dropbox part numbers are kept separately.", "muted"),
   );
   paint();
   root.closest("form")?.addEventListener(

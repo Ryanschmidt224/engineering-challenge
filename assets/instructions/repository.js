@@ -1,3 +1,4 @@
+import { deleteStepControl } from "./delete.js";
 import { instructionTree, recordTree } from "../project-instruction-model.js";
 import { recordVersionView } from "../project-information.js";
 import { node } from "../workshop-ui.js";
@@ -246,6 +247,7 @@ export function instructionRepository(ctx, item) {
         state().steps.find((s) => s.id === step.id),
       ),
     stepActions: (step) => [
+      deleteStepControl(ctx, step),
       window.BSUI.button(
         "Archive step",
         () =>

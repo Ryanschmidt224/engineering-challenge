@@ -14,6 +14,13 @@ import { dragHandle } from "./drag.js";
 const button = (label, fn, variant = "quiet") =>
   window.BSUI.button(label, fn, { variant, small: true });
 const transient = new Map();
+const contextAction = (control) => ({
+  label: control.textContent,
+  disabled: control.disabled,
+  title: control.title,
+  load: control.bsMenuLoad,
+  run: () => control.click(),
+});
 function instructionFields(item = {}) {
   const notes = instructionNotes(item);
   return [
@@ -21,6 +28,7 @@ function instructionFields(item = {}) {
     {
       key: "checklistNote",
       label: "Checklist Note",
+      maxLength: 50,
       value: notes.checklistNote,
       multiline: true,
       rows: 3,
@@ -220,15 +228,9 @@ export function workInstructions(ctx, item, repository) {
   function compactTools(tools, title) {
     const controls = [...tools.children];
     const more = editButton("⋯", () =>
-      contextMenu(
-        more,
-        null,
-        controls.slice(1).map((control) => ({
-          label: control.textContent,
-          run: () => control.click(),
-        })),
-        { label: title + " actions" },
-      ),
+      contextMenu(more, null, controls.slice(1).map(contextAction), {
+        label: title + " actions",
+      }),
     );
     more.setAttribute("aria-label", "Actions for " + title);
     more.setAttribute("aria-haspopup", "menu");
@@ -243,7 +245,7 @@ export function workInstructions(ctx, item, repository) {
       anchor,
       event,
       isEditing()
-        ? tools.map((b) => ({ label: b.textContent, run: () => b.click() }))
+        ? tools.map(contextAction)
         : [{ label: "Edit page", run: () => page?.bsEditPage?.() }],
     );
   }
@@ -586,6 +588,8 @@ export function workInstructions(ctx, item, repository) {
     for (const dispose of cleanup) dispose?.();
     cleanup = [];
     const top = scrollOverride ?? pane?.scrollTop ?? state.scroll;
+    if (!data.steps.some((step) => step.id === state.selected))
+      state.selected = data.steps[0]?.id || null;
     host.replaceChildren();
     const instructions = section(
         "Work instructions",
@@ -736,8 +740,7 @@ export function workInstructions(ctx, item, repository) {
         const entries = node("div", "", "wi-entry-list");
         entries.dataset.wiList = step.id;
         renderEntries(step, null, entries);
-        if (!step.entries.length)
-          entries.append(node("p", "No entries yet.", "muted"));
+
         const add = createButton("Add entry", () => showEntry(step));
         add.classList.add("wi-add-entry");
         body.append(entries, add);

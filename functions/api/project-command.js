@@ -79,6 +79,11 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL)=? AND (SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)))=?",values:[projectId,parentId,ids.length,projectId,parentId,serialized,ids.length]});
    writes.push(statement(`UPDATE engine_occurrences SET sort_order=(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND ${gate}`,[serialized,projectId,parentId,...gateValues]));
   },
+  deleteUnusedStep(id){
+   if(!uuid(id))throw Error("Use an exact step ID.");
+   guards.push({sql:"EXISTS(SELECT 1 FROM engine_steps WHERE project_id=? AND id=?)",values:[projectId,id]});
+   writes.push(statement(`DELETE FROM engine_steps WHERE project_id=? AND id=? AND ${gate}`,[projectId,id,...gateValues]));
+  },
   update(table,patch,where){
    if(!mutable.has(table))throw Error("Unsupported update table.");
    if(!where||!uuid(where.id))throw Error("A guarded update requires one exact row ID.");

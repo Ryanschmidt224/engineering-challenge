@@ -55,7 +55,9 @@
   padding: var(--space-1) var(--space-2);
 }
 .ui-button:disabled,
-.button:disabled {
+.button:disabled,
+.ui-button[aria-disabled="true"],
+.button[aria-disabled="true"] {
   opacity: 0.5;
   cursor: default;
 }
