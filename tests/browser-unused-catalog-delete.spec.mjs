@@ -72,6 +72,15 @@ for (const width of [390, 1440]) {
         exact: true,
       });
       await expect(dialog).toContainText("Unused product");
+      const confirmDelete = dialog.getByRole("button", {
+        name: "Delete product",
+        exact: true,
+      });
+      await expect(confirmDelete).toHaveCSS(
+        "background-color",
+        "rgb(168, 63, 62)",
+      );
+      await expect(confirmDelete).toHaveCSS("color", "rgb(255, 255, 255)");
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(deletion).toBeVisible();
       await deletion.click();

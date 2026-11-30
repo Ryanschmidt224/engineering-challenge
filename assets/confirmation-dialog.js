@@ -63,7 +63,6 @@
         confirm = window.BSUI.button(confirmLabel, undefined, {
           variant: danger ? "danger" : "primary",
         });
-      if (danger) confirm.classList.add("bs-dialog-danger");
       cancel.hidden = notice;
       actions.append(cancel, confirm);
       frame(dialog, { title, content, actions });

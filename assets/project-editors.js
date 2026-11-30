@@ -90,6 +90,7 @@ export function editable(
   {
     onCancel = null,
     confirmation = false,
+    danger = false,
     beforeSave = null,
     review = null,
     mount = null,
@@ -102,7 +103,7 @@ export function editable(
     error = node("p", "", "error"),
     reviewArea = node("div"),
     saveButton = button(saveLabel, () => form.requestSubmit(), {
-      variant: "primary",
+      variant: danger ? "danger" : "primary",
     });
   error.setAttribute("role", "alert");
   let revision = initialRevision,

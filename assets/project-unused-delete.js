@@ -30,7 +30,7 @@ export function unusedProjectDeleteControl(
             data,
             revision,
           ),
-        { confirmation: true },
+        { confirmation: true, danger: true },
       );
       editor.fields.append(
         node(
@@ -47,7 +47,6 @@ export function unusedProjectDeleteControl(
             "This cannot be undone. Older backups may retain earlier copies.",
         ),
       );
-      editor.saveButton.classList.add("ui-button--danger");
     },
     { variant: "quiet", small: true },
   );

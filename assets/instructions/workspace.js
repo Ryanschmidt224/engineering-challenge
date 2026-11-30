@@ -56,7 +56,7 @@ function instructionCopy(host, item) {
 }
 export function workInstructions(ctx, item, repository) {
   const key = "bs-instructions:" + ctx.projectId + ":" + item.id,
-    host = node("div", "", "wi-workspace");
+    host = node("div", "", "wi-workspace project-stack");
   let data = repository.read(),
     editRevision = null,
     saving = false;
@@ -105,13 +105,18 @@ export function workInstructions(ctx, item, repository) {
     cleanup = [],
     notice = node("p", "", "wi-save-status");
   notice.setAttribute("role", "status");
+  notice.hidden = true;
+  function saveStatus(message = "") {
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
   async function change(reason, fn) {
     if (saving) throw Error("Wait for the current instruction save to finish.");
     const next = structuredClone(data);
     fn(next);
     saving = true;
     host.inert = true;
-    notice.textContent = "Saving…";
+    saveStatus("Saving…");
     try {
       const result = await repository.save(
         data,
@@ -124,7 +129,10 @@ export function workInstructions(ctx, item, repository) {
       for (const name of ["selected", "detailTarget"])
         state[name] = state.idMap[state[name]] || state[name];
       render();
-      notice.textContent = "Saved.";
+      saveStatus();
+    } catch (error) {
+      saveStatus();
+      throw error;
     } finally {
       saving = false;
       host.inert = false;
@@ -134,7 +142,7 @@ export function workInstructions(ctx, item, repository) {
     try {
       await change(reason, fn);
     } catch (e) {
-      notice.textContent = e.message;
+      saveStatus(e.message);
       ctx.notify(e.message);
     }
   }
@@ -217,8 +225,9 @@ export function workInstructions(ctx, item, repository) {
         .querySelector('[data-check-id="' + focusId + '"]')
         ?.focus({ preventScroll: true });
     } catch {
-      notice.textContent =
-        "The browser could not save your checklist progress. Your previous checks are kept.";
+      saveStatus(
+        "The browser could not save your checklist progress. Your previous checks are kept.",
+      );
       render();
     }
   }
