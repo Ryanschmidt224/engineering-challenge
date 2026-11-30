@@ -5,7 +5,7 @@ Owner request, November 29, 2026: provide permanent deletion throughout the webs
 ## Owner decisions
 
 - Delete only the selected placement. Keep the underlying engineering definition while any other placement remains. Erase definition-owned data only after its last placement is removed.
-- Remove deleted content from saved revisions as well. Do not leave a hidden archival copy in the live database or current exports.
+- Latest decision supersedes the earlier history-erasure request: allow Delete only for unused items; if current content or saved revisions refer to the item, refuse Delete and retain Archive. Do not rewrite saved history.
 - Downloaded and earlier whole-site backups may retain prior copies. Existing whole-site backup retention remains unchanged.
 
 ## Surface inventory
@@ -27,7 +27,9 @@ Use the existing owner/origin/revision/operation guards and shared confirmation 
 
 Deletion spans D1 and R2, so admission and completion need durable receipts, a bounded file-cleanup phase and visible retry state. Reject new conflicting writes while a deletion is admitted. Never delete an object merely because its UI link is removed: determine whether surviving current or saved content still uses it. Never delete an external Dropbox object; delete the website link only.
 
-History uses content-deduplicated, hashed frozen values. Deleting from saved revisions requires rebuilding affected frozen values/references with verified hashes, removing superseded values that have no remaining references, and preserving unrelated revision content. Simply deleting a database row or hiding it in a renderer would leave copies or break recovery and is insufficient.
+History uses content-deduplicated, hashed frozen values. Any current or historical reference blocks Delete. Keep these snapshots unchanged; no history-redaction or hash-rewriting system is in scope.
+
+For consistency, keep Delete in the same action position for every eligible item type. It remains visible but greyed out when blocked, with a hover/focus explanation: Cannot delete because other items or saved revisions use this item. Archive it instead. Enforce the same dependency check on the server; UI state is not authorization.
 
 Preserve permanent project-number reservations and operation/deletion fences. Define part-number behavior explicitly when moving its reservations out of erasable configuration records. Backups must include any new deletion/cleanup receipts. Test restore of both completed and interrupted deletion states.
 
@@ -35,7 +37,7 @@ Preserve permanent project-number reservations and operation/deletion fences. De
 
 - Cross-project/owner isolation, stale revisions, same-origin refusal and operation replay.
 - Selected placement versus shared engineering definition; nested assemblies and archived descendants.
-- Saved revision pruning, frozen-value hash/reference integrity and unchanged unrelated evidence.
+- Saved-revision references block deletion; frozen-value hashes and unrelated evidence remain unchanged.
 - Shared photo retention; unreferenced bytes removed; failed/interrupted R2 deletion resumes.
 - Workshop/project independence, linked-category descendants and lesson attachments.
 - Active/archive menus, cancel/confirm/retry flows, desktop and phone.
@@ -43,4 +45,4 @@ Preserve permanent project-number reservations and operation/deletion fences. De
 
 ## Status
 
-Inventory and owner policy are recorded. Permanent item-deletion endpoints and menus are not implemented or deployed yet. The small Checklist Note limit and redundant-empty-message removal are separate UI work in PR #188.
+Inventory and latest restricted policy are recorded. Permanent item-deletion endpoints and menus are not implemented or deployed yet. The small Checklist Note limit, redundant-empty-message removal and Dropbox part-number field removal are separate UI work in PR #188.
