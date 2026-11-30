@@ -3,7 +3,7 @@
 import {backupColumns} from "./project-backup-schema.js";
 import {PROJECT_ENGINE_SCHEMA_VERSION} from "./project-engine-migrations.js";
 import {openRestoreOperation} from "./project-restore-guards.js";
-const insertable=new Set(["engine_projects","engine_items","engine_occurrences","engine_configurations","engine_events","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_archive_groups","engine_snapshot_values","engine_media","engine_project_deletions"]);
+const insertable=new Set(["engine_projects","engine_items","engine_occurrences","engine_configurations","engine_events","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_archive_groups","engine_snapshot_values","engine_media","engine_project_deletions","engine_instruction_deletions"]);
 const mutable=new Set(["engine_projects","engine_items","engine_occurrences","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_media"]);
 const key=value=>{if(!/^[a-z_][a-z0-9_]*$/.test(value))throw Error("Invalid SQL identifier");return value;};
 const uuid=value=>typeof value==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
@@ -94,10 +94,11 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"EXISTS(SELECT 1 FROM engine_records WHERE project_id=? AND id=?)",values:[projectId,id]});
    writes.push(statement(`DELETE FROM engine_records WHERE project_id=? AND id=? AND ${gate}`,[projectId,id,...gateValues]));
   },
-  deleteUnusedStep(id){
-   if(!uuid(id))throw Error("Use an exact step ID.");
-   guards.push({sql:"EXISTS(SELECT 1 FROM engine_steps WHERE project_id=? AND id=?)",values:[projectId,id]});
-   writes.push(statement(`DELETE FROM engine_steps WHERE project_id=? AND id=? AND ${gate}`,[projectId,id,...gateValues]));
+  deleteInstructionContents(ids){
+   for(const table of ["file_links","records","events","steps","files"]){
+    const selected=ids[table];if(!Array.isArray(selected)||selected.some(id=>!uuid(id)))throw Error("Use exact instruction content IDs.");
+    if(selected.length)writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,[projectId,JSON.stringify(selected),...gateValues]));
+   }
   },
   update(table,patch,where){
    if(!mutable.has(table))throw Error("Unsupported update table.");

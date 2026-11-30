@@ -1,6 +1,7 @@
 import {exportProject} from "./project-backup.js";
 import {projectEngineSchemaReady} from "./project-engine-migrations.js";
 import {deletionJob} from "./project-delete-status.js";
+import {sweepInstructionDeletions} from "./project-instruction-delete-cleanup.js";
 import {sweepProjectDeletions} from "./project-delete.js";
 
 // Backup creation is append-only and reuses the normal export stream. Explicit
@@ -80,6 +81,7 @@ export async function backupEngineProjects(env,date=new Date()){
  // Read-only readiness check: a scheduled run never migrates storage.
  if(!env.PHOTOS||!await projectEngineSchemaReady(env.WORKSHOP_DB))return [];
  await sweepProjectDeletions(env);
+ await sweepInstructionDeletions(env);
  const projects=(await env.WORKSHOP_DB.prepare("SELECT * FROM engine_projects WHERE restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=engine_projects.id) ORDER BY created_at,id").all()).results,summary=[];
  for(const project of projects){
   try{

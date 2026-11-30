@@ -1,3 +1,4 @@
+import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
 import {placementDeletePreview,deleteUnusedPlacement} from "./project-placement-delete.js";
 import {stepDeletePreview,deleteUnusedStep} from "./project-step-delete.js";
@@ -53,7 +54,7 @@ export async function handleProjectWorkspace(request,env,owner){
    input={projectId,actorId:owner.id,operationId,expectedRevision,payload:{method,path:url.pathname,data}};
    if(path.length===2&&path[1]==="delete"&&method==="POST")return engineJSON(await deleteProjectStep(env,owner,input,data));
    if(await deletionJob(db,projectId))throw new ProjectNotFound("This project is being permanently deleted.");
-   const replay=await replayProjectCommand(db,input);if(replay)return engineJSON(replay.result);
+   const replay=await replayProjectCommand(db,input);if(replay){if(path.length===4&&path[1]==="steps"&&path[3]==="delete"&&method==="POST")await finishInstructionDeletion(env,projectId,owner.id,operationId);return engineJSON(replay.result);}
    body=data;
    if(path.length===1&&method==="POST")return engineJSON(await commands.createProject(db,input,body));
   }
@@ -108,7 +109,7 @@ export async function handleProjectWorkspace(request,env,owner){
     if(path.length===5&&method==="POST"&&action==="steps"&&path[4]==="reorder")return engineJSON(await commands.reorderSteps(db,input,project,id,body));
    }
    if(area==="steps"){
-    if(path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedStep(db,input,project,id,body));
+    if(path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedStep(env,input,project,id,body));
     if(path.length===4&&method==="POST"&&action==="revisions")return engineJSON(await commands.editStep(db,input,project,id,body,{revision:true}));
     if(path.length===4&&method==="POST"&&action==="reorder-records")return engineJSON(await commands.reorderRecords(db,input,project,id,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editStep(db,input,project,id,body));
@@ -127,6 +128,7 @@ export async function handleProjectWorkspace(request,env,owner){
   return engineJSON({error:"Not found"},404);
  }catch(error){
   if(/PROJECT_DELETING/.test(error.message))return engineJSON({error:"This project is being permanently deleted. Return to Projects to continue its deletion."},409);
+  if(/INSTRUCTION_FILE_DELETED/.test(error.message))return engineJSON({error:"This file was permanently deleted with an instruction. Choose a new upload."},409);
   if(error.status)return engineJSON({error:error.message},error.status);
   // D1/internal failures never disclose queries, bindings or file keys.
   if(/D1_|SQLITE|constraint|FOREIGN KEY|database|no such|syntax error/i.test(error.message)){console.error("Project workspace command failed",error);return engineJSON({error:"The save failed. Your draft is retained; retry the same save."},500);}

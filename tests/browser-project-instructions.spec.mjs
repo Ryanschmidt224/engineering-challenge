@@ -500,6 +500,9 @@ test("Delete remains visible with a dependency tooltip and deletes an unused ste
   context,
 }) => {
   const f = await setup(page, request, context);
+  await f.write("/steps/" + f.first + "/revisions", {});
+  await page.reload();
+  await f.work.locator(":scope > summary").click();
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
   await page
     .getByRole("button", { name: "Show instruction Solder", exact: true })
@@ -509,10 +512,7 @@ test("Delete remains visible with a dependency tooltip and deletes an unused ste
     exact: true,
   });
   await expect(action).toHaveAttribute("aria-disabled", "true");
-  await expect(action).toHaveAttribute(
-    "title",
-    /other items or saved revisions/,
-  );
+  await expect(action).toHaveAttribute("title", /used elsewhere/);
   await action.hover();
   await expect(action).toBeVisible();
   await page.keyboard.press("Escape");
@@ -582,3 +582,94 @@ test("unused tree placement deletion returns to project home and leaves other pa
   expect(state.items.some((i) => i.id === added.itemId)).toBe(false);
   expect(state.items.some((i) => i.id === f.itemId)).toBe(true);
 });
+
+for (const width of [390, 1440])
+  test(
+    "Delete removes an instruction with its exclusive photo and nested entry at " +
+      width,
+    async ({ page, request, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const f = await setup(page, request, context),
+        w = f.work;
+      await w.getByRole("button", { name: "Detailed", exact: true }).click();
+      const step = w.locator('[data-wi-step="' + f.second + '"]');
+      await step
+        .getByRole("button", { name: "Edit step", exact: true })
+        .click();
+      const editor = page.getByRole("dialog", {
+        name: "Edit step",
+        exact: true,
+      });
+      await editor
+        .getByLabel("Add photos", { exact: true })
+        .setInputFiles({
+          name: "exclusive.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "base64",
+          ),
+        });
+      await expect(editor.getByRole("alert")).toContainText("Photos uploaded");
+      await editor
+        .getByRole("button", { name: "Save step", exact: true })
+        .click();
+      await expect(editor).not.toBeVisible();
+      await step
+        .getByRole("button", { name: "Add entry", exact: true })
+        .click();
+      const entry = page.getByRole("dialog", {
+        name: "Add entry",
+        exact: true,
+      });
+      await entry.getByLabel("Title", { exact: true }).fill("Contained entry");
+      await entry
+        .getByLabel("Checklist Note", { exact: true })
+        .fill("Contained note");
+      await entry
+        .getByRole("button", { name: "Save entry", exact: true })
+        .click();
+      await expect(entry).not.toBeVisible();
+      const before = await f.state(),
+        photo = before.files.find((p) => p.name === "exclusive.png");
+      expect(photo).toBeTruthy();
+      await w
+        .getByRole("button", { name: "Show instruction Inspect", exact: true })
+        .click({ button: "right" });
+      const action = page.getByRole("menuitem", {
+        name: "Delete step",
+        exact: true,
+      });
+      await expect(action).toHaveAttribute("aria-disabled", "false");
+      await action.click();
+      const confirm = page.getByRole("dialog", {
+        name: "Permanently delete step",
+        exact: true,
+      });
+      await expect(confirm).toContainText(
+        "nested entries and attached photos/files",
+      );
+      await confirm
+        .getByRole("button", { name: "Delete step", exact: true })
+        .click();
+      await expect(confirm).not.toBeVisible();
+      await expect(
+        w.getByRole("button", {
+          name: "Show instruction Inspect",
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await expect(
+        w.getByRole("button", { name: "Show instruction Solder", exact: true }),
+      ).toBeVisible();
+      const after = await f.state();
+      expect(after.files.some((p) => p.id === photo.id)).toBe(false);
+      expect(after.records.some((r) => r.title === "Contained entry")).toBe(
+        false,
+      );
+      expect(after.records.some((r) => r.title === "Continuity")).toBe(true);
+      expect(
+        (await context.request.get(f.base + "/files/" + photo.id)).status(),
+      ).toBe(404);
+    },
+  );
