@@ -1,3 +1,4 @@
+import { projectDeletionPrefixes } from "./project-delete-status.js";
 import { rows, statement } from "./project-state.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { unreferencedStorageKeySQL } from "./project-storage-references.js";
@@ -24,8 +25,9 @@ export async function finishInstructionDeletion(
     ).first());
     for (const file of JSON.parse(job.files)) {
       if (
-        !file.key.startsWith("project-engine/") ||
-        !file.key.includes("/" + projectId + "/")
+        !projectDeletionPrefixes(projectId)
+          .slice(0, 3)
+          .some((prefix) => file.key.startsWith(prefix))
       )
         throw Error("Unexpected file ownership.");
       const allowed = await statement(

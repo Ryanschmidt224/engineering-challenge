@@ -1,3 +1,4 @@
+import { projectDeletionPrefixes } from "./project-delete-status.js";
 import { rows, decode, uuid, ProjectNotFound } from "./project-state.js";
 import { storageJSONColumns } from "./project-storage-references.js";
 const c = (sql, ...values) => ({ sql, values });
@@ -158,8 +159,9 @@ export async function instructionDeletePlan(db, project, id) {
   for (const file of files)
     if (
       file.state !== "ready" ||
-      !file.r2_key.startsWith("project-engine/") ||
-      !file.r2_key.includes("/" + project.id + "/")
+      !projectDeletionPrefixes(project.id)
+        .slice(0, 3)
+        .some((prefix) => file.r2_key.startsWith(prefix))
     )
       throw Error(
         "An attached file needs review before deleting this instruction.",
