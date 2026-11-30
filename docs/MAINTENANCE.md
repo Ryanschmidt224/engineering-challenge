@@ -1,6 +1,6 @@
 # Current maintenance plan
 
-Checkpoint: November 29, 2026, approximately 8:32 AM Arizona time. Production #179 is `619bc5dd686615c7cdf5e12938f7dc91d8ffaea3`. [STATUS.md](STATUS.md) describes current behavior; release PRs own exact checks and Cloudflare receipts. Historical audits describe their original findings and do not create new work.
+Checkpoint: November 29, 2026. The maintenance/recovery batch and owner-requested usability changes are complete. Application release #191 is `0846106c7f3fbcc94e980e539b3210e21e51b431`: 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. Production deployment evidence belongs to that release. [STATUS.md](STATUS.md) describes current behavior; release PRs own exact checks and Cloudflare receipts. Historical audits describe their original findings and do not create new work.
 
 ## Completed
 
@@ -29,7 +29,7 @@ The owner is using the current work-instructions design on a real project. Keep 
 - Independent public/project hosting stays a late priority. Do not expand the private single-owner architecture as housekeeping.
 - No blanket purge of working or historical files, migrations, compatibility readers or operation receipts is authorized by this plan.
 
-## Recovery and measurement work in progress
+## Completed recovery and measurement evidence
 
 The actual November 28 nightly archive passed independent offline reconstruction in a native Cloudflare runtime: all 758 rows and 32 objects match, foreign keys pass after restart, all three saved project states and 23 project files read correctly, and an isolated write succeeds. The later hosted data/API rehearsal also passed, as recorded below. The final original-owner sign-in check is complete, as recorded below.
 
@@ -46,3 +46,11 @@ The Cloudflare login blocker for this data/API test was resolved with the owner-
 [Run 46280797133](https://github.com/Ryanschmidt224/engineering-challenge/actions/runs/46280797133) passed November 29 at approximately 8:55 AM Arizona time. The unchanged original account records from the November 29 nightly archive accepted the owner-provided existing website credentials through secure browser sign-in. The fresh session then opened both original-owner project states and all 19 ready project files through the actual authenticated application API. The browser visibly confirmed success and listed both restored projects. No synthetic account or password reset was used. Original data/file audits and redeployment persistence passed again; temporary Worker, D1 and R2 resources were removed with no cleanup errors. Aggregate evidence is in [owner recovery result](measurements/restored-owner-login.json).
 
 The live owner session was also verified on November 29. Fifteen Checklist/Detailed round trips on the live populated part returned the same 391 checklist DOM nodes each time; this is a bounded UI observation, not heap-retention or network timing evidence. The browser observation surface did not expose performance telemetry. The owner chose to stop deeper performance work and use the website on real projects. This maintenance batch is closed; no new feature or cleanup batch is queued.
+
+## Usability closeout and account cleanup
+
+The requested instruction/CAD/tab changes shipped in #187, #188 and #190. Restricted Delete shipped in #189 with consistent disabled controls for linked items. #191 expands instruction deletion to its exclusive contents and exact attached file bytes, with durable retry; saved revisions are never rewritten. Native tests prove post-delete project export/import-copy; browser workflows cover phone and desktop confirmation/cancellation and blocked actions. The final feature-commit checks passed.
+
+Issue #74 supplied the photo/picture/daily-backup patches integrated by #75. Its original patch-install instructions are complete and must not be applied again. Later whole-site backups and recovery evidence above supersede its historical rollout gates.
+
+The completed rehearsal used temporary account access. Retirement has not been independently confirmed. Account-owner cleanup is separate from website implementation and does not require another recovery run.
