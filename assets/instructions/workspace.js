@@ -21,6 +21,7 @@ function instructionFields(item = {}) {
     {
       key: "checklistNote",
       label: "Checklist Note",
+      maxLength: 50,
       value: notes.checklistNote,
       multiline: true,
       rows: 3,
