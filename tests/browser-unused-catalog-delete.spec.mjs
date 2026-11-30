@@ -30,7 +30,7 @@ async function post(
 }
 for (const width of [390, 1440]) {
   test(
-    "unused product delete and linked-template tooltip at " + width,
+    "unused product delete and linked-template dialog at " + width,
     async ({ page, context, request }, info) => {
       await page.setViewportSize({ width, height: 1000 });
       await owner(context, request);
@@ -65,7 +65,7 @@ for (const width of [390, 1440]) {
         name: "Delete product",
         exact: true,
       });
-      await expect(deletion).toHaveAttribute("aria-disabled", "false");
+      await expect(deletion).toBeEnabled();
       await deletion.click();
       const dialog = page.getByRole("dialog", {
         name: "Delete product",
@@ -90,7 +90,7 @@ for (const width of [390, 1440]) {
       await expect(dialog).not.toBeVisible();
       await expect(
         page.getByRole("button", { name: "Delete template", exact: true }),
-      ).toHaveAttribute("aria-disabled", "false");
+      ).toBeEnabled();
       const saved = await (await context.request.get("/api/workshop")).json();
       expect(saved.products.some((p) => p.id === product.id)).toBe(false);
       await page.goto("/workshop.html?family=f-resistor");
@@ -98,16 +98,22 @@ for (const width of [390, 1440]) {
         name: "Delete template",
         exact: true,
       });
-      await expect(linked).toHaveAttribute("aria-disabled", "true");
-      await expect(linked).toHaveAttribute(
-        "title",
-        /other items or saved revisions/,
-      );
-      await linked.hover();
-      await expect(linked).toHaveCSS("opacity", "0.5");
-      await page.screenshot({
-        path: info.outputPath("disabled-template-delete.png"),
+      await expect(linked).toBeEnabled();
+      await linked.click();
+      const blocked = page.getByRole("dialog", {
+        name: "Delete template",
+        exact: true,
       });
+      await expect(blocked).toContainText(/other items or saved revisions/);
+      await expect(
+        blocked.getByRole("button", { name: "Delete template", exact: true }),
+      ).toBeDisabled();
+      await page.screenshot({
+        path: info.outputPath("linked-template-delete-dialog.png"),
+      });
+      await blocked
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
     },
   );
   test(
@@ -139,7 +145,7 @@ for (const width of [390, 1440]) {
         name: "Delete lesson",
         exact: true,
       });
-      await expect(deletion).toHaveAttribute("aria-disabled", "false");
+      await expect(deletion).toBeEnabled();
       await deletion.click();
       const dialog = page.getByRole("dialog", {
         name: "Delete lesson",
@@ -162,12 +168,17 @@ for (const width of [390, 1440]) {
         .getByRole("button", { name: "Referenced lesson", exact: true })
         .click();
       await page.getByRole("button", { name: "Edit", exact: true }).click();
+      const linked = page.getByRole("button", {
+        name: "Delete lesson",
+        exact: true,
+      });
+      await expect(linked).toBeEnabled();
+      await linked.click();
+      await expect(dialog).toContainText(/other items or saved revisions/);
       await expect(
-        page.getByRole("button", { name: "Delete lesson", exact: true }),
-      ).toHaveAttribute("aria-disabled", "true");
-      await expect(
-        page.getByRole("button", { name: "Delete lesson", exact: true }),
-      ).toHaveAttribute("title", /other items or saved revisions/);
+        dialog.getByRole("button", { name: "Delete lesson", exact: true }),
+      ).toBeDisabled();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     },
   );
 }

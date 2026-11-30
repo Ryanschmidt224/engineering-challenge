@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { requestResult } from "./request-result.js";
 export function catalogUnusedDeleteControl({
   api,
@@ -16,22 +17,31 @@ export function catalogUnusedDeleteControl({
   const button = window.BSUI.button(
     label,
     async () => {
-      if (running || button.getAttribute("aria-disabled") === "true") return;
+      if (running) return;
       running = true;
+      let finishActivity = () => {};
       try {
-        await prepare();
-        const status = await check();
-        if (!status.allowed) return;
+        let status;
         if (
           !(await window.BSDialogs.confirm(
             'Permanently delete "' +
               (typeof name === "function" ? name() : name || kind) +
               '"? This cannot be undone. Older backups may retain earlier copies.',
-            { title: label, confirmLabel: label, danger: true },
+            {
+              title: label,
+              confirmLabel: label,
+              danger: true,
+              check: async () => {
+                await prepare();
+                status = await check();
+                return status;
+              },
+            },
           ))
         )
           return;
         button.disabled = true;
+        finishActivity = beginActivity(button, "Deleting…");
         await requestResult(
           api,
           {
@@ -53,65 +63,49 @@ export function catalogUnusedDeleteControl({
       } catch (error) {
         onError(error.message);
       } finally {
+        finishActivity();
         running = false;
         if (button.isConnected) {
           button.disabled = false;
-          void recheck();
         }
       }
     },
     { variant: "quiet", small: true },
   );
-  button.setAttribute("aria-disabled", "true");
-  button.title = "Checking linked items…";
   async function check() {
     if (!Number.isInteger(currentRevision())) {
-      button.setAttribute("aria-disabled", "true");
-      button.title = "Save this item before deleting it.";
-      return { allowed: false };
+      return { allowed: false, reason: "Save this item before deleting it." };
     }
     const status = await requestResult(
       api + "?" + new URLSearchParams({ delete_preview: kind, id }),
       { credentials: "same-origin", cache: "no-store" },
     );
     const matches = status.revision === currentRevision();
-    button.setAttribute("aria-disabled", String(!status.allowed || !matches));
-    button.title = matches
-      ? status.reason
-      : "This item changed. Reload before deleting.";
-    button.setAttribute("aria-description", button.title);
-    return { ...status, allowed: status.allowed && matches };
+    return {
+      ...status,
+      allowed: status.allowed && matches,
+      reason: matches
+        ? status.reason
+        : "This item changed. Reload before deleting.",
+    };
   }
-  async function recheck() {
-    try {
-      await check();
-    } catch {
-      button.setAttribute("aria-disabled", "true");
-      button.title =
-        "Cannot check linked items right now. Reload and try again.";
-    }
-  }
-  button.addEventListener("mouseenter", () => {
-    if (!running) void recheck();
-  });
-  button.addEventListener("focus", () => {
-    if (!running) void recheck();
-  });
-  queueMicrotask(() => {
-    if (button.isConnected) void recheck();
-  });
   return button;
 }
 export function linkedDeleteControl(
   label,
   reason = "Cannot delete because this item has saved connections.",
 ) {
-  const button = window.BSUI.button(label, () => {}, {
-    variant: "quiet",
-    small: true,
-  });
-  button.disabled = true;
-  button.title = reason;
-  button.setAttribute("aria-description", button.title);
+  const button = window.BSUI.button(
+    label,
+    () => {
+      void window.BSDialogs.confirm(reason, {
+        title: label,
+        confirmLabel: label,
+        danger: true,
+        check: async () => ({ allowed: false, reason }),
+      });
+    },
+    { variant: "quiet", small: true },
+  );
   return button;
 }

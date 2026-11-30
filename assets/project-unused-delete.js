@@ -30,7 +30,23 @@ export function unusedProjectDeleteControl(
             data,
             revision,
           ),
-        { confirmation: true, danger: true },
+        {
+          confirmation: true,
+          danger: true,
+          check: async () => {
+            const result = await ctx.client.request(
+              "/" + ctx.projectId + path + "/delete-preview",
+            );
+            const current =
+              result.revision === ctx.client.state.project.revision;
+            return {
+              allowed: result.allowed && current,
+              reason: current
+                ? result.reason
+                : "The project changed. Reload before deleting.",
+            };
+          },
+        },
       );
       editor.fields.append(
         node(
@@ -51,19 +67,5 @@ export function unusedProjectDeleteControl(
     { variant: "quiet", small: true },
   );
   control.dataset.pageEdit = "";
-  control.disabled = true;
-  control.title =
-    "Checking whether other items or saved revisions use this item…";
-  control.bsMenuLoad = async () => {
-    const result = await ctx.client.request(
-      "/" + ctx.projectId + path + "/delete-preview",
-    );
-    const current = result.revision === ctx.client.state.project.revision;
-    control.disabled = !result.allowed || !current;
-    control.title = !current
-      ? "The project changed. Reload before deleting."
-      : result.reason;
-    return { disabled: control.disabled, title: control.title };
-  };
   return control;
 }

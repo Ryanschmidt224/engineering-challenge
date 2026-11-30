@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import {
   lookupDocument,
   documentPayload,
@@ -51,7 +52,8 @@ export function workshopProductLookup({
     searching = true;
     search.disabled = true;
     results.replaceChildren();
-    message.textContent = "Looking up product details…";
+    message.textContent = "";
+    const finishActivity = beginActivity(root, "Looking up product details…");
     try {
       const response = await fetch("/api/workshop-lookup", {
         method: "POST",
@@ -106,6 +108,7 @@ export function workshopProductLookup({
     } catch (error) {
       if (root.isConnected) message.textContent = error.message;
     } finally {
+      finishActivity();
       searching = false;
       search.disabled = !hint.trim();
     }

@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { systemLabel } from "./system-labels.js";
 import { projectLabel } from "./project-identity.js";
@@ -214,6 +215,7 @@ export function renderProjectTree(
       event.preventDefault();
       event.stopPropagation();
       clearDrop();
+      const finishActivity = beginActivity(nav, "Saving feature tree…");
       try {
         treeDropPlan(tree, dragging, id, position(event));
         row.dataset.dropPosition = position(event);
@@ -270,6 +272,7 @@ export function renderProjectTree(
       } catch (error) {
         ctx.notify(error.message);
       } finally {
+        finishActivity();
         busy = false;
         nav.removeAttribute("aria-busy");
       }
@@ -469,7 +472,6 @@ export function renderProjectTree(
             label: deletion.textContent,
             disabled: deletion.disabled,
             title: deletion.title,
-            load: deletion.bsMenuLoad,
             run: () => deletion.click(),
           },
         ]);

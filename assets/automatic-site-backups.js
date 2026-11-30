@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import {
   saveBackupFile,
   verifiedNightlyBytes,
@@ -37,6 +38,7 @@ export function automaticSiteBackupStatus() {
     if (loading) return;
     loading = true;
     refresh.disabled = true;
+    const finishActivity = beginActivity(root, "Checking whole-site backups…");
     try {
       const response = await fetch("/api/automatic-site-backups", {
           credentials: "same-origin",
@@ -161,11 +163,11 @@ export function automaticSiteBackupStatus() {
         ),
       );
     } finally {
+      finishActivity();
       loading = false;
       refresh.disabled = false;
     }
   }
-  content.append(node("p", "Checking whole-site backups…", "muted"));
   void read();
   return root;
 }

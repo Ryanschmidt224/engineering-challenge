@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { workshopCatalog } from "./project-workshop-catalog.js";
 import {
   node,
@@ -393,6 +394,7 @@ export function addWorkshopPart(
     clearTimeout(timer);
     const turn = ++browseTurn;
     products.setAttribute("aria-busy", "true");
+    const finishActivity = beginActivity(root, "Loading Workshop…");
     try {
       const data = workshopCatalog(await snapshot(), {
         category,
@@ -408,6 +410,7 @@ export function addWorkshopPart(
     } catch (error) {
       if (turn === browseTurn) status.textContent = error.message;
     } finally {
+      finishActivity();
       if (turn === browseTurn) products.removeAttribute("aria-busy");
     }
   }
@@ -415,7 +418,11 @@ export function addWorkshopPart(
     const turn = ++sourceTurn;
     ready = false;
     editor.saveButton.disabled = true;
-    status.textContent = "Loading source specifications…";
+    status.textContent = "";
+    const finishActivity = beginActivity(
+      root,
+      "Loading source specifications…",
+    );
     try {
       const data = workshopCatalog(await snapshot(refresh), {
         family: familyId,
@@ -523,6 +530,7 @@ export function addWorkshopPart(
     } catch (error) {
       if (turn === sourceTurn) status.textContent = error.message;
     } finally {
+      finishActivity();
       if (turn === sourceTurn) editor.saveButton.disabled = !ready;
     }
   }

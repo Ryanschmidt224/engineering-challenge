@@ -1,3 +1,4 @@
+import { guardAction } from "./action-guard.js";
 // Shared frame for confirmation, prompt and guarded project-action dialogs.
 (() => {
   if (window.BSConfirmation) return;
@@ -38,6 +39,7 @@
     label = "",
     multiline = false,
     placeholder = "",
+    check = null,
   } = {}) {
     return new Promise((resolve) => {
       const prior = document.activeElement,
@@ -67,9 +69,12 @@
       actions.append(cancel, confirm);
       frame(dialog, { title, content, actions });
       let finished = false;
+      const guard = check ? guardAction(confirm, content, check) : null;
       const finish = (ok) => {
         if (finished) return;
+        if (ok && guard && !guard.ready()) return;
         finished = true;
+        guard?.dispose();
         const answer = ok ? (input ? field.value : true) : input ? null : false;
         if (dialog.open) dialog.close();
         dialog.remove();

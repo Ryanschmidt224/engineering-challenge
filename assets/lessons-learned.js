@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import {
   catalogUnusedDeleteControl,
   linkedDeleteControl,
@@ -311,6 +312,7 @@ export function initLessons(root) {
     draft.pending = pending;
     persistDraft();
     say("Saving…");
+    const finishActivity = beginActivity(root, "Saving lesson…");
     const task = (async () => {
       let data;
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -341,6 +343,7 @@ export function initLessons(root) {
     try {
       await task;
     } finally {
+      finishActivity();
       if (saving === task) saving = null;
     }
     if (state.draft === draft && draft.dirty) await save();
@@ -349,6 +352,7 @@ export function initLessons(root) {
   async function run(action) {
     if (state.busy) return;
     state.busy = true;
+    const finishActivity = beginActivity(root, "Working…");
     root.setAttribute("aria-busy", "true");
     root.inert = true;
     try {
@@ -356,6 +360,7 @@ export function initLessons(root) {
     } catch (error) {
       saveFailed(error);
     } finally {
+      finishActivity();
       state.busy = false;
       root.setAttribute("aria-busy", "false");
       root.inert = false;

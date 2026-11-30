@@ -143,12 +143,20 @@ for (const width of [1440, 390])
         ),
       });
       await expect(d.getByRole("alert")).toContainText("Photos uploaded");
+      await d
+        .getByRole("button", { name: "Delete photo", exact: true })
+        .click();
+      const photoDelete = page.getByRole("dialog", {
+        name: "Delete photo",
+        exact: true,
+      });
+      await expect(photoDelete).toContainText(/saved connections/);
       await expect(
-        d.getByRole("button", { name: "Delete photo", exact: true }),
+        photoDelete.getByRole("button", { name: "Delete photo", exact: true }),
       ).toBeDisabled();
-      await expect(
-        d.getByRole("button", { name: "Delete photo", exact: true }),
-      ).toHaveAttribute("title", /saved connections/);
+      await photoDelete
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
       await expect(page.locator(".wi-save-status")).toBeHidden();
@@ -517,7 +525,7 @@ test("step checklist notes enforce 50 characters without truncating older notes"
   );
 });
 
-test("Delete remains visible with a dependency tooltip and deletes an unused step after confirmation", async ({
+test("Delete checks links inside its dialog and deletes an unused step after confirmation", async ({
   page,
   request,
   context,
@@ -534,11 +542,17 @@ test("Delete remains visible with a dependency tooltip and deletes an unused ste
     name: "Delete step",
     exact: true,
   });
-  await expect(action).toHaveAttribute("aria-disabled", "true");
-  await expect(action).toHaveAttribute("title", /used elsewhere/);
-  await action.hover();
-  await expect(action).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  const blocked = page.getByRole("dialog", {
+    name: "Permanently delete step",
+    exact: true,
+  });
+  await expect(blocked).toContainText(/used elsewhere/);
+  await expect(
+    blocked.getByRole("button", { name: "Delete step", exact: true }),
+  ).toBeDisabled();
+  await blocked.getByRole("button", { name: "Cancel", exact: true }).click();
   await page
     .getByRole("button", { name: "Show instruction Inspect", exact: true })
     .click({ button: "right" });
@@ -713,3 +727,131 @@ for (const width of [390, 1440])
       ).toBe(404);
     },
   );
+
+for (const width of [390, 1440]) {
+  test(
+    "Delete checks only after opening, supports cancel and retries a failed check at " +
+      width,
+    async ({ page, request, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const f = await setup(page, request, context);
+      await f.work
+        .getByRole("button", { name: "Detailed", exact: true })
+        .click();
+      let calls = 0,
+        release;
+      const pending = new Promise((resolve) => (release = resolve));
+      await page.route(
+        "**/steps/" + f.second + "/delete-preview",
+        async (route) => {
+          calls++;
+          if (calls === 1) {
+            await pending;
+            await route.continue();
+          } else if (calls === 2) await route.abort();
+          else await route.continue();
+        },
+      );
+      const open = async () => {
+        await page
+          .getByRole("button", {
+            name: "Show instruction Inspect",
+            exact: true,
+          })
+          .click({ button: "right" });
+        const action = page.getByRole("menuitem", {
+          name: "Delete step",
+          exact: true,
+        });
+        await expect(action).toHaveAttribute("aria-disabled", "false");
+        return action;
+      };
+      const action = await open();
+      expect(calls).toBe(0);
+      await action.click();
+      const dialog = page.getByRole("dialog", {
+        name: "Permanently delete step",
+        exact: true,
+      });
+      const confirm = dialog.getByRole("button", {
+        name: "Delete step",
+        exact: true,
+      });
+      await expect(
+        dialog.getByRole("progressbar", {
+          name: "Checking linked items…",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(confirm).toBeDisabled();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      release();
+      await expect(dialog).not.toBeVisible();
+      expect((await f.state()).steps.some((s) => s.id === f.second)).toBe(true);
+      await (await open()).click();
+      await expect(dialog).toContainText("Cannot check linked items right now");
+      await expect(confirm).toBeDisabled();
+      await dialog
+        .getByRole("button", { name: "Retry check", exact: true })
+        .click();
+      await expect(confirm).toBeEnabled();
+      await expect(dialog.getByRole("progressbar")).toBeHidden();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      expect((await f.state()).steps.some((s) => s.id === f.second)).toBe(true);
+    },
+  );
+}
+
+for (const width of [390, 1440]) {
+  test(
+    "shared progress stays visible during settings save and clears after failure/retry at " +
+      width,
+    async ({ page, request, context }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await setup(page, request, context);
+      await page.goto("/website-settings.html");
+      const save = page.getByRole("button", {
+        name: "Save settings",
+        exact: true,
+      });
+      await expect(save).toBeVisible();
+      let release,
+        writes = 0;
+      const pending = new Promise((resolve) => (release = resolve));
+      await page.route("**/api/project-engine/settings", async (route) => {
+        if (route.request().method() !== "PATCH") return route.continue();
+        writes++;
+        if (writes === 1) {
+          await pending;
+          return route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Temporary save failure" }),
+          });
+        }
+        return route.continue();
+      });
+      await save.click();
+      const progress = page.getByRole("progressbar", {
+        name: "Saving settings…",
+        exact: true,
+      });
+      await expect(progress).toBeVisible();
+      await expect(progress.locator("..")).toHaveClass(/ui-activity/);
+      await expect(save).toBeDisabled();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(progress).toHaveCSS("appearance", "none");
+      release();
+      await expect(progress).toBeHidden();
+      await expect(
+        page.getByText("Temporary save failure", { exact: true }),
+      ).toBeVisible();
+      await save.click();
+      await expect(
+        page.getByText("Website settings saved.", { exact: true }),
+      ).toBeVisible();
+      await expect(progress).toBeHidden();
+      expect(writes).toBe(2);
+    },
+  );
+}

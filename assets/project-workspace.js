@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { initPartPageMode, readControl } from "./part-page-mode.js";
 import { projectHome } from "./project-home.js";
 import { hasManufacturerFields } from "./project-sourcing.js";
@@ -173,6 +174,7 @@ export function initProjectWorkspace(root = document) {
     method = "POST",
     after = null,
   ) {
+    const finishActivity = beginActivity(content, "Saving project…");
     try {
       await client.write(projectId, path, method, data);
       if ((await refresh()) === false) {
@@ -185,6 +187,8 @@ export function initProjectWorkspace(root = document) {
       notify(message, after);
     } catch (error) {
       notify(error.message);
+    } finally {
+      finishActivity();
     }
   }
   function workInstructions(current, context = ctx()) {
@@ -708,6 +712,10 @@ export function initProjectWorkspace(root = document) {
     projectId = url.searchParams.get("project");
     itemId = url.searchParams.get("item");
     occurrenceId = url.searchParams.get("occurrence");
+    const finishActivity = beginActivity(
+      content.parentElement,
+      "Loading projects…",
+    );
     let shownRevision = null,
       cachedRender;
     try {
@@ -756,6 +764,8 @@ export function initProjectWorkspace(root = document) {
         ),
       );
       return false;
+    } finally {
+      finishActivity();
     }
   }
   addEventListener("popstate", () => void refresh({ preview: true }));

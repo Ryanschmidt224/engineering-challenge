@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { node } from "./workshop-ui.js";
 import { dataTable } from "./data-table.js";
 
@@ -28,7 +29,8 @@ export function automaticBackupSection({ client, projectId }) {
     if (busy) return;
     busy = true;
     refresh.disabled = true;
-    list.replaceChildren(node("p", "Loading automatic backups…"));
+    list.replaceChildren();
+    const finishActivity = beginActivity(list, "Loading automatic backups…");
     try {
       const data = await client.request("/" + projectId + "/automatic-backups");
       if (!Array.isArray(data.backups))
@@ -71,6 +73,7 @@ export function automaticBackupSection({ client, projectId }) {
       );
       refresh.textContent = "Retry backups";
     } finally {
+      finishActivity();
       busy = false;
       refresh.disabled = false;
     }

@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { node, readValue, actions } from "./workshop-ui.js";
 
 const messages = {
@@ -30,6 +31,10 @@ export function automaticBackupStatus() {
     if (loading) return;
     loading = true;
     refresh.disabled = true;
+    const finishActivity = beginActivity(
+      root,
+      "Checking nightly backup status…",
+    );
     try {
       const response = await fetch("/api/backup-status", {
         credentials: "same-origin",
@@ -88,11 +93,11 @@ export function automaticBackupStatus() {
         ),
       );
     } finally {
+      finishActivity();
       loading = false;
       refresh.disabled = false;
     }
   }
-  content.append(node("p", "Checking nightly backup status…", "muted"));
   void read();
   return root;
 }

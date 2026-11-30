@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { costRows, workshopCost } from "./cost-model.js";
 import { addWorkshopPart } from "./project-workshop-browser.js";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
@@ -234,7 +235,11 @@ export function workshopPartEditor(
   async function loadChoices() {
     const turn = ++generation;
     editor.saveButton.disabled = true;
-    feedback.textContent = "Loading Workshop choices…";
+    feedback.textContent = "";
+    const finishActivity = beginActivity(
+      editor.fields,
+      "Loading Workshop choices…",
+    );
     try {
       const result = await ctx.client.request(
         "/" + ctx.projectId + "/catalog?" + new URLSearchParams({ q: query }),
@@ -255,6 +260,7 @@ export function workshopPartEditor(
     } catch (error) {
       feedback.textContent = error.message;
     } finally {
+      finishActivity();
       if (turn === generation) editor.saveButton.disabled = false;
     }
   }
@@ -262,7 +268,11 @@ export function workshopPartEditor(
     if (!draft.selection.familyId) return;
     const turn = ++generation;
     editor.saveButton.disabled = true;
-    feedback.textContent = "Loading source specifications…";
+    feedback.textContent = "";
+    const finishActivity = beginActivity(
+      editor.fields,
+      "Loading source specifications…",
+    );
     try {
       const result = await ctx.client.request(
         "/" +
@@ -289,6 +299,7 @@ export function workshopPartEditor(
     } catch (error) {
       feedback.textContent = error.message;
     } finally {
+      finishActivity();
       if (turn === generation) editor.saveButton.disabled = false;
     }
   }

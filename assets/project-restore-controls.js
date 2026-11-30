@@ -1,3 +1,4 @@
+import {beginActivity} from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
 const button = (...args) => window.BSUI.button(...args);
 export function projectRestorePicker({ client, notify, onRestored }) {
@@ -28,6 +29,7 @@ export function projectRestorePicker({ client, notify, onRestored }) {
     restore.disabled = true;
     input.disabled = true;
     nameInput.disabled = true;
+    const finishActivity = beginActivity(body, "Restoring project backup…");
     try {
       const file = input.files[0],
         first = (await file.slice(0, 4 * 1024 * 1024).text()).split("\n")[0],
@@ -61,6 +63,7 @@ export function projectRestorePicker({ client, notify, onRestored }) {
     } catch (error) {
       notify(error.message);
     } finally {
+      finishActivity();
       restore.disabled = false;
       input.disabled = false;
       nameInput.disabled = false;

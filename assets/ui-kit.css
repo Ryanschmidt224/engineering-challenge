@@ -56,6 +56,46 @@
   background: var(--color-danger-hover);
   border-color: var(--color-danger-hover);
 }
+
+/* Shared pending feedback for saves, loading, uploads and other async work. */
+.ui-activity:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.ui-activity > progress {
+  width: 8rem;
+  max-width: 100%;
+  accent-color: var(--color-accent);
+}
+.ui-activity--floating:not([hidden]) {
+  position: fixed;
+  inset: var(--space-4) var(--space-4) auto auto;
+  z-index: 500;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-activity > progress:indeterminate {
+    appearance: none;
+    background: var(--color-accent-soft);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-medium);
+  }
+  .ui-activity > progress:indeterminate::-webkit-progress-bar {
+    background: var(--color-accent-soft);
+  }
+  .ui-activity > progress:indeterminate::-moz-progress-bar {
+    background: var(--color-accent-soft);
+  }
+}
 .ui-button--small {
   min-height: var(--control-height-small);
   padding: var(--space-1) var(--space-2);

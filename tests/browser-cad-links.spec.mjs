@@ -41,7 +41,7 @@ test('CAD details start read-only, overrides survive refresh, and detected mode 
  await expect(dialog.getByLabel('Dropbox part number',{exact:true})).toHaveCount(0);
  await dialog.getByLabel('File type',{exact:true}).fill('STL');
  await dialog.getByRole('button',{name:'Refresh',exact:true}).click();
- await expect(dialog.getByRole('status')).toContainText('Live refresh needs a Dropbox connection');
+ await expect(dialog.locator('.cad-link-editor [role="status"]')).toContainText('Live refresh needs a Dropbox connection');
  await expect(dialog.getByLabel('File type',{exact:true})).toHaveValue('STL');
  await dialog.getByRole('button',{name:'Save link',exact:true}).click();await expect(dialog).not.toBeVisible();
  await open(section);await section.getByRole('button',{name:'Edit',exact:true}).click();

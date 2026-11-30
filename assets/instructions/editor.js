@@ -1,3 +1,4 @@
+import { beginActivity } from "../activity-feedback.js";
 import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node, field } from "../workshop-ui.js";
 const button = (label, action, variant = "") =>
@@ -72,7 +73,8 @@ export function editor(
     if (busy) return;
     busy = true;
     choose.disabled = true;
-    error.textContent = "Uploading photos…";
+    error.textContent = "";
+    const finishActivity = beginActivity(dialog, "Uploading photos…");
     try {
       while (pending.length) {
         const file = pending[0];
@@ -104,6 +106,7 @@ export function editor(
       retryPhotos.hidden = false;
     } finally {
       busy = false;
+      finishActivity();
       choose.disabled = false;
     }
   };
@@ -145,6 +148,7 @@ export function editor(
     busy = true;
     form.inert = true;
     dialog.setAttribute("aria-busy", "true");
+    const finishActivity = beginActivity(dialog, "Saving instruction…");
     try {
       const values = Object.fromEntries(
         Object.entries(controls).map(([key, input]) => [
@@ -161,6 +165,7 @@ export function editor(
     } finally {
       busy = false;
       form.inert = false;
+      finishActivity();
       dialog.removeAttribute("aria-busy");
     }
   };

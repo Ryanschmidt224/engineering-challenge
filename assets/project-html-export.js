@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { projectTree } from "./project-tree-model.js";
@@ -239,25 +240,33 @@ export function htmlArchive({ manifest, bytes }) {
   };
 }
 export async function downloadProjectHTML(projectId) {
-  const response = await fetch(
-      "/api/project-engine/projects/" +
-        encodeURIComponent(projectId) +
-        "/export",
-      { credentials: "same-origin", cache: "no-store" },
-    ),
-    source = await readableArchive(response),
-    archive = htmlArchive(source),
-    html = window.BSReadableBackup.build(
-      archive,
-      projectLabel(source.manifest.project),
-    ),
-    blob = new Blob([html], { type: "text/html;charset=utf-8" }),
-    url = URL.createObjectURL(blob),
-    link = document.createElement("a");
-  link.href = url;
-  link.download =
-    projectLabel(source.manifest.project).replace(/[^a-z0-9_-]/gi, "_") +
-    ".html";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const finishActivity = beginActivity(
+    document.body,
+    "Preparing readable export…",
+  );
+  try {
+    const response = await fetch(
+        "/api/project-engine/projects/" +
+          encodeURIComponent(projectId) +
+          "/export",
+        { credentials: "same-origin", cache: "no-store" },
+      ),
+      source = await readableArchive(response),
+      archive = htmlArchive(source),
+      html = window.BSReadableBackup.build(
+        archive,
+        projectLabel(source.manifest.project),
+      ),
+      blob = new Blob([html], { type: "text/html;charset=utf-8" }),
+      url = URL.createObjectURL(blob),
+      link = document.createElement("a");
+    link.href = url;
+    link.download =
+      projectLabel(source.manifest.project).replace(/[^a-z0-9_-]/gi, "_") +
+      ".html";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } finally {
+    finishActivity();
+  }
 }

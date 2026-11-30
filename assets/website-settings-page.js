@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { backupReminderSettings } from "./backup-reminder-settings.js";
 import { projectRestorePicker } from "./project-restore-controls.js";
 import { createProjectClient } from "./project-client.js";
@@ -108,17 +109,23 @@ restore.body.append(
 backup.root.after(restore.root);
 
 async function read() {
-  const response = await fetch("/api/project-engine/settings", {
-      credentials: "same-origin",
-      cache: "no-store",
-    }),
-    data = await response.json();
-  if (!response.ok) throw Error(data.error || "Settings could not be loaded.");
-  draft = normalizeWebsiteSettings(data);
-  revision = data.revision;
-  baselineChoices = choicesKey(data);
-  dirty = false;
-  render();
+  const finishActivity = beginActivity(root.parentElement, "Loading settings…");
+  try {
+    const response = await fetch("/api/project-engine/settings", {
+        credentials: "same-origin",
+        cache: "no-store",
+      }),
+      data = await response.json();
+    if (!response.ok)
+      throw Error(data.error || "Settings could not be loaded.");
+    draft = normalizeWebsiteSettings(data);
+    revision = data.revision;
+    baselineChoices = choicesKey(data);
+    dirty = false;
+    render();
+  } finally {
+    finishActivity();
+  }
 }
 function render() {
   root.replaceChildren();
@@ -240,6 +247,7 @@ function render() {
     event.preventDefault();
     if (!form.reportValidity()) return;
     save.disabled = true;
+    const finishActivity = beginActivity(form, "Saving settings…");
     try {
       // Reminder actions share the settings row. Refresh only the revision if
       // the saved owner/tag choices are unchanged; a real edit still conflicts.
@@ -275,6 +283,7 @@ function render() {
     } catch (error) {
       report(error.message);
     } finally {
+      finishActivity();
       save.disabled = false;
     }
   };
