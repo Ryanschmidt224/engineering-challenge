@@ -56,7 +56,7 @@ function instructionCopy(host, item) {
 }
 export function workInstructions(ctx, item, repository) {
   const key = "bs-instructions:" + ctx.projectId + ":" + item.id,
-    host = node("div", "", "wi-workspace");
+    host = node("div", "", "wi-workspace project-stack");
   let data = repository.read(),
     editRevision = null,
     saving = false;
