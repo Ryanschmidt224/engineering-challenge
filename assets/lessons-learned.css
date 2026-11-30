@@ -209,10 +209,6 @@
   font-weight: var(--font-normal);
   color: var(--color-text-subtle);
 }
-.ib-text-button--danger {
-  font-weight: var(--font-normal);
-  color: var(--color-danger);
-}
 .ib-icon-button {
   width: var(--control-height-small);
   height: var(--control-height-small);

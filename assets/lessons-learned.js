@@ -674,6 +674,8 @@ export function initLessons(root) {
           ? catalogUnusedDeleteControl({
               api,
               kind: "lesson",
+              variant: "danger",
+              small: false,
               id: bit.id,
               name: titleOf(bit),
               revision: bit.revision,
@@ -1129,15 +1131,12 @@ export function initLessons(root) {
       h(
         "div",
         { class: "ib-form__footer" },
-        h("button", {
-          type: "button",
-          class: "ib-text-button ib-text-button--danger",
-          text: "Archive",
-          onclick: removeBit,
-        }),
+        window.BSUI.button("Archive", removeBit),
         catalogUnusedDeleteControl({
           api,
           kind: "lesson",
+          variant: "danger",
+          small: false,
           name: () => titleOf(state.draft?.record || record),
           id: record.id,
           revision: () => state.draft?.expectedRevision,

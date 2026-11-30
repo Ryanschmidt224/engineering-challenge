@@ -6,6 +6,8 @@ export function catalogUnusedDeleteControl({
   id,
   name,
   revision,
+  variant = "quiet",
+  small = true,
   prepare = async () => {},
   onDeleted,
   onError,
@@ -70,7 +72,7 @@ export function catalogUnusedDeleteControl({
         }
       }
     },
-    { variant: "quiet", small: true },
+    { variant, small },
   );
   async function check() {
     if (!Number.isInteger(currentRevision())) {

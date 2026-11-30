@@ -118,7 +118,7 @@ for (const width of [390, 1440]) {
   );
   test(
     "unused lesson delete and saved link refusal at " + width,
-    async ({ page, context, request }) => {
+    async ({ page, context, request }, info) => {
       await page.setViewportSize({ width, height: 1000 });
       await owner(context, request);
       const create = async (happened) => {
@@ -144,6 +144,31 @@ for (const width of [390, 1440]) {
       const deletion = page.getByRole("button", {
         name: "Delete lesson",
         exact: true,
+      });
+      const archive = page.getByRole("button", {
+        name: "Archive",
+        exact: true,
+      });
+      await expect(archive).toHaveClass("ui-button");
+      await expect(archive).toHaveCSS("border-top-style", "solid");
+      await expect(archive).toHaveCSS("border-top-width", "1px");
+      await expect(deletion).toHaveClass("ui-button ui-button--danger");
+      await expect(deletion).toHaveCSS("background-color", "rgb(168, 63, 62)");
+      await expect(deletion).toHaveCSS("color", "rgb(255, 255, 255)");
+      const archiveBox = await archive.boundingBox(),
+        deleteBox = await deletion.boundingBox();
+      expect(archiveBox.height).toBe(deleteBox.height);
+      await archive.click();
+      const archiveDialog = page.getByRole("dialog", {
+        name: "Archive lesson?",
+        exact: true,
+      });
+      await archiveDialog
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
+      await deletion.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: info.outputPath("lesson-action-buttons.png"),
       });
       await expect(deletion).toBeEnabled();
       await deletion.click();
