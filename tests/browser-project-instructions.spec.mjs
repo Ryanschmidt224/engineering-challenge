@@ -87,6 +87,27 @@ for (const width of [1440, 390])
       await page.setViewportSize({ width, height: 1000 });
       const f = await setup(page, request, context),
         w = f.work;
+      await expect(page.locator(".wi-save-status")).toBeHidden();
+      const sectionGaps = await page
+        .locator(".wi-workspace")
+        .evaluate((host) => {
+          const work = host
+            .querySelector('[data-section="work-instructions"]')
+            .getBoundingClientRect();
+          const log = host
+            .querySelector('[data-section="development-log"]')
+            .getBoundingClientRect();
+          const cad = host.nextElementSibling.getBoundingClientRect();
+          return {
+            betweenInstructionsAndLog: log.top - work.bottom,
+            betweenLogAndCad: cad.top - log.bottom,
+          };
+        });
+      expect(
+        Math.abs(
+          sectionGaps.betweenLogAndCad - sectionGaps.betweenInstructionsAndLog,
+        ),
+      ).toBeLessThanOrEqual(1);
       await expect(w.locator(".wi-list")).toBeHidden();
       await expect(w).toContainText("0.2 ohms");
       await expect(w.locator(".wi-checklist-extras").first()).toHaveText(
@@ -130,6 +151,8 @@ for (const width of [1440, 390])
       ).toHaveAttribute("title", /saved connections/);
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
+      await expect(page.locator(".wi-save-status")).toBeHidden();
+      await expect(page.locator(".wi-save-status")).toHaveText("");
       await expect(
         step.getByRole("img", { name: "connector.png", exact: true }),
       ).toBeVisible();
@@ -587,7 +610,7 @@ for (const width of [390, 1440])
   test(
     "Delete removes an instruction with its exclusive photo and nested entry at " +
       width,
-    async ({ page, request, context }) => {
+    async ({ page, request, context }, info) => {
       await page.setViewportSize({ width, height: 1000 });
       const f = await setup(page, request, context),
         w = f.work;
@@ -600,16 +623,14 @@ for (const width of [390, 1440])
         name: "Edit step",
         exact: true,
       });
-      await editor
-        .getByLabel("Add photos", { exact: true })
-        .setInputFiles({
-          name: "exclusive.png",
-          mimeType: "image/png",
-          buffer: Buffer.from(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-            "base64",
-          ),
-        });
+      await editor.getByLabel("Add photos", { exact: true }).setInputFiles({
+        name: "exclusive.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
       await expect(editor.getByRole("alert")).toContainText("Photos uploaded");
       await editor
         .getByRole("button", { name: "Save step", exact: true })
@@ -648,6 +669,25 @@ for (const width of [390, 1440])
       });
       await expect(confirm).toContainText(
         "nested entries and attached photos/files",
+      );
+      const deleteButton = confirm.getByRole("button", {
+        name: "Delete step",
+        exact: true,
+      });
+      await expect(deleteButton).toHaveClass(/ui-button--danger/);
+      await expect(deleteButton).not.toHaveClass(/ui-button--primary/);
+      await expect(deleteButton).toHaveCSS(
+        "background-color",
+        "rgb(168, 63, 62)",
+      );
+      await expect(deleteButton).toHaveCSS("color", "rgb(255, 255, 255)");
+      await confirm.screenshot({
+        path: info.outputPath("delete-confirmation.png"),
+      });
+      await deleteButton.hover();
+      await expect(deleteButton).toHaveCSS(
+        "background-color",
+        "rgb(136, 33, 42)",
       );
       await confirm
         .getByRole("button", { name: "Delete step", exact: true })
