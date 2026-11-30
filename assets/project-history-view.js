@@ -429,6 +429,7 @@ async function showRemoved(ctx, entry, container) {
       title: step ? step.title : item.name,
       label: step ? "Delete step" : "Delete item",
       placement: !step,
+      instruction: !!step,
     },
   );
   body.append(deletion);

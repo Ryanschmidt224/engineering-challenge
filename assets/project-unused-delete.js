@@ -2,7 +2,7 @@ import { editable } from "./project-editors.js";
 import { node } from "./workshop-ui.js";
 export function unusedProjectDeleteControl(
   ctx,
-  { path, title, label, placement = false, entry = false },
+  { path, title, label, placement = false, entry = false, instruction = false },
 ) {
   const editorContext = placement
     ? {
@@ -40,6 +40,9 @@ export function unusedProjectDeleteControl(
             '"? ' +
             (placement
               ? "Only the selected placement is removed. Other placements remain; unused part data is erased only after the last placement is removed. "
+              : "") +
+            (instruction
+              ? "This also permanently deletes its nested entries and attached photos/files. Deletion is blocked if anything outside this instruction uses them. "
               : "") +
             "This cannot be undone. Older backups may retain earlier copies.",
         ),

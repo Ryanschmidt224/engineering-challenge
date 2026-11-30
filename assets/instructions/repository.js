@@ -276,6 +276,7 @@ export function instructionRepository(ctx, item) {
         path: "/steps/" + step.id,
         title: step.title,
         label: "Delete step",
+        instruction: true,
       }),
     ],
     appendRetained(host) {
