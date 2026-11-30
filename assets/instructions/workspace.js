@@ -235,6 +235,18 @@ export function workInstructions(ctx, item, repository) {
     tools.bsControls = controls;
     tools.replaceChildren(controls[0], more);
   }
+  function showContextActions(anchor, event, tools) {
+    event.preventDefault();
+    event.stopPropagation();
+    const page = host.closest(".project-part-page");
+    contextMenu(
+      anchor,
+      event,
+      isEditing()
+        ? tools.map((b) => ({ label: b.textContent, run: () => b.click() }))
+        : [{ label: "Edit page", run: () => page?.bsEditPage?.() }],
+    );
+  }
   function disclosure(title, id, classes) {
     const root = node("details", "", classes),
       summary = node("summary"),
@@ -243,16 +255,10 @@ export function workInstructions(ctx, item, repository) {
     summary.append(heading);
     root.append(summary);
     root.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const page = host.closest(".project-part-page");
-      const tools = summary.querySelector(".wi-tools")?.bsControls || [];
-      contextMenu(
+      showContextActions(
         summary,
         event,
-        isEditing()
-          ? tools.map((b) => ({ label: b.textContent, run: () => b.click() }))
-          : [{ label: "Edit page", run: () => page?.bsEditPage?.() }],
+        summary.querySelector(".wi-tools")?.bsControls || [],
       );
     });
     root.ontoggle = () =>
@@ -704,6 +710,9 @@ export function workInstructions(ctx, item, repository) {
           tools.append(...repository.stepActions(step, ctx, item));
         compactTools(tools, step.title);
         tile.summary.append(tools);
+        nav.addEventListener("contextmenu", (event) =>
+          showContextActions(nav, event, tools.bsControls),
+        );
         const body = node("div", "", "wi-step-body");
         instructionCopy(body, step);
         photoGallery(body, step.photos);

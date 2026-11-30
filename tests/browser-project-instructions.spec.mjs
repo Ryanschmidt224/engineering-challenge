@@ -63,7 +63,9 @@ async function setup(page, request, context) {
   );
   const work = page.locator('[data-section="work-instructions"]');
   await expect(work).not.toHaveAttribute("open", "");
-  await expect(page.locator('[data-section="development-log"]')).not.toHaveAttribute("open", "");
+  await expect(
+    page.locator('[data-section="development-log"]'),
+  ).not.toHaveAttribute("open", "");
   await work.locator(":scope > summary").click();
   return {
     project,
@@ -159,7 +161,7 @@ for (const width of [1440, 390])
         }),
       ).toBeChecked();
       await page.reload();
-  await f.work.locator(":scope > summary").click();
+      await f.work.locator(":scope > summary").click();
       await expect(
         w.getByRole("checkbox", {
           name: "Complete entry: Continuity",
@@ -198,7 +200,7 @@ for (const width of [1440, 390])
       await d.getByRole("button", { name: "Save entry", exact: true }).click();
       await expect(d).not.toBeVisible();
       await page.reload();
-  await f.work.locator(":scope > summary").click();
+      await f.work.locator(":scope > summary").click();
       await expect(w).toContainText("Check with the lid fully seated");
       expect(
         (await f.state()).steps.find((s) => s.title === "Fit enclosure"),
@@ -411,4 +413,42 @@ test("instruction history uses dates and conceals duplicate saved instruction me
   expect(original.event.payload.snapshot.steps[0].detailed_note).toBe(
     "Inspect alignment before finishing the joints",
   );
+});
+
+test("left instruction list shares step context actions and archives only after confirmation", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  const nav = page.getByRole("button", {
+    name: "Show instruction Solder",
+    exact: true,
+  });
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await nav.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit page", exact: true }).click();
+  await nav.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Edit step", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("menuitem", { name: "Archive step", exact: true })
+    .click();
+  let dialog = page.getByRole("dialog", { name: "Archive step", exact: true });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(nav).toBeVisible();
+  await nav.click({ button: "right" });
+  await page
+    .getByRole("menuitem", { name: "Archive step", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Archive step", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(nav).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show instruction Inspect", exact: true }),
+  ).toBeVisible();
 });
