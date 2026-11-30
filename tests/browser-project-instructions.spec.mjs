@@ -122,6 +122,12 @@ for (const width of [1440, 390])
         ),
       });
       await expect(d.getByRole("alert")).toContainText("Photos uploaded");
+      await expect(
+        d.getByRole("button", { name: "Delete photo", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        d.getByRole("button", { name: "Delete photo", exact: true }),
+      ).toHaveAttribute("title", /saved connections/);
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
       await expect(
@@ -486,4 +492,93 @@ test("step checklist notes enforce 50 characters without truncating older notes"
   expect((await f.state()).steps.find((s) => s.id === f.first).body).toBe(
     "B".repeat(50),
   );
+});
+
+test("Delete remains visible with a dependency tooltip and deletes an unused step after confirmation", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Show instruction Solder", exact: true })
+    .click({ button: "right" });
+  const action = page.getByRole("menuitem", {
+    name: "Delete step",
+    exact: true,
+  });
+  await expect(action).toHaveAttribute("aria-disabled", "true");
+  await expect(action).toHaveAttribute(
+    "title",
+    /other items or saved revisions/,
+  );
+  await action.hover();
+  await expect(action).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Show instruction Inspect", exact: true })
+    .click({ button: "right" });
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Permanently delete step",
+    exact: true,
+  });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Show instruction Inspect", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Show instruction Inspect", exact: true })
+    .click({ button: "right" });
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  await dialog
+    .getByRole("button", { name: "Delete step", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Show instruction Inspect", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Show instruction Solder", exact: true }),
+  ).toBeVisible();
+  expect((await f.state()).steps.map((s) => s.title)).toEqual(["Solder"]);
+});
+
+test("unused tree placement deletion returns to project home and leaves other parts intact", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, request, context);
+  const added = await f.write("/items", {
+    details: { name: "Unused bracket" },
+  });
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Actions for Unused bracket", exact: true })
+    .click();
+  const action = page.getByRole("menuitem", {
+    name: "Delete part",
+    exact: true,
+  });
+  await expect(action).toHaveAttribute("aria-disabled", "false");
+  await action.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Permanently delete placement",
+    exact: true,
+  });
+  await expect(dialog).toContainText("Other placements remain");
+  await dialog
+    .getByRole("button", { name: "Delete part", exact: true })
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Project page view", exact: true }),
+  ).toBeVisible();
+  const state = await f.state();
+  expect(state.items.some((i) => i.id === added.itemId)).toBe(false);
+  expect(state.items.some((i) => i.id === f.itemId)).toBe(true);
 });

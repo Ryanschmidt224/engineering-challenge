@@ -1,3 +1,4 @@
+import { unusedProjectDeleteControl } from "../project-unused-delete.js";
 import { instructionTree, recordTree } from "../project-instruction-model.js";
 import { recordVersionView } from "../project-information.js";
 import { node } from "../workshop-ui.js";
@@ -245,6 +246,22 @@ export function instructionRepository(ctx, item) {
         item,
         state().steps.find((s) => s.id === step.id),
       ),
+    entryActions: (entry) => [
+      unusedProjectDeleteControl(ctx, {
+        path: "/records/" + entry.id,
+        title: entry.title,
+        label: "Delete entry",
+        entry: true,
+      }),
+    ],
+    logActions: (log) => [
+      unusedProjectDeleteControl(ctx, {
+        path: "/records/" + log.id,
+        title: log.title,
+        label: "Delete development entry",
+        entry: true,
+      }),
+    ],
     stepActions: (step) => [
       window.BSUI.button(
         "Archive step",
@@ -255,6 +272,11 @@ export function instructionRepository(ctx, item) {
           ),
         { variant: "quiet", small: true },
       ),
+      unusedProjectDeleteControl(ctx, {
+        path: "/steps/" + step.id,
+        title: step.title,
+        label: "Delete step",
+      }),
     ],
     appendRetained(host) {
       const retained = state().records.filter(

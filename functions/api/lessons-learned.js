@@ -1,3 +1,7 @@
+import {
+  catalogDeletePreview,
+  deleteUnusedCatalogItem,
+} from "./catalog-unused-delete.js";
 // Lessons Learned API. Same conventions as functions/api/knowledge.js:
 // owner session, same-origin mutations, revision checks for stale tabs,
 // archive instead of delete.
@@ -179,6 +183,16 @@ export async function handleLessons(request, env) {
   const db = env.WORKSHOP_DB;
 
   if (request.method === "GET") {
+    const url = new URL(request.url);
+    if (url.searchParams.has("delete_preview")) {
+      try {
+        return json(
+          await catalogDeletePreview(db, "lesson", url.searchParams.get("id")),
+        );
+      } catch (error) {
+        return json({ error: error.message }, error.status || 400);
+      }
+    }
     const archived = new URL(request.url).searchParams.get("archived") === "1";
     return json(await lessonsSnapshot(db, { archived }));
   }
@@ -191,6 +205,8 @@ export async function handleLessons(request, env) {
     if (raw.length > 256 * 1024)
       return json({ error: "Lesson is too large" }, 413);
     input = JSON.parse(raw);
+    if (input.action === "delete_unused")
+      return json(await deleteUnusedCatalogItem(db, "lesson", input));
     const rev = input?.expectedRevision;
     if (rev !== null && (!Number.isInteger(rev) || rev < 1))
       throw Error("Provide the revision you opened, or null for a new lesson.");
@@ -250,7 +266,10 @@ export async function handleLessons(request, env) {
     const record = await saveBit(db, input, operationId, operationHash);
     return record ? json({ record }, rev === null ? 201 : 200) : conflict();
   } catch (error) {
-    return json({ error: error.message }, 400);
+    return json(
+      { error: error.message },
+      error.status === 409 ? 409 : error.status === 404 ? 404 : 400,
+    );
   }
 }
 

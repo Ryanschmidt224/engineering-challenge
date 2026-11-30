@@ -1,3 +1,4 @@
+import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
 import { partHistoryPrompt } from "../project-part-history.js";
@@ -55,6 +56,12 @@ export function revisions(ctx, item, step) {
             "ui-revision-date",
           );
         date.dateTime = event.created_at;
+        const deletion = linkedDeleteControl(
+          "Delete revision",
+          "Cannot delete because this saved revision is linked to the part’s history.",
+        );
+        deletion.dataset.pageEdit = "";
+        entry.body.append(deletion);
         entry.title.append(date);
         entry.count.remove();
         entry.aside.remove();
@@ -74,10 +81,13 @@ export function revisions(ctx, item, step) {
             const detail = await ctx.client.request(
               "/" + ctx.projectId + "/history/" + event.id,
             );
-            entry.body.replaceChildren(savedPartView(ctx, detail.event));
+            entry.body.replaceChildren(
+              savedPartView(ctx, detail.event),
+              deletion,
+            );
             opened = true;
           } catch (error) {
-            entry.body.replaceChildren(node("p", error.message));
+            entry.body.replaceChildren(node("p", error.message), deletion);
           } finally {
             reading = false;
           }

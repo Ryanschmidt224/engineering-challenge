@@ -1,3 +1,7 @@
+import {
+  catalogDeletePreview,
+  deleteUnusedCatalogItem,
+} from "./catalog-unused-delete.js";
 import { workshopCost, workshopCostFields } from "../../assets/cost-model.js";
 import { verifyDocumentCompletion } from "./workshop-document-completion.js";
 import { normalizeLookupProvenance } from "../../assets/workshop-lookup-provenance.js";
@@ -393,6 +397,26 @@ export async function handleFamilyWorkshop(request, env) {
     );
   await initializeWorkshop(env.WORKSHOP_DB);
   if (request.method === "GET") {
+    const url = new URL(request.url);
+    if (url.searchParams.has("delete_preview")) {
+      try {
+        if (
+          !["category", "family", "product"].includes(
+            url.searchParams.get("delete_preview"),
+          )
+        )
+          return json({ error: "Item not found" }, 404);
+        return json(
+          await catalogDeletePreview(
+            env.WORKSHOP_DB,
+            url.searchParams.get("delete_preview"),
+            url.searchParams.get("id"),
+          ),
+        );
+      } catch (error) {
+        return json({ error: error.message }, error.status || 400);
+      }
+    }
     const snapshot = await workshopSnapshot(env.WORKSHOP_DB);
     snapshot.project_uses = await projectSelectionUses(request, env);
     return json(snapshot);
@@ -405,6 +429,13 @@ export async function handleFamilyWorkshop(request, env) {
     if (raw.length > 128 * 1024)
       return json({ error: "Record is too large" }, 413);
     input = JSON.parse(raw);
+    if (input.action === "delete_unused") {
+      if (!["category", "family", "product"].includes(input.entity))
+        throw Error("Choose a category, template or product.");
+      return json(
+        await deleteUnusedCatalogItem(env.WORKSHOP_DB, input.entity, input),
+      );
+    }
     if (request.method === "PATCH") {
       revision(input);
       if (
@@ -456,6 +487,8 @@ export async function handleFamilyWorkshop(request, env) {
         );
   } catch (error) {
     const message = String(error.message || error);
+    if (error.status === 409 || error.status === 404)
+      return json({ error: message }, error.status);
     if (/UNIQUE constraint/.test(message))
       return json(
         {

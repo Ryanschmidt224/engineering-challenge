@@ -85,3 +85,9 @@ The canonical-asset guard recursively scans all browser modules, including `asse
 ## Recovery maintenance closure
 
 The original-owner sign-in rehearsal passed November 29 in disposable Cloudflare stores using unchanged restored account records, a fresh session and the normal application authentication boundary. Both restored projects and all 19 ready files opened under that session; all temporary resources were removed. No password reset or synthetic account was used. See MAINTENANCE.md and measurements/restored-owner-login.json for exact evidence and scope. The owner chose to close this maintenance batch and defer deeper performance measurements until a demonstrated slowdown warrants them. The application UI and production data were not changed by the rehearsal.
+
+## Owner usability changes
+
+Work instructions and Development log default collapsed; creation opens the relevant section for editing. The Detailed left list shares the step context menu. Checklist Note is limited to 50 characters on edit, without truncating old saved notes; the redundant No entries yet line is removed. CAD editing omits the Dropbox part-number field while retaining filename/type. Details/Overview/Status sit below the Project details heading. These changes shipped in #187, #188 and #190.
+
+Restricted Delete adds unused leaf metadata removal with confirmation. Shared placements preserve their definition until the last unused placement; referenced items retain Archive and visible greyed-out Delete with a dependency explanation. Associated photos/files and saved revisions keep disabled Delete controls. No saved-history rewrite, file-byte cleanup, migration or dependency is added. See [PERMANENT-DELETE.md](PERMANENT-DELETE.md).
