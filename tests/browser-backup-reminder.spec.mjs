@@ -51,7 +51,7 @@ test('manual confirmation requires second approval; interval validates; errors k
  // Reminder saves must not turn an unrelated owner/tag draft into a stale save.
  await page.getByRole('button',{name:'Add tag',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).fill('Reminder-safe tag');
  await status(page).getByLabel('Remind me every (days)').fill('21');await status(page).getByRole('button',{name:'Save reminder interval'}).click();await expect(status(page)).toContainText('Reminder interval saved.');
- await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.getByRole('status')).toHaveText('Website settings saved.');
+ await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');
  const settings=await(await page.request.get('/api/project-engine/settings')).json();expect(settings.tags).toContain('Reminder-safe tag');expect(settings.backupReminder.intervalDays).toBe(21);
 });
 test('completed manual save records download only, until outside-copy confirmation clears the reminder',async({page})=>{
