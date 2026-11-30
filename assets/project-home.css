@@ -1,9 +1,8 @@
 /* Project home views. Details retains the existing section layout. */
 .project-home-toolbar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-3);
 }
 .project-home-toolbar h2 {
