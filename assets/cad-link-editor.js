@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
 import { cadDetails, applyCadDetails } from "./cad-link-model.js";
 import { requestResult } from "./request-result.js";
@@ -54,7 +55,8 @@ export function cadLinkEditor(root, draft, name) {
       status.textContent = "Paste a Dropbox link to detect details.";
       return;
     }
-    status.textContent = "Checking Dropbox…";
+    status.textContent = "";
+    const finishActivity = beginActivity(root, "Checking Dropbox…");
     try {
       const result = await requestResult("/api/project-engine/cad-metadata", {
         method: "POST",
@@ -77,6 +79,8 @@ export function cadLinkEditor(root, draft, name) {
     } catch (error) {
       if (version === generation && root.isConnected)
         status.textContent = error.message;
+    } finally {
+      finishActivity();
     }
   };
   const url = field(

@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { projectLabel } from "./project-identity.js";
 import { node, field, actions } from "./workshop-ui.js";
 const button = (...args) => window.BSUI.button(...args);
@@ -64,7 +65,10 @@ export function showProjectDeletion(ctx, project) {
     cancel.disabled = true;
     input.disabled = true;
     error.replaceChildren();
-    status.textContent = "Deleting project files and backups…";
+    const finishActivity = beginActivity(
+      status,
+      "Deleting project files and backups…",
+    );
     try {
       for (let step = 0; step < 1000; step++) {
         const result = await ctx.client.request("/" + project.id + "/delete", {
@@ -105,6 +109,7 @@ export function showProjectDeletion(ctx, project) {
       if (problem.status === 401 && ctx.signIn)
         error.append(button("Log in again", () => ctx.signIn()));
     } finally {
+      finishActivity();
       busy = false;
       submit.disabled = false;
       cancel.disabled = false;

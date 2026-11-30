@@ -1,3 +1,4 @@
+import { beginActivity } from "../activity-feedback.js";
 import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
@@ -31,6 +32,10 @@ export function revisions(ctx, item, step) {
     if (busy) return;
     busy = true;
     more.disabled = true;
+    const finishActivity = beginActivity(
+      section.body,
+      "Loading instruction history…",
+    );
     try {
       const query = new URLSearchParams({
           instruction: step.id,
@@ -77,6 +82,10 @@ export function revisions(ctx, item, step) {
         entry.root.addEventListener("toggle", async () => {
           if (!entry.root.open || opened || reading) return;
           reading = true;
+          const finishActivity = beginActivity(
+            entry.body,
+            "Loading saved instruction…",
+          );
           try {
             const detail = await ctx.client.request(
               "/" + ctx.projectId + "/history/" + event.id,
@@ -89,6 +98,7 @@ export function revisions(ctx, item, step) {
           } catch (error) {
             entry.body.replaceChildren(node("p", error.message), deletion);
           } finally {
+            finishActivity();
             reading = false;
           }
         });
@@ -100,6 +110,7 @@ export function revisions(ctx, item, step) {
     } catch (error) {
       status.textContent = error.message;
     } finally {
+      finishActivity();
       busy = false;
       more.disabled = false;
     }

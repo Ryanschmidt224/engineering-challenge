@@ -1,3 +1,5 @@
+import { beginActivity } from "./activity-feedback.js";
+import { guardAction } from "./action-guard.js";
 import { focusCreatedInstruction } from "./project-instruction-state.js";
 import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
@@ -91,6 +93,7 @@ export function editable(
     onCancel = null,
     confirmation = false,
     danger = false,
+    check = null,
     beforeSave = null,
     review = null,
     mount = null,
@@ -152,16 +155,20 @@ export function editable(
   scroll.append(fields, error, reload, reviewArea);
   form.append(scroll, footer);
   form.classList.add("project-editor-form", "ui-editor-fields");
+  const guard = check ? guardAction(saveButton, fields, check) : null;
+  dialog.addEventListener("close", () => guard?.dispose(), { once: true });
   form.onsubmit = async (event) => {
     event.preventDefault();
-    if (busy || uploading) return;
+    if (busy || uploading || (guard && !guard.ready())) return;
     error.textContent = "";
+    let finishActivity = () => {};
     try {
       const data = collect();
       busy = true;
       saveButton.disabled = true;
-      saveButton.textContent = "Saving…";
+      saveButton.textContent = danger ? "Deleting…" : "Saving…";
       form.setAttribute("aria-busy", "true");
+      finishActivity = beginActivity(scroll, danger ? "Deleting…" : "Saving…");
       cancel.disabled = true;
       if (beforeSave && !(await beforeSave(data))) return;
       await save(data, revision);
@@ -177,10 +184,11 @@ export function editable(
         error.append(button("Log in again", () => ctx.signIn()));
       reload.hidden = problem.status !== 409;
     } finally {
+      finishActivity();
       busy = false;
       form.removeAttribute("aria-busy");
       saveButton.textContent = saveLabel;
-      saveButton.disabled = uploading;
+      saveButton.disabled = uploading || (guard && !guard.ready());
       cancel.disabled = uploading;
     }
   };
@@ -225,7 +233,7 @@ export function editable(
     },
     uploadBusy(value) {
       uploading = value;
-      saveButton.disabled = busy || uploading;
+      saveButton.disabled = busy || uploading || (guard && !guard.ready());
       cancel.disabled = busy || uploading;
     },
     handleError(problem) {

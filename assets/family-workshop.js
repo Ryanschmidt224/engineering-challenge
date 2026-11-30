@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { catalogUnusedDeleteControl } from "./catalog-unused-delete.js";
 import { workshopReferences } from "./workshop-references.js";
 import { renderFamilyEditor } from "./workshop-template-editor.js";
@@ -90,6 +91,10 @@ async function mayLeave() {
 async function run(operation) {
   if (busy) return;
   busy = true;
+  const finishActivity = beginActivity(
+    $("#workshop-status").parentElement,
+    "Working…",
+  );
   detail.inert = true;
   $("#family-list").inert = true;
   $("#category-tree").inert = true;
@@ -98,6 +103,7 @@ async function run(operation) {
   } catch (error) {
     status(error.message, true);
   } finally {
+    finishActivity();
     busy = false;
     detail.inert = false;
     $("#family-list").inert = false;

@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { node, field, actions } from "./workshop-ui.js";
 
 let controller;
@@ -72,11 +73,13 @@ export function initProjectSignin(callbacks = {}) {
     busy = true;
     message.textContent = "";
     submit.disabled = signout.disabled = cancel.disabled = true;
+    const finishActivity = beginActivity(dialog, "Checking account…");
     try {
       await work();
     } catch (error) {
       message.textContent = error.message;
     } finally {
+      finishActivity();
       busy = false;
       submit.disabled = signout.disabled = cancel.disabled = false;
     }
@@ -105,10 +108,11 @@ export function initProjectSignin(callbacks = {}) {
     if (dialog.open) return;
     heading.textContent = "Account";
     dialog.setAttribute("aria-label", "Owner account");
-    identity.textContent = "Checking account…";
+    identity.textContent = "";
     message.textContent = "";
     form.hidden = signout.hidden = true;
     dialog.showModal();
+    const finishActivity = beginActivity(dialog, "Checking account…");
     try {
       const { user } = await account();
       heading.textContent = user ? "Owner account" : "Sign in";
@@ -122,6 +126,8 @@ export function initProjectSignin(callbacks = {}) {
       identity.textContent = "";
       form.hidden = false;
       message.textContent = error.message;
+    } finally {
+      finishActivity();
     }
   }
   const trigger = document.querySelector(".ui-site-account-action");

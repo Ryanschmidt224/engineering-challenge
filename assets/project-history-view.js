@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
@@ -434,11 +435,6 @@ async function showRemoved(ctx, entry, container) {
   );
   body.append(deletion);
   container.replaceChildren(body);
-  void deletion.bsMenuLoad().catch(() => {
-    deletion.disabled = true;
-    deletion.title =
-      "Cannot check linked items right now. Reload and try again.";
-  });
 }
 export function createHistoryView(ctx, memo) {
   memo.archiveType ||= "all";
@@ -503,7 +499,8 @@ export function createHistoryView(ctx, memo) {
     memo.detailOpen = true;
     markSelection();
     panes.dataset.detailOpen = "true";
-    detail.replaceChildren(node("p", "Loading entry…"));
+    detail.replaceChildren();
+    const finishActivity = beginActivity(detail, "Loading history entry…");
     try {
       const pending = node("div"),
         loaded =
@@ -538,6 +535,8 @@ export function createHistoryView(ctx, memo) {
         message,
         button("Retry entry", () => select(entry)),
       );
+    } finally {
+      finishActivity();
     }
   };
   const more = button("Load more", () => load(true));
@@ -601,7 +600,8 @@ export function createHistoryView(ctx, memo) {
     saveScroll();
     retry.hidden = true;
     more.disabled = true;
-    status.textContent = "Loading history…";
+    status.textContent = "";
+    const finishActivity = beginActivity(root, "Loading history…");
     try {
       let entries = [],
         nextCursor = null,
@@ -676,6 +676,7 @@ export function createHistoryView(ctx, memo) {
       retryMore = append;
       retry.hidden = false;
     } finally {
+      finishActivity();
       if (generation === requestNumber) more.disabled = false;
     }
   }

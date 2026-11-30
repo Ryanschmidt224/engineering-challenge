@@ -1,3 +1,4 @@
+import { activity } from "./activity-feedback.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
 import { mediaUploadFeedback } from "./media-upload-feedback.js";
@@ -198,15 +199,18 @@ export function orderedPhotoGallery(
     navigation = node("div", "", "part-photo-navigation"),
     position = node("span"),
     grid = node("div", "", "project-media-grid"),
-    orderStatus = node("div", "", "project-upload-feedback"),
-    orderProgress = node("progress"),
-    orderMessage = node("span");
+    orderFeedback = activity("Saving photo order"),
+    {
+      root: orderStatus,
+      progress: orderProgress,
+      message: orderMessage,
+    } = orderFeedback;
   const tiles = new Map();
   orderStatus.hidden = true;
   orderStatus.setAttribute("role", "status");
   orderStatus.setAttribute("aria-live", "polite");
   orderProgress.setAttribute("aria-label", "Saving photo order");
-  orderStatus.append(orderProgress, orderMessage);
+  orderStatus.classList.add("project-upload-feedback");
   root.dataset.photoOwner = itemId || "project";
   library.dataset.section = itemId ? "part-photos" : "project-photos";
   slot.setAttribute("role", "region");

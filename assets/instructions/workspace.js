@@ -1,3 +1,4 @@
+import { activity } from "../activity-feedback.js";
 import { initSplitPanes } from "../split-panes.js";
 import { renderChecklist, checklistProgress } from "./checklist.js";
 import { contextMenu } from "../context-menu.js";
@@ -18,7 +19,6 @@ const contextAction = (control) => ({
   label: control.textContent,
   disabled: control.disabled,
   title: control.title,
-  load: control.bsMenuLoad,
   run: () => control.click(),
 });
 function instructionFields(item = {}) {
@@ -103,12 +103,13 @@ export function workInstructions(ctx, item, repository) {
   let pane,
     list,
     cleanup = [],
-    notice = node("p", "", "wi-save-status");
+    feedback = activity(),
+    notice = feedback.root;
+  notice.classList.add("wi-save-status");
   notice.setAttribute("role", "status");
   notice.hidden = true;
   function saveStatus(message = "") {
-    notice.textContent = message;
-    notice.hidden = !message;
+    feedback.update(message, message === "Saving…");
   }
   async function change(reason, fn) {
     if (saving) throw Error("Wait for the current instruction save to finish.");

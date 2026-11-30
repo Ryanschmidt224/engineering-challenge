@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { recordCompletedBackup } from "./backup-reminder-client.js";
 export const directBackupSaveSupported = () =>
   typeof window.showSaveFilePicker === "function";
@@ -10,7 +11,8 @@ export async function saveBackupFile({
   onSaving = () => {},
 }) {
   let writable,
-    saved = false;
+    saved = false,
+    finishActivity = () => {};
   try {
     // Open synchronously from the click, before any network request.
     if (!directBackupSaveSupported()) throw Error(backupSaveHelp);
@@ -25,6 +27,7 @@ export async function saveBackupFile({
     });
     writable = await file.createWritable();
     onSaving();
+    finishActivity = beginActivity(document.body, "Saving backup…");
     for await (const bytes of chunks()) await writable.write(bytes);
     await writable.close();
     writable = null;
@@ -32,6 +35,8 @@ export async function saveBackupFile({
   } catch (error) {
     if (writable) await writable.abort().catch(() => {});
     if (error.name !== "AbortError") throw error;
+  } finally {
+    finishActivity();
   }
   if (saved) await recordCompletedBackup(metadata());
   return saved;

@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { node, actions, readValue, field } from "./workshop-ui.js";
 import {
   readBackupReminder,
@@ -53,11 +54,13 @@ export function backupReminderSettings() {
   async function run(button, action) {
     button.disabled = true;
     notice.textContent = "";
+    const finishActivity = beginActivity(root, "Updating copy status…");
     try {
       await action();
     } catch (error) {
       notice.textContent = error.message;
     } finally {
+      finishActivity();
       button.disabled = false;
     }
   }
@@ -125,7 +128,7 @@ export function backupReminderSettings() {
     controls,
     notice,
   );
-  status.append(node("p", "Checking copy status…", "muted"));
+  const finishActivity = beginActivity(root, "Checking copy status…");
   controls.hidden = true;
   watchBackupReminder(render);
   void readBackupReminder()
@@ -133,6 +136,7 @@ export function backupReminderSettings() {
     .catch((error) => {
       status.replaceChildren(node("p", error.message, "status--error"));
       controls.hidden = false;
-    });
+    })
+    .finally(finishActivity);
   return root;
 }

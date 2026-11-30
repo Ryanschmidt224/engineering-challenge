@@ -1,3 +1,4 @@
+import { beginActivity } from "./activity-feedback.js";
 import { fileDropTarget } from "./file-selection.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { recordPrompts } from "./project-record-model.js";
@@ -130,6 +131,7 @@ export function recordAttachments(ctx, draft, editor) {
     busy = true;
     editor.fields.inert = true;
     editor.uploadBusy(true);
+    const finishActivity = beginActivity(editor.form, "Uploading attachments…");
     try {
       while (pending.length) {
         const { file, key } = pending[0];
@@ -162,6 +164,7 @@ export function recordAttachments(ctx, draft, editor) {
     } finally {
       busy = false;
       editor.fields.inert = false;
+      finishActivity();
       editor.uploadBusy(false);
     }
   };

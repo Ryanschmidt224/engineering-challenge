@@ -61,25 +61,7 @@ export function contextMenu(
       if (state.title) control.setAttribute("aria-description", state.title);
       else control.removeAttribute("aria-description");
     };
-    update(
-      item.load
-        ? { ...item, disabled: true, title: "Checking linked items…" }
-        : item,
-    );
-    if (item.load)
-      Promise.resolve()
-        .then(item.load)
-        .then((state) => {
-          if (control.isConnected) update(state);
-        })
-        .catch(() => {
-          if (control.isConnected)
-            update({
-              disabled: true,
-              title:
-                "Cannot check linked items right now. Reload and try again.",
-            });
-        });
+    update(item);
     if (item.href) {
       control.href = item.href;
       control.addEventListener("click", (e) => {
