@@ -72,7 +72,8 @@ export function workInstructions(ctx, item, repository) {
     scroll: 0,
     selected: null,
     prototype: "",
-    logOpen: true,
+    open: false,
+    logOpen: false,
   };
   if (!state.view) {
     state.view = "checklist";
