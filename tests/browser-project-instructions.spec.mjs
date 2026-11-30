@@ -122,6 +122,12 @@ for (const width of [1440, 390])
         ),
       });
       await expect(d.getByRole("alert")).toContainText("Photos uploaded");
+      await expect(
+        d.getByRole("button", { name: "Delete photo", exact: true }),
+      ).toBeDisabled();
+      await expect(
+        d.getByRole("button", { name: "Delete photo", exact: true }),
+      ).toHaveAttribute("title", /saved connections/);
       await d.getByRole("button", { name: "Save step", exact: true }).click();
       await expect(d).not.toBeVisible();
       await expect(

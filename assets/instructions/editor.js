@@ -1,3 +1,4 @@
+import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node, field } from "../workshop-ui.js";
 const button = (label, action, variant = "") =>
   window.BSUI.button(label, action, { variant });
@@ -53,6 +54,10 @@ export function editor(
             paint();
           },
           "quiet",
+        ),
+        linkedDeleteControl(
+          "Delete photo",
+          "Cannot permanently delete this stored photo because it has saved connections. Remove photo detaches it from this instruction.",
         ),
       );
       photoList.append(tile);
