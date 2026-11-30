@@ -15,10 +15,15 @@ async function owner(context, request) {
     },
   ]);
 }
-async function post(context, entity, record) {
+async function post(
+  context,
+  entity,
+  record,
+  expectedFamilyRevision = undefined,
+) {
   const response = await context.request.post("/api/workshop", {
     headers: { origin },
-    data: { entity, record, expectedRevision: null },
+    data: { entity, record, expectedRevision: null, expectedFamilyRevision },
   });
   expect(response.ok(), await response.text()).toBe(true);
   return (await response.json()).record;
@@ -38,16 +43,21 @@ for (const width of [390, 1440]) {
         notes: "",
         fields: [],
       });
-      const product = await post(context, "product", {
-        id: crypto.randomUUID(),
-        family_id: family.id,
-        name: "Unused product",
-        manufacturer: "",
-        mpn: "",
-        supplier_links: [],
-        notes: "",
-        field_values: {},
-      });
+      const product = await post(
+        context,
+        "product",
+        {
+          id: crypto.randomUUID(),
+          family_id: family.id,
+          name: "Unused product",
+          manufacturer: "",
+          mpn: "",
+          supplier_links: [],
+          notes: "",
+          field_values: {},
+        },
+        family.revision,
+      );
       await page.goto(
         "/workshop.html?family=" + family.id + "&product=" + product.id,
       );

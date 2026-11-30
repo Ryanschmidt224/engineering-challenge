@@ -463,20 +463,12 @@ export function orderedPhotoGallery(
       "project-library-main-label",
     );
     tiles.set(photo.id, { tile, earlier, later, label });
-    tile.append(
-      image,
-      name,
-      label,
-      actions(
-        earlier,
-        later,
-        remove,
-        linkedDeleteControl(
-          "Delete photo",
-          "Cannot delete because this photo is attached to this item or saved history. Remove it from the gallery instead.",
-        ),
-      ),
+    const deletion = linkedDeleteControl(
+      "Delete photo",
+      "Cannot delete because this photo is attached to this item or saved history. Remove it from the gallery instead.",
     );
+    deletion.classList.add("project-library-delete");
+    tile.append(image, name, label, actions(earlier, later, remove, deletion));
     grid.append(tile);
   });
   const feedback = mediaUploadFeedback(),
