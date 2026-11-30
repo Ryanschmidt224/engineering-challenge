@@ -107,6 +107,22 @@
   opacity: 0.5;
   cursor: default;
 }
+.ui-button--unavailable:disabled {
+  background: var(--color-disabled-surface);
+  color: var(--color-disabled-text);
+  border-color: var(--color-disabled-border);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.ui-button--unavailable > svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
 /* A <summary> used as a menu button (Filters, More) keeps the button look. */
 summary.ui-button {
   list-style: none;

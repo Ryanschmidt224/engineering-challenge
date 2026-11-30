@@ -4,7 +4,7 @@ The owner chose restricted Delete for unused items, with Archive retained for re
 
 ## Behavior
 
-Delete remains visible beside the existing item actions, including archived-item views. The entry action opens normally; the dialog checks dependencies and keeps its final Delete button disabled while checking or blocked, explaining: “Cannot delete because other items or saved revisions use this item. Archive it instead.” Photo and revision controls explain their specific saved connection. The server enforces the same restriction; a preview is not authorization.
+Delete remains visible beside the existing item actions, including archived-item views. The entry action opens normally; the dialog checks dependencies and keeps its final Delete button disabled while checking or blocked, explaining: “Cannot delete because other items or saved revisions use this item. Archive it instead.” Blocked final actions read “Delete unavailable” with a circle/slash icon and neutral gray styling. Pending checks read “Checking…”, and successful checks restore the specific red Delete action. Photo and revision controls explain their specific saved connection. The server enforces the same restriction; a preview is not authorization.
 
 | Area | Allowed removal | Connections that block removal |
 | --- | --- | --- |
