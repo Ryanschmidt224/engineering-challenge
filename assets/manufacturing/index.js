@@ -366,10 +366,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         );
       const remove = action("Remove operation", async () => {
         const setupIds = (op.setups || []).map((setup) => setup.id);
-        if (
-          [op.id, ...setupIds].some((id) => entryDrafts.get(id)?.uploading)
-        )
-          return;
+        const ids = [op.id, ...setupIds];
+        const uploading = ids.some((id) => entryDrafts.get(id)?.uploading);
+        if (uploading) return;
         const confirmed = await window.BSConfirmation.open({
           title: "Remove operation",
           message:
@@ -378,7 +377,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           danger: true,
         });
         if (!confirmed) return;
-        for (const id of [op.id, ...setupIds]) entryDrafts.delete(id);
+        for (const id of ids) entryDrafts.delete(id);
         for (const id of setupIds) openSetups.delete(id);
         draft.plan.operations = draft.plan.operations.filter(
           (row) => row.id !== op.id,

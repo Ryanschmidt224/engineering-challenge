@@ -141,7 +141,7 @@ function operation(value) {
         return {
           id: id(setup.id),
           title: text(setup.title, 80, "Setup name"),
-          details: unique(setup.details, MAX_DETAILS, detail, "setup entries"),
+          details: unique(setup.details, MAX_DETAILS, detail, "entries"),
         };
       },
       "setups",
@@ -227,8 +227,8 @@ export function manufacturingReferences(plan, kind) {
   return [
     ...new Set(
       plan.operations.flatMap((op) => {
-        const setupDetails = (op.setups || []).flatMap((setup) => setup.details);
-        return [...op.details, ...setupDetails].flatMap((row) =>
+        const details = (op.setups || []).flatMap((setup) => setup.details);
+        return [...op.details, ...details].flatMap((row) =>
           row.kind === kind
             ? [row.value]
             : kind === "photo" && row.kind === "instructions"
