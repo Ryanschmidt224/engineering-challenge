@@ -47,6 +47,13 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
         },
       ],
     };
+    const setups = ["First side", "Flip and finish", "Side holes", "Final machining"].map(
+      (title, index) => ({
+        id: uid(),
+        title,
+        details: index === 0 ? mill.details : [],
+      }),
+    );
     const service = {
       id: uid(),
       title: "Heat treat",
@@ -64,7 +71,7 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       entries: [{ id: mill.id, title: "Mill", minutes: 920 }],
     };
     const plan = {
-      operations: [mill, service],
+      operations: [{ ...mill, details: [], setups }, service],
       builds: [build],
       quantity: 4,
       rate: 60,
@@ -105,6 +112,16 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
         {
           ...mill,
           details: [{ ...mill.details[1], value: "javascript:example" }],
+        },
+      ],
+    });
+    await invalid({
+      ...plan,
+      operations: [
+        {
+          ...mill,
+          details: [],
+          setups: [{ ...setups[0], details: [{ id: uid(), kind: "photo", value: uid() }] }],
         },
       ],
     });

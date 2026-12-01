@@ -23,6 +23,7 @@ export const emptyManufacturing = () => ({
 export const MAX_OPERATIONS = 80;
 export const MAX_BUILDS = 250;
 export const MAX_DETAILS = 12;
+export const MAX_SETUPS = 12;
 export const MAX_INSTRUCTION_PHOTOS = 8;
 const invalid = (message) => {
   throw Error(message);
@@ -131,6 +132,22 @@ function operation(value) {
     source: op.source,
     details: unique(op.details, MAX_DETAILS, detail, "operation details"),
   };
+  if (op.setups !== undefined) {
+    const setups = unique(
+      op.setups,
+      MAX_SETUPS,
+      (value) => {
+        const setup = object(value);
+        return {
+          id: id(setup.id),
+          title: text(setup.title, 80, "Setup name"),
+          details: unique(setup.details, MAX_DETAILS, detail, "setup entries"),
+        };
+      },
+      "setups",
+    );
+    if (setups.length) row.setups = setups;
+  }
   if (op.source === "in-house") {
     row.assignee = text(op.assignee ?? "", 120, "Assigned to");
     row.setup = number(op.setup, "Setup minutes");
@@ -209,15 +226,16 @@ export const normalizeManufacturingTemplates = (value) =>
 export function manufacturingReferences(plan, kind) {
   return [
     ...new Set(
-      plan.operations.flatMap((op) =>
-        op.details.flatMap((row) =>
+      plan.operations.flatMap((op) => {
+        const setupDetails = (op.setups || []).flatMap((setup) => setup.details);
+        return [...op.details, ...setupDetails].flatMap((row) =>
           row.kind === kind
             ? [row.value]
             : kind === "photo" && row.kind === "instructions"
               ? row.photoIds || []
               : [],
-        ),
-      ),
+        );
+      }),
     ),
   ];
 }

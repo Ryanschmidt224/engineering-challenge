@@ -12,6 +12,7 @@ export const ownedModules = [
   "assets/manufacturing/index.js",
   "assets/manufacturing/model.js",
   "assets/manufacturing/session.js",
+  "assets/manufacturing/setups.js",
   "functions/api/project-manufacturing.js",
   "assets/action-guard.js",
   "assets/catalog-unused-delete.js",
