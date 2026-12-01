@@ -195,6 +195,9 @@
   align-items: start;
   border-bottom: 1px solid var(--color-border);
 }
+.mfg-entry[hidden] {
+  display: none;
+}
 .mfg-entry .mfg-detail-label {
   min-width: 5rem;
 }
