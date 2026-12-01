@@ -462,7 +462,7 @@ export function workInstructions(ctx, item, repository) {
     ];
     const draft = instructionDraft(log);
     editor(
-      "Update work instructions",
+      "Update assembly instructions",
       [
         {
           key: "target",
@@ -603,7 +603,7 @@ export function workInstructions(ctx, item, repository) {
       state.selected = data.steps[0]?.id || null;
     host.replaceChildren();
     const instructions = section(
-        "Work instructions",
+        "Assembly instructions",
         "work-instructions",
         state.open !== false,
       ),
@@ -838,7 +838,7 @@ export function workInstructions(ctx, item, repository) {
       const actions = node("div", "", "actions");
       actions.append(
         editButton("Edit development entry", () => showLog(entry)),
-        editButton("Update work instructions", () => promote(entry)),
+        editButton("Update assembly instructions", () => promote(entry)),
         ...(repository.logActions?.(entry) || []),
       );
       body.append(actions);
