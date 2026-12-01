@@ -4,6 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
   "assets/activity-feedback.js",
+  "assets/manufacturing/assignment.js",
   "assets/manufacturing/builds.js",
   "assets/manufacturing/controls.js",
   "assets/manufacturing/details.js",

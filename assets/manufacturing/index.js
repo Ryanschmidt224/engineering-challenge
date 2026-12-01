@@ -1,3 +1,4 @@
+import { assignmentControl } from "./assignment.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { readControl } from "../part-page-mode.js";
@@ -69,7 +70,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   tabs.append(operations, builds);
   section.body.append(tabs, status, content);
   const expanded = new Set(),
-    custom = new Set();
+    custom = new Set(),
+    entryDrafts = new Map();
   let showBuilds = false,
     updateTotals;
   const defaultQuantity = Math.max(
@@ -273,69 +275,43 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         }
       },
     );
-    const vendorLabel =
-      outside && op.vendor
-        ? op.vendor
-        : outside
-          ? "Outside vendor"
-          : "In house";
-    const vendor = select(
-      "Vendor",
-      vendorChoices.map(([key, label]) => [
-        key,
-        key === "outside" && op.vendor ? op.vendor : label,
-      ]),
-      op.source,
-      (source) => {
-        op.source = source;
-        if (source === "outside") expanded.add(op.id);
-        draft.save();
-        render();
-        focusOperation(op, source === "outside" ? "Vendor name" : "Vendor");
-      },
-    );
-    const assigned = field(
-      "Assigned to",
-      outside ? "" : op.assignee,
-      (text) => {
-        op.assignee = text;
-        assigneeCell.lastElementChild.textContent = text;
-        draft.save();
-      },
-      { max: 120, disabled: outside },
-    );
-    const assigneeCell = cell(
-      "Assigned to",
-      assigned,
-      outside ? "" : op.assignee,
-      outside,
-    );
+    const vendor = select("Vendor", vendorChoices, op.source, (source) => {
+      op.source = source;
+      draft.save();
+      render();
+      focusOperation(op, "Assigned to");
+    });
+    const assignedName = outside ? "vendor" : "assignee";
+    const assigned = assignmentControl(ctx, draft, op, (name) => {
+      op[assignedName] = name;
+      assigneeCell.lastElementChild.textContent = name;
+      draft.save();
+    });
+    const assigneeCell = cell("Assigned to", assigned, op[assignedName]);
     const typeCell = cell("Operation", type, op.title);
-    const vendorCell = cell("Vendor", vendor, vendorLabel);
+    const vendorCell = cell(
+      "Vendor",
+      vendor,
+      outside ? "Outside vendor" : "In house",
+    );
     row.append(handles, typeCell, vendorCell, assigneeCell);
-    function syncName(key) {
-      if (key === "vendor") {
-        const label = op.vendor || "Outside vendor";
-        vendor.options[1].textContent = label;
-        vendorCell.lastElementChild.textContent = label;
-      } else {
-        if (![...type.options].some((option) => option.value === op.title)) {
-          const option = node("option", op.title);
-          option.value = op.title;
-          type.insertBefore(option, type.lastElementChild);
-        }
-        type.value = op.title;
-        typeCell.lastElementChild.textContent = op.title;
-        reveal.setAttribute(
-          "aria-label",
-          "Details for " + (op.title || "operation"),
-        );
-        reorder.setAttribute(
-          "aria-label",
-          "Reorder " + (op.title || "operation"),
-        );
-        updateTotals();
+    function syncName() {
+      if (![...type.options].some((option) => option.value === op.title)) {
+        const option = node("option", op.title);
+        option.value = op.title;
+        type.insertBefore(option, type.lastElementChild);
       }
+      type.value = op.title;
+      typeCell.lastElementChild.textContent = op.title;
+      reveal.setAttribute(
+        "aria-label",
+        "Details for " + (op.title || "operation"),
+      );
+      reorder.setAttribute(
+        "aria-label",
+        "Reorder " + (op.title || "operation"),
+      );
+      updateTotals();
     }
     const numeric = new Map();
     for (const [key, label, unit] of measures) {
@@ -372,17 +348,14 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     }
     root.append(row);
     if (expanded.has(op.id)) {
-      const details = operationDetails(
-        ctx,
-        draft,
-        op,
-        (focus) => {
-          render();
-          if (focus) focusOperation(op, focus);
-        },
-        { custom: custom.has(op.id), onChange: syncName },
-      );
+      const details = operationDetails(ctx, draft, op, {
+        custom: custom.has(op.id),
+        onChange: syncName,
+        entryDrafts,
+        refresh: render,
+      });
       const remove = action("Remove operation", async () => {
+        if (entryDrafts.get(op.id)?.uploading) return;
         const confirmed = await window.BSConfirmation.open({
           title: "Remove operation",
           message:
@@ -391,6 +364,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           danger: true,
         });
         if (!confirmed) return;
+        entryDrafts.delete(op.id);
         draft.plan.operations = draft.plan.operations.filter(
           (row) => row.id !== op.id,
         );

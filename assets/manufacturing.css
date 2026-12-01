@@ -155,11 +155,10 @@
 .mfg-measure .mfg-read-cell {
   text-align: right;
 }
-.project-part-page.is-editing :is(.mfg-read-cell, .mfg-detail-read) {
+.project-part-page.is-editing .mfg-read-cell {
   display: none;
 }
 .mfg-field,
-.mfg-detail,
 .mfg-build-time {
   display: grid;
   grid-template-columns: minmax(7rem, 10rem) minmax(0, 32rem);
@@ -173,22 +172,12 @@
   font-size: 0.85rem;
   color: var(--color-text-muted);
 }
-.mfg-detail {
-  grid-template-columns: minmax(7rem, 10rem) minmax(0, 32rem) auto;
-  align-items: start;
-  justify-content: start;
-}
-.mfg-detail-content {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .mfg-details {
   border-left: 1px solid var(--color-border);
   padding: 0.25rem 0.55rem;
   margin: 0 0 0.3rem 2.5rem;
 }
-.mfg-note-text,
-.mfg-detail-read {
+.mfg-note-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -198,13 +187,45 @@
   max-height: 10rem;
   object-fit: contain;
 }
-.mfg-inline:empty,
-.mfg-template-fields:empty {
+.mfg-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.45rem;
+  padding-block: 0.25rem;
+  align-items: start;
+  border-bottom: 1px solid var(--color-border);
+}
+.mfg-entry[hidden] {
   display: none;
 }
-.mfg-inline,
-.mfg-template-fields {
-  margin-block: 0.35rem;
+.mfg-entry .mfg-detail-label {
+  min-width: 5rem;
+}
+.mfg-entry > select {
+  flex: 0 1 12rem;
+}
+.mfg-entry-content {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 12rem;
+  min-width: min(100%, 10rem);
+  max-width: 36rem;
+}
+.mfg-entry-content textarea {
+  min-height: 2rem;
+  resize: vertical;
+}
+.mfg-entry-add,
+.mfg-entry-done {
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.25rem;
+  padding-inline: 0.5rem;
+  text-decoration: none;
+}
+.mfg-entry-message:not(:empty) {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
 }
 .mfg-estimate {
   border-top: 1px solid var(--color-border);
@@ -228,7 +249,6 @@
 .mfg-time-total {
   color: var(--color-text);
 }
-.mfg-error,
 .mfg-save-status {
   font-size: 0.88rem;
   color: var(--color-danger);
@@ -286,12 +306,6 @@
   }
 }
 @container (max-width: 24rem) {
-  .mfg-detail {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .mfg-detail-label {
-    grid-column: 1 / -1;
-  }
   .mfg-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.12rem;
