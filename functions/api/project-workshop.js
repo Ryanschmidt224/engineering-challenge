@@ -494,7 +494,7 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
     plan.write(w, itemId);
     w.update(
       "engine_items",
-      { ...storedItem(details), revision_level: level + 1 },
+      { ...storedItem(details, item), revision_level: level + 1 },
       { project_id: project.id, id: itemId },
     );
     after.write(w);

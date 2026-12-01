@@ -1,3 +1,5 @@
+import { manufacturingSection } from "./manufacturing/index.js";
+import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { beginActivity } from "./activity-feedback.js";
 import { initPartPageMode, readControl } from "./part-page-mode.js";
 import { projectHome } from "./project-home.js";
@@ -418,6 +420,15 @@ export function initProjectWorkspace(root = document) {
       );
       container.append(assembly.root);
     }
+    if (!summary)
+      container.append(
+        manufacturingSection(
+          context,
+          item,
+          occ,
+          state.selections.find((row) => row.id === item.id),
+        ),
+      );
     container.append(workInstructions(item, context), fileArea);
     if (source) container.append(source);
     if (!summary) initPartPageMode(container, pageActions, context);
@@ -770,7 +781,7 @@ export function initProjectWorkspace(root = document) {
   }
   addEventListener("popstate", () => void refresh({ preview: true }));
   addEventListener("beforeunload", (event) => {
-    if (dialog.open) {
+    if (dialog.open || hasManufacturingDraft(client)) {
       event.preventDefault();
       event.returnValue = "";
     }
