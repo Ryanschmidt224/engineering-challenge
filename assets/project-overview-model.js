@@ -1,3 +1,4 @@
+import { normalizeManufacturingTemplates } from "./manufacturing/model.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
 // Project-level content, independent of part definitions and numbered revisions.
 const text = (v, max, label) => {
@@ -132,6 +133,10 @@ export function normalizeOverview(raw = {}) {
     Object.keys(emptyOverview()).map((k) => [k, out[k]]),
   );
   if (out.cadLinks !== undefined) result.cadLinks = out.cadLinks;
+  if (out.manufacturingTemplates !== undefined)
+    result.manufacturingTemplates = normalizeManufacturingTemplates(
+      out.manufacturingTemplates,
+    );
   if (new TextEncoder().encode(JSON.stringify(result)).length > 200000)
     throw Error("Project overview exceeds 200 KB.");
   return result;

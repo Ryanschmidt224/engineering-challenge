@@ -53,6 +53,11 @@ const textFields = {
   supplier_number: ["Supplier part number", 180],
   order_url: ["Order website", 2048],
 };
+// Manufacturing is operational data on the shared part, saved through its own command.
+export function engineeringFields(fields = {}) {
+  const { manufacturing, ...design } = fields;
+  return design;
+}
 export function normalizeCustomItem(input) {
   plain(input, "Part details");
   only(

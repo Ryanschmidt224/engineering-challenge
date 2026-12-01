@@ -21,6 +21,7 @@ import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
 import { node, field, checkbox, actions } from "./workshop-ui.js";
 import {
+  engineeringFields,
   normalizeCustomItem,
   normalizeOccurrence,
   diffCustomItems,
@@ -48,7 +49,7 @@ export const detailsFor = (item) =>
     source: item.source,
     is_tool: !!item.is_tool,
     is_assembly: !!item.is_assembly,
-    fields: item.fields,
+    fields: engineeringFields(item.fields),
   });
 export const buildFor = (occ) =>
   normalizeOccurrence({
@@ -384,11 +385,9 @@ export function editItem(
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
     if (importRow) importRow.hidden = !physical;
-    purchase.hidden = !physical;
-    for (const row of purchase.querySelectorAll("[data-purchase-supplier]")) {
-      row.hidden = itemSupply(details, selection) !== "purchased";
-      row.querySelector("input").disabled = row.hidden;
-    }
+    purchase.hidden =
+      !physical || itemSupply(details, selection) !== "purchased";
+    purchase.disabled = purchase.hidden;
     for (const row of manufacturerRows) {
       row.hidden = !hasManufacturerFields(details, selection);
       row.querySelector("input").disabled = row.hidden;

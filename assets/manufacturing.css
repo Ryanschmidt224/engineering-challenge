@@ -1,0 +1,299 @@
+/* The operation list shares the site's section and control palette. */
+[data-section="manufacturing"] {
+  container-type: inline-size;
+}
+[data-section="manufacturing"] .ui-section__body {
+  padding: 0.65rem 0.85rem 0.8rem;
+}
+.mfg-tabs {
+  display: flex;
+  gap: 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: 0.55rem;
+}
+.mfg-action {
+  appearance: none;
+  padding: 0.3rem 0.2rem;
+  background: transparent;
+  border: 0;
+  color: var(--color-accent-hover);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.mfg-action:disabled {
+  color: var(--color-disabled-text);
+  cursor: default;
+  opacity: 0.55;
+}
+.mfg-tabs .mfg-action {
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  padding: 0.35rem 0.25rem;
+}
+.mfg-tabs .mfg-action[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.mfg-table-scroll {
+  overflow-x: auto;
+}
+.mfg-table {
+  min-width: 40rem;
+}
+.mfg-grid {
+  display: grid;
+  grid-template-columns:
+    2.5rem minmax(6rem, 1.35fr) minmax(6.4rem, 1.25fr)
+    minmax(5.3rem, 1fr) repeat(5, minmax(3.3rem, 0.73fr));
+  gap: 0.3rem;
+  align-items: center;
+}
+.mfg-head {
+  font-size: 0.79rem;
+  line-height: 1.22;
+  padding-bottom: 0.36rem;
+  align-items: end;
+}
+.mfg-head small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+.mfg-cost-column,
+.mfg-secondary {
+  color: var(--color-text-muted);
+}
+.mfg-operation {
+  border-top: 1px solid var(--color-border);
+}
+.mfg-operation:last-child {
+  border-bottom: 1px solid var(--color-border);
+}
+.mfg-operation-line {
+  padding-block: 0.25rem;
+}
+.mfg-handles {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.05rem;
+}
+.mfg-handles .mfg-action {
+  color: var(--color-text);
+  text-decoration: none;
+  font-size: 1.05rem;
+  min-width: 1.1rem;
+  line-height: 1;
+}
+.mfg-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.mfg-grip:active {
+  cursor: grabbing;
+}
+.mfg-reveal {
+  font-weight: 600;
+}
+.mfg-drag-source {
+  opacity: 0.55;
+}
+.mfg-drop-before {
+  box-shadow: inset 0 2px var(--color-accent);
+}
+.mfg-drop-after {
+  box-shadow: inset 0 -2px var(--color-accent);
+}
+.mfg-cell {
+  min-width: 0;
+}
+[data-section="manufacturing"] :is(input, select, textarea),
+.mfg-read-cell {
+  display: block;
+  min-height: 2rem;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.24rem;
+  margin: 0;
+  padding: 0.24rem 0.36rem;
+  line-height: 1.36;
+  font-size: 0.88rem;
+  font-weight: 400;
+  background: var(--color-surface);
+}
+[data-section="manufacturing"] :is(input:disabled, select:disabled),
+.mfg-unavailable {
+  background: var(--color-surface-inset);
+  border-color: var(--color-border);
+  opacity: 1;
+}
+[data-section="manufacturing"] input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  text-align: right;
+}
+[data-section="manufacturing"] input[type="number"]::-webkit-outer-spin-button,
+[data-section="manufacturing"] input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+[data-section="manufacturing"] :is(input, select, textarea):focus-visible,
+.mfg-action:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.mfg-read-cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mfg-measure .mfg-read-cell {
+  text-align: right;
+}
+.project-part-page.is-editing :is(.mfg-read-cell, .mfg-detail-read) {
+  display: none;
+}
+.mfg-field,
+.mfg-detail,
+.mfg-build-time {
+  display: grid;
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 32rem);
+  align-items: start;
+  gap: 0.4rem;
+  margin-block: 0.22rem;
+}
+.mfg-field > span,
+.mfg-detail-label {
+  padding-top: 0.26rem;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+.mfg-detail {
+  grid-template-columns: minmax(7rem, 10rem) minmax(0, 32rem) auto;
+  align-items: start;
+  justify-content: start;
+}
+.mfg-detail-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mfg-details {
+  border-left: 1px solid var(--color-border);
+  padding: 0.25rem 0.55rem;
+  margin: 0 0 0.3rem 2.5rem;
+}
+.mfg-note-text,
+.mfg-detail-read {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mfg-photo {
+  display: block;
+  max-width: min(14rem, 100%);
+  max-height: 10rem;
+  object-fit: contain;
+}
+.mfg-inline:empty,
+.mfg-template-fields:empty {
+  display: none;
+}
+.mfg-inline,
+.mfg-template-fields {
+  margin-block: 0.35rem;
+}
+.mfg-estimate {
+  border-top: 1px solid var(--color-border);
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  font-size: 0.88rem;
+}
+.mfg-estimate :is(p, label),
+.mfg-secondary {
+  margin-block: 0.18rem;
+}
+.mfg-estimate-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+}
+.mfg-estimate-inputs .mfg-field {
+  grid-template-columns: auto 5.5rem;
+  align-items: center;
+}
+.mfg-time-total {
+  color: var(--color-text);
+}
+.mfg-error,
+.mfg-save-status {
+  font-size: 0.88rem;
+  color: var(--color-danger);
+}
+.mfg-save-status .mfg-action {
+  margin-left: 0.45rem;
+}
+.mfg-build {
+  border-top: 1px solid var(--color-border);
+  padding: 0.4rem 0;
+}
+.mfg-build summary {
+  cursor: pointer;
+}
+.mfg-build-details,
+.mfg-build-editor {
+  margin: 0.35rem 0;
+  padding-inline-start: 1rem;
+}
+.mfg-build-time {
+  grid-template-columns: minmax(6rem, 10rem) auto;
+}
+.mfg-row-actions {
+  display: flex;
+  gap: 0.7rem;
+}
+@container (max-width: 46rem) {
+  .mfg-table {
+    min-width: 0;
+  }
+  .mfg-grid {
+    grid-template-columns: 2.35rem repeat(3, minmax(0, 1fr));
+  }
+  .mfg-head .mfg-cost-column,
+  .mfg-head > :nth-child(n + 5),
+  .mfg-operation-line .mfg-measure {
+    display: none;
+  }
+  .mfg-operation-line:has(.mfg-reveal[aria-expanded="true"]) .mfg-measure {
+    display: block;
+  }
+  .mfg-measure:nth-child(3n + 5) {
+    grid-column: 2;
+  }
+  .mfg-measure::before {
+    content: attr(data-measure-label);
+    display: block;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    line-height: 1.1;
+    margin: 0.15rem 0;
+  }
+  .mfg-details {
+    margin-inline-start: 0.4rem;
+  }
+}
+@container (max-width: 24rem) {
+  .mfg-detail {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .mfg-detail-label {
+    grid-column: 1 / -1;
+  }
+  .mfg-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.12rem;
+  }
+}

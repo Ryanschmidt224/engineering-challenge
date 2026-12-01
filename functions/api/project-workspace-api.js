@@ -5,6 +5,7 @@ import {stepDeletePreview,deleteUnusedStep} from "./project-step-delete.js";
 import {orderInstructions} from "./project-instruction-order.js";
 import {backupReminderResponse} from './backup-reminder.js';
 import {websiteSettingsBody,websiteSettingsResponse} from './website-settings.js';
+import {saveManufacturing} from "./project-manufacturing.js";
 import {editOverview} from "./project-overview.js";
 import {exportProject,restoreProject} from "./project-backup.js";
 import {automaticBackupsResponse} from "./project-auto-backups.js";
@@ -94,6 +95,7 @@ export async function handleProjectWorkspace(request,env,owner){
    }
    if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body));
    if(area==="items"){
+    if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body));
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editItem(db,input,project,id,body));
     if(path.length===4&&method==="POST"){

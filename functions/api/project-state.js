@@ -1,7 +1,7 @@
 import {recordedPart} from "../../assets/project-record-context.js";
 import {partNumberReservations} from "./project-part-numbers.js";
 import {canonicalJSON,sha256,CommandConflict} from "./project-command.js";
-import {normalizeCustomItem,normalizeOccurrence} from "../../assets/project-item-model.js";
+import {normalizeCustomItem,normalizeOccurrence,engineeringFields} from "../../assets/project-item-model.js";
 import {projectTree} from "../../assets/project-tree-model.js";
 export const uuid=value=>typeof value==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
 export const statement=(db,sql,...values)=>db.prepare(sql).bind(...values);
@@ -27,9 +27,9 @@ export async function itemContext(db,projectId,itemId,{active=true,occurrenceId=
  if(active&&occurrence.parent_id){const all=await rows(db,"SELECT * FROM engine_occurrences WHERE project_id=?",projectId),definitions=await rows(db,"SELECT * FROM engine_items WHERE project_id=?",projectId);if(!projectTree(definitions,all).active(occurrence))throw new ProjectNotFound();}
  return {item,occurrence};
 }
-export const itemDetails=item=>normalizeCustomItem({name:item.name,short_name:item.short_name,part_number:item.part_number,kind:item.kind,source:item.source,is_tool:!!item.is_tool,is_assembly:!!item.is_assembly,fields:item.fields});
+export const itemDetails=item=>normalizeCustomItem({name:item.name,short_name:item.short_name,part_number:item.part_number,kind:item.kind,source:item.source,is_tool:!!item.is_tool,is_assembly:!!item.is_assembly,fields:engineeringFields(item.fields)});
 export const buildDetails=occurrence=>normalizeOccurrence({quantity:occurrence.quantity,unit:occurrence.unit,build_status:occurrence.build_status,attention:!!occurrence.attention,attention_note:occurrence.attention_note,hidden:!!occurrence.hidden});
-export const storedItem=details=>({...details,is_tool:details.is_tool?1:0,is_assembly:details.is_assembly?1:0,fields:JSON.stringify(details.fields)});
+export const storedItem=(details,existing)=>({...details,is_tool:details.is_tool?1:0,is_assembly:details.is_assembly?1:0,fields:JSON.stringify({...details.fields,...(existing?.fields?.manufacturing?{manufacturing:existing.fields.manufacturing}:{})})});
 export const storedBuild=build=>({...build,attention:build.attention?1:0,hidden:build.hidden?1:0});
 // Capture operational state with the evidence/event, never in design identity.
 // Assembly evidence may include the exact tested placement tree; configuration

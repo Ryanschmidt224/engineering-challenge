@@ -70,7 +70,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false}={})
  return commitProjectCommand(db,input,w=>{
   if(capture)capture.write(w);
   if((revision||renumbered)&&prior.id!==next.id)prior.write(w);
-  w.update("engine_items",{...storedItem(after),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
+  w.update("engine_items",{...storedItem(after,context.item),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
   w.update("engine_occurrences",storedBuild(build),{project_id:project.id,id:context.occurrence.id,removed_at:null});
   next.write(w);
   let eventId=null;

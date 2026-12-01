@@ -1,3 +1,4 @@
+import {manufacturingReferences,normalizeManufacturing,supportedManufacturingPhoto} from "../../assets/manufacturing/model.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {projectNumberKey} from "../../assets/project-item-model.js";
 import {projectOwner} from "../../assets/project-owners.js";
@@ -65,6 +66,14 @@ export function validateManifest(manifest,projectId){
  for(const group of manifest.tables.archive_groups){if(!tree.placements.has(group.root_occurrence_id))throw Error("Invalid archive group root.");let members;try{members=JSON.parse(group.members);}catch{throw Error("Invalid archive group members.");}if(!Array.isArray(members)||!members.length||members.length>100||new Set(members.map(row=>row.id)).size!==members.length||members.some(row=>!tree.placements.has(row.id)))throw Error("Invalid archive group members.");}
  if(manifest.tables.occurrences.some(row=>row.archive_group_id&&!manifest.tables.archive_groups.some(group=>group.id===row.archive_group_id)))throw Error("An archived placement is missing its group.");
  const files=new Map(manifest.tables.files.map(file=>[file.id,file]));
+ const templates=new Set(overview.manufacturingTemplates?.map(template=>template.id));
+ for(const item of manifest.tables.items){
+  const raw=JSON.parse(item.fields||"{}").manufacturing;
+  if(raw===undefined)continue;
+  const plan=normalizeManufacturing(raw);
+  if(manufacturingReferences(plan,"instructions").some(id=>!templates.has(id)))throw Error("A manufacturing template is missing from the backup.");
+  if(manufacturingReferences(plan,"photo").some(id=>!readyIds.has(id)||!supportedManufacturingPhoto(files.get(id)?.content_type)))throw Error("A manufacturing photo is missing or invalid.");
+ }
  const instructions=instructionTree(manifest.tables.steps);
  recordTree(manifest.tables.records);
  for(const step of manifest.tables.steps){

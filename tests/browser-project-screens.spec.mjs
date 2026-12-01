@@ -51,8 +51,11 @@ for(const width of [1440,390])test("container identity and familiar field groups
  await page.goto("/project.html?"+new URLSearchParams({project:f.id,item:f.part.itemId,occurrence:f.part.occurrenceId}));
  await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part details",exact:true}).click();
  const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ await expect(editor.locator("legend:visible")).toHaveText(["Part identity","Part details","Display options"]);
+ await expect(editor.getByLabel("Cost",{exact:true})).toBeHidden();
+ await editor.getByLabel("Part source",{exact:true}).selectOption("purchased");
  await expect(editor.locator("legend:visible")).toHaveText(["Part identity","Part details","Purchasing","Display options"]);
- await expect(editor.getByLabel("Cost",{exact:true})).toBeVisible();await expect(editor.getByLabel("Outside vendor",{exact:true})).toBeHidden();
+ await expect(editor.getByLabel("Cost",{exact:true})).toBeVisible();await expect(editor.getByLabel("Outside vendor",{exact:true})).toBeVisible();
  await editor.getByLabel("Purchased",{exact:true}).selectOption("per_package");await editor.getByLabel("Parts per package",{exact:true}).fill("5");await editor.getByLabel("Cost",{exact:true}).fill("12");await expect(editor.locator(".cost-fields")).toContainText("$2.40 per part");
  await expect(editor.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("A very long mounting bracket");
  await editor.getByLabel("Part Name (Generic)",{exact:true}).fill("Mounting bracket");

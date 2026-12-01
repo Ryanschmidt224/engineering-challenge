@@ -1,0 +1,255 @@
+import { test, expect } from "@playwright/test";
+
+const origin = "http://127.0.0.1:4173";
+async function setup(page, context, request) {
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const at = cookie.indexOf("=");
+  await context.addCookies([
+    {
+      name: cookie.slice(0, at),
+      value: cookie.slice(at + 1),
+      url: origin,
+      httpOnly: true,
+      sameSite: "Strict",
+    },
+  ]);
+  const id = crypto.randomUUID(),
+    base = "/api/project-engine/projects/" + id;
+  const write = async (path, expectedRevision, data) => {
+    const result = await context.request.post(base + path, {
+      headers: { origin },
+      data: { operationId: crypto.randomUUID(), expectedRevision, ...data },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+    return result.json();
+  };
+  const project = await write("", null, { name: "Shop operations" });
+  const made = await write("/items", project.revision, {
+    details: { name: "Slip ring housing", fields: { supply: "made" } },
+  });
+  const purchased = await write("/items", made.revision, {
+    details: { name: "Stock bearing", fields: { supply: "purchased" } },
+  });
+  const show = (part) =>
+    page.goto(
+      "/project.html?" +
+        new URLSearchParams({
+          project: id,
+          item: part.itemId,
+          occurrence: part.occurrenceId,
+        }),
+    );
+  const plan = async () =>
+    (await (await context.request.get(base + "/state")).json()).items.find(
+      (item) => item.id === made.itemId,
+    ).fields.manufacturing;
+  return { show, made, purchased, plan, base };
+}
+test("manufacturing rows route in-house work, reuse instructions, accept photos, reorder and record actual time", async ({
+  page,
+  context,
+  request,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1080 });
+  const f = await setup(page, context, request);
+  await f.show(f.purchased);
+  await expect(page.locator(".project-part-title")).toHaveText("Stock bearing");
+  const view = page.locator('[data-section="manufacturing"]');
+  await expect(view).toHaveCount(0);
+  await f.show(f.made);
+  await view.locator(":scope > summary").click();
+  const add = view.getByRole("button", { name: "Add operation", exact: true });
+  const rows = view.locator("[data-mfg-operation]");
+  const fill = async (scope, label, value) => {
+    const input = scope.getByLabel(label, { exact: true });
+    await input.fill(value);
+    await input.blur();
+  };
+  await add.click();
+  const mill = rows.first();
+  await mill.getByLabel("Operation", { exact: true }).selectOption("Mill");
+  await fill(mill, "Assigned to", "Ryan");
+  await fill(mill, "Setup time", "69");
+  await fill(mill, "Machine time", "33");
+  await fill(mill, "Labor time", "212");
+  await expect(mill.getByLabel("Labor time", { exact: true })).toHaveCSS(
+    "appearance",
+    "textfield",
+  );
+  await expect(mill.getByLabel("Cost / part", { exact: true })).toBeDisabled();
+  await mill
+    .getByRole("button", { name: "Details for Mill", exact: true })
+    .click();
+  await mill
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("fixture");
+  await fill(mill, "Fixture", "Housing soft jaws");
+  await mill
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("tool");
+  await fill(mill, "Tool", "Face mill");
+  await mill
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("note");
+  await fill(mill, "Note", "Deburr after machining.");
+  await mill
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("instructions");
+  await mill
+    .getByLabel("Template name", { exact: true })
+    .fill("Mill a housing");
+  await mill
+    .getByLabel("Instructions", { exact: true })
+    .fill("Use the setup drawing to locate the bore.");
+  await mill.getByRole("button", { name: "Create and attach" }).click();
+  await expect(mill).toContainText("Use the setup drawing to locate the bore.");
+  await mill
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("photo");
+  await mill.getByLabel("Operation photo", { exact: true }).setInputFiles({
+    name: "setup.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
+  await expect(
+    mill.getByRole("img", { name: "Mill operation photo" }),
+  ).toBeVisible();
+  await mill
+    .getByRole("button", { name: "Details for Mill", exact: true })
+    .click();
+
+  await add.click();
+  const outside = rows.nth(1);
+  await outside
+    .getByLabel("Operation", { exact: true })
+    .selectOption("Heat treat");
+  await outside.getByLabel("Vendor", { exact: true }).selectOption("outside");
+  await fill(outside, "Vendor name", "Phx heat treat");
+  await expect(
+    outside.getByLabel("Assigned to", { exact: true }),
+  ).toBeDisabled();
+  await expect(
+    outside.getByLabel("Setup time", { exact: true }),
+  ).toBeDisabled();
+  await fill(outside, "Cost / part", "0");
+  await expect(
+    outside.getByLabel("Cost / batch", { exact: true }),
+  ).toBeDisabled();
+  await fill(outside, "Cost / part", "");
+  await fill(outside, "Cost / batch", "200");
+  await outside
+    .getByLabel("Add to operation", { exact: true })
+    .selectOption("instructions");
+  await outside
+    .getByLabel("Instruction template", { exact: true })
+    .selectOption({ label: "Mill a housing" });
+  await outside
+    .getByRole("button", { name: "Attach template", exact: true })
+    .click();
+  await expect(outside).toContainText(
+    "Use the setup drawing to locate the bore.",
+  );
+  await outside
+    .getByRole("button", { name: "Details for Heat treat", exact: true })
+    .click();
+  await fill(view, "Estimate quantity", "4");
+  await expect(view).toContainText("$50.00 (outside cost only)");
+  await expect(view).toContainText("15 h 17 min labor");
+  const handle = mill.getByRole("button", {
+    name: "Reorder Mill",
+    exact: true,
+  });
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  const to = await outside.locator(".mfg-operation-line").boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height - 3, {
+    steps: 8,
+  });
+  await page.mouse.up();
+  await expect(
+    rows.first().getByLabel("Operation", { exact: true }),
+  ).toHaveValue("Heat treat");
+  await expect
+    .poll(async () => (await f.plan())?.operations.map((row) => row.title))
+    .toEqual(["Heat treat", "Mill"]);
+  await view.screenshot({
+    path: testInfo.outputPath("manufacturing-operations.png"),
+  });
+
+  await view
+    .getByRole("button", { name: "Build records", exact: true })
+    .click();
+  await view
+    .getByRole("button", { name: "Add build record", exact: true })
+    .click();
+  await fill(view, "Good parts", "4");
+  await fill(view, "Mill actual labor minutes", "920");
+  await fill(view, "Build notes", "Four accepted.");
+  await view
+    .getByRole("button", { name: "Save build record", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await f.plan())?.builds[0]?.entries[0].minutes)
+    .toBe(920);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.reload();
+  await view.locator(":scope > summary").click();
+  await expect(
+    rows.first().getByLabel("Cost / batch", { exact: true }),
+  ).toBeHidden();
+  await rows
+    .first()
+    .getByRole("button", { name: "Details for Heat treat" })
+    .click();
+  await expect(
+    rows.first().getByLabel("Cost / batch", { exact: true }),
+  ).toHaveValue("200");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBe(0);
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await expect(
+    view.getByRole("button", { name: "Add operation", exact: true }),
+  ).toBeHidden();
+  await view
+    .getByRole("button", { name: "Build records", exact: true })
+    .click();
+  await expect(view).toContainText("4 good · 15 h 20 min actual labor");
+});
+
+test("manufacturing retries a lost save without duplicating an operation", async ({
+  page,
+  context,
+  request,
+}) => {
+  const f = await setup(page, context, request);
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  await view.locator(":scope > summary").click();
+  let interrupted = false;
+  await page.route("**" + f.base + "/items/*/manufacturing", async (route) => {
+    if (interrupted) return route.continue();
+    interrupted = true;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort("failed");
+  });
+  await view
+    .getByRole("button", { name: "Add operation", exact: true })
+    .click();
+  await expect(view).toContainText("Save unconfirmed");
+  await view.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(
+    view.getByRole("button", { name: "Retry", exact: true }),
+  ).toBeHidden();
+  expect((await f.plan()).operations).toHaveLength(1);
+});
