@@ -5,5 +5,17 @@ export function summaryAssembly(tree){
  const occurrence=roots[0],item=tree.definitions.get(occurrence.item_id);
  return item.is_assembly&&!item.is_tool&&!occurrence.hidden&&occurrence.quantity===1?{item,occurrence}:null;
 }
-export function showAssemblyRow(projectId){try{return localStorage.getItem("bs-show-top-assembly:"+projectId)==="1";}catch{return false;}}
-export function setShowAssemblyRow(projectId,show){try{if(show)localStorage.setItem("bs-show-top-assembly:"+projectId,"1");else localStorage.removeItem("bs-show-top-assembly:"+projectId);}catch{}}
+export function showAssemblyRow(projectId) {
+  try {
+    return localStorage.getItem("bs-show-top-assembly:" + projectId) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function setShowAssemblyRow(projectId, show) {
+  try {
+    const key = "bs-show-top-assembly:" + projectId;
+    if (show) localStorage.removeItem(key);
+    else localStorage.setItem(key, "0");
+  } catch {}
+}

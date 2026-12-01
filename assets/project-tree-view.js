@@ -116,7 +116,8 @@ export function renderProjectTree(
   const assembly = summaryAssembly(tree),
     showTopAssembly = showAssemblyRow(ctx.projectId),
     combined = assembly && !showTopAssembly,
-    rootParent = combined ? assembly.occurrence.id : null;
+    rootParent = combined ? assembly.occurrence.id : null,
+    newPartParent = assembly?.occurrence.id ?? null;
   const addActions = (parentId) => [
     {
       label: "Add Part",
@@ -153,7 +154,7 @@ export function renderProjectTree(
       "New part",
       () =>
         addWithHint(ctx, () =>
-          editItem(ctx, null, null, { parentId: rootParent }),
+          editItem(ctx, null, null, { parentId: newPartParent }),
         ),
       { variant: "quiet", small: true },
     ),
@@ -215,7 +216,6 @@ export function renderProjectTree(
       event.preventDefault();
       event.stopPropagation();
       clearDrop();
-      const finishActivity = beginActivity(nav, "Saving feature tree…");
       try {
         treeDropPlan(tree, dragging, id, position(event));
         row.dataset.dropPosition = position(event);
@@ -234,11 +234,13 @@ export function renderProjectTree(
       const source = dragging;
       dragging = null;
       clearDrop();
+      let finishActivity;
       try {
         const plan = treeDropPlan(tree, source, id, position(event));
         if (!plan) return;
         busy = true;
         nav.setAttribute("aria-busy", "true");
+        finishActivity = beginActivity(nav, "Saving feature tree…");
         const previous = tree.placements.get(source),
           moved = await ctx.client.write(
             ctx.projectId,
@@ -272,7 +274,7 @@ export function renderProjectTree(
       } catch (error) {
         ctx.notify(error.message);
       } finally {
-        finishActivity();
+        finishActivity?.();
         busy = false;
         nav.removeAttribute("aria-busy");
       }
