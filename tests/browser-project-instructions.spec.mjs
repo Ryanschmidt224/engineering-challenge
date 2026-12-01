@@ -335,10 +335,10 @@ test("development stays separate and promotes an editable draft without removing
   await expect(d).not.toBeVisible();
   await expect(f.work).not.toContainText("Connector trial");
   await logs
-    .getByRole("button", { name: "Update work instructions", exact: true })
+    .getByRole("button", { name: "Update assembly instructions", exact: true })
     .click();
   d = page.getByRole("dialog", {
-    name: "Update work instructions",
+    name: "Update assembly instructions",
     exact: true,
   });
   await d.getByLabel("Title", { exact: true }).fill("Check cable clearance");

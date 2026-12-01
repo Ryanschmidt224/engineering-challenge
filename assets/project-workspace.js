@@ -320,6 +320,10 @@ export function initProjectWorkspace(root = document) {
         node("p", "Quantity: " + occ.quantity + " " + occ.unit),
       );
       if (occ.attention) readBuild.append(node("p", "Needs attention"));
+      if (occ.attention_note)
+        readBuild.append(
+          node("p", occ.attention_note, "project-attention-note"),
+        );
       headerBody.append(readBuild, headerControls);
       container.append(picture);
     }
@@ -337,6 +341,7 @@ export function initProjectWorkspace(root = document) {
           "Independent copy added.",
         ),
       );
+    if (!summary) details.root.classList.add("project-part-details");
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
     copy.dataset.pageEdit = "";
@@ -380,20 +385,24 @@ export function initProjectWorkspace(root = document) {
         {
           includeBuild: false,
           includeContainer: false,
+          includeCadLinks: summary,
           includeManufacturer: hasManufacturerFields(
             item,
             state.selections.find((row) => row.id === item.id),
           ),
         },
       ),
-      information("Display options", [
-        ["Quantity", occ.quantity + " " + occ.unit],
-        ["Status", systemLabel(occ.build_status)],
-        ["Needs attention", occ.attention ? "Yes" : "No"],
-        ["Attention note", occ.attention_note],
-        ["Hide from feature tree?", occ.hidden ? "Yes" : "No"],
-      ]),
     );
+    if (summary)
+      details.body.append(
+        information("Display options", [
+          ["Quantity", occ.quantity + " " + occ.unit],
+          ["Status", systemLabel(occ.build_status)],
+          ["Needs attention", occ.attention ? "Yes" : "No"],
+          ["Attention note", occ.attention_note],
+          ["Hide from feature tree?", occ.hidden ? "Yes" : "No"],
+        ]),
+      );
     container.append(details.root);
     const source = workshopSourceView(context, item);
 

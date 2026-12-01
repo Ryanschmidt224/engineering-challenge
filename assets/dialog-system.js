@@ -131,7 +131,7 @@
    const scenarios=[
     {name:"Custom part — made in-house",container:"Motor Mount",part:"A custom motor bracket",contents:"Rev A: 3D-printed prototype; Rev B: stamped steel. Both are revisions of the same part"},
     {name:"Purchased part",container:"Motor Driver",part:"A manufacturer's motor driver, identified by its MPN",contents:"Suppliers, wiring notes and tests; other commercial drivers can be listed as alternatives"},
-    {name:"Part from Workshop",container:"Measure Voltage",part:"A multimeter selected from your Workshop",contents:"The container has its own project notes and work instructions. Workshop source data stays unchanged"},
+    {name:"Part from Workshop",container:"Measure Voltage",part:"A multimeter selected from your Workshop",contents:"The container has its own project notes and assembly instructions. Workshop source data stays unchanged"},
     {name:"Custom part — purchased",container:"Enclosure",part:"A custom enclosure made by a supplier",contents:"Drawings, revisions, supplier and inspections; manufacturing changes are tracked as revisions"},
     {name:"Assembly or subsystem",container:"Power System",part:"Child containers for the regulator, protection and connectors",contents:"Each child has its own parts, instructions and revisions"},
     {name:"Part not chosen yet",container:"Detect Position",part:"No part selected yet",contents:"Keep project notes and history until a sensor or another solution is chosen"},

@@ -38,7 +38,7 @@ export function renderBuilds(root, draft, refresh) {
     }
     if (build.notes) details.append(node("div", build.notes, "mfg-note-text"));
     details.append(
-      action("Edit build", () =>
+      action("Edit production record", () =>
         details.replaceChildren(buildEditor(draft, refresh, build)),
       ),
     );
@@ -46,9 +46,9 @@ export function renderBuilds(root, draft, refresh) {
     root.append(row);
   }
   if (!draft.plan.builds.length)
-    root.append(node("p", "No build records yet.", "mfg-secondary"));
+    root.append(node("p", "No production records yet.", "mfg-secondary"));
   if (draft.plan.builds.length < MAX_BUILDS) {
-    const add = action("Add build record", () =>
+    const add = action("Add production record", () =>
       add.replaceWith(buildEditor(draft, refresh)),
     );
     root.append(add);
@@ -97,7 +97,7 @@ function buildEditor(draft, refresh, existing) {
       ),
     );
   editor.append(labeled("Build notes", notes));
-  const save = action("Save build record");
+  const save = action("Save production record");
   save.type = "submit";
   const buttons = node("div", "", "mfg-row-actions");
   buttons.append(save, action("Cancel", refresh));

@@ -184,16 +184,16 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   });
 
   await view
-    .getByRole("button", { name: "Build records", exact: true })
+    .getByRole("button", { name: "Production records", exact: true })
     .click();
   await view
-    .getByRole("button", { name: "Add build record", exact: true })
+    .getByRole("button", { name: "Add production record", exact: true })
     .click();
   await fill(view, "Good parts", "4");
   await fill(view, "Mill actual labor minutes", "920");
   await fill(view, "Build notes", "Four accepted.");
   await view
-    .getByRole("button", { name: "Save build record", exact: true })
+    .getByRole("button", { name: "Save production record", exact: true })
     .click();
   await expect
     .poll(async () => (await f.plan())?.builds[0]?.entries[0].minutes)
@@ -221,7 +221,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
     view.getByRole("button", { name: "Add operation", exact: true }),
   ).toBeHidden();
   await view
-    .getByRole("button", { name: "Build records", exact: true })
+    .getByRole("button", { name: "Production records", exact: true })
     .click();
   await expect(view).toContainText("4 good · 15 h 20 min actual labor");
 });

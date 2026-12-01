@@ -29,6 +29,7 @@ export function configurationView(
     includeBuild = true,
     includeContainer = true,
     includeManufacturer = true,
+    includeCadLinks = true,
   } = {},
 ) {
   const snapshot = configuration?.snapshot;
@@ -69,7 +70,7 @@ export function configurationView(
     ...costRows(recordedPrice(item)),
   ]);
   body.append(panel);
-  if (fields.cad_links?.length) {
+  if (includeCadLinks && fields.cad_links?.length) {
     const cad = window.BSUI.informationPanel("CAD files");
     cad.body.append(cadLinkRows(fields.cad_links));
     body.append(cad.root);

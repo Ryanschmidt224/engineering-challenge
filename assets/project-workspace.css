@@ -283,7 +283,9 @@
   border: 0;
   background: transparent;
 }
-.project-main [data-section="details"] .ui-information-panel__title {
+.project-main
+  [data-section="details"]:not(.project-part-details)
+  .ui-information-panel__title {
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-strong);
@@ -300,6 +302,32 @@
   margin-top: var(--space-3);
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-border);
+}
+
+.project-part-details .ui-information-panel > .ui-information-panel__title {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  border: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 650;
+}
+.project-part-details .ui-information-panel__body {
+  padding: 0;
+}
+.project-part-details .ui-information-panel + .project-stack {
+  margin-top: var(--space-3);
+}
+.project-part-details .ui-field-row__label {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.project-part-details .ui-field-row__value {
+  font-weight: 500;
+}
+.project-attention-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .project-tree-row > .list-card:not([aria-current="true"]):hover {

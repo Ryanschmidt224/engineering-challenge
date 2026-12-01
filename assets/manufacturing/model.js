@@ -159,7 +159,7 @@ export function normalizeManufacturing(value) {
       operation,
       "operations",
     ),
-    builds: unique(plan.builds, MAX_BUILDS, build, "build records"),
+    builds: unique(plan.builds, MAX_BUILDS, build, "production records"),
     quantity: pieces(plan.quantity, 1),
     rate: number(plan.rate, "Hourly labor rate"),
   };

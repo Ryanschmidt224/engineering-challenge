@@ -63,7 +63,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const operations = action("Operations", () => switchView(false), {
     read: true,
   });
-  const builds = action("Build records", () => switchView(true), {
+  const builds = action("Production records", () => switchView(true), {
     read: true,
   });
   tabs.append(operations, builds);
