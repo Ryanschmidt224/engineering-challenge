@@ -10,54 +10,78 @@ const types = [
   ["photo", "Photo"],
 ];
 const labels = new Map(types);
+
 export function operationDetails(
   ctx,
   draft,
   op,
-  refresh,
-  { custom, onChange },
+  { custom, onChange, entryDrafts, refresh },
 ) {
   const root = node("div", "", "mfg-details");
-  const change = (key, value) => {
-    op[key] = value;
-    draft.save();
-    onChange(key);
-  };
-  if (custom)
-    root.append(
-      edit(
-        labeled(
-          "Operation name",
-          field("Operation name", op.title, (text) => change("title", text), {
-            max: 80,
-          }),
-        ),
-      ),
+  if (custom) {
+    const control = field(
+      "Operation name",
+      op.title,
+      (title) => {
+        op.title = title;
+        draft.save();
+        onChange();
+      },
+      { max: 80 },
     );
-  if (op.source === "outside")
-    root.append(
-      edit(
-        labeled(
-          "Vendor name",
-          field("Vendor name", op.vendor, (text) => change("vendor", text)),
-        ),
-      ),
-    );
-  for (const detail of op.details) {
-    const row = node("div", "", "mfg-detail"),
-      label = node("span", labels.get(detail.kind), "mfg-detail-label"),
-      content = node("div", "", "mfg-detail-content");
-    const update = (value) => {
-      detail.value = value;
-      draft.save();
-      content.querySelector(".mfg-detail-read").textContent = value;
-    };
-    if (detail.kind === "instructions") {
-      const template = draft.templates.find(
-        (template) => template.id === detail.value,
+    root.append(edit(labeled("Operation name", control)));
+  }
+  const list = node("div", "", "mfg-entry-list");
+  const next = action("Add", () => start());
+  next.classList.add("mfg-entry-add");
+  const nextRow = edit(node("div", "", "mfg-entry"));
+  nextRow.append(next);
+  root.append(list, nextRow);
+  let activeForm;
+
+  function start(existing = null) {
+    if (activeForm) {
+      activeForm.requestSubmit();
+      if (entryDrafts.has(op.id)) return;
+    }
+    entryDrafts.set(op.id, {
+      existing,
+      kind: existing?.kind || "",
+      value: existing?.value || "",
+    });
+    render(true);
+  }
+  function close() {
+    entryDrafts.delete(op.id);
+    render();
+    next.focus();
+  }
+  function apply(state, value) {
+    if (state.existing) state.existing.value = value;
+    else op.details.push({ id: crypto.randomUUID(), kind: state.kind, value });
+    close();
+    if (!root.isConnected) refresh();
+  }
+  function render(focus = false) {
+    activeForm = null;
+    const state = entryDrafts.get(op.id);
+    list.replaceChildren();
+    for (const detail of op.details)
+      list.append(
+        state?.existing === detail ? editor(state, focus) : savedRow(detail),
       );
+    if (state && !state.existing) list.append(editor(state, focus));
+    nextRow.hidden = op.details.length >= MAX_DETAILS;
+    next.disabled = !!state?.uploading;
+  }
+  function savedRow(detail) {
+    const row = node("div", "", "mfg-entry");
+    const label = labels.get(detail.kind);
+    const value = node("div", "", "mfg-entry-content");
+    if (detail.kind === "instructions") {
+      const template = draft.templates.find((row) => row.id === detail.value);
       if (template)
-        content.append(
+        value.append(
           node("strong", template.name),
           node("div", template.text, "mfg-note-text"),
         );
@@ -77,129 +101,171 @@ export function operationDetails(
       image.alt = op.title ? op.title + " operation photo" : "Operation photo";
       image.loading = "lazy";
       link.append(image);
-      content.append(link);
-    } else {
-      const control = field(
-        labels.get(detail.kind),
-        detail.value,
-        update,
-        detail.kind === "note" ? { kind: "textarea", max: 2000 } : {},
-      );
-      content.append(control, node("div", detail.value, "mfg-detail-read"));
-    }
+      value.append(link);
+    } else value.append(node("span", detail.value, "mfg-note-text"));
+    const editEntry = action("Edit", () => start(detail));
+    editEntry.setAttribute("aria-label", "Edit " + label.toLowerCase());
+    editEntry.disabled = !!entryDrafts.get(op.id)?.uploading;
     const remove = action("Remove", () => {
-      op.details = op.details.filter((entry) => entry.id !== detail.id);
+      op.details = op.details.filter((entry) => entry !== detail);
       draft.save();
-      refresh();
+      render();
     });
-    remove.setAttribute(
-      "aria-label",
-      "Remove " + labels.get(detail.kind).toLowerCase(),
+    remove.setAttribute("aria-label", "Remove " + label.toLowerCase());
+    row.append(
+      node("span", label, "mfg-detail-label"),
+      value,
+      editEntry,
+      remove,
     );
-    row.append(label, content, remove);
-    root.append(row);
+    return row;
   }
-  const addTo = (kind, value) => {
-    op.details.push({ id: crypto.randomUUID(), kind, value });
-  };
-  const add = select(
-    "Add to operation",
-    [["", "Choose…"], ...types],
-    "",
-    (kind) => {
-      if (!kind) return;
-      picker.replaceChildren();
-      add.value = "";
-      if (kind === "instructions") {
-        picker.append(
-          templatePicker(draft, (id) => {
-            addTo(kind, id);
-            draft.save();
-            refresh();
-          }),
-        );
-      } else if (kind === "photo") {
-        const photo = node("input");
-        photo.type = "file";
-        photo.accept =
-          "image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif";
-        photo.setAttribute("aria-label", "Operation photo");
-        const message = node("span", "", "mfg-error");
-        message.setAttribute("role", "status");
-        photo.addEventListener("change", async () => {
-          const file = photo.files[0];
-          if (!file) return;
-          if (!supportedManufacturingPhoto(file.type)) {
-            message.textContent = "Choose a supported image file.";
-            return;
-          }
-          photo.disabled = true;
-          await draft.attachPhoto(file, (id) => addTo(kind, id));
-          if (!draft.error) refresh();
-        });
-        picker.append(labeled("Photo", photo), message);
-        photo.focus();
-      } else {
-        addTo(kind, "");
-        draft.save();
-        refresh(labels.get(kind));
-      }
-    },
-  );
-  const picker = edit(node("div", "", "mfg-inline"));
-  if (op.details.length < MAX_DETAILS)
-    root.append(edit(labeled("Add", add)), picker);
-  return root;
-}
-function templatePicker(draft, attach) {
-  const root = node("div", "", "mfg-template-form");
-  const options = draft.templates.map((template) => [
-    template.id,
-    template.name,
-  ]);
-  const picker = select(
-    "Instruction template",
-    [["", "Choose a template"], ...options, ["new", "New template…"]],
-    options.length ? "" : "new",
-    render,
-  );
-  const body = node("div", "", "mfg-template-fields");
-  function render(value) {
-    body.replaceChildren();
-    if (value === "new") {
-      const form = node("form", "", "mfg-template-fields");
-      const name = field("Template name", "", null, {
-        max: 120,
-        required: true,
-      });
-      const text = field("Instructions", "", null, {
-        kind: "textarea",
-        max: 4000,
-        required: true,
-      });
-      const save = action("Create and attach");
-      save.type = "submit";
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        if (!name.value.trim() || !text.value.trim()) return;
-        const template = {
-          id: crypto.randomUUID(),
-          name: name.value.trim(),
-          text: text.value.trim(),
-        };
-        draft.addTemplate(template);
-        attach(template.id);
-      });
-      form.append(
-        labeled("Template name", name),
-        labeled("Instructions", text),
-        save,
+  function editor(state, focus) {
+    const form = edit(node("form", "", "mfg-entry"));
+    activeForm = form;
+    if (state.existing)
+      form.append(node("span", labels.get(state.kind), "mfg-detail-label"));
+    else {
+      const add = action("Add", close);
+      add.classList.add("mfg-entry-add");
+      add.setAttribute("aria-expanded", "true");
+      const menu = select(
+        "Add to operation",
+        [["", "Choose…"], ...types],
+        state.kind,
+        (kind) => {
+          Object.assign(state, {
+            kind,
+            value: "",
+            file: null,
+            name: "",
+            text: "",
+          });
+          render(true);
+        },
       );
-      body.append(form);
-    } else if (value)
-      body.append(action("Attach template", () => attach(value)));
+      menu.required = true;
+      form.append(add, menu);
+    }
+    const fields = node("div", "", "mfg-entry-content");
+    const message = node("span", "", "mfg-entry-message");
+    message.setAttribute("role", "status");
+    if (state.kind === "photo") {
+      const file = node("input");
+      file.type = "file";
+      file.accept =
+        "image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif";
+      file.setAttribute("aria-label", "Operation photo");
+      message.textContent =
+        state.file?.name || (state.existing ? "Replace photo" : "");
+      file.addEventListener("change", () => {
+        const chosen = file.files[0];
+        state.file =
+          chosen && supportedManufacturingPhoto(chosen.type) ? chosen : null;
+        message.textContent =
+          state.file?.name || (chosen ? "Choose a supported image file." : "");
+      });
+      fields.append(file);
+    } else if (state.kind === "instructions") {
+      state.value ||= draft.templates.length ? "" : "new";
+      const picker = select(
+        "Instruction template",
+        [
+          ["", "Choose a template"],
+          ...draft.templates.map((row) => [row.id, row.name]),
+          ["new", "New template…"],
+        ],
+        state.value,
+        (id) => {
+          state.value = id;
+          render(true);
+        },
+      );
+      picker.required = true;
+      fields.append(picker);
+      if (state.value === "new") {
+        const name = field("Template name", state.name, null, {
+          max: 120,
+          required: true,
+        });
+        const text = field("Instructions", state.text, null, {
+          kind: "textarea",
+          max: 4000,
+          required: true,
+        });
+        name.placeholder = "Template name";
+        text.placeholder = "Instructions";
+        name.addEventListener("input", () => {
+          state.name = name.value;
+        });
+        text.addEventListener("input", () => {
+          state.text = text.value;
+        });
+        fields.append(name, text);
+      }
+    } else if (state.kind) {
+      const label = labels.get(state.kind);
+      const control = field(
+        label,
+        state.value,
+        null,
+        state.kind === "note"
+          ? { kind: "textarea", max: 2000, required: true }
+          : { required: true },
+      );
+      control.placeholder = label;
+      control.addEventListener("input", () => {
+        state.value = control.value;
+      });
+      fields.append(control);
+    }
+    const done = action("Done");
+    done.type = "submit";
+    done.classList.add("mfg-entry-done");
+    done.disabled = !state.kind;
+    form.append(fields, done, action("Cancel", close), message);
+    if (state.uploading) {
+      for (const control of form.elements) control.disabled = true;
+      message.textContent = "Finish the photo save to continue.";
+    }
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!state.kind || state.uploading) return;
+      if (state.kind === "photo" && state.file) {
+        state.uploading = true;
+        render();
+        draft.attachPhoto(state.file, (id) => apply(state, id));
+        return;
+      }
+      let value = state.value.trim();
+      if (!value) {
+        message.textContent =
+          state.kind === "photo" ? "Choose a photo." : "Enter a value.";
+        return;
+      }
+      if (state.kind === "instructions" && value === "new") {
+        const name = state.name?.trim(),
+          text = state.text?.trim();
+        if (!name || !text) {
+          message.textContent = "Enter a template name and instructions.";
+          return;
+        }
+        value = crypto.randomUUID();
+        draft.addTemplate({ id: value, name, text });
+      }
+      apply(state, value);
+      draft.save();
+    });
+    if (focus)
+      queueMicrotask(() =>
+        (
+          fields.querySelector("input, textarea") ||
+          fields.querySelector("select") ||
+          form.querySelector("select")
+        )?.focus(),
+      );
+    return form;
   }
-  root.append(labeled("Manufacturing instructions", picker), body);
-  render(picker.value);
+  render();
   return root;
 }
