@@ -34,8 +34,17 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       machine: 33,
       labor: 212,
       details: [
-        { id: uid(), kind: "instructions", value: template.id },
-        { id: uid(), kind: "photo", value: fileId },
+        {
+          id: uid(),
+          kind: "instructions",
+          value: template.id,
+          photoIds: [fileId],
+        },
+        {
+          id: uid(),
+          kind: "document",
+          value: "https://example.test/setup.pdf",
+        },
       ],
     };
     const service = {
@@ -82,6 +91,21 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       ...plan,
       operations: [
         { ...mill, details: [{ id: uid(), kind: "photo", value: uid() }] },
+      ],
+    });
+    await invalid({
+      ...plan,
+      operations: [
+        { ...mill, details: [{ ...mill.details[0], photoIds: [uid()] }] },
+      ],
+    });
+    await invalid({
+      ...plan,
+      operations: [
+        {
+          ...mill,
+          details: [{ ...mill.details[1], value: "javascript:example" }],
+        },
       ],
     });
     const { status, result, body } = await call(endpoint, "PATCH", {

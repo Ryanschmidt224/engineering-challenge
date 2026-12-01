@@ -23,6 +23,7 @@ export const emptyManufacturing = () => ({
 export const MAX_OPERATIONS = 80;
 export const MAX_BUILDS = 250;
 export const MAX_DETAILS = 12;
+export const MAX_INSTRUCTION_PHOTOS = 8;
 const invalid = (message) => {
   throw Error(message);
 };
@@ -95,7 +96,31 @@ function detail(value) {
   if (kind === "photo" || kind === "instructions") row.value = id(content);
   else if (["fixture", "tool", "note"].includes(kind))
     row.value = text(content, kind === "note" ? 2000 : 180, kind);
-  else invalid("Choose a type of operation detail.");
+  else if (kind === "document") {
+    const link = text(content, 2048, "Document URL", true);
+    let url;
+    try {
+      url = new URL(link);
+    } catch {
+      invalid("Enter an HTTP or HTTPS document link.");
+    }
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      invalid("Enter an HTTP or HTTPS document link.");
+    row.value = url.href;
+  } else invalid("Choose a type of operation detail.");
+  if (kind === "instructions" && value.photoIds !== undefined) {
+    if (
+      !Array.isArray(value.photoIds) ||
+      value.photoIds.length > MAX_INSTRUCTION_PHOTOS
+    )
+      invalid("Use at most " + MAX_INSTRUCTION_PHOTOS + " instruction photos.");
+    const photos = [...new Set(value.photoIds.map(id))];
+    if (photos.length) row.photoIds = photos;
+  }
   return row;
 }
 function operation(value) {
@@ -185,7 +210,13 @@ export function manufacturingReferences(plan, kind) {
   return [
     ...new Set(
       plan.operations.flatMap((op) =>
-        op.details.filter((row) => row.kind === kind).map((row) => row.value),
+        op.details.flatMap((row) =>
+          row.kind === kind
+            ? [row.value]
+            : kind === "photo" && row.kind === "instructions"
+              ? row.photoIds || []
+              : [],
+        ),
       ),
     ),
   ];
