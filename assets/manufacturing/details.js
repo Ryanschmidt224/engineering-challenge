@@ -1,15 +1,29 @@
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
-import { MAX_DETAILS, supportedManufacturingPhoto } from "./model.js";
+import {
+  MAX_DETAILS,
+  MAX_INSTRUCTION_PHOTOS,
+  supportedManufacturingPhoto,
+} from "./model.js";
 
 const types = [
   ["fixture", "Fixture"],
-  ["tool", "Tool"],
-  ["instructions", "Manufacturing instructions"],
+  ["document", "Linked Document"],
   ["note", "Note"],
   ["photo", "Photo"],
+  ["instructions", "Manufacturing Instructions"],
 ];
-const labels = new Map(types);
+const labels = new Map([...types, ["tool", "Tool"]]);
+const cncSetup = [
+  "Job: part number, drawing revision, program, stock, and machine",
+  "Workholding: fixture or vise, part orientation, and clamping. Add a setup photo.",
+  "Tools: tool list, holder, stickout, and offset notes",
+  "Work offset: datum and location. Add a photo showing the datum.",
+  "Program check: verify the program, offsets, and clearances before the first run",
+  "First article: critical dimensions, inspection method, and acceptance criteria",
+].join("\n\n");
+const photoTypes =
+  "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif";
 
 export function operationDetails(
   ctx,
@@ -48,6 +62,8 @@ export function operationDetails(
       existing,
       kind: existing?.kind || "",
       value: existing?.value || "",
+      photoIds: [...(existing?.photoIds || [])],
+      photos: [],
     });
     render(true);
   }
@@ -57,8 +73,16 @@ export function operationDetails(
     next.focus();
   }
   function apply(state, value) {
-    if (state.existing) state.existing.value = value;
-    else op.details.push({ id: crypto.randomUUID(), kind: state.kind, value });
+    const detail = state.existing || {
+      id: crypto.randomUUID(),
+      kind: state.kind,
+    };
+    detail.value = value;
+    if (state.kind === "instructions") {
+      if (state.photoIds.length) detail.photoIds = state.photoIds;
+      else delete detail.photoIds;
+    }
+    if (!state.existing) op.details.push(detail);
     close();
     if (!root.isConnected) refresh();
   }
@@ -74,6 +98,23 @@ export function operationDetails(
     nextRow.hidden = op.details.length >= MAX_DETAILS;
     next.disabled = !!state?.uploading;
   }
+  function photoLink(id, description) {
+    const link = node("a");
+    link.href =
+      "/api/project-engine/projects/" +
+      ctx.projectId +
+      "/files/" +
+      id +
+      "?inline=1";
+    link.target = "_blank";
+    link.rel = "noopener";
+    const image = node("img", "", "mfg-photo");
+    image.src = link.href;
+    image.alt = description;
+    image.loading = "lazy";
+    link.append(image);
+    return link;
+  }
   function savedRow(detail) {
     const row = node("div", "", "mfg-entry");
     const label = labels.get(detail.kind);
@@ -85,22 +126,20 @@ export function operationDetails(
           node("strong", template.name),
           node("div", template.text, "mfg-note-text"),
         );
+      for (const [index, id] of (detail.photoIds || []).entries())
+        value.append(photoLink(id, "Setup photo " + (index + 1)));
     } else if (detail.kind === "photo") {
-      const url =
-        "/api/project-engine/projects/" +
-        ctx.projectId +
-        "/files/" +
-        detail.value +
-        "?inline=1";
-      const link = node("a");
-      link.href = url;
+      value.append(
+        photoLink(
+          detail.value,
+          op.title ? op.title + " operation photo" : "Operation photo",
+        ),
+      );
+    } else if (detail.kind === "document") {
+      const link = node("a", detail.value, "mfg-note-text");
+      link.href = detail.value;
       link.target = "_blank";
-      link.rel = "noopener";
-      const image = node("img", "", "mfg-photo");
-      image.src = url;
-      image.alt = op.title ? op.title + " operation photo" : "Operation photo";
-      image.loading = "lazy";
-      link.append(image);
+      link.rel = "noopener noreferrer";
       value.append(link);
     } else value.append(node("span", detail.value, "mfg-note-text"));
     const editEntry = action("Edit", () => start(detail));
@@ -140,6 +179,8 @@ export function operationDetails(
             file: null,
             name: "",
             text: "",
+            photoIds: [],
+            photos: [],
           });
           render(true);
         },
@@ -173,11 +214,16 @@ export function operationDetails(
         [
           ["", "Choose a template"],
           ...draft.templates.map((row) => [row.id, row.name]),
+          ["cnc", "Start from CNC mill setup"],
           ["new", "New template…"],
         ],
         state.value,
         (id) => {
-          state.value = id;
+          state.value = id === "cnc" ? "new" : id;
+          if (id === "cnc") {
+            state.name = "CNC mill setup";
+            state.text = cncSetup;
+          }
           render(true);
         },
       );
@@ -203,6 +249,37 @@ export function operationDetails(
         });
         fields.append(name, text);
       }
+      for (const [index, id] of state.photoIds.entries()) {
+        const row = node("div", "", "mfg-entry");
+        const remove = action("Remove photo", () => {
+          state.photoIds = state.photoIds.filter((photo) => photo !== id);
+          render();
+        });
+        row.append(photoLink(id, "Saved setup photo " + (index + 1)), remove);
+        fields.append(row);
+      }
+      const imports = node("input");
+      imports.type = "file";
+      imports.accept = photoTypes;
+      imports.multiple = true;
+      imports.setAttribute("aria-label", "Import setup photos");
+      imports.addEventListener("change", () => {
+        const chosen = [...imports.files];
+        const remaining = MAX_INSTRUCTION_PHOTOS - state.photoIds.length;
+        if (
+          chosen.length > remaining ||
+          chosen.some((file) => !supportedManufacturingPhoto(file.type))
+        ) {
+          imports.value = "";
+          message.textContent =
+            "Choose up to " + remaining + " supported photos.";
+          return;
+        }
+        state.photos = chosen;
+        message.textContent = chosen.map((file) => file.name).join(", ");
+      });
+      message.textContent = state.photos.map((file) => file.name).join(", ");
+      fields.append(labeled("Import setup photos", imports));
     } else if (state.kind) {
       const label = labels.get(state.kind);
       const control = field(
@@ -211,7 +288,9 @@ export function operationDetails(
         null,
         state.kind === "note"
           ? { kind: "textarea", max: 2000, required: true }
-          : { required: true },
+          : state.kind === "document"
+            ? { kind: "url", max: 2048, required: true }
+            : { required: true },
       );
       control.placeholder = label;
       control.addEventListener("input", () => {
@@ -243,6 +322,23 @@ export function operationDetails(
           state.kind === "photo" ? "Choose a photo." : "Enter a value.";
         return;
       }
+      if (state.kind === "document") {
+        let url;
+        try {
+          url = new URL(value);
+        } catch {}
+        if (
+          !url ||
+          !["http:", "https:"].includes(url.protocol) ||
+          url.username ||
+          url.password
+        ) {
+          message.textContent = "Enter an HTTP or HTTPS document link.";
+          return;
+        }
+        value = url.href;
+      }
+      let template;
       if (state.kind === "instructions" && value === "new") {
         const name = state.name?.trim(),
           text = state.text?.trim();
@@ -251,10 +347,25 @@ export function operationDetails(
           return;
         }
         value = crypto.randomUUID();
-        draft.addTemplate({ id: value, name, text });
+        template = { id: value, name, text };
       }
-      apply(state, value);
-      draft.save();
+      const save = () => {
+        if (template) draft.addTemplate(template);
+        apply(state, value);
+      };
+      if (state.kind === "instructions" && state.photos.length) {
+        state.uploading = true;
+        render();
+        const photos = state.photos;
+        for (const [index, file] of photos.entries())
+          draft.attachPhoto(file, (id) => {
+            state.photoIds.push(id);
+            if (index === photos.length - 1) save();
+          });
+      } else {
+        save();
+        draft.save();
+      }
     });
     if (focus)
       queueMicrotask(() =>
