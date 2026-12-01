@@ -19,6 +19,7 @@ import {
 import { manufacturingSession } from "./session.js";
 import { operationGrip } from "./drag.js";
 import { operationDetails } from "./details.js";
+import { operationSetups } from "./setups.js";
 import { renderBuilds } from "./builds.js";
 
 const measures = [
@@ -71,7 +72,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   section.body.append(tabs, status, content);
   const expanded = new Set(),
     custom = new Set(),
-    entryDrafts = new Map();
+    entryDrafts = new Map(),
+    openSetups = new Set();
   let showBuilds = false,
     updateTotals;
   const defaultQuantity = Math.max(
@@ -354,8 +356,19 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         entryDrafts,
         refresh: render,
       });
+      if (op.title.toLowerCase() === "mill" || op.setups?.length)
+        details.append(
+          operationSetups(ctx, draft, op, {
+            entryDrafts,
+            openSetups,
+            refresh: render,
+          }),
+        );
       const remove = action("Remove operation", async () => {
-        if (entryDrafts.get(op.id)?.uploading) return;
+        const setupIds = (op.setups || []).map((setup) => setup.id);
+        const ids = [op.id, ...setupIds];
+        const uploading = ids.some((id) => entryDrafts.get(id)?.uploading);
+        if (uploading) return;
         const confirmed = await window.BSConfirmation.open({
           title: "Remove operation",
           message:
@@ -364,7 +377,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           danger: true,
         });
         if (!confirmed) return;
-        entryDrafts.delete(op.id);
+        for (const id of ids) entryDrafts.delete(id);
+        for (const id of setupIds) openSetups.delete(id);
         draft.plan.operations = draft.plan.operations.filter(
           (row) => row.id !== op.id,
         );

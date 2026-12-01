@@ -297,3 +297,46 @@ test("manufacturing retries a lost save without duplicating an operation", async
   ).toBeHidden();
   expect((await f.plan()).operations).toHaveLength(1);
 });
+
+test("four mill setups retain independent entries and reopen after reload", async ({
+  page,
+  context,
+  request,
+}) => {
+  const f = await setup(page, context, request);
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  await view.locator(":scope > summary").click();
+  await view.getByRole("button", { name: "Add operation", exact: true }).click();
+  await view.getByLabel("Operation", { exact: true }).selectOption("Mill");
+  await view.getByRole("button", { name: "Details for Mill" }).click();
+  const names = ["First side", "Flip and finish", "Side holes", "Final machining"];
+  const sections = view.locator(".mfg-setup");
+  for (const [index, name] of names.entries()) {
+    await view.getByRole("button", { name: "Add setup", exact: true }).click();
+    const section = sections.nth(index);
+    const control = section.getByLabel("Setup " + (index + 1) + " name");
+    await expect(control).toBeFocused();
+    await control.fill(name);
+    await control.blur();
+    await section.getByRole("button", { name: "Add", exact: true }).click();
+    await section.getByLabel("Add to operation").selectOption("note");
+    await section.getByLabel("Note", { exact: true }).fill("Notes for " + name);
+    await section.getByRole("button", { name: "Done", exact: true }).click();
+    await section.locator(":scope > summary").click();
+  }
+  await expect
+    .poll(async () => (await f.plan())?.operations[0]?.setups?.map(
+      (setup) => setup.details[0]?.value,
+    ))
+    .toEqual(names.map((name) => "Notes for " + name));
+
+  await page.reload();
+  await view.locator(":scope > summary").click();
+  await view.getByRole("button", { name: "Details for Mill" }).click();
+  await expect(sections).toHaveCount(4);
+  const third = sections.nth(2);
+  await third.locator(":scope > summary").click();
+  await expect(third.getByText("Notes for Side holes", { exact: true })).toBeVisible();
+  await expect(sections.first().getByText("Notes for First side", { exact: true })).toBeHidden();
+});
