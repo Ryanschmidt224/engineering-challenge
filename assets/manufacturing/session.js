@@ -29,8 +29,6 @@ export function manufacturingSession(ctx, item) {
     error;
   let generation = 0,
     committed = 0;
-  const fresh = [],
-    uploads = [];
   const draft = {
     plan: structuredClone(base),
     templates: templatesFrom(client.state),
@@ -39,18 +37,10 @@ export function manufacturingSession(ctx, item) {
       return !!running;
     },
     get dirty() {
-      return uploads.length > 0 || generation !== committed;
+      return generation !== committed;
     },
     get error() {
       return error;
-    },
-    addTemplate(template) {
-      fresh.push(template);
-      draft.templates = [...draft.templates, template];
-    },
-    attachPhoto(file, apply) {
-      uploads.push({ file, apply });
-      return draft.save();
     },
     save(retry = false) {
       if (!retry) generation++;
@@ -59,10 +49,7 @@ export function manufacturingSession(ctx, item) {
         draft.update();
         return running;
       }
-      const finish = beginActivity(
-        document.body,
-        uploads.length ? "Uploading photo…" : "Saving manufacturing…",
-      );
+      const finish = beginActivity(document.body, "Saving manufacturing…");
       running = Promise.resolve()
         .then(async () => {
           if (error?.status === 409 && retry) {
@@ -76,25 +63,14 @@ export function manufacturingSession(ctx, item) {
               );
             // If the prior save reached the server, keep its original replay key.
             if (same(current, base)) pending = null;
-            if (uploads.length) uploads[0].revision = undefined;
           }
           while (draft.dirty) {
             if (client.state?.project.id !== projectId)
               throw Error(
                 "Return to this project and retry saving manufacturing.",
               );
-            if (uploads.length && !pending) {
-              const upload = uploads[0];
-              upload.revision ??= client.state.project.revision;
-              const { fileId } = await client.upload(projectId, upload.file, {
-                expectedRevision: upload.revision,
-              });
-              upload.apply(fileId);
-              uploads.shift();
-            }
             pending ??= {
               plan: normalizeManufacturing(draft.plan),
-              newTemplates: [...fresh],
               revision: client.state.project.revision,
               generation,
             };
@@ -104,7 +80,6 @@ export function manufacturingSession(ctx, item) {
               "PATCH",
               {
                 plan: pending.plan,
-                newTemplates: pending.newTemplates,
                 occurrenceId,
               },
               pending.revision,
@@ -125,9 +100,8 @@ export function manufacturingSession(ctx, item) {
             }
             committed = pending.generation;
             base = result.plan;
-            fresh.splice(0, pending.newTemplates.length);
             pending = null;
-            draft.templates = [...result.templates, ...fresh];
+            draft.templates = result.templates;
             client.acknowledge(projectId);
           }
           error = null;

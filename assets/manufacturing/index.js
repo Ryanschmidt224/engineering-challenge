@@ -372,16 +372,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     }
     root.append(row);
     if (expanded.has(op.id)) {
-      const details = operationDetails(
-        ctx,
-        draft,
-        op,
-        (focus) => {
-          render();
-          if (focus) focusOperation(op, focus);
-        },
-        { custom: custom.has(op.id), onChange: syncName },
-      );
+      const details = operationDetails(ctx, draft, op, render, {
+        custom: custom.has(op.id),
+        onChange: syncName,
+      });
       const remove = action("Remove operation", async () => {
         const confirmed = await window.BSConfirmation.open({
           title: "Remove operation",

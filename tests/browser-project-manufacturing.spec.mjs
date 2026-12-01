@@ -47,7 +47,7 @@ async function setup(page, context, request) {
     ).fields.manufacturing;
   return { show, made, purchased, plan, base };
 }
-test("manufacturing rows route in-house work, reuse instructions, accept photos, reorder and record actual time", async ({
+test("manufacturing rows route in-house work, remove attachment creation, reorder and record actual time", async ({
   page,
   context,
   request,
@@ -82,43 +82,9 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await mill
     .getByRole("button", { name: "Details for Mill", exact: true })
     .click();
-  await mill
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("fixture");
-  await fill(mill, "Fixture", "Housing soft jaws");
-  await mill
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("tool");
-  await fill(mill, "Tool", "Face mill");
-  await mill
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("note");
-  await fill(mill, "Note", "Deburr after machining.");
-  await mill
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("instructions");
-  await mill
-    .getByLabel("Template name", { exact: true })
-    .fill("Mill a housing");
-  await mill
-    .getByLabel("Instructions", { exact: true })
-    .fill("Use the setup drawing to locate the bore.");
-  await mill.getByRole("button", { name: "Create and attach" }).click();
-  await expect(mill).toContainText("Use the setup drawing to locate the bore.");
-  await mill
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("photo");
-  await mill.getByLabel("Operation photo", { exact: true }).setInputFiles({
-    name: "setup.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=",
-      "base64",
-    ),
-  });
   await expect(
-    mill.getByRole("img", { name: "Mill operation photo" }),
-  ).toBeVisible();
+    mill.getByLabel("Add to operation", { exact: true }),
+  ).toHaveCount(0);
   await mill
     .getByRole("button", { name: "Details for Mill", exact: true })
     .click();
@@ -142,18 +108,9 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   ).toBeDisabled();
   await fill(outside, "Cost / part", "");
   await fill(outside, "Cost / batch", "200");
-  await outside
-    .getByLabel("Add to operation", { exact: true })
-    .selectOption("instructions");
-  await outside
-    .getByLabel("Instruction template", { exact: true })
-    .selectOption({ label: "Mill a housing" });
-  await outside
-    .getByRole("button", { name: "Attach template", exact: true })
-    .click();
-  await expect(outside).toContainText(
-    "Use the setup drawing to locate the bore.",
-  );
+  await expect(
+    outside.getByLabel("Add to operation", { exact: true }),
+  ).toHaveCount(0);
   await outside
     .getByRole("button", { name: "Details for Heat treat", exact: true })
     .click();
