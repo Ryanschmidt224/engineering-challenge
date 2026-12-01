@@ -29,9 +29,11 @@ export function field(
     control.step = kind === "whole" ? "1" : "any";
     control.inputMode = kind === "whole" ? "numeric" : "decimal";
   } else if (kind !== "date") control.maxLength = max;
-  if (update)
+  if (update) {
+    let previous = control.value;
     control.addEventListener("change", () => {
-      if (control.reportValidity())
+      if (control.reportValidity()) {
+        previous = control.value;
         update(
           control.type === "number"
             ? control.value === ""
@@ -39,8 +41,9 @@ export function field(
               : control.valueAsNumber
             : control.value.trim(),
         );
-      else control.value = value ?? "";
+      } else control.value = previous;
     });
+  }
   return edit(control);
 }
 export function select(label, options, value, change) {

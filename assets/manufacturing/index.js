@@ -310,12 +310,33 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       outside ? "" : op.assignee,
       outside,
     );
-    row.append(
-      handles,
-      cell("Operation", type, op.title),
-      cell("Vendor", vendor, vendorLabel),
-      assigneeCell,
-    );
+    const typeCell = cell("Operation", type, op.title);
+    const vendorCell = cell("Vendor", vendor, vendorLabel);
+    row.append(handles, typeCell, vendorCell, assigneeCell);
+    function syncName(key) {
+      if (key === "vendor") {
+        const label = op.vendor || "Outside vendor";
+        vendor.options[1].textContent = label;
+        vendorCell.lastElementChild.textContent = label;
+      } else {
+        if (![...type.options].some((option) => option.value === op.title)) {
+          const option = node("option", op.title);
+          option.value = op.title;
+          type.insertBefore(option, type.lastElementChild);
+        }
+        type.value = op.title;
+        typeCell.lastElementChild.textContent = op.title;
+        reveal.setAttribute(
+          "aria-label",
+          "Details for " + (op.title || "operation"),
+        );
+        reorder.setAttribute(
+          "aria-label",
+          "Reorder " + (op.title || "operation"),
+        );
+        updateTotals();
+      }
+    }
     const numeric = new Map();
     for (const [key, label, unit] of measures) {
       const cost = key.endsWith("Cost");
@@ -359,7 +380,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           render();
           if (focus) focusOperation(op, focus);
         },
-        custom.has(op.id),
+        { custom: custom.has(op.id), onChange: syncName },
       );
       const remove = action("Remove operation", async () => {
         const confirmed = await window.BSConfirmation.open({

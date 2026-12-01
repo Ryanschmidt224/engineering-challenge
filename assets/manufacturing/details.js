@@ -10,12 +10,18 @@ const types = [
   ["photo", "Photo"],
 ];
 const labels = new Map(types);
-export function operationDetails(ctx, draft, op, refresh, custom) {
+export function operationDetails(
+  ctx,
+  draft,
+  op,
+  refresh,
+  { custom, onChange },
+) {
   const root = node("div", "", "mfg-details");
   const change = (key, value) => {
     op[key] = value;
     draft.save();
-    refresh();
+    onChange(key);
   };
   if (custom)
     root.append(
