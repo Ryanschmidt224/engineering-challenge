@@ -85,6 +85,7 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND item_id=?)"+(eraseDefinition?"=1":">1"),values:[projectId,itemId]});
    writes.push(statement(`DELETE FROM engine_occurrences WHERE project_id=? AND id=? AND ${gate}`,[projectId,id,...gateValues]));
    if(eraseDefinition){
+    writes.push(statement(`DELETE FROM engine_media WHERE project_id=? AND item_id=? AND role IN('photo','picture') AND ${gate}`,[projectId,itemId,...gateValues]));
     for(const table of ["configurations","selections"])writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND ${table==="selections"?"id":"item_id"}=? AND ${gate}`,[projectId,itemId,...gateValues]));
     writes.push(statement(`DELETE FROM engine_items WHERE project_id=? AND id=? AND ${gate}`,[projectId,itemId,...gateValues]));
    }
