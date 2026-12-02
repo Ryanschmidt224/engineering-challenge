@@ -611,6 +611,9 @@ test("unused tree placement deletion returns to project home and leaves other pa
   const added = await f.write("/items", {
     details: { name: "Unused bracket" },
   });
+  const step = await f.write("/items/" + added.itemId + "/steps", {
+    title: "Fit the bracket",
+  });
   await page.reload();
   await page
     .getByRole("button", { name: "Actions for Unused bracket", exact: true })
@@ -626,6 +629,7 @@ test("unused tree placement deletion returns to project home and leaves other pa
     exact: true,
   });
   await expect(dialog).toContainText("Other placements remain");
+  await expect(dialog).toContainText("its assembly instructions");
   await dialog
     .getByRole("button", { name: "Delete part", exact: true })
     .click();
@@ -636,6 +640,8 @@ test("unused tree placement deletion returns to project home and leaves other pa
   const state = await f.state();
   expect(state.items.some((i) => i.id === added.itemId)).toBe(false);
   expect(state.items.some((i) => i.id === f.itemId)).toBe(true);
+  expect(state.steps.some((s) => s.id === step.stepId)).toBe(false);
+  expect(state.steps.some((s) => s.id === f.first)).toBe(true);
 });
 
 for (const width of [390, 1440])

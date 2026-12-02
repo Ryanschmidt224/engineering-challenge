@@ -2,23 +2,38 @@ import { projectDeletionPrefixes } from "./project-delete-status.js";
 import { rows, decode, uuid, ProjectNotFound } from "./project-state.js";
 import { storageJSONColumns } from "./project-storage-references.js";
 const c = (sql, ...values) => ({ sql, values });
+const partOwnedJSON = {
+  items: "id",
+  configurations: "item_id",
+  selections: "id",
+};
 export const instructionDeleteBlocked =
   "Cannot delete because this instruction or its contents are used elsewhere, including saved revisions. Archive it instead.";
-export async function instructionDeletePlan(db, project, id) {
-  if (!uuid(id)) throw new ProjectNotFound();
+export async function instructionDeletePlan(
+  db,
+  project,
+  id,
+  { placement } = {},
+) {
+  if (!placement && !uuid(id)) throw new ProjectNotFound();
   const all = (
       await rows(
         db,
-        "SELECT * FROM engine_steps WHERE project_id=?",
+        "SELECT * FROM engine_steps WHERE project_id=?" +
+          (placement ? " AND item_id=?" : ""),
         project.id,
+        ...(placement ? [placement.item_id] : []),
       )
     ).map(decode),
-    root = all.find((s) => s.id === id);
-  if (!root) throw new ProjectNotFound("Instruction not found.");
-  const steps = new Set([id]);
-  for (let size = 0; size !== steps.size;) {
-    size = steps.size;
-    for (const step of all) if (steps.has(step.parent_id)) steps.add(step.id);
+    root = placement ? null : all.find((s) => s.id === id);
+  if (!placement && !root) throw new ProjectNotFound("Instruction not found.");
+  const steps = new Set(placement ? all.map((s) => s.id) : [id]);
+  if (!steps.size) return null;
+  if (!placement) {
+    for (let size = 0; size !== steps.size;) {
+      size = steps.size;
+      for (const step of all) if (steps.has(step.parent_id)) steps.add(step.id);
+    }
   }
   const selected = all.filter((s) => steps.has(s.id));
   const records = (
@@ -56,16 +71,23 @@ export async function instructionDeletePlan(db, project, id) {
       project.id,
     )
   ).filter((l) => recordIds.has(l.record_id) || eventIds.has(l.event_id));
-  const strings = new Set(links.map((l) => l.file_id));
-  const walk = (value) => {
-    if (typeof value === "string") strings.add(value);
-    else if (value && typeof value === "object")
-      for (const child of Object.values(value)) walk(child);
-  };
-  for (const row of [...selected, ...records, ...events]) walk(row);
-  const files = (
-    await rows(db, "SELECT * FROM engine_files WHERE project_id=?", project.id)
-  ).filter((f) => strings.has(f.id) || strings.has(f.r2_key));
+  // Part deletion removes attachments with their owner and keeps project files.
+  const files = [];
+  if (!placement) {
+    const strings = new Set(links.map((l) => l.file_id));
+    const walk = (value) => {
+      if (typeof value === "string") strings.add(value);
+      else if (value && typeof value === "object")
+        for (const child of Object.values(value)) walk(child);
+    };
+    for (const row of [...selected, ...records, ...events]) walk(row);
+    for (const file of await rows(
+      db,
+      "SELECT * FROM engine_files WHERE project_id=?",
+      project.id,
+    ))
+      if (strings.has(file.id) || strings.has(file.r2_key)) files.push(file);
+  }
   if (
     steps.size > 1000 ||
     records.length > 1000 ||
@@ -89,6 +111,7 @@ export async function instructionDeletePlan(db, project, id) {
     ...steps,
     ...recordIds,
     ...eventIds,
+    ...(placement ? [placement.id, placement.item_id] : []),
     ...files.flatMap((f) => [f.id, f.r2_key]),
   ]);
   const conditions = [
@@ -126,16 +149,26 @@ export async function instructionDeletePlan(db, project, id) {
     steps: ["retired_path", "photo_ids"],
   }))
     for (const field of fields) {
-      const own = sets[table];
+      const own = sets[table],
+        partColumn = placement ? partOwnedJSON[table] : null;
+      const outsidePart = partColumn
+        ? `NOT(t.project_id=? AND t.${partColumn}=?) AND `
+        : "";
+      const outsideInstruction = own
+        ? "NOT(t.project_id=? AND t.id IN(SELECT value FROM json_each(?))) AND "
+        : "";
       conditions.push(
         c(
-          `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE ${own ? "NOT(t.project_id=? AND t.id IN(SELECT value FROM json_each(?))) AND " : ""}t.${field} IS NOT NULL AND (NOT json_valid(t.${field}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${field}) THEN t.${field} ELSE 'null' END) j JOIN json_each(?) target ON target.value=j.atom WHERE j.type='text')))`,
+          `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE ${outsideInstruction}${outsidePart}t.${field} IS NOT NULL AND (NOT json_valid(t.${field}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${field}) THEN t.${field} ELSE 'null' END) j JOIN json_each(?) target ON target.value=j.atom WHERE j.type='text')))`,
           ...(own ? [project.id, own] : []),
+          ...(partColumn ? [project.id, placement.item_id] : []),
           targets,
         ),
       );
     }
-  for (const name of ["workshop_attachments", "lesson_photos"]) {
+  for (const name of placement
+    ? []
+    : ["workshop_attachments", "lesson_photos"]) {
     if (
       await db
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?")
@@ -166,16 +199,18 @@ export async function instructionDeletePlan(db, project, id) {
       throw Error(
         "An attached file needs review before deleting this instruction.",
       );
-  const allowed = !!(
-    await db
-      .prepare(
-        "SELECT " +
-          conditions.map((v) => "(" + v.sql + ")").join(" AND ") +
-          " AS allowed",
-      )
-      .bind(...conditions.flatMap((v) => v.values))
-      .first()
-  ).allowed;
+  const allowed = placement
+    ? null
+    : !!(
+        await db
+          .prepare(
+            "SELECT " +
+              conditions.map((v) => "(" + v.sql + ")").join(" AND ") +
+              " AS allowed",
+          )
+          .bind(...conditions.flatMap((v) => v.values))
+          .first()
+      ).allowed;
   return {
     root,
     ids,
