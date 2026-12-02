@@ -89,28 +89,38 @@ test("unused placement deletion preserves another placement and removes the gall
     f.db.close();
   }
 });
-test("dependent content or saved history blocks last-placement deletion", async () => {
+test("last-placement deletion explains the assembly step blocker and allows retry after step deletion", async () => {
   const f = await fixture();
   try {
     const occurrence = (await f.call("/state")).result.occurrences[0].id;
-    await f.call("/items/" + f.itemId + "/steps", "POST", {
+    const step = await f.call("/items/" + f.itemId + "/steps", "POST", {
       title: "Attached instruction",
       body: "Keep",
     });
-    assert.equal(
-      (await f.call("/occurrences/" + occurrence + "/delete-preview")).result
-        .allowed,
-      false,
-    );
-    assert.equal(
-      (
-        await f.call("/occurrences/" + occurrence + "/delete", "POST", {
-          title: "Bracket",
-        })
-      ).status,
-      409,
-    );
+    assert.equal(step.status, 200);
+    const path = "/occurrences/" + occurrence;
+    const preview = (await f.call(path + "/delete-preview")).result;
+    assert.equal(preview.allowed, false);
+    assert.match(preview.reason, /still has assembly instructions/);
+    const blocked = await f.call(path + "/delete", "POST", {
+      title: "Bracket",
+    });
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.result.error, preview.reason);
     assert.equal((await f.call("/state")).result.items.length, 1);
+    const removed = await f.call(
+      "/steps/" + step.result.stepId + "/delete",
+      "POST",
+      {
+        title: "Attached instruction",
+      },
+    );
+    assert.equal(removed.status, 200, JSON.stringify(removed.result));
+    assert.equal((await f.call(path + "/delete-preview")).result.allowed, true);
+    assert.equal(
+      (await f.call(path + "/delete", "POST", { title: "Bracket" })).status,
+      200,
+    );
   } finally {
     f.db.close();
   }
