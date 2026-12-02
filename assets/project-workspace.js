@@ -228,6 +228,14 @@ export function initProjectWorkspace(root = document) {
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id },
       fileArea = projectCadLinks(context, item, { summary });
+    const readBuild = node("div", "", "project-build-read");
+    readBuild.append(
+      node("p", "Status: " + systemLabel(occ.build_status)),
+      node("p", "Quantity: " + occ.quantity + " " + occ.unit),
+    );
+    if (occ.attention) readBuild.append(node("p", "Needs attention"));
+    if (occ.attention_note)
+      readBuild.append(node("p", occ.attention_note, "project-attention-note"));
     if (!summary) {
       const picture = partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
@@ -314,23 +322,11 @@ export function initProjectWorkspace(root = document) {
           updateBuild({ attention: value }),
         ),
       );
-      const readBuild = node("div", "", "project-build-read");
-      readBuild.append(
-        node("p", "Status: " + systemLabel(occ.build_status)),
-        node("p", "Quantity: " + occ.quantity + " " + occ.unit),
-      );
-      if (occ.attention) readBuild.append(node("p", "Needs attention"));
-      if (occ.attention_note)
-        readBuild.append(
-          node("p", occ.attention_note, "project-attention-note"),
-        );
       headerBody.append(readBuild, headerControls);
       container.append(picture);
-    }
+    } else container.append(readBuild);
     const details = window.BSUI.section({
-        title: summary
-          ? "Assembly details · " + item.part_number
-          : "Part details",
+        title: "Part details",
         role: "details",
         open: summary,
       }),
@@ -341,7 +337,7 @@ export function initProjectWorkspace(root = document) {
           "Independent copy added.",
         ),
       );
-    if (!summary) details.root.classList.add("project-part-details");
+    details.root.classList.add("project-part-details");
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
     copy.dataset.pageEdit = "";
@@ -385,7 +381,7 @@ export function initProjectWorkspace(root = document) {
         {
           includeBuild: false,
           includeContainer: false,
-          includeCadLinks: summary,
+          includeCadLinks: false,
           includeManufacturer: hasManufacturerFields(
             item,
             state.selections.find((row) => row.id === item.id),
@@ -393,16 +389,6 @@ export function initProjectWorkspace(root = document) {
         },
       ),
     );
-    if (summary)
-      details.body.append(
-        information("Display options", [
-          ["Quantity", occ.quantity + " " + occ.unit],
-          ["Status", systemLabel(occ.build_status)],
-          ["Needs attention", occ.attention ? "Yes" : "No"],
-          ["Attention note", occ.attention_note],
-          ["Hide from feature tree?", occ.hidden ? "Yes" : "No"],
-        ]),
-      );
     container.append(details.root);
     const source = workshopSourceView(context, item);
 
