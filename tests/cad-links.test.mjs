@@ -16,7 +16,8 @@ test('CAD links accept files/folders and retain access query parameters; reject 
 test('project and part CAD links stay separate, retain frozen evidence, reject stale edits and round-trip in a backup without copying Dropbox bytes',async t=>{
  const f=await fixture();t.after(()=>f.db.close());const projectLinks=[make('folder')],partLinks=[{...make(),dropboxName:'USB102 - Locking Plate.sldprt',partNumber:'USB102',fileType:'SLDPRT',manual:true,checkedAt:'2026-11-28T18:00:00.000Z'}];
  assert.equal((await f.call('/overview','PATCH',{action:'cad-links',cadLinks:projectLinks})).status,200);
- let state=(await f.call('/state')).result;const details=detailsFor(state.items[0]);details.fields.cad_links=partLinks;
+ assert.equal((await f.call('/overview','PATCH',{action:'cad-note',cadNote:'Note for the project CAD'})).status,200);
+ let state=(await f.call('/state')).result;const details=detailsFor(state.items[0]);details.fields.cad_links=partLinks;details.fields.cad_note='Note for the part CAD\nUse the released drawing.';
  assert.equal((await f.call('/items/'+f.itemId,'PATCH',{details})).status,200);
  const rev=f.revision();const checkpoint=await f.call('/items/'+f.itemId+'/records','POST',{record:{type:'note',title:'CAD checkpoint',fields:{text:'Capture link'}}});assert.equal(checkpoint.status,200,JSON.stringify(checkpoint));
  assert.equal((await f.call('/overview','PATCH',{action:'cad-links',cadLinks:[]},{revision:rev})).status,409);
@@ -27,6 +28,7 @@ test('project and part CAD links stay separate, retain frozen evidence, reject s
  assert.match(backup,/keep-this-key/);const target=crypto.randomUUID();
  const restored=await handleProjectWorkspace(new Request(base+target+'/import-copy?name=CAD-copy',{method:'POST',headers:{origin:'https://preview.example.test','x-operation-id':crypto.randomUUID(),'x-project-revision':'new'},body:backup}),f.env,f.owner);assert.equal(restored.status,200,await restored.clone().text());
  state=await(await handleProjectWorkspace(new Request(base+target+'/state'),f.env,f.owner)).json();
+ assert.equal(normalizeOverview(state.project.overview).cadNote,'Note for the project CAD');assert.equal(state.items[0].fields.cad_note,'Note for the part CAD\nUse the released drawing.');
  assert.deepEqual(normalizeOverview(state.project.overview).cadLinks,projectLinks);assert.deepEqual(state.items[0].fields.cad_links,revised.fields.cad_links);assert.equal(state.files.length,0);
  const old=(await f.call('/history/'+checkpoint.result.eventId)).result;assert.deepEqual(old.configurations[0].snapshot.item.fields.cad_links,partLinks);
 });

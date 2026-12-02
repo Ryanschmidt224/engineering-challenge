@@ -44,6 +44,7 @@ const boolean = (value, label, defaultValue = false) => {
 };
 const textFields = {
   description: ["Description", 5000],
+  cad_note: ["CAD note", 4000],
   purpose: ["Purpose", 5000],
   acceptance: ["Acceptance criteria", 5000],
   manufacturer: ["Manufacturer", 180],
@@ -105,7 +106,12 @@ export function normalizeCustomItem(input) {
   for (const [key, [label, max]] of Object.entries(textFields))
     if (owns(fields, key)) {
       const value = text(fields[key], label, max, {
-        multiline: ["description", "purpose", "acceptance"].includes(key),
+        multiline: [
+          "description",
+          "purpose",
+          "acceptance",
+          "cad_note",
+        ].includes(key),
       });
       if (value) normalized[key] = value; // Empty optional text is absent, not another saved field.
     }
