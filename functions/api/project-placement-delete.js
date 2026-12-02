@@ -1,10 +1,11 @@
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
+import { instructionDeletePlan } from "./project-instruction-delete-plan.js";
 import { projectReferenceConditions } from "./project-delete-references.js";
 import { uuid, ProjectNotFound } from "./project-state.js";
 const blocked =
   "Cannot delete because other items or saved revisions use this item. Archive it instead.";
 const instructionsBlocked =
-  "This part still has assembly instructions. Permanently delete its steps before deleting the part.";
+  "Cannot delete because this part or its assembly instructions are used elsewhere, including in saved revisions. Archive it instead.";
 async function placement(db, project, id) {
   if (!uuid(id)) throw new ProjectNotFound();
   const row = await db
@@ -31,6 +32,9 @@ async function plan(db, project, row) {
       .first()
   ).n;
   const eraseDefinition = count === 1;
+  const instructions = eraseDefinition
+    ? await instructionDeletePlan(db, project, null, { placement: row })
+    : null;
   const conditions = [
     {
       sql: "NOT EXISTS(SELECT 1 FROM engine_occurrences WHERE project_id=? AND parent_id=?)",
@@ -40,23 +44,16 @@ async function plan(db, project, row) {
       sql: "NOT EXISTS(SELECT 1 FROM engine_archive_groups WHERE project_id=? AND root_occurrence_id=?)",
       values: [project.id, row.id],
     },
-    ...jsonConditions(project.id, row.id),
+    ...(instructions ? [] : jsonConditions(project.id, row.id)),
   ];
   if (eraseDefinition) {
-    conditions.unshift({
-      sql: "NOT EXISTS(SELECT 1 FROM engine_steps WHERE project_id=? AND item_id=?)",
-      values: [project.id, row.item_id],
-      reason: instructionsBlocked,
-    });
-    for (const [table, column] of [
-      ["records", "item_id"],
-      ["events", "item_id"],
-      ["file_links", "item_id"],
-    ])
+    for (const table of ["steps", "records", "events", "file_links"]) {
+      const ownedIds = instructions?.ids[table] || [];
       conditions.push({
-        sql: `NOT EXISTS(SELECT 1 FROM engine_${table} WHERE project_id=? AND ${column}=?)`,
-        values: [project.id, row.item_id],
+        sql: `NOT EXISTS(SELECT 1 FROM engine_${table} WHERE project_id=? AND item_id=? AND id NOT IN(SELECT value FROM json_each(?)))`,
+        values: [project.id, row.item_id, JSON.stringify(ownedIds)],
       });
+    }
     // A part owns its gallery rows. Shared photo files remain in project storage.
     conditions.push({
       sql: "NOT EXISTS(SELECT 1 FROM engine_media WHERE project_id=? AND item_id=? AND role NOT IN('photo','picture'))",
@@ -66,7 +63,14 @@ async function plan(db, project, row) {
       sql: "NOT EXISTS(SELECT 1 FROM engine_file_links WHERE project_id=? AND configuration_id IN(SELECT id FROM engine_configurations WHERE project_id=? AND item_id=?))",
       values: [project.id, project.id, row.item_id],
     });
-    conditions.push(...jsonConditions(project.id, row.item_id, row.item_id));
+    conditions.push(
+      ...(instructions
+        ? instructions.conditions.map((condition) => ({
+            ...condition,
+            reason: instructionsBlocked,
+          }))
+        : jsonConditions(project.id, row.item_id, row.item_id)),
+    );
   }
   const result = await db
     .prepare(
@@ -80,7 +84,13 @@ async function plan(db, project, row) {
     .first();
   const reason =
     result.blocker === null ? "" : conditions[result.blocker].reason || blocked;
-  return { allowed: !reason, reason, eraseDefinition, conditions };
+  return {
+    allowed: !reason,
+    reason,
+    eraseDefinition,
+    conditions,
+    instructions,
+  };
 }
 export async function placementDeletePreview(db, project, id) {
   const row = await placement(db, project, id),
@@ -101,6 +111,8 @@ export async function deleteUnusedPlacement(db, input, project, id, data) {
   return commitProjectCommand(db, input, (writer) => {
     for (const condition of result.conditions)
       writer.require(condition.sql, ...condition.values);
+    if (result.instructions)
+      writer.deleteInstructionContents(result.instructions.ids);
     writer.deleteUnusedPlacement(row.id, row.item_id, result.eraseDefinition);
     return {
       deleted: true,

@@ -55,7 +55,7 @@ export function unusedProjectDeleteControl(
             title +
             '"? ' +
             (placement
-              ? "Other placements remain if the part is used more than once. Deleting the last unused placement also removes the part and its photo gallery. "
+              ? "Other placements remain if the part is used more than once. Deleting the last unused placement also removes the part, its assembly instructions, and its photo gallery. "
               : "") +
             (instruction
               ? "This also permanently deletes its nested entries and attached photos/files. Deletion is blocked if anything outside this instruction uses them. "
