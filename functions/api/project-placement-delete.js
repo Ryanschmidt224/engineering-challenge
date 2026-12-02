@@ -3,6 +3,8 @@ import { projectReferenceConditions } from "./project-delete-references.js";
 import { uuid, ProjectNotFound } from "./project-state.js";
 const blocked =
   "Cannot delete because other items or saved revisions use this item. Archive it instead.";
+const instructionsBlocked =
+  "This part still has assembly instructions. Permanently delete its steps before deleting the part.";
 async function placement(db, project, id) {
   if (!uuid(id)) throw new ProjectNotFound();
   const row = await db
@@ -41,8 +43,12 @@ async function plan(db, project, row) {
     ...jsonConditions(project.id, row.id),
   ];
   if (eraseDefinition) {
+    conditions.unshift({
+      sql: "NOT EXISTS(SELECT 1 FROM engine_steps WHERE project_id=? AND item_id=?)",
+      values: [project.id, row.item_id],
+      reason: instructionsBlocked,
+    });
     for (const [table, column] of [
-      ["steps", "item_id"],
       ["records", "item_id"],
       ["events", "item_id"],
       ["file_links", "item_id"],
@@ -64,20 +70,24 @@ async function plan(db, project, row) {
   }
   const result = await db
     .prepare(
-      "SELECT " +
-        conditions.map((c) => "(" + c.sql + ")").join(" AND ") +
-        " AS allowed",
+      "SELECT CASE " +
+        conditions
+          .map((c, index) => `WHEN (${c.sql}) IS NOT TRUE THEN ${index}`)
+          .join(" ") +
+        " END AS blocker",
     )
     .bind(...conditions.flatMap((c) => c.values))
     .first();
-  return { allowed: !!result.allowed, eraseDefinition, conditions };
+  const reason =
+    result.blocker === null ? "" : conditions[result.blocker].reason || blocked;
+  return { allowed: !reason, reason, eraseDefinition, conditions };
 }
 export async function placementDeletePreview(db, project, id) {
   const row = await placement(db, project, id),
     result = await plan(db, project, row);
   return {
     allowed: result.allowed,
-    reason: result.allowed ? "" : blocked,
+    reason: result.reason,
     eraseDefinition: result.eraseDefinition,
     revision: project.revision,
   };
@@ -87,7 +97,7 @@ export async function deleteUnusedPlacement(db, input, project, id, data) {
   if (data.title !== row.name)
     throw Error("Confirm the exact item name before deleting it.");
   const result = await plan(db, project, row);
-  if (!result.allowed) throw new CommandConflict(blocked);
+  if (!result.allowed) throw new CommandConflict(result.reason);
   return commitProjectCommand(db, input, (writer) => {
     for (const condition of result.conditions)
       writer.require(condition.sql, ...condition.values);

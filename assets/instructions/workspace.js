@@ -286,7 +286,7 @@ export function workInstructions(ctx, item, repository) {
     target.open = true;
     state.closed.delete(id);
     scrollWithinPane(target);
-    for (const b of list.querySelectorAll("button"))
+    for (const b of list.querySelectorAll("button[data-id]"))
       b.setAttribute("aria-current", String(b.dataset.id === id));
     for (const tile of pane.querySelectorAll("[data-wi-step]"))
       tile.dataset.selected = String(tile.dataset.wiStep === id);
@@ -640,7 +640,6 @@ export function workInstructions(ctx, item, repository) {
     } else
       toolbar.append(
         readButton("Back to checklist", () => setView("checklist")),
-        createButton("Add step", () => showStep()),
         readButton("Expand all", () => {
           state.closed.clear();
           render();
@@ -772,6 +771,7 @@ export function workInstructions(ctx, item, repository) {
           }),
         );
       }
+      list.append(createButton("Add step", () => showStep()));
     }
     if (!data.steps.length)
       pane.append(
