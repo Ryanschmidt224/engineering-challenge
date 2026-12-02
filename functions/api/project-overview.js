@@ -16,6 +16,8 @@ export async function editOverview(db, input, project, data) {
     if (!Array.isArray(data.cadLinks))
       throw Error("Provide the CAD links to save.");
     next.cadLinks = data.cadLinks;
+  } else if (data.action === "cad-note") {
+    next.cadNote = data.cadNote;
   } else if (data.action === "summary") {
     next.shortSummary = data.shortSummary;
     next.description = data.description;

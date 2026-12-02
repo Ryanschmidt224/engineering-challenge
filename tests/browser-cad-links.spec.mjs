@@ -70,3 +70,21 @@ for(const width of [390,1440])test('CAD rows display live Dropbox names and type
  offline=true;await page.reload();await open(section);await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toBeVisible();await expect(section.getByText('SolidWorks part (.sldprt)',{exact:true})).toBeVisible();
  expect(JSON.parse((await f.state()).project.overview).cadLinks[0].dropboxName).toBe('USB101 - Renamed Trigger Board.SLDPRT');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('CAD notes can be saved and cleared without a Dropbox link',async({page,context,request})=>{
+ const f=await setup(page,context,request),section=page.locator('[data-section="summary-cad-files"]');
+ await open(section);
+ await section.getByRole('button',{name:'Add note',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Add CAD note'});
+ await editor.getByLabel('Note',{exact:true}).fill('Released drawing lives in the vendor folder.');
+ await editor.getByRole('button',{name:'Save note',exact:true}).click();
+ await expect(editor).not.toBeVisible();await page.reload();await open(section);
+ await expect(section.getByText('Released drawing lives in the vendor folder.',{exact:true})).toBeVisible();
+ await section.getByRole('button',{name:'Edit note',exact:true}).click();
+ const edit=page.getByRole('dialog',{name:'Edit CAD note'});
+ await edit.getByLabel('Note',{exact:true}).fill('');
+ await edit.getByRole('button',{name:'Save note',exact:true}).click();
+ await expect(edit).not.toBeVisible();await open(section);
+ await expect(section.getByRole('button',{name:'Add note',exact:true})).toBeVisible();
+ expect(JSON.parse((await f.state()).project.overview).cadNote).toBeUndefined();
+});

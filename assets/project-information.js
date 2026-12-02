@@ -70,9 +70,12 @@ export function configurationView(
     ...costRows(recordedPrice(item)),
   ]);
   body.append(panel);
-  if (includeCadLinks && fields.cad_links?.length) {
+  if (includeCadLinks && (fields.cad_links?.length || fields.cad_note)) {
     const cad = window.BSUI.informationPanel("CAD files");
-    cad.body.append(cadLinkRows(fields.cad_links));
+    if (fields.cad_note)
+      cad.body.append(window.BSUI.fieldRow("Note", fields.cad_note).root);
+    if (fields.cad_links?.length)
+      cad.body.append(cadLinkRows(fields.cad_links));
     body.append(cad.root);
   }
   if (fields.specs?.length)

@@ -4,19 +4,68 @@ import { cadLinkEditor } from "./cad-link-editor.js";
 import { partLabel } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js";
-import { node } from "./workshop-ui.js";
+import { field, node } from "./workshop-ui.js";
 import { editable, detailsFor } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
 import { cadLinkRows } from "./cad-link-view.js";
 const button = (...args) => window.BSUI.button(...args);
 export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
+  const noteFor = (state) =>
+    (item
+      ? state.items.find((row) => row.id === item.id)?.fields.cad_note
+      : normalizeOverview(state.project.overview || {}).cadNote) || "";
+  const note = noteFor(ctx.client.state);
   const links = normalizeCadLinks(
     item
       ? item.fields.cad_links || []
       : normalizeOverview(ctx.client.state.project.overview || {}).cadLinks ||
           [],
   );
+  function partData(fields) {
+    const current = ctx.client.state.items.find((row) => row.id === item.id);
+    if (!current) throw Error("This part is no longer available.");
+    const details = detailsFor(current);
+    Object.assign(details.fields, fields);
+    return { details, occurrenceId: ctx.occurrenceId };
+  }
+  const saveCad = (data, token) =>
+    ctx.client.write(
+      ctx.projectId,
+      item ? "/items/" + item.id : "/overview",
+      "PATCH",
+      data,
+      token,
+    );
+  function editNote() {
+    let value = note;
+    const editor = editable(
+      ctx,
+      note ? "Edit CAD note" : "Add CAD note",
+      "Save note",
+      () =>
+        item
+          ? partData({ cad_note: value })
+          : { action: "cad-note", cadNote: value },
+      saveCad,
+      {
+        review: (state) =>
+          node("p", noteFor(state) || "There is no saved CAD note."),
+      },
+    );
+    const row = field(
+      "Note",
+      value,
+      (text) => {
+        value = text;
+      },
+      { type: "textarea" },
+    );
+    const textarea = row.querySelector("textarea");
+    textarea.maxLength = 4000;
+    textarea.rows = 4;
+    editor.fields.append(row);
+  }
   const files = item
     ? ctx.client.state.file_links
         .filter(
@@ -66,13 +115,7 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
       }
       next = normalizeCadLinks(next);
       return item
-        ? {
-            details: {
-              ...detailsFor(current),
-              fields: { ...current.fields, cad_links: next },
-            },
-            occurrenceId: ctx.occurrenceId,
-          }
+        ? partData({ cad_links: next })
         : { action: "cad-links", cadLinks: next };
     };
     const editor = editable(
@@ -84,14 +127,7 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
           : "Add Dropbox link",
       remove ? "Remove link" : "Save link",
       collect,
-      (data, token) =>
-        ctx.client.write(
-          ctx.projectId,
-          item ? "/items/" + item.id : "/overview",
-          "PATCH",
-          data,
-          token,
-        ),
+      saveCad,
       {
         confirmation: remove,
         review: (state) => {
@@ -126,7 +162,13 @@ export function projectCadLinks(ctx, item = null, { summary = false } = {}) {
   };
   const add = button("Add Dropbox link", () => edit());
   add.dataset.pageEdit = "";
-  window.BSUI.sectionActions(section.body, { primary: add });
+  const noteButton = button(note ? "Edit note" : "Add note", editNote);
+  noteButton.dataset.pageEdit = "";
+  window.BSUI.sectionActions(section.body, {
+    primary: add,
+    secondary: [noteButton],
+  });
+  if (note) section.body.append(window.BSUI.fieldRow("Note", note).root);
   for (const link of links) {
     const rows = cadLinkRows([
       {

@@ -133,6 +133,10 @@ export function normalizeOverview(raw = {}) {
     Object.keys(emptyOverview()).map((k) => [k, out[k]]),
   );
   if (out.cadLinks !== undefined) result.cadLinks = out.cadLinks;
+  if (out.cadNote !== undefined) {
+    const note = text(out.cadNote, 4000, "CAD note");
+    if (note) result.cadNote = note;
+  }
   if (out.manufacturingTemplates !== undefined)
     result.manufacturingTemplates = normalizeManufacturingTemplates(
       out.manufacturingTemplates,
