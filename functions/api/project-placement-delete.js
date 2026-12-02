@@ -45,13 +45,17 @@ async function plan(db, project, row) {
       ["steps", "item_id"],
       ["records", "item_id"],
       ["events", "item_id"],
-      ["media", "item_id"],
       ["file_links", "item_id"],
     ])
       conditions.push({
         sql: `NOT EXISTS(SELECT 1 FROM engine_${table} WHERE project_id=? AND ${column}=?)`,
         values: [project.id, row.item_id],
       });
+    // A part owns its gallery rows. Shared photo files remain in project storage.
+    conditions.push({
+      sql: "NOT EXISTS(SELECT 1 FROM engine_media WHERE project_id=? AND item_id=? AND role NOT IN('photo','picture'))",
+      values: [project.id, row.item_id],
+    });
     conditions.push({
       sql: "NOT EXISTS(SELECT 1 FROM engine_file_links WHERE project_id=? AND configuration_id IN(SELECT id FROM engine_configurations WHERE project_id=? AND item_id=?))",
       values: [project.id, project.id, row.item_id],
