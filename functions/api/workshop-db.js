@@ -275,22 +275,26 @@ export async function saveWorkshopEntity(request, env, input) {
       const rawSuppliers = record.supplier_links || [];
       if (!Array.isArray(rawSuppliers) || rawSuppliers.length > 20)
         throw Error("Use at most 20 supplier links.");
-      const suppliers = rawSuppliers.map((supplier) => {
-        if (
-          !supplier ||
-          typeof supplier !== "object" ||
-          Array.isArray(supplier)
-        )
-          throw Error("Invalid supplier link.");
-        const url = text(supplier.url, 1200);
-        if (url && !isWebUrl(url))
-          throw Error("Supplier links need an http or https URL.");
-        return {
-          supplier: text(supplier.supplier, 120),
-          part_number: text(supplier.part_number, 160),
-          url,
-        };
-      });
+      const suppliers = rawSuppliers
+        .map((supplier) => {
+          if (
+            !supplier ||
+            typeof supplier !== "object" ||
+            Array.isArray(supplier)
+          )
+            throw Error("Invalid supplier link.");
+          const url = text(supplier.url, 1200);
+          if (url && !isWebUrl(url))
+            throw Error("Supplier links need an http or https URL.");
+          return {
+            supplier: text(supplier.supplier, 120),
+            part_number: text(supplier.part_number, 160),
+            url,
+          };
+        })
+        .filter(
+          ({ supplier, part_number, url }) => supplier || part_number || url,
+        );
       const provenance = normalizeLookupProvenance(
         record,
         fields,
