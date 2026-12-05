@@ -157,33 +157,40 @@ export function projectDetailsSection(ctx) {
       e.fields.append(reason);
     }
   };
-  if (data.intent)
-    intent.heading.append(
-      button("Edit original intent", addIntent, {
-        variant: "quiet",
-        small: true,
-      }),
-    );
-  intent.body.append(
+  intent.heading.append(
     actions(
-      ...(!data.intent ? [button("Record original intent", addIntent)] : []),
-      button("Add milestone", () =>
-        editor(
-          ctx,
-          "Add milestone",
-          "Save milestone",
-          {
-            action: "milestone",
-            record: { title: "", significance: "", result: "" },
-          },
-          [
-            ["title", "What happened?", 180, "text"],
-            ["significance", "Why is this significant?", 12000],
-            ["result", "What changed in your understanding or plan?", 12000],
-          ],
-        ),
+      ...(data.intent
+        ? [
+            button("Edit original intent", addIntent, {
+              variant: "quiet",
+              small: true,
+            }),
+          ]
+        : []),
+      button(
+        "Add milestone",
+        () =>
+          editor(
+            ctx,
+            "Add milestone",
+            "Save milestone",
+            {
+              action: "milestone",
+              record: { title: "", significance: "", result: "" },
+            },
+            [
+              ["title", "What happened?", 180, "text"],
+              ["significance", "Why is this significant?", 12000],
+              ["result", "What changed in your understanding or plan?", 12000],
+            ],
+          ),
+        { small: true },
       ),
     ),
+  );
+  if (!data.intent)
+    intent.body.append(actions(button("Record original intent", addIntent)));
+  intent.body.append(
     node(
       "p",
       "What did you set out to achieve, and which discoveries or decisions were significant? Nothing is recorded automatically.",
