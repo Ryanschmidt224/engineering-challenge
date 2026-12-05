@@ -14,7 +14,7 @@ dialog.bs-confirmation:modal {
   box-shadow: var(--shadow-dialog);
 }
 .bs-confirmation::backdrop {
-  background: rgb(17 29 24 / 52%);
+  background: var(--color-dialog-backdrop);
 }
 .bs-confirmation .bs-confirmation-header {
   padding: var(--space-4) var(--space-5);

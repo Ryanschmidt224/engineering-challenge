@@ -138,7 +138,7 @@ textarea.field {
   box-shadow: var(--shadow-dialog);
 }
 .dialog::backdrop {
-  background: color-mix(in srgb, var(--color-shadow) 50%, transparent);
+  background: var(--color-dialog-backdrop);
 }
 .context-menu {
   position: fixed;

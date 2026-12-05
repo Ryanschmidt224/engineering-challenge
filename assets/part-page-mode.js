@@ -33,16 +33,8 @@ export function initPartPageMode(root, actions, ctx) {
   });
   function sync() {
     root.classList.toggle("is-editing", editing);
-    root
-      .closest(".project-panes")
-      ?.classList.toggle("project-part-reading", !editing);
     toggle.textContent = editing ? "Done editing" : "Edit page";
     toggle.setAttribute("aria-pressed", String(editing));
-    (root.closest(".project-panes") || root)
-      .querySelectorAll("[data-reorderable]")
-      .forEach((el) => {
-        el.draggable = editing;
-      });
     if (!editing)
       root
         .querySelectorAll(".project-photo-gallery")
@@ -83,18 +75,6 @@ export function initPartPageMode(root, actions, ctx) {
       true,
     );
   }
-  root.addEventListener(
-    "contextmenu",
-    (event) => {
-      if (
-        !editing &&
-        event.target.closest("[data-reorderable]") &&
-        !event.target.closest('[data-section="work-instructions"]')
-      )
-        event.stopImmediatePropagation();
-    },
-    true,
-  );
   root.bsEditPage = () => {
     if (!editing) toggle.click();
   };

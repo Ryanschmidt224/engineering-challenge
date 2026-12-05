@@ -204,9 +204,11 @@
   color: var(--color-text);
   background: var(--color-surface);
 }
-.wi-editor::backdrop,
+.wi-editor::backdrop {
+  background: var(--color-dialog-backdrop);
+}
 .wi-photo-viewer::backdrop {
-  background: rgba(20, 35, 29, 0.5);
+  background: var(--color-media-backdrop);
 }
 .wi-editor h2 {
   margin-top: 0;

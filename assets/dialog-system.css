@@ -1,12 +1,13 @@
 /* Shared visual language for website dialogs. Loaded last to override legacy themes.
    Full-screen/photo viewers retain their specialized layout and media controls. */
 :root {
-  --bs-dialog-bg: #fff;
-  --bs-dialog-fg: #293a33;
-  --bs-dialog-border: #d1dbd5;
-  --bs-dialog-muted: #60736a;
-  --bs-dialog-backdrop: rgba(17, 29, 24, 0.52);
-  --bs-dialog-shadow: 0 24px 72px rgba(16, 29, 22, 0.25);
+  --bs-dialog-bg: var(--color-surface);
+  --bs-dialog-fg: var(--color-text);
+  --bs-dialog-border: var(--color-border);
+  --bs-dialog-muted: var(--color-text-muted);
+  --bs-dialog-backdrop: var(--color-dialog-backdrop);
+  --bs-dialog-shadow: 0 24px 72px
+    color-mix(in srgb, var(--color-shadow) 18%, transparent);
   --bs-dialog-radius: 14px;
 }
 dialog:is(.bs-dialog):modal {
