@@ -117,9 +117,9 @@ for (const width of [390, 1440]) {
       });
       await expect(unavailable).toHaveCSS(
         "background-color",
-        "rgb(223, 227, 224)",
+        "rgb(224, 229, 235)",
       );
-      await expect(unavailable).toHaveCSS("color", "rgb(81, 92, 85)");
+      await expect(unavailable).toHaveCSS("color", "rgb(78, 91, 105)");
       await expect(unavailable).toHaveCSS("opacity", "1");
       await expect(unavailable).toHaveCSS("cursor", "not-allowed");
       await expect(
@@ -132,7 +132,7 @@ for (const width of [390, 1440]) {
       await unavailable.hover({ force: true });
       await expect(unavailable).toHaveCSS(
         "background-color",
-        "rgb(223, 227, 224)",
+        "rgb(224, 229, 235)",
       );
       await page.screenshot({
         path: info.outputPath("linked-template-delete-dialog.png"),
