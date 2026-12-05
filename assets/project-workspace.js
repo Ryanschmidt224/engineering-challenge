@@ -1,3 +1,4 @@
+import { buildTestLogSection } from "./project-build-test-log.js";
 import { manufacturingSection } from "./manufacturing/index.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -424,7 +425,11 @@ export function initProjectWorkspace(root = document) {
           state.selections.find((row) => row.id === item.id),
         ),
       );
-    container.append(workInstructions(item, context), fileArea);
+    container.append(
+      workInstructions(item, context),
+      buildTestLogSection(context),
+      fileArea,
+    );
     if (source) container.append(source);
     if (!summary) initPartPageMode(container, pageActions, context);
     const history = window.BSUI.section({

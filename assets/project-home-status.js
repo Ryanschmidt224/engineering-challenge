@@ -1,3 +1,4 @@
+import { buildTestEntryDate } from "./project-build-test-log.js";
 import { node, field } from "./workshop-ui.js";
 import { projectHomeData, matchesTask } from "./project-home-model.js";
 import { partLabel } from "./project-presentation.js";
@@ -77,23 +78,17 @@ export function projectHomeStatus(ctx) {
     plan.append(node("p", overview.intent.plan));
     root.append(plan);
   }
-  const milestones = homeCard("Recorded milestones");
+  const milestones = homeCard("Build & test log");
   if (!overview.milestones.length)
-    milestones.append(
-      node(
-        "p",
-        "No milestones recorded. Add significant results or decisions in Details.",
-        "muted",
-      ),
-    );
+    milestones.append(node("p", "No build or test entries yet.", "muted"));
   for (const milestone of overview.milestones) {
     const row = node("article", "", "project-home-milestone");
     row.append(
       node("h4", milestone.title),
-      node("small", new Date(milestone.createdAt).toLocaleString(), "muted"),
+      node("small", buildTestEntryDate(milestone), "muted"),
     );
     for (const [label, value] of [
-      ["Why it matters", milestone.significance],
+      ["Why it mattered", milestone.significance],
       ["Result", milestone.result],
     ])
       if (value) row.append(window.BSUI.fieldRow(label, value).root);

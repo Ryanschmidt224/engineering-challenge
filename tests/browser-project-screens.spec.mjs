@@ -11,6 +11,38 @@ async function setup(page,request,context,{empty=false,cadLinks}={}){
  const assembly=await write("/items",{details:{name:"Frame",is_assembly:true},build:{quantity:2}}),part=await write("/items",{details:{name:"A very long mounting bracket",fields:{manufacturer:"Acme",cad_links:cadLinks,specs:[{field_id:"thickness",label:"Thickness",value:3,unit:"mm"}]}},parentId:assembly.occurrenceId,build:{quantity:3,build_status:"in_progress"}}),tool=await write("/items",{details:{name:"Caliper",is_tool:true},parentId:assembly.occurrenceId});await write("/items/"+tool.itemId+"/placements",{parentId:assembly.occurrenceId});const archived=await write("/items",{details:{name:"Retired plate"}});await write("/occurrences/"+archived.occurrenceId+"/archive",{});
  await page.reload();return {id,base,state,write,part,assembly,archived};
 }
+test("parts and subassemblies have separate build and test logs", async ({page,request,context})=>{
+ const f=await setup(page,request,context);
+ const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
+ const log=page.locator('[data-section="item-build-test-log"]');
+ const openItem=(item)=>tree.locator('[data-occurrence-id="'+item.occurrenceId+'"]').click();
+ const openLog=()=>log.getByRole("heading",{name:"Build & test log",exact:true}).click();
+ const add=async(title,note)=>{
+  await log.getByRole("button",{name:"Add log entry",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Add build or test entry",exact:true});
+  await dialog.getByLabel("What happened?",{exact:true}).fill(title);
+  await dialog.getByLabel("Date",{exact:true}).fill("2026-11-18");
+  if(note)await dialog.getByLabel("Why it mattered (optional)",{exact:true}).fill(note);
+  await dialog.getByRole("button",{name:"Save entry",exact:true}).click();
+  await expect(dialog).not.toBeVisible();
+ };
+ await openItem(f.part);await add("First bracket test");await openLog();
+ await expect(log.getByRole("heading",{name:"First bracket test",exact:true})).toBeVisible();
+ await openItem(f.assembly);await add("First frame assembly","Confirmed the fit.");await openLog();
+ await expect(log.getByRole("heading",{name:"First frame assembly",exact:true})).toBeVisible();
+ await expect(log).toContainText("Confirmed the fit.");
+ await expect(log).not.toContainText("First bracket test");
+ await page.reload();await openLog();
+ await expect(log.getByRole("heading",{name:"First frame assembly",exact:true})).toBeVisible();
+ await openItem(f.part);await openLog();
+ await expect(log.getByRole("heading",{name:"First bracket test",exact:true})).toBeVisible();
+ await expect(log).not.toContainText("First frame assembly");
+ const saved=(await f.state()).records.filter((record)=>record.fields.category==="build-test");
+ expect(saved.map((record)=>[record.item_id,record.title,record.event_date]).sort()).toEqual([
+  [f.part.itemId,"First bracket test","2026-11-18"],
+  [f.assembly.itemId,"First frame assembly","2026-11-18"],
+ ].sort());
+});
 test("project directory searches, sorts and remembers the three shared views",async({page,request,context})=>{
  await setup(page,request,context);await page.getByRole("button",{name:"All projects",exact:true}).click();await page.getByRole("button",{name:"New project",exact:true}).click();await page.getByLabel("Project name",{exact:true}).fill("Another notebook");await page.getByRole("button",{name:"Create project",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await page.getByRole("button",{name:"All projects",exact:true}).click();
  const cards=page.locator("[data-project-catalog] .ui-project-card");await expect(cards).toHaveCount(2);await page.getByLabel("Project sort order",{exact:true}).selectOption("name_desc");await expect(cards.first()).toContainText("Notebook screens");await page.getByLabel("Search projects",{exact:true}).fill("another");await expect(cards).toHaveCount(1);await expect(cards.first()).toContainText("Another notebook");await page.getByLabel("Project view",{exact:true}).selectOption("tiles");await page.reload();await expect(page.getByLabel("Project view",{exact:true})).toHaveValue("tiles");await expect(page.getByLabel("Project sort order",{exact:true})).toHaveValue("name_desc");await expect(page.getByLabel("Search projects",{exact:true})).toHaveValue("another");await expect(cards).toHaveCount(1);expect(await page.getByLabel("Project view",{exact:true}).locator("option").allTextContents()).toEqual(["Details","List","Tiles"]);
