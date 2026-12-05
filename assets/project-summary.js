@@ -30,12 +30,11 @@ export function projectSummary(ctx) {
       count: bom.length,
       countLabel: ["part", "parts"],
     }),
-    table = dataTable("Summary bill of materials", [
-      "Part number",
-      "Name",
-      "Total quantity",
-      "Unit",
-    ]),
+    table = dataTable(
+      "Summary bill of materials",
+      ["Part number", "Name", "Total quantity", "Unit"],
+      { striped: true },
+    ),
     equipment = window.BSUI.section({
       title: "Tools needed",
       role: "summary-tools",

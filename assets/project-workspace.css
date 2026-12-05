@@ -445,6 +445,12 @@
   grid-template-columns: 2.5rem minmax(0, 1fr);
 }
 
+.project-specification-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .project-parts-controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
