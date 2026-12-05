@@ -35,6 +35,17 @@ export function projectRecordPrompts(value) {
   };
 }
 export const MAX_RECORD_FILES = 60;
+export function normalizeRecordDate(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+    !Number.isFinite(Date.parse(value + "T00:00:00Z")) ||
+    new Date(value + "T00:00:00Z").toISOString().slice(0, 10) !== value
+  )
+    throw Error("Enter a valid event date, or leave it blank.");
+  return value;
+}
 export function normalizeProjectRecord(input) {
   if (
     !input ||
@@ -61,7 +72,9 @@ export function normalizeProjectRecord(input) {
     if (
       key === "category" &&
       input.type === "note" &&
-      ["photos", "instruction", "development"].includes(fields.category)
+      ["photos", "instruction", "development", "build-test"].includes(
+        fields.category,
+      )
     ) {
       normalized.category = fields.category;
       continue;
@@ -144,6 +157,11 @@ export function normalizeProjectRecord(input) {
       normalized.attachments = attachments;
   }
   if (
+    normalized.category === "build-test" &&
+    !text(input.title, 180, "What happened")
+  )
+    throw Error("Describe what happened.");
+  if (
     !Object.entries(normalized).some(
       ([key, value]) =>
         !["status", "category", "did_fix", "attachments"].includes(key) &&
@@ -152,25 +170,19 @@ export function normalizeProjectRecord(input) {
     !fileIds.length &&
     !(
       input.type === "note" &&
-      fields.category === "instruction" &&
+      ["instruction", "build-test"].includes(fields.category) &&
       typeof input.title === "string" &&
       input.title.trim()
     )
   )
     throw Error("Add at least one meaningful field or attachment.");
-  const event_date = text(
-    input.event_date === null ? undefined : input.event_date,
-    10,
-    "Event date",
+  const event_date = normalizeRecordDate(
+    text(
+      input.event_date === null ? undefined : input.event_date,
+      10,
+      "Event date",
+    ),
   );
-  if (
-    event_date &&
-    (!/^\d{4}-\d{2}-\d{2}$/.test(event_date) ||
-      !Number.isFinite(Date.parse(event_date + "T00:00:00Z")) ||
-      new Date(event_date + "T00:00:00Z").toISOString().slice(0, 10) !==
-        event_date)
-  )
-    throw Error("Enter a valid event date, or leave it blank.");
   const first = Object.entries(normalized).find(
     ([key, value]) =>
       !["status", "category", "did_fix"].includes(key) &&
@@ -184,7 +196,7 @@ export function normalizeProjectRecord(input) {
       first?.split(/\r?\n/)[0].slice(0, 100) ||
       recordLabels[input.type] + " with attachments",
     fields: normalized,
-    event_date: event_date || null,
+    event_date,
     fileIds: [...fileIds],
   };
 }

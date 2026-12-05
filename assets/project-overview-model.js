@@ -1,3 +1,4 @@
+import { normalizeRecordDate } from "./project-record-model.js";
 import { normalizeManufacturingTemplates } from "./manufacturing/model.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
 // Project-level content, independent of part definitions and numbered revisions.
@@ -90,8 +91,11 @@ export function normalizeOverview(raw = {}) {
       r.preExistingMilestones = Number(v.preExistingMilestones) || 0;
       r.reason = text(v.reason ?? "", 5000, "Reason for editing intent");
     }
-    if (kind === "milestone" && (!r.title || !r.significance))
-      throw Error("Enter the milestone and why it matters.");
+    if (kind === "milestone") {
+      if (!r.title) throw Error("Describe what happened.");
+      const date = normalizeRecordDate(v.date);
+      if (date) r.date = date;
+    }
     if (kind === "note") {
       if (!r.title && !r.body) throw Error("Enter a note.");
       r.fileIds = v.fileIds || [];

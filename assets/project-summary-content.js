@@ -178,7 +178,7 @@ export function projectDetailsSection(ctx) {
                 "Context",
                 "Recorded after " +
                   data.intent.preExistingMilestones +
-                  " milestones.",
+                  " build and test log entries.",
               ],
             ]
           : []),
@@ -285,52 +285,4 @@ export function projectDetailsSection(ctx) {
   details.body.classList.add("project-stack");
   details.body.append(summary.body, intent.body, notes.body);
   return details.root;
-}
-
-export function projectMilestonesSection(ctx) {
-  const { milestones } = normalizeOverview(
-    ctx.client.state.project.overview || {},
-  );
-  const section = window.BSUI.section({
-    title: "Milestones",
-    role: "summary-milestones",
-  });
-  const add = button(
-    "Add milestone",
-    () =>
-      editor(
-        ctx,
-        "Add milestone",
-        "Save milestone",
-        {
-          action: "milestone",
-          record: { title: "", significance: "", result: "" },
-        },
-        [
-          ["title", "What happened?", 180, "text"],
-          ["significance", "Why is this significant?", 12000],
-          ["result", "What changed in your understanding or plan?", 12000],
-        ],
-      ),
-    { small: true },
-  );
-  add.addEventListener("click", (event) => event.stopPropagation());
-  section.aside.append(add);
-  if (!milestones.length)
-    section.body.append(
-      node(
-        "p",
-        "No milestones recorded yet. Add only significant results or decisions.",
-        "muted",
-      ),
-    );
-  for (const m of milestones)
-    section.body.append(
-      view(m.title, [
-        ["Why is this significant?", m.significance],
-        ["Result", m.result],
-        ["Recorded", new Date(m.createdAt).toLocaleString()],
-      ]),
-    );
-  return section.root;
 }
