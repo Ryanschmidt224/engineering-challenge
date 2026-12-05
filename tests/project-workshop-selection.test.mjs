@@ -15,6 +15,157 @@ export async function catalog(f,{photo=true}={}){
  if(photo){await f.env.PHOTOS.put("catalog/bearing-photo",new Uint8Array([1,2,3]),{httpMetadata:{contentType:"image/png"}});f.db.sqlite.prepare("INSERT INTO workshop_attachments(id,product_id,title,kind,r2_key,media_type,size) VALUES(?,?,?,?,?,?,?)").run("bearing-photo","bearing-a","Bearing photo","photo","catalog/bearing-photo","image/png",3);}
  return {familyId:"bearings",productId:"bearing-a",expectedFamilyRevision:1,expectedProductRevision:1};
 }
+test("deleting a fresh Workshop import removes only the project copy and its attachments", async () => {
+  const f = await engineFixture();
+  try {
+    const selection = await catalog(f);
+    await f.env.PHOTOS.put("catalog/bearing-manual", new Uint8Array([4, 5]), {
+      httpMetadata: { contentType: "application/pdf" },
+    });
+    await f.db
+      .prepare(
+        "INSERT INTO workshop_attachments(id,product_id,title,kind,r2_key,media_type,size) VALUES(?,?,?,?,?,?,?)",
+      )
+      .bind(
+        "bearing-manual",
+        "bearing-a",
+        "Bearing manual",
+        "document",
+        "catalog/bearing-manual",
+        "application/pdf",
+        2,
+      )
+      .run();
+    const first = await f.call("/workshop-items", "POST", { selection });
+    const second = await f.call("/workshop-items", "POST", { selection });
+    assert.equal(first.status, 200, JSON.stringify(first.result));
+    assert.equal(second.status, 200, JSON.stringify(second.result));
+    const before = (await f.call("/state")).result;
+    const ownLinks = before.file_links.filter(
+      (link) => link.configuration_id === first.result.configurationId,
+    );
+    assert.equal(ownLinks.length, 2);
+    const path = "/occurrences/" + first.result.occurrenceId;
+    const linked = await f.call("/items", "POST", {
+      details: {
+        name: "Configuration user",
+        fields: {
+          specs: [
+            {
+              field_id: "configuration",
+              label: "Configuration",
+              value: first.result.configurationId,
+            },
+          ],
+        },
+      },
+    });
+    assert.equal(linked.status, 200);
+    assert.equal(
+      (await f.call(path + "/delete-preview")).result.allowed,
+      false,
+    );
+    assert.equal(
+      (
+        await f.call(
+          "/occurrences/" + linked.result.occurrenceId + "/delete",
+          "POST",
+          {
+            title: "Configuration user",
+          },
+        )
+      ).status,
+      200,
+    );
+    const base = engineOrigin + "/api/project-engine/projects/";
+    const backup = await (
+      await handleProjectWorkspace(
+        new Request(base + f.projectId + "/export"),
+        f.env,
+        f.owner,
+      )
+    ).text();
+    const copyId = crypto.randomUUID();
+    const copy = await handleProjectWorkspace(
+      new Request(base + copyId + "/import-copy?name=Independent%20copy", {
+        method: "POST",
+        headers: {
+          origin: engineOrigin,
+          "x-operation-id": crypto.randomUUID(),
+          "x-project-revision": "new",
+        },
+        body: backup,
+      }),
+      f.env,
+      f.owner,
+    );
+    assert.equal(copy.status, 200, await copy.clone().text());
+    const preview = (await f.call(path + "/delete-preview")).result;
+    assert.equal(preview.allowed, true, JSON.stringify(preview));
+    const deleted = await f.call(path + "/delete", "POST", {
+      title: "Bearing A",
+    });
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.result));
+    const after = (await f.call("/state")).result;
+    assert.deepEqual(
+      after.items.map((item) => item.id),
+      [second.result.itemId],
+    );
+    assert.deepEqual(
+      after.occurrences.map((row) => row.id),
+      [second.result.occurrenceId],
+    );
+    assert.deepEqual(
+      after.selections,
+      before.selections.filter((row) => row.id === second.result.itemId),
+    );
+    assert.deepEqual(
+      after.media,
+      before.media.filter((row) => row.item_id === second.result.itemId),
+    );
+    assert.deepEqual(
+      after.file_links,
+      before.file_links.filter(
+        (row) => row.configuration_id === second.result.configurationId,
+      ),
+    );
+    assert.deepEqual(after.files, before.files);
+    assert.equal(
+      (
+        await f.db
+          .prepare("SELECT name FROM workshop_products WHERE id='bearing-a'")
+          .first()
+      ).name,
+      "Bearing A",
+    );
+    assert.equal(
+      (
+        await f.db
+          .prepare(
+            "SELECT count(*) AS n FROM workshop_attachments WHERE product_id='bearing-a'",
+          )
+          .first()
+      ).n,
+      2,
+    );
+    assert.ok(await f.env.PHOTOS.get("catalog/bearing-photo"));
+    assert.ok(await f.env.PHOTOS.get("catalog/bearing-manual"));
+    const copyState = await (
+      await handleProjectWorkspace(
+        new Request(base + copyId + "/state"),
+        f.env,
+        f.owner,
+      )
+    ).json();
+    assert.ok(copyState.items.some((item) => item.id === first.result.itemId));
+    assert.equal(
+      (await f.db.prepare("PRAGMA foreign_key_check").all()).results.length,
+      0,
+    );
+  } finally {
+    f.db.close();
+  }
+});
 test('catalog unit price becomes an independent numeric BOM cost and alternatives clear or replace it',async()=>{
  const f=await engineFixture();try{
   const selection=await catalog(f,{photo:false});await f.db.prepare("UPDATE workshop_products SET unit_price=2.75 WHERE id='bearing-a'").run();

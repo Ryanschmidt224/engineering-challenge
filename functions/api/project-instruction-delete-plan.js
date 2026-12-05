@@ -28,7 +28,6 @@ export async function instructionDeletePlan(
     root = placement ? null : all.find((s) => s.id === id);
   if (!placement && !root) throw new ProjectNotFound("Instruction not found.");
   const steps = new Set(placement ? all.map((s) => s.id) : [id]);
-  if (!steps.size) return null;
   if (!placement) {
     for (let size = 0; size !== steps.size;) {
       size = steps.size;
@@ -36,41 +35,48 @@ export async function instructionDeletePlan(
     }
   }
   const selected = all.filter((s) => steps.has(s.id));
-  const records = (
-      await rows(
-        db,
-        "SELECT * FROM engine_records WHERE project_id=?",
-        project.id,
-      )
-    )
-      .map(decode)
-      .filter((r) => steps.has(r.step_id)),
+  const records = steps.size
+      ? (
+          await rows(
+            db,
+            "SELECT * FROM engine_records WHERE project_id=?",
+            project.id,
+          )
+        )
+          .map(decode)
+          .filter((r) => steps.has(r.step_id))
+      : [],
     recordIds = new Set(records.map((r) => r.id));
-  const events = (
-      await rows(
-        db,
-        "SELECT * FROM engine_events WHERE project_id=?",
-        project.id,
-      )
-    )
-      .map(decode)
-      .filter(
-        (e) =>
-          (["test", "problem", "note", "change_note"].includes(e.type) &&
-            recordIds.has(e.payload.record_id)) ||
-          (e.type === "record_edited" &&
-            recordIds.has(e.payload.edited_record_id)) ||
-          (["step_retired", "step_restored"].includes(e.type) &&
-            steps.has(e.payload.step_id)),
-      ),
+  const events = steps.size
+      ? (
+          await rows(
+            db,
+            "SELECT * FROM engine_events WHERE project_id=?",
+            project.id,
+          )
+        )
+          .map(decode)
+          .filter(
+            (e) =>
+              (["test", "problem", "note", "change_note"].includes(e.type) &&
+                recordIds.has(e.payload.record_id)) ||
+              (e.type === "record_edited" &&
+                recordIds.has(e.payload.edited_record_id)) ||
+              (["step_retired", "step_restored"].includes(e.type) &&
+                steps.has(e.payload.step_id)),
+          )
+      : [],
     eventIds = new Set(events.map((e) => e.id));
-  const links = (
-    await rows(
-      db,
-      "SELECT * FROM engine_file_links WHERE project_id=?",
-      project.id,
-    )
-  ).filter((l) => recordIds.has(l.record_id) || eventIds.has(l.event_id));
+  const links =
+    recordIds.size || eventIds.size
+      ? (
+          await rows(
+            db,
+            "SELECT * FROM engine_file_links WHERE project_id=?",
+            project.id,
+          )
+        ).filter((l) => recordIds.has(l.record_id) || eventIds.has(l.event_id))
+      : [];
   // Part deletion removes attachments with their owner and keeps project files.
   const files = [];
   if (!placement) {
@@ -107,11 +113,25 @@ export async function instructionDeletePlan(
     sets = Object.fromEntries(
       Object.entries(ids).map(([k, v]) => [k, JSON.stringify(v)]),
     );
+  const partTargets = placement
+    ? [
+        placement.id,
+        placement.item_id,
+        ...(
+          await rows(
+            db,
+            "SELECT id FROM engine_configurations WHERE project_id=? AND item_id=?",
+            project.id,
+            placement.item_id,
+          )
+        ).map((configuration) => configuration.id),
+      ]
+    : [];
   const targets = JSON.stringify([
     ...steps,
     ...recordIds,
     ...eventIds,
-    ...(placement ? [placement.id, placement.item_id] : []),
+    ...partTargets,
     ...files.flatMap((f) => [f.id, f.r2_key]),
   ]);
   const conditions = [
@@ -129,21 +149,37 @@ export async function instructionDeletePlan(
       sets.steps,
       sets.records,
     ),
-    c(
-      "NOT EXISTS(SELECT 1 FROM engine_file_links WHERE file_id IN(SELECT value FROM json_each(?)) AND NOT(project_id=? AND id IN(SELECT value FROM json_each(?))))",
-      sets.files,
-      project.id,
-      sets.file_links,
-    ),
-    c(
-      "NOT EXISTS(SELECT 1 FROM engine_media WHERE file_id IN(SELECT value FROM json_each(?)))",
-      sets.files,
-    ),
-    c(
-      "NOT EXISTS(SELECT 1 FROM engine_restore_rows s WHERE NOT json_valid(s.data) OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(s.data,t.value)>0))",
-      targets,
-    ),
+    ...(placement
+      ? []
+      : [
+          c(
+            "NOT EXISTS(SELECT 1 FROM engine_file_links WHERE file_id IN(SELECT value FROM json_each(?)) AND NOT(project_id=? AND id IN(SELECT value FROM json_each(?))))",
+            sets.files,
+            project.id,
+            sets.file_links,
+          ),
+          c(
+            "NOT EXISTS(SELECT 1 FROM engine_media WHERE file_id IN(SELECT value FROM json_each(?)))",
+            sets.files,
+          ),
+        ]),
   ];
+  const staged =
+    "NOT json_valid(s.data) OR EXISTS(SELECT 1 FROM json_each(?) t WHERE instr(s.data,t.value)>0)";
+  // Restored project copies can reuse IDs. A placement delete stays in its project.
+  conditions.push(
+    placement
+      ? c(
+          `NOT EXISTS(SELECT 1 FROM engine_restore_rows s JOIN engine_restore_jobs j ON j.id=s.job_id WHERE j.project_id=? AND (${staged}))`,
+          project.id,
+          targets,
+        )
+      : c(
+          `NOT EXISTS(SELECT 1 FROM engine_restore_rows s WHERE ${staged})`,
+          targets,
+        ),
+  );
+  const scope = placement ? "t.project_id=? AND " : "";
   for (const [table, fields] of Object.entries({
     ...storageJSONColumns,
     steps: ["retired_path", "photo_ids"],
@@ -151,17 +187,16 @@ export async function instructionDeletePlan(
     for (const field of fields) {
       const own = sets[table],
         partColumn = placement ? partOwnedJSON[table] : null;
-      const outsidePart = partColumn
-        ? `NOT(t.project_id=? AND t.${partColumn}=?) AND `
-        : "";
+      const outsidePart = partColumn ? `t.${partColumn}<>? AND ` : "";
       const outsideInstruction = own
         ? "NOT(t.project_id=? AND t.id IN(SELECT value FROM json_each(?))) AND "
         : "";
       conditions.push(
         c(
-          `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE ${outsideInstruction}${outsidePart}t.${field} IS NOT NULL AND (NOT json_valid(t.${field}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${field}) THEN t.${field} ELSE 'null' END) j JOIN json_each(?) target ON target.value=j.atom WHERE j.type='text')))`,
+          `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE ${scope}${outsideInstruction}${outsidePart}t.${field} IS NOT NULL AND (NOT json_valid(t.${field}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${field}) THEN t.${field} ELSE 'null' END) j JOIN json_each(?) target ON target.value=j.atom WHERE j.type='text')))`,
+          ...(placement ? [project.id] : []),
           ...(own ? [project.id, own] : []),
-          ...(partColumn ? [project.id, placement.item_id] : []),
+          ...(partColumn ? [placement.item_id] : []),
           targets,
         ),
       );
