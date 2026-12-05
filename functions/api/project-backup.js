@@ -49,7 +49,7 @@ export function validateManifest(manifest,projectId){
  if(manifest?.format!=="building-schmidt-project"||manifest.version!==1||manifest.project?.id!==projectId||!uuid(projectId)||!manifest.tables||typeof manifest.tables!=="object")throw Error("This is not a supported project backup.");
  const project=manifest.project;if(typeof project.name!=="string"||!project.name.trim()||project.name.length>180||typeof project.prefix!=="string"||project.prefix.length>10||!Number.isInteger(project.digits)||project.digits<1||project.digits>8)throw Error("Invalid project settings in backup.");projectOwner(project.owner_name);normalizeOverview(project.overview||{});
  if(Object.keys(manifest.tables).some(name=>!Object.hasOwn(columns,name)))throw Error("Backup contains unknown tables.");
- const overview=normalizeOverview(project.overview||{}),readyIds=new Set((manifest.tables.files||[]).filter(f=>f.state==="ready").map(f=>f.id));if(overview.notes.some(n=>n.fileIds.some(id=>!readyIds.has(id))))throw Error("Overview note attachment is missing from the backup.");
+ const overview=normalizeOverview(project.overview||{}),readyIds=new Set((manifest.tables.files||[]).filter(f=>f.state==="ready").map(f=>f.id));if([...overview.notes,...overview.milestones].some(n=>n.fileIds?.some(id=>!readyIds.has(id))))throw Error("Overview attachment is missing from the backup.");
  let count=0;
  for(const [name,allowed] of Object.entries(columns)){
   if(["selections","archive_groups","snapshot_values","media"].includes(name)&&manifest.tables[name]===undefined)manifest.tables[name]=[];

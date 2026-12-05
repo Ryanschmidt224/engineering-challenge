@@ -88,7 +88,7 @@ export function projectHomeStatus(ctx) {
       node("small", buildTestEntryDate(milestone), "muted"),
     );
     for (const [label, value] of [
-      ["Why it mattered", milestone.significance],
+      ["Notes", milestone.significance],
       ["Result", milestone.result],
     ])
       if (value) row.append(window.BSUI.fieldRow(label, value).root);

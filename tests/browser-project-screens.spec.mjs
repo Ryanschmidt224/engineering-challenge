@@ -20,13 +20,15 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  const add=async(title,note)=>{
   await log.getByRole("button",{name:"Add log entry",exact:true}).click();
   const dialog=page.getByRole("dialog",{name:"Add build or test entry",exact:true});
-  await dialog.getByLabel("What happened?",{exact:true}).fill(title);
-  await dialog.getByLabel("Date",{exact:true}).fill("2026-11-18");
-  if(note)await dialog.getByLabel("Why it mattered (optional)",{exact:true}).fill(note);
+  await dialog.getByLabel("Title",{exact:true}).fill(title);
+  if(note)await dialog.getByLabel("Notes",{exact:true}).fill(note);
   await dialog.getByRole("button",{name:"Save entry",exact:true}).click();
   await expect(dialog).not.toBeVisible();
  };
- await openItem(f.part);await add("First bracket test");await openLog();
+ await openItem(f.part);await page.getByLabel("Status",{exact:true}).selectOption("complete");
+ const bracket=tree.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]');
+ await expect(bracket).toContainText("✓");
+ await add("First bracket test");await openLog();
  await expect(log.getByRole("heading",{name:"First bracket test",exact:true})).toBeVisible();
  await openItem(f.assembly);await add("First frame assembly","Confirmed the fit.");await openLog();
  await expect(log.getByRole("heading",{name:"First frame assembly",exact:true})).toBeVisible();
@@ -37,11 +39,29 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await openItem(f.part);await openLog();
  await expect(log.getByRole("heading",{name:"First bracket test",exact:true})).toBeVisible();
  await expect(log).not.toContainText("First frame assembly");
+ await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"Edit build or test entry",exact:true});
+ const mark=dialog.getByRole("checkbox",{name:"Needs attention",exact:true});
+ await mark.check();await dialog.getByLabel("Needs attention description",{exact:true}).fill("Repeat the bracket check.");
+ await dialog.getByLabel("Attachments",{exact:true}).setInputFiles({name:"bracket.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qLkAAAAASUVORK5CYII=","base64")});
+ await dialog.getByRole("button",{name:"Upload attachments",exact:true}).click();await expect(dialog).toContainText("Attachments uploaded");
+ await dialog.getByRole("button",{name:"Save entry",exact:true}).click();await expect(dialog).not.toBeVisible();
+ await expect(bracket).not.toContainText("✓");
+ await openItem(f.assembly);
+ await tree.getByRole("button",{name:"Needs attention (1)",exact:true}).click();
+ await tree.getByRole("button",{name:"Repeat the bracket check.",exact:true}).click();
+ await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toBeVisible();
+ await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toHaveJSProperty("naturalWidth",1);
+ await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
+ await expect(mark).toBeChecked();await mark.uncheck();
+ await dialog.getByRole("button",{name:"Save entry",exact:true}).click();await expect(dialog).not.toBeVisible();
+ await expect(bracket).toContainText("✓");
  const saved=(await f.state()).records.filter((record)=>record.fields.category==="build-test");
- expect(saved.map((record)=>[record.item_id,record.title,record.event_date]).sort()).toEqual([
-  [f.part.itemId,"First bracket test","2026-11-18"],
-  [f.assembly.itemId,"First frame assembly","2026-11-18"],
+ expect(saved.map((record)=>[record.item_id,record.title]).sort()).toEqual([
+  [f.part.itemId,"First bracket test"],
+  [f.assembly.itemId,"First frame assembly"],
  ].sort());
+ for (const record of saved)expect(record.event_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 });
 test("project directory searches, sorts and remembers the three shared views",async({page,request,context})=>{
  await setup(page,request,context);await page.getByRole("button",{name:"All projects",exact:true}).click();await page.getByRole("button",{name:"New project",exact:true}).click();await page.getByLabel("Project name",{exact:true}).fill("Another notebook");await page.getByRole("button",{name:"Create project",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await page.getByRole("button",{name:"All projects",exact:true}).click();

@@ -1,4 +1,8 @@
-import { normalizeRecordDate } from "./project-record-model.js";
+import {
+  normalizeAttentionDescription,
+  normalizeProjectRecord,
+  normalizeRecordDate,
+} from "./project-record-model.js";
 import { normalizeManufacturingTemplates } from "./manufacturing/model.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
 // Project-level content, independent of part definitions and numbered revisions.
@@ -95,6 +99,20 @@ export function normalizeOverview(raw = {}) {
       if (!r.title) throw Error("Describe what happened.");
       const date = normalizeRecordDate(v.date);
       if (date) r.date = date;
+      const attention = normalizeAttentionDescription(v.attention);
+      if (attention) r.attention = attention;
+      if (v.fileIds !== undefined || v.attachments !== undefined) {
+        const files = normalizeProjectRecord({
+          type: "note",
+          title: r.title,
+          fields: { category: "build-test", attachments: v.attachments },
+          fileIds: v.fileIds,
+        });
+        if (files.fileIds.length > 12)
+          throw Error("Choose up to 12 attachments.");
+        if (files.fileIds.length) r.fileIds = files.fileIds;
+        if (files.fields.attachments) r.attachments = files.fields.attachments;
+      }
     }
     if (kind === "note") {
       if (!r.title && !r.body) throw Error("Enter a note.");

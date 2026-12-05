@@ -1,3 +1,4 @@
+import { projectAttention } from "./project-attention.js";
 import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { systemLabel } from "./system-labels.js";
@@ -110,7 +111,8 @@ export function renderProjectTree(
 ) {
   const state = ctx.client.state,
     tree = projectTree(state.items, state.occurrences),
-    nav = node("nav", "", "project-tree");
+    nav = node("nav", "", "project-tree"),
+    attention = projectAttention(ctx, tree);
   nav.setAttribute("aria-label", "Feature tree");
   const assembly = summaryAssembly(tree),
     showTopAssembly = showAssemblyRow(ctx.projectId),
@@ -132,7 +134,12 @@ export function renderProjectTree(
     },
   ];
   const header = node("div", "", "project-tree-header");
-  header.append(node("h2", "Feature tree", "project-tree-heading"));
+  const heading = node("div", "", "project-tree-heading-row");
+  heading.append(
+    node("h2", "Feature tree", "project-tree-heading"),
+    attention.header,
+  );
+  header.append(heading);
   const tools = node("div", "", "project-tree-tools"),
     add = button(
       "New part",
@@ -314,6 +321,8 @@ export function renderProjectTree(
   );
   rootMore.setAttribute("aria-label", "Project tree actions");
   const rootRow = node("div", "", "project-tree-row");
+  const rootFlag = attention.projectFlag(combined ? assembly : null);
+  if (rootFlag) rootRow.append(rootFlag);
   rootRow.append(root, rootMore);
   nav.append(rootRow);
   dropTarget(root, rootParent, true);
@@ -370,28 +379,18 @@ export function renderProjectTree(
           ctx.navigate(ctx.projectId, item.id, "part", occurrence.id),
         ),
         title = node("strong"),
+        flag = attention.itemFlag(item, occurrence),
         mark = node(
           "span",
-          occurrence.attention
-            ? "!"
-            : occurrence.build_status === "complete"
-              ? "✓"
-              : "",
+          occurrence.build_status === "complete" ? "✓" : "",
           "ui-status-mark" +
-            (occurrence.attention
-              ? " ui-status-mark--attention"
-              : occurrence.build_status === "complete"
-                ? " ui-status-mark--complete"
-                : ""),
+            (occurrence.build_status === "complete"
+              ? " ui-status-mark--complete"
+              : ""),
         );
-      mark.setAttribute(
-        "aria-label",
-        occurrence.attention
-          ? "Needs attention"
-          : systemLabel(occurrence.build_status),
-      );
+      mark.setAttribute("aria-label", systemLabel(occurrence.build_status));
+      if (!flag) title.append(mark);
       title.append(
-        mark,
         node("span", item.part_number, "project-tree-number"),
         document.createTextNode(partNumberSeparator),
         node(
@@ -493,7 +492,9 @@ export function renderProjectTree(
       };
       const line = node("div", "", "project-tree-row"),
         expander = node("span", "", "project-tree-expander");
-      line.append(expander, row, more);
+      line.append(expander);
+      if (flag) line.append(flag);
+      line.append(row, more);
       holder.append(line);
       if (item.is_assembly) {
         const descendants = children(occurrence.id, holder),
@@ -526,5 +527,7 @@ export function renderProjectTree(
     return list;
   }
   children(rootParent, nav);
+  nav.append(attention.list);
+  attention.finish();
   return nav;
 }
