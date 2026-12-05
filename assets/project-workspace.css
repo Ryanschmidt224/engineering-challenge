@@ -559,8 +559,10 @@
   padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
-  background: var(--color-header);
   margin-block: var(--space-2);
+}
+.project-summary-description {
+  background: var(--color-surface-muted);
 }
 .project-summary-short {
   max-width: 28rem;
