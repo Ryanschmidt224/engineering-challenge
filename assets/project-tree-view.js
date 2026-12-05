@@ -316,7 +316,7 @@ export function renderProjectTree(
       small: true,
     });
   root.classList.add("project-tree-root");
-  root.setAttribute("aria-label", "Open project home");
+  root.setAttribute("aria-label", "Open project details");
   root.setAttribute(
     "aria-current",
     String(
@@ -326,7 +326,7 @@ export function renderProjectTree(
   );
   root.append(
     node("strong", projectLabel(state.project)),
-    node("span", "Project home", "project-tree-root-caption"),
+    node("span", "Project details", "project-tree-root-caption"),
   );
   rootMore.dataset.pageEdit = "";
   rootMore.setAttribute("aria-label", "Project tree actions");

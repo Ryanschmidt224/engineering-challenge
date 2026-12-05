@@ -518,7 +518,7 @@ export function initProjectWorkspace(root = document) {
     const view = url.searchParams.get("view") || "part",
       pages = node("nav", "", "project-navigation ui-navigation-list");
     pages.setAttribute("aria-label", "Project pages");
-    const summary = button("Project home", () => navigate(projectId)),
+    const summary = button("Project details", () => navigate(projectId)),
       parts = button("Parts Management", () =>
         navigate(projectId, null, "parts"),
       ),

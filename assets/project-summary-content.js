@@ -1,4 +1,3 @@
-import { sectionEdit } from "./section-edit.js";
 import { websiteSettings } from "./website-settings-client.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { normalizeOverview } from "./project-overview-model.js";
@@ -38,25 +37,24 @@ function editor(ctx, title, label, data, fields) {
   }
   return { draft, e };
 }
-export function overviewSections(ctx) {
+function detailsGroup(title, role) {
+  const body = node("section", "", "project-stack project-details-group"),
+    heading = node("div", "", "project-details-group-heading");
+  heading.append(node("h3", title));
+  body.dataset.section = role;
+  body.append(heading);
+  return { body, heading };
+}
+export function projectDetailsSection(ctx) {
   const data = normalizeOverview(ctx.client.state.project.overview || {}),
-    summary = window.BSUI.section({
-      title: "Project description",
-      role: "summary-description",
-      tooltip:
-        "A working summary. Original intent below preserves what you originally set out to achieve.",
+    details = window.BSUI.section({
+      title: "Project details",
+      role: "summary-details",
     }),
-    intent = window.BSUI.section({
-      title: "Project intent & milestones",
-      role: "summary-milestones",
-    }),
-    notes = window.BSUI.section({
-      title: "Project notes",
-      role: "summary-notes",
-      count: data.notes.length,
-      countLabel: ["record", "records"],
-    });
-  sectionEdit(summary, "Edit description", () => {
+    summary = detailsGroup("Description", "summary-description"),
+    intent = detailsGroup("Intent & milestones", "summary-milestones"),
+    notes = detailsGroup("Notes", "summary-notes");
+  const editDescription = () => {
     const { draft, e } = editor(
       ctx,
       "Edit project description",
@@ -93,7 +91,13 @@ export function overviewSections(ctx) {
       tags,
       node("p", "Manage available choices in Website settings.", "muted"),
     );
-  });
+  };
+  summary.heading.append(
+    button("Edit description", editDescription, {
+      variant: "quiet",
+      small: true,
+    }),
+  );
   if (data.shortSummary)
     summary.body.append(
       node("strong", "Short description (40 characters max)"),
@@ -153,7 +157,13 @@ export function overviewSections(ctx) {
       e.fields.append(reason);
     }
   };
-  if (data.intent) sectionEdit(intent, "Edit original intent", addIntent);
+  if (data.intent)
+    intent.heading.append(
+      button("Edit original intent", addIntent, {
+        variant: "quiet",
+        small: true,
+      }),
+    );
   intent.body.append(
     actions(
       ...(!data.intent ? [button("Record original intent", addIntent)] : []),
@@ -220,7 +230,7 @@ export function overviewSections(ctx) {
       );
     intent.body.append(versions.root);
   }
-  intent.body.append(node("h3", "Milestones"));
+  intent.body.append(node("h4", "Milestones"));
   if (!data.milestones.length)
     intent.body.append(
       node(
@@ -268,7 +278,9 @@ export function overviewSections(ctx) {
       return collect(event);
     };
   };
-  notes.body.append(button("Add entry", () => editNote()));
+  notes.heading.append(
+    button("Add entry", () => editNote(), { variant: "quiet", small: true }),
+  );
   for (const n of data.notes) {
     const p = window.BSUI.informationPanel(n.title || "Note");
     p.body.append(
@@ -312,5 +324,7 @@ export function overviewSections(ctx) {
     );
     notes.body.append(p.root);
   }
-  return { summary: summary.root, intent: intent.root, notes: notes.root };
+  details.body.classList.add("project-stack");
+  details.body.append(summary.body, intent.body, notes.body);
+  return details.root;
 }
