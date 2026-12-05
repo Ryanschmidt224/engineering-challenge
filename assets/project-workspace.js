@@ -1,3 +1,4 @@
+import { revealProjectAttention } from "./project-attention.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { manufacturingSection } from "./manufacturing/index.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
@@ -121,6 +122,7 @@ export function initProjectWorkspace(root = document) {
     item = null,
     view = "part",
     occurrence = null,
+    { attention = null } = {},
   ) {
     const url = new URL(location.href);
     url.search = "";
@@ -128,6 +130,10 @@ export function initProjectWorkspace(root = document) {
     if (item) url.searchParams.set("item", item);
     if (occurrence) url.searchParams.set("occurrence", occurrence);
     if (view !== "part") url.searchParams.set("view", view);
+    if (attention) {
+      url.searchParams.set("attention", attention);
+      if (!item) url.searchParams.set("home", "details");
+    }
     history.pushState(null, "", url);
     return refresh({ preview: true });
   }
@@ -255,6 +261,8 @@ export function initProjectWorkspace(root = document) {
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));
       const headerBody = node("div", "", "project-part-header-body");
+      headerBody.dataset.attentionTarget = "placement:" + occ.id;
+      headerBody.tabIndex = -1;
       headerBody.append(identity);
       overview.append(headerBody);
       container.append(overview);
@@ -751,10 +759,12 @@ export function initProjectWorkspace(root = document) {
       if (notice.textContent === "Refreshing project…") notify("");
       if (shownRevision === loadedRevisions.get(state)) {
         revealLinkedRecord(state, url);
+        revealProjectAttention(content, url.searchParams.get("attention"));
         return;
       }
       await showWorkspace(state, sequence, url);
       revealLinkedRecord(state, url);
+      revealProjectAttention(content, url.searchParams.get("attention"));
     } catch (error) {
       if (sequence !== renderSequence) return false;
       notify(

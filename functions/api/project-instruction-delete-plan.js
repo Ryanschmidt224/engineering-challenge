@@ -158,6 +158,15 @@ export async function instructionDeletePlan(
             project.id,
             sets.file_links,
           ),
+          ...(files.length
+            ? [
+                c(
+                  "NOT EXISTS(SELECT 1 FROM engine_projects p WHERE p.id=? AND (NOT json_valid(p.overview) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(p.overview) THEN p.overview ELSE 'null' END) j JOIN json_each(?) f ON f.value=j.atom WHERE j.type='text')))",
+                  project.id,
+                  sets.files,
+                ),
+              ]
+            : []),
           c(
             "NOT EXISTS(SELECT 1 FROM engine_media WHERE file_id IN(SELECT value FROM json_each(?)))",
             sets.files,

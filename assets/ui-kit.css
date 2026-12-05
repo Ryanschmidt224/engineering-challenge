@@ -304,9 +304,6 @@ summary.ui-button::-webkit-details-marker {
   color: var(--color-accent);
   font-weight: var(--font-semibold);
 }
-.ui-status-mark--attention {
-  color: var(--color-danger);
-}
 .ui-toolbar-menu__panel {
   display: grid;
   gap: var(--space-3);

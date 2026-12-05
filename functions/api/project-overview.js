@@ -29,8 +29,20 @@ export async function editOverview(db, input, project, data) {
       next.intentVersions.push(saved.intent);
     next.intent = { ...record, preExistingMilestones: saved.milestones.length };
     next.intentVersions.push(next.intent);
-  } else if (data.action === "milestone") next.milestones.push(record);
-  else if (data.action === "note") {
+  } else if (data.action === "milestone") {
+    if (data.id) {
+      const at = next.milestones.findIndex((entry) => entry.id === data.id);
+      if (at < 0) throw Error("Log entry not found.");
+      const previous = next.milestones[at];
+      next.milestones[at] = {
+        ...previous,
+        ...data.record,
+        id: previous.id,
+        date: previous.date,
+        createdAt: previous.createdAt,
+      };
+    } else next.milestones.push(record);
+  } else if (data.action === "note") {
     if (data.id) {
       const at = next.notes.findIndex((v) => v.id === data.id);
       if (at < 0) throw Error("Note not found.");
@@ -65,6 +77,13 @@ export async function editOverview(db, input, project, data) {
     if (Object.keys(clean.prices).some((id) => !ids.includes(id)))
       throw Error("Price must belong to a part in this project.");
   }
+  if (data.action === "milestone")
+    await readyFiles(
+      db,
+      project.id,
+      clean.milestones.find((entry) => entry.id === (data.id || record.id))
+        .fileIds,
+    );
   if (data.action === "note")
     await readyFiles(
       db,

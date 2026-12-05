@@ -35,6 +35,11 @@ export function projectRecordPrompts(value) {
   };
 }
 export const MAX_RECORD_FILES = 60;
+export function normalizeAttentionDescription(value = "") {
+  if (typeof value !== "string" || value.length > 500 || value.includes("\0"))
+    throw Error("Attention descriptions must be at most 500 characters.");
+  return value.trim();
+}
 export function normalizeRecordDate(value) {
   if (value === undefined || value === null || value === "") return null;
   if (
@@ -69,6 +74,15 @@ export function normalizeProjectRecord(input) {
   const normalized = {};
   for (const key of Object.keys(fields)) {
     if (key === "attachments") continue;
+    if (
+      key === "attention" &&
+      input.type === "note" &&
+      fields.category === "build-test"
+    ) {
+      const description = normalizeAttentionDescription(fields.attention);
+      if (description) normalized.attention = description;
+      continue;
+    }
     if (
       key === "category" &&
       input.type === "note" &&
