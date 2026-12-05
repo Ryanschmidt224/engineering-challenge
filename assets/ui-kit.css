@@ -612,6 +612,12 @@ summary.ui-button::-webkit-details-marker {
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+.data-table--striped tbody td {
+  background: var(--color-surface);
+}
+.data-table--striped tbody tr:nth-child(odd of :has(> td)) > td {
+  background: var(--color-surface-muted);
+}
 
 .ui-table-scroll {
   max-width: 100%;

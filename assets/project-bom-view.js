@@ -9,12 +9,11 @@ export function renderProjectBOM(ctx, scope = null) {
       role: "project-bom",
       open: true,
     }),
-    table = dataTable("Bill of materials", [
-      "Part number",
-      "Name",
-      "Total quantity",
-      "Unit",
-    ]);
+    table = dataTable(
+      "Bill of materials",
+      ["Part number", "Name", "Total quantity", "Unit"],
+      { striped: true },
+    );
   section.body.append(
     node(
       "p",

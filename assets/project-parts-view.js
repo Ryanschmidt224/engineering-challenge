@@ -266,38 +266,33 @@ export function renderProjectParts(ctx) {
           : []),
         "Actions",
       ],
-      table = dataTable("Parts Management", columns);
+      table = dataTable("Parts Management", columns, { striped: true });
     for (const { item, placement } of rows) {
-      const specs = (item.fields?.specs || [])
-          .map(
-            (spec) =>
-              spec.label +
-              ": " +
-              (spec.value ?? "Not set") +
-              (spec.unit ? " " + spec.unit : ""),
-          )
-          .join("; "),
-        open = window.BSUI.button(
-          item.name,
-          () => ctx.navigate(ctx.projectId, item.id, "part", placement.id),
-          { variant: "quiet" },
-        );
-      let specifications = specs;
-      if (view === "compact" && item.fields?.specs?.length) {
-        specifications = node("details", "", "ui-table-details");
-        const values = item.fields.specs.map(
+      const values = (item.fields?.specs || []).map(
           (spec) =>
             spec.label +
             ": " +
             (spec.value ?? "Not set") +
             (spec.unit ? " " + spec.unit : ""),
+        ),
+        open = window.BSUI.button(
+          item.name,
+          () => ctx.navigate(ctx.projectId, item.id, "part", placement.id),
+          { variant: "quiet" },
         );
+      const specs = values.join("; "),
+        preview = node("span", specs, "project-specification-preview");
+      preview.title = specs;
+      let specifications = preview;
+      if (view === "compact" && values.length) {
+        specifications = node("details", "", "ui-table-details");
+        const summary = node("summary");
+        preview.textContent =
+          values[0] +
+          (values.length > 1 ? " · +" + (values.length - 1) + " more" : "");
+        summary.append(preview);
         specifications.append(
-          node(
-            "summary",
-            values[0] +
-              (values.length > 1 ? " · +" + (values.length - 1) + " more" : ""),
-          ),
+          summary,
           ...values.map((value) => node("p", value)),
         );
       }

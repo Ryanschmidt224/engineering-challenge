@@ -162,11 +162,11 @@ export function projectHomeOverview(ctx) {
     if (value) purpose.append(window.BSUI.fieldRow(label, value).root);
   if (!overview.intent?.goal && !overview.intent?.success)
     purpose.append(node("p", "No project purpose recorded.", "muted"));
-  const table = dataTable("Overview bill of materials", [
-    "Part",
-    "Quantity",
-    "Unit",
-  ]);
+  const table = dataTable(
+    "Overview bill of materials",
+    ["Part", "Quantity", "Unit"],
+    { striped: true },
+  );
   for (const row of bom)
     table.append([
       partLabel(row.item, row.item.name),
