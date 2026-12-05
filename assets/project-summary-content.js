@@ -52,7 +52,7 @@ export function projectDetailsSection(ctx) {
       role: "summary-details",
     }),
     summary = detailsGroup("Description", "summary-description"),
-    intent = detailsGroup("Intent & milestones", "summary-milestones"),
+    intent = detailsGroup("Intent", "summary-intent"),
     notes = detailsGroup("Notes", "summary-notes");
   const editDescription = () => {
     const { draft, e } = editor(
@@ -157,46 +157,14 @@ export function projectDetailsSection(ctx) {
       e.fields.append(reason);
     }
   };
-  intent.heading.append(
-    actions(
-      ...(data.intent
-        ? [
-            button("Edit original intent", addIntent, {
-              variant: "quiet",
-              small: true,
-            }),
-          ]
-        : []),
-      button(
-        "Add milestone",
-        () =>
-          editor(
-            ctx,
-            "Add milestone",
-            "Save milestone",
-            {
-              action: "milestone",
-              record: { title: "", significance: "", result: "" },
-            },
-            [
-              ["title", "What happened?", 180, "text"],
-              ["significance", "Why is this significant?", 12000],
-              ["result", "What changed in your understanding or plan?", 12000],
-            ],
-          ),
-        { small: true },
-      ),
-    ),
-  );
-  if (!data.intent)
-    intent.body.append(actions(button("Record original intent", addIntent)));
-  intent.body.append(
-    node(
-      "p",
-      "What did you set out to achieve, and which discoveries or decisions were significant? Nothing is recorded automatically.",
-      "muted",
-    ),
-  );
+  if (data.intent)
+    intent.heading.append(
+      button("Edit original intent", addIntent, {
+        variant: "quiet",
+        small: true,
+      }),
+    );
+  else intent.body.append(actions(button("Record original intent", addIntent)));
   if (data.intent)
     intent.body.append(
       view("Original intent", [
@@ -237,23 +205,6 @@ export function projectDetailsSection(ctx) {
       );
     intent.body.append(versions.root);
   }
-  intent.body.append(node("h4", "Milestones"));
-  if (!data.milestones.length)
-    intent.body.append(
-      node(
-        "p",
-        "No milestones recorded yet. Add only significant results or decisions.",
-        "muted",
-      ),
-    );
-  for (const m of data.milestones)
-    intent.body.append(
-      view(m.title, [
-        ["Why is this significant?", m.significance],
-        ["Result", m.result],
-        ["Recorded", new Date(m.createdAt).toLocaleString()],
-      ]),
-    );
   const editNote = (note = null) => {
     const { draft, e } = editor(
       ctx,
@@ -334,4 +285,52 @@ export function projectDetailsSection(ctx) {
   details.body.classList.add("project-stack");
   details.body.append(summary.body, intent.body, notes.body);
   return details.root;
+}
+
+export function projectMilestonesSection(ctx) {
+  const { milestones } = normalizeOverview(
+    ctx.client.state.project.overview || {},
+  );
+  const section = window.BSUI.section({
+    title: "Milestones",
+    role: "summary-milestones",
+  });
+  const add = button(
+    "Add milestone",
+    () =>
+      editor(
+        ctx,
+        "Add milestone",
+        "Save milestone",
+        {
+          action: "milestone",
+          record: { title: "", significance: "", result: "" },
+        },
+        [
+          ["title", "What happened?", 180, "text"],
+          ["significance", "Why is this significant?", 12000],
+          ["result", "What changed in your understanding or plan?", 12000],
+        ],
+      ),
+    { small: true },
+  );
+  add.addEventListener("click", (event) => event.stopPropagation());
+  section.aside.append(add);
+  if (!milestones.length)
+    section.body.append(
+      node(
+        "p",
+        "No milestones recorded yet. Add only significant results or decisions.",
+        "muted",
+      ),
+    );
+  for (const m of milestones)
+    section.body.append(
+      view(m.title, [
+        ["Why is this significant?", m.significance],
+        ["Result", m.result],
+        ["Recorded", new Date(m.createdAt).toLocaleString()],
+      ]),
+    );
+  return section.root;
 }

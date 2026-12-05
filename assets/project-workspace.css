@@ -561,9 +561,6 @@
   border-radius: var(--radius-large);
   margin-block: var(--space-2);
 }
-.project-summary-description {
-  background: var(--color-surface-muted);
-}
 .project-summary-short {
   max-width: 28rem;
   font-weight: var(--font-semibold);
