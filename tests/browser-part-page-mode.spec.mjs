@@ -39,6 +39,27 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await page.screenshot({path:testInfo.outputPath('part-reading.png'),fullPage:true});
 });
 
+test("tree context menus create parts while the page stays in reading mode", async ({page,request,context})=>{
+ const f=await setup(page,request,context);
+ const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
+ const editPage=page.getByRole("button",{name:"Edit page",exact:true});
+ await expect(editPage).toBeVisible();
+ await expect(tree.getByRole("button",{name:"New part",exact:true})).toBeVisible();
+ const leaf=tree.getByRole("button",{name:/^Not started .* USB Trigger Board$/});
+ await expect(leaf).toHaveAttribute("draggable","true");
+ await leaf.click({button:"right"});
+ await page.getByRole("menuitem",{name:"Add Part",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"New part",exact:true});
+ expect(await dialog.evaluate(el=>getComputedStyle(el,"::backdrop").backgroundColor)).toBe("rgba(244, 246, 247, 0.64)");
+ await dialog.getByLabel("Part Name (Generic)",{exact:true}).fill("Spare connector");
+ await dialog.getByRole("button",{name:"Add part",exact:true}).click();
+ await expect(tree.getByRole("button",{name:/^Not started .* Spare connector$/})).toBeVisible();
+ await expect(editPage).toBeVisible();
+ const state=await(await context.request.get(f.base+"/state")).json();
+ const item=state.items.find(row=>row.name==="Spare connector");
+ expect(state.occurrences.find(row=>row.item_id===item.id).parent_id).toBeNull();
+});
+
 test('Done editing retains a failed save and its visible error',async({page,request,context})=>{
  await setup(page,request,context);await page.getByRole('button',{name:'Edit page',exact:true}).click();
  await page.route('**/occurrences/*',route=>route.request().method()==='PATCH'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Build save unavailable'})}):route.continue());

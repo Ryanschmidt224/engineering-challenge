@@ -13,8 +13,7 @@ import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
 import { node, checkbox, listCard, actions } from "./workshop-ui.js";
 import { editItem, placementEditor } from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
-import { contextMenu as openContextMenu } from "./context-menu.js";
-import { partEditing } from "./part-page-mode.js";
+import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
 const filterMemory = new Set();
@@ -132,23 +131,8 @@ export function renderProjectTree(
         ),
     },
   ];
-  nav.append(node("h2", "Feature tree", "project-tree-heading"));
-  const editing = () =>
-    !ctx.itemId ||
-    (new URL(location.href).searchParams.get("view") || "part") !== "part" ||
-    partEditing();
-  const contextMenu = (...args) =>
-    editing() ? openContextMenu(...args) : null;
-  nav.addEventListener(
-    "dragstart",
-    (event) => {
-      if (!editing()) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    },
-    true,
-  );
+  const header = node("div", "", "project-tree-header");
+  header.append(node("h2", "Feature tree", "project-tree-heading"));
   const tools = node("div", "", "project-tree-tools"),
     add = button(
       "New part",
@@ -164,7 +148,6 @@ export function renderProjectTree(
       "Show / hide",
       "ui-button ui-button--quiet ui-button--small",
     );
-  add.dataset.pageEdit = "";
   filterTitle.setAttribute("aria-label", "Tree display options");
   filterTitle.setAttribute("role", "button");
   filters.open = filterMemory.has(ctx.projectId);
@@ -188,7 +171,8 @@ export function renderProjectTree(
       }),
     );
   tools.append(add, filters);
-  nav.append(tools);
+  header.append(tools);
+  nav.append(header);
   let dragging = null,
     busy = false;
   const clearDrop = () => {
@@ -328,7 +312,6 @@ export function renderProjectTree(
     node("strong", projectLabel(state.project)),
     node("span", "Project details", "project-tree-root-caption"),
   );
-  rootMore.dataset.pageEdit = "";
   rootMore.setAttribute("aria-label", "Project tree actions");
   const rootRow = node("div", "", "project-tree-row");
   rootRow.append(root, rootMore);
@@ -425,7 +408,6 @@ export function renderProjectTree(
       );
       row.dataset.occurrenceId = occurrence.id;
       const more = button("⋯", () => menu(), { variant: "quiet", small: true });
-      more.dataset.pageEdit = "";
       more.setAttribute("aria-label", "Actions for " + item.name);
       more.setAttribute("aria-haspopup", "menu");
       const siblings = (tree.children.get(parentId) || []).filter(tree.active),
@@ -444,7 +426,7 @@ export function renderProjectTree(
       });
       const menu = (event) =>
         contextMenu(more, event, [
-          ...(item.is_assembly ? addActions(occurrence.id) : []),
+          ...addActions(item.is_assembly ? occurrence.id : parentId),
           {
             label: "Move placement",
             run: () => placementEditor(local, { occurrence }),
@@ -477,8 +459,7 @@ export function renderProjectTree(
             run: () => deletion.click(),
           },
         ]);
-      row.dataset.reorderable = "";
-      row.draggable = !!editing();
+      row.draggable = true;
       row.title =
         "Drag to reorder; drop onto an assembly to move inside. Right-click for actions.";
       row.ondragstart = (event) => {
