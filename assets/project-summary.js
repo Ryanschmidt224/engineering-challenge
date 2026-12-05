@@ -1,5 +1,8 @@
 import { partLabel } from "./project-presentation.js";
-import { projectDetailsSection } from "./project-summary-content.js";
+import {
+  projectDetailsSection,
+  projectMilestonesSection,
+} from "./project-summary-content.js";
 import { costSection } from "./project-summary-cost.js";
 import { node } from "./workshop-ui.js";
 import { dataTable } from "./data-table.js";
@@ -69,6 +72,7 @@ export function projectSummary(ctx) {
     );
   root.append(
     projectDetailsSection(ctx),
+    projectMilestonesSection(ctx),
     costSection(ctx, bom),
     materials.root,
     equipment.root,
