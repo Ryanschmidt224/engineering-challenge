@@ -3,11 +3,7 @@ import { storageJSONColumns } from "./project-storage-references.js";
 export function projectReferenceConditions(
   projectId,
   target,
-  {
-    ignoreStep = null,
-    ignoreRecord = null,
-    ignoreItemConfigurations = null,
-  } = {},
+  { ignoreRecord = null } = {},
 ) {
   const conditions = [
     {
@@ -17,17 +13,9 @@ export function projectReferenceConditions(
   ];
   for (const [table, columns] of Object.entries(storageJSONColumns))
     for (const column of columns) {
-      const except =
-        table === "steps"
-          ? ignoreStep
-          : table === "records"
-            ? ignoreRecord
-            : table === "configurations"
-              ? ignoreItemConfigurations
-              : null;
-      const field = table === "configurations" ? "item_id" : "id";
+      const except = table === "records" ? ignoreRecord : null;
       conditions.push({
-        sql: `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE t.project_id=? ${except ? `AND t.${field}<>?` : ""} AND t.${column} IS NOT NULL AND (NOT json_valid(t.${column}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${column}) THEN t.${column} ELSE 'null' END) j WHERE j.type='text' AND j.atom=?)))`,
+        sql: `NOT EXISTS(SELECT 1 FROM engine_${table} t WHERE t.project_id=? ${except ? "AND t.id<>?" : ""} AND t.${column} IS NOT NULL AND (NOT json_valid(t.${column}) OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(t.${column}) THEN t.${column} ELSE 'null' END) j WHERE j.type='text' AND j.atom=?)))`,
         values: [projectId, ...(except ? [except] : []), target],
       });
     }

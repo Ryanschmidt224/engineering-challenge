@@ -3,9 +3,9 @@ import { instructionDeletePlan } from "./project-instruction-delete-plan.js";
 import { projectReferenceConditions } from "./project-delete-references.js";
 import { uuid, ProjectNotFound } from "./project-state.js";
 const blocked =
-  "Cannot delete because other items or saved revisions use this item. Archive it instead.";
-const instructionsBlocked =
-  "Cannot delete because this part or its assembly instructions are used elsewhere, including in saved revisions. Archive it instead.";
+  "Cannot delete because this item or its contents are used elsewhere, including in saved revisions. Archive it instead.";
+const historyBlocked =
+  "This part has saved revisions or history entries. Archive it to keep that history.";
 async function placement(db, project, id) {
   if (!uuid(id)) throw new ProjectNotFound();
   const row = await db
@@ -16,11 +16,6 @@ async function placement(db, project, id) {
     .first();
   if (!row) throw new ProjectNotFound();
   return row;
-}
-function jsonConditions(projectId, target, exceptItem = null) {
-  return projectReferenceConditions(projectId, target, {
-    ignoreItemConfigurations: exceptItem,
-  });
 }
 async function plan(db, project, row) {
   const count = (
@@ -39,39 +34,29 @@ async function plan(db, project, row) {
     {
       sql: "NOT EXISTS(SELECT 1 FROM engine_occurrences WHERE project_id=? AND parent_id=?)",
       values: [project.id, row.id],
+      reason:
+        "This subassembly contains other placements. Move them out before deleting it, or archive the subassembly.",
     },
     {
       sql: "NOT EXISTS(SELECT 1 FROM engine_archive_groups WHERE project_id=? AND root_occurrence_id=?)",
       values: [project.id, row.id],
+      reason: "This placement is part of the project's archive history.",
     },
-    ...(instructions ? [] : jsonConditions(project.id, row.id)),
   ];
   if (eraseDefinition) {
-    for (const table of ["steps", "records", "events", "file_links"]) {
-      const ownedIds = instructions?.ids[table] || [];
+    for (const table of ["steps", "records", "events"]) {
       conditions.push({
         sql: `NOT EXISTS(SELECT 1 FROM engine_${table} WHERE project_id=? AND item_id=? AND id NOT IN(SELECT value FROM json_each(?)))`,
-        values: [project.id, row.item_id, JSON.stringify(ownedIds)],
+        values: [
+          project.id,
+          row.item_id,
+          JSON.stringify(instructions.ids[table]),
+        ],
+        reason: table === "steps" ? blocked : historyBlocked,
       });
     }
-    // A part owns its gallery rows. Shared photo files remain in project storage.
-    conditions.push({
-      sql: "NOT EXISTS(SELECT 1 FROM engine_media WHERE project_id=? AND item_id=? AND role NOT IN('photo','picture'))",
-      values: [project.id, row.item_id],
-    });
-    conditions.push({
-      sql: "NOT EXISTS(SELECT 1 FROM engine_file_links WHERE project_id=? AND configuration_id IN(SELECT id FROM engine_configurations WHERE project_id=? AND item_id=?))",
-      values: [project.id, project.id, row.item_id],
-    });
-    conditions.push(
-      ...(instructions
-        ? instructions.conditions.map((condition) => ({
-            ...condition,
-            reason: instructionsBlocked,
-          }))
-        : jsonConditions(project.id, row.item_id, row.item_id)),
-    );
-  }
+    conditions.push(...instructions.conditions);
+  } else conditions.push(...projectReferenceConditions(project.id, row.id));
   const result = await db
     .prepare(
       "SELECT CASE " +
