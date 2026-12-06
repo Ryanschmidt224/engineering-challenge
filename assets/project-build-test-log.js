@@ -1,4 +1,5 @@
 import { revealProjectAttention } from "./project-attention.js";
+import { beginActivity } from "./activity-feedback.js";
 import { editable, editRecord } from "./project-editors.js";
 import { fileLink, recordVersionView } from "./project-information.js";
 import {
@@ -221,6 +222,65 @@ function editEntry(ctx, entry = null) {
   );
 }
 
+function copyEntryControl(ctx, entry) {
+  const title = ("Copy of " + entry.title)
+    .slice(0, 180)
+    .replace(/[\uD800-\uDBFF]$/u, "")
+    .trimEnd();
+  let revision;
+  const copy = window.BSUI.button(
+    "Copy",
+    async () => {
+      revision ??= ctx.client.state.project.revision;
+      copy.disabled = true;
+      const finish = beginActivity(copy, "Copying log entry…");
+      try {
+        const result = ctx.itemId
+          ? await ctx.client.write(
+              ctx.projectId,
+              "/items/" + ctx.itemId + "/records",
+              "POST",
+              {
+                occurrenceId: ctx.occurrenceId,
+                parentRecordId: entry.original.parent_record_id,
+                record: {
+                  title,
+                  type: entry.original.type,
+                  event_date: entry.original.event_date,
+                  fields: entry.original.fields,
+                  fileIds: entry.fileIds,
+                },
+              },
+              revision,
+            )
+          : await ctx.client.write(
+              ctx.projectId,
+              "/overview",
+              "PATCH",
+              { action: "milestone", record: { ...entry, title } },
+              revision,
+            );
+        if ((await ctx.refresh()) === false)
+          throw Error(
+            "Copied, but the page could not refresh. Retry Copy to reload it.",
+          );
+        ctx.client.acknowledge(ctx.projectId);
+        revealProjectAttention(document, "build-test:" + result.recordId);
+      } catch (error) {
+        if (error.status === 409) await ctx.refresh();
+        ctx.notify(error.message);
+      } finally {
+        finish();
+        copy.disabled = false;
+      }
+    },
+    { variant: "quiet", small: true },
+  );
+  copy.setAttribute("aria-label", "Copy " + entry.title);
+  if (ctx.itemId) copy.dataset.pageEdit = "";
+  return copy;
+}
+
 function appendAttachments(ctx, entry, body) {
   const files = node("div", "", "project-log-files"),
     names = new Map(
@@ -359,7 +419,7 @@ export function buildTestLogSection(ctx, draftFromLog) {
         actions.append(remove);
       }
     }
-    actions.prepend(edit);
+    actions.prepend(edit, copyEntryControl(ctx, entry));
     body.append(actions);
     row.append(header, body);
     section.body.append(row);

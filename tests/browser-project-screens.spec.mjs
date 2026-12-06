@@ -68,6 +68,17 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  ].sort());
  for (const record of saved)expect(record.event_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
  expect(saved.find((record)=>record.item_id===f.part.itemId).fields.limitations).toBe("No load was applied.");
+ const original=saved.find((record)=>record.item_id===f.part.itemId);
+ await log.getByRole("button",{name:"Copy First bracket test",exact:true}).click();
+ await expect(log.getByRole("heading",{name:"Copy of First bracket test",exact:true})).toBeVisible();
+ const copiedState=await f.state();
+ const copy=copiedState.records.find((record)=>record.title==="Copy of First bracket test");
+ expect(copiedState.records.find((record)=>record.id===original.id)).toEqual(original);
+ expect(copy).toMatchObject({item_id:original.item_id,event_date:original.event_date,type:original.type});
+ expect(copy.fields).toEqual(original.fields);
+ const files=(id)=>copiedState.file_links.filter((link)=>link.active&&link.record_id===id).map((link)=>link.file_id);
+ expect(files(copy.id)).toEqual(files(original.id));
+ expect(files(copy.id)).toHaveLength(1);
 });
 test("project directory searches, sorts and remembers the three shared views",async({page,request,context})=>{
  await setup(page,request,context);await page.getByRole("button",{name:"All projects",exact:true}).click();await page.getByRole("button",{name:"New project",exact:true}).click();await page.getByLabel("Project name",{exact:true}).fill("Another notebook");await page.getByRole("button",{name:"Create project",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await page.getByRole("button",{name:"All projects",exact:true}).click();
