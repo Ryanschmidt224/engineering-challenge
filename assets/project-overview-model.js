@@ -3,6 +3,7 @@ import {
   normalizeAttentionDescription,
   normalizeProjectRecord,
   normalizeRecordDate,
+  testLimitationsLabel,
 } from "./project-record-model.js";
 import { normalizeManufacturingTemplates } from "./manufacturing/model.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
@@ -102,6 +103,8 @@ export function normalizeOverview(raw = {}) {
       if (date) r.date = date;
       const attention = normalizeAttentionDescription(v.attention);
       if (attention) r.attention = attention;
+      const limitations = text(v.limitations ?? "", 5000, testLimitationsLabel);
+      if (limitations) r.limitations = limitations;
       for (const [key, label] of Object.entries(logExperimentPrompts)) {
         const detail = text(v[key] ?? "", 5000, label);
         if (detail) r[key] = detail;

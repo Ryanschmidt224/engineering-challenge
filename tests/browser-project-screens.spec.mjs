@@ -42,6 +42,8 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await log.getByRole("heading",{name:"First bracket test",exact:true}).click();
  await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
  const dialog=page.getByRole("dialog",{name:"Edit build or test entry",exact:true});
+ const limitations=dialog.getByLabel("Test limitations",{exact:true});
+ await limitations.fill("No load was applied.");
  const mark=dialog.getByRole("checkbox",{name:"Needs attention",exact:true});
  await mark.check();await dialog.getByLabel("Needs attention description",{exact:true}).fill("Repeat the bracket check.");
  await dialog.getByLabel("Attachments",{exact:true}).setInputFiles({name:"bracket.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qLkAAAAASUVORK5CYII=","base64")});
@@ -53,8 +55,10 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await tree.getByRole("button",{name:"Repeat the bracket check.",exact:true}).click();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toBeVisible();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toHaveJSProperty("naturalWidth",1);
+ await expect(log.getByText("No load was applied.",{exact:true})).toBeVisible();
  await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
  await expect(mark).toBeChecked();await mark.uncheck();
+ await expect(limitations).toHaveValue("No load was applied.");
  await dialog.getByRole("button",{name:"Save entry",exact:true}).click();await expect(dialog).not.toBeVisible();
  await expect(bracket).toContainText("✓");
  const saved=(await f.state()).records.filter((record)=>record.fields.category==="build-test");
@@ -63,6 +67,7 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
   [f.assembly.itemId,"First frame assembly"],
  ].sort());
  for (const record of saved)expect(record.event_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+ expect(saved.find((record)=>record.item_id===f.part.itemId).fields.limitations).toBe("No load was applied.");
 });
 test("project directory searches, sorts and remembers the three shared views",async({page,request,context})=>{
  await setup(page,request,context);await page.getByRole("button",{name:"All projects",exact:true}).click();await page.getByRole("button",{name:"New project",exact:true}).click();await page.getByLabel("Project name",{exact:true}).fill("Another notebook");await page.getByRole("button",{name:"Create project",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await page.getByRole("button",{name:"All projects",exact:true}).click();

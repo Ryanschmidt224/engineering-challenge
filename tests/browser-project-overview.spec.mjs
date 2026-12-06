@@ -7,6 +7,8 @@ test('project details saves grouped content, versions intent with reasons and ke
  const milestones=page.locator('[data-section="project-build-test-log"]'), milestoneHeader=milestones.locator(':scope > summary');
  await milestoneHeader.getByRole('button',{name:'Add log entry',exact:true}).click();
  await dialog.getByLabel('Title',{exact:true}).fill('Prototype passed');
+ const limitations=dialog.getByLabel('Test limitations',{exact:true});
+ await limitations.fill('Room temperature only.');
  await dialog.getByLabel('Date',{exact:true}).fill('2026-12-01');
  await dialog.getByRole('heading',{name:'Prototype experiment',exact:true}).click();
  await dialog.getByLabel('What we learned',{exact:true}).fill('Use the shorter bracket.');
@@ -20,14 +22,17 @@ test('project details saves grouped content, versions intent with reasons and ke
  await tree.getByRole('button',{name:'Needs attention (1)',exact:true}).click();
  await tree.getByRole('button',{name:'Repeat the test at operating speed.',exact:true}).click();
  await expect(milestones.getByRole('link',{name:'test-report.txt',exact:true})).toBeVisible();
+ await expect(milestones.getByText('Room temperature only.',{exact:true})).toBeVisible();
  await milestones.getByRole('button',{name:'Edit Prototype passed',exact:true}).click();
  await expect(description).toHaveValue('Repeat the test at operating speed.');
+ await expect(limitations).toHaveValue('Room temperature only.');await limitations.fill('');
  await expect(dialog.getByLabel('What we learned',{exact:true})).toHaveValue('Use the shorter bracket.');
  await dialog.getByLabel('Date',{exact:true}).fill('2026-12-02');
  await dialog.getByLabel('Notes',{exact:true}).fill('Retest scheduled.');await flag.uncheck();
  await expect(description).toBeDisabled();
  await dialog.getByRole('button',{name:'Save entry',exact:true}).click();await expect(dialog).not.toBeVisible();
  await expect(milestones).toContainText('Retest scheduled.');
+ await expect(milestones).not.toContainText('Test limitations');
  await expect(milestones.locator('.project-log-entry > summary time')).toHaveAttribute('datetime','2026-12-02');
  await expect(tree.getByRole('button',{name:'Needs attention (0)',exact:true})).toBeVisible();
  await expect(details).not.toContainText('Prototype passed');await toggle.click();
