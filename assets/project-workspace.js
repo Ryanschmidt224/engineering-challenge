@@ -35,7 +35,10 @@ import {
 } from "./project-information.js";
 import { createHistoryView, latestHistory } from "./project-history-view.js";
 import { partRevisions, partHistoryPrompt } from "./project-part-history.js";
-import { renderProjectTree } from "./project-tree-view.js";
+import {
+  renderProjectTree,
+  updateTreeStatusMark,
+} from "./project-tree-view.js";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js";
 import { partPicture, photosFor, projectPicture } from "./project-media.js";
@@ -232,8 +235,95 @@ export function initProjectWorkspace(root = document) {
       return;
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
+    const buildControls = node("div", "", "project-build-controls");
+    if (!summary) {
+      let buildBusy = false;
+      const status = field(
+        "Status",
+        occ.build_status,
+        (value) => updateBuild({ build_status: value }),
+        { options: projectStatusChoices },
+      );
+      const statusSelect = readControl(status.querySelector("select"));
+      buildControls.append(status);
+      async function updateBuild(patch) {
+        if (buildBusy) return;
+        buildBusy = true;
+        const controls = buildControls.querySelectorAll("input,select");
+        for (const control of controls) control.disabled = true;
+        const finish =
+          patch.build_status === undefined
+            ? null
+            : beginActivity(buildControls, "Saving status…");
+        try {
+          const currentState = client.state;
+          const current = currentState.occurrences.find(
+            (row) => row.id === occ.id,
+          );
+          const build = { ...buildFor(current), ...patch };
+          const path = "/occurrences/" + occ.id;
+          const previousRevision = currentState.project.revision;
+          if (patch.build_status === undefined) {
+            await action(path, { build }, "Build information saved.", "PATCH");
+            return;
+          }
+          const { revision } = await client.write(
+            context.projectId,
+            path,
+            "PATCH",
+            { build },
+            previousRevision,
+          );
+          occ.build_status = build.build_status;
+          if (
+            client.state === currentState &&
+            currentState.project.revision === revision
+          ) {
+            current.build_status = build.build_status;
+            const mark = content.querySelector(
+              '[data-occurrence-id="' +
+                CSS.escape(occ.id) +
+                '"] .ui-status-mark',
+            );
+            updateTreeStatusMark(mark, occ.build_status);
+            buildControls.dispatchEvent(
+              new CustomEvent("placement-status-saved", {
+                detail: { previousRevision, revision },
+              }),
+            );
+          }
+          client.acknowledge(context.projectId);
+          notify("Status saved.");
+        } catch (error) {
+          statusSelect.value = occ.build_status;
+          notify(error.message);
+        } finally {
+          finish?.();
+          buildBusy = false;
+          for (const control of controls) control.disabled = false;
+        }
+      }
+      if (item.kind !== "code") {
+        const quantity = field("Quantity", occ.quantity, () => {}, {
+          type: "number",
+        });
+        quantity.dataset.pageEdit = "";
+        quantity.querySelector("input").onchange = (event) =>
+          updateBuild({
+            quantity:
+              event.target.value === "" ? null : Number(event.target.value),
+          });
+        const attention = checkbox(
+          "Needs attention",
+          !!occ.attention,
+          (value) => updateBuild({ attention: value }),
+        );
+        attention.dataset.pageEdit = "";
+        buildControls.append(quantity, attention);
+      }
+    }
     if (!summary && item.kind === "code") {
-      container.append(...codePartSections(context, item, occ));
+      container.append(...codePartSections(context, item, occ, buildControls));
       const legacy = window.BSUI.section({
         title: "Earlier part details",
         role: "code-legacy",
@@ -272,10 +362,9 @@ export function initProjectWorkspace(root = document) {
     }
     const fileArea = projectCadLinks(context, item, { summary });
     const readBuild = node("div", "", "project-build-read");
-    readBuild.append(
-      node("p", "Status: " + systemLabel(occ.build_status)),
-      node("p", "Quantity: " + occ.quantity + " " + occ.unit),
-    );
+    if (summary)
+      readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
+    readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
     if (occ.attention) readBuild.append(node("p", "Needs attention"));
     if (occ.attention_note)
       readBuild.append(node("p", occ.attention_note, "project-attention-note"));
@@ -327,47 +416,8 @@ export function initProjectWorkspace(root = document) {
               " active placements. Engineering details are shared; quantity and status belong to this location.",
           ),
         );
-      const headerControls = node("div", "", "project-build-controls");
-      let buildBusy = false;
-      const updateBuild = async (patch) => {
-        if (buildBusy) return;
-        buildBusy = true;
-        for (const control of headerControls.querySelectorAll("input,select"))
-          control.disabled = true;
-        const build = { ...buildFor(occ), ...patch };
-        await action(
-          "/occurrences/" + occ.id,
-          { build },
-          "Build information saved.",
-          "PATCH",
-        );
-        buildBusy = false;
-        for (const control of headerControls.querySelectorAll("input,select"))
-          control.disabled = false;
-      };
-      const quantity = field("Quantity", occ.quantity, () => {}, {
-        type: "number",
-      });
-      quantity.querySelector("input").onchange = (event) =>
-        updateBuild({
-          quantity:
-            event.target.value === "" ? null : Number(event.target.value),
-        });
-      headerControls.append(
-        field(
-          "Status",
-          occ.build_status,
-          (value) => updateBuild({ build_status: value }),
-          {
-            options: projectStatusChoices,
-          },
-        ),
-        quantity,
-        checkbox("Needs attention", !!occ.attention, (value) =>
-          updateBuild({ attention: value }),
-        ),
-      );
-      headerBody.append(readBuild, headerControls);
+      buildControls.append(readBuild);
+      headerBody.append(buildControls);
       container.append(picture);
     } else container.append(readBuild);
     const details = window.BSUI.section({

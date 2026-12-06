@@ -1,5 +1,5 @@
 import { beginActivity } from "./activity-feedback.js";
-import { buildFor, detailsFor, editable } from "./project-editors.js";
+import { detailsFor, editable } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
 import {
   codeSetupFields,
@@ -7,9 +7,7 @@ import {
   maxCodeSources,
   normalizeCodeDetails,
 } from "./project-code-model.js";
-import { projectStatusChoices } from "./project-item-model.js";
 import { readControl } from "./part-page-mode.js";
-import { systemLabel } from "./system-labels.js";
 import { field, node } from "./workshop-ui.js";
 
 const button = (...args) => window.BSUI.button(...args);
@@ -31,11 +29,10 @@ function currentDetails(ctx, item) {
   return detailsFor(current);
 }
 
-function setupEditor(ctx, item, occurrence, mount) {
+function setupEditor(ctx, item, mount) {
   const draft = {
     name: item.name,
     purpose: item.fields.purpose || "",
-    status: occurrence.build_status,
     code: { ...item.fields.code },
   };
   const editor = editable(
@@ -53,13 +50,7 @@ function setupEditor(ctx, item, occurrence, mount) {
           codeSetupFields.map(([key]) => [key, draft.code[key] || ""]),
         ),
       };
-      const current = ctx.client.state.occurrences.find(
-        (row) => row.id === occurrence.id,
-      );
-      return {
-        details,
-        build: { ...buildFor(current), build_status: draft.status },
-      };
+      return { details };
     },
     (data, revision) => writeDetails(ctx, item, data, revision),
     {
@@ -79,13 +70,7 @@ function setupEditor(ctx, item, occurrence, mount) {
   );
   purpose.lastElementChild.maxLength = 5000;
   purpose.lastElementChild.rows = 2;
-  editor.fields.append(
-    name,
-    purpose,
-    field("Status", draft.status, (value) => (draft.status = value), {
-      options: projectStatusChoices,
-    }),
-  );
+  editor.fields.append(name, purpose);
   for (const [key, label, max] of codeSetupFields) {
     const row = field(
       label,
@@ -97,6 +82,7 @@ function setupEditor(ctx, item, occurrence, mount) {
     if (key === "run") row.lastElementChild.rows = 3;
     editor.fields.append(row);
   }
+  return editor;
 }
 
 function addSource(ctx, item) {
@@ -315,7 +301,7 @@ function codeFiles(ctx, item) {
   return section.root;
 }
 
-export function codePartSections(ctx, item, occurrence) {
+export function codePartSections(ctx, item, occurrence, buildControls) {
   const identity = node(
       "section",
       "",
@@ -332,11 +318,7 @@ export function codePartSections(ctx, item, occurrence) {
     mount = node("div");
   identity.dataset.attentionTarget = "placement:" + occurrence.id;
   identity.tabIndex = -1;
-  const status = node("p", "", "project-code-status");
-  status.append(
-    node("span", "Status", "muted"),
-    node("strong", systemLabel(occurrence.build_status)),
-  );
+  buildControls.classList.add("project-code-status");
   body.append(
     node(
       "p",
@@ -346,7 +328,7 @@ export function codePartSections(ctx, item, occurrence) {
         " (working draft)",
       "muted",
     ),
-    status,
+    buildControls,
   );
   if (item.fields.purpose)
     body.append(node("p", item.fields.purpose, "project-code-purpose"));
@@ -366,6 +348,10 @@ export function codePartSections(ctx, item, occurrence) {
     read.append(node("p", "No setup notes yet.", "muted"));
   mount.dataset.pageEdit = "";
   setup.body.append(read, mount);
-  setupEditor(ctx, item, occurrence, mount);
+  const editor = setupEditor(ctx, item, mount);
+  buildControls.addEventListener("placement-status-saved", ({ detail }) => {
+    if (editor.revision === detail.previousRevision)
+      editor.acceptOwnWrites(detail.revision);
+  });
   return [identity, codeFiles(ctx, item), setup.root];
 }

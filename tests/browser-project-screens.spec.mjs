@@ -262,6 +262,12 @@ test("Code page saves setup and multiple source types without losing existing re
  await expect(page.getByRole("heading",{name:"Stepper Code",exact:true})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Code files",exact:true})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Setup & run",exact:true})).toBeVisible();
+ const status=page.getByRole("combobox",{name:"Status",exact:true});
+ await expect(status).toHaveValue("not_started");
+ await status.selectOption("in_progress");
+ const treeRow=page.locator('[data-occurrence-id="'+occurrenceId+'"]');
+ await expect(treeRow.locator(".ui-status-mark")).toHaveAttribute("aria-label","In progress");
+ await expect(page.getByRole("button",{name:"Edit page",exact:true})).toBeVisible();
  await expect(page.getByRole("spinbutton",{name:"Quantity",exact:true})).toHaveCount(0);
  await expect(page.getByRole("heading",{name:"Assembly instructions",exact:true})).toBeHidden();
  await expect(page.getByRole("heading",{name:"CAD files",exact:true})).toHaveCount(0);
@@ -272,7 +278,9 @@ test("Code page saves setup and multiple source types without losing existing re
  await setupSection.getByLabel("Target",{exact:true}).fill("Arduino Uno R3");
  await setupSection.getByLabel("Toolchain",{exact:true}).fill("Arduino IDE");
  await setupSection.getByLabel("Build & run",{exact:true}).fill("Select the board and use Verify.");
- await setupSection.getByLabel("Status",{exact:true}).selectOption("in_progress");
+ await status.selectOption("complete");
+ await expect(treeRow.locator(".ui-status-mark")).toHaveText("✓");
+ await expect(setupSection.getByLabel("Toolchain",{exact:true})).toHaveValue("Arduino IDE");
  await setupSection.getByRole("button",{name:"Save code details",exact:true}).click();
  await expect.poll(async()=> (await f.state()).items[0].fields.code?.target).toBe("Arduino Uno R3");
  const dialog=page.getByRole("dialog",{name:"Add file or link",exact:true});
@@ -295,7 +303,8 @@ test("Code page saves setup and multiple source types without losing existing re
  await preview.getByRole("button",{name:"Close",exact:true}).click();
  const saved=await f.state(), sources=saved.items[0].fields.code.sources;
  expect(sources.map(source=>source.name)).toEqual(["Firmware repository","StepperTest.ino"]);
- expect(saved.occurrences[0]).toMatchObject({quantity:3,build_status:"in_progress"});
+ await expect(status).toHaveValue("complete");
+ expect(saved.occurrences[0]).toMatchObject({quantity:3,build_status:"complete"});
  expect(saved.steps[0].title).toBe("Older setup instruction");
  expect(saved.records[0].title).toBe("Bench run");
  expect(saved.file_links.some(link=>link.file_id===sources[1].fileId&&link.configuration_id)).toBe(true);

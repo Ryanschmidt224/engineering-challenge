@@ -39,9 +39,6 @@ export function initPartPageMode(root, actions, ctx) {
       root
         .querySelectorAll(".project-photo-gallery")
         .forEach((gallery) => gallery.bsFinishPhotoEditing?.());
-    root.querySelectorAll(".project-build-controls").forEach((el) => {
-      el.inert = !editing;
-    });
   }
   // Lazy history and instruction content inherit the same reading policy.
   for (const type of [
