@@ -856,18 +856,83 @@
   display: none;
 }
 
-.project-tree-heading-row,
-.project-log-entry-heading {
+.project-tree-heading-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
-.project-log-entry-heading > h3 {
+.project-log-entry {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+}
+.project-log-entry-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+.project-log-entry-heading::-webkit-details-marker {
+  display: none;
+}
+.project-log-entry-heading::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid var(--color-text-muted);
+  border-bottom: 1px solid var(--color-text-muted);
+  transform: rotate(-45deg);
+}
+.project-log-entry[open] > .project-log-entry-heading {
+  border-bottom: 1px solid var(--color-border);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.project-log-entry[open] > .project-log-entry-heading::before {
+  transform: rotate(45deg);
+}
+.project-log-entry:nth-child(odd) > .project-log-entry-heading {
+  background: var(--color-surface-muted);
+}
+.project-log-entry-heading:hover {
+  text-decoration: underline;
+}
+.project-log-entry-caption {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
   min-width: 0;
+  flex: 1;
+}
+.project-log-entry-caption > h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--font-semibold);
+}
+.project-log-entry-heading > time {
+  flex: none;
+  font-size: var(--text-small);
+}
+.project-log-entry-flag {
+  color: var(--color-warning);
+}
+.project-log-entry > .ui-information-panel__body {
+  padding: var(--space-2) var(--space-3);
+}
+.project-part-page:not(.is-editing)
+  .project-log-entry
+  .actions:has([data-page-edit]) {
+  display: none;
+}
+[data-section="item-build-test-log"] > .ui-stack,
+[data-section="project-build-test-log"] > .ui-stack {
+  --stack-gap: var(--space-2);
 }
 .project-tree .project-attention-flag,
 .project-tree .project-attention-flag:hover,

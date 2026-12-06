@@ -1,5 +1,12 @@
-import { editable } from "./project-editors.js";
-import { fileLink } from "./project-information.js";
+import { revealProjectAttention } from "./project-attention.js";
+import { editable, editRecord } from "./project-editors.js";
+import { fileLink, recordVersionView } from "./project-information.js";
+import {
+  isItemLogEntry,
+  logExperimentPrompts,
+  projectRecordPrompts,
+} from "./project-record-model.js";
+import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { recordAttachments } from "./project-record-attachments.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { checkbox, field, node } from "./workshop-ui.js";
@@ -10,30 +17,37 @@ export function buildTestEntryDate(entry) {
   ).toLocaleDateString();
 }
 
-export function itemBuildTestEntries(state) {
-  return state.records.filter(
-    (record) => !record.step_id && record.fields.category === "build-test",
+function logEntries(ctx) {
+  const state = ctx.client.state;
+  const entries = ctx.itemId
+    ? state.records
+        .filter((record) => record.item_id === ctx.itemId && !record.step_id)
+        .map((record) => ({
+          ...record.fields,
+          id: record.id,
+          title: record.title,
+          date: record.event_date,
+          createdAt: record.created_at,
+          significance: record.fields.text,
+          fileIds: state.file_links
+            .filter((link) => link.active && link.record_id === record.id)
+            .map((link) => link.file_id),
+          original: record,
+        }))
+    : normalizeOverview(state.project.overview || {}).milestones;
+  return entries.sort(
+    (a, b) =>
+      (b.date || b.createdAt.slice(0, 10)).localeCompare(
+        a.date || a.createdAt.slice(0, 10),
+      ) || b.createdAt.localeCompare(a.createdAt),
   );
 }
 
-function logEntries(ctx) {
-  const state = ctx.client.state;
-  if (!ctx.itemId)
-    return normalizeOverview(state.project.overview || {}).milestones;
-  return itemBuildTestEntries(state)
-    .filter((record) => record.item_id === ctx.itemId)
-    .map((record) => ({
-      id: record.id,
-      title: record.title,
-      date: record.event_date,
-      createdAt: record.created_at,
-      significance: record.fields.text,
-      attention: record.fields.attention,
-      attachments: record.fields.attachments,
-      fileIds: state.file_links
-        .filter((link) => link.active && link.record_id === record.id)
-        .map((link) => link.file_id),
-    }));
+function hasExperiment(entry) {
+  return Boolean(
+    entry?.prototype ||
+    Object.keys(logExperimentPrompts).some((key) => entry?.[key]),
+  );
 }
 
 function editEntry(ctx, entry = null) {
@@ -44,11 +58,12 @@ function editEntry(ctx, entry = null) {
       String(today.getDate()).padStart(2, "0"),
     ].join("-"),
     draft = {
-      type: "note",
+      type: entry?.original?.type || "note",
       title: entry?.title || "",
       event_date: entry ? entry.date || null : date,
       fields: {
         category: "build-test",
+        ...structuredClone(entry?.original?.fields || {}),
         text: entry?.significance || "",
         attention: entry?.attention || "",
         ...(entry?.attachments
@@ -57,8 +72,17 @@ function editEntry(ctx, entry = null) {
       },
       fileIds: [...(entry?.fileIds || [])],
     };
+  let savedId;
   const editor = editable(
-    ctx,
+    {
+      ...ctx,
+      async refresh() {
+        const result = await ctx.refresh();
+        if (result !== false && savedId)
+          revealProjectAttention(document, "build-test:" + savedId);
+        return result;
+      },
+    },
     entry ? "Edit build or test entry" : "Add build or test entry",
     "Save entry",
     () => {
@@ -77,9 +101,9 @@ function editEntry(ctx, entry = null) {
         },
       };
     },
-    (record, token) =>
-      ctx.itemId
-        ? ctx.client.write(
+    async (record, token) => {
+      const result = ctx.itemId
+        ? await ctx.client.write(
             ctx.projectId,
             entry
               ? "/records/" + entry.id
@@ -88,7 +112,7 @@ function editEntry(ctx, entry = null) {
             { occurrenceId: ctx.occurrenceId, record },
             token,
           )
-        : ctx.client.write(
+        : await ctx.client.write(
             ctx.projectId,
             "/overview",
             "PATCH",
@@ -100,17 +124,31 @@ function editEntry(ctx, entry = null) {
                 date: record.event_date,
                 significance: record.fields.text,
                 attention: record.fields.attention,
+                ...Object.fromEntries(
+                  Object.keys(logExperimentPrompts).map((key) => [
+                    key,
+                    record.fields[key] || "",
+                  ]),
+                ),
                 fileIds: record.fileIds,
                 attachments: record.fields.attachments || {},
               },
             },
             token,
-          ),
+          );
+      savedId = result.recordId || entry?.id;
+    },
   );
   const title = field("Title", draft.title, (value) => (draft.title = value), {
     required: true,
   });
   title.lastChild.maxLength = 180;
+  const dateField = field(
+    "Date",
+    draft.event_date,
+    (value) => (draft.event_date = value || null),
+    { type: "date" },
+  );
   const notes = field(
     "Notes",
     draft.fields.text,
@@ -140,39 +178,69 @@ function editEntry(ctx, entry = null) {
   marked.querySelector("input").setAttribute("aria-controls", description.id);
   updateAttention(Boolean(entry?.attention));
   attentionRow.append(marked, description);
+  const experiment = window.BSUI.section({
+    title: "Prototype experiment",
+    open: hasExperiment(entry),
+  });
+  for (const [key, label] of [
+    ...(entry?.prototype ? [["prototype", "Prototype / attempt"]] : []),
+    ...Object.entries(logExperimentPrompts),
+  ]) {
+    const input = field(
+      label,
+      draft.fields[key] ?? entry?.[key] ?? "",
+      (value) => (draft.fields[key] = value),
+      { type: key === "prototype" ? "text" : "textarea" },
+    );
+    input.lastElementChild.maxLength = 5000;
+    if (key !== "prototype") input.lastElementChild.rows = 2;
+    experiment.body.append(input);
+  }
+  for (const [key] of Object.entries(logExperimentPrompts)) {
+    if (entry?.[key]) draft.fields[key] = entry[key];
+  }
   editor.fields.append(
     title,
+    dateField,
     notes,
     attentionRow,
     recordAttachments(ctx, draft, editor),
+    experiment.root,
   );
 }
 
 function appendAttachments(ctx, entry, body) {
-  const state = ctx.client.state,
-    files = node("div", "", "project-log-files"),
+  const files = node("div", "", "project-log-files"),
     names = new Map(
-      (entry.attachments?.support || []).map(({ id, name }) => [id, name]),
-    );
+      Object.values(entry.attachments || {})
+        .flat()
+        .map(({ id, name }) => [id, name]),
+    ),
+    photos = [];
   for (const id of entry.fileIds || []) {
-    const file = state.files.find((row) => row.id === id);
-    if (!file) continue;
+    const file = ctx.client.state.files.find((row) => row.id === id);
+    if (!file) {
+      files.append(node("span", "Unavailable attachment " + id));
+      continue;
+    }
     const link = fileLink(ctx, file),
       name = names.get(id) || file.name;
     link.textContent = name;
-    if (/^image\/(jpeg|png|webp|gif|avif)$/.test(file.content_type)) {
+    if (file.content_type.startsWith("image/")) {
       const photo = node("img");
       photo.src = link.href + "?inline=1";
       photo.alt = name;
       photo.loading = "lazy";
       link.prepend(photo);
+      photos.push({ id, src: photo.src, name });
     }
     files.append(link);
   }
   if (files.children.length) body.append(files);
+  return photos;
 }
 
-export function buildTestLogSection(ctx) {
+export function buildTestLogSection(ctx, draftFromLog) {
   const entries = logEntries(ctx),
     section = window.BSUI.section({
       title: "Build & test log",
@@ -188,33 +256,99 @@ export function buildTestLogSection(ctx) {
   if (!entries.length)
     section.body.append(node("p", "No build or test entries yet.", "muted"));
   for (const entry of entries) {
-    const panel = window.BSUI.informationPanel(entry.title),
-      edit = window.BSUI.button("Edit", () => editEntry(ctx, entry), {
-        variant: "quiet",
-        small: true,
-      });
+    const legacy = entry.original && !isItemLogEntry(entry.original),
+      row = node("details", "", "project-log-entry"),
+      header = node("summary", "", "project-log-entry-heading"),
+      title = node("h3", entry.title),
+      date = node("time", buildTestEntryDate(entry), "muted"),
+      body = node("div", "", "ui-information-panel__body"),
+      actions = node("div", "", "actions"),
+      edit = window.BSUI.button(
+        legacy ? "Edit original record" : "Edit",
+        () =>
+          legacy
+            ? editRecord(ctx, { record: entry.original })
+            : editEntry(ctx, entry),
+        { variant: "quiet", small: true },
+      );
     edit.setAttribute("aria-label", "Edit " + entry.title);
     if (ctx.itemId) edit.dataset.pageEdit = "";
-    const heading = node(
-      "div",
-      "",
-      "ui-information-panel__title project-log-entry-heading",
-    );
-    panel.heading.replaceWith(heading);
-    panel.heading.classList.remove("ui-information-panel__title");
-    heading.append(panel.heading, edit);
-    panel.root.dataset.attentionTarget = "build-test:" + entry.id;
-    if (ctx.itemId) panel.root.dataset.recordId = entry.id;
-    panel.root.tabIndex = -1;
-    for (const [label, value] of [
-      ["Date", buildTestEntryDate(entry)],
-      ["Notes", entry.significance],
-      ["Result", entry.result],
-      ["Needs attention", entry.attention],
-    ])
-      if (value) panel.body.append(window.BSUI.fieldRow(label, value).root);
-    appendAttachments(ctx, entry, panel.body);
-    section.body.append(panel.root);
+    row.dataset.attentionTarget = "build-test:" + entry.id;
+    if (ctx.itemId) row.dataset.recordId = entry.id;
+    row.tabIndex = -1;
+    const caption = node("div", "", "project-log-entry-caption");
+    caption.append(title);
+    if (entry.attention) {
+      const flag = node("span", "⚐", "project-log-entry-flag");
+      flag.setAttribute("role", "img");
+      flag.setAttribute("aria-label", "Needs attention");
+      caption.append(flag);
+    }
+    date.dateTime = entry.date || entry.createdAt;
+    header.append(caption, date);
+
+    if (legacy) {
+      const view = recordVersionView(
+        ctx,
+        { ...entry.original, fileIds: entry.fileIds },
+        "Original record",
+        ctx.client.state.files,
+      );
+      delete view.dataset.recordId;
+      body.append(view);
+    } else {
+      const details = [
+        ["Notes", entry.significance],
+        ["Result", entry.result],
+        ["Prototype / attempt", entry.prototype],
+        ...Object.entries(logExperimentPrompts).map(([key, label]) => [
+          label,
+          entry[key],
+        ]),
+        ["Needs attention", entry.attention],
+      ];
+      if (entry.original) {
+        for (const [key, label] of Object.entries(
+          projectRecordPrompts(entry.original),
+        )) {
+          if (
+            [
+              "text",
+              "prototype",
+              ...Object.keys(logExperimentPrompts),
+            ].includes(key)
+          )
+            continue;
+          details.push([label, entry.original.fields[key]]);
+        }
+      }
+      for (const [label, value] of details)
+        if (value) body.append(window.BSUI.fieldRow(label, value).root);
+      const photos = appendAttachments(ctx, entry, body);
+      if (draftFromLog && hasExperiment(entry)) {
+        const draft = window.BSUI.button(
+          "Draft assembly instruction",
+          () => draftFromLog({ ...entry, photos }),
+          { variant: "quiet", small: true },
+        );
+        draft.dataset.pageEdit = "";
+        actions.append(draft);
+      }
+      if (entry.original?.fields.category === "development") {
+        const remove = unusedProjectDeleteControl(ctx, {
+          path: "/records/" + entry.id,
+          title: entry.title,
+          label: "Delete development entry",
+          entry: true,
+        });
+        remove.dataset.pageEdit = "";
+        actions.append(remove);
+      }
+    }
+    actions.prepend(edit);
+    body.append(actions);
+    row.append(header, body);
+    section.body.append(row);
   }
   return section.root;
 }

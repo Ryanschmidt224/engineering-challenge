@@ -16,7 +16,7 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
  const log=page.locator('[data-section="item-build-test-log"]');
  const openItem=(item)=>tree.locator('[data-occurrence-id="'+item.occurrenceId+'"]').click();
- const openLog=()=>log.getByRole("heading",{name:"Build & test log",exact:true}).click();
+ const openLog=async()=>{if(await log.getAttribute("open")===null)await log.getByRole("heading",{name:"Build & test log",exact:true}).click();};
  const add=async(title,note)=>{
   await log.getByRole("button",{name:"Add log entry",exact:true}).click();
   const dialog=page.getByRole("dialog",{name:"Add build or test entry",exact:true});
@@ -39,6 +39,7 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await openItem(f.part);await openLog();
  await expect(log.getByRole("heading",{name:"First bracket test",exact:true})).toBeVisible();
  await expect(log).not.toContainText("First frame assembly");
+ await log.getByRole("heading",{name:"First bracket test",exact:true}).click();
  await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
  const dialog=page.getByRole("dialog",{name:"Edit build or test entry",exact:true});
  const mark=dialog.getByRole("checkbox",{name:"Needs attention",exact:true});

@@ -1,8 +1,6 @@
 import { unusedProjectDeleteControl } from "../project-unused-delete.js";
 import { instructionTree, recordTree } from "../project-instruction-model.js";
-import { recordVersionView } from "../project-information.js";
-import { node } from "../workshop-ui.js";
-import { editRecord, retireInstruction } from "../project-editors.js";
+import { retireInstruction } from "../project-editors.js";
 import { revisions } from "./revisions.js";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function instructionRepository(ctx, item) {
@@ -95,23 +93,7 @@ export function instructionRepository(ctx, item) {
       }
     };
     walk();
-    const logs = state()
-      .records.filter(
-        (r) =>
-          r.item_id === item.id &&
-          r.fields.category === "development" &&
-          !r.step_id,
-      )
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map((r) => ({
-        ...r.fields,
-        id: r.id,
-        title: r.title,
-        createdAt: r.created_at,
-        photos: photos(filesFor(r), r.fields.attachments),
-        original: r,
-      }));
-    return { steps, logs };
+    return { steps };
   }
   const stepPayload = (s) => ({
     title: s.title,
@@ -120,18 +102,12 @@ export function instructionRepository(ctx, item) {
     fileIds: s.photos.map((p) => p.id),
     sourceLogId: s.sourceLogId || null,
   });
-  function recordPayload(r, development = false) {
+  function recordPayload(r) {
     const old = r.original,
       fields = { ...(old?.fields || {}) };
-    if (development) {
-      Object.assign(fields, { category: "development" });
-      for (const key of ["prototype", "trying", "happened", "learned", "next"])
-        fields[key] = r[key] || "";
-    } else {
-      if (!old) fields.category = "instruction";
-      fields.checklist_note = r.checklistNote ?? r.text ?? "";
-      fields.detailed_note = r.detailedNote || "";
-    }
+    if (!old) fields.category = "instruction";
+    fields.checklist_note = r.checklistNote ?? r.text ?? "";
+    fields.detailed_note = r.detailedNote || "";
     const retained = old
       ? filesFor(old).filter(
           (id) =>
@@ -198,22 +174,6 @@ export function instructionRepository(ctx, item) {
         }
         if (result) break;
       }
-    if (!result)
-      for (const log of next.logs) {
-        const old = before.logs.find((l) => l.id === log.id);
-        if (!old || !same(recordPayload(old, true), recordPayload(log, true))) {
-          result = await send(
-            old ? "/records/" + log.id : "/items/" + item.id + "/records",
-            old ? "PATCH" : "POST",
-            {
-              occurrenceId: ctx.occurrenceId,
-              record: recordPayload(log, true),
-            },
-          );
-          if (!old) idMap[log.id] = result.recordId;
-          break;
-        }
-      }
     if (!result) {
       const structure = (d) => ({
         order: d.steps.map((s) => s.id),
@@ -254,14 +214,6 @@ export function instructionRepository(ctx, item) {
         entry: true,
       }),
     ],
-    logActions: (log) => [
-      unusedProjectDeleteControl(ctx, {
-        path: "/records/" + log.id,
-        title: log.title,
-        label: "Delete development entry",
-        entry: true,
-      }),
-    ],
     stepActions: (step) => [
       window.BSUI.button(
         "Archive step",
@@ -279,40 +231,5 @@ export function instructionRepository(ctx, item) {
         instruction: true,
       }),
     ],
-    appendRetained(host) {
-      const retained = state().records.filter(
-        (r) =>
-          r.item_id === item.id &&
-          !r.step_id &&
-          r.fields.category !== "development",
-      );
-      if (!retained.length) return;
-      const section = window.BSUI.section({
-        title: "Existing records",
-        role: "instruction-existing-records",
-        open: false,
-      });
-      section.body.append(
-        node(
-          "p",
-          "These records remain in their original form. Review them individually before treating them as current instructions or development results.",
-          "muted",
-        ),
-      );
-      for (const r of retained) {
-        section.body.append(
-          recordVersionView(
-            ctx,
-            { ...r, fileIds: filesFor(r) },
-            "Record",
-            state().files,
-          ),
-          window.BSUI.button("Edit original record", () =>
-            editRecord(ctx, { record: r }),
-          ),
-        );
-      }
-      host.append(section.root);
-    },
   };
 }

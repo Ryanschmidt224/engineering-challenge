@@ -1,4 +1,5 @@
 import {
+  logExperimentPrompts,
   normalizeAttentionDescription,
   normalizeProjectRecord,
   normalizeRecordDate,
@@ -101,6 +102,10 @@ export function normalizeOverview(raw = {}) {
       if (date) r.date = date;
       const attention = normalizeAttentionDescription(v.attention);
       if (attention) r.attention = attention;
+      for (const [key, label] of Object.entries(logExperimentPrompts)) {
+        const detail = text(v[key] ?? "", 5000, label);
+        if (detail) r[key] = detail;
+      }
       if (v.fileIds !== undefined || v.attachments !== undefined) {
         const files = normalizeProjectRecord({
           type: "note",

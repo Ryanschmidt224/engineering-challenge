@@ -38,7 +38,6 @@ export async function editOverview(db, input, project, data) {
         ...previous,
         ...data.record,
         id: previous.id,
-        date: previous.date,
         createdAt: previous.createdAt,
       };
     } else next.milestones.push(record);
@@ -96,6 +95,9 @@ export async function editOverview(db, input, project, data) {
       { overview: JSON.stringify(clean) },
       { id: project.id, owner_id: input.actorId },
     );
-    return { projectId: project.id };
+    return {
+      projectId: project.id,
+      ...(data.action === "milestone" && { recordId: data.id || record.id }),
+    };
   });
 }

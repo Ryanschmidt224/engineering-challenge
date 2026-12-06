@@ -1,4 +1,4 @@
-import { itemBuildTestEntries } from "./project-build-test-log.js";
+import { isItemLogEntry } from "./project-record-model.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { node } from "./workshop-ui.js";
 
@@ -14,7 +14,7 @@ function logFlags(state, placementsByItem) {
       description: entry.attention,
       context: "Project details",
     }));
-  for (const record of itemBuildTestEntries(state)) {
+  for (const record of state.records.filter(isItemLogEntry)) {
     const placement = placementsByItem.get(record.item_id);
     if (!placement || !record.fields.attention) continue;
     entries.push({

@@ -1,3 +1,4 @@
+import { engineeringFixture } from "./helpers/browser-engineering-file.mjs";
 import { test, expect } from "@playwright/test";
 async function setup(page, request, context) {
   const { cookie } = await (
@@ -64,7 +65,7 @@ async function setup(page, request, context) {
   const work = page.locator('[data-section="work-instructions"]');
   await expect(work).not.toHaveAttribute("open", "");
   await expect(
-    page.locator('[data-section="development-log"]'),
+    page.locator('[data-section="item-build-test-log"]'),
   ).not.toHaveAttribute("open", "");
   await work.locator(":scope > summary").click();
   return {
@@ -91,13 +92,10 @@ for (const width of [1440, 390])
       const sectionGaps = await page
         .locator(".wi-workspace")
         .evaluate((host) => {
-          const work = host
-            .querySelector('[data-section="work-instructions"]')
-            .getBoundingClientRect();
-          const log = host
-            .querySelector('[data-section="development-log"]')
-            .getBoundingClientRect();
-          const cad = host.nextElementSibling.getBoundingClientRect();
+          const work = host.getBoundingClientRect();
+          const section = host.nextElementSibling;
+          const log = section.getBoundingClientRect();
+          const cad = section.nextElementSibling.getBoundingClientRect();
           return {
             betweenInstructionsAndLog: log.top - work.bottom,
             betweenLogAndCad: cad.top - log.bottom,
@@ -319,72 +317,151 @@ test("a lost committed step save retries once, and stale edits retain the draft 
   await f.work.locator(":scope > summary").click();
   await expect(f.work).toContainText("My retained draft");
 });
-test("development stays separate and promotes an editable draft without removing the log", async ({
+test("one log keeps older records and their instruction links and can draft from a new experiment", async ({
   page,
   request,
   context,
 }) => {
   const f = await setup(page, request, context),
-    logs = page.locator('[data-section="development-log"]');
+    logs = page.locator('[data-section="item-build-test-log"]'),
+    path = "/items/" + f.itemId + "/records";
+  await engineeringFixture(
+    page,
+    "initial-measurement.txt",
+    "Recorded travel: 4 mm.",
+  );
+  const oldFileId = (await f.state()).files.find(
+    (file) => file.name === "initial-measurement.txt",
+  ).id;
+  const { recordId: experimentId } = await f.write(path, {
+    record: {
+      type: "note",
+      title: "Previous prototype",
+      fields: {
+        category: "development",
+        prototype: "Prototype A",
+        trying: "Check rotation",
+        learned: "Leave room for the cable",
+      },
+    },
+  });
+  const { recordId: legacyId } = await f.write(path, {
+    record: {
+      type: "test",
+      title: "Initial measurement",
+      fields: {
+        checked: "Slot travel",
+        result: "4 mm",
+        attachments: {
+          result: [{ id: oldFileId, name: "Original measurements" }],
+        },
+      },
+      fileIds: [oldFileId],
+    },
+  });
+  await f.write("/steps/" + f.first, { sourceLogId: experimentId }, "PATCH");
+  const preserved = (await f.state()).records.filter((r) =>
+    [experimentId, legacyId].includes(r.id),
+  );
+  await page.reload();
+  await expect(
+    page.locator(
+      '[data-section="development-log"], [data-section="instruction-existing-records"]',
+    ),
+  ).toHaveCount(0);
   await logs.locator(":scope > summary").click();
+  const oldEntry = logs.locator('[data-record-id="' + legacyId + '"]');
+  await expect(oldEntry).toHaveCount(1);
+  await oldEntry.locator(":scope > summary").click();
+  await expect(oldEntry.getByText("4 mm", { exact: true })).toBeVisible();
+  await expect(
+    oldEntry.getByRole("link", {
+      name: "initial-measurement.txt",
+      exact: true,
+    }),
+  ).toHaveAttribute("href", f.base + "/files/" + oldFileId);
+  await expect(oldEntry).toContainText("Original measurements");
+  await oldEntry
+    .getByRole("button", { name: "Edit Initial measurement", exact: true })
+    .click();
+  await expect(page.getByLabel("Result", { exact: true })).toHaveValue("4 mm");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+
   await logs
-    .getByRole("button", { name: "Add development entry", exact: true })
+    .getByRole("button", { name: "Add log entry", exact: true })
     .click();
   let d = page.getByRole("dialog", {
-    name: "Add development entry",
+    name: "Add build or test entry",
     exact: true,
   });
-  await d.getByLabel("Entry title", { exact: true }).fill("Connector trial");
+  await d.getByLabel("Title", { exact: true }).fill("Connector trial");
+  await d.getByLabel("Date", { exact: true }).fill("2026-12-02");
+  await expect(
+    d.getByLabel("What we learned", { exact: true }),
+  ).not.toBeVisible();
   await d
-    .getByLabel("Prototype / attempt (optional)", { exact: true })
-    .fill("Prototype 2");
+    .getByRole("heading", { name: "Prototype experiment", exact: true })
+    .click();
   await d
-    .getByLabel("What are we trying, and why?", { exact: true })
+    .getByLabel("What we tried", { exact: true })
     .fill("Check assembly clearance");
   await d
-    .getByLabel("What did we learn?", { exact: true })
-    .fill("Leave room for the cable");
-  await d
-    .getByRole("button", { name: "Save development entry", exact: true })
-    .click();
+    .getByLabel("What we learned", { exact: true })
+    .fill("Route the cable beside the connector");
+  await d.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(d).not.toBeVisible();
-  await expect(f.work).not.toContainText("Connector trial");
-  await logs
-    .getByRole("button", { name: "Update assembly instructions", exact: true })
+
+  const trial = logs.locator(".project-log-entry").filter({
+    has: page.getByRole("heading", { name: "Connector trial", exact: true }),
+  });
+  await expect(
+    trial.getByText("Route the cable beside the connector", { exact: true }),
+  ).toBeVisible();
+  await trial
+    .getByRole("button", { name: "Draft assembly instruction", exact: true })
     .click();
   d = page.getByRole("dialog", {
-    name: "Update assembly instructions",
+    name: "Draft assembly instruction",
     exact: true,
   });
+  await expect(d.getByLabel("Detailed Note", { exact: true })).toHaveValue(
+    "Route the cable beside the connector",
+  );
   await d.getByLabel("Title", { exact: true }).fill("Check cable clearance");
   await d
     .getByRole("button", { name: "Save reviewed instruction", exact: true })
     .click();
   await expect(d).not.toBeVisible();
-  await expect(logs).toContainText("Connector trial");
   await expect(f.work).toContainText("Check cable clearance");
-  await page.reload();
-  await f.work.locator(":scope > summary").click();
   const saved = await f.state();
   expect(
-    saved.records.find((r) => r.fields.category === "development").step_id,
-  ).toBeNull();
+    saved.records.filter((r) => [experimentId, legacyId].includes(r.id)),
+  ).toEqual(preserved);
+  const source = saved.records.find((r) => r.title === "Connector trial");
+  expect(source.event_date).toBe("2026-12-02");
+  expect(source.step_id).toBeNull();
   expect(
     saved.steps.find((s) => s.title === "Check cable clearance").source_log_id,
-  ).toBeTruthy();
+  ).toBe(source.id);
+  expect(saved.steps.find((s) => s.id === f.first).source_log_id).toBe(
+    experimentId,
+  );
+
+  await page.reload();
+  await f.work.locator(":scope > summary").click();
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
   await page.getByRole("button", { name: "Done editing", exact: true }).click();
-  await expect(
-    f.work.getByRole("button", {
-      name: "Development source: Connector trial",
+  await f.work
+    .getByRole("button", {
+      name: "Log source: Previous prototype",
       exact: true,
-    }),
+    })
+    .click();
+  const earlier = logs.locator('[data-record-id="' + experimentId + '"]');
+  await expect(earlier.getByText("Prototype A", { exact: true })).toBeVisible();
+  await expect(
+    earlier.getByText("Leave room for the cable", { exact: true }),
   ).toBeVisible();
-  await logs.locator(":scope > summary").click();
-  await logs
-    .getByLabel("Filter development by prototype", { exact: true })
-    .selectOption("Prototype 2");
-  await expect(logs).toContainText("Connector trial");
 });
 test("pointer drag reorders real steps while the instruction pane auto-scrolls", async ({
   page,

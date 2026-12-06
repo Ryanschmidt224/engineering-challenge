@@ -1,4 +1,5 @@
 import {instructionTree} from "../../assets/project-instruction-model.js";
+import {isItemLogEntry} from "../../assets/project-record-model.js";
 import {commitProjectCommand} from "./project-command.js";
 import {captureProjectPart,entryEvidence} from "./project-part-snapshot.js";
 import {rows,statement,decode,uuid,text,itemContext,unchangedProject,addEvent,addFileLinks,readyFiles,originalPath,ProjectNotFound} from "./project-state.js";
@@ -18,7 +19,7 @@ async function stepDetails(db,project,itemId,data,previous={}){
  const files=await readyFiles(db,project.id,photos,20);
  if(files.some(file=>!file.content_type.startsWith("image/")))throw Error("Instruction photos accept images only.");
  const source_log_id=data.sourceLogId===undefined?(previous.source_log_id||null):data.sourceLogId;
- if(source_log_id!==null){const source=uuid(source_log_id)&&decode(await statement(db,"SELECT * FROM engine_records WHERE project_id=? AND item_id=? AND id=?",project.id,itemId,source_log_id).first());if(!source||source.fields.category!=="development")throw Error("Choose a development entry on this part.");}
+ if(source_log_id!==null){const source=uuid(source_log_id)&&decode(await statement(db,"SELECT * FROM engine_records WHERE project_id=? AND item_id=? AND id=?",project.id,itemId,source_log_id).first());if(!source||!isItemLogEntry(source))throw Error("Choose a Build & test log entry on this part.");}
  return {detailed_note,photo_ids:JSON.stringify(photos),source_log_id};
 }
 export async function createStep(db,input,project,itemId,data){

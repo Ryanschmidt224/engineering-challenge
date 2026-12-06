@@ -65,7 +65,7 @@ export function setEntryParent(step, id, parentId) {
 export function instructionDraft(log) {
   return {
     title: log.title,
-    text: log.learned || log.next || "",
+    detailedNote: log.learned || log.next || log.significance || "",
     sourceLogId: log.id,
   };
 }
