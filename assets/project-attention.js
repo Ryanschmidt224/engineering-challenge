@@ -39,7 +39,7 @@ function placementFlags(placements) {
       occurrenceId: row.id,
       placementOnly: true,
       source: "Build status",
-      description: "Review build status",
+      description: row.attention_note || "Review build status",
       context: name,
     }));
 }

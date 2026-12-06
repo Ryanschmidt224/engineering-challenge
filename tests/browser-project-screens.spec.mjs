@@ -268,6 +268,8 @@ test("Code page saves setup and multiple source types without losing existing re
  const treeRow=page.locator('[data-occurrence-id="'+occurrenceId+'"]');
  await expect(treeRow.locator(".ui-status-mark")).toHaveAttribute("aria-label","In progress");
  await expect(page.getByRole("button",{name:"Edit page",exact:true})).toBeVisible();
+ const attention=page.locator(".project-code-identity").getByRole("checkbox",{name:"Needs attention",exact:true});
+ await expect(attention).toBeEnabled();
  await expect(page.getByRole("spinbutton",{name:"Quantity",exact:true})).toHaveCount(0);
  await expect(page.getByRole("heading",{name:"Assembly instructions",exact:true})).toBeHidden();
  await expect(page.getByRole("heading",{name:"CAD files",exact:true})).toHaveCount(0);
@@ -281,6 +283,11 @@ test("Code page saves setup and multiple source types without losing existing re
  await status.selectOption("complete");
  await expect(treeRow.locator(".ui-status-mark")).toHaveText("✓");
  await expect(setupSection.getByLabel("Toolchain",{exact:true})).toHaveValue("Arduino IDE");
+ await attention.check();
+ const notes=page.locator(".project-code-identity").getByRole("textbox",{name:"Notes",exact:true});
+ await expect(notes).toBeFocused();await notes.fill("Verify on the bench.");
+ await page.getByRole("button",{name:"Save note",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Save note",exact:true})).toBeHidden();
  await setupSection.getByRole("button",{name:"Save code details",exact:true}).click();
  await expect.poll(async()=> (await f.state()).items[0].fields.code?.target).toBe("Arduino Uno R3");
  const dialog=page.getByRole("dialog",{name:"Add file or link",exact:true});
@@ -304,7 +311,7 @@ test("Code page saves setup and multiple source types without losing existing re
  const saved=await f.state(), sources=saved.items[0].fields.code.sources;
  expect(sources.map(source=>source.name)).toEqual(["Firmware repository","StepperTest.ino"]);
  await expect(status).toHaveValue("complete");
- expect(saved.occurrences[0]).toMatchObject({quantity:3,build_status:"complete"});
+ expect(saved.occurrences[0]).toMatchObject({quantity:3,build_status:"complete",attention:1,attention_note:"Verify on the bench."});
  expect(saved.steps[0].title).toBe("Older setup instruction");
  expect(saved.records[0].title).toBe("Bench run");
  expect(saved.file_links.some(link=>link.file_id===sources[1].fileId&&link.configuration_id)).toBe(true);

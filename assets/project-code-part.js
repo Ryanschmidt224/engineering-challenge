@@ -301,7 +301,7 @@ function codeFiles(ctx, item) {
   return section.root;
 }
 
-export function codePartSections(ctx, item, occurrence, buildControls) {
+export function codePartSections(ctx, item, buildControls) {
   const identity = node(
       "section",
       "",
@@ -316,8 +316,6 @@ export function codePartSections(ctx, item, occurrence, buildControls) {
     }),
     read = node("div", "", "project-code-setup-read"),
     mount = node("div");
-  identity.dataset.attentionTarget = "placement:" + occurrence.id;
-  identity.tabIndex = -1;
   buildControls.classList.add("project-code-status");
   body.append(
     node(
@@ -332,13 +330,6 @@ export function codePartSections(ctx, item, occurrence, buildControls) {
   );
   if (item.fields.purpose)
     body.append(node("p", item.fields.purpose, "project-code-purpose"));
-  if (occurrence.attention || occurrence.attention_note)
-    body.append(
-      window.BSUI.fieldRow(
-        "Needs attention",
-        occurrence.attention_note || "Yes",
-      ).root,
-    );
   identity.append(title, body);
   for (const [key, label] of codeSetupFields) {
     const value = item.fields.code?.[key];
@@ -349,7 +340,7 @@ export function codePartSections(ctx, item, occurrence, buildControls) {
   mount.dataset.pageEdit = "";
   setup.body.append(read, mount);
   const editor = setupEditor(ctx, item, mount);
-  buildControls.addEventListener("placement-status-saved", ({ detail }) => {
+  buildControls.addEventListener("placement-build-saved", ({ detail }) => {
     if (editor.revision === detail.previousRevision)
       editor.acceptOwnWrites(detail.revision);
   });
