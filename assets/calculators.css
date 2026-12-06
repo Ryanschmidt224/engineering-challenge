@@ -146,7 +146,41 @@
   display: none;
 }
 
-.dc-wire-rating {
-  width: 6ch;
-  min-width: 4.5rem;
+.calculator-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.calculator-categories [aria-pressed="true"] {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+.dc-wire-calculator .wire-modes,
+.dc-wire-calculator .wire-facts {
+  margin-block: var(--space-2);
+}
+.dc-wire-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(5rem, 12rem);
+  align-items: center;
+  gap: 0.25rem var(--space-2);
+  margin-block: var(--space-3);
+}
+.dc-wire-fields > button {
+  grid-column: 2;
+  justify-self: start;
+}
+.dc-wire-fields > :is(input, select) {
+  min-width: 0;
+}
+.dc-wire-calculator .wire-table tr[data-match] {
+  background: var(--color-selected);
+}
+.dc-wire-calculator dialog {
+  max-width: min(28rem, calc(100vw - 1rem));
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
 }

@@ -1,0 +1,317 @@
+.bolt-reference {
+  color: var(--color-text);
+}
+.bolt-reference .reference-heading,
+.bolt-reference .reference-toolbar,
+.bolt-reference .detail-reference,
+.bolt-reference .reference-switch {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bolt-reference .reference-heading {
+  justify-content: space-between;
+}
+.bolt-reference .reference-heading h2 {
+  margin: 0;
+}
+.bolt-reference .reference-body {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 0.6rem;
+}
+.bolt-reference .detail-body {
+  max-width: 46rem;
+}
+.bolt-reference .reference-switch button,
+.bolt-reference button:not(.tap-cell-help, .dimension-help),
+.bolt-reference input,
+.bolt-reference select {
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+  padding: 0.24rem 0.45rem;
+}
+.bolt-reference .reference-switch button[aria-pressed="true"],
+.bolt-reference .calculator-dialog .primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.bolt-reference button {
+  cursor: pointer;
+}
+.bolt-reference .search {
+  margin-inline-start: auto;
+}
+.bolt-reference label,
+.bolt-reference .tap-catalog-label,
+.bolt-reference .pilot-editor label {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bolt-reference input[type="number"] {
+  width: 9ch;
+}
+.bolt-reference input[type="number"] {
+  appearance: textfield;
+}
+.bolt-reference input::-webkit-inner-spin-button,
+.bolt-reference input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.bolt-reference .tap-depth {
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+}
+.bolt-reference .tap-depth-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.45rem 0.6rem;
+  margin-block: 0.25rem;
+}
+.bolt-reference .tap-depth-fields label:not([hidden]) {
+  display: grid;
+  justify-items: start;
+}
+.bolt-reference p,
+.bolt-reference h3 {
+  margin: 0;
+}
+.bolt-reference .chart-photo {
+  display: grid;
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+.bolt-reference .screw-drawing {
+  display: block;
+  width: min(100%, 26rem);
+  border: 1px solid var(--color-border);
+  border-radius: 0.25rem;
+}
+.bolt-reference .chart-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+  margin-block-end: 0.4rem;
+}
+.bolt-reference .reference-chart {
+  width: max-content;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.bolt-reference .reference-chart caption {
+  padding: 0.4rem 0.6rem;
+  text-align: start;
+  font-weight: 650;
+}
+.bolt-reference .reference-chart th,
+.bolt-reference .reference-chart td {
+  border: 1px solid var(--color-border);
+  padding: 0.25rem 10px;
+  text-align: center;
+}
+.bolt-reference .reference-chart tbody th {
+  text-align: start;
+  white-space: nowrap;
+}
+.bolt-reference .reference-chart tbody td {
+  white-space: nowrap;
+}
+.bolt-reference td a + a {
+  margin-inline-start: 0.35rem;
+}
+.bolt-reference .reference-chart thead th,
+.bolt-reference .selection h3 {
+  background: var(--color-header);
+}
+.bolt-reference .reference-chart tbody tr:nth-child(odd),
+.bolt-reference .facts > div:nth-child(even) {
+  background: var(--color-surface-muted);
+}
+.bolt-reference [data-heading-text]::before {
+  content: attr(data-heading-text);
+  display: block;
+  inline-size: min-content;
+  block-size: 0;
+  visibility: hidden;
+  overflow: hidden;
+}
+.bolt-reference .column-heading {
+  display: block;
+  contain: inline-size;
+  hyphens: none;
+}
+.bolt-reference .tap-cell-help,
+.bolt-reference .dimension-help {
+  color: inherit;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+}
+.bolt-reference .tap-cell-help {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.bolt-reference .dimension-help {
+  font-size: 0.7rem;
+  min-width: 1.2em;
+}
+.bolt-reference .pilot-stock-mark {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.bolt-reference .dimension-tooltip {
+  position: fixed;
+  z-index: 20;
+  max-width: min(20rem, calc(100vw - 16px));
+  pointer-events: none;
+  padding: 0.4rem 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+}
+.bolt-reference .selection {
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
+  overflow: hidden;
+}
+.bolt-reference .selection h3 {
+  font-size: 1rem;
+  padding: 0.4rem 0.55rem;
+}
+.bolt-reference .facts {
+  margin: 0;
+}
+.bolt-reference .facts > div,
+.bolt-reference .feed {
+  display: grid;
+  grid-template-columns: minmax(0, 45%) minmax(0, 1fr);
+  gap: 0.4rem;
+  align-items: baseline;
+  padding: 0.3rem 0.55rem;
+}
+.bolt-reference .facts dt {
+  color: var(--color-text-muted);
+}
+.bolt-reference .facts dd {
+  margin: 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.bolt-reference .bolt-detail-layout,
+.bolt-reference .hole-detail-group {
+  display: grid;
+  align-items: center;
+  gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+}
+.bolt-reference .hole-drawing {
+  margin: 0;
+  padding: 0.25rem;
+}
+.bolt-reference .hole-drawing svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.bolt-reference .hole-drawing .workpiece {
+  fill: url("#hole-sketch-hatch");
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.bolt-reference .hole-drawing .guide,
+.bolt-reference .hole-drawing .dimension,
+.bolt-reference .hole-drawing .axis {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 0.8;
+}
+.bolt-reference .hole-drawing .axis {
+  stroke-dasharray: 5 3;
+}
+.bolt-reference .hole-drawing .dimension {
+  marker-start: url("#hole-sketch-arrow");
+  marker-end: url("#hole-sketch-arrow");
+}
+.bolt-reference .hole-drawing text {
+  fill: currentColor;
+  font:
+    13px system-ui,
+    sans-serif;
+  text-anchor: middle;
+}
+.bolt-reference .hole-sketch-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.bolt-reference .calculator-dialog {
+  max-width: calc(100vw - 1rem);
+  width: 28rem;
+}
+.bolt-reference .calculator-dialog form {
+  display: grid;
+  gap: 0.45rem;
+}
+.bolt-reference .pilot-editor-actions {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+@media (max-width: 620px) {
+  .bolt-reference .chart-photo,
+  .bolt-reference .bolt-detail-layout,
+  .bolt-reference .hole-detail-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bolt-reference .search {
+    margin-inline-start: 0;
+  }
+}
+.bolt-reference [hidden] {
+  display: none;
+}
+@media print {
+  .calculator-reference-print .ui-site-header,
+  .calculator-reference-print .calculators-page > h1,
+  .calculator-reference-print .calculator-detail > button,
+  .calculator-reference-print .reference-toolbar,
+  .calculator-reference-print .reference-switch,
+  .calculator-reference-print .dimension-help,
+  .calculator-reference-print .dimension-tooltip,
+  .calculator-reference-print #print-chart {
+    display: none;
+  }
+  .bolt-reference .chart-table-scroll {
+    overflow: visible;
+  }
+  .bolt-reference .reference-chart {
+    width: auto;
+    max-width: 100%;
+    font-size: 9pt;
+  }
+  .bolt-reference .reference-chart th,
+  .bolt-reference .reference-chart td {
+    padding-inline: 0.12rem;
+    white-space: normal;
+  }
+  .bolt-reference .reference-chart tr {
+    break-inside: avoid;
+  }
+}

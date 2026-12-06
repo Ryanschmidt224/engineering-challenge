@@ -13,6 +13,7 @@ export function dcWirePower({
   oneWayM,
   dropPercent,
   ratedAmps = null,
+  tempC = 20,
 }) {
   if (
     ![volts, amps, oneWayM, dropPercent].every(Number.isFinite) ||
@@ -29,7 +30,7 @@ export function dcWirePower({
   const { ohmPerM } = wireProperties({
     rho20: copper.rho,
     alpha: copper.alpha,
-    tempC: 20,
+    tempC,
     diameterMm: awgDiameterMm(gauge),
   });
   const resistance = 2 * oneWayM * ohmPerM,
