@@ -1,6 +1,7 @@
 import { beginActivity } from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
 import { cadDetails, applyCadDetails } from "./cad-link-model.js";
+import { fieldHelp } from "./project-item-fields.js";
 import { requestResult } from "./request-result.js";
 const button = (...args) => window.BSUI.button(...args);
 export function cadLinkEditor(root, draft, name) {
@@ -101,6 +102,11 @@ export function cadLinkEditor(root, draft, name) {
       required: true,
       placeholder: "Paste the link copied from Dropbox",
     },
+  );
+  fieldHelp(
+    url,
+    "Dropbox link",
+    "In Dropbox, find the CAD file or folder and choose Share → Copy link. Paste the copied link here, then click Save link. Access follows the link’s sharing settings in Dropbox.",
   );
   root.append(
     project,
