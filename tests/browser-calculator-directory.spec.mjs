@@ -108,7 +108,7 @@ test("bolt and tap charts use plain OSG data and keep searches and reference sel
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
 
-test("the bolt reference is centered and wider tap charts scroll on phones", async ({ page }) => {
+test("bolt reference content aligns left in the centered page and wider tap charts scroll on phones", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/calculators.html#bolts-threads/screws/SHCS");
   const reference = page.locator(".bolt-reference");
@@ -119,14 +119,23 @@ test("the bolt reference is centered and wider tap charts scroll on phones", asy
     return Math.abs(bounds.left + bounds.width / 2 - document.documentElement.clientWidth / 2);
   });
   expect(await centerOffset(reference)).toBeLessThan(2);
-  expect(await centerOffset(boltTable)).toBeLessThan(2);
-  const drawing = reference.locator(".chart-photo");
-  expect(await drawing.evaluate((element) => {
-    const left = element.firstElementChild.getBoundingClientRect().left;
-    const right = element.lastElementChild.getBoundingClientRect().right;
-    return Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2);
-  })).toBeLessThan(2);
   expect((await reference.boundingBox()).width).toBeLessThan(1300);
+  const heading = reference.locator("#thread-panel .reference-heading h2");
+  const drawing = reference.locator(".chart-photo .screw-drawing");
+  const left = (await heading.boundingBox()).x;
+  expect(Math.abs((await boltTable.boundingBox()).x - left)).toBeLessThan(2);
+  expect(Math.abs((await drawing.boundingBox()).x - left)).toBeLessThan(2);
+  const units = await reference.getByRole("group", { name: "Units", exact: true }).boundingBox();
+  const styles = await reference.getByRole("group", { name: "Screw head style", exact: true }).boundingBox();
+  expect(styles.y).toBeGreaterThan(units.y);
+  expect(Math.abs(styles.x - left)).toBeLessThan(2);
+
+  await boltTable.getByRole("link", { name: "#0-80", exact: true }).click();
+  const detail = reference.locator("#detail-panel .detail-body");
+  await expect(detail).toBeVisible();
+  expect(Math.abs((await detail.boundingBox()).x - left)).toBeLessThan(2);
+  await reference.getByRole("link", { name: "Back to sizes", exact: true }).click();
+  await expect(boltTable).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await reference.getByRole("button", { name: "Taps", exact: true }).click();
