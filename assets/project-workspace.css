@@ -792,6 +792,8 @@
   padding-block: var(--space-3);
 }
 .project-code-status {
+  display: grid;
+  gap: var(--space-2);
   border: 0;
   padding: 0;
   margin-inline-start: auto;
@@ -871,8 +873,22 @@
   gap: var(--space-2);
 }
 .project-part-header-body .project-build-controls > :first-child,
+.project-build-controls > .project-placement-attention,
 .project-build-controls > .project-build-read {
   grid-column: 1 / -1;
+}
+.project-placement-notes:not([hidden]) {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  justify-items: start;
+}
+.project-placement-notes > .field-row {
+  width: 100%;
+}
+.project-placement-notes textarea {
+  min-width: 0;
+  width: 100%;
 }
 .project-build-controls > .project-build-read {
   border: 0;

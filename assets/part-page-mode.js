@@ -56,6 +56,8 @@ export function initPartPageMode(root, actions, ctx) {
         const target = event.target.closest?.(
           "button, input, select, textarea, [data-page-edit]",
         );
+        if (type === "paste" && target?.matches("textarea[data-page-read]"))
+          return;
         const reorder =
           type === "keydown" &&
           event.altKey &&

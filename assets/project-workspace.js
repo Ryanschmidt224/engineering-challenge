@@ -237,6 +237,8 @@ export function initProjectWorkspace(root = document) {
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
     const buildControls = node("div", "", "project-build-controls");
     if (!summary) {
+      buildControls.dataset.attentionTarget = "placement:" + occ.id;
+      buildControls.tabIndex = -1;
       let buildBusy = false;
       const status = field(
         "Status",
@@ -246,15 +248,64 @@ export function initProjectWorkspace(root = document) {
       );
       const statusSelect = readControl(status.querySelector("select"));
       buildControls.append(status);
+      const attentionArea = node("div", "", "project-placement-attention");
+      const attention = checkbox(
+        "Needs attention",
+        !!occ.attention,
+        async (value) => {
+          noteEditor.hidden = !value;
+          await updateBuild({ attention: value });
+          attentionInput.checked = !!occ.attention;
+          noteEditor.hidden = !occ.attention;
+          if (value && occ.attention) noteInput.focus();
+        },
+      );
+      const attentionInput = readControl(attention.querySelector("input"));
+      const noteEditor = node("div", "", "project-placement-notes");
+      noteEditor.hidden = !occ.attention;
+      const notes = field(
+        "Notes",
+        occ.attention_note,
+        () => {
+          saveNote.hidden = noteInput.value.trim() === occ.attention_note;
+        },
+        { type: "textarea" },
+      );
+      const noteInput = readControl(notes.querySelector("textarea"));
+      noteEditor.id = noteInput.id + "-editor";
+      attentionInput.setAttribute("aria-controls", noteEditor.id);
+      noteInput.rows = 2;
+      noteInput.maxLength = 2500;
+      const saveNote = readControl(
+        window.BSUI.button(
+          "Save note",
+          async () => {
+            if (await updateBuild({ attention_note: noteInput.value.trim() })) {
+              noteInput.value = occ.attention_note;
+              saveNote.hidden = true;
+            }
+          },
+          { small: true },
+        ),
+      );
+      saveNote.hidden = true;
+      noteEditor.append(notes, saveNote);
+      attentionArea.append(attention, noteEditor);
       async function updateBuild(patch) {
-        if (buildBusy) return;
+        if (buildBusy) return false;
         buildBusy = true;
-        const controls = buildControls.querySelectorAll("input,select");
+        const controls = buildControls.querySelectorAll(
+          "input,select,textarea,button",
+        );
         for (const control of controls) control.disabled = true;
-        const finish =
-          patch.build_status === undefined
-            ? null
-            : beginActivity(buildControls, "Saving status…");
+        const quantityChanged = Object.hasOwn(patch, "quantity");
+        const statusChanged = Object.hasOwn(patch, "build_status");
+        const finish = quantityChanged
+          ? null
+          : beginActivity(
+              buildControls,
+              statusChanged ? "Saving status…" : "Saving attention…",
+            );
         try {
           const currentState = client.state;
           const current = currentState.occurrences.find(
@@ -263,9 +314,9 @@ export function initProjectWorkspace(root = document) {
           const build = { ...buildFor(current), ...patch };
           const path = "/occurrences/" + occ.id;
           const previousRevision = currentState.project.revision;
-          if (patch.build_status === undefined) {
+          if (quantityChanged) {
             await action(path, { build }, "Build information saved.", "PATCH");
-            return;
+            return true;
           }
           const { revision } = await client.write(
             context.projectId,
@@ -274,29 +325,44 @@ export function initProjectWorkspace(root = document) {
             { build },
             previousRevision,
           );
-          occ.build_status = build.build_status;
+          const saved = {
+            build_status: build.build_status,
+            attention: Number(build.attention),
+            attention_note: build.attention_note,
+          };
+          Object.assign(occ, saved);
           if (
             client.state === currentState &&
             currentState.project.revision === revision
           ) {
-            current.build_status = build.build_status;
-            const mark = content.querySelector(
-              '[data-occurrence-id="' +
-                CSS.escape(occ.id) +
-                '"] .ui-status-mark',
-            );
-            updateTreeStatusMark(mark, occ.build_status);
+            Object.assign(current, saved);
+            if (statusChanged) {
+              const mark = content.querySelector(
+                '[data-occurrence-id="' +
+                  CSS.escape(occ.id) +
+                  '"] .ui-status-mark',
+              );
+              updateTreeStatusMark(mark, occ.build_status);
+            } else {
+              const view =
+                new URL(location.href).searchParams.get("view") || "part";
+              content
+                .querySelector(".project-tree")
+                ?.replaceWith(workspaceTree(view));
+            }
             buildControls.dispatchEvent(
-              new CustomEvent("placement-status-saved", {
+              new CustomEvent("placement-build-saved", {
                 detail: { previousRevision, revision },
               }),
             );
           }
           client.acknowledge(context.projectId);
-          notify("Status saved.");
+          notify(statusChanged ? "Status saved." : "Attention saved.");
+          return true;
         } catch (error) {
           statusSelect.value = occ.build_status;
           notify(error.message);
+          return false;
         } finally {
           finish?.();
           buildBusy = false;
@@ -313,17 +379,12 @@ export function initProjectWorkspace(root = document) {
             quantity:
               event.target.value === "" ? null : Number(event.target.value),
           });
-        const attention = checkbox(
-          "Needs attention",
-          !!occ.attention,
-          (value) => updateBuild({ attention: value }),
-        );
-        attention.dataset.pageEdit = "";
-        buildControls.append(quantity, attention);
+        buildControls.append(quantity);
       }
+      buildControls.append(attentionArea);
     }
     if (!summary && item.kind === "code") {
-      container.append(...codePartSections(context, item, occ, buildControls));
+      container.append(...codePartSections(context, item, buildControls));
       const legacy = window.BSUI.section({
         title: "Earlier part details",
         role: "code-legacy",
@@ -365,8 +426,9 @@ export function initProjectWorkspace(root = document) {
     if (summary)
       readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
     readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
-    if (occ.attention) readBuild.append(node("p", "Needs attention"));
-    if (occ.attention_note)
+    if (summary && occ.attention)
+      readBuild.append(node("p", "Needs attention"));
+    if (summary && occ.attention_note)
       readBuild.append(node("p", occ.attention_note, "project-attention-note"));
     if (!summary) {
       const picture = partPicture(context, item);
@@ -386,8 +448,6 @@ export function initProjectWorkspace(root = document) {
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));
       const headerBody = node("div", "", "project-part-header-body");
-      headerBody.dataset.attentionTarget = "placement:" + occ.id;
-      headerBody.tabIndex = -1;
       headerBody.append(identity);
       overview.append(headerBody);
       container.append(overview);
@@ -580,6 +640,28 @@ export function initProjectWorkspace(root = document) {
     create.disabled = false;
     area.replaceChildren(projectCatalog(ctx(), projects, create));
   }
+  function workspaceTree(view) {
+    return renderProjectTree(ctx(), {
+      showHidden,
+      onShowHidden: (value) => {
+        showHidden = value;
+        void refresh();
+      },
+      showDocuments,
+      onShowDocuments: (value) => {
+        showDocuments = value;
+        void refresh();
+      },
+      showWorkshop,
+      onShowWorkshop: (value) => {
+        showWorkshop = value;
+        void refresh();
+      },
+      selectedOccurrence: occurrenceId,
+      summarySelected: !itemId && view === "part",
+      collapsed: collapsedTree,
+    });
+  }
   async function showWorkspace(state, sequence, url) {
     if (itemId && !occurrenceId)
       occurrenceId =
@@ -632,26 +714,7 @@ export function initProjectWorkspace(root = document) {
     );
     const panes = node("div", "", "project-panes"),
       sidebar = node("aside", "", "project-sidebar"),
-      tree = renderProjectTree(ctx(), {
-        showHidden,
-        onShowHidden: (value) => {
-          showHidden = value;
-          void refresh();
-        },
-        showDocuments,
-        onShowDocuments: (value) => {
-          showDocuments = value;
-          void refresh();
-        },
-        showWorkshop,
-        onShowWorkshop: (value) => {
-          showWorkshop = value;
-          void refresh();
-        },
-        selectedOccurrence: occurrenceId,
-        summarySelected: !itemId && view === "part",
-        collapsed: collapsedTree,
-      }),
+      tree = workspaceTree(view),
       main = node("div", "", "project-main project-stack");
     sidebar.append(tree, pages);
     panes.append(sidebar, main);
