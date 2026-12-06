@@ -184,6 +184,7 @@ export function buildTestLogSection(ctx) {
   if (ctx.itemId) add.dataset.pageEdit = "";
   add.addEventListener("click", (event) => event.stopPropagation());
   section.aside.append(add);
+  section.body.classList.add("ui-stack");
   if (!entries.length)
     section.body.append(node("p", "No build or test entries yet.", "muted"));
   for (const entry of entries) {
@@ -194,8 +195,13 @@ export function buildTestLogSection(ctx) {
       });
     edit.setAttribute("aria-label", "Edit " + entry.title);
     if (ctx.itemId) edit.dataset.pageEdit = "";
-    const heading = node("div", "", "project-log-entry-heading");
+    const heading = node(
+      "div",
+      "",
+      "ui-information-panel__title project-log-entry-heading",
+    );
     panel.heading.replaceWith(heading);
+    panel.heading.classList.remove("ui-information-panel__title");
     heading.append(panel.heading, edit);
     panel.root.dataset.attentionTarget = "build-test:" + entry.id;
     if (ctx.itemId) panel.root.dataset.recordId = entry.id;
