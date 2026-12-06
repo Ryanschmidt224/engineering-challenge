@@ -133,6 +133,11 @@ export function renderProjectTree(
         ),
     },
   ];
+  const assemblyBOM = (occurrence) => ({
+    label: "Open subassembly BOM",
+    run: () =>
+      ctx.navigate(ctx.projectId, occurrence.item_id, "bom", occurrence.id),
+  });
   const header = node("div", "", "project-tree-header");
   const heading = node("div", "", "project-tree-heading-row");
   heading.append(
@@ -291,6 +296,7 @@ export function renderProjectTree(
                 assembly.occurrence.id,
               ),
           },
+          assemblyBOM(assembly.occurrence),
           {
             label: "Add another top-level assembly",
             run: () =>
@@ -426,6 +432,7 @@ export function renderProjectTree(
       const menu = (event) =>
         contextMenu(more, event, [
           ...addActions(item.is_assembly ? occurrence.id : parentId),
+          ...(item.is_assembly ? [assemblyBOM(occurrence)] : []),
           {
             label: "Move placement",
             run: () => placementEditor(local, { occurrence }),

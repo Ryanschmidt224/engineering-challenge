@@ -437,29 +437,6 @@ export function initProjectWorkspace(root = document) {
     container.append(details.root);
     const source = workshopSourceView(context, item);
 
-    if (item.is_assembly && !summary) {
-      const assembly = window.BSUI.section({
-        title: "Subassembly",
-        role: "subassembly",
-      });
-      assembly.body.append(
-        button("New part", () =>
-          editItem(context, null, null, { parentId: occ.id }),
-        ),
-        button("Add subassembly", () =>
-          editItem(context, null, null, { assembly: true, parentId: occ.id }),
-        ),
-        readControl(
-          button("Open subassembly BOM", () =>
-            navigate(projectId, item.id, "bom", occ.id),
-          ),
-        ),
-        readControl(
-          button("Open Archive", () => openHistory(item.id, null, "archive")),
-        ),
-      );
-      container.append(assembly.root);
-    }
     if (!summary)
       container.append(
         manufacturingSection(
