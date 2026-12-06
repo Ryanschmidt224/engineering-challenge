@@ -85,9 +85,13 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
     "textfield",
   );
   await expect(mill.getByLabel("Cost / part", { exact: true })).toBeDisabled();
-  await mill
-    .getByRole("button", { name: "Details for Mill", exact: true })
-    .click();
+  const millDetails = mill.getByRole("button", {
+    name: "Details for Mill",
+    exact: true,
+  });
+  const millCount = millDetails.locator(".mfg-child-count");
+  await expect(millCount).toBeHidden();
+  await millDetails.click();
   const more = (scope) =>
     scope.getByRole("button", { name: "Add", exact: true }).last();
   const choose = async (scope, kind) => {
@@ -112,6 +116,8 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await mill.getByLabel("Add to operation").selectOption("document");
   await fill(mill, "Linked Document", "https://example.test/mill-setup.pdf");
   await done(mill).click();
+  await expect(millCount).toHaveText("1");
+  await expect(millDetails).toHaveAccessibleDescription("1 entry");
   await expect(
     mill.getByRole("link", { name: "https://example.test/mill-setup.pdf" }),
   ).toHaveAttribute("href", "https://example.test/mill-setup.pdf");
@@ -162,9 +168,10 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await expect(
     mill.getByRole("img", { name: "Mill operation photo" }),
   ).toBeVisible();
-  await mill
-    .getByRole("button", { name: "Details for Mill", exact: true })
-    .click();
+  await millDetails.click();
+  await expect(millDetails).toHaveAttribute("aria-expanded", "false");
+  await expect(millCount).toBeVisible();
+  await expect(millCount).toHaveText("6");
 
   await add.click();
   const outside = rows.nth(1);
@@ -302,18 +309,32 @@ test("four mill setups retain independent entries and reopen after reload", asyn
   page,
   context,
   request,
-}) => {
+}, testInfo) => {
   const f = await setup(page, context, request);
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');
   await view.locator(":scope > summary").click();
-  await view.getByRole("button", { name: "Add operation", exact: true }).click();
+  await view
+    .getByRole("button", { name: "Add operation", exact: true })
+    .click();
   await view.getByLabel("Operation", { exact: true }).selectOption("Mill");
-  await view.getByRole("button", { name: "Details for Mill" }).click();
-  const names = ["First side", "Flip and finish", "Side holes", "Final machining"];
+  const operation = view.getByRole("button", {
+    name: "Details for Mill",
+    exact: true,
+  });
+  await operation.click();
+  const names = [
+    "First side",
+    "Flip and finish",
+    "Side holes",
+    "Final machining",
+  ];
   const sections = view.locator(".mfg-setup");
   for (const [index, name] of names.entries()) {
     await view.getByRole("button", { name: "Add setup", exact: true }).click();
+    await expect(operation.locator(".mfg-child-count")).toHaveText(
+      String(index + 1),
+    );
     const section = sections.nth(index);
     const control = section.getByLabel("Setup " + (index + 1) + " name");
     await expect(control).toBeFocused();
@@ -324,19 +345,37 @@ test("four mill setups retain independent entries and reopen after reload", asyn
     await section.getByLabel("Note", { exact: true }).fill("Notes for " + name);
     await section.getByRole("button", { name: "Done", exact: true }).click();
     await section.locator(":scope > summary").click();
+    await expect(
+      section.locator(":scope > summary .mfg-child-count"),
+    ).toHaveText("1");
   }
   await expect
-    .poll(async () => (await f.plan())?.operations[0]?.setups?.map(
-      (setup) => setup.details[0]?.value,
-    ))
+    .poll(async () =>
+      (await f.plan())?.operations[0]?.setups?.map(
+        (setup) => setup.details[0]?.value,
+      ),
+    )
     .toEqual(names.map((name) => "Notes for " + name));
 
   await page.reload();
   await view.locator(":scope > summary").click();
-  await view.getByRole("button", { name: "Details for Mill" }).click();
+  await expect(operation).toHaveAccessibleDescription("4 setups");
+  await expect(operation.locator(".mfg-child-count")).toBeVisible();
+  await operation.click();
   await expect(sections).toHaveCount(4);
   const third = sections.nth(2);
   await third.locator(":scope > summary").click();
-  await expect(third.getByText("Notes for Side holes", { exact: true })).toBeVisible();
-  await expect(sections.first().getByText("Notes for First side", { exact: true })).toBeHidden();
+  await expect(
+    third.getByText("Notes for Side holes", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    sections.first().getByText("Notes for First side", { exact: true }),
+  ).toBeHidden();
+  await page.getByRole("button", { name: "Done editing", exact: true }).click();
+  await view.screenshot({
+    path: testInfo.outputPath("manufacturing-view.png"),
+  });
+  await page.getByRole("button", { name: "Edit page", exact: true }).click();
+  await third.getByRole("button", { name: "Remove note", exact: true }).click();
+  await expect(third.locator(":scope > summary .mfg-child-count")).toBeHidden();
 });

@@ -1,5 +1,5 @@
 import { node } from "../workshop-ui.js";
-import { action, edit, field, labeled } from "./controls.js";
+import { action, childCount, edit, field, labeled } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { MAX_SETUPS } from "./model.js";
 
@@ -7,7 +7,7 @@ export function operationSetups(
   ctx,
   draft,
   operation,
-  { entryDrafts, openSetups, refresh },
+  { entryDrafts, openSetups, onSetupsChange, refresh },
 ) {
   const root = node("div", "", "mfg-setups");
   const setups = operation.setups || [];
@@ -25,6 +25,9 @@ export function operationSetups(
       const heading = node("summary");
       const title = node("strong", setup.title);
       heading.append(node("span", name, "mfg-setup-number"), title);
+      const count = childCount(heading);
+      const updateCount = () => count(setup.details.length);
+      updateCount();
       const control = field(
         name + " name",
         setup.title,
@@ -37,6 +40,7 @@ export function operationSetups(
       );
       const details = operationDetails(ctx, draft, setup, {
         entryDrafts,
+        onDetailsChange: updateCount,
         refresh,
       });
       const remove = action("Remove setup", async () => {
@@ -52,6 +56,7 @@ export function operationSetups(
         entryDrafts.delete(setup.id);
         openSetups.delete(setup.id);
         draft.save();
+        onSetupsChange();
         render();
         root.querySelector(".mfg-add-setup")?.focus();
       });
@@ -71,6 +76,7 @@ export function operationSetups(
         operation.setups = setups;
         openSetups.add(id);
         draft.save();
+        onSetupsChange();
         render(id);
       });
       add.classList.add("mfg-add-setup");

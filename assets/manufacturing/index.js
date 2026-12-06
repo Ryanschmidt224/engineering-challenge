@@ -5,6 +5,7 @@ import { readControl } from "../part-page-mode.js";
 import {
   action,
   cell,
+  childCount,
   compactTime,
   edit,
   field,
@@ -232,7 +233,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       moveOperation(op, id, after),
     );
     const reveal = action(
-      expanded.has(op.id) ? "⌄" : "›",
+      "",
       () => {
         if (expanded.has(op.id)) expanded.delete(op.id);
         else expanded.add(op.id);
@@ -247,6 +248,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const revealLabel = "Details for " + (op.title || "operation");
     reveal.setAttribute("aria-label", revealLabel);
     reveal.setAttribute("aria-expanded", String(expanded.has(op.id)));
+    const count = childCount(reveal);
+    const updateCount = () => count(op.details.length, op.setups?.length ?? 0);
+    updateCount();
     handles.append(reorder, reveal);
     const allTypes = [
       ...new Set([
@@ -353,6 +357,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       const details = operationDetails(ctx, draft, op, {
         custom: custom.has(op.id),
         onChange: syncName,
+        onDetailsChange: updateCount,
         entryDrafts,
         refresh: render,
       });
@@ -361,6 +366,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           operationSetups(ctx, draft, op, {
             entryDrafts,
             openSetups,
+            onSetupsChange: updateCount,
             refresh: render,
           }),
         );

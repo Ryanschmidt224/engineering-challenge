@@ -29,7 +29,7 @@ export function operationDetails(
   ctx,
   draft,
   op,
-  { custom, onChange, entryDrafts, refresh },
+  { custom, onChange, onDetailsChange, entryDrafts, refresh },
 ) {
   const root = node("div", "", "mfg-details");
   if (custom) {
@@ -84,6 +84,7 @@ export function operationDetails(
     }
     if (!state.existing) op.details.push(detail);
     close();
+    onDetailsChange();
     if (!root.isConnected) refresh();
   }
   function render(focus = false) {
@@ -149,6 +150,7 @@ export function operationDetails(
       op.details = op.details.filter((entry) => entry !== detail);
       draft.save();
       render();
+      onDetailsChange();
     });
     remove.setAttribute("aria-label", "Remove " + label.toLowerCase());
     row.append(
