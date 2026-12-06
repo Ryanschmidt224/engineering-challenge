@@ -11,6 +11,22 @@ export const action = (label, run, { read = false } = {}) => {
   if (run) control.addEventListener("click", run);
   return read ? readControl(control) : edit(control);
 };
+export function childCount(control) {
+  const badge = node("span", "", "mfg-child-count");
+  badge.setAttribute("aria-hidden", "true");
+  control.append(badge);
+  return (entries, setups = 0) => {
+    const count = entries + setups;
+    badge.hidden = count === 0;
+    badge.textContent = count ? String(count) : "";
+    control.title = [
+      entries ? entries + (entries === 1 ? " entry" : " entries") : "",
+      setups ? setups + (setups === 1 ? " setup" : " setups") : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
+}
 export function field(
   label,
   value,

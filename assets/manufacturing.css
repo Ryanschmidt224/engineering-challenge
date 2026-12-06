@@ -41,21 +41,34 @@
   overflow-x: auto;
 }
 .mfg-table {
+  --mfg-gutter: 3.6rem;
   min-width: 40rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.3rem;
 }
 .mfg-grid {
   display: grid;
   grid-template-columns:
-    2.5rem minmax(6rem, 1.35fr) minmax(6.4rem, 1.25fr)
+    var(--mfg-gutter) minmax(6rem, 1.35fr) minmax(6.4rem, 1.25fr)
     minmax(5.3rem, 1fr) repeat(5, minmax(3.3rem, 0.73fr));
   gap: 0.3rem;
   align-items: center;
+  padding-inline: 0.3rem;
 }
 .mfg-head {
   font-size: 0.79rem;
   line-height: 1.22;
-  padding-bottom: 0.36rem;
+  padding-block: 0.38rem;
   align-items: end;
+  background: var(--color-surface-muted);
+  border-start-start-radius: 0.25rem;
+  border-start-end-radius: 0.25rem;
+}
+.mfg-head > div {
+  padding-inline: 0.36rem;
+}
+.mfg-head > :nth-child(n + 5) {
+  text-align: right;
 }
 .mfg-head small {
   display: block;
@@ -69,15 +82,15 @@
 .mfg-operation {
   border-top: 1px solid var(--color-border);
 }
-.mfg-operation:last-child {
-  border-bottom: 1px solid var(--color-border);
+.mfg-operation:nth-child(even) > .mfg-operation-line {
+  background: var(--color-surface-muted);
 }
 .mfg-operation-line {
   padding-block: 0.25rem;
 }
 .mfg-handles {
   display: flex;
-  justify-content: center;
+  justify-content: start;
   align-items: center;
   gap: 0.05rem;
 }
@@ -95,8 +108,42 @@
 .mfg-grip:active {
   cursor: grabbing;
 }
-.mfg-reveal {
+.mfg-handles .mfg-reveal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  min-height: 1.7rem;
+  padding: 0.2rem 0.28rem;
+  border-radius: 0.22rem;
+}
+.mfg-reveal:hover,
+.mfg-reveal[aria-expanded="true"] {
+  background: var(--color-surface-inset);
+}
+.mfg-reveal::before {
+  content: "";
+  width: 0.35rem;
+  height: 0.35rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.mfg-reveal[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.mfg-child-count:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1rem;
+  padding: 0.15em 0.25em;
+  border-radius: 0.3rem;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+  font-size: 0.71rem;
   font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 .mfg-drag-source {
   opacity: 0.55;
@@ -124,6 +171,13 @@
   font-size: 0.88rem;
   font-weight: 400;
   background: var(--color-surface);
+}
+.mfg-read-cell:not(.mfg-unavailable) {
+  border-color: transparent;
+  background: transparent;
+}
+.mfg-measure {
+  font-variant-numeric: tabular-nums;
 }
 [data-section="manufacturing"] :is(input:disabled, select:disabled),
 .mfg-unavailable {
@@ -173,9 +227,15 @@
   color: var(--color-text-muted);
 }
 .mfg-details {
-  border-left: 1px solid var(--color-border);
-  padding: 0.25rem 0.55rem;
-  margin: 0 0 0.3rem 2.5rem;
+  border-inline-start: 1px solid var(--color-border-strong);
+  padding: 0.2rem 0.6rem;
+  margin: 0.25rem 0.45rem 0.35rem var(--mfg-gutter);
+  background: var(--color-surface-muted);
+  font-size: 0.88rem;
+}
+.project-part-page:not(.is-editing)
+  .mfg-details:not(:has(.mfg-entry-list > .mfg-entry, .mfg-setup)) {
+  display: none;
 }
 .mfg-note-text {
   white-space: pre-wrap;
@@ -198,8 +258,12 @@
 .mfg-entry[hidden] {
   display: none;
 }
+.mfg-entry-list > .mfg-entry:last-child {
+  border-bottom: 0;
+}
 .mfg-entry .mfg-detail-label {
   min-width: 5rem;
+  padding-top: 0;
 }
 .mfg-entry > select {
   flex: 0 1 12rem;
@@ -228,7 +292,6 @@
   font-size: 0.85rem;
 }
 .mfg-estimate {
-  border-top: 1px solid var(--color-border);
   margin-top: 0.4rem;
   padding-top: 0.4rem;
   font-size: 0.88rem;
@@ -280,7 +343,7 @@
     min-width: 0;
   }
   .mfg-grid {
-    grid-template-columns: 2.35rem repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--mfg-gutter) repeat(3, minmax(0, 1fr));
   }
   .mfg-head .mfg-cost-column,
   .mfg-head > :nth-child(n + 5),
@@ -326,6 +389,9 @@
 .mfg-setup > summary {
   cursor: pointer;
   padding: 0.25rem 0;
+}
+.mfg-setup .mfg-child-count {
+  margin-inline-start: 0.5rem;
 }
 
 .mfg-setup-number {
