@@ -5,10 +5,10 @@ for(const path of ["/calculators.html","/knowledge.html#calculators"])for(const 
  const loaded=[];page.on("request",request=>loaded.push(new URL(request.url()).pathname));
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators",exact:true});
- await expect(grid.locator(".ui-project-card")).toHaveCount(4);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(grid.locator(".ui-project-card")).toHaveCount(5);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
- await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Ohm's law"]);
- await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law"]);await search.fill("does-not-exist");await expect(root.getByText("No calculators match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
+ await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Ohm's law","DC wire power"]);
+ await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No calculators match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
  await root.locator(".project-filter-menu > summary").click();await root.getByRole("button",{name:"Machining 1",exact:true}).click();await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);
  await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("no topic");await expect(root.getByRole("button",{name:"Machining 1",exact:true})).toBeVisible();await root.getByRole("button",{name:"Clear selected",exact:true}).click();await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("");await root.locator(".project-filter-menu > summary").click();
  await search.fill("spindle");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("ft/min");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("m/s");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("Ω");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law"]);await search.fill("mm");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("voltage");
@@ -36,4 +36,26 @@ test("Workshop and Knowledge return to current Projects",async({page})=>{
 
 for(const width of [390,1440])test("Lessons Learned contains collapsed calculators without a main navigation tab at "+width,async({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");const nav=page.getByRole("navigation",{name:"Main navigation"});await expect(nav.getByRole("link")).toHaveText(["Projects","Lessons Learned","The Workshop"]);await expect(page.getByRole("heading",{name:"Lessons Learned",exact:true})).toBeVisible();const section=page.locator("#calculators > details");await expect(section).not.toHaveAttribute("open","");await section.locator(":scope > summary").click();await page.getByRole("button",{name:"Open Ohm's law",exact:true}).click();await expect(page.locator(".calculator-output")).toHaveText("Current 2 A · Power 24 W");await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+});
+
+test("DC wire power compares gauges and applies a verified rating", async ({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/calculators.html");
+ await page.getByRole("button",{name:"Open DC wire power",exact:true}).click();
+ const table=page.getByRole("region",{name:"DC wire gauge comparison",exact:true});
+ const row=table.getByRole("row").filter({has:page.getByRole("rowheader",{name:"22",exact:true})});
+ await expect(row).toContainText("0.194 V (0.81%)");
+ await expect(row).toContainText("Drop OK · rating needed");
+ await row.getByLabel("Verified current limit for 22 AWG",{exact:true}).fill("1.5");
+ await expect(row).toContainText("35.78 W / 1.5 A");
+ await expect(row).toContainText("Over current rating");
+ await page.getByRole("button",{name:"5 V",exact:true}).click();
+ await expect(row).toContainText("Over drop target");
+ await page.getByRole("combobox",{name:"Load units",exact:true}).selectOption("W");
+ await page.getByLabel("Load",{exact:true}).fill("10");
+ await expect(row).toContainText("0.194 V (3.87%)");
+ await page.getByLabel("One-way length",{exact:true}).clear();
+ await expect(page.locator("[data-result]")).toContainText("Enter positive voltage and length");
+ await expect(row.getByRole("cell").first()).toHaveText("—");
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
