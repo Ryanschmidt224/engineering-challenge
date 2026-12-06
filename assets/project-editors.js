@@ -115,8 +115,8 @@ export function editable(
     uploading = false;
   const close = () => {
     if (!busy && !uploading)
-      if (mount) void ctx.navigate(ctx.projectId);
-      else if (onCancel) onCancel();
+      if (onCancel) onCancel();
+      else if (mount) void ctx.navigate(ctx.projectId);
       else dialog.close();
   };
   const cancel = button("Cancel", close),
@@ -157,7 +157,8 @@ export function editable(
   form.append(scroll, footer);
   form.classList.add("project-editor-form", "ui-editor-fields");
   const guard = check ? guardAction(saveButton, fields, check) : null;
-  dialog.addEventListener("close", () => guard?.dispose(), { once: true });
+  if (guard)
+    dialog.addEventListener("close", () => guard.dispose(), { once: true });
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (busy || uploading || (guard && !guard.ready())) return;
@@ -195,7 +196,7 @@ export function editable(
   };
   if (mount) {
     if (!dialog.open) dialog.replaceChildren();
-    mount.replaceChildren(node("h2", title), form);
+    mount.replaceChildren(...(title ? [node("h2", title)] : []), form);
   } else {
     dialog.classList.remove("bs-confirmation", "workshop-import-dialog");
     dialog.removeAttribute("aria-labelledby");

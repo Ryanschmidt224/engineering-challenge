@@ -1,3 +1,4 @@
+import {codeSourceFileIds} from "../../assets/project-code-model.js";
 import {recordedPart} from "../../assets/project-record-context.js";
 import {partNumberReservations} from "./project-part-numbers.js";
 import {canonicalJSON,sha256,CommandConflict} from "./project-command.js";
@@ -82,7 +83,8 @@ export async function configurationPlan(db,project,item,occurrence,file,{shallow
  const sharedKey=item.id+":"+fingerprint;if(cache?.plans.has(sharedKey))return cache.plans.get(sharedKey);
  const existing=cache?cache.configurations.get(item.id+":"+fingerprint):await statement(db,"SELECT id FROM engine_configurations WHERE project_id=? AND item_id=? AND fingerprint=?",projectId,item.id,fingerprint).first();
  const id=existing?.id||crypto.randomUUID();
- const written=new WeakSet(),plan={id,snapshot,cache,write(w){if(written.has(w))return;written.add(w);for(const child of children)child.write(w);if(existing)return;w.insert("engine_configurations",{id,project_id:projectId,item_id:item.id,fingerprint,snapshot:JSON.stringify(snapshot),created_at:w.createdAt});if(file)addFileLinks(w,projectId,{configuration_id:id},[file]);}};if(cache)cache.plans.set(sharedKey,plan);return plan;
+ const sources=codeSourceFileIds(snapshot.item.fields.code),attachments=!existing&&sources.length?await readyFiles(db,projectId,sources):[];
+ const written=new WeakSet(),plan={id,snapshot,cache,write(w){if(written.has(w))return;written.add(w);for(const child of children)child.write(w);if(existing)return;w.insert("engine_configurations",{id,project_id:projectId,item_id:item.id,fingerprint,snapshot:JSON.stringify(snapshot),created_at:w.createdAt});const linked=[...attachments];if(file&&!sources.includes(file.id))linked.push(file);addFileLinks(w,projectId,{configuration_id:id},linked);}};if(cache)cache.plans.set(sharedKey,plan);return plan;
 }
 export function addEvent(w,projectId,itemId,type,title,payload={},summary="",id=crypto.randomUUID()){
  w.insert("engine_events",{id,project_id:projectId,item_id:itemId,type,title,summary,payload:JSON.stringify(payload),created_at:w.createdAt});return id;
