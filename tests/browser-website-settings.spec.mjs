@@ -5,8 +5,15 @@ test('website settings supply discrete tags and default owners, and header edits
  const {cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.goto('/project.html');await openWebsiteSettings(page);
  await page.getByRole('button',{name:'Add owner',exact:true}).click();await page.getByLabel('Owner 4',{exact:true}).fill('Alex');await page.getByLabel('Default project owner',{exact:true}).selectOption('Alex');await page.getByRole('button',{name:'Add tag',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).fill('Bench test');await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.screenshot({path:testInfo.outputPath('website-settings.png'),fullPage:true});
  await page.getByRole('link',{name:'Back to projects',exact:true}).click();await page.getByRole('button',{name:'New project',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Alex');await page.getByLabel('Project name',{exact:true}).fill('Settings choices');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();const projectId=new URL(page.url()).searchParams.get('project');
- const summary=page.locator('[data-section="summary-details"]'),edit=summary.getByRole('button',{name:'Edit description',exact:true});await expect(edit).toBeHidden();await summary.locator(':scope > summary').click();await expect(edit).toBeVisible();await expect(edit).toHaveClass(/ui-button--quiet/);await edit.click();const dialog=page.getByRole('dialog');await expect(summary).toHaveAttribute('open','');await expect(dialog.getByRole('textbox',{name:'Tags',exact:true})).toHaveCount(0);await dialog.getByRole('checkbox',{name:'Bench test',exact:true}).check();await dialog.getByLabel('Short description (40 characters max)',{exact:true}).fill('Discrete choices');await dialog.getByRole('button',{name:'Save description',exact:true}).click();await expect(dialog).not.toBeVisible();
- const intent=page.locator('[data-section="summary-intent"]');await summary.locator(':scope > summary').click();await intent.getByRole('button',{name:'Record original intent',exact:true}).click();await expect(dialog.getByLabel('What was my initial plan?',{exact:true})).toHaveCount(0);await dialog.getByLabel('What am I trying to accomplish?',{exact:true}).fill('Test this behavior');await dialog.getByRole('button',{name:'Record original intent',exact:true}).click();await expect(dialog).not.toBeVisible();await summary.locator(':scope > summary').click();await expect(intent.getByRole('button',{name:'Edit original intent',exact:true})).toBeVisible();
+ const summary=page.locator('[data-section="summary-details"]');
+ await summary.locator(':scope > summary').click();
+ await expect(summary.getByRole('textbox',{name:'Tags',exact:true})).toHaveCount(0);
+ await summary.getByRole('checkbox',{name:'Bench test',exact:true}).check();
+ await summary.getByLabel('Short description (40 characters max)',{exact:true}).fill('Discrete choices');
+ await summary.getByLabel('Goal',{exact:true}).fill('Test this behavior');
+ await summary.getByRole('button',{name:'Save project details',exact:true}).click();
+ await page.getByRole('button',{name:'Done editing',exact:true}).click();
+ await expect(summary.locator('[data-section="summary-intent"]')).toContainText('Test this behavior');
  const cost=page.locator('[data-section="summary-cost"]');await cost.locator(':scope > summary').click();await expect(cost.locator(':scope > summary').getByRole('button',{name:'Edit project prices',exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('summary-header-edits.png'),fullPage:true});
  await page.getByRole('button',{name:'All projects',exact:true}).click();await page.getByLabel('Filter projects by owner',{exact:true}).selectOption('Alex');await expect(page.getByRole('button',{name:/^Open P\d+ — Settings choices$/,exact:true})).toBeVisible();
  await openWebsiteSettings(page);await page.getByLabel('Owner 4',{exact:true}).locator('..').getByRole('button',{name:'Remove',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).locator('..').getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.getByRole('link',{name:'Back to projects',exact:true}).click();await page.getByLabel('Filter projects by owner',{exact:true}).selectOption('Alex');await page.getByRole('button',{name:/^Open P\d+ — Settings choices$/,exact:true}).click();await page.getByRole('button',{name:'Project settings',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Alex');
@@ -44,8 +51,8 @@ test('settings refresh across tabs without replacing an open project draft',asyn
  await page.getByRole('button',{name:'Create project',exact:true}).click();
  await expect(page.getByRole('dialog')).not.toBeVisible();
  const summary=page.locator('[data-section="summary-details"]');
- await summary.locator(':scope > summary').click();await summary.getByRole('button',{name:'Edit description',exact:true}).click();
- await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Bench test',exact:true})).toBeVisible();
+ await summary.locator(':scope > summary').click();
+ await expect(summary.getByRole('checkbox',{name:'Bench test',exact:true})).toBeVisible();
  await settingsPage.close();
 });
 

@@ -18,8 +18,6 @@ const src = (ctx, file) =>
   "?inline=1";
 const fileOf = (ctx, row) =>
   ctx.client.state.files.find((file) => file.id === row.file_id);
-// Keep a gallery open across the page refresh that follows each save.
-const opened = new Set();
 // Ordered photo rows are authoritative. Old standalone pictures remain visible
 // until their next reorder converts that same row into a gallery member.
 export function photosFor(state, itemId = null) {
@@ -184,12 +182,8 @@ function editCaption(ctx, row) {
 
 // Shared ordered gallery for project summaries, parts and subassemblies.
 // Viewer position belongs to this mounted component, never a cross-page cache.
-export function orderedPhotoGallery(
-  ctx,
-  { itemId = null, title = "Photos" } = {},
-) {
-  const key = ctx.projectId + ":" + (itemId || "project"),
-    photos = photosFor(ctx.client.state, itemId);
+export function orderedPhotoGallery(ctx, { itemId = null, title = "" } = {}) {
+  const photos = photosFor(ctx.client.state, itemId);
   const root = node("section", "", "project-photo-gallery"),
     header = node("div", "", "part-photo-heading"),
     layout = node("div", "", "part-photo-layout"),
@@ -216,32 +210,13 @@ export function orderedPhotoGallery(
   slot.setAttribute("role", "region");
   slot.setAttribute("aria-label", "Photo viewer");
   slot.tabIndex = 0;
-  let open = opened.has(key),
-    index = 0,
+  let index = 0,
     busy = false;
-  const toggle = button(
-    open ? "Done" : "Edit photos",
-    () => {
-      open = !open;
-      open ? opened.add(key) : opened.delete(key);
-      setExpanded();
-    },
-    { variant: open ? "primary" : "", small: true },
-  );
-  toggle.classList.add("part-photo-toggle");
-  root.bsFinishPhotoEditing = () => {
-    if (busy) return;
-    open = false;
-    opened.delete(key);
-    setExpanded();
-  };
-  function setExpanded() {
-    toggle.textContent = open ? "Done" : "Edit photos";
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.classList.toggle("ui-button--primary", open);
+  library.dataset.pageEdit = "";
+  root.bsSetPhotoEditing = (open) => {
     library.hidden = !open;
     layout.classList.toggle("part-photo-layout--collapsed", !open);
-  }
+  };
   root.bsPhotoGallery = () =>
     photos
       .map((photo) => {
@@ -293,7 +268,6 @@ export function orderedPhotoGallery(
     busy = true;
     layout.inert = true;
     layout.setAttribute("aria-busy", "true");
-    toggle.disabled = true;
     orderStatus.hidden = false;
     orderProgress.hidden = false;
     orderMessage.textContent = "Saving photo order…";
@@ -347,7 +321,6 @@ export function orderedPhotoGallery(
       busy = false;
       layout.inert = false;
       layout.setAttribute("aria-busy", "false");
-      toggle.disabled = false;
       orderProgress.hidden = true;
     }
   }
@@ -487,11 +460,14 @@ export function orderedPhotoGallery(
   upload.append(button("Add photos", choose.open), paste, choose.input);
   library.append(grid, upload, feedback.root);
   acceptDrops(library, add);
-  header.append(node("strong", title), toggle);
+  if (title) {
+    header.append(node("strong", title));
+    root.append(header);
+  }
   main.append(slot, navigation);
   layout.append(main, library);
-  root.append(header, orderStatus, layout);
-  setExpanded();
+  root.append(orderStatus, layout);
+  root.bsSetPhotoEditing(false);
   renderView();
   return root;
 }
@@ -502,18 +478,14 @@ export function partPicture(ctx, item) {
     role: "part-photo-section",
     open: true,
   });
-  const gallery = orderedPhotoGallery(ctx, { itemId: item.id, title });
-  const header = gallery.querySelector(".part-photo-heading");
-  const edit = header.querySelector("button");
-  edit.addEventListener("click", (event) => event.stopPropagation());
-  section.aside.append(edit);
-  header.remove();
-  section.body.append(gallery);
+  section.body.append(orderedPhotoGallery(ctx, { itemId: item.id }));
   return section.root;
 }
 export function projectPicture(ctx, { assembly = null } = {}) {
   const holder = node("div", "", "project-photos");
-  holder.append(orderedPhotoGallery(ctx, { title: "Project photos" }));
+  holder.append(
+    orderedPhotoGallery(ctx, { title: assembly ? "Project photos" : "" }),
+  );
   if (assembly)
     holder.append(
       orderedPhotoGallery(ctx, {

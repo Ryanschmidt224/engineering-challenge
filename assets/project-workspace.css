@@ -328,11 +328,6 @@
 .project-part-details .ui-field-row__value {
   font-weight: 500;
 }
-.project-attention-note {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .project-tree-row > .list-card:not([aria-current="true"]):hover {
   background: var(--color-surface);
 }
@@ -773,7 +768,8 @@
 }
 
 /* Part reading and editing share one layout; only explicit read actions remain. */
-.project-part-page:not(.is-editing) button:not([data-page-read]),
+.project-part-page:not(.is-editing, [data-page-edit-scope])
+  button:not([data-page-read]),
 .project-part-page:not(.is-editing) [data-page-edit],
 .project-part-page:not(.is-editing) .part-photo-library {
   display: none;
@@ -877,18 +873,11 @@
 .project-build-controls > .project-build-read {
   grid-column: 1 / -1;
 }
-.project-placement-notes:not([hidden]) {
-  display: grid;
+.project-placement-attention {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
-  justify-items: start;
-}
-.project-placement-notes > .field-row {
-  width: 100%;
-}
-.project-placement-notes textarea {
-  min-width: 0;
-  width: 100%;
 }
 .project-build-controls > .project-build-read {
   border: 0;
@@ -924,7 +913,7 @@
   }
 }
 
-.project-part-page:not(.is-editing)
+.project-part-page:not(.is-editing, [data-page-edit-scope])
   .ui-section__actions:not(:has([data-page-read], a:not([data-page-edit]))) {
   display: none;
 }

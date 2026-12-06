@@ -3,6 +3,10 @@ import { normalizeOverview } from "../../assets/project-overview-model.js";
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
 import { readyFiles } from "./project-state.js";
 export async function editOverview(db, input, project, data) {
+  const summaryChange = ["summary", "details"].includes(data.action);
+  const intentChange =
+    data.action === "intent" ||
+    (data.action === "details" && data.record !== undefined);
   const saved = normalizeOverview(project.overview || {}),
     next = structuredClone(saved),
     record = {
@@ -18,17 +22,10 @@ export async function editOverview(db, input, project, data) {
     next.cadLinks = data.cadLinks;
   } else if (data.action === "cad-note") {
     next.cadNote = data.cadNote;
-  } else if (data.action === "summary") {
+  } else if (summaryChange) {
     next.shortSummary = data.shortSummary;
     next.description = data.description;
     next.tags = data.tags;
-  } else if (data.action === "intent") {
-    if (saved.intent && (!data.record?.reason || !data.record.reason.trim()))
-      throw Error("A reason is required when editing original intent.");
-    if (saved.intent && !next.intentVersions.length)
-      next.intentVersions.push(saved.intent);
-    next.intent = { ...record, preExistingMilestones: saved.milestones.length };
-    next.intentVersions.push(next.intent);
   } else if (data.action === "milestone") {
     if (data.id) {
       const at = next.milestones.findIndex((entry) => entry.id === data.id);
@@ -55,9 +52,17 @@ export async function editOverview(db, input, project, data) {
     const at = next.notes.findIndex((v) => v.id === data.id);
     if (at < 0) throw Error("Note not found.");
     next.notes.splice(at, 1);
-  } else throw Error("Unknown overview action.");
+  } else if (!intentChange) throw Error("Unknown overview action.");
+  if (intentChange) {
+    if (saved.intent && (!data.record?.reason || !data.record.reason.trim()))
+      throw Error("A reason is required when editing original intent.");
+    if (saved.intent && !next.intentVersions.length)
+      next.intentVersions.push(saved.intent);
+    next.intent = { ...record, preExistingMilestones: saved.milestones.length };
+    next.intentVersions.push(next.intent);
+  }
   const clean = normalizeOverview(next);
-  if (data.action === "summary") {
+  if (summaryChange) {
     const settings = await readWebsiteSettings(db);
     if (
       clean.tags.some(
