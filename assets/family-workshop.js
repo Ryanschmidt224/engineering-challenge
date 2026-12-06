@@ -447,11 +447,11 @@ function editor(entity, title, record) {
       renderDetail();
     }),
   );
-  footer.classList.add("form-actions");
-  form.append(footer);
+  footer.classList.add("form-actions", "workshop-editor-footer");
   detail.append(form);
   if (record.revision) renderAttachments(detail, entity, record.id, true);
   else header.append(help("Files & links", "saveBeforeFiles"));
+  detail.append(footer);
 }
 function renderProductEditor(form, record, set) {
   form.classList.add("workshop-product-editor", "ui-editor-fields");
@@ -561,8 +561,9 @@ function renderDetail() {
   const product = data.products.find((p) => p.id === selectedProduct);
   const entity = product ? "product" : "family",
     record = product || selected;
-  const heading = node("div", "", "detail-heading");
-  heading.append(
+  const heading = node("div", "", "detail-heading"),
+    identity = node("div");
+  identity.append(
     node("p", categoryPath(selected.category_id), "eyebrow"),
     node("h2", product ? product.name : selected.name),
   );
@@ -599,13 +600,14 @@ function renderDetail() {
     }),
   );
   if (entity !== "family")
-    heading.append(
+    identity.append(
       button(
         "Family: " + selected.name,
         () => changeSelection({ familyId: selectedFamily }),
         "button--quiet",
       ),
     );
+  heading.prepend(identity);
   if (record.archived)
     heading.append(
       node(
