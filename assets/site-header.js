@@ -1,7 +1,7 @@
 import { initBackupReminder } from "./backup-reminder-banner.js";
 import { initProjectSignin } from "./project-signin.js";
 import { contextMenu } from "./context-menu.js";
-// One header structure for Projects, Workshop and Knowledge.
+// Shared top-level navigation.
 export function initSiteHeader() {
   const header = document.querySelector("[data-site-header]");
   if (!header || header.dataset.headerReady) return;
@@ -22,6 +22,7 @@ export function initSiteHeader() {
   for (const [id, label, href] of [
     ["home", "Projects", projectHref],
     ["knowledge", "Lessons Learned", "knowledge.html"],
+    ["calculators", "Calculators", "calculators.html"],
     ["commonparts", "The Workshop", "workshop.html"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);
@@ -82,19 +83,10 @@ export function initSiteHeader() {
   sizeHeader();
   if (typeof ResizeObserver !== "undefined")
     new ResizeObserver(sizeHeader).observe(header);
-  const update = () => {
-    const current = ["calculators", "knowledge"].includes(
-      header.dataset.siteHeader,
-    )
-      ? "knowledge"
-      : header.dataset.siteHeader;
-    for (const item of nav.children)
-      item.dataset.page === current
-        ? item.setAttribute("aria-current", "page")
-        : item.removeAttribute("aria-current");
-  };
-  update();
-  window.addEventListener("hashchange", update);
+  for (const item of nav.children) {
+    if (item.dataset.page === header.dataset.siteHeader)
+      item.setAttribute("aria-current", "page");
+  }
   initProjectSignin();
   initBackupReminder(header);
 }
