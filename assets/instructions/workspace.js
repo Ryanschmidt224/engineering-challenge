@@ -54,7 +54,7 @@ function instructionCopy(host, item) {
     host.append(a);
   }
 }
-export function workInstructions(ctx, item, repository) {
+export function workInstructions(ctx, item, repository, revealSource) {
   const key = "bs-instructions:" + ctx.projectId + ":" + item.id,
     host = node("div", "", "wi-workspace project-stack");
   let data = repository.read(),
@@ -79,9 +79,7 @@ export function workInstructions(ctx, item, repository) {
     closed: new Set(),
     scroll: 0,
     selected: null,
-    prototype: "",
     open: false,
-    logOpen: false,
   };
   if (!state.view) {
     state.view = "checklist";
@@ -300,36 +298,26 @@ export function workInstructions(ctx, item, repository) {
       behavior: "instant",
     });
   }
-  function showStep(step = null, draft = null) {
+  function showStep(step = null) {
     editor(
-      draft ? "Review instruction draft" : step ? "Edit step" : "Add step",
-      instructionFields(draft || step || {}),
+      step ? "Edit step" : "Add step",
+      instructionFields(step || {}),
       async (values, photos) => {
         let id = step?.id || crypto.randomUUID();
         state.open = true;
         state.closed.delete(id);
         state.selected = id;
-        await change(
-          draft
-            ? "Instruction updated from reviewed development draft"
-            : step
-              ? "Step updated"
-              : "Step added",
-          (next) => {
-            const updated = {
-              ...step,
-              ...values,
-              id,
-              photos,
-              entries: step?.entries || [],
-              ...(draft ? { sourceLogId: draft.sourceLogId } : {}),
-            };
-            const at = next.steps.findIndex((s) => s.id === id);
-            at < 0
-              ? next.steps.push(updated)
-              : next.steps.splice(at, 1, updated);
-          },
-        );
+        await change(step ? "Step updated" : "Step added", (next) => {
+          const updated = {
+            ...step,
+            ...values,
+            id,
+            photos,
+            entries: step?.entries || [],
+          };
+          const at = next.steps.findIndex((s) => s.id === id);
+          at < 0 ? next.steps.push(updated) : next.steps.splice(at, 1, updated);
+        });
         id = state.idMap?.[id] || id;
         select(id);
         pane
@@ -338,7 +326,7 @@ export function workInstructions(ctx, item, repository) {
       },
       {
         photos: step?.photos || [],
-        saveLabel: draft ? "Save reviewed instruction" : "Save step",
+        saveLabel: "Save step",
         onSaved: () => {
           select(state.selected);
           pane
@@ -347,9 +335,6 @@ export function workInstructions(ctx, item, repository) {
             )
             ?.focus({ preventScroll: true });
         },
-        help: draft
-          ? "Review and edit this draft before saving. The development entry is kept unchanged."
-          : "",
       },
     );
   }
@@ -386,75 +371,6 @@ export function workInstructions(ctx, item, repository) {
       { photos: entry?.photos || [], saveLabel: "Save entry" },
     );
   }
-  function showLog(log = null) {
-    editor(
-      log ? "Edit development entry" : "Add development entry",
-      [
-        {
-          key: "title",
-          label: "Entry title",
-          value: log?.title,
-          required: true,
-        },
-        {
-          key: "prototype",
-          label: "Prototype / attempt (optional)",
-          value: log?.prototype,
-        },
-        {
-          key: "trying",
-          label: "What are we trying, and why?",
-          value: log?.trying,
-          multiline: true,
-          rows: 3,
-          required: true,
-        },
-        {
-          key: "happened",
-          label: "What happened?",
-          value: log?.happened,
-          multiline: true,
-          rows: 3,
-        },
-        {
-          key: "learned",
-          label: "What did we learn?",
-          value: log?.learned,
-          multiline: true,
-          rows: 3,
-        },
-        {
-          key: "next",
-          label: "What next?",
-          value: log?.next,
-          multiline: true,
-          rows: 3,
-        },
-      ],
-      async (values, photos) => {
-        state.logOpen = true;
-        state.prototype = "";
-        await change(
-          log ? "Development entry updated" : "Development entry added",
-          (next) => {
-            const updated = {
-              ...log,
-              ...values,
-              id: log?.id || crypto.randomUUID(),
-              createdAt: log?.createdAt || new Date().toISOString(),
-              updatedAt: new Date().toISOString(),
-              photos,
-            };
-            const at = next.logs.findIndex((l) => l.id === updated.id);
-            at < 0
-              ? next.logs.unshift(updated)
-              : next.logs.splice(at, 1, updated);
-          },
-        );
-      },
-      { photos: log?.photos || [], saveLabel: "Save development entry" },
-    );
-  }
   function promote(log) {
     const options = [
       { value: "new", label: "Create a new step" },
@@ -462,7 +378,7 @@ export function workInstructions(ctx, item, repository) {
     ];
     const draft = instructionDraft(log);
     editor(
-      "Update assembly instructions",
+      "Draft assembly instruction",
       [
         {
           key: "target",
@@ -475,39 +391,37 @@ export function workInstructions(ctx, item, repository) {
       async (values, photos) => {
         const id =
           values.target === "new" ? crypto.randomUUID() : values.target;
+        state.open = true;
         state.closed.delete(id);
         state.selected = id;
-        await change(
-          "Reviewed development outcome saved to instructions",
-          (next) => {
-            const old = next.steps.find((s) => s.id === id),
-              updated = {
-                ...old,
-                id,
-                title: values.title,
-                checklistNote: values.checklistNote,
-                detailedNote: values.detailedNote,
-                photos: [
-                  ...new Map(
-                    [...(old?.photos || []), ...photos].map((photo) => [
-                      photo.src,
-                      photo,
-                    ]),
-                  ).values(),
-                ],
-                entries: old?.entries || [],
-                sourceLogId: log.id,
-              };
-            if (old) next.steps.splice(next.steps.indexOf(old), 1, updated);
-            else next.steps.push(updated);
-          },
-        );
+        await change("Reviewed log entry saved to instructions", (next) => {
+          const old = next.steps.find((s) => s.id === id),
+            updated = {
+              ...old,
+              id,
+              title: values.title,
+              checklistNote: values.checklistNote,
+              detailedNote: values.detailedNote,
+              photos: [
+                ...new Map(
+                  [...(old?.photos || []), ...photos].map((photo) => [
+                    photo.src,
+                    photo,
+                  ]),
+                ).values(),
+              ],
+              entries: old?.entries || [],
+              sourceLogId: log.id,
+            };
+          if (old) next.steps.splice(next.steps.indexOf(old), 1, updated);
+          else next.steps.push(updated);
+        });
         select(id);
       },
       {
         photos: log.photos || [],
         saveLabel: "Save reviewed instruction",
-        help: "This is a draft. Choose the destination, then edit the wording into a repeatable method or acceptance check. Saving keeps the development entry unchanged.",
+        help: "Choose where to save the instruction, then review the wording and photos.",
       },
     );
   }
@@ -731,20 +645,14 @@ export function workInstructions(ctx, item, repository) {
         instructionCopy(body, step);
         photoGallery(body, step.photos);
         if (step.sourceLogId) {
-          const source = data.logs.find((l) => l.id === step.sourceLogId);
+          const source = ctx.client.state.records.find(
+            (record) => record.id === step.sourceLogId,
+          );
           if (source)
             body.append(
-              readButton("Development source: " + source.title, () => {
-                state.logOpen = true;
-                const log = host.querySelector(
-                  '[data-wi-log="' + source.id + '"]',
-                );
-                if (log) {
-                  log.closest('[data-section="development-log"]').open = true;
-                  log.open = true;
-                  log.scrollIntoView({ block: "center" });
-                }
-              }),
+              readButton("Log source: " + source.title, () =>
+                revealSource(source.id),
+              ),
             );
         }
         const entries = node("div", "", "wi-entry-list");
@@ -777,76 +685,10 @@ export function workInstructions(ctx, item, repository) {
       pane.append(
         node(
           "p",
-          "Add the current method here. Experiments and prototype results belong in Development log.",
+          "Add the current method here. Record experiments and prototype results in the Build & test log.",
           "muted",
         ),
       );
-    const log = section("Development log", "development-log", state.logOpen);
-    log.root.ontoggle = () => (state.logOpen = log.root.open);
-    const logTools = node("div", "", "wi-toolbar");
-    logTools.append(editButton("Add development entry", () => showLog(), ""));
-    const label = node("label", "Prototype / attempt "),
-      filter = node("select");
-    filter.setAttribute("aria-label", "Filter development by prototype");
-    filter.dataset.pageRead = "";
-    for (const value of [
-      "",
-      ...new Set(data.logs.map((l) => l.prototype).filter(Boolean)),
-    ]) {
-      const option = node("option", value || "All attempts");
-      option.value = value;
-      filter.append(option);
-    }
-    filter.value = state.prototype;
-    filter.onchange = () => {
-      state.prototype = filter.value;
-      render();
-    };
-    label.append(filter);
-    logTools.append(label);
-    log.body.append(
-      node(
-        "p",
-        "Experiments, measurements, failures and decisions that explain how the method developed.",
-        "muted",
-      ),
-      logTools,
-    );
-    for (const entry of data.logs.filter(
-      (l) => !state.prototype || l.prototype === state.prototype,
-    )) {
-      const tile = disclosure(entry.title, entry.id, "wi-log");
-      tile.root.dataset.wiLog = entry.id;
-      const meta = node(
-        "span",
-        [entry.prototype, new Date(entry.createdAt).toLocaleDateString()]
-          .filter(Boolean)
-          .join(" · "),
-        "muted",
-      );
-      tile.summary.append(meta);
-      const body = node("div", "", "wi-log-body");
-      for (const [name, key] of [
-        ["What are we trying, and why?", "trying"],
-        ["What happened?", "happened"],
-        ["What did we learn?", "learned"],
-        ["What next?", "next"],
-      ])
-        if (entry[key])
-          body.append(window.BSUI.fieldRow(name, entry[key]).root);
-      photoGallery(body, entry.photos);
-      const actions = node("div", "", "actions");
-      actions.append(
-        editButton("Edit development entry", () => showLog(entry)),
-        editButton("Update assembly instructions", () => promote(entry)),
-        ...(repository.logActions?.(entry) || []),
-      );
-      body.append(actions);
-      tile.root.append(body);
-      log.body.append(tile.root);
-    }
-    host.append(log.root);
-    repository.appendRetained?.(host, ctx, item);
     host.append(notice);
     if (host.isConnected) pane.scrollTop = top;
     else
@@ -855,5 +697,5 @@ export function workInstructions(ctx, item, repository) {
       });
   }
   render();
-  return host;
+  return { root: host, draftFromLog: promote };
 }

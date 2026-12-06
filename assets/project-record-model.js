@@ -15,6 +15,18 @@ export const recordLabels = Object.freeze({
   note: "Note",
   change_note: "Change record",
 });
+export const logExperimentPrompts = Object.freeze({
+  trying: "What we tried",
+  happened: "What happened",
+  learned: "What we learned",
+  next: "What’s next",
+});
+export function isItemLogEntry(record) {
+  return (
+    !record.step_id &&
+    ["development", "build-test"].includes(record.fields.category)
+  );
+}
 const extraPrompts = {
   checklist_note: "Checklist Note",
   detailed_note: "Detailed Note",
@@ -77,7 +89,7 @@ export function normalizeProjectRecord(input) {
     if (
       key === "attention" &&
       input.type === "note" &&
-      fields.category === "build-test"
+      ["development", "build-test"].includes(fields.category)
     ) {
       const description = normalizeAttentionDescription(fields.attention);
       if (description) normalized.attention = description;
@@ -184,7 +196,7 @@ export function normalizeProjectRecord(input) {
     !fileIds.length &&
     !(
       input.type === "note" &&
-      ["instruction", "build-test"].includes(fields.category) &&
+      ["instruction", "development", "build-test"].includes(fields.category) &&
       typeof input.title === "string" &&
       input.title.trim()
     )

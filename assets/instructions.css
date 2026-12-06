@@ -52,16 +52,14 @@
   padding: var(--space-2);
 }
 .wi-step,
-.wi-entry,
-.wi-log {
+.wi-entry {
   border: 1.5px solid var(--color-border-strong);
   border-radius: var(--radius-medium);
   margin: 0 0 var(--space-3);
   background: var(--color-surface);
 }
 .wi-step > summary,
-.wi-entry > summary,
-.wi-log > summary {
+.wi-entry > summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -72,8 +70,7 @@
   border-radius: var(--radius-medium);
 }
 .wi-step > summary::before,
-.wi-entry > summary::before,
-.wi-log > summary::before {
+.wi-entry > summary::before {
   content: "›";
   font-size: 1.2rem;
   transform: rotate(0);
@@ -120,8 +117,7 @@
   padding: var(--space-2) 0;
 }
 .wi-step[open] > summary::before,
-.wi-entry[open] > summary::before,
-.wi-log[open] > summary::before {
+.wi-entry[open] > summary::before {
   transform: rotate(90deg);
 }
 .wi-workspace h3 {
@@ -140,8 +136,7 @@
   font-size: var(--text-small);
 }
 .wi-step-body,
-.wi-entry-body,
-.wi-log-body {
+.wi-entry-body {
   padding: var(--space-3);
 }
 .wi-step-body > p:first-child,
@@ -186,13 +181,6 @@
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-medium);
   pointer-events: none;
-}
-.wi-log .ui-field-row {
-  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr);
-}
-.wi-log > summary .muted {
-  font-size: var(--text-small);
-  margin-left: auto;
 }
 .wi-editor {
   width: min(44rem, calc(100vw - 2rem));
@@ -295,8 +283,7 @@
     gap: var(--space-1);
   }
   .wi-step > summary,
-  .wi-entry > summary,
-  .wi-log > summary {
+  .wi-entry > summary {
     flex-wrap: wrap;
   }
   .wi-tools {
@@ -306,9 +293,6 @@
   .wi-editor .field-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
-  }
-  .wi-log .ui-field-row {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

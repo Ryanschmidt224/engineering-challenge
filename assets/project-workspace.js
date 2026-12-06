@@ -200,9 +200,6 @@ export function initProjectWorkspace(root = document) {
       finishActivity();
     }
   }
-  function workInstructions(current, context = ctx()) {
-    return instructionView(context, current);
-  }
   function revisionsHistory() {
     return window.BSUI.section({
       title: "Revisions / History",
@@ -433,11 +430,11 @@ export function initProjectWorkspace(root = document) {
           state.selections.find((row) => row.id === item.id),
         ),
       );
-    container.append(
-      workInstructions(item, context),
-      buildTestLogSection(context),
-      fileArea,
-    );
+    const instructions = instructionView(context, item, (recordId) =>
+        revealProjectAttention(container, "build-test:" + recordId),
+      ),
+      log = buildTestLogSection(context, instructions.draftFromLog);
+    container.append(instructions.root, log, fileArea);
     if (source) container.append(source);
     if (!summary) initPartPageMode(container, pageActions, context);
     const history = window.BSUI.section({
