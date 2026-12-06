@@ -145,3 +145,8 @@
 .wire-calculator [hidden] {
   display: none;
 }
+
+.dc-wire-rating {
+  width: 6ch;
+  min-width: 4.5rem;
+}

@@ -1,3 +1,4 @@
+import {renderDCWirePower} from "./dc-wire-power-ui.js";
 import {renderWireCalculator} from "./wire-resistance-ui.js";
 import {initDirectory} from "./project-directory.js";
 import {createDirectoryFilters} from "./directory-filters.js";
@@ -29,6 +30,7 @@ export function initCalculatorDirectory({root,calculators}) {
 }
  function renderCalculator(mount,item){
   mount.replaceChildren();
+  if(item.id==="dc-wire-power"){renderDCWirePower(mount);return;}
   if(item.id==="wire-resistance"){renderWireCalculator(mount);return;}
   const card=element("div","");
   card.append(element("p","",item.detail));
