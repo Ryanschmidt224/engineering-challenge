@@ -2,7 +2,6 @@ import { partLabel } from "./project-presentation.js";
 import { projectDetailsSection } from "./project-summary-content.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { costSection } from "./project-summary-cost.js";
-import { node } from "./workshop-ui.js";
 import { dataTable } from "./data-table.js";
 import { projectTree, projectBOM } from "./project-tree-model.js";
 
@@ -24,7 +23,7 @@ export function summaryParts(state) {
 }
 export function projectSummary(ctx) {
   const { bom, tools } = summaryParts(ctx.client.state),
-    root = node("div", "", "project-stack"),
+    root = document.createDocumentFragment(),
     materials = window.BSUI.section({
       title: "Project BOM",
       role: "summary-bom",

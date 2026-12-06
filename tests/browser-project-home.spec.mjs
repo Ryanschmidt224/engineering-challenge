@@ -23,6 +23,24 @@ async function fixture(page,context,request){
  await write('/media',{role:'photo',fileIds:files});
  await page.goto('/project.html?project='+project);return {project,base,state,part};
 }
+async function expectEvenDetailSpacing(details) {
+ await expect(details.locator(':scope > [data-section="revisions-history"]')).toBeVisible();
+ const { gap, sections, gaps } = await details.evaluate(panel => {
+  const sections = [...panel.querySelectorAll(':scope > .ui-section')];
+  const bounds = sections.map(section => section.getBoundingClientRect());
+  return {
+   gap: parseFloat(getComputedStyle(panel).rowGap),
+   sections: sections.map(section => section.dataset.section),
+   gaps: bounds.slice(1).map((rect, index) => rect.top - bounds[index].bottom),
+  };
+ });
+ expect(sections.filter(section => section !== 'summary-assembly')).toEqual([
+  'summary-photos', 'summary-details', 'project-build-test-log', 'summary-cost',
+  'summary-bom', 'summary-tools', 'summary-cad-files', 'revisions-history',
+ ]);
+ expect(gap).toBeGreaterThan(0);
+ for (const actual of gaps) expect(actual).toBeCloseTo(gap, 1);
+}
 for(const width of [390,1440])test('home modes show saved data, preserve last selection and keep Overview status-free at '+width,async({page,context,request},info)=>{
  await page.setViewportSize({width,height:1000});const f=await fixture(page,context,request),before=await f.state();await expect(page.locator('.project-home-toolbar h2')).toBeVisible();const headingBox=await page.locator('.project-home-toolbar h2').boundingBox(),tabsBox=await page.getByRole('group',{name:'Project page view',exact:true}).boundingBox();expect(tabsBox.y).toBeGreaterThanOrEqual(headingBox.y+headingBox.height);let writes=0;page.on('request',request=>{if(request.url().includes(f.base)&&request.method()!=='GET')writes++;});
  const overview=page.locator('[data-home-view="overview"]');await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await expect(overview).toContainText('Actual saved project description.');await expect(overview).toContainText('$15.00');await expect(overview).toContainText('A stable bench assembly.');await expect(overview).not.toContainText('Fit checked');await expect(overview).not.toContainText('Needs attention');await expect(overview).not.toContainText('Not started');await expect(overview.locator('input,textarea,select')).toHaveCount(0);
@@ -31,7 +49,7 @@ for(const width of [390,1440])test('home modes show saved data, preserve last se
  await overview.getByRole('button',{name:'Previous photo',exact:true}).click();await expect(overview.getByRole('img')).toHaveAttribute('alt','First view.png');
  await expect(page.getByRole('table',{name:'Overview bill of materials',exact:true})).toContainText('6');await expect(overview).not.toContainText('Archived work');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await overview.screenshot({path:info.outputPath('project-overview.png')});
  await page.getByRole('button',{name:'Status',exact:true}).click();const status=page.locator('[data-home-view="status"]');await expect(status).toContainText('1 / 2');await expect(status).toContainText('Fit checked');await expect(status).toContainText('Keep the hole spacing.');await expect(status).not.toContainText('$15.00');await expect(status.locator('img')).toHaveCount(0);await status.getByLabel('Show tasks',{exact:true}).selectOption('attention');await expect(status.locator('.project-home-task')).toHaveCount(1);await expect(status).not.toContainText('Archived work');
- await page.reload();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Details',exact:true}).click();const details=page.locator('[data-home-view="details"]');const group=details.locator('[data-section="summary-details"]');await expect(group).not.toHaveAttribute('open','');await group.locator(':scope > summary').click();await expect(group.getByRole('button',{name:'Edit description',exact:true})).toBeVisible();await expect(group).toContainText('Actual saved project description.');await expect(group).toContainText('A stable bench assembly.');await expect(group).not.toContainText('Fit checked');await expect(group.locator('.project-summary-description')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(group).toContainText('Save a spare plate.');await page.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Details',exact:true}).click();await expect(group).toHaveAttribute('open','');
+ await page.reload();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Details',exact:true}).click();const details=page.locator('[data-home-view="details"]');const group=details.locator('[data-section="summary-details"]');await expectEvenDetailSpacing(details);await expect(group).not.toHaveAttribute('open','');await group.locator(':scope > summary').click();await expect(group.getByRole('button',{name:'Edit description',exact:true})).toBeVisible();await expect(group).toContainText('Actual saved project description.');await expect(group).toContainText('A stable bench assembly.');await expect(group).not.toContainText('Fit checked');await expect(group.locator('.project-summary-description')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(group).toContainText('Save a spare plate.');await expectEvenDetailSpacing(details);await page.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Details',exact:true}).click();await expect(group).toHaveAttribute('open','');
  const milestones=details.locator('[data-section="project-build-test-log"]'), milestoneHeader=milestones.locator(':scope > summary');
  await expect(milestones).not.toHaveAttribute('open','');await milestoneHeader.getByRole('heading',{name:'Build & test log',exact:true}).click();await expect(milestones.getByRole('heading',{name:'Fit checked',exact:true})).toBeVisible();await milestoneHeader.getByRole('heading',{name:'Build & test log',exact:true}).click();
  const milestoneAction=milestoneHeader.getByRole('button',{name:'Add log entry',exact:true});
