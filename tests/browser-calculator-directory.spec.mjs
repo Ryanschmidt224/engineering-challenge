@@ -107,3 +107,35 @@ test("bolt and tap charts use plain OSG data and keep searches and reference sel
  await expect(page.getByRole("button",{name:"Countersink",exact:true})).toHaveAttribute("aria-pressed","true");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
+
+test("the bolt reference is centered and wider tap charts scroll on phones", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/calculators.html#bolts-threads/screws/SHCS");
+  const reference = page.locator(".bolt-reference");
+  const boltTable = reference.getByRole("table", { name: /1960 series/ });
+  await expect(boltTable).toBeVisible();
+  const centerOffset = (locator) => locator.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return Math.abs(bounds.left + bounds.width / 2 - document.documentElement.clientWidth / 2);
+  });
+  expect(await centerOffset(reference)).toBeLessThan(2);
+  expect(await centerOffset(boltTable)).toBeLessThan(2);
+  const drawing = reference.locator(".chart-photo");
+  expect(await drawing.evaluate((element) => {
+    const left = element.firstElementChild.getBoundingClientRect().left;
+    const right = element.lastElementChild.getBoundingClientRect().right;
+    return Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2);
+  })).toBeLessThan(2);
+  expect((await reference.boundingBox()).width).toBeLessThan(1300);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await reference.getByRole("button", { name: "Taps", exact: true }).click();
+  const tapChart = reference.getByRole("region", { name: "OSG A-SFT · Inch (in)", exact: true });
+  await expect(tapChart).toBeVisible();
+  expect(await tapChart.evaluate((element) => {
+    const left = element.scrollLeft;
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft > left;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
