@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {normalizeOverview} from '../assets/project-overview-model.js';
 test('project details saves grouped content, versions intent with reasons and keeps tools in the full-width stack',async({page,request,context})=>{
  const origin='http://127.0.0.1:4173',{cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.goto('/project.html');await page.getByRole('button',{name:'New project',exact:true}).click();await page.getByLabel('Project name',{exact:true}).fill('Summary rebuild');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
  const details=page.locator('[data-section="summary-details"]'), toggle=details.locator(':scope > summary');
@@ -35,6 +36,17 @@ test('project details saves grouped content, versions intent with reasons and ke
  await expect(milestones).not.toContainText('Test limitations');
  await expect(milestones.locator('.project-log-entry > summary time')).toHaveAttribute('datetime','2026-12-02');
  await expect(tree.getByRole('button',{name:'Needs attention (0)',exact:true})).toBeVisible();
+ const projectEntries=async()=>{
+  const state=await (await page.request.get('/api/project-engine/projects/'+new URL(page.url()).searchParams.get('project')+'/state')).json();
+  return normalizeOverview(state.project.overview).milestones;
+ };
+ const [original]=await projectEntries();
+ await milestones.getByRole('button',{name:'Copy Prototype passed',exact:true}).click();
+ await expect(milestones.getByRole('heading',{name:'Copy of Prototype passed',exact:true})).toBeVisible();
+ const [unchanged,copy]=await projectEntries();
+ expect(unchanged).toEqual(original);
+ expect(copy.id).not.toBe(original.id);
+ expect(copy).toEqual({...original,id:copy.id,createdAt:copy.createdAt,title:'Copy of Prototype passed'});
  await expect(details).not.toContainText('Prototype passed');await toggle.click();
  await details.getByRole('button',{name:'Add entry',exact:true}).click();await dialog.getByLabel('Note',{exact:true}).fill('A project-level note');await dialog.getByRole('button',{name:'Save note',exact:true}).click();await expect(dialog).not.toBeVisible();await page.reload();await toggle.click();await expect(page.locator('[data-section="summary-notes"]')).toContainText('A project-level note');for(const role of ['summary-cost','summary-bom','summary-tools'])await page.locator('[data-section="'+role+'"] > summary').click();await page.screenshot({path:'/tmp/rebuilt-project-summary.png',fullPage:true});
 });
