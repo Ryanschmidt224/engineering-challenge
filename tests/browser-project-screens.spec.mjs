@@ -284,8 +284,9 @@ test("Code page saves setup and multiple source types without losing existing re
  await expect(treeRow.locator(".ui-status-mark")).toHaveText("✓");
  await expect(setupSection.getByLabel("Toolchain",{exact:true})).toHaveValue("Arduino IDE");
  await attention.check();
- const notes=page.locator(".project-code-identity").getByRole("textbox",{name:"Notes",exact:true});
- await expect(notes).toBeFocused();await notes.fill("Verify on the bench.");
+ await page.locator(".project-code-identity").getByRole("button",{name:"See note",exact:true}).click();
+ const notes=page.getByRole("dialog",{name:"Needs attention note"}).getByRole("textbox",{name:"Notes",exact:true});
+ await notes.fill("Verify on the bench.");
  await page.getByRole("button",{name:"Save note",exact:true}).click();
  await expect(page.getByRole("button",{name:"Save note",exact:true})).toBeHidden();
  await setupSection.getByRole("button",{name:"Save code details",exact:true}).click();

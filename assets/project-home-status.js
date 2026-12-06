@@ -5,6 +5,7 @@ import { projectHomeData, matchesTask } from "./project-home-model.js";
 import { partLabel } from "./project-presentation.js";
 import { systemLabel } from "./system-labels.js";
 import { homeCard, homeStat } from "./project-home-overview.js";
+import { attentionNoteButton } from "./project-attention.js";
 export function projectHomeStatus(ctx) {
   const { tasks, complete, notStarted, attention, overview } = projectHomeData(
       ctx.client.state,
@@ -44,8 +45,13 @@ export function projectHomeStatus(ctx) {
       status.append(
         node("span", systemLabel(task.placement.build_status), "ui-chip"),
       );
-      if (task.placement.attention)
+      if (task.placement.attention) {
         status.append(node("span", "Needs attention", "ui-chip"));
+        if (task.placement.attention_note)
+          status.append(
+            attentionNoteButton(ctx, () => task.placement.attention_note),
+          );
+      }
       row.append(identity, status);
       list.append(row);
     }

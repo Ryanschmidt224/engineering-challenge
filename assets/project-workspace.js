@@ -1,4 +1,7 @@
-import { revealProjectAttention } from "./project-attention.js";
+import {
+  attentionNoteButton,
+  revealProjectAttention,
+} from "./project-attention.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { codePartSections } from "./project-code-part.js";
 import { manufacturingSection } from "./manufacturing/index.js";
@@ -253,45 +256,21 @@ export function initProjectWorkspace(root = document) {
         "Needs attention",
         !!occ.attention,
         async (value) => {
-          noteEditor.hidden = !value;
+          seeNote.hidden = !value;
           await updateBuild({ attention: value });
           attentionInput.checked = !!occ.attention;
-          noteEditor.hidden = !occ.attention;
-          if (value && occ.attention) noteInput.focus();
+          seeNote.hidden = !occ.attention;
         },
       );
       const attentionInput = readControl(attention.querySelector("input"));
-      const noteEditor = node("div", "", "project-placement-notes");
-      noteEditor.hidden = !occ.attention;
-      const notes = field(
-        "Notes",
-        occ.attention_note,
-        () => {
-          saveNote.hidden = noteInput.value.trim() === occ.attention_note;
-        },
-        { type: "textarea" },
+      const seeNote = attentionNoteButton(
+        context,
+        () => occ.attention_note,
+        (value, revision) => updateBuild({ attention_note: value }, revision),
       );
-      const noteInput = readControl(notes.querySelector("textarea"));
-      noteEditor.id = noteInput.id + "-editor";
-      attentionInput.setAttribute("aria-controls", noteEditor.id);
-      noteInput.rows = 2;
-      noteInput.maxLength = 2500;
-      const saveNote = readControl(
-        window.BSUI.button(
-          "Save note",
-          async () => {
-            if (await updateBuild({ attention_note: noteInput.value.trim() })) {
-              noteInput.value = occ.attention_note;
-              saveNote.hidden = true;
-            }
-          },
-          { small: true },
-        ),
-      );
-      saveNote.hidden = true;
-      noteEditor.append(notes, saveNote);
-      attentionArea.append(attention, noteEditor);
-      async function updateBuild(patch) {
+      seeNote.hidden = !occ.attention;
+      attentionArea.append(attention, seeNote);
+      async function updateBuild(patch, expectedRevision) {
         if (buildBusy) return false;
         buildBusy = true;
         const controls = buildControls.querySelectorAll(
@@ -323,7 +302,7 @@ export function initProjectWorkspace(root = document) {
             path,
             "PATCH",
             { build },
-            previousRevision,
+            expectedRevision ?? previousRevision,
           );
           const saved = {
             build_status: build.build_status,
@@ -361,6 +340,7 @@ export function initProjectWorkspace(root = document) {
           return true;
         } catch (error) {
           statusSelect.value = occ.build_status;
+          if (expectedRevision !== undefined) throw error;
           notify(error.message);
           return false;
         } finally {
@@ -428,8 +408,8 @@ export function initProjectWorkspace(root = document) {
     readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
     if (summary && occ.attention)
       readBuild.append(node("p", "Needs attention"));
-    if (summary && occ.attention_note)
-      readBuild.append(node("p", occ.attention_note, "project-attention-note"));
+    if (summary && occ.attention && occ.attention_note)
+      readBuild.append(attentionNoteButton(context, () => occ.attention_note));
     if (!summary) {
       const picture = partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
@@ -767,7 +747,7 @@ export function initProjectWorkspace(root = document) {
     }
     if (itemId) await renderPart(main, itemId);
     else {
-      await projectHome(ctx(), main, (area) =>
+      await projectHome(ctx(), main, pageActions, (area) =>
         renderProjectDetails(area, state, sequence),
       );
     }

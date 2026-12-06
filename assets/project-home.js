@@ -2,8 +2,9 @@ import { node } from "./workshop-ui.js";
 import { homePreference } from "./project-home-model.js";
 import { projectHomeOverview } from "./project-home-overview.js";
 import { projectHomeStatus } from "./project-home-status.js";
+import { initPartPageMode } from "./part-page-mode.js";
 const preference = homePreference();
-export async function projectHome(ctx, main, renderDetails) {
+export async function projectHome(ctx, main, pageActions, renderDetails) {
   const toolbar = node("div", "", "project-home-toolbar"),
     heading = node("h2"),
     tabs = node("div", "", "project-home-switch"),
@@ -13,6 +14,7 @@ export async function projectHome(ctx, main, renderDetails) {
   toolbar.dataset.projectHome = "";
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Project page view");
+  let editPage;
   toolbar.append(heading, tabs);
   main.append(toolbar, panels);
   const show = async (mode, remember = false) => {
@@ -26,14 +28,19 @@ export async function projectHome(ctx, main, renderDetails) {
     for (const [name, button] of buttons)
       button.setAttribute("aria-pressed", String(name === mode));
     for (const [name, panel] of loaded) panel.hidden = name !== mode;
+    if (editPage) editPage.hidden = mode !== "details";
     if (loaded.has(mode)) return;
     const panel = node("section", "", "project-home-panel");
     panel.dataset.homeView = mode;
     panel.setAttribute("aria-label", "Project " + mode);
     loaded.set(mode, panel);
     panels.append(panel);
-    if (mode === "details") await renderDetails(panel);
-    else
+    if (mode === "details") {
+      await renderDetails(panel);
+      if (!panel.isConnected) return;
+      editPage = initPartPageMode(panel, pageActions, ctx, { explicit: true });
+      editPage.hidden = panel.hidden;
+    } else
       panel.append(
         mode === "overview" ? projectHomeOverview(ctx) : projectHomeStatus(ctx),
       );

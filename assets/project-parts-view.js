@@ -7,6 +7,7 @@ import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { projectNumberKey } from "./project-item-model.js";
 import { editItem } from "./project-editors.js";
+import { attentionNoteButton } from "./project-attention.js";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],
@@ -321,7 +322,11 @@ export function renderProjectParts(ctx) {
               )
                 ? item.fields?.mpn
                 : null,
-              placement.attention ? placement.attention_note || "Yes" : "No",
+              placement.attention && placement.attention_note
+                ? attentionNoteButton(ctx, () => placement.attention_note)
+                : placement.attention
+                  ? "Yes"
+                  : "No",
               placement.hidden ? "Yes" : "No",
             ]
           : []),

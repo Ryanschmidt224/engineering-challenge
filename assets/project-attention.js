@@ -1,8 +1,48 @@
 import { isItemLogEntry } from "./project-record-model.js";
 import { normalizeOverview } from "./project-overview-model.js";
-import { node } from "./workshop-ui.js";
+import { field, node } from "./workshop-ui.js";
+import { readControl } from "./part-page-mode.js";
+import { editable } from "./project-editors.js";
 
 const openLists = new Map();
+
+export function attentionNoteButton(ctx, note, save = null) {
+  const open = () => {
+    const title = "Needs attention note";
+    if (!save) {
+      const dialog = node("dialog");
+      const content = node("p", note(), "project-instruction-text");
+      const actions = node("div", "", "ui-actions");
+      actions.append(window.BSUI.button("Close", () => dialog.close()));
+      window.BSConfirmation.frame(dialog, { title, content, actions });
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      return;
+    }
+    let value = note();
+    const editor = editable(
+      { ...ctx, refresh: async () => true },
+      title,
+      "Save note",
+      () => value.trim(),
+      save,
+      { confirmation: true },
+    );
+    const notes = field("Notes", value, (text) => (value = text), {
+      type: "textarea",
+    });
+    const control = notes.querySelector("textarea");
+    control.rows = 3;
+    control.maxLength = 2500;
+    editor.fields.append(notes);
+  };
+  const button = readControl(
+    window.BSUI.button("See note", open, { variant: "quiet", small: true }),
+  );
+  button.setAttribute("aria-haspopup", "dialog");
+  return button;
+}
 
 function logFlags(state, placementsByItem) {
   const entries = normalizeOverview(state.project.overview || {})
