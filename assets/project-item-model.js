@@ -1,5 +1,6 @@
 import { normalizeCost, costRows } from "./cost-model.js";
 import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
+import { codeSetupFields, normalizeCodeDetails } from "./project-code-model.js";
 export const projectStatusChoices = [
   ["not_started", "Not started"],
   ["ordered", "Ordered"],
@@ -87,6 +88,7 @@ export function normalizeCustomItem(input) {
       ...Object.keys(textFields),
       "cost",
       "cad_links",
+      "code",
       "specs",
       "name_linked",
       "individual_cost",
@@ -101,6 +103,10 @@ export function normalizeCustomItem(input) {
     normalized.cost = normalizeCost(fields.cost);
   if (owns(fields, "cad_links"))
     normalized.cad_links = normalizeCadLinks(fields.cad_links);
+  if (owns(fields, "code")) {
+    const code = normalizeCodeDetails(fields.code);
+    if (Object.keys(code).length) normalized.code = code;
+  }
   if (owns(fields, "name_linked"))
     normalized.name_linked = boolean(fields.name_linked, "Linked part names");
   for (const [key, [label, max]] of Object.entries(textFields))
@@ -354,6 +360,25 @@ export function diffCustomItems(beforeInput, afterInput) {
       value: cadLinkSummary(after.fields.cad_links || []),
     },
   );
+  const oldCode = before.fields.code || {},
+    newCode = after.fields.code || {};
+  for (const [key, label] of codeSetupFields)
+    add("fields.code." + key, label, side(oldCode, key), side(newCode, key));
+  const sources = (code) => ({
+    present: Boolean(code.sources?.length),
+    value: code.sources
+      ?.map(({ name, role, url }) =>
+        [name, role, url].filter(Boolean).join(" · "),
+      )
+      .join("\n"),
+  });
+  if (JSON.stringify(oldCode.sources) !== JSON.stringify(newCode.sources))
+    changes.push({
+      key: "fields.code.sources",
+      label: "Code files",
+      before: sources(oldCode),
+      after: sources(newCode),
+    });
   const oldSpecs = before.fields.specs || [],
     newSpecs = after.fields.specs || [],
     oldMap = new Map(oldSpecs.map((row) => [row.field_id, row])),

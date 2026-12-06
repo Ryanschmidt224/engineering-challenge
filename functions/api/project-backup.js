@@ -1,3 +1,4 @@
+import {codeSourceFileIds,normalizeCodeDetails} from "../../assets/project-code-model.js";
 import {manufacturingReferences,normalizeManufacturing,supportedManufacturingPhoto} from "../../assets/manufacturing/model.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {projectNumberKey} from "../../assets/project-item-model.js";
@@ -68,7 +69,9 @@ export function validateManifest(manifest,projectId){
  const files=new Map(manifest.tables.files.map(file=>[file.id,file]));
  const templates=new Set(overview.manufacturingTemplates?.map(template=>template.id));
  for(const item of manifest.tables.items){
-  const raw=JSON.parse(item.fields||"{}").manufacturing;
+  const fields=JSON.parse(item.fields||"{}");
+  if(fields.code!==undefined&&codeSourceFileIds(normalizeCodeDetails(fields.code)).some(id=>!readyIds.has(id)))throw Error("A code source file is missing from the backup.");
+  const raw=fields.manufacturing;
   if(raw===undefined)continue;
   const plan=normalizeManufacturing(raw);
   if(manufacturingReferences(plan,"instructions").some(id=>!templates.has(id)))throw Error("A manufacturing template is missing from the backup.");

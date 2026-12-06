@@ -1,5 +1,6 @@
 import { revealProjectAttention } from "./project-attention.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
+import { codePartSections } from "./project-code-part.js";
 import { manufacturingSection } from "./manufacturing/index.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -37,7 +38,7 @@ import { partRevisions, partHistoryPrompt } from "./project-part-history.js";
 import { renderProjectTree } from "./project-tree-view.js";
 import { projectTree } from "./project-tree-model.js";
 import { renderProjectBOM } from "./project-bom-view.js";
-import { partPicture, projectPicture } from "./project-media.js";
+import { partPicture, photosFor, projectPicture } from "./project-media.js";
 import {
   workshopPartEditor,
   workshopSourceView,
@@ -230,8 +231,46 @@ export function initProjectWorkspace(root = document) {
       );
       return;
     }
-    const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id },
-      fileArea = projectCadLinks(context, item, { summary });
+    const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
+    if (!summary && item.kind === "code") {
+      container.append(...codePartSections(context, item, occ));
+      const legacy = window.BSUI.section({
+        title: "Earlier part details",
+        role: "code-legacy",
+      });
+      if (
+        item.fields.description ||
+        item.fields.acceptance ||
+        item.fields.specs?.length
+      )
+        legacy.body.append(
+          configurationView({ snapshot: { item } }, "Saved details", {
+            includeBuild: false,
+            includeCadLinks: false,
+          }),
+        );
+      if (photosFor(state, item.id).length)
+        legacy.body.append(partPicture(context, item));
+      if (item.fields.cad_links?.length || item.fields.cad_note)
+        legacy.body.append(projectCadLinks(context, item));
+      if (
+        state.steps.some((step) => step.item_id === item.id && !step.retired_at)
+      )
+        legacy.body.append(
+          instructionView(context, item, (recordId) =>
+            revealProjectAttention(container, "build-test:" + recordId),
+          ).root,
+        );
+      container.append(buildTestLogSection(context));
+      if (legacy.body.children.length) container.append(legacy.root);
+      initPartPageMode(container, pageActions, context);
+      return appendPartHistory(container, item, context, {
+        summary,
+        historyPanel,
+        sequence,
+      });
+    }
+    const fileArea = projectCadLinks(context, item, { summary });
     const readBuild = node("div", "", "project-build-read");
     readBuild.append(
       node("p", "Status: " + systemLabel(occ.build_status)),
@@ -437,6 +476,18 @@ export function initProjectWorkspace(root = document) {
     container.append(instructions.root, log, fileArea);
     if (source) container.append(source);
     if (!summary) initPartPageMode(container, pageActions, context);
+    return appendPartHistory(container, item, context, {
+      summary,
+      historyPanel,
+      sequence,
+    });
+  }
+  async function appendPartHistory(
+    container,
+    item,
+    context,
+    { summary, historyPanel, sequence },
+  ) {
     const history = window.BSUI.section({
       title: summary ? "Assembly history" : "History",
       role: "item-history",

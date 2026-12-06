@@ -226,3 +226,61 @@ for(const width of [390,1440])test("project root opens summary and a single asse
 
 // These workflows exercise the existing working page, now named Details.
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("bs-project-home-view", "details")); });
+
+test("Code page saves setup and multiple source types without losing existing records", async ({ page,request,context }) => {
+ const f = await setup(page,request,context,{empty:true});
+ const { itemId, occurrenceId } = await f.write("/items", {
+  details:{name:"Stepper Code",kind:"code",fields:{purpose:"Run the slip ring test"}}, build:{quantity:3},
+ });
+ await f.write("/items/"+itemId+"/steps",{title:"Older setup instruction",body:"Saved before the Code layout."});
+ await f.write("/items/"+itemId+"/records",{record:{type:"note",title:"Bench run",fields:{category:"build-test",text:"The original note."}}});
+ await page.goto("/project.html?"+new URLSearchParams({project:f.id,item:itemId,occurrence:occurrenceId}));
+ await page.evaluate(()=>localStorage.setItem("bs-part-page-mode","view"));
+ await page.reload();
+ const code = page.locator('[data-section="code-files"]'), setupSection = page.locator('[data-section="code-setup"]');
+ await expect(page.getByRole("heading",{name:"Stepper Code",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Code files",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Setup & run",exact:true})).toBeVisible();
+ await expect(page.getByRole("spinbutton",{name:"Quantity",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("heading",{name:"Assembly instructions",exact:true})).toBeHidden();
+ await expect(page.getByRole("heading",{name:"CAD files",exact:true})).toHaveCount(0);
+ await page.getByRole("heading",{name:"Earlier part details",exact:true}).click();
+ await page.getByRole("heading",{name:"Assembly instructions",exact:true}).click();
+ await expect(page.getByRole("button",{name:"Open detailed instructions: Older setup instruction",exact:true})).toBeVisible();
+ await page.getByRole("button",{name:"Edit page",exact:true}).click();
+ await setupSection.getByLabel("Target",{exact:true}).fill("Arduino Uno R3");
+ await setupSection.getByLabel("Toolchain",{exact:true}).fill("Arduino IDE");
+ await setupSection.getByLabel("Build & run",{exact:true}).fill("Select the board and use Verify.");
+ await setupSection.getByLabel("Status",{exact:true}).selectOption("in_progress");
+ await setupSection.getByRole("button",{name:"Save code details",exact:true}).click();
+ await expect.poll(async()=> (await f.state()).items[0].fields.code?.target).toBe("Arduino Uno R3");
+ const dialog=page.getByRole("dialog",{name:"Add file or link",exact:true});
+ await code.getByRole("button",{name:"Add file or link",exact:true}).click();
+ await dialog.getByLabel("Name",{exact:true}).fill("Firmware repository");
+ await dialog.getByLabel("Link",{exact:true}).fill("https://example.com/firmware");
+ await dialog.getByRole("button",{name:"Add source",exact:true}).click();
+ await expect(dialog).toBeHidden();
+ await code.getByRole("button",{name:"Add file or link",exact:true}).click();
+ await dialog.getByLabel("File",{exact:true}).setInputFiles({name:"StepperTest.ino",mimeType:"text/plain",buffer:Buffer.from("void setup() {}\nvoid loop() {}")});
+ await dialog.getByRole("button",{name:"Add source",exact:true}).click();
+ await expect(dialog).toBeHidden();
+ await page.getByRole("button",{name:"Done editing",exact:true}).click();
+ await page.reload();
+ await expect(code.getByRole("link",{name:"Open Firmware repository",exact:true})).toHaveAttribute("href","https://example.com/firmware");
+ await expect(setupSection.getByText("Arduino IDE",{exact:true})).toBeVisible();
+ await code.getByRole("button",{name:"View StepperTest.ino",exact:true}).click();
+ const preview=page.getByRole("dialog",{name:"StepperTest.ino",exact:true});
+ await expect(preview.locator("pre")).toContainText("void loop() {}");
+ await preview.getByRole("button",{name:"Close",exact:true}).click();
+ const saved=await f.state(), sources=saved.items[0].fields.code.sources;
+ expect(sources.map(source=>source.name)).toEqual(["Firmware repository","StepperTest.ino"]);
+ expect(saved.occurrences[0]).toMatchObject({quantity:3,build_status:"in_progress"});
+ expect(saved.steps[0].title).toBe("Older setup instruction");
+ expect(saved.records[0].title).toBe("Bench run");
+ expect(saved.file_links.some(link=>link.file_id===sources[1].fileId&&link.configuration_id)).toBe(true);
+ const backup=await page.request.get(f.base+"/export");
+ expect(backup.ok()).toBe(true);
+ expect((await backup.text())).toContain(sources[1].fileId);
+ await page.setViewportSize({width:390,height:950});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

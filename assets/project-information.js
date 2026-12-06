@@ -11,6 +11,7 @@ import {
 import { legacyRecordContext } from "./project-record-context.js";
 import { node } from "./workshop-ui.js";
 import { formatRevisionValue } from "./project-item-model.js";
+import { codeSetupFields } from "./project-code-model.js";
 import { recordPrompts, projectRecordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
@@ -70,6 +71,18 @@ export function configurationView(
     ...costRows(recordedPrice(item)),
   ]);
   body.append(panel);
+  if (fields.code) {
+    const rows = codeSetupFields.map(([key, label]) => [
+      label,
+      fields.code[key],
+    ]);
+    for (const source of fields.code.sources || [])
+      rows.push([
+        source.role,
+        source.name + (source.url ? " · " + source.url : ""),
+      ]);
+    body.append(information("Saved code details", rows));
+  }
   if (includeCadLinks && (fields.cad_links?.length || fields.cad_note)) {
     const cad = window.BSUI.informationPanel("CAD files");
     if (fields.cad_note)
