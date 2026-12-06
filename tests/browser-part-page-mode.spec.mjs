@@ -17,7 +17,13 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await page.setViewportSize({width,height:900});const f=await setup(page,request,context);
  const root=page.locator('.project-part-page'),photos=root.locator('[data-section="part-photo-section"]'),instructions=root.locator('[data-section="work-instructions"]');
  await expect(page.getByRole('button',{name:'Edit page',exact:true})).toBeVisible();
- await expect(root.getByLabel('Status',{exact:true})).toBeHidden();await expect(root.getByLabel('Quantity',{exact:true})).toBeHidden();
+ const status=root.getByLabel('Status',{exact:true});
+ await expect(status).toBeVisible();await expect(root.getByLabel('Quantity',{exact:true})).toBeHidden();
+ await status.selectOption('complete');
+ const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
+ await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Edit page',exact:true})).toBeVisible();
+ await page.reload();await expect(status).toHaveValue('complete');
  await expect(photos).toHaveAttribute('open','');await expect(photos.getByRole('button',{name:'Edit photos',exact:true})).toBeHidden();
  await photos.locator(':scope > summary').click();await expect(photos).not.toHaveAttribute('open','');await photos.locator(':scope > summary').click();
  await expect(instructions.locator(':scope > summary')).toHaveCount(1);await expect(instructions).not.toHaveAttribute('open','');await instructions.locator(':scope > summary').click();await expect(instructions).toHaveAttribute('open','');
@@ -33,7 +39,7 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(photos.getByRole('button',{name:'Edit photos',exact:true})).toBeVisible();
  await instructions.getByRole('button',{name:'Actions for Inspect',exact:true}).click();await expect(page.getByRole('menuitem',{name:'Archive step',exact:true})).toBeVisible();await page.keyboard.press('Escape');
  await photos.getByRole('button',{name:'Edit photos',exact:true}).click();await expect(photos.getByRole('button',{name:'Add photos',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Done editing',exact:true}).click();await expect(root.getByLabel('Status',{exact:true})).toBeHidden();await expect(photos.locator('.part-photo-library')).toBeHidden();expect(writes).toBe(0);
+ await page.getByRole('button',{name:'Done editing',exact:true}).click();await expect(status).toBeVisible();await expect(photos.locator('.part-photo-library')).toBeHidden();expect(writes).toBe(0);
  await page.getByRole('button',{name:'Edit page',exact:true}).click();await expect(photos.getByRole('button',{name:'Edit photos',exact:true})).toBeVisible();await page.getByRole('button',{name:'Done editing',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
  await page.screenshot({path:testInfo.outputPath('part-reading.png'),fullPage:true});

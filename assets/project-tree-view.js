@@ -18,6 +18,14 @@ import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
 const filterMemory = new Set();
+export function updateTreeStatusMark(mark, status) {
+  if (!mark) return;
+  const complete = status === "complete";
+  mark.textContent = complete ? "✓" : "";
+  mark.classList.toggle("ui-status-mark--complete", complete);
+  mark.setAttribute("aria-label", systemLabel(status));
+}
+
 function addWithHint(ctx, run) {
   run();
   let seen = addHintShown;
@@ -386,15 +394,8 @@ export function renderProjectTree(
         ),
         title = node("strong"),
         flag = attention.itemFlag(item, occurrence),
-        mark = node(
-          "span",
-          occurrence.build_status === "complete" ? "✓" : "",
-          "ui-status-mark" +
-            (occurrence.build_status === "complete"
-              ? " ui-status-mark--complete"
-              : ""),
-        );
-      mark.setAttribute("aria-label", systemLabel(occurrence.build_status));
+        mark = node("span", "", "ui-status-mark");
+      updateTreeStatusMark(mark, occurrence.build_status);
       if (!flag) title.append(mark);
       title.append(
         node("span", item.part_number, "project-tree-number"),

@@ -775,7 +775,6 @@
 /* Part reading and editing share one layout; only explicit read actions remain. */
 .project-part-page:not(.is-editing) button:not([data-page-read]),
 .project-part-page:not(.is-editing) [data-page-edit],
-.project-part-page:not(.is-editing) .project-build-controls,
 .project-part-page:not(.is-editing) .part-photo-library {
   display: none;
 }
@@ -793,8 +792,8 @@
   padding-block: var(--space-3);
 }
 .project-code-status {
-  display: flex;
-  gap: var(--space-2);
+  border: 0;
+  padding: 0;
   margin-inline-start: auto;
 }
 .project-code-purpose,
@@ -871,8 +870,13 @@
   align-content: start;
   gap: var(--space-2);
 }
-.project-part-header-body .project-build-controls > :first-child {
+.project-part-header-body .project-build-controls > :first-child,
+.project-build-controls > .project-build-read {
   grid-column: 1 / -1;
+}
+.project-build-controls > .project-build-read {
+  border: 0;
+  padding: 0;
 }
 .project-build-read {
   display: block;
