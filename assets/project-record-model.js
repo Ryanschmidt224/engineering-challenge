@@ -21,6 +21,7 @@ export const logExperimentPrompts = Object.freeze({
   learned: "What we learned",
   next: "What’s next",
 });
+export const testLimitationsLabel = "Test limitations";
 export function isItemLogEntry(record) {
   return (
     !record.step_id &&
@@ -28,6 +29,7 @@ export function isItemLogEntry(record) {
   );
 }
 const extraPrompts = {
+  limitations: testLimitationsLabel,
   checklist_note: "Checklist Note",
   detailed_note: "Detailed Note",
   prototype: "Prototype / attempt",

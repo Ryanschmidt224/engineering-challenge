@@ -5,6 +5,7 @@ import {
   isItemLogEntry,
   logExperimentPrompts,
   projectRecordPrompts,
+  testLimitationsLabel,
 } from "./project-record-model.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { recordAttachments } from "./project-record-attachments.js";
@@ -65,6 +66,7 @@ function editEntry(ctx, entry = null) {
         category: "build-test",
         ...structuredClone(entry?.original?.fields || {}),
         text: entry?.significance || "",
+        limitations: entry?.limitations || "",
         attention: entry?.attention || "",
         ...(entry?.attachments
           ? { attachments: structuredClone(entry.attachments) }
@@ -123,6 +125,7 @@ function editEntry(ctx, entry = null) {
                 title: record.title,
                 date: record.event_date,
                 significance: record.fields.text,
+                limitations: record.fields.limitations,
                 attention: record.fields.attention,
                 ...Object.fromEntries(
                   Object.keys(logExperimentPrompts).map((key) => [
@@ -156,6 +159,14 @@ function editEntry(ctx, entry = null) {
     { type: "textarea" },
   );
   notes.lastChild.maxLength = ctx.itemId ? 5000 : 12000;
+  const limitations = field(
+    testLimitationsLabel,
+    draft.fields.limitations,
+    (value) => (draft.fields.limitations = value),
+    { type: "textarea" },
+  );
+  limitations.lastChild.maxLength = 5000;
+  limitations.lastChild.rows = 2;
   const description = node("input", "", "field"),
     marked = checkbox("Needs attention", Boolean(entry?.attention), (value) => {
       updateAttention(value);
@@ -203,6 +214,7 @@ function editEntry(ctx, entry = null) {
     title,
     dateField,
     notes,
+    limitations,
     attentionRow,
     recordAttachments(ctx, draft, editor),
     experiment.root,
@@ -299,6 +311,7 @@ export function buildTestLogSection(ctx, draftFromLog) {
     } else {
       const details = [
         ["Notes", entry.significance],
+        [testLimitationsLabel, entry.limitations],
         ["Result", entry.result],
         ["Prototype / attempt", entry.prototype],
         ...Object.entries(logExperimentPrompts).map(([key, label]) => [
@@ -314,6 +327,7 @@ export function buildTestLogSection(ctx, draftFromLog) {
           if (
             [
               "text",
+              "limitations",
               "prototype",
               ...Object.keys(logExperimentPrompts),
             ].includes(key)

@@ -1,4 +1,5 @@
 import { buildTestEntryDate } from "./project-build-test-log.js";
+import { testLimitationsLabel } from "./project-record-model.js";
 import { node, field } from "./workshop-ui.js";
 import { projectHomeData, matchesTask } from "./project-home-model.js";
 import { partLabel } from "./project-presentation.js";
@@ -89,6 +90,7 @@ export function projectHomeStatus(ctx) {
     );
     for (const [label, value] of [
       ["Notes", milestone.significance],
+      [testLimitationsLabel, milestone.limitations],
       ["Result", milestone.result],
     ])
       if (value) row.append(window.BSUI.fieldRow(label, value).root);
