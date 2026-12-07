@@ -141,6 +141,22 @@
   font-size: var(--text-small);
   margin-top: var(--space-2);
 }
+.project-home-cost .ui-field-row__label,
+.project-home-cost .ui-field-row__value {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+.project-home-materials-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+.project-home-materials-heading > span {
+  font-size: var(--text-small);
+  font-weight: 400;
+}
 .project-home-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -44,6 +44,18 @@ async function expectEvenDetailSpacing(details) {
 for(const width of [390,1440])test('home modes show saved data, preserve last selection and keep Overview status-free at '+width,async({page,context,request},info)=>{
  await page.setViewportSize({width,height:1000});await page.addInitScript(()=>localStorage.removeItem('bs-part-page-mode'));const f=await fixture(page,context,request),before=await f.state();await expect(page.locator('.project-home-toolbar h2')).toBeVisible();const headingBox=await page.locator('.project-home-toolbar h2').boundingBox(),tabsBox=await page.getByRole('group',{name:'Project page view',exact:true}).boundingBox();expect(tabsBox.y).toBeGreaterThanOrEqual(headingBox.y+headingBox.height);let writes=0;page.on('request',request=>{if(request.url().includes(f.base)&&request.method()!=='GET')writes++;});
  const overview=page.locator('[data-home-view="overview"]');await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await expect(overview).toContainText('Actual saved project description.');await expect(overview).toContainText('$15.00');await expect(overview).toContainText('A stable bench assembly.');await expect(overview).not.toContainText('Fit checked');await expect(overview).not.toContainText('Needs attention');await expect(overview).not.toContainText('Not started');await expect(overview.locator('input,textarea,select')).toHaveCount(0);
+ const cost=overview.locator('.project-home-cost');
+ await expect(cost).toHaveText(/Estimated cost\s*\$15\.00 parts · \$15\.00 full packages/);
+ await expect(cost.locator('xpath=preceding-sibling::*[1]')).toHaveText(new RegExp('Project number\\s*P'+before.project.project_number));
+ await expect(overview.locator('.project-home-stats')).toHaveCount(0);
+ await expect(overview.locator('.project-home-columns h3')).toHaveText([/Parts & materials\s*1 material/,'Project purpose']);
+ if(width===1440){
+  const partHeading=await overview.getByRole('heading',{name:/Parts & materials/}).boundingBox();
+  const purposeHeading=await overview.getByRole('heading',{name:'Project purpose',exact:true}).boundingBox();
+  expect(partHeading.x).toBeLessThan(purposeHeading.x);
+  const photo=await overview.locator('.project-home-cover').boundingBox(),costBox=await cost.boundingBox();
+  expect(costBox.x).toBeGreaterThanOrEqual(photo.x+photo.width);
+ }
  await expect(overview.getByRole('img')).toHaveAttribute('alt','First view.png');
  await overview.getByRole('button',{name:'Next photo',exact:true}).click();await expect(overview.getByRole('img')).toHaveAttribute('alt','Second view.png');
  await overview.getByRole('button',{name:'Previous photo',exact:true}).click();await expect(overview.getByRole('img')).toHaveAttribute('alt','First view.png');
