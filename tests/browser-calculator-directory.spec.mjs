@@ -7,6 +7,8 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators",exact:true});
  await expect(grid.locator(".ui-project-card")).toHaveCount(6);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(grid.locator("img")).toHaveCount(6);
+ expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(6).fill(210));
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
  await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Ohm's law","DC wire power","Bolts, taps & clearance holes"]);
  await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No calculators match your search or filters.",{exact:true})).toBeVisible();await search.fill("");

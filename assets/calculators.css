@@ -2,6 +2,9 @@
 .calculators-page {
   padding-block: var(--space-4);
 }
+.calculator-directory .ui-project-image {
+  background: white;
+}
 .calculator-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));

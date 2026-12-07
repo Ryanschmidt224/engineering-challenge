@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="120" viewBox="0 0 210 120">
+  <title>Rotating cylindrical workpiece with diameter</title>
+  <path fill="white" d="M0 0h210v120H0z"/>
+  <g fill="none" stroke="#171717" stroke-linejoin="round">
+    <path d="M63 36h72m-72 48h72M63 36c-15 0-15 48 0 48" stroke-width="1.6"/>
+    <ellipse cx="135" cy="60" rx="12" ry="24" stroke-width="1.6"/>
+    <path d="M38 60h115" stroke-dasharray="6 3" stroke-width=".7"/>
+    <path d="M135 36h36m-36 48h36m-5-48v48m0-48-3 6m3-6 3 6m-3 42-3-6m3 6 3-6" stroke-width=".85"/>
+    <path d="M49 34c-8-13 29-16 26 2m0 0-3-6m3 6 4-5" stroke-width="1.2"/>
+  </g>
+  <g fill="#171717" font-family="sans-serif" font-size="12">
+    <text x="49" y="18">RPM</text>
+    <text x="173" y="64">ØD</text>
+    <text x="73" y="104">Workpiece</text>
+  </g>
+</svg>
