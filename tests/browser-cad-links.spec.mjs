@@ -13,13 +13,25 @@ const file='https://www.dropbox.com/scl/fi/demo/bracket.step?rlkey=keep-me&dl=0'
 for(const width of [390,1440])test('summary CAD section exists without an assembly, and file/folder links remain scoped at '+width,async({page,context,request},info)=>{
  await page.setViewportSize({width,height:1000});const f=await setup(page,context,request),summary=page.locator('[data-section="summary-cad-files"]');await expect(summary).toBeVisible();await expect(summary.locator('input[type=file]')).toHaveCount(0);
  let dialog=await add(page,summary,'Project CAD folder',folder,'folder');await dialog.getByRole('button',{name:'Save link',exact:true}).click();await expect(dialog).not.toBeVisible();await open(summary);await expect(summary.getByRole('link',{name:'assembly',exact:true})).toHaveAttribute('href',folder);await expect(summary.getByRole('link',{name:'assembly',exact:true})).toHaveAttribute('target','_blank');
- const assembly=await f.write('/items',{details:{name:'Top frame',is_assembly:true},build:{quantity:1}}),part=await f.write('/items',{details:{name:'Bracket'},parentId:assembly.occurrenceId});
+ const assemblyLink='https://www.dropbox.com/scl/fi/assembly/top-frame.sldasm?dl=0';
+ const assembly=await f.write('/items',{details:{name:'Top frame',is_assembly:true,fields:{cad_links:[{id:crypto.randomUUID(),name:'Top frame',kind:'file',url:assemblyLink}]}},build:{quantity:1}}),part=await f.write('/items',{details:{name:'Bracket'},parentId:assembly.occurrenceId});
+ await f.write('/items/'+part.itemId+'/placements',{parentId:assembly.occurrenceId});
  await page.reload();await open(summary);await expect(summary.getByRole('link',{name:'assembly',exact:true})).toBeVisible();
  await page.goto('/project.html?'+new URLSearchParams({project:f.project,item:part.itemId,occurrence:part.occurrenceId}));const cad=page.locator('[data-section="engineering-file"]');await open(cad);await expect(cad.getByRole('link')).toHaveCount(0);
  dialog=await add(page,cad,'Bracket CAD',file,'file');await dialog.getByRole('button',{name:'Save link',exact:true}).click();await expect(dialog).not.toBeVisible();await open(cad);await expect(cad.getByRole('link',{name:'bracket.step',exact:true})).toHaveAttribute('href',file);
  await page.reload();await open(cad);await expect(cad.getByRole('link',{name:'bracket.step',exact:true})).toBeVisible();
  const state=await f.state();expect(state.files).toHaveLength(0);expect(state.items.find(i=>i.id===part.itemId).fields.cad_links).toHaveLength(1);expect(JSON.parse(state.project.overview).cadLinks).toHaveLength(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await cad.screenshot({path:info.outputPath('cad-links.png')});
+ await page.getByRole('button',{name:'Project details',exact:true}).click();
+ await open(summary);
+ const combined=summary.getByRole('table',{name:'Project CAD files',exact:true});
+ await expect(combined.locator('tbody tr')).toHaveCount(3);
+ await expect(combined.getByRole('row').filter({hasText:'Project'}).getByRole('link',{name:'assembly',exact:true})).toHaveAttribute('href',folder);
+ await expect(combined.getByRole('row').filter({hasText:'Top frame'}).getByRole('link',{name:'top-frame.sldasm',exact:true})).toHaveAttribute('href',assemblyLink);
+ const bracketRow=combined.getByRole('row').filter({hasText:'Bracket'});
+ await expect(bracketRow.getByRole('link',{name:'bracket.step',exact:true})).toHaveAttribute('href',file);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await bracketRow.getByRole('button',{name:/Bracket$/}).click();await open(cad);
  await cad.getByRole('button',{name:'Remove link',exact:true}).click();const confirmation=page.getByRole('dialog',{name:'Remove CAD link?',exact:true});await expect(confirmation).toContainText('Dropbox file or folder is kept');await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();await expect(cad.getByRole('link',{name:'bracket.step',exact:true})).toBeVisible();
  await cad.getByRole('button',{name:'Remove link',exact:true}).click();await confirmation.getByRole('button',{name:'Remove link',exact:true}).click();await expect(confirmation).not.toBeVisible();expect((await f.state()).items.find(i=>i.id===part.itemId).fields.cad_links).toHaveLength(0);expect(JSON.parse((await f.state()).project.overview).cadLinks).toHaveLength(1);
 });
@@ -65,8 +77,9 @@ for(const width of [390,1440])test('CAD rows display live Dropbox names and type
  await dialog.getByRole('button',{name:'Save link',exact:true}).click();await expect(dialog).not.toBeVisible();await open(section);
  await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toHaveAttribute('href',file);
  await expect(section.getByText('SolidWorks part (.sldprt)',{exact:true})).toBeVisible();
- const rows=section.locator('.cad-link-details .ui-field-row');
- await expect.poll(()=>rows.first().evaluate(row=>{const label=row.querySelector('.ui-field-row__label'),value=row.querySelector('.ui-field-row__value');if(!label||!value)return null;const labelBox=label.getBoundingClientRect(),valueBox=value.getBoundingClientRect();return {valueAfterLabel:valueBox.x>labelBox.x,aligned:Math.abs(labelBox.y-valueBox.y)<5};})).toEqual({valueAfterLabel:true,aligned:true});
+ const row=section.getByRole('table',{name:'Project CAD files',exact:true}).getByRole('row').filter({hasText:'USB101 - Renamed Trigger Board.SLDPRT'});
+ await expect(row.getByRole('cell').first()).toHaveText('Project');
+ await expect(row.getByRole('cell').last()).toHaveText('SolidWorks part (.sldprt)');
  offline=true;await page.reload();await open(section);await expect(section.getByRole('link',{name:'USB101 - Renamed Trigger Board.SLDPRT',exact:true})).toBeVisible();await expect(section.getByText('SolidWorks part (.sldprt)',{exact:true})).toBeVisible();
  expect(JSON.parse((await f.state()).project.overview).cadLinks[0].dropboxName).toBe('USB101 - Renamed Trigger Board.SLDPRT');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

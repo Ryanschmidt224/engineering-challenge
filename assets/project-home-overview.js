@@ -1,6 +1,7 @@
 import { node } from "./workshop-ui.js";
 import { summaryParts } from "./project-summary.js";
 import { projectCosts } from "./project-summary-cost.js";
+import { money } from "./cost-model.js";
 import { projectHomeData } from "./project-home-model.js";
 import { projectNumber } from "./project-identity.js";
 import { partLabel } from "./project-presentation.js";
@@ -113,48 +114,37 @@ export function projectHomeOverview(ctx) {
     ["Project number", projectNumber(state.project)],
   ])
     if (value) identity.append(window.BSUI.fieldRow(label, value).root);
+  const cost = window.BSUI.fieldRow(
+    "Estimated cost",
+    totals.priced
+      ? [
+          money(totals.individual) + " parts",
+          money(totals.bulk) + " full packages",
+          ...(totals.priced < totals.total
+            ? [totals.priced + " of " + totals.total + " priced"]
+            : []),
+        ].join(" · ")
+      : "Not recorded",
+  );
+  cost.root.classList.add("project-home-cost");
+  cost.root.title =
+    "USD estimates. Part cost uses the quantities needed. Full-package cost rounds up to purchase quantities. Estimates exclude unpriced materials.";
+  identity.append(cost.root);
   intro.append(identity);
   hero.append(photoGallery(ctx), intro);
   root.append(hero);
-  const money = (value) =>
-      new Intl.NumberFormat(undefined, {
-        style: "currency",
-        currency: "USD",
-      }).format(value),
-    stats = node("div", "", "project-home-stats");
-  stats.append(
-    homeStat(
-      "Estimated part cost",
-      totals.priced ? money(totals.individual) : "Not recorded",
-      "USD · quantities used",
-    ),
-    homeStat(
-      "Full-package cost",
-      totals.priced ? money(totals.bulk) : "Not recorded",
-      "USD · full packages",
-    ),
-    homeStat(
-      "Bill of materials",
-      String(bom.filter((row) => !row.item.is_assembly).length),
-      "Distinct material rows; units stay separate",
-    ),
-  );
-  root.append(stats);
-  if (totals.priced < totals.total)
-    root.append(
-      node(
-        "p",
-        "Cost basis: " +
-          totals.priced +
-          " of " +
-          totals.total +
-          " materials priced. Estimates exclude unpriced materials.",
-        "muted",
-      ),
-    );
   const lower = node("div", "", "project-home-columns"),
     purpose = homeCard("Project purpose"),
     parts = homeCard("Parts & materials");
+  const partsHeading = parts.querySelector("h3");
+  partsHeading.classList.add("project-home-materials-heading");
+  partsHeading.append(
+    node(
+      "span",
+      totals.total + (totals.total === 1 ? " material" : " materials"),
+      "muted",
+    ),
+  );
   for (const [label, value] of [
     ["Purpose", overview.intent?.goal],
     ["Success criteria", overview.intent?.success],
@@ -176,7 +166,7 @@ export function projectHomeOverview(ctx) {
   parts.append(
     bom.length ? table.root : node("p", "No materials recorded.", "muted"),
   );
-  lower.append(purpose, parts);
+  lower.append(parts, purpose);
   root.append(lower);
   if (tools.length) {
     const section = homeCard("Tools");

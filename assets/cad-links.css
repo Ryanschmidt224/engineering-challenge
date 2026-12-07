@@ -23,6 +23,22 @@
   align-items: start;
   gap: var(--space-1);
 }
+.project-cad-table > .data-table {
+  min-width: 27rem;
+}
+.project-cad-table td {
+  vertical-align: top;
+}
+.project-cad-table td:first-child .ui-button {
+  justify-content: start;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+}
+.project-cad-table .cad-link-actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
 @media (max-width: 640px) {
   .cad-link-entry {
     grid-template-columns: minmax(0, 1fr);

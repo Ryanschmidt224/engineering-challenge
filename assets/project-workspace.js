@@ -401,7 +401,6 @@ export function initProjectWorkspace(root = document) {
         sequence,
       });
     }
-    const fileArea = projectCadLinks(context, item, { summary });
     const readBuild = node("div", "", "project-build-read");
     if (summary)
       readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
@@ -540,7 +539,8 @@ export function initProjectWorkspace(root = document) {
         revealProjectAttention(container, "build-test:" + recordId),
       ),
       log = buildTestLogSection(context, instructions.draftFromLog);
-    container.append(instructions.root, log, fileArea);
+    container.append(instructions.root, log);
+    if (!summary) container.append(projectCadLinks(context, item));
     if (source) container.append(source);
     if (!summary) initPartPageMode(container, pageActions, context);
     return appendPartHistory(container, item, context, {
