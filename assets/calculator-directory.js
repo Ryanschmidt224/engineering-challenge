@@ -130,6 +130,7 @@ export function initCalculatorDirectory({ root, calculators }) {
     noun: "calculators",
     viewLabel: "Calculator view",
     storageKey: "bs-calculator-view",
+    coverUrl: (item) => "assets/calculator-drawings/" + item.id + ".svg",
     onOpen: open,
   }));
   root.replaceChildren(directory, detail);

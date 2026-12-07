@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="120" viewBox="0 0 210 120">
+  <title>Socket head screw with length and major diameter</title>
+  <path fill="white" d="M0 0h210v120H0z"/>
+  <g fill="none" stroke="#171717" stroke-linejoin="round">
+    <path d="M37 42h32v46H37l-4-4V46zM69 51h91l7 6v16l-7 6H69" stroke-width="1.6"/>
+    <path d="m77 51 5 28m4-28 5 28m4-28 5 28m4-28 5 28m4-28 5 28m4-28 5 28m4-28 5 28m4-28 5 28m4-28 5 28" stroke-width=".9"/>
+    <path d="M28 65h144" stroke-dasharray="5 3" stroke-width=".7"/>
+    <path d="M69 22v19m98-19v26M69 26h98m-98 0 6-3m-6 3 6 3m92-3-6-3m6 3-6 3m6 22h20m-20 28h20m-4-28v28m0-28-3 5m3-5 3 5m-3 23-3-5m3 5 3-5" stroke-width=".85"/>
+  </g>
+  <g fill="#171717" font-family="sans-serif" font-size="11" text-anchor="middle">
+    <text x="119" y="19">L</text>
+    <text x="183" y="98">ØD</text>
+  </g>
+</svg>

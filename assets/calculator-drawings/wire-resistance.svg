@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="120" viewBox="0 0 210 120">
+  <title>Solid round wire with length and diameter dimensions</title>
+  <path fill="white" d="M0 0h210v120H0z"/>
+  <g fill="none" stroke="#171717" stroke-linejoin="round">
+    <path d="M25 49h117m-117 25h117M25 49c-10 0-10 25 0 25" stroke-width="1.6"/>
+    <ellipse cx="142" cy="61.5" rx="7" ry="12.5" stroke-width="1.6"/>
+    <circle cx="179" cy="61.5" r="12.5" stroke-width="1.6"/>
+    <path d="M14 61.5h139m11 0h30m-15-15v30" stroke-dasharray="5 3" stroke-width=".7"/>
+    <path d="M25 27v18m117-18v18M25 31h117m-117 0 6-3m-6 3 6 3m111-3-6-3m6 3-6 3M166.5 76v23m25-23v23m-25-4h25m-25 0 5-2.5m-5 2.5 5 2.5m20-2.5-5-2.5m5 2.5-5 2.5" stroke-width=".85"/>
+  </g>
+  <g fill="#171717" font-family="sans-serif" font-size="11" text-anchor="middle">
+    <text x="83" y="23">Length L</text>
+    <text x="179" y="112">Ød</text>
+  </g>
+</svg>
