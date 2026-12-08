@@ -70,7 +70,9 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  expect(saved.find((record)=>record.item_id===f.part.itemId).fields.limitations).toBe("No load was applied.");
  const original=saved.find((record)=>record.item_id===f.part.itemId);
  await log.getByRole("button",{name:"Copy First bracket test",exact:true}).click();
- await expect(log.getByRole("heading",{name:"Copy of First bracket test",exact:true})).toBeVisible();
+ await expect(log.locator(".project-log-entry > summary h3")).toHaveText([
+  "First bracket test","Copy of First bracket test",
+ ]);
  const copiedState=await f.state();
  const copy=copiedState.records.find((record)=>record.title==="Copy of First bracket test");
  expect(copiedState.records.find((record)=>record.id===original.id)).toEqual(original);

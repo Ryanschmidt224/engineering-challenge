@@ -81,6 +81,14 @@ test('project details saves grouped content, versions intent with reasons and ke
  expect(unchanged).toEqual(original);
  expect(copy.id).not.toBe(original.id);
  expect(copy).toEqual({...original,id:copy.id,createdAt:copy.createdAt,title:'Copy of Prototype passed'});
+ await milestoneHeader.getByRole('button',{name:'Add log entry',exact:true}).click();
+ await dialog.getByLabel('Title',{exact:true}).fill('Earlier test entered later');
+ await dialog.getByLabel('Date',{exact:true}).fill('2026-11-30');
+ await dialog.getByRole('button',{name:'Save entry',exact:true}).click();
+ await expect(dialog).not.toBeVisible();
+ await expect(milestones.locator('.project-log-entry > summary h3')).toHaveText([
+  'Prototype passed','Copy of Prototype passed','Earlier test entered later',
+ ]);
  await expect(details).not.toContainText('Prototype passed');
  await page.reload();await toggle.click();await expect(page.locator('[data-section="summary-notes"]')).toContainText('A project-level note');for(const role of ['summary-cost','summary-bom','summary-tools'])await page.locator('[data-section="'+role+'"] > summary').click();await page.screenshot({path:'/tmp/rebuilt-project-summary.png',fullPage:true});
 });
