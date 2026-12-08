@@ -39,9 +39,8 @@ function logEntries(ctx) {
     : normalizeOverview(state.project.overview || {}).milestones;
   return entries.sort(
     (a, b) =>
-      (b.date || b.createdAt.slice(0, 10)).localeCompare(
-        a.date || a.createdAt.slice(0, 10),
-      ) || b.createdAt.localeCompare(a.createdAt),
+      Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+      (a.original?.sort_order ?? 0) - (b.original?.sort_order ?? 0),
   );
 }
 
