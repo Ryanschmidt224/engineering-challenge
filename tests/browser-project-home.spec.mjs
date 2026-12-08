@@ -21,7 +21,7 @@ async function fixture(page,context,request){
   await write('/files/'+prepared.fileId+'/admit',{role:'support'});files.push(prepared.fileId);
  }
  await write('/media',{role:'photo',fileIds:files});
- await page.goto('/project.html?project='+project);return {project,base,state,part};
+ await page.goto('/project.html?project='+project);return {project,base,state,part,assembly,write};
 }
 async function expectEvenDetailSpacing(details) {
  await expect(details.locator(':scope > [data-section="revisions-history"]')).toBeVisible();
@@ -71,4 +71,29 @@ for(const width of [390,1440])test('home modes show saved data, preserve last se
 test('home remains usable when browser preference storage is unavailable',async({page,context,request})=>{
  await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='bs-project-home-view')throw new DOMException('denied');return original.call(this,key,value);};});
  await fixture(page,context,request);await expect(page.getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await page.getByRole('button',{name:'Project details',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');
+});
+
+test('build and test logs show the first-created entry at the top',async({page,context,request})=>{
+ const {project,part,assembly,write}=await fixture(page,context,request);
+ const entries=[['First test','2026-11-28'],['Second test','2026-11-29'],['Third test','2026-11-27']];
+ for(const [title,date] of entries){
+  await write('/overview',{action:'milestone',record:{title,date}},'PATCH');
+  for(const {itemId,occurrenceId} of [part,assembly])
+   await write('/items/'+itemId+'/records',{
+    occurrenceId,record:{type:'note',title,event_date:date,fields:{category:'build-test'}},
+   });
+ }
+ await page.reload();
+ await page.getByRole('button',{name:'Details',exact:true}).click();
+ async function checkOrder(section, titles){
+  const log=page.locator(`[data-section="${section}"]`);
+  await log.locator(':scope > summary h2').click();
+  await expect(log.locator('.project-log-entry > summary h3')).toHaveText(titles);
+ }
+ const titles=entries.map(([title])=>title);
+ await checkOrder('project-build-test-log',['Fit checked',...titles]);
+ for(const {itemId,occurrenceId} of [part,assembly]){
+  await page.goto(`/project.html?project=${project}&item=${itemId}&occurrence=${occurrenceId}`);
+  await checkOrder('item-build-test-log',titles);
+ }
 });
