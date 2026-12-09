@@ -48,11 +48,13 @@ test('project details saves grouped content, versions intent with reasons and ke
  await dialog.getByRole('heading',{name:'Prototype experiment',exact:true}).click();
  await dialog.getByLabel('What was learned',{exact:true}).fill('Use the shorter bracket.');
  const flag=dialog.getByRole('checkbox',{name:'Needs attention',exact:true}), description=dialog.getByLabel('Needs attention description',{exact:true});
+ await expect(dialog.locator('.attention-checkbox .attention-flag')).toHaveText('⚐');
  await expect(description).toBeDisabled();await flag.check();await expect(description).toBeFocused();await description.fill('Repeat the test at operating speed.');
  await dialog.getByLabel('Attachments',{exact:true}).setInputFiles({name:'test-report.txt',mimeType:'text/plain',buffer:Buffer.from('Prototype report')});
  await dialog.getByRole('button',{name:'Upload attachments',exact:true}).click();await expect(dialog).toContainText('Attachments uploaded');
  await dialog.getByRole('button',{name:'Save entry',exact:true}).click();await expect(dialog).not.toBeVisible();
  await expect(milestones.getByRole('heading',{name:'Prototype passed',exact:true})).toBeVisible();
+ await expect(milestones.getByRole('img',{name:'Needs attention',exact:true})).toHaveText('⚐');
  const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
  await tree.getByRole('button',{name:'Needs attention (1)',exact:true}).click();
  const flagged=page.getByRole('dialog',{name:'Needs attention',exact:true});

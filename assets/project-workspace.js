@@ -2,6 +2,7 @@ import {
   attentionNoteButton,
   revealProjectAttention,
 } from "./project-attention.js";
+import { attentionCheckbox, attentionIndicator } from "./attention-ui.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { codePartSections } from "./project-code-part.js";
 import { manufacturingSection } from "./manufacturing/index.js";
@@ -19,7 +20,7 @@ import { summaryAssembly } from "./project-root-view.js";
 import { containerName } from "./project-presentation.js";
 import { initSiteHeader } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
-import { node, field, checkbox } from "./workshop-ui.js";
+import { node, field } from "./workshop-ui.js";
 import { initSplitPanes } from "./split-panes.js";
 import {
   detailsFor,
@@ -252,16 +253,12 @@ export function initProjectWorkspace(root = document) {
       const statusSelect = readControl(status.querySelector("select"));
       buildControls.append(status);
       const attentionArea = node("div", "", "project-placement-attention");
-      const attention = checkbox(
-        "Needs attention",
-        !!occ.attention,
-        async (value) => {
-          seeNote.hidden = !value;
-          await updateBuild({ attention: value });
-          attentionInput.checked = !!occ.attention;
-          seeNote.hidden = !occ.attention;
-        },
-      );
+      const attention = attentionCheckbox(!!occ.attention, async (value) => {
+        seeNote.hidden = !value;
+        await updateBuild({ attention: value });
+        attentionInput.checked = !!occ.attention;
+        seeNote.hidden = !occ.attention;
+      });
       const attentionInput = readControl(attention.querySelector("input"));
       const seeNote = attentionNoteButton(
         context,
@@ -405,8 +402,7 @@ export function initProjectWorkspace(root = document) {
     if (summary)
       readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
     readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
-    if (summary && occ.attention)
-      readBuild.append(node("p", "Needs attention"));
+    if (summary && occ.attention) readBuild.append(attentionIndicator());
     if (summary && occ.attention && occ.attention_note)
       readBuild.append(attentionNoteButton(context, () => occ.attention_note));
     if (!summary) {

@@ -20,6 +20,7 @@ import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
 import { node, field, checkbox, actions } from "./workshop-ui.js";
+import { attentionCheckbox } from "./attention-ui.js";
 import {
   engineeringFields,
   normalizeCustomItem,
@@ -520,7 +521,7 @@ export function editItem(
       (value) => (build.build_status = value),
       { options: statusChoices },
     ),
-    checkbox("Needs attention", build.attention, (value) => {
+    attentionCheckbox(build.attention, (value) => {
       build.attention = value;
       attentionNote.hidden = !value;
     }),

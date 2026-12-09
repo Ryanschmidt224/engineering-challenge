@@ -8,6 +8,7 @@ import { projectTree } from "./project-tree-model.js";
 import { projectNumberKey } from "./project-item-model.js";
 import { editItem } from "./project-editors.js";
 import { attentionNoteButton } from "./project-attention.js";
+import { attentionFlag } from "./attention-ui.js";
 const categories = [
   ["all", "All items"],
   ["assembly", "Subassemblies"],
@@ -297,6 +298,15 @@ export function renderProjectParts(ctx) {
           ...values.map((value) => node("p", value)),
         );
       }
+      let attention = "No";
+      if (view === "full" && placement.attention) {
+        attention = node("span", "", "attention-indicator");
+        attention.append(attentionFlag());
+        if (placement.attention_note)
+          attention.append(
+            attentionNoteButton(ctx, () => placement.attention_note),
+          );
+      }
       table.append([
         item.part_number,
         open,
@@ -322,11 +332,7 @@ export function renderProjectParts(ctx) {
               )
                 ? item.fields?.mpn
                 : null,
-              placement.attention && placement.attention_note
-                ? attentionNoteButton(ctx, () => placement.attention_note)
-                : placement.attention
-                  ? "Yes"
-                  : "No",
+              attention,
               placement.hidden ? "Yes" : "No",
             ]
           : []),

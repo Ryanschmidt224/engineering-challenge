@@ -11,7 +11,8 @@ import {
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { recordAttachments } from "./project-record-attachments.js";
 import { normalizeOverview } from "./project-overview-model.js";
-import { checkbox, field, node } from "./workshop-ui.js";
+import { field, node } from "./workshop-ui.js";
+import { attentionCheckbox, attentionFlag } from "./attention-ui.js";
 
 export function buildTestEntryDate(entry) {
   return new Date(
@@ -168,7 +169,7 @@ function editEntry(ctx, entry = null) {
   limitations.lastChild.maxLength = 5000;
   limitations.lastChild.rows = 2;
   const description = node("input", "", "field"),
-    marked = checkbox("Needs attention", Boolean(entry?.attention), (value) => {
+    marked = attentionCheckbox(Boolean(entry?.attention), (value) => {
       updateAttention(value);
       if (value) description.focus();
     }),
@@ -349,12 +350,7 @@ export function buildTestLogSection(ctx, draftFromLog) {
     row.tabIndex = -1;
     const caption = node("div", "", "project-log-entry-caption");
     caption.append(title);
-    if (entry.attention) {
-      const flag = node("span", "⚐", "project-log-entry-flag");
-      flag.setAttribute("role", "img");
-      flag.setAttribute("aria-label", "Needs attention");
-      caption.append(flag);
-    }
+    if (entry.attention) caption.append(attentionFlag());
     date.dateTime = entry.date || entry.createdAt;
     header.append(caption, date);
 
