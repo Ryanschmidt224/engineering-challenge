@@ -122,6 +122,7 @@ export function renderProjectTree(
     nav = node("nav", "", "project-tree"),
     attention = projectAttention(ctx, tree);
   nav.setAttribute("aria-label", "Feature tree");
+  nav.dataset.projectId = ctx.projectId;
   const assembly = summaryAssembly(tree),
     showTopAssembly = showAssemblyRow(ctx.projectId),
     combined = assembly && !showTopAssembly,
