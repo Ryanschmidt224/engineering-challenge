@@ -7,6 +7,7 @@ import {
 } from "./project-record-model.js";
 import { normalizeManufacturingTemplates } from "./manufacturing/model.js";
 import { normalizeCadLinks } from "./cad-link-model.js";
+import { normalizeFieldAttention } from "./field-attention-model.js";
 // Project-level content, independent of part definitions and numbered revisions.
 const text = (v, max, label) => {
   if (typeof v !== "string" || v.length > max || v.includes("\0"))
@@ -167,6 +168,8 @@ export function normalizeOverview(raw = {}) {
     const note = text(out.cadNote, 4000, "CAD note");
     if (note) result.cadNote = note;
   }
+  if (out.fieldAttention !== undefined)
+    result.fieldAttention = normalizeFieldAttention(out.fieldAttention);
   if (out.manufacturingTemplates !== undefined)
     result.manufacturingTemplates = normalizeManufacturingTemplates(
       out.manufacturingTemplates,

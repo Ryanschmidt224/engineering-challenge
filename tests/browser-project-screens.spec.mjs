@@ -18,6 +18,7 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  const openItem=(item)=>tree.locator('[data-occurrence-id="'+item.occurrenceId+'"]').click();
  const openLog=async()=>{if(await log.getAttribute("open")===null)await log.getByRole("heading",{name:"Build & test log",exact:true}).click();};
  const add=async(title,note)=>{
+  await openLog();
   await log.getByRole("button",{name:"Add log entry",exact:true}).click();
   const dialog=page.getByRole("dialog",{name:"Add build or test entry",exact:true});
   await dialog.getByLabel("Title",{exact:true}).fill(title);
@@ -276,8 +277,8 @@ test("Code page saves setup and multiple source types without losing existing re
  const treeRow=page.locator('[data-occurrence-id="'+occurrenceId+'"]');
  await expect(treeRow.locator(".ui-status-mark")).toHaveAttribute("aria-label","In progress");
  await expect(page.getByRole("button",{name:"Edit page",exact:true})).toBeVisible();
- const attention=page.locator(".project-code-identity").getByRole("checkbox",{name:"Needs attention",exact:true});
- await expect(attention).toBeEnabled();
+ const attention=page.locator(".project-code-identity").getByRole("button",{name:"Flag Build status for attention",exact:true});
+ await expect(attention).toBeHidden();
  await expect(page.getByRole("spinbutton",{name:"Quantity",exact:true})).toHaveCount(0);
  await expect(page.getByRole("heading",{name:"Assembly instructions",exact:true})).toBeHidden();
  await expect(page.getByRole("heading",{name:"CAD files",exact:true})).toHaveCount(0);
@@ -291,9 +292,8 @@ test("Code page saves setup and multiple source types without losing existing re
  await status.selectOption("complete");
  await expect(treeRow.locator(".ui-status-mark")).toHaveText("✓");
  await expect(setupSection.getByLabel("Toolchain",{exact:true})).toHaveValue("Arduino IDE");
- await attention.check();
- await page.locator(".project-code-identity").getByRole("button",{name:"See note",exact:true}).click();
- const notes=page.getByRole("dialog",{name:"Needs attention note"}).getByRole("textbox",{name:"Notes",exact:true});
+ await attention.click();
+ const notes=page.getByRole("dialog",{name:"Flag for attention",exact:true}).getByRole("textbox",{name:"Note",exact:true});
  await notes.fill("Verify on the bench.");
  await page.getByRole("button",{name:"Save note",exact:true}).click();
  await expect(page.getByRole("button",{name:"Save note",exact:true})).toBeHidden();

@@ -3,6 +3,7 @@ import { homePreference } from "./project-home-model.js";
 import { projectHomeOverview } from "./project-home-overview.js";
 import { projectHomeStatus } from "./project-home-status.js";
 import { initPartPageMode } from "./part-page-mode.js";
+import { attentionSummary } from "./project-attention.js";
 const preference = homePreference();
 export async function projectHome(ctx, main, pageActions, renderDetails) {
   const toolbar = node("div", "", "project-home-toolbar"),
@@ -15,7 +16,11 @@ export async function projectHome(ctx, main, pageActions, renderDetails) {
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Project page view");
   let editPage;
-  toolbar.append(heading, tabs);
+  const headingRow = node("div", "", "project-field-with-flag");
+  const attention = attentionSummary(ctx, "Project details");
+  headingRow.append(heading);
+  if (attention) headingRow.append(attention);
+  toolbar.append(headingRow, tabs);
   main.append(toolbar, panels);
   const show = async (mode, remember = false) => {
     if (remember) {
@@ -25,6 +30,7 @@ export async function projectHome(ctx, main, pageActions, renderDetails) {
       history.replaceState(null, "", url);
     }
     heading.textContent = "Project " + mode;
+    if (attention) attention.hidden = mode !== "details";
     for (const [name, button] of buttons)
       button.setAttribute("aria-pressed", String(name === mode));
     for (const [name, panel] of loaded) panel.hidden = name !== mode;

@@ -64,8 +64,17 @@ for(const width of [390,1440])test('home modes show saved data, preserve last se
  await page.reload();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Details',exact:true}).click();const details=page.locator('[data-home-view="details"]');const group=details.locator('[data-section="summary-details"]');await expectEvenDetailSpacing(details);await expect(group).not.toHaveAttribute('open','');await group.locator(':scope > summary').click();await expect(page.getByRole('button',{name:'Edit page',exact:true})).toBeVisible();await expect(group).toContainText('Actual saved project description.');await expect(group).toContainText('A stable bench assembly.');await expect(group).not.toContainText('Fit checked');await expect(group.locator('.project-summary-description')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');await expect(group).toContainText('Save a spare plate.');await expectEvenDetailSpacing(details);await page.getByRole('button',{name:'Overview',exact:true}).click();await page.getByRole('button',{name:'Details',exact:true}).click();await expect(group).toHaveAttribute('open','');
  const milestones=details.locator('[data-section="project-build-test-log"]'), milestoneHeader=milestones.locator(':scope > summary');
  await expect(milestones).not.toHaveAttribute('open','');await milestoneHeader.getByRole('heading',{name:'Build & test log',exact:true}).click();await expect(milestones.getByRole('heading',{name:'Fit checked',exact:true})).toBeVisible();await milestoneHeader.getByRole('heading',{name:'Build & test log',exact:true}).click();
- const milestoneAction=milestoneHeader.getByRole('button',{name:'Add log entry',exact:true});
- await milestoneAction.click();await expect(milestones).not.toHaveAttribute('open','');const milestoneDialog=page.getByRole('dialog',{name:'Add build or test entry',exact:true});await expect(milestoneDialog.getByRole('button',{name:'Save entry',exact:true})).toBeVisible();await milestoneDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ const milestoneAction=milestones.getByRole('button',{name:'Add log entry',exact:true});
+ await expect(milestoneAction).toBeHidden();
+ await page.getByRole('button',{name:'Edit page',exact:true}).click();
+ await expect(milestoneAction).toBeHidden();
+ await milestoneHeader.getByRole('heading',{name:'Build & test log',exact:true}).click();
+ await expect(milestoneHeader.getByRole('button',{name:'Add log entry',exact:true})).toHaveCount(0);
+ await milestoneAction.click();await expect(milestones).toHaveAttribute('open','');
+ const milestoneDialog=page.getByRole('dialog',{name:'Add build or test entry',exact:true});
+ await expect(milestoneDialog.getByRole('button',{name:'Save entry',exact:true})).toBeVisible();
+ await milestoneDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ await page.getByRole('button',{name:'Done editing',exact:true}).click();
  await page.reload();await expect(page.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await page.getByRole('button',{name:'Project details',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');expect(writes).toBe(0);expect(await f.state()).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test('home remains usable when browser preference storage is unavailable',async({page,context,request})=>{
@@ -169,4 +178,84 @@ test('dragging and undoing a move retain the feature tree scroll position',async
  await expect(page.locator('[data-notice]')).toHaveText('Move undone.');
  expect(await scroll()).toBe(savedScroll);
  expect(await parent()).toBe(assembly.occurrenceId);
+});
+
+test('field attention survives a reload and rolls up only while a child is flagged',async({page,context,request})=>{
+ await page.addInitScript(()=>localStorage.removeItem('bs-part-page-mode'));
+ const {project,write,state}=await fixture(page,context,request);
+ const part=await write('/items',{details:{name:'Motor mount',fields:{
+  specs:[{field_id:'material',label:'Material',value:'PETG'}],
+ }}});
+ await page.goto('/project.html?project='+project+'&item='+part.itemId+'&occurrence='+part.occurrenceId);
+ const details=page.locator('[data-section="details"]');
+ const header=details.locator(':scope > summary');
+ const groupFlag=header.getByRole('button',{name:'Part details needs attention (1)',exact:true});
+ const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
+ const itemFlag=tree.getByRole('button',{name:'Motor mount needs attention (1)',exact:true});
+ const flag=details.getByRole('button',{name:'Flag Material for attention',exact:true});
+ const active=details.getByRole('button',{name:'View attention note for Material',exact:true});
+ await header.getByRole('heading',{name:'Part details',exact:true}).click();
+ await expect(flag).toBeHidden();
+ await expect(groupFlag).toHaveCount(0);
+ await page.getByRole('button',{name:'Edit page',exact:true}).click();
+ await flag.click();
+ const edit=page.getByRole('dialog',{name:'Flag for attention',exact:true});
+ await edit.getByLabel('Note',{exact:true}).fill('Confirm the material before printing.');
+ await edit.getByRole('button',{name:'Save note',exact:true}).click();
+ await expect(edit).toBeHidden();
+ await expect(groupFlag).toBeVisible();
+ await expect(active).toBeVisible();
+ const overview=(await state()).project.overview;
+ expect((typeof overview==='string'?JSON.parse(overview):overview).fieldAttention).toEqual([{
+  itemId:part.itemId,section:'details',field:'spec:material',title:'Material',note:'Confirm the material before printing.',
+ }]);
+ await page.getByRole('button',{name:'Done editing',exact:true}).click();
+ await page.reload();
+ await expect(active).toBeHidden();
+ await expect(itemFlag).toBeVisible();
+ await itemFlag.click();
+ const dialog=page.getByRole('dialog',{name:'Needs attention',exact:true});
+ await expect(dialog).toContainText('Confirm the material before printing.');
+ await dialog.getByRole('button',{name:'Open flagged field',exact:true}).click();
+ await expect(details.locator('[data-attention-target$=":spec:material"]')).toBeFocused();
+ await expect(groupFlag).toBeVisible();
+ await page.getByRole('button',{name:'Edit page',exact:true}).click();
+ await active.click();
+ await dialog.getByRole('button',{name:'Clear flag',exact:true}).click();
+ const clear=page.getByRole('dialog',{name:'Clear flag',exact:true});
+ await clear.getByRole('button',{name:'Clear flag',exact:true}).click();
+ await expect(clear).toBeHidden();
+ await expect(groupFlag).toHaveCount(0);
+ await expect(itemFlag).toHaveCount(0);
+});
+
+test('section flags reveal a project CAD link and an assembly instruction from view mode',async({page,context,request})=>{
+ await page.addInitScript(()=>localStorage.removeItem('bs-part-page-mode'));
+ const {project,part,write}=await fixture(page,context,request);
+ const link=crypto.randomUUID();
+ await write('/overview',{action:'cad-links',cadLinks:[{
+  id:link,name:'Bracket drawing',kind:'file',url:'https://www.dropbox.com/scl/fi/flag-test/bracket.step?dl=0',
+ }]},'PATCH');
+ await write('/overview',{action:'field-attention',
+  target:{section:'summary-cad-files',field:'cad:'+link,title:'Bracket drawing'},note:'Upload the revised model.',
+ },'PATCH');
+ const step=await write('/items/'+part.itemId+'/steps',{title:'Check fit',body:'Measure the bore.'});
+ await write('/overview',{action:'field-attention',
+  target:{itemId:part.itemId,section:'work-instructions',field:'step:'+step.stepId,title:'Check fit'},note:'Repeat the fit check.',
+ },'PATCH');
+ const dialog=page.getByRole('dialog',{name:'Needs attention',exact:true});
+ await page.goto('/project.html?project='+project+'&home=details');
+ const cad=page.locator('[data-section="summary-cad-files"]');
+ await cad.getByRole('button',{name:'CAD files needs attention (1)',exact:true}).click();
+ await expect(dialog).toContainText('Upload the revised model.');
+ await dialog.getByRole('button',{name:'Open flagged field',exact:true}).click();
+ await expect(cad.locator('tr[data-attention-target]')).toBeFocused();
+ await expect(cad.getByRole('table',{name:'Project CAD files',exact:true})).toHaveCount(1);
+ await page.goto('/project.html?project='+project+'&item='+part.itemId+'&occurrence='+part.occurrenceId);
+ const instructions=page.locator('[data-section="work-instructions"]');
+ await instructions.getByRole('button',{name:'Assembly instructions needs attention (1)',exact:true}).click();
+ await expect(dialog).toContainText('Repeat the fit check.');
+ await dialog.getByRole('button',{name:'Open flagged field',exact:true}).click();
+ await expect(instructions.locator('[data-wi-step="'+step.stepId+'"]')).toBeFocused();
+ await expect(instructions.getByText('Measure the bore.',{exact:true})).toBeVisible();
 });

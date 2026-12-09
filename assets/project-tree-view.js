@@ -149,10 +149,8 @@ export function renderProjectTree(
   });
   const header = node("div", "", "project-tree-header");
   const heading = node("div", "", "project-tree-heading-row");
-  heading.append(
-    node("h2", "Feature tree", "project-tree-heading"),
-    attention.header,
-  );
+  heading.append(node("h2", "Feature tree", "project-tree-heading"));
+  if (attention.header) heading.append(attention.header);
   header.append(heading);
   const tools = node("div", "", "project-tree-tools"),
     add = button(

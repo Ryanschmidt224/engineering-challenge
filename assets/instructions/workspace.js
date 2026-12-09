@@ -12,6 +12,7 @@ import {
 } from "./model.js";
 import { editor as openEditor, photoGallery } from "./editor.js";
 import { dragHandle } from "./drag.js";
+import { flagField, mountAttentionSummary } from "../project-attention.js";
 const button = (label, fn, variant = "quiet") =>
   window.BSUI.button(label, fn, { variant, small: true });
 const transient = new Map();
@@ -432,6 +433,14 @@ export function workInstructions(ctx, item, repository, revealSource) {
       const tile = disclosure(entry.title, entry.id, "wi-entry");
       tile.root.dataset.wiEntry = entry.id;
       tile.root.dataset.section = "instruction-record";
+      flagField(
+        ctx,
+        "work-instructions",
+        "instruction-entry:" + entry.id,
+        entry.title,
+        tile.root,
+        tile.summary,
+      );
       const grip = editButton("⠿", () => {});
       grip.classList.add("wi-grip");
       grip.title =
@@ -522,6 +531,23 @@ export function workInstructions(ctx, item, repository, revealSource) {
         state.open !== false,
       ),
       toolbar = node("div", "", "wi-toolbar");
+    mountAttentionSummary(ctx, instructions, {
+      prepare(field) {
+        const [kind, id] = field.split(":");
+        if (kind === "step") {
+          state.open = true;
+          openDetails(id);
+        } else if (kind === "instruction-entry") {
+          const step = data.steps.find((row) =>
+            row.entries.some((entry) => entry.id === id),
+          );
+          if (step) {
+            state.open = true;
+            openDetails(step.id, id);
+          }
+        }
+      },
+    });
     instructions.root.ontoggle = () => (state.open = instructions.root.open);
     const checklist = state.view === "checklist";
     host.classList.toggle("wi-checklist-view", checklist);
@@ -607,6 +633,14 @@ export function workInstructions(ctx, item, repository, revealSource) {
         tile.root.dataset.wiStep = step.id;
         tile.root.dataset.selected = String(state.selected === step.id);
         tile.root.dataset.section = "step";
+        flagField(
+          ctx,
+          "work-instructions",
+          "step:" + step.id,
+          step.title,
+          tile.root,
+          tile.summary,
+        );
         const number = node(
             "span",
             String(index + 1).padStart(2, "0"),

@@ -5,6 +5,11 @@ import { mediaUploadFeedback } from "./media-upload-feedback.js";
 import { fileDropTarget } from "./file-selection.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { confirmAction } from "./project-editors.js";
+import {
+  flagField,
+  markFieldTarget,
+  mountAttentionSummary,
+} from "./project-attention.js";
 
 // Project/part photo galleries and the part picture. Removing a photo hides it;
 // the stored file and its row are kept. Double-click a photo for full size.
@@ -182,7 +187,11 @@ function editCaption(ctx, row) {
 
 // Shared ordered gallery for project summaries, parts and subassemblies.
 // Viewer position belongs to this mounted component, never a cross-page cache.
-export function orderedPhotoGallery(ctx, { itemId = null, title = "" } = {}) {
+export function orderedPhotoGallery(
+  ctx,
+  { itemId = null, title = "", attentionSection = null } = {},
+) {
+  const flagContext = { ...ctx, itemId };
   const photos = photosFor(ctx.client.state, itemId);
   const root = node("section", "", "project-photo-gallery"),
     header = node("div", "", "part-photo-heading"),
@@ -234,6 +243,8 @@ export function orderedPhotoGallery(ctx, { itemId = null, title = "" } = {}) {
         ? thumbnail(ctx, file, photo.caption || file.name)
         : node("span", "No photos yet", "muted"),
     );
+    if (attentionSection && photo)
+      markFieldTarget(flagContext, attentionSection, "photo:" + photo.id, slot);
     const image = slot.querySelector("img");
     if (image) {
       image.className = "project-picture";
@@ -243,6 +254,13 @@ export function orderedPhotoGallery(ctx, { itemId = null, title = "" } = {}) {
       (photos.length ? index + 1 : 0) + " / " + photos.length;
     navigation.hidden = photos.length < 2;
   }
+  root.bsRevealPhoto = (field) => {
+    const match = photos.findIndex((photo) => "photo:" + photo.id === field);
+    if (match !== -1) {
+      index = match;
+      renderView();
+    }
+  };
   function cycle(delta) {
     if (!photos.length) return;
     index = (index + delta + photos.length) % photos.length;
@@ -445,7 +463,17 @@ export function orderedPhotoGallery(ctx, { itemId = null, title = "" } = {}) {
       "Cannot delete because this photo is attached to this item or saved history. Remove it from the gallery instead.",
     );
     deletion.classList.add("project-library-delete");
-    tile.append(image, name, label, actions(earlier, later, remove, deletion));
+    const controls = actions(earlier, later, remove, deletion);
+    tile.append(image, name, label, controls);
+    if (attentionSection)
+      flagField(
+        flagContext,
+        attentionSection,
+        "photo:" + photo.id,
+        photo.caption || file?.name || "Photo",
+        tile,
+        controls,
+      );
     grid.append(tile);
   });
   const feedback = mediaUploadFeedback(),
@@ -478,14 +506,22 @@ export function partPicture(ctx, item) {
     role: "part-photo-section",
     open: true,
   });
-  section.body.append(orderedPhotoGallery(ctx, { itemId: item.id }));
+  const gallery = orderedPhotoGallery(ctx, {
+    itemId: item.id,
+    attentionSection: "part-photo-section",
+  });
+  section.body.append(gallery);
+  mountAttentionSummary(ctx, section, { prepare: gallery.bsRevealPhoto });
   return section.root;
 }
 export function projectPicture(ctx, { assembly = null } = {}) {
   const holder = node("div", "", "project-photos");
-  holder.append(
-    orderedPhotoGallery(ctx, { title: assembly ? "Project photos" : "" }),
-  );
+  const gallery = orderedPhotoGallery(ctx, {
+    title: assembly ? "Project photos" : "",
+    attentionSection: "summary-photos",
+  });
+  holder.bsRevealPhoto = gallery.bsRevealPhoto;
+  holder.append(gallery);
   if (assembly)
     holder.append(
       orderedPhotoGallery(ctx, {

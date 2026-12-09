@@ -2,6 +2,8 @@ import { readWebsiteSettings } from "./website-settings.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
 import { readyFiles } from "./project-state.js";
+import { normalizeFieldAttentionTarget } from "../../assets/field-attention-model.js";
+import { normalizeAttentionDescription } from "../../assets/project-record-model.js";
 export async function editOverview(db, input, project, data) {
   const summaryChange = ["summary", "details"].includes(data.action);
   const intentChange =
@@ -14,7 +16,27 @@ export async function editOverview(db, input, project, data) {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
     };
-  if (data.action === "prices") {
+  if (data.action === "field-attention") {
+    const target = normalizeFieldAttentionTarget(data.target);
+    const note = normalizeAttentionDescription(data.note);
+    if (
+      note &&
+      target.itemId &&
+      !(await db
+        .prepare("SELECT id FROM engine_items WHERE project_id=? AND id=?")
+        .bind(project.id, target.itemId)
+        .first())
+    )
+      throw Error("That part no longer exists in this project.");
+    next.fieldAttention = (saved.fieldAttention || []).filter(
+      (entry) =>
+        entry.itemId !== target.itemId ||
+        entry.section !== target.section ||
+        entry.field !== target.field,
+    );
+    if (note) next.fieldAttention.push({ ...target, note });
+    if (!next.fieldAttention.length) delete next.fieldAttention;
+  } else if (data.action === "prices") {
     next.prices = data.prices;
   } else if (data.action === "cad-links") {
     if (!Array.isArray(data.cadLinks))

@@ -2,6 +2,7 @@ import { assignmentControl } from "./assignment.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { readControl } from "../part-page-mode.js";
+import { flagField, mountAttentionSummary } from "../project-attention.js";
 import {
   action,
   cell,
@@ -81,6 +82,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     1,
     Math.min(100000, Math.ceil(Number(occurrence.quantity) || 1)),
   );
+  mountAttentionSummary(ctx, section, {
+    prepare() {
+      if (showBuilds) switchView(false);
+    },
+  });
   function switchView(buildMode) {
     showBuilds = buildMode;
     render();
@@ -295,6 +301,16 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     });
     const assigneeCell = cell("Assigned to", assigned, op[assignedName]);
     const typeCell = cell("Operation", type, op.title);
+    typeCell.classList.add("project-field-with-flag");
+    flagField(
+      ctx,
+      "manufacturing",
+      "op:" + op.id,
+      op.title || "Operation",
+      root,
+      typeCell,
+    );
+    typeCell.prepend(typeCell.lastElementChild);
     const vendorCell = cell(
       "Vendor",
       vendor,
