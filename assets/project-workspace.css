@@ -1007,13 +1007,13 @@
 .attention-flag {
   color: var(--color-warning);
 }
+.attention-flag::before {
+  content: "⚑";
+}
 .attention-indicator {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-}
-.attention-checkbox input:not(:checked) + .attention-flag {
-  color: var(--color-text-muted);
 }
 .project-attention-results {
   margin: 0;
@@ -1042,37 +1042,31 @@
 .project-log-attention > .field:disabled {
   background: var(--color-surface-muted);
 }
-.attention-checkbox input[type="checkbox"] {
-  appearance: none;
-  display: inline-grid;
-  place-items: center;
-  width: 1rem;
-  height: 1rem;
-  padding: 0;
-  border: 1px solid var(--color-text-muted);
-  border-radius: 3px;
-  background: var(--color-surface);
-  color: var(--color-accent);
+.attention-checkbox {
+  position: relative;
+  cursor: pointer;
 }
-.attention-checkbox input[type="checkbox"]:checked {
-  background: var(--color-tree-header);
-  border-color: var(--color-accent);
+.attention-checkbox input {
+  position: absolute;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
 }
-.attention-checkbox input[type="checkbox"]:checked::after {
-  content: "";
-  width: 0.27rem;
-  height: 0.52rem;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-1px) rotate(45deg);
+.attention-checkbox .attention-flag {
+  font-size: var(--text-title);
+  line-height: 1;
 }
-@media (forced-colors: active) {
-  .attention-checkbox input[type="checkbox"] {
-    appearance: auto;
-  }
-  .attention-checkbox input[type="checkbox"]:checked::after {
-    content: none;
-  }
+.attention-checkbox input:not(:checked) + .attention-flag {
+  color: var(--color-text-muted);
+}
+.attention-checkbox input:not(:checked) + .attention-flag::before {
+  content: "⚐";
+}
+.attention-checkbox input:focus-visible + .attention-flag {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 .project-log-files {
   display: flex;
