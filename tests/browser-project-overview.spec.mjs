@@ -46,7 +46,7 @@ test('project details saves grouped content, versions intent with reasons and ke
  await limitations.fill('Room temperature only.');
  await dialog.getByLabel('Date',{exact:true}).fill('2026-12-01');
  await dialog.getByRole('heading',{name:'Prototype experiment',exact:true}).click();
- await dialog.getByLabel('What we learned',{exact:true}).fill('Use the shorter bracket.');
+ await dialog.getByLabel('What was learned',{exact:true}).fill('Use the shorter bracket.');
  const flag=dialog.getByRole('checkbox',{name:'Needs attention',exact:true}), description=dialog.getByLabel('Needs attention description',{exact:true});
  await expect(description).toBeDisabled();await flag.check();await expect(description).toBeFocused();await description.fill('Repeat the test at operating speed.');
  await dialog.getByLabel('Attachments',{exact:true}).setInputFiles({name:'test-report.txt',mimeType:'text/plain',buffer:Buffer.from('Prototype report')});
@@ -61,7 +61,7 @@ test('project details saves grouped content, versions intent with reasons and ke
  await milestones.getByRole('button',{name:'Edit Prototype passed',exact:true}).click();
  await expect(description).toHaveValue('Repeat the test at operating speed.');
  await expect(limitations).toHaveValue('Room temperature only.');await limitations.fill('');
- await expect(dialog.getByLabel('What we learned',{exact:true})).toHaveValue('Use the shorter bracket.');
+ await expect(dialog.getByLabel('What was learned',{exact:true})).toHaveValue('Use the shorter bracket.');
  await dialog.getByLabel('Date',{exact:true}).fill('2026-12-02');
  await dialog.getByLabel('Notes',{exact:true}).fill('Retest scheduled.');await flag.uncheck();
  await expect(description).toBeDisabled();

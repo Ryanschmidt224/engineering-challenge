@@ -16,9 +16,9 @@ export const recordLabels = Object.freeze({
   change_note: "Change record",
 });
 export const logExperimentPrompts = Object.freeze({
-  trying: "What we tried",
+  trying: "What was tried",
   happened: "What happened",
-  learned: "What we learned",
+  learned: "What was learned",
   next: "What’s next",
 });
 export const testLimitationsLabel = "Test limitations";
