@@ -52,7 +52,9 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await expect(bracket).not.toContainText("✓");
  await openItem(f.assembly);
  await tree.getByRole("button",{name:"Needs attention (1)",exact:true}).click();
- await tree.getByRole("button",{name:"Repeat the bracket check.",exact:true}).click();
+ const flagged=page.getByRole("dialog",{name:"Needs attention",exact:true});
+ await expect(flagged).toContainText("Repeat the bracket check.");
+ await flagged.getByRole("button",{name:"Open log entry",exact:true}).click();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toBeVisible();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toHaveJSProperty("naturalWidth",1);
  await expect(log.getByText("No load was applied.",{exact:true})).toBeVisible();

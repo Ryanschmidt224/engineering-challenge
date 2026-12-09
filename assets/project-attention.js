@@ -1,21 +1,28 @@
 import { isItemLogEntry } from "./project-record-model.js";
 import { normalizeOverview } from "./project-overview-model.js";
+import { partLabel } from "./project-presentation.js";
 import { field, node } from "./workshop-ui.js";
 import { readControl } from "./part-page-mode.js";
 import { editable } from "./project-editors.js";
 
-const openLists = new Map();
+function attentionDialog(title) {
+  const dialog = node("dialog");
+  const content = node("div");
+  const actions = node("div");
+  const close = window.BSUI.button("Close", () => dialog.close());
+  close.autofocus = true;
+  actions.append(close);
+  window.BSConfirmation.frame(dialog, { title, content, actions });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  return { dialog, content, actions };
+}
 
 export function attentionNoteButton(ctx, note, save = null) {
   const open = () => {
     const title = "Needs attention note";
     if (!save) {
-      const dialog = node("dialog");
-      const content = node("p", note(), "project-instruction-text");
-      const actions = node("div", "", "ui-actions");
-      actions.append(window.BSUI.button("Close", () => dialog.close()));
-      window.BSConfirmation.frame(dialog, { title, content, actions });
-      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      const { dialog, content } = attentionDialog(title);
+      content.append(node("p", note(), "project-instruction-text"));
       document.body.append(dialog);
       dialog.showModal();
       return;
@@ -84,86 +91,81 @@ function placementFlags(placements) {
     }));
 }
 
-// Sources supply a description and a stable destination. The list and flags
+// Sources supply a description and a stable destination. The popup and flags
 // do not depend on how each source stores its records.
 export function projectAttention(ctx, tree) {
+  function placementContext(row) {
+    const path = tree.path(row);
+    const part = path.pop();
+    return [...path.map(({ name }) => name), partLabel(part, part.name)].join(
+      " / ",
+    );
+  }
   const state = ctx.client.state,
     placements = state.occurrences.filter(tree.active).map((row) => ({
       row,
-      name: tree
-        .path(row)
-        .map((part) => part.name)
-        .join(" / "),
+      name: placementContext(row),
     })),
     placementsByItem = new Map();
   for (const placement of placements)
     if (!placementsByItem.has(placement.row.item_id))
       placementsByItem.set(placement.row.item_id, placement);
   const entries = [
-      ...logFlags(state, placementsByItem),
-      ...placementFlags(placements),
-    ],
-    list = node("section", "", "project-attention-list"),
-    buttons = new Map();
-  list.id = "project-attention-list";
-  list.setAttribute("aria-label", "Needs attention");
-  let active = openLists.get(ctx.projectId) || null;
-  function show(key) {
-    active = key;
-    if (key) openLists.set(ctx.projectId, key);
-    else openLists.delete(ctx.projectId);
-    for (const [id, { control }] of buttons)
-      control.setAttribute("aria-expanded", String(id === key));
-    list.hidden = !key;
-    list.replaceChildren();
-    if (!key) return;
-    const current = buttons.get(key);
-    list.append(node("h3", current?.title || "Needs attention"));
-    const results = node("ul");
-    for (const entry of current?.matches || []) {
-      const row = node("li"),
-        link = window.BSUI.button(
-          entry.description,
-          () =>
-            ctx.navigate(
-              ctx.projectId,
-              entry.itemId || null,
-              "part",
-              current.occurrenceId || entry.occurrenceId || null,
-              { attention: entry.target },
-            ),
-          { variant: "quiet", className: "project-attention-link" },
-        );
+    ...logFlags(state, placementsByItem),
+    ...placementFlags(placements),
+  ];
+  function show(matches, occurrence) {
+    const { dialog, content, actions } = attentionDialog("Needs attention");
+    const multiple = matches.length > 1;
+    const results = node("ul", "", "project-attention-results");
+    if (multiple) content.append(results);
+    if (!matches.length) content.append(node("p", "Nothing needs attention."));
+    for (const entry of matches) {
+      const row = multiple ? node("li") : content;
+      const context = occurrence ? placementContext(occurrence) : entry.context;
       row.append(
-        node("div", entry.context + " / " + entry.source, "muted"),
-        link,
+        node(
+          "p",
+          [context, entry.source, entry.title].filter(Boolean).join(" / "),
+          "muted",
+        ),
+        node("p", entry.description),
       );
-      if (entry.title) row.append(node("div", entry.title, "muted"));
-      results.append(row);
+      const open = window.BSUI.button(
+        entry.placementOnly ? "Open build status" : "Open log entry",
+        () => {
+          dialog.close();
+          return ctx.navigate(
+            ctx.projectId,
+            entry.itemId || null,
+            "part",
+            occurrence?.id || entry.occurrenceId || null,
+            { attention: entry.target },
+          );
+        },
+        multiple ? { small: true } : { variant: "primary" },
+      );
+      if (multiple) {
+        row.append(open);
+        results.append(row);
+      } else actions.append(open);
     }
-    list.append(results);
-    if (!results.children.length)
-      list.append(node("p", "Nothing needs attention."));
+    document.body.append(dialog);
+    dialog.showModal();
   }
-  function flag(key, title, matches, occurrenceId = null) {
-    const control = window.BSUI.button(
-      "⚐",
-      () => show(active === key ? null : key),
-      {
-        variant: "quiet",
-        small: true,
-        className: "project-attention-flag",
-      },
-    );
+  function flag(title, matches, occurrence) {
+    const control = window.BSUI.button("⚐", () => show(matches, occurrence), {
+      variant: "quiet",
+      small: true,
+      className: "project-attention-flag",
+    });
     control.setAttribute("aria-label", title + " (" + matches.length + ")");
-    control.setAttribute("aria-controls", list.id);
+    control.setAttribute("aria-haspopup", "dialog");
     control.title = title;
-    buttons.set(key, { title, matches, occurrenceId, control });
     return control;
   }
   return {
-    list,
-    header: flag("all", "Needs attention", entries),
+    header: flag("Needs attention", entries),
     projectFlag(assembly) {
       const matches = entries.filter(
         (entry) =>
@@ -174,7 +176,7 @@ export function projectAttention(ctx, tree) {
               : entry.itemId === assembly.item.id)),
       );
       return matches.length
-        ? flag("project", "Project details needs attention", matches)
+        ? flag("Project details needs attention", matches)
         : null;
     },
     itemFlag(item, occurrence) {
@@ -184,16 +186,8 @@ export function projectAttention(ctx, tree) {
           : entry.itemId === item.id,
       );
       return matches.length
-        ? flag(
-            occurrence.id,
-            item.name + " needs attention",
-            matches,
-            occurrence.id,
-          )
+        ? flag(item.name + " needs attention", matches, occurrence)
         : null;
-    },
-    finish() {
-      show(buttons.has(active) ? active : null);
     },
   };
 }

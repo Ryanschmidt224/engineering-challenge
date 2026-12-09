@@ -34,7 +34,9 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await noteDialog.getByRole('button',{name:'Save note',exact:true}).click();
  await expect(noteDialog).toBeHidden();await expect(root).not.toContainText('Verify the connector fit.');
  await tree.getByRole('button',{name:'USB Trigger Board needs attention (1)',exact:true}).click();
- await tree.getByRole('button',{name:'Verify the connector fit.',exact:true}).click();
+ const flagDialog=page.getByRole('dialog',{name:'Needs attention',exact:true});
+ await expect(flagDialog).toContainText('Verify the connector fit.');
+ await flagDialog.getByRole('button',{name:'Open build status',exact:true}).click();
  await seeNote.click();await expect(notes).toHaveValue('Verify the connector fit.');
  await noteDialog.getByRole('button',{name:'Cancel',exact:true}).click();
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toHaveCount(0);

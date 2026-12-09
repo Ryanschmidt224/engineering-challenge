@@ -97,3 +97,47 @@ test('build and test logs show the first-created entry at the top',async({page,c
   await checkOrder('item-build-test-log',titles);
  }
 });
+
+test('a flag in a long feature tree opens notes and jumps to the selected entry',async({page,context,request})=>{
+ await page.setViewportSize({width:1280,height:800});
+ const {assembly,write}=await fixture(page,context,request);
+ let flagged;
+ for(let n=1;n<=22;n++){
+  const item=await write('/items',{
+   parentId:assembly.occurrenceId,details:{name:'Extra part '+n},
+   ...(n===10?{build:{attention:true,attention_note:'Check the outer diameter.'}}:{}),
+  });
+  if(n===10)flagged=item;
+ }
+ await write('/items/'+flagged.itemId+'/records',{
+  occurrenceId:flagged.occurrenceId,
+  record:{type:'note',title:'First print',fields:{category:'build-test',attention:'Center bore is too tight.'}},
+ });
+ await page.reload();
+ const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
+ const flag=tree.getByRole('button',{name:'Extra part 10 needs attention (2)',exact:true});
+ await flag.scrollIntoViewIfNeeded();
+ const scrollBefore=await tree.evaluate(nav=>nav.scrollTop);
+ expect(scrollBefore).toBeGreaterThan(0);
+ const urlBefore=page.url();
+ await flag.click();
+ const dialog=page.getByRole('dialog',{name:'Needs attention',exact:true});
+ await expect(dialog).toBeInViewport();
+ await expect(dialog).toContainText('First print');
+ await expect(dialog).toContainText('Center bore is too tight.');
+ await expect(dialog).toContainText('Check the outer diameter.');
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ await expect(dialog).toBeHidden();
+ await expect(flag).toBeFocused();
+ expect(page.url()).toBe(urlBefore);
+ expect(await tree.evaluate(nav=>nav.scrollTop)).toBe(scrollBefore);
+
+ await flag.click();
+ await dialog.getByRole('button',{name:'Open log entry',exact:true}).click();
+ await expect(dialog).toBeHidden();
+ await expect(page).toHaveURL(new RegExp('occurrence='+flagged.occurrenceId));
+ const entry=page.locator('.project-log-entry').filter({hasText:'First print'});
+ await expect(entry).toHaveAttribute('open','');
+ await expect(entry).toBeFocused();
+ await expect(entry.getByText('Center bore is too tight.',{exact:true})).toBeVisible();
+});
