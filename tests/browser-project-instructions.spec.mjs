@@ -397,16 +397,16 @@ test("one log keeps older records and their instruction links and can draft from
   await d.getByLabel("Title", { exact: true }).fill("Connector trial");
   await d.getByLabel("Date", { exact: true }).fill("2026-12-02");
   await expect(
-    d.getByLabel("What we learned", { exact: true }),
+    d.getByLabel("What was learned", { exact: true }),
   ).not.toBeVisible();
   await d
     .getByRole("heading", { name: "Prototype experiment", exact: true })
     .click();
   await d
-    .getByLabel("What we tried", { exact: true })
+    .getByLabel("What was tried", { exact: true })
     .fill("Check assembly clearance");
   await d
-    .getByLabel("What we learned", { exact: true })
+    .getByLabel("What was learned", { exact: true })
     .fill("Route the cable beside the connector");
   await d.getByRole("button", { name: "Save entry", exact: true }).click();
   await expect(d).not.toBeVisible();
