@@ -4,6 +4,7 @@ import { partLabel } from "./project-presentation.js";
 import { field, node } from "./workshop-ui.js";
 import { readControl } from "./part-page-mode.js";
 import { editable } from "./project-editors.js";
+import { attentionFlag } from "./attention-ui.js";
 
 function attentionDialog(title) {
   const dialog = node("dialog");
@@ -154,11 +155,12 @@ export function projectAttention(ctx, tree) {
     dialog.showModal();
   }
   function flag(title, matches, occurrence) {
-    const control = window.BSUI.button("⚐", () => show(matches, occurrence), {
+    const control = window.BSUI.button("", () => show(matches, occurrence), {
       variant: "quiet",
       small: true,
       className: "project-attention-flag",
     });
+    control.append(attentionFlag({ decorative: true }));
     control.setAttribute("aria-label", title + " (" + matches.length + ")");
     control.setAttribute("aria-haspopup", "dialog");
     control.title = title;

@@ -29,10 +29,17 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  const noteDialog=page.getByRole('dialog',{name:'Needs attention note',exact:true});
  const notes=noteDialog.getByRole('textbox',{name:'Notes',exact:true});
  await expect(attention).toBeVisible();await expect(seeNote).toBeHidden();
+ const attentionIcon=root.locator('.attention-checkbox .attention-flag');
+ await expect(attentionIcon).toHaveText('⚐');
+ const inactiveColor=await attentionIcon.evaluate(icon=>getComputedStyle(icon).color);
  await attention.check();await seeNote.click();await expect(notes).toBeVisible();
  await notes.fill('Verify the connector fit.');
  await noteDialog.getByRole('button',{name:'Save note',exact:true}).click();
  await expect(noteDialog).toBeHidden();await expect(root).not.toContainText('Verify the connector fit.');
+ const treeFlag=tree.getByRole('button',{name:'USB Trigger Board needs attention (1)',exact:true});
+ const activeColor=await treeFlag.locator('.attention-flag').evaluate(icon=>getComputedStyle(icon).color);
+ expect(inactiveColor).not.toBe(activeColor);
+ await expect(attentionIcon).toHaveCSS('color',activeColor);
  await tree.getByRole('button',{name:'USB Trigger Board needs attention (1)',exact:true}).click();
  const flagDialog=page.getByRole('dialog',{name:'Needs attention',exact:true});
  await expect(flagDialog).toContainText('Verify the connector fit.');
@@ -42,6 +49,7 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toHaveCount(0);
  await page.reload();await expect(attention).toBeChecked();
  await attention.uncheck();await expect(seeNote).toBeHidden();
+ await expect(attentionIcon).toHaveCSS('color',inactiveColor);
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toBeVisible();
  await attention.check();await seeNote.click();await expect(notes).toHaveValue('Verify the connector fit.');
  await noteDialog.getByRole('button',{name:'Cancel',exact:true}).click();

@@ -6,6 +6,7 @@ import { partLabel } from "./project-presentation.js";
 import { systemLabel } from "./system-labels.js";
 import { homeCard, homeStat } from "./project-home-overview.js";
 import { attentionNoteButton } from "./project-attention.js";
+import { attentionFlag, attentionIndicator } from "./attention-ui.js";
 export function projectHomeStatus(ctx) {
   const { tasks, complete, notStarted, attention, overview } = projectHomeData(
       ctx.client.state,
@@ -46,7 +47,7 @@ export function projectHomeStatus(ctx) {
         node("span", systemLabel(task.placement.build_status), "ui-chip"),
       );
       if (task.placement.attention) {
-        status.append(node("span", "Needs attention", "ui-chip"));
+        status.append(attentionIndicator());
         if (task.placement.attention_note)
           status.append(
             attentionNoteButton(ctx, () => task.placement.attention_note),
@@ -90,10 +91,9 @@ export function projectHomeStatus(ctx) {
     milestones.append(node("p", "No build or test entries yet.", "muted"));
   for (const milestone of overview.milestones) {
     const row = node("article", "", "project-home-milestone");
-    row.append(
-      node("h4", milestone.title),
-      node("small", buildTestEntryDate(milestone), "muted"),
-    );
+    const title = node("h4", milestone.title);
+    if (milestone.attention) title.append(" ", attentionFlag());
+    row.append(title, node("small", buildTestEntryDate(milestone), "muted"));
     for (const [label, value] of [
       ["Notes", milestone.significance],
       [testLimitationsLabel, milestone.limitations],

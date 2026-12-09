@@ -16,6 +16,7 @@ import { recordPrompts, projectRecordPrompts } from "./project-record-model.js";
 import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
 import { recordTree } from "./project-instruction-model.js";
+import { attentionFlag } from "./attention-ui.js";
 export function information(title, values) {
   const panel = window.BSUI.informationPanel(title);
   for (const [label, value] of values)
@@ -182,7 +183,7 @@ export function buildContextView(
         "Needs attention",
         typeof build.attention === "boolean"
           ? build.attention
-            ? "Yes"
+            ? attentionFlag()
             : "No"
           : undefined,
       ],
@@ -205,7 +206,7 @@ export function buildContextView(
         ["Part revision", child.item?.revision_level],
         ["Quantity", child.quantity + " " + child.unit],
         ["Status", systemLabel(child.build_status)],
-        ["Needs attention", child.attention ? "Yes" : "No"],
+        ["Needs attention", child.attention ? attentionFlag() : "No"],
         ["Hidden in tree", child.hidden ? "Yes" : "No"],
       ]),
     );
