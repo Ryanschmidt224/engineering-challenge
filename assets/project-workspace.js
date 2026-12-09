@@ -1,8 +1,10 @@
 import {
-  attentionNoteButton,
+  attentionEntryControl,
+  attentionSummary,
+  flagField,
+  mountAttentionSummary,
   revealProjectAttention,
 } from "./project-attention.js";
-import { attentionCheckbox, attentionIndicator } from "./attention-ui.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { codePartSections } from "./project-code-part.js";
 import { manufacturingSection } from "./manufacturing/index.js";
@@ -240,6 +242,7 @@ export function initProjectWorkspace(root = document) {
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
     const buildControls = node("div", "", "project-build-controls");
+    const attentionHeading = node("div", "", "project-part-attention-heading");
     if (!summary) {
       buildControls.dataset.attentionTarget = "placement:" + occ.id;
       buildControls.tabIndex = -1;
@@ -253,20 +256,35 @@ export function initProjectWorkspace(root = document) {
       const statusSelect = readControl(status.querySelector("select"));
       buildControls.append(status);
       const attentionArea = node("div", "", "project-placement-attention");
-      const attention = attentionCheckbox(!!occ.attention, async (value) => {
-        seeNote.hidden = !value;
-        await updateBuild({ attention: value });
-        attentionInput.checked = !!occ.attention;
-        seeNote.hidden = !occ.attention;
-      });
-      const attentionInput = readControl(attention.querySelector("input"));
-      const seeNote = attentionNoteButton(
-        context,
-        () => occ.attention_note,
-        (value, revision) => updateBuild({ attention_note: value }, revision),
-      );
-      seeNote.hidden = !occ.attention;
-      attentionArea.append(attention, seeNote);
+      attentionArea.dataset.pageEdit = "";
+      function renderAttention() {
+        const attention = attentionEntryControl(
+          {
+            ...context,
+            refresh: async () => true,
+          },
+          {
+            title: "Build status",
+            note: occ.attention_note || "",
+            active: !!occ.attention,
+            maxLength: 2500,
+            target: buildControls.dataset.attentionTarget,
+            save: (note, token) =>
+              updateBuild(
+                {
+                  attention: Boolean(note),
+                  attention_note: note || occ.attention_note,
+                },
+                token,
+              ),
+          },
+        );
+        attentionArea.replaceChildren(attention);
+        attentionHeading.replaceChildren();
+        const flag = attentionSummary(context, containerName(item));
+        if (flag) attentionHeading.append(flag);
+      }
+      renderAttention();
       async function updateBuild(patch, expectedRevision) {
         if (buildBusy) return false;
         buildBusy = true;
@@ -322,9 +340,14 @@ export function initProjectWorkspace(root = document) {
             } else {
               const view =
                 new URL(location.href).searchParams.get("view") || "part";
-              content
-                .querySelector(".project-tree")
-                ?.replaceWith(workspaceTree(view));
+              const previousTree = content.querySelector(".project-tree");
+              if (previousTree) {
+                const scroll = previousTree.scrollTop,
+                  next = workspaceTree(view);
+                previousTree.replaceWith(next);
+                next.scrollTop = scroll;
+              }
+              renderAttention();
             }
             buildControls.dispatchEvent(
               new CustomEvent("placement-build-saved", {
@@ -361,6 +384,7 @@ export function initProjectWorkspace(root = document) {
       buildControls.append(attentionArea);
     }
     if (!summary && item.kind === "code") {
+      buildControls.prepend(attentionHeading);
       container.append(...codePartSections(context, item, buildControls));
       const legacy = window.BSUI.section({
         title: "Earlier part details",
@@ -402,9 +426,12 @@ export function initProjectWorkspace(root = document) {
     if (summary)
       readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
     readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
-    if (summary && occ.attention) readBuild.append(attentionIndicator());
-    if (summary && occ.attention && occ.attention_note)
-      readBuild.append(attentionNoteButton(context, () => occ.attention_note));
+    if (summary) {
+      readBuild.dataset.attentionTarget = "placement:" + occ.id;
+      readBuild.tabIndex = -1;
+      const flag = attentionSummary(context, containerName(item));
+      if (flag) attentionHeading.append(flag);
+    }
     if (!summary) {
       const picture = partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
@@ -424,6 +451,7 @@ export function initProjectWorkspace(root = document) {
         identity.append(node("p", item.name, "project-part-subtitle"));
       const headerBody = node("div", "", "project-part-header-body");
       headerBody.append(identity);
+      identity.prepend(attentionHeading);
       overview.append(headerBody);
       container.append(overview);
       const placementTree = projectTree(state.items, state.occurrences),
@@ -454,7 +482,7 @@ export function initProjectWorkspace(root = document) {
       buildControls.append(readBuild);
       headerBody.append(buildControls);
       container.append(picture);
-    } else container.append(readBuild);
+    } else container.append(attentionHeading, readBuild);
     const details = window.BSUI.section({
         title: "Part details",
         role: "details",
@@ -468,6 +496,11 @@ export function initProjectWorkspace(root = document) {
         ),
       );
     details.root.classList.add("project-part-details");
+    const flagDetail = (key, label, row) => {
+      row.body.classList.add("project-field-with-flag");
+      flagField(context, "details", key, label, row.root, row.body);
+    };
+    mountAttentionSummary(context, details);
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
     copy.dataset.pageEdit = "";
@@ -494,12 +527,16 @@ export function initProjectWorkspace(root = document) {
       ],
     });
     details.body.append(
-      information("Part identity", [
-        ["Item type", itemTypeLabel(item)],
-        ["Part Name (Generic)", containerName(item)],
-        ["Part number", item.part_number],
-        ["Purpose (optional)", item.fields.purpose],
-      ]),
+      information(
+        "Part identity",
+        [
+          ["Item type", itemTypeLabel(item), "item-type"],
+          ["Part Name (Generic)", containerName(item), "generic-name"],
+          ["Part number", item.part_number, "part-number"],
+          ["Purpose (optional)", item.fields.purpose, "purpose"],
+        ],
+        flagDetail,
+      ),
       configurationView(
         {
           snapshot: {
@@ -512,6 +549,7 @@ export function initProjectWorkspace(root = document) {
           includeBuild: false,
           includeContainer: false,
           includeCadLinks: false,
+          flag: flagDetail,
           includeManufacturer: hasManufacturerFields(
             item,
             state.selections.find((row) => row.id === item.id),
@@ -773,6 +811,7 @@ export function initProjectWorkspace(root = document) {
     );
     photos.root.classList.add("project-summary-overview");
     photos.body.append(picture);
+    mountAttentionSummary(ctx(), photos, { prepare: picture.bsRevealPhoto });
     main.append(photos.root, projectSummary(ctx()), projectCadLinks(ctx()));
     const historyPanel = revisionsHistory();
     if (rootAssembly) {

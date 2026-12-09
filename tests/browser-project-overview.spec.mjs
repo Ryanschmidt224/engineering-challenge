@@ -40,7 +40,8 @@ test('project details saves grouped content, versions intent with reasons and ke
  await expect(page.locator('[data-section="intent-versions"]')).toContainText('The first experiment changed the plan');
  await page.getByRole('button',{name:'Edit page',exact:true}).click();
  const milestones=page.locator('[data-section="project-build-test-log"]'), milestoneHeader=milestones.locator(':scope > summary');
- await milestoneHeader.getByRole('button',{name:'Add log entry',exact:true}).click();
+ await milestoneHeader.click();
+ await milestones.getByRole('button',{name:'Add log entry',exact:true}).click();
  await dialog.getByLabel('Title',{exact:true}).fill('Prototype passed');
  const limitations=dialog.getByLabel('Test limitations',{exact:true});
  await limitations.fill('Room temperature only.');
@@ -55,7 +56,7 @@ test('project details saves grouped content, versions intent with reasons and ke
  await dialog.getByRole('button',{name:'Upload attachments',exact:true}).click();await expect(dialog).toContainText('Attachments uploaded');
  await dialog.getByRole('button',{name:'Save entry',exact:true}).click();await expect(dialog).not.toBeVisible();
  await expect(milestones.getByRole('heading',{name:'Prototype passed',exact:true})).toBeVisible();
- await expect(milestones.getByRole('img',{name:'Needs attention',exact:true})).toBeVisible();
+ await expect(milestoneHeader.getByRole('button',{name:'Build & test log needs attention (1)',exact:true})).toBeVisible();
  const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
  await tree.getByRole('button',{name:'Needs attention (1)',exact:true}).click();
  const flagged=page.getByRole('dialog',{name:'Needs attention',exact:true});
@@ -74,7 +75,7 @@ test('project details saves grouped content, versions intent with reasons and ke
  await expect(milestones).toContainText('Retest scheduled.');
  await expect(milestones).not.toContainText('Test limitations');
  await expect(milestones.locator('.project-log-entry > summary time')).toHaveAttribute('datetime','2026-12-02');
- await expect(tree.getByRole('button',{name:'Needs attention (0)',exact:true})).toBeVisible();
+ await expect(tree.getByRole('button',{name:/^Needs attention \(/})).toHaveCount(0);
  const projectEntries=async()=>{
   const state=await (await page.request.get('/api/project-engine/projects/'+new URL(page.url()).searchParams.get('project')+'/state')).json();
   return normalizeOverview(state.project.overview).milestones;

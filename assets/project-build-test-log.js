@@ -1,4 +1,8 @@
-import { revealProjectAttention } from "./project-attention.js";
+import {
+  attentionEntryControl,
+  mountAttentionSummary,
+  revealProjectAttention,
+} from "./project-attention.js";
 import { beginActivity } from "./activity-feedback.js";
 import { editable, editRecord } from "./project-editors.js";
 import { fileLink, recordVersionView } from "./project-information.js";
@@ -12,7 +16,7 @@ import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { recordAttachments } from "./project-record-attachments.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { field, node } from "./workshop-ui.js";
-import { attentionCheckbox, attentionFlag } from "./attention-ui.js";
+import { attentionCheckbox } from "./attention-ui.js";
 
 export function buildTestEntryDate(entry) {
   return new Date(
@@ -321,9 +325,10 @@ export function buildTestLogSection(ctx, draftFromLog) {
     add = window.BSUI.button("Add log entry", () => editEntry(ctx), {
       small: true,
     });
-  if (ctx.itemId) add.dataset.pageEdit = "";
-  add.addEventListener("click", (event) => event.stopPropagation());
-  section.aside.append(add);
+  add.dataset.pageEdit = "";
+  mountAttentionSummary(ctx, section, { logsOnly: true });
+  window.BSUI.sectionActions(section.body, { primary: add }).dataset.pageEdit =
+    "";
   section.body.classList.add("ui-stack");
   if (!entries.length)
     section.body.append(node("p", "No build or test entries yet.", "muted"));
@@ -350,7 +355,42 @@ export function buildTestLogSection(ctx, draftFromLog) {
     row.tabIndex = -1;
     const caption = node("div", "", "project-log-entry-caption");
     caption.append(title);
-    if (entry.attention) caption.append(attentionFlag());
+    if (!legacy)
+      caption.append(
+        attentionEntryControl(ctx, {
+          title: entry.title,
+          note: entry.attention || "",
+          target: row.dataset.attentionTarget,
+          save: (note, revision) =>
+            ctx.itemId
+              ? ctx.client.write(
+                  ctx.projectId,
+                  "/records/" + entry.id,
+                  "PATCH",
+                  {
+                    record: {
+                      title: entry.original.title,
+                      type: entry.original.type,
+                      event_date: entry.original.event_date,
+                      fields: { ...entry.original.fields, attention: note },
+                      fileIds: entry.fileIds,
+                    },
+                  },
+                  revision,
+                )
+              : ctx.client.write(
+                  ctx.projectId,
+                  "/overview",
+                  "PATCH",
+                  {
+                    action: "milestone",
+                    id: entry.id,
+                    record: { attention: note, fileIds: entry.fileIds },
+                  },
+                  revision,
+                ),
+        }),
+      );
     date.dateTime = entry.date || entry.createdAt;
     header.append(caption, date);
 

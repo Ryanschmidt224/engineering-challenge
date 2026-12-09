@@ -17,11 +17,14 @@ import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
 import { recordTree } from "./project-instruction-model.js";
 import { attentionFlag } from "./attention-ui.js";
-export function information(title, values) {
+export function information(title, values, flag = null) {
   const panel = window.BSUI.informationPanel(title);
-  for (const [label, value] of values)
-    if (value !== undefined && value !== null && value !== "")
-      panel.body.append(window.BSUI.fieldRow(label, value).root);
+  for (const [label, value, key] of values) {
+    if (value === undefined || value === null || value === "") continue;
+    const row = window.BSUI.fieldRow(label, value);
+    if (flag && key) flag(key, label, row);
+    panel.body.append(row.root);
+  }
   return panel.root;
 }
 export function configurationView(
@@ -32,6 +35,7 @@ export function configurationView(
     includeContainer = true,
     includeManufacturer = true,
     includeCadLinks = true,
+    flag = null,
   } = {},
 ) {
   const snapshot = configuration?.snapshot;
@@ -40,37 +44,46 @@ export function configurationView(
   const item = snapshot.item,
     fields = item.fields || {},
     body = node("div", "", "project-stack");
-  const panel = information(title, [
-    ...(includeContainer
-      ? [
-          ["Revision", item.revision_level],
-          ["Part Name (Generic)", containerName(item)],
-          ["Part number", item.part_number],
-        ]
-      : [["Is a tool?", item.is_tool ? "Yes" : "No"]]),
-    ["Part Name (Specific)", item.name],
-    ["Description", fields.description],
-    ...(includeContainer ? [["Purpose", fields.purpose]] : []),
-
-    ...(includeManufacturer
-      ? [
-          ["Manufacturer", fields.manufacturer],
-          ["Mfg part number", fields.mpn],
-        ]
-      : []),
+  const panel = information(
+    title,
     [
-      "Part source",
-      fields.supply === "purchased"
-        ? "Purchased from outside vendor"
-        : fields.supply === "made"
-          ? "Made in house"
-          : null,
+      ...(includeContainer
+        ? [
+            ["Revision", item.revision_level],
+            ["Part Name (Generic)", containerName(item)],
+            ["Part number", item.part_number],
+          ]
+        : [["Is a tool?", item.is_tool ? "Yes" : "No", "tool"]]),
+      ["Part Name (Specific)", item.name, "specific-name"],
+      ["Description", fields.description, "description"],
+      ...(includeContainer ? [["Purpose", fields.purpose]] : []),
+
+      ...(includeManufacturer
+        ? [
+            ["Manufacturer", fields.manufacturer, "manufacturer"],
+            ["Mfg part number", fields.mpn, "mpn"],
+          ]
+        : []),
+      [
+        "Part source",
+        fields.supply === "purchased"
+          ? "Purchased from outside vendor"
+          : fields.supply === "made"
+            ? "Made in house"
+            : null,
+        "supply",
+      ],
+      ["Outside vendor", fields.vendor, "vendor"],
+      ["Supplier part number", fields.supplier_number, "supplier-number"],
+      ["Order website", fields.order_url, "order-url"],
+      ...costRows(recordedPrice(item)).map(([label, value], index) => [
+        label,
+        value,
+        ["cost", "cost-basis", "package-size"][index],
+      ]),
     ],
-    ["Outside vendor", fields.vendor],
-    ["Supplier part number", fields.supplier_number],
-    ["Order website", fields.order_url],
-    ...costRows(recordedPrice(item)),
-  ]);
+    flag,
+  );
   body.append(panel);
   if (fields.code) {
     const rows = codeSetupFields.map(([key, label]) => [
@@ -93,18 +106,19 @@ export function configurationView(
     body.append(cad.root);
   }
   if (fields.specs?.length)
-    for (const row of fields.specs)
-      panel.querySelector(".ui-information-panel__body").append(
-        window.BSUI.fieldRow(
-          row.label,
-          formatRevisionValue({
-            present: Object.hasOwn(row, "value"),
-            value: row.value,
-            label: row.label,
-            unit: row.unit,
-          }),
-        ).root,
+    for (const spec of fields.specs) {
+      const row = window.BSUI.fieldRow(
+        spec.label,
+        formatRevisionValue({
+          present: Object.hasOwn(spec, "value"),
+          value: spec.value,
+          label: spec.label,
+          unit: spec.unit,
+        }),
       );
+      if (flag) flag("spec:" + spec.field_id, spec.label, row);
+      panel.querySelector(".ui-information-panel__body").append(row.root);
+    }
   if (includeBuild && snapshot.occurrence)
     body.append(
       information(

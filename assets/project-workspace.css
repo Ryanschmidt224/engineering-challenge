@@ -993,8 +993,8 @@
 [data-section="project-build-test-log"] > .ui-stack {
   --stack-gap: var(--space-2);
 }
-.project-tree .project-attention-flag,
-.project-tree .project-attention-flag:hover {
+.project-attention-flag,
+.project-attention-flag:hover {
   flex: none;
   background: transparent;
   border: 0;
@@ -1009,6 +1009,27 @@
 }
 .attention-flag::before {
   content: "⚑";
+}
+.attention-flag[data-inactive] {
+  color: var(--color-text-muted);
+  font-size: var(--text-small);
+}
+.attention-flag[data-inactive]::before {
+  content: "⚐";
+}
+.project-field-with-flag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.project-field-with-flag > .project-attention-flag {
+  margin-inline-start: auto;
+}
+.project-attention-focus:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
 }
 .attention-indicator {
   display: inline-flex;
@@ -1060,6 +1081,7 @@
 }
 .attention-checkbox input:not(:checked) + .attention-flag {
   color: var(--color-text-muted);
+  font-size: var(--text-small);
 }
 .attention-checkbox input:not(:checked) + .attention-flag::before {
   content: "⚐";
@@ -1083,4 +1105,11 @@
   width: 100%;
   max-height: 8rem;
   object-fit: contain;
+}
+
+.project-part-attention-heading {
+  float: inline-end;
+}
+.project-part-attention-heading:empty {
+  display: none;
 }

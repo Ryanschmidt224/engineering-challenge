@@ -15,6 +15,7 @@ import { fileLink } from "./project-information.js";
 import { cadLinkAnchor, cadLinkRows } from "./cad-link-view.js";
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
+import { flagField, mountAttentionSummary } from "./project-attention.js";
 const button = (...args) => window.BSUI.button(...args);
 const resolvedLink = (link) => ({
   ...cadDetails(link.url),
@@ -76,8 +77,10 @@ function watchDropbox(section, link, update) {
 }
 
 function projectCadTable(ctx, section, links, parts, linkActions) {
+  let rendered = false;
   function render() {
-    if (!section.root.open) return;
+    if (!section.root.open || rendered) return;
+    rendered = true;
     section.root.removeEventListener("toggle", render);
     if (!links.length && !parts.length) {
       section.body.append(
@@ -100,6 +103,14 @@ function projectCadTable(ctx, section, links, parts, linkActions) {
       const cell = node("div");
       cell.append(anchor, linkActions(link));
       const row = table.append(["Project", cell, cadFileTypeLabel(detail)]);
+      flagField(
+        ctx,
+        "summary-cad-files",
+        "cad:" + link.id,
+        anchor.textContent,
+        row,
+        cell,
+      );
       watchDropbox(section, link, (updated) => {
         anchor.textContent = updated.dropboxName || updated.name;
         row.cells[2].textContent = cadFileTypeLabel(updated);
@@ -130,6 +141,7 @@ function projectCadTable(ctx, section, links, parts, linkActions) {
     }
     section.body.append(table.root);
   }
+  mountAttentionSummary(ctx, section, { prepare: render });
   section.root.addEventListener("toggle", render);
 }
 
@@ -295,7 +307,19 @@ export function projectCadLinks(ctx, item = null) {
     primary: add,
     secondary: [noteButton],
   });
-  if (note) section.body.append(window.BSUI.fieldRow("Note", note).root);
+  if (note) {
+    const row = window.BSUI.fieldRow("Note", note);
+    row.body.classList.add("project-field-with-flag");
+    flagField(
+      ctx,
+      section.root.dataset.section,
+      "cad-note",
+      "CAD note",
+      row.root,
+      row.body,
+    );
+    section.body.append(row.root);
+  }
   function linkActions(link) {
     const actions = node("div", "", "cad-link-actions");
     for (const control of [
@@ -314,9 +338,20 @@ export function projectCadLinks(ctx, item = null) {
     projectCadTable(ctx, section, links, parts, linkActions);
     return section.root;
   }
+  mountAttentionSummary(ctx, section);
   for (const link of links) {
     const rows = cadLinkRows([resolvedLink(link)]);
-    rows.firstElementChild.append(linkActions(link));
+    const actions = linkActions(link);
+    rows.firstElementChild.append(actions);
+    const detail = resolvedLink(link);
+    flagField(
+      ctx,
+      "engineering-file",
+      "cad:" + link.id,
+      detail.dropboxName || detail.name,
+      rows.firstElementChild,
+      actions,
+    );
     section.body.append(rows);
     watchDropbox(section, link, (detail) => {
       const updated = cadLinkRows([detail]);
@@ -334,7 +369,17 @@ export function projectCadLinks(ctx, item = null) {
         "Existing uploads remain available. Add new CAD through Dropbox.",
         "muted",
       ),
-      ...files.map((file) => fileLink(ctx, file)),
+      ...files.map((file) => {
+        const row = node("div", "", "project-field-with-flag");
+        row.append(fileLink(ctx, file));
+        return flagField(
+          ctx,
+          "engineering-file",
+          "upload:" + file.id,
+          file.name,
+          row,
+        );
+      }),
     );
     section.body.append(previous);
   }

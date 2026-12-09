@@ -4,6 +4,11 @@ import { normalizeOverview } from "./project-overview-model.js";
 import { editable, confirmAction } from "./project-editors.js";
 import { recordAttachments } from "./project-record-attachments.js";
 import { fileLink } from "./project-information.js";
+import {
+  flagField,
+  markFieldTarget,
+  mountAttentionSummary,
+} from "./project-attention.js";
 const openDetails = new Set();
 const detailDrafts = new WeakMap();
 const button = (...args) => window.BSUI.button(...args);
@@ -139,6 +144,11 @@ function detailsEditor(ctx, data) {
     );
     control.lastElementChild.maxLength = max;
     if (rows) control.lastElementChild.rows = rows;
+    const caption = control.querySelector("label");
+    const heading = node("div", "", "project-field-with-flag");
+    caption.before(heading);
+    heading.append(caption);
+    flagField(ctx, "summary-details", key, label, control, heading);
     return control;
   }
   summary.body.append(
@@ -147,7 +157,9 @@ function detailsEditor(ctx, data) {
   );
   const tags = node("fieldset", "", "ui-editor-group"),
     choices = node("div", "", "ui-choice-list");
-  tags.append(node("legend", "Tags"), choices);
+  const tagLabel = node("legend", "Tags", "project-field-with-flag");
+  flagField(ctx, "summary-details", "tags", "Tags", tags, tagLabel);
+  tags.append(tagLabel, choices);
   for (const value of new Set([
     ...websiteSettings().tags,
     ...data.tags,
@@ -188,6 +200,11 @@ export function projectDetailsSection(ctx) {
     summary = detailsGroup("Description", "summary-description"),
     intent = detailsGroup("Intent", "summary-intent"),
     notes = detailsGroup("Notes", "summary-notes");
+  mountAttentionSummary(ctx, details);
+  const mark = (key, element) => {
+    markFieldTarget(ctx, "summary-details", key, element);
+    return element;
+  };
   details.root.dataset.openInPageEdit = "";
   details.root.open = openDetails.has(ctx.projectId);
   details.root.addEventListener("toggle", () => {
@@ -198,32 +215,39 @@ export function projectDetailsSection(ctx) {
   if (data.shortSummary)
     summary.body.append(
       node("strong", "Short description"),
-      node("p", data.shortSummary, "project-summary-short"),
+      mark(
+        "shortSummary",
+        node("p", data.shortSummary, "project-summary-short"),
+      ),
     );
   if (data.description)
     summary.body.append(
-      node(
-        "p",
-        data.description,
-        "project-instruction-text project-summary-description",
+      mark(
+        "description",
+        node(
+          "p",
+          data.description,
+          "project-instruction-text project-summary-description",
+        ),
       ),
     );
   if (data.tags.length) {
     const tags = node("div", "", "ui-actions");
     for (const tag of data.tags) tags.append(node("span", tag, "ui-chip"));
-    summary.body.append(tags);
+    summary.body.append(mark("tags", tags));
   }
   if (!data.shortSummary && !data.description)
     summary.body.append(node("p", "No description recorded.", "muted"));
   if (data.intent) {
     const fields = node("div", "", "project-intent-fields");
-    for (const [label, value] of [
-      ["Goal", data.intent.goal],
-      ["Success criteria", data.intent.success],
-      ["Plan", data.intent.plan],
-      ["Reason for change", data.intent.reason],
+    for (const [label, value, key] of [
+      ["Goal", data.intent.goal, "goal"],
+      ["Success criteria", data.intent.success, "success"],
+      ["Plan", data.intent.plan, "plan"],
+      ["Reason for change", data.intent.reason, "reason"],
     ]) {
-      if (value) fields.append(window.BSUI.fieldRow(label, value).root);
+      if (value)
+        fields.append(mark(key, window.BSUI.fieldRow(label, value).root));
     }
     intent.body.append(
       fields,
@@ -306,6 +330,15 @@ export function projectDetailsSection(ctx) {
     notes.body.append(node("p", "No notes yet.", "muted"));
   for (const n of data.notes) {
     const p = window.BSUI.informationPanel(n.title || "Note");
+    p.heading.classList.add("project-field-with-flag");
+    flagField(
+      ctx,
+      "summary-details",
+      "note:" + n.id,
+      n.title || "Note",
+      p.root,
+      p.heading,
+    );
     p.body.append(
       node("p", n.body, "project-instruction-text"),
       node("small", new Date(n.createdAt).toLocaleString(), "muted"),
