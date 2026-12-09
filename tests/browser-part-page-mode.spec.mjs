@@ -30,9 +30,13 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  const notes=noteDialog.getByRole('textbox',{name:'Notes',exact:true});
  await expect(attention).toBeVisible();await expect(seeNote).toBeHidden();
  const attentionIcon=root.locator('.attention-checkbox .attention-flag');
- await expect(attentionIcon).toHaveText('⚐');
+ const glyph=()=>attentionIcon.evaluate(icon=>getComputedStyle(icon,'::before').content);
+ expect(await glyph()).toBe('"⚐"');
+ await expect(attention).toHaveCSS('opacity','0');
  const inactiveColor=await attentionIcon.evaluate(icon=>getComputedStyle(icon).color);
- await attention.check();await seeNote.click();await expect(notes).toBeVisible();
+ await attentionIcon.click();await expect(attention).toBeChecked();
+ expect(await glyph()).toBe('"⚑"');
+ await seeNote.click();await expect(notes).toBeVisible();
  await notes.fill('Verify the connector fit.');
  await noteDialog.getByRole('button',{name:'Save note',exact:true}).click();
  await expect(noteDialog).toBeHidden();await expect(root).not.toContainText('Verify the connector fit.');
@@ -48,7 +52,8 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await noteDialog.getByRole('button',{name:'Cancel',exact:true}).click();
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toHaveCount(0);
  await page.reload();await expect(attention).toBeChecked();
- await attention.uncheck();await expect(seeNote).toBeHidden();
+ await attention.press('Space');await expect(seeNote).toBeHidden();
+ expect(await glyph()).toBe('"⚐"');
  await expect(attentionIcon).toHaveCSS('color',inactiveColor);
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toBeVisible();
  await attention.check();await seeNote.click();await expect(notes).toHaveValue('Verify the connector fit.');

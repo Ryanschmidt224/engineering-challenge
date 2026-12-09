@@ -3,7 +3,7 @@ import { checkbox, node } from "./workshop-ui.js";
 const label = "Needs attention";
 
 export function attentionFlag({ decorative = false } = {}) {
-  const icon = node("span", "⚐", "attention-flag");
+  const icon = node("span", "", "attention-flag");
   if (decorative) icon.setAttribute("aria-hidden", "true");
   else {
     icon.setAttribute("role", "img");
