@@ -144,10 +144,12 @@ test('a flag in a long feature tree opens notes and jumps to the selected entry'
 
 test('dragging and undoing a move retain the feature tree scroll position',async({page,context,request})=>{
  await page.setViewportSize({width:1280,height:800});
- const {assembly,write}=await fixture(page,context,request);
+ const {assembly,write,state}=await fixture(page,context,request);
  const items=[];
  for(let n=1;n<=22;n++)
-  items.push(await write('/items',{parentId:assembly.occurrenceId,details:{name:'Part '+n}}));
+  items.push(await write('/items',{
+   parentId:assembly.occurrenceId,details:{name:'Part '+n,is_assembly:n===11},
+  }));
  await page.reload();
  const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
  const row=item=>tree.locator(`[data-occurrence-id="${item.occurrenceId}"]`);
@@ -157,13 +159,14 @@ test('dragging and undoing a move retain the feature tree scroll position',async
  const scroll=()=>tree.evaluate(nav=>nav.scrollTop);
  const savedScroll=await scroll();
  expect(savedScroll).toBeGreaterThan(0);
- await source.dragTo(target,{targetPosition:{x:30,y:2}});
+ await source.dragTo(target);
  await expect(page.locator('[data-notice]')).toContainText('Feature tree saved.');
  expect(await scroll()).toBe(savedScroll);
- expect((await source.boundingBox()).y).toBeLessThan((await target.boundingBox()).y);
+ const parent=async()=>(await state()).occurrences.find(item=>item.id===items[11].occurrenceId).parent_id;
+ expect(await parent()).toBe(items[10].occurrenceId);
 
  await page.getByRole('button',{name:'Undo move',exact:true}).click();
  await expect(page.locator('[data-notice]')).toHaveText('Move undone.');
  expect(await scroll()).toBe(savedScroll);
- expect((await source.boundingBox()).y).toBeGreaterThan((await target.boundingBox()).y);
+ expect(await parent()).toBe(assembly.occurrenceId);
 });
