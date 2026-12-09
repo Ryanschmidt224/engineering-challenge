@@ -997,8 +997,7 @@
   --stack-gap: var(--space-2);
 }
 .project-tree .project-attention-flag,
-.project-tree .project-attention-flag:hover,
-.project-tree .project-attention-flag[aria-expanded="true"] {
+.project-tree .project-attention-flag:hover {
   flex: none;
   background: transparent;
   border: 0;
@@ -1006,37 +1005,20 @@
   font-size: var(--text-title);
   padding-inline: var(--space-1);
 }
-.project-tree .project-attention-flag:hover,
-.project-tree .project-attention-flag[aria-expanded="true"] {
+.project-tree .project-attention-flag:hover {
   color: var(--color-text);
 }
-.project-attention-list {
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-2);
-}
-.project-attention-list h3,
-.project-attention-list ul,
-.project-attention-list p {
+.project-attention-results {
   margin: 0;
-}
-.project-attention-list ul {
   padding: 0;
   list-style: none;
+  max-height: 55dvh;
+  overflow: auto;
 }
-.project-attention-list li {
-  border-bottom: 1px solid var(--color-border);
-  padding-block: var(--space-2);
-  overflow-wrap: anywhere;
-}
-.project-attention-list li:last-child {
-  border-bottom: 0;
-}
-.project-attention-list .project-attention-link {
-  display: block;
-  padding-inline: 0;
-  text-align: start;
-  text-decoration: underline;
-  white-space: normal;
+.project-attention-results li + li {
+  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
 }
 .project-log-attention {
   display: flex;

@@ -535,7 +535,5 @@ export function renderProjectTree(
     return list;
   }
   children(rootParent, nav);
-  nav.append(attention.list);
-  attention.finish();
   return nav;
 }

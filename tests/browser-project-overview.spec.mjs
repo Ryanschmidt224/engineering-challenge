@@ -55,7 +55,9 @@ test('project details saves grouped content, versions intent with reasons and ke
  await expect(milestones.getByRole('heading',{name:'Prototype passed',exact:true})).toBeVisible();
  const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
  await tree.getByRole('button',{name:'Needs attention (1)',exact:true}).click();
- await tree.getByRole('button',{name:'Repeat the test at operating speed.',exact:true}).click();
+ const flagged=page.getByRole('dialog',{name:'Needs attention',exact:true});
+ await expect(flagged).toContainText('Repeat the test at operating speed.');
+ await flagged.getByRole('button',{name:'Open log entry',exact:true}).click();
  await expect(milestones.getByRole('link',{name:'test-report.txt',exact:true})).toBeVisible();
  await expect(milestones.getByText('Room temperature only.',{exact:true})).toBeVisible();
  await milestones.getByRole('button',{name:'Edit Prototype passed',exact:true}).click();
