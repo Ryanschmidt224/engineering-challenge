@@ -692,6 +692,11 @@ export function initProjectWorkspace(root = document) {
         ? [button("Back to build", () => navigate(projectId))]
         : []),
     );
+    const previousTree = content.querySelector(".project-tree");
+    const treeScroll =
+      previousTree?.dataset.projectId === projectId
+        ? previousTree.scrollTop
+        : 0;
     const panes = node("div", "", "project-panes"),
       sidebar = node("aside", "", "project-sidebar"),
       tree = workspaceTree(view),
@@ -705,6 +710,7 @@ export function initProjectWorkspace(root = document) {
         { key: "tree", selector: ".project-sidebar", name: "feature tree" },
       ],
     });
+    tree.scrollTop = treeScroll;
     if (view === "history") {
       const memo = historyMemos.get(projectId) || {
         mode: "history",

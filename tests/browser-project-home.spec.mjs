@@ -141,3 +141,32 @@ test('a flag in a long feature tree opens notes and jumps to the selected entry'
  await expect(entry).toBeFocused();
  await expect(entry.getByText('Center bore is too tight.',{exact:true})).toBeVisible();
 });
+
+test('dragging and undoing a move retain the feature tree scroll position',async({page,context,request})=>{
+ await page.setViewportSize({width:1280,height:800});
+ const {assembly,write,state}=await fixture(page,context,request);
+ const items=[];
+ for(let n=1;n<=22;n++)
+  items.push(await write('/items',{
+   parentId:assembly.occurrenceId,details:{name:'Part '+n,is_assembly:n===11},
+  }));
+ await page.reload();
+ const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
+ const row=item=>tree.locator(`[data-occurrence-id="${item.occurrenceId}"]`);
+ const target=row(items[10]), source=row(items[11]);
+ await source.scrollIntoViewIfNeeded();
+ await expect(target).toBeInViewport();
+ const scroll=()=>tree.evaluate(nav=>nav.scrollTop);
+ const savedScroll=await scroll();
+ expect(savedScroll).toBeGreaterThan(0);
+ await source.dragTo(target);
+ await expect(page.locator('[data-notice]')).toContainText('Feature tree saved.');
+ expect(await scroll()).toBe(savedScroll);
+ const parent=async()=>(await state()).occurrences.find(item=>item.id===items[11].occurrenceId).parent_id;
+ expect(await parent()).toBe(items[10].occurrenceId);
+
+ await page.getByRole('button',{name:'Undo move',exact:true}).click();
+ await expect(page.locator('[data-notice]')).toHaveText('Move undone.');
+ expect(await scroll()).toBe(savedScroll);
+ expect(await parent()).toBe(assembly.occurrenceId);
+});
