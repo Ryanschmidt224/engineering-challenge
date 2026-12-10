@@ -119,13 +119,33 @@ for (const width of [390, 1440]) {
     await expect(original.locator(".project-tree-specific-name")).toHaveText("StepperOnline 17HS19-2004S1");
     await expect(original).not.toContainText("Position the arm");
     expect((await original.locator(".project-tree-specific-name").boundingBox()).y).toBeGreaterThan((await original.locator(".project-tree-name").boundingBox()).y);
+    const dialog = page.getByRole("dialog", {name: "New part", exact: true});
+    const formLayout = () => dialog.locator(".ui-editor-group:visible").evaluateAll(groups =>
+      groups.map(group => ({
+        title: group.querySelector(":scope > legend").textContent,
+        fields: [...group.querySelectorAll("label")]
+          .filter(label => label.getClientRects().length)
+          .map(label => {
+            const text = label.cloneNode(true);
+            text.querySelectorAll("button").forEach(button => button.remove());
+            return text.textContent.trim();
+          }),
+      })),
+    );
+    await tree.getByRole("button", {name: "New part", exact: true}).click();
+    await dialog.getByLabel("Part source", {exact: true}).selectOption("off_the_shelf");
+    await dialog.getByRole("checkbox", {name: "Part Name (Generic) and Part Name (Specific) are the same.", exact: true}).uncheck();
+    const newPartLayout = await formLayout();
+    expect(newPartLayout.map(group => group.title)).toEqual(["Part identity", "Part details", "Purchasing", "Display options"]);
+    await dialog.getByRole("button", {name: "Cancel", exact: true}).click();
+
     const duplicate = async () => {
       await original.click({button: "right"});
       await page.getByRole("menuitem", {name: "Duplicate part", exact: true}).click();
-      return page.getByRole("dialog", {name: "New part", exact: true});
     };
-    const dialog = await duplicate();
+    await duplicate();
     await expect(dialog.getByRole("radio", {name: "Assign a new number", exact: true})).toBeChecked();
+    expect(await formLayout()).toEqual(newPartLayout);
     await expect(dialog.getByLabel("Parent subassembly")).toHaveValue(lower.occurrenceId);
     await expect(dialog.getByLabel("Quantity", {exact: true})).toHaveValue("2");
     const specific = dialog.getByLabel("Part Name (Specific)", {exact: true});
@@ -135,11 +155,13 @@ for (const width of [390, 1440]) {
     await specific.fill("Temporary draft name");
     await dialog.getByRole("radio", {name: "Reuse Part Number (SR108)", exact: true}).check();
     await expect(specific).toBeHidden();
-    await expect(dialog.getByRole("group", {name: "Shared part details"})).toContainText("StepperOnline 17HS19-2004S1");
+    await expect(dialog.getByRole("group", {name: "Part details", exact: true})).toContainText("StepperOnline 17HS19-2004S1");
+    expect((await formLayout()).map(group => group.title)).toEqual(["Part identity", "Part details", "Display options"]);
     await dialog.getByLabel("Parent subassembly").selectOption(upper.occurrenceId);
     await dialog.getByLabel("Quantity", {exact: true}).fill("1");
     await dialog.getByRole("radio", {name: "Assign a new number", exact: true}).check();
     await expect(specific).toHaveValue("Temporary draft name");
+    await specific.fill("");
     await dialog.getByRole("radio", {name: "Reuse Part Number (SR108)", exact: true}).check();
     await dialog.getByRole("button", {name: "Add placement", exact: true}).click();
     await expect(dialog).toBeHidden();

@@ -600,6 +600,20 @@
   padding-block: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
+.project-duplicate-definition {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.project-duplicate-readonly {
+  padding: 0;
+  border: 0;
+}
+.project-duplicate-readonly > .field {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
 .project-duplicate-options {
   display: flex;
   flex-wrap: wrap;

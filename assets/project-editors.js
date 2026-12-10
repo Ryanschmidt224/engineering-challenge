@@ -20,6 +20,7 @@ import {
 import { identityNameLink } from "./project-identity-link.js";
 import { projectDeletionSection } from "./project-delete.js";
 import { containerName, recordLabels } from "./project-presentation.js";
+import { itemTypeLabel } from "./system-labels.js";
 import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
@@ -376,10 +377,20 @@ export function editItem(
   const container = editorGroup("Part identity"),
     part = editorGroup("Part details"),
     display = editorGroup("Display options");
-  if (!item && !copyFrom)
+  if (!item)
     container.append(
       parentPicker(ctx, parentId, (value) => (parentId = value)),
     );
+  const identityFields = copyFrom
+      ? node("fieldset", "", "project-duplicate-definition")
+      : container,
+    detailFields = copyFrom
+      ? node("fieldset", "", "project-duplicate-definition")
+      : part;
+  if (copyFrom) {
+    container.append(identityFields);
+    part.append(detailFields);
+  }
   const manufacturerRows = [],
     selection =
       original &&
@@ -438,38 +449,38 @@ export function editItem(
     source.hidden = !physical;
     if (importRow) importRow.hidden = !physical;
     purchase.hidden =
-      !physical || itemSupply(details, selection) !== "purchased";
+      reuseNumber ||
+      !physical ||
+      itemSupply(details, selection) !== "purchased";
     purchase.disabled = purchase.hidden;
     for (const row of manufacturerRows) {
       row.hidden = !hasManufacturerFields(details, selection);
       row.querySelector("input").disabled = row.hidden;
     }
   };
-  if (!details.is_assembly)
-    container.append(
-      field(
-        "Item type",
-        details.is_tool ? "tool" : details.kind,
-        (value) => {
-          details.kind = value === "tool" ? "part" : value;
-          details.is_tool = value === "tool";
-          updateSource();
-        },
-        {
-          options: [
-            { value: "part", label: "Part" },
-            { value: "tool", label: "Tool" },
-            { value: "document", label: "Document" },
-            { value: "code", label: "Code" },
-          ],
-        },
-      ),
-      source,
-      ...(importRow ? [importRow] : []),
+  if (!details.is_assembly) {
+    const type = field(
+      "Item type",
+      details.is_tool ? "tool" : details.kind,
+      (value) => {
+        details.kind = value === "tool" ? "part" : value;
+        details.is_tool = value === "tool";
+        updateSource();
+      },
+      {
+        options: [
+          { value: "part", label: "Part" },
+          { value: "tool", label: "Tool" },
+          { value: "document", label: "Document" },
+          { value: "code", label: "Code" },
+        ],
+      },
     );
-  if (copyFrom) container.querySelector("select").disabled = true;
+    type.querySelector("select").disabled = !!copyFrom;
+    identityFields.append(type, source, ...(importRow ? [importRow] : []));
+  }
   const generic = containerField(details, update);
-  container.append(
+  identityFields.append(
     generic,
     field(
       "Purpose (optional)",
@@ -483,7 +494,7 @@ export function editItem(
       },
     ),
   );
-  const numberFields = copyFrom ? node("div") : container;
+  const numberFields = node("div");
   const numberRow = field(
     "Part number",
     details.part_number,
@@ -510,6 +521,7 @@ export function editItem(
     numberFields.append(auto);
   }
   numberFields.append(numberRow);
+  container.append(numberFields);
   const specific = field(
       "Part Name (Specific)",
       details.name,
@@ -522,7 +534,7 @@ export function editItem(
       (value) => (details.fields.description = value),
       { type: "textarea" },
     );
-  part.append(
+  detailFields.append(
     identityNameLink(
       details,
       generic.querySelector("input"),
@@ -542,9 +554,9 @@ export function editItem(
       (value) => (details.fields[key] = value),
     );
     manufacturerRows.push(row);
-    part.append(row);
+    detailFields.append(row);
   }
-  part.append(customFields(details.fields.specs));
+  detailFields.append(customFields(details.fields.specs));
   const attentionNote = field(
     "Attention note",
     build.attention_note,
@@ -569,8 +581,9 @@ export function editItem(
       { type: "number" },
     ),
     unit = field("Unit", build.unit, (value) => (build.unit = value));
-  if (!copyFrom) display.append(quantity, unit);
   display.append(
+    quantity,
+    unit,
     field(
       "Status",
       build.build_status,
@@ -584,38 +597,37 @@ export function editItem(
     attentionNote,
     hidden,
   );
-  updateSource();
   if (copyFrom) {
-    const numberChoice = editorGroup("Part number"),
-      options = node("div", "", "project-duplicate-options"),
+    const sharedField = (title, value) => {
+      const { root, body } = window.BSUI.fieldRow(title, value);
+      root.classList.add("field-row", "project-duplicate-readonly");
+      body.classList.add("field");
+      return root;
+    };
+    const options = node("div", "", "project-duplicate-options"),
       explanation = node("p", "", "project-duplicate-note"),
-      reusedNumber = window.BSUI.fieldRow(
-        "Part number",
-        copyFrom.part_number,
-      ).root,
-      location = editorGroup(
-        "Placement",
-        parentPicker(ctx, parentId, (value) => (parentId = value)),
-        quantity,
-        unit,
-      ),
-      shared = editorGroup("Shared part details");
+      sharedIdentity = node("div"),
+      sharedDetails = sharedField("Part Name (Specific)", copyFrom.name);
+    options.setAttribute("role", "group");
+    options.setAttribute("aria-label", "Part number choice");
     explanation.setAttribute("aria-live", "polite");
-    const sharedSupply = itemSupply(copyFrom, selection);
-    const info = [
-      ["Part Name (Generic)", containerName(copyFrom)],
-      ["Part Name (Specific)", copyFrom.name],
-      ...(copyFrom.kind === "part"
-        ? [
-            [
-              "Part source",
-              partSourceLabel({ ...before.fields, supply: sharedSupply }),
-            ],
-          ]
-        : []),
-    ];
-    for (const [name, value] of info)
-      shared.append(window.BSUI.fieldRow(name, value).root);
+    sharedIdentity.append(sharedField("Item type", itemTypeLabel(copyFrom)));
+    if (copyFrom.kind === "part")
+      sharedIdentity.append(
+        sharedField(
+          "Part source",
+          partSourceLabel({
+            ...before.fields,
+            supply: itemSupply(copyFrom, selection),
+          }),
+        ),
+      );
+    sharedIdentity.append(
+      sharedField("Part Name (Generic)", containerName(copyFrom)),
+      sharedField("Part number", copyFrom.part_number),
+    );
+    part.append(sharedDetails);
+    container.append(sharedIdentity);
     const selectNumberMode = (reuse) => {
       reuseNumber = reuse;
       explanation.textContent = reuse
@@ -623,14 +635,14 @@ export function editItem(
         : "Create an independent part with editable details copied from " +
           copyFrom.part_number +
           ".";
-      for (const group of [container, part, purchase]) {
+      for (const group of [identityFields, detailFields]) {
         group.disabled = reuse;
         group.hidden = reuse;
       }
-      if (!reuse) updateSource();
       numberFields.hidden = reuse;
-      reusedNumber.hidden = !reuse;
-      shared.hidden = !reuse;
+      sharedIdentity.hidden = !reuse;
+      sharedDetails.hidden = !reuse;
+      updateSource();
       editor.saveButton.textContent = submitLabel();
       editor.saveButton.title = reuse
         ? "Add another placement."
@@ -649,15 +661,17 @@ export function editItem(
       choice.append(radio, document.createTextNode(label));
       options.append(choice);
     }
-    numberChoice.append(options, explanation, numberFields, reusedNumber);
-    const caption = node(
-      "p",
-      "Duplicating " + copyFrom.part_number,
-      "project-duplicate-note",
+    editor.fields.append(
+      node(
+        "p",
+        "Duplicating " + copyFrom.part_number,
+        "project-duplicate-note",
+      ),
+      options,
+      explanation,
     );
-    editor.fields.append(caption, numberChoice, location, shared);
     selectNumberMode(false);
-  }
+  } else updateSource();
   editor.fields.append(container, part, purchase, display);
   if (item) {
     const revision = button("Save as revision", () => {
