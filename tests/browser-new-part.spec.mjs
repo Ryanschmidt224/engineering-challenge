@@ -72,3 +72,103 @@ test('an existing vendor part stays unclassified until a vendor type is selected
  expect(await fields()).not.toHaveProperty('purchase_type');
  await expect(page.locator('[data-section="manufacturing"]')).toBeVisible();
 });
+
+for (const width of [390, 1440]) {
+  test("duplicate part preserves a shared placement or creates an editable independent copy at " + width, async ({page, request, context}) => {
+    await page.setViewportSize({width, height: 900});
+    const origin = "http://127.0.0.1:4173";
+    const {cookie} = await (await request.post("/__test__/reset?engine=1")).json();
+    const at = cookie.indexOf("=");
+    await context.addCookies([{name: cookie.slice(0, at), value: cookie.slice(at + 1), url: origin, httpOnly: true, sameSite: "Strict"}]);
+    const projectId = crypto.randomUUID();
+    const base = "/api/project-engine/projects/" + projectId;
+    let revision = null;
+    const post = async (path, body) => {
+      const response = await context.request.post(base + path, {headers: {origin}, data: {operationId: crypto.randomUUID(), expectedRevision: revision, ...body}});
+      expect(response.ok(), await response.text()).toBe(true);
+      const result = await response.json();
+      revision = result.revision;
+      return result;
+    };
+    await post("", {name: "Motor placements"});
+    const lower = await post("/items", {details: {name: "Lower arm", is_assembly: true}});
+    const upper = await post("/items", {details: {name: "Upper arm", is_assembly: true}});
+    const motor = await post("/items", {
+      parentId: lower.occurrenceId,
+      assignNumber: false,
+      details: {
+        part_number: "SR108",
+        short_name: "Stepper motor",
+        name: "StepperOnline 17HS19-2004S1",
+        fields: {
+          purpose: "Position the arm",
+          supply: "purchased",
+          purchase_type: "off_the_shelf",
+          vendor: "StepperOnline",
+          individual_cost: 18,
+        },
+      },
+      build: {quantity: 2, build_status: "complete"},
+    });
+    const read = async () => (await (await context.request.get(base + "/state")).json());
+    await page.goto("/project.html?project=" + projectId + "&item=" + motor.itemId + "&occurrence=" + motor.occurrenceId);
+    const tree = page.getByRole("navigation", {name: "Feature tree"});
+    const treeRow = (id) => tree.locator('[data-occurrence-id="' + id + '"]');
+    const original = treeRow(motor.occurrenceId);
+    await expect(original.locator(".project-tree-name")).toHaveText("Stepper motor (2)");
+    await expect(original.locator(".project-tree-specific-name")).toHaveText("StepperOnline 17HS19-2004S1");
+    await expect(original).not.toContainText("Position the arm");
+    expect((await original.locator(".project-tree-specific-name").boundingBox()).y).toBeGreaterThan((await original.locator(".project-tree-name").boundingBox()).y);
+    const duplicate = async () => {
+      await original.click({button: "right"});
+      await page.getByRole("menuitem", {name: "Duplicate part", exact: true}).click();
+      return page.getByRole("dialog", {name: "New part", exact: true});
+    };
+    const dialog = await duplicate();
+    await expect(dialog.getByRole("radio", {name: "Assign a new number", exact: true})).toBeChecked();
+    await expect(dialog.getByLabel("Parent subassembly")).toHaveValue(lower.occurrenceId);
+    await expect(dialog.getByLabel("Quantity", {exact: true})).toHaveValue("2");
+    const specific = dialog.getByLabel("Part Name (Specific)", {exact: true});
+    await expect(specific).toHaveValue("StepperOnline 17HS19-2004S1");
+    await expect(dialog.getByLabel("Part source", {exact: true})).toHaveValue("off_the_shelf");
+    await expect(dialog.getByLabel("Purpose (optional)", {exact: true})).toHaveValue("Position the arm");
+    await specific.fill("Temporary draft name");
+    await dialog.getByRole("radio", {name: "Reuse Part Number (SR108)", exact: true}).check();
+    await expect(specific).toBeHidden();
+    await expect(dialog.getByRole("group", {name: "Shared part details"})).toContainText("StepperOnline 17HS19-2004S1");
+    await dialog.getByLabel("Parent subassembly").selectOption(upper.occurrenceId);
+    await dialog.getByLabel("Quantity", {exact: true}).fill("1");
+    await dialog.getByRole("radio", {name: "Assign a new number", exact: true}).check();
+    await expect(specific).toHaveValue("Temporary draft name");
+    await dialog.getByRole("radio", {name: "Reuse Part Number (SR108)", exact: true}).check();
+    await dialog.getByRole("button", {name: "Add placement", exact: true}).click();
+    await expect(dialog).toBeHidden();
+    let state = await read();
+    expect(state.items).toHaveLength(3);
+    const reused = state.occurrences.find(row => row.item_id === motor.itemId && row.parent_id === upper.occurrenceId);
+    expect(reused).toMatchObject({quantity: 1, build_status: "not_started"});
+    await expect(treeRow(reused.id).locator(".project-tree-specific-name")).toHaveText("StepperOnline 17HS19-2004S1");
+
+    await duplicate();
+    await dialog.getByLabel("Parent subassembly").selectOption(upper.occurrenceId);
+    await dialog.getByLabel("Quantity", {exact: true}).fill("3");
+    await specific.fill("Independent motor copy");
+    if (width === 390) {
+      await dialog.getByRole("checkbox", {name: "Auto assign part number", exact: true}).uncheck();
+      await dialog.getByLabel("Part number", {exact: true}).fill("SR220");
+    }
+    await dialog.getByRole("button", {name: "Add part", exact: true}).click();
+    await expect(dialog).toBeHidden();
+    state = await read();
+    const copied = state.items.find(row => row.name === "Independent motor copy");
+    expect(copied).toMatchObject({short_name: "Stepper motor", fields: {vendor: "StepperOnline", purchase_type: "off_the_shelf", individual_cost: 18}});
+    expect(copied.part_number).toBe(width === 390 ? "SR220" : "NR100");
+    expect(state.occurrences.find(row => row.item_id === copied.id)).toMatchObject({parent_id: upper.occurrenceId, quantity: 3});
+    expect(state.items.find(row => row.id === motor.itemId).name).toBe("StepperOnline 17HS19-2004S1");
+    await page.getByRole("button", {name: "Open BOM", exact: true}).click();
+    const bom = page.getByRole("table", {name: "Bill of materials"});
+    const shared = bom.getByRole("row").filter({hasText: "SR108"});
+    await expect(shared).toHaveCount(1);
+    await expect(shared.getByRole("cell").nth(2)).toHaveText("3");
+  });
+}

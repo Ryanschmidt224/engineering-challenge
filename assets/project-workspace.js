@@ -28,6 +28,7 @@ import {
   detailsFor,
   buildFor,
   editItem,
+  duplicatePart,
   editRecord,
   projectSettings,
   confirmAction,
@@ -489,11 +490,7 @@ export function initProjectWorkspace(root = document) {
         open: summary,
       }),
       duplicate = button("Duplicate part", () =>
-        action(
-          "/items/" + item.id + "/duplicate",
-          {},
-          "Independent copy added.",
-        ),
+        duplicatePart(context, item, occ),
       );
     details.root.classList.add("project-part-details");
     const flagDetail = (key, label, row) => {
