@@ -1,7 +1,12 @@
 import { beginActivity } from "./activity-feedback.js";
 import { guardAction } from "./action-guard.js";
 import { focusCreatedInstruction } from "./project-instruction-state.js";
-import { itemSupply, hasManufacturerFields } from "./project-sourcing.js";
+import {
+  itemSupply,
+  hasManufacturerFields,
+  partSourceChoice,
+  partSourceChoices,
+} from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
 import { workshopPartEditor } from "./project-workshop-editor.js";
@@ -9,7 +14,6 @@ import {
   customFields,
   purchaseFields,
   fieldHelp,
-  sourceChoices,
   statusChoices,
 } from "./project-item-fields.js";
 import { identityNameLink } from "./project-identity-link.js";
@@ -343,15 +347,24 @@ export function editItem(
   const manufacturerRows = [],
     selection =
       item && ctx.client.state.selections?.find((row) => row.id === item.id);
+  const currentSource = partSourceChoice(
+    details.fields,
+    itemSupply(details, selection),
+  );
   const source = field(
     "Part source",
-    itemSupply(details, selection),
+    currentSource,
     (value) => {
-      details.fields.supply = value;
+      details.fields.supply = value === "made" ? "made" : "purchased";
+      if (value === "made") delete details.fields.purchase_type;
+      else details.fields.purchase_type = value;
       updateSource();
     },
-    { options: sourceChoices },
+    { options: partSourceChoices(currentSource) },
   );
+  source
+    .querySelector('option[value="purchased"]')
+    ?.setAttribute("disabled", "");
   const purchase = editorGroup("Purchasing", purchaseFields(details.fields));
   const importWorkshop =
     !item && !details.is_assembly

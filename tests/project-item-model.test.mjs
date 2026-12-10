@@ -85,3 +85,19 @@ test('purchased tool fields and Ordered status persist with strict validation',(
  const value=normalizeCustomItem(part({is_tool:true,fields}));assert.equal(value.is_tool,true);assert.deepEqual(value.fields,fields);assert.equal(normalizeOccurrence({build_status:'ordered'}).build_status,'ordered');
  for(const patch of [{supply:'unknown'},{order_url:'javascript:alert(1)'},{individual_cost:-1},{bulk_cost:'12'},{package_quantity:0},{package_quantity:1.5}])assert.throws(()=>normalizeCustomItem(part({fields:{...fields,...patch}})));
 });
+
+test('vendor purchase types share purchasing rules and are readable in part history',()=>{
+ const legacy=part({fields:{supply:'purchased',individual_cost:12}});
+ const madeToOrder=part({fields:{...legacy.fields,purchase_type:'made_to_order'}});
+ const offTheShelf=part({fields:{...legacy.fields,purchase_type:'off_the_shelf'}});
+ assert.deepEqual(normalizeCustomItem(madeToOrder).fields,madeToOrder.fields);
+ assert.deepEqual(normalizeCustomItem(offTheShelf).fields,offTheShelf.fields);
+ assert.deepEqual(diffCustomItems(legacy,madeToOrder),[{
+  key:'fields.supply',label:'Part source',
+  before:{present:true,value:'Purchased from outside vendor'},
+  after:{present:true,value:'Made to order by vendor'},
+ }]);
+ assert.equal(diffCustomItems(madeToOrder,offTheShelf)[0].after.value,'Purchased off the shelf');
+ assert.throws(()=>normalizeCustomItem(part({fields:{supply:'made',purchase_type:'made_to_order'}})),/vendor purchase type/);
+ assert.throws(()=>normalizeCustomItem(part({fields:{supply:'purchased',purchase_type:'unknown'}})),/vendor purchase type/);
+});

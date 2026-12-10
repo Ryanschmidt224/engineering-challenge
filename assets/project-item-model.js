@@ -1,6 +1,7 @@
 import { normalizeCost, costRows } from "./cost-model.js";
 import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
 import { codeSetupFields, normalizeCodeDetails } from "./project-code-model.js";
+import { partSourceLabel, vendorPurchaseTypes } from "./project-sourcing.js";
 export const projectStatusChoices = [
   ["not_started", "Not started"],
   ["ordered", "Ordered"],
@@ -86,6 +87,7 @@ export function normalizeCustomItem(input) {
     fields,
     [
       ...Object.keys(textFields),
+      "purchase_type",
       "cost",
       "cad_links",
       "code",
@@ -123,6 +125,15 @@ export function normalizeCustomItem(input) {
     }
   if (normalized.supply && !["made", "purchased"].includes(normalized.supply))
     throw Error("Choose a valid part source.");
+  if (owns(fields, "purchase_type")) {
+    if (
+      normalized.supply !== "purchased" ||
+      typeof fields.purchase_type !== "string" ||
+      !Object.hasOwn(vendorPurchaseTypes, fields.purchase_type)
+    )
+      throw Error("Choose a valid vendor purchase type.");
+    normalized.purchase_type = fields.purchase_type;
+  }
   if (normalized.order_url) {
     let url;
     try {
@@ -303,13 +314,25 @@ export function diffCustomItems(beforeInput, afterInput) {
     ["is_assembly", "Is a subassembly"],
   ])
     add(key, label, side(before, key), side(after, key));
-  for (const [key, [label]] of Object.entries(textFields))
+  const supply = (fields) => ({
+    present: owns(fields, "supply"),
+    value: partSourceLabel(fields),
+  });
+  add(
+    "fields.supply",
+    "Part source",
+    supply(before.fields),
+    supply(after.fields),
+  );
+  for (const [key, [label]] of Object.entries(textFields)) {
+    if (key === "supply") continue;
     add(
       "fields." + key,
       label,
       side(before.fields, key),
       side(after.fields, key),
     );
+  }
   add(
     "fields.name_linked",
     "Linked part names",

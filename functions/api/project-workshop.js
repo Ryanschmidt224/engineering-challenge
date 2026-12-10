@@ -475,6 +475,11 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
     evidence = await entryEvidence(db, project, data),
     capture = await captureProjectPart(db, project, item, occurrence),
     snapshot = capture.snapshot;
+  if (
+    details.fields.supply !== "purchased" ||
+    previous.product_id !== plan.selection.product_id
+  )
+    delete details.fields.purchase_type;
   const file = await currentEngineeringFile(db, project.id, itemId),
     before = await configurationPlan(db, project, item, occurrence, file),
     after = await configurationPlan(

@@ -210,9 +210,15 @@ test("Workshop source changes during admission reject the whole command and its 
 test("selecting another product preserves requirements and a full numbered copy of the original product and photo",async()=>{
  const f=await engineFixture();try{
   const selection=await catalog(f),added=await f.call("/workshop-items","POST",{selection,requirements:{bore:7}});assert.equal(added.status,200);
+  const item=(await f.call("/state")).result.items[0];
+  const classified=await f.call("/items/"+item.id,"PATCH",{
+   occurrenceId:added.result.occurrenceId,
+   details:{name:item.name,part_number:item.part_number,fields:{...item.fields,purchase_type:"off_the_shelf"}},
+  });
+  assert.equal(classified.status,200,JSON.stringify(classified));
   const changed=await f.call("/items/"+added.result.itemId+"/selection","POST",{occurrenceId:added.result.occurrenceId,selection:{...selection,productId:"bearing-b"},entryDetails:{whatChanged:"Larger shaft",whyChanged:"New load"}});assert.equal(changed.status,200,JSON.stringify(changed));
-  const state=(await f.call("/state")).result;assert.equal(state.items[0].revision_level,2);assert.equal(state.items[0].fields.specs[0].value,10);assert.equal(state.selections[0].requirements.bore,7);
-  const old=(await f.call("/history/"+changed.result.eventId)).result.event.payload.snapshot;assert.equal(old.selection.snapshot.product.id,"bearing-a");assert.equal(old.selection.requirements.bore,7);assert.equal(old.files.length,1);assert.equal(old.files[0].name,"Bearing photo");
+  const state=(await f.call("/state")).result;assert.equal(state.items[0].revision_level,2);assert.equal(state.items[0].fields.purchase_type,undefined);assert.equal(state.items[0].fields.specs[0].value,10);assert.equal(state.selections[0].requirements.bore,7);
+  const old=(await f.call("/history/"+changed.result.eventId)).result.event.payload.snapshot;assert.equal(old.selection.snapshot.product.id,"bearing-a");assert.equal(old.item.fields.purchase_type,"off_the_shelf");assert.equal(old.selection.requirements.bore,7);assert.equal(old.files.length,1);assert.equal(old.files[0].name,"Bearing photo");
  }finally{f.db.close();}
 });
 test("a mixed nested backup restores selections, archive groups, composition and copied source files without the Workshop catalogue",async()=>{

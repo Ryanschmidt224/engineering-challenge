@@ -17,6 +17,7 @@ import { projectHelp } from "./project-help.js";
 import { renderHistoryEntryDetails } from "./history-entry-dialog.js";
 import { recordTree } from "./project-instruction-model.js";
 import { attentionFlag } from "./attention-ui.js";
+import { partSourceLabel } from "./project-sourcing.js";
 export function information(title, values, flag = null) {
   const panel = window.BSUI.informationPanel(title);
   for (const [label, value, key] of values) {
@@ -64,15 +65,7 @@ export function configurationView(
             ["Mfg part number", fields.mpn, "mpn"],
           ]
         : []),
-      [
-        "Part source",
-        fields.supply === "purchased"
-          ? "Purchased from outside vendor"
-          : fields.supply === "made"
-            ? "Made in house"
-            : null,
-        "supply",
-      ],
+      ["Part source", partSourceLabel(fields), "supply"],
       ["Outside vendor", fields.vendor, "vendor"],
       ["Supplier part number", fields.supplier_number, "supplier-number"],
       ["Order website", fields.order_url, "order-url"],
