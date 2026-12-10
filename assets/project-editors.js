@@ -6,6 +6,7 @@ import {
   hasManufacturerFields,
   partSourceChoice,
   partSourceChoices,
+  partSourceLabel,
 } from "./project-sourcing.js";
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
@@ -18,7 +19,7 @@ import {
 } from "./project-item-fields.js";
 import { identityNameLink } from "./project-identity-link.js";
 import { projectDeletionSection } from "./project-delete.js";
-import { recordLabels } from "./project-presentation.js";
+import { containerName, recordLabels } from "./project-presentation.js";
 import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
@@ -106,12 +107,14 @@ export function editable(
     initialRevision = ctx.client.state?.project.revision ?? null,
   } = {},
 ) {
+  const label = () =>
+    typeof saveLabel === "function" ? saveLabel() : saveLabel;
   const dialog = ctx.dialog,
     form = node("form"),
     fields = node("div"),
     error = node("p", "", "error"),
     reviewArea = node("div"),
-    saveButton = button(saveLabel, () => form.requestSubmit(), {
+    saveButton = button(label(), () => form.requestSubmit(), {
       variant: danger ? "danger" : "primary",
     });
   error.setAttribute("role", "alert");
@@ -194,7 +197,7 @@ export function editable(
       finishActivity();
       busy = false;
       form.removeAttribute("aria-busy");
-      saveButton.textContent = saveLabel;
+      saveButton.textContent = label();
       saveButton.disabled = uploading || (guard && !guard.ready());
       cancel.disabled = uploading;
     }
@@ -265,13 +268,21 @@ function changeRows(changes) {
     );
   return area;
 }
+export function duplicatePart(ctx, item, occurrence) {
+  editItem(ctx, null, occurrence, {
+    copyFrom: item,
+    parentId: occurrence.parent_id,
+  });
+}
+
 export function editItem(
   ctx,
   item = null,
   occurrence = null,
-  { assembly = false, parentId = null } = {},
+  { assembly = false, parentId = null, copyFrom = null } = {},
 ) {
-  const before = item ? detailsFor(item) : null,
+  const original = item || copyFrom,
+    before = original ? detailsFor(original) : null,
     details = before
       ? structuredClone(before)
       : {
@@ -284,37 +295,60 @@ export function editItem(
           ...(assembly ? { is_assembly: true } : {}),
           fields: { specs: [] },
         },
-    build = occurrence ? buildFor(occurrence) : normalizeOccurrence({});
-  let assignNumber = true;
+    build = item
+      ? buildFor(occurrence)
+      : normalizeOccurrence(
+          copyFrom
+            ? { quantity: occurrence.quantity, unit: occurrence.unit }
+            : {},
+        );
+  let assignNumber = true,
+    reuseNumber = false;
   details.fields.specs ||= [];
-  if (!item && !assembly) details.fields.supply = "made";
-  const collect = () => ({
-    details: normalizeCustomItem(
-      !item && assignNumber
-        ? {
-            ...details,
-            part_number: allocatePartNumber(
-              ctx.client.state.project,
-              (ctx.client.state.part_numbers || ctx.client.state.items).map(
-                (row) => row.part_number,
-              ),
-              !!details.is_assembly,
-            ),
-          }
-        : details,
-    ),
-    build: normalizeOccurrence(build),
-    ...(!item ? { assignNumber, parentId } : { occurrenceId: occurrence.id }),
-  });
+  if (copyFrom) details.part_number = "";
+  else if (!item && !assembly) details.fields.supply = "made";
+  const placement = () => ({ parentId, build: normalizeOccurrence(build) });
+  const collect = () =>
+    reuseNumber
+      ? {
+          ...placement(),
+          sourceOccurrenceId: occurrence.id,
+        }
+      : {
+          details: normalizeCustomItem(
+            !item && assignNumber
+              ? {
+                  ...details,
+                  part_number: allocatePartNumber(
+                    ctx.client.state.project,
+                    (
+                      ctx.client.state.part_numbers || ctx.client.state.items
+                    ).map((row) => row.part_number),
+                    !!details.is_assembly,
+                  ),
+                }
+              : details,
+          ),
+          ...(item
+            ? { build: normalizeOccurrence(build), occurrenceId: occurrence.id }
+            : { ...placement(), assignNumber }),
+        };
+  const submitLabel = () => (reuseNumber ? "Add placement" : "Add part");
   const editor = editable(
     ctx,
     item ? "Edit part details" : assembly ? "Add subassembly" : "New part",
-    item ? "Save" : assembly ? "Add subassembly" : "Add part",
+    item ? "Save" : assembly ? "Add subassembly" : submitLabel,
     collect,
     async (data, token) => {
       await ctx.client.write(
         ctx.projectId,
-        item ? "/items/" + item.id : "/items",
+        item
+          ? "/items/" + item.id
+          : copyFrom
+            ? "/items/" +
+              copyFrom.id +
+              (reuseNumber ? "/placements" : "/duplicate")
+            : "/items",
         item ? "PATCH" : "POST",
         data,
         token,
@@ -322,7 +356,9 @@ export function editItem(
     },
     {
       review: (state) => {
-        const current = state.items.find((row) => row.id === item?.id);
+        if (!original)
+          return node("p", "Review the new part fields before saving.");
+        const current = state.items.find((row) => row.id === original.id);
         return current
           ? changeRows(diffCustomItems(detailsFor(current), details))
           : node(
@@ -340,13 +376,14 @@ export function editItem(
   const container = editorGroup("Part identity"),
     part = editorGroup("Part details"),
     display = editorGroup("Display options");
-  if (!item)
+  if (!item && !copyFrom)
     container.append(
       parentPicker(ctx, parentId, (value) => (parentId = value)),
     );
   const manufacturerRows = [],
     selection =
-      item && ctx.client.state.selections?.find((row) => row.id === item.id);
+      original &&
+      ctx.client.state.selections?.find((row) => row.id === original.id);
   const currentSource = partSourceChoice(
     details.fields,
     itemSupply(details, selection),
@@ -367,7 +404,7 @@ export function editItem(
     ?.setAttribute("disabled", "");
   const purchase = editorGroup("Purchasing", purchaseFields(details.fields));
   const importWorkshop =
-    !item && !details.is_assembly
+    !original && !details.is_assembly
       ? button("Import from Workshop", () =>
           (() => {
             const children = [...ctx.dialog.childNodes],
@@ -430,6 +467,7 @@ export function editItem(
       source,
       ...(importRow ? [importRow] : []),
     );
+  if (copyFrom) container.querySelector("select").disabled = true;
   const generic = containerField(details, update);
   container.append(
     generic,
@@ -445,6 +483,7 @@ export function editItem(
       },
     ),
   );
+  const numberFields = copyFrom ? node("div") : container;
   const numberRow = field(
     "Part number",
     details.part_number,
@@ -468,9 +507,9 @@ export function editItem(
       "Auto assign part number",
       "Assigns the next available project part number. Uncheck to enter your own unused number.",
     );
-    container.append(auto);
+    numberFields.append(auto);
   }
-  container.append(numberRow);
+  numberFields.append(numberRow);
   const specific = field(
       "Part Name (Specific)",
       details.name,
@@ -488,7 +527,7 @@ export function editItem(
       details,
       generic.querySelector("input"),
       specific.querySelector("input"),
-      { creating: !item, rows: [specific, description] },
+      { creating: !original, rows: [specific, description] },
     ),
     specific,
     description,
@@ -523,11 +562,15 @@ export function editItem(
     "Hide from feature tree",
     "Hides this item from the normal feature tree without deleting it. Show hidden items to find it again.",
   );
+  const quantity = field(
+      "Quantity",
+      build.quantity,
+      (value) => (build.quantity = value),
+      { type: "number" },
+    ),
+    unit = field("Unit", build.unit, (value) => (build.unit = value));
+  if (!copyFrom) display.append(quantity, unit);
   display.append(
-    field("Quantity", build.quantity, (value) => (build.quantity = value), {
-      type: "number",
-    }),
-    field("Unit", build.unit, (value) => (build.unit = value)),
     field(
       "Status",
       build.build_status,
@@ -542,6 +585,79 @@ export function editItem(
     hidden,
   );
   updateSource();
+  if (copyFrom) {
+    const numberChoice = editorGroup("Part number"),
+      options = node("div", "", "project-duplicate-options"),
+      explanation = node("p", "", "project-duplicate-note"),
+      reusedNumber = window.BSUI.fieldRow(
+        "Part number",
+        copyFrom.part_number,
+      ).root,
+      location = editorGroup(
+        "Placement",
+        parentPicker(ctx, parentId, (value) => (parentId = value)),
+        quantity,
+        unit,
+      ),
+      shared = editorGroup("Shared part details");
+    explanation.setAttribute("aria-live", "polite");
+    const sharedSupply = itemSupply(copyFrom, selection);
+    const info = [
+      ["Part Name (Generic)", containerName(copyFrom)],
+      ["Part Name (Specific)", copyFrom.name],
+      ...(copyFrom.kind === "part"
+        ? [
+            [
+              "Part source",
+              partSourceLabel({ ...before.fields, supply: sharedSupply }),
+            ],
+          ]
+        : []),
+    ];
+    for (const [name, value] of info)
+      shared.append(window.BSUI.fieldRow(name, value).root);
+    const selectNumberMode = (reuse) => {
+      reuseNumber = reuse;
+      explanation.textContent = reuse
+        ? "Add another placement with the same shared part details."
+        : "Create an independent part with editable details copied from " +
+          copyFrom.part_number +
+          ".";
+      for (const group of [container, part, purchase]) {
+        group.disabled = reuse;
+        group.hidden = reuse;
+      }
+      if (!reuse) updateSource();
+      numberFields.hidden = reuse;
+      reusedNumber.hidden = !reuse;
+      shared.hidden = !reuse;
+      editor.saveButton.textContent = submitLabel();
+      editor.saveButton.title = reuse
+        ? "Add another placement."
+        : "Save this new part to the project.";
+    };
+    for (const [reuse, label] of [
+      [true, "Reuse Part Number (" + copyFrom.part_number + ")"],
+      [false, "Assign a new number"],
+    ]) {
+      const choice = node("label", "", "project-duplicate-option"),
+        radio = node("input");
+      radio.type = "radio";
+      radio.name = "part-number-mode";
+      radio.checked = !reuse;
+      radio.addEventListener("change", () => selectNumberMode(reuse));
+      choice.append(radio, document.createTextNode(label));
+      options.append(choice);
+    }
+    numberChoice.append(options, explanation, numberFields, reusedNumber);
+    const caption = node(
+      "p",
+      "Duplicating " + copyFrom.part_number,
+      "project-duplicate-note",
+    );
+    editor.fields.append(caption, numberChoice, location, shared);
+    selectNumberMode(false);
+  }
   editor.fields.append(container, part, purchase, display);
   if (item) {
     const revision = button("Save as revision", () => {

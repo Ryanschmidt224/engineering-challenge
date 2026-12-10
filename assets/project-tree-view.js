@@ -12,7 +12,7 @@ import {
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
 import { node, checkbox, listCard, actions } from "./workshop-ui.js";
-import { editItem, placementEditor } from "./project-editors.js";
+import { duplicatePart, editItem, placementEditor } from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
@@ -407,6 +407,17 @@ export function renderProjectTree(
         ),
       );
       row.append(title);
+      if (
+        item.kind === "part" &&
+        !item.is_assembly &&
+        item.short_name &&
+        item.name !== item.short_name
+      ) {
+        const specific = node("span", item.name, "project-tree-specific-name");
+        specific.title = item.name;
+        row.classList.add("project-tree-part-names");
+        row.append(specific);
+      }
       row.setAttribute(
         "aria-current",
         String(occurrence.id === selectedOccurrence),
@@ -432,7 +443,14 @@ export function renderProjectTree(
       const menu = (event) =>
         contextMenu(more, event, [
           ...addActions(item.is_assembly ? occurrence.id : parentId),
-          ...(item.is_assembly ? [assemblyBOM(occurrence)] : []),
+          ...(item.is_assembly
+            ? [assemblyBOM(occurrence)]
+            : [
+                {
+                  label: "Duplicate part",
+                  run: () => duplicatePart(local, item, occurrence),
+                },
+              ]),
           {
             label: "Move placement",
             run: () => placementEditor(local, { occurrence }),

@@ -36,10 +36,18 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId),existing=(await partNumberReservations(db,project.id).all()).results;
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
- const automatic=data.assignNumber===undefined||data.assignNumber===true||!!from;
+ const automatic=data.assignNumber===undefined||data.assignNumber===true;
  if(data.assignNumber!==undefined&&typeof data.assignNumber!=="boolean")throw Error("Choose automatic numbering or provide a part number.");
- const details=normalizeCustomItem(from?{...itemDetails(from.item),part_number:allocatePartNumber(project,existing.map(row=>row.part_number),!!(from?.item.is_assembly||data.details?.is_assembly))}:{...data.details,part_number:automatic?allocatePartNumber(project,existing.map(row=>row.part_number),!!(from?.item.is_assembly||data.details?.is_assembly)):data.details?.part_number});
- const build=normalizeOccurrence(from?{}:data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
+ const original=from?itemDetails(from.item):null;
+ const draft=data.details??original;
+ const details=normalizeCustomItem({
+  ...draft,
+  ...(original?{kind:original.kind,source:original.source,is_tool:original.is_tool,is_assembly:false}:{}),
+  part_number:automatic
+   ?allocatePartNumber(project,existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
+   :draft?.part_number,
+ });
+ const build=normalizeOccurrence(data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
  await numberAvailable(db,project.id,details.part_number);
  const item={id:itemId,...details},occurrence={id:occurrenceId,parent_id,...build},file=from?await currentEngineeringFile(db,project.id,from.item.id):null;
  const copiedSelection=from?decode(await statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id=?",project.id,from.item.id).first()):null;
