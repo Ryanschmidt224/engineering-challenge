@@ -15,6 +15,33 @@ async function snapshot(page){const response=await page.request.get("/api/worksh
 async function post(page,entity,record,expectedRevision=null){const response=await page.request.post("/api/workshop",{headers:{origin:"http://127.0.0.1:4173"},data:{entity,record,expectedRevision,expectedFamilyRevision:(await snapshot(page)).families.find(f=>f.id===record.family_id)?.revision}});expect(response.ok(),await response.text()).toBe(true);return (await response.json()).record;}
 const productRecord=()=>({id:crypto.randomUUID(),family_id:"f-resistor",name:"Example 10k resistor",manufacturer:"Example",mpn:"EX-10K",field_values:{"f-resistor-resistance":10000},supplier_links:[],notes:""});
 
+test("Supplier links are standard for existing and new Workshop templates and products",async({page})=>{
+ const heading=()=>detail(page).getByRole("heading",{name:"Supplier links",exact:true});
+ const orderUrl=()=>detail(page).getByLabel("Order URL",{exact:true});
+ const existing=await post(page,"product",{...productRecord(),bulk_cost:20,package_quantity:4,supplier_links:[{supplier:"Example",url:"https://example.com/resistor"}]});
+ const blank=await post(page,"product",{...productRecord(),name:"No supplier yet"});
+ await page.goto("/workshop.html?product="+blank.id);
+ await expect(heading()).toBeVisible();await expect(detail(page).getByText("Order URL",{exact:true})).toBeVisible();
+ await detail(page).getByRole("button",{name:"Edit product",exact:true}).click();await expect(orderUrl()).toHaveValue("");
+ await orderUrl().fill("https://example.com/new-supplier");await save(page,"product");
+ await expect(detail(page).getByRole("link",{name:"https://example.com/new-supplier",exact:true})).toBeVisible();
+ await page.goto("/workshop.html?product="+existing.id);
+ await expect(detail(page).getByRole("link",{name:"https://example.com/resistor",exact:true})).toBeVisible();
+ await expect(detail(page).getByText("4 · $5.00 per part",{exact:true})).toBeVisible();
+ await page.goto("/workshop.html?family=f-resistor");
+ await detail(page).locator('[data-section="family-fields"] > summary').click();await expect(heading()).toBeVisible();
+ await detail(page).getByRole("button",{name:"Edit template",exact:true}).click();await expect(heading()).toBeVisible();
+ await detail(page).getByRole("button",{name:"Cancel",exact:true}).click();
+ await page.getByRole("button",{name:"Add family",exact:true}).click();await expect(heading()).toBeVisible();
+ await page.getByLabel("Family name",{exact:true}).fill("New supplier template");await save(page,"family");
+ await detail(page).getByRole("button",{name:"Add product",exact:true}).click();
+ await expect(orderUrl()).toHaveValue("");await detail(page).getByRole("button",{name:"Add supplier link",exact:true}).click();
+ await expect(orderUrl()).toHaveCount(2);
+ await page.getByLabel("Product name",{exact:true}).fill("No supplier needed");await save(page,"product");
+ await expect(heading()).toBeVisible();
+ expect((await snapshot(page)).products.find(product=>product.name==="No supplier needed").supplier_links).toEqual([]);
+});
+
 test("family and name-only product work without templates, stock or a manufacturer number",async({page},testInfo)=>{
  await page.goto("/workshop.html");await expect(page.locator("#family-list .family-card")).toHaveCount(60);
  await page.getByRole("button",{name:"Add family",exact:true}).click();await page.getByLabel("Family name",{exact:true}).fill("Bench fixture");await save(page,"family");

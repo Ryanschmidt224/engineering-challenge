@@ -2,9 +2,12 @@ import { beginActivity } from "./activity-feedback.js";
 import { catalogUnusedDeleteControl } from "./catalog-unused-delete.js";
 import { workshopReferences } from "./workshop-references.js";
 import { renderFamilyEditor } from "./workshop-template-editor.js";
-import { costRows, workshopCost } from "./cost-model.js";
 import { systemLabel } from "./system-labels.js";
-import { supplierLinksEditor } from "./workshop-suppliers.js";
+import {
+  supplierLinksEditor,
+  supplierLinksRead,
+  supplierLinksTemplate,
+} from "./workshop-suppliers.js";
 import { fieldLookupEvidence } from "./workshop-lookup-provenance.js";
 import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
 import {
@@ -646,7 +649,7 @@ function renderFamilyRead(record) {
         : systemLabel(definition.type),
     ]);
   fields.append(table.root);
-  familyDetails.body.append(fields);
+  familyDetails.body.append(fields, supplierLinksTemplate());
   detail.append(familyDetails.root);
   const related = panel("Products");
   const list = node("div", "", "product-list");
@@ -747,21 +750,7 @@ function renderInstanceRead(entity, record, selected) {
     specs.append(row);
   }
   if (count) detail.append(specs);
-  if (
-    record.supplier_links.length ||
-    (record.unit_price !== null && record.unit_price !== undefined)
-  ) {
-    const suppliers = panel("Supplier links");
-    if (record.unit_price !== null && record.unit_price !== undefined)
-      for (const [label, value] of costRows(workshopCost(record)))
-        appendRead(suppliers, label, value);
-    for (const supplier of record.supplier_links) {
-      appendRead(suppliers, "Supplier", supplier.supplier);
-      appendRead(suppliers, "Supplier part number", supplier.part_number);
-      appendRead(suppliers, "Order URL", supplier.url, { url: true });
-    }
-    detail.append(suppliers);
-  }
+  detail.append(supplierLinksRead(record));
   if (record.notes) {
     const notes = panel("Notes");
     notes.append(node("p", record.notes, "notes"));
