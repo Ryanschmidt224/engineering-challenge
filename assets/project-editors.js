@@ -1149,6 +1149,57 @@ export function parentPicker(ctx, value, change, excluded = []) {
     },
   );
 }
+export function moveSelectedPlacements(ctx, ids) {
+  const state = ctx.client.state,
+    tree = projectTree(state.items, state.occurrences),
+    selected = new Set(ids),
+    excluded = state.occurrences
+      .filter((row) => tree.path(row).some((entry) => selected.has(entry.id)))
+      .map((row) => row.id);
+  let parentId = null;
+  const editor = editable(
+    ctx,
+    "Move selected items",
+    "Move items",
+    () => ({ ids, parentId }),
+    async (data, revision) => {
+      const result = await ctx.client.write(
+        ctx.projectId,
+        "/occurrences/move",
+        "POST",
+        data,
+        revision,
+      );
+      ctx.notify(
+        result.moved
+          ? "Moved " +
+              result.moved +
+              (result.moved === 1 ? " item." : " items.")
+          : "The selected items are already there.",
+      );
+    },
+  );
+  const destination = parentPicker(
+    ctx,
+    parentId,
+    (value) => {
+      parentId = value;
+      editor.saveButton.disabled = false;
+    },
+    excluded,
+  );
+  const select = destination.querySelector("select"),
+    prompt = node("option", "Choose a destination");
+  prompt.value = "destination";
+  prompt.disabled = true;
+  select.prepend(prompt);
+  select.value = prompt.value;
+  editor.saveButton.disabled = true;
+  editor.fields.append(
+    node("p", "Selected subassemblies move with their contents."),
+    destination,
+  );
+}
 export function placementEditor(
   ctx,
   { occurrence = null, parentId = null } = {},

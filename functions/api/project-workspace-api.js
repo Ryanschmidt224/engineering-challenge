@@ -16,7 +16,7 @@ import {replayProjectCommand} from "./project-command.js";
 import {uuid,rows,statement,decode,ownedProject,expectedProject,itemContext,workspaceState,ProjectNotFound} from "./project-state.js";
 import * as commands from "./project-workspace-commands.js";
 import {historyPage,eventDetail} from "./project-history.js";
-import {placeExisting,editPlacement,lifePreview,changePlacementLife,reorderPlacements} from "./project-placements.js";
+import {placeExisting,editPlacement,lifePreview,changePlacementLife,reorderPlacements,movePlacements} from "./project-placements.js";
 import {workshopChoices,createWorkshopItem,selectWorkshopProduct} from "./project-workshop.js";
 import {addMedia,editMedia,removeMedia,reorderMedia,selectMainPicture} from "./project-media.js";
 import {projectBOM} from "../../assets/project-tree-model.js";
@@ -84,6 +84,7 @@ export async function handleProjectWorkspace(request,env,owner){
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){
+    if(path.length===3&&method==="POST"&&id==="move")return engineJSON(await movePlacements(db,input,project,body));
     if(path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedPlacement(db,input,project,id,body));
     if(path.length===4&&method==="POST"&&action==="reorder")return engineJSON(await reorderPlacements(db,input,project,id,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await editPlacement(db,input,project,id,body));

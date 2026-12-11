@@ -110,3 +110,44 @@ test("a subtree above 100 placements reports the archive limit and makes no part
   assert.equal(JSON.stringify(await state(f)),before);assert.equal(f.db.sqlite.prepare("SELECT count(*) AS n FROM engine_operations").get().n,receipts);assert.deepEqual([...f.env.PHOTOS.objects.keys()],objects);
  }finally{f.db.close();}
 });
+
+test("one bulk move preserves nested structure and tree order and rejects invalid selections atomically", async () => {
+ const f = await engineFixture();
+ try {
+  const from = await f.add("Source assembly", {assembly:true});
+  const to = await f.add("Destination assembly", {assembly:true});
+  const first = await f.add("First bracket", {parent:from.occurrenceId, quantity:2});
+  const group = await f.add("Carriage", {assembly:true, parent:from.occurrenceId});
+  const child = await f.add("Carriage plate", {assembly:true, parent:group.occurrenceId});
+  const second = await f.add("Second bracket");
+  const incumbent = await f.add("Existing bracket", {parent:to.occurrenceId});
+  const before = await state(f);
+  const cycle = await f.call("/occurrences/move", "POST", {ids:[group.occurrenceId, first.occurrenceId], parentId:child.occurrenceId});
+  assert.equal(cycle.status,400);
+  assert.match(cycle.result.error,/cannot contain itself/);
+  const missing = await f.call("/occurrences/move", "POST", {ids:[first.occurrenceId, crypto.randomUUID()], parentId:to.occurrenceId});
+  assert.equal(missing.status,400);
+  const undirected = await f.call("/occurrences/move", "POST", {ids:[first.occurrenceId]});
+  assert.equal(undirected.status,400);
+  assert.deepEqual(await state(f),before);
+  const body = {ids:[second.occurrenceId, child.occurrenceId, group.occurrenceId, first.occurrenceId], parentId:to.occurrenceId};
+  const token = {revision:f.revision(),operationId:crypto.randomUUID()};
+  const moved = await f.call("/occurrences/move","POST",body,token);
+  assert.equal(moved.status,200,JSON.stringify(moved));
+  assert.equal(moved.result.moved,3);
+  const current = await state(f);
+  assert.deepEqual(current.occurrences.filter(row=>row.parent_id===to.occurrenceId).sort((a,b)=>a.sort_order-b.sort_order).map(row=>row.id),
+   [incumbent.occurrenceId,first.occurrenceId,group.occurrenceId,second.occurrenceId]);
+  assert.equal(current.occurrences.find(row=>row.id===child.occurrenceId).parent_id,group.occurrenceId);
+  assert.equal(current.occurrences.find(row=>row.id===first.occurrenceId).quantity,2);
+  assert.deepEqual(current.items,before.items);
+  assert.deepEqual((await f.call("/occurrences/move","POST",body,token)).result,moved.result);
+  const stale = await f.call("/occurrences/move","POST",{ids:body.ids,parentId:null},{revision:token.revision});
+  assert.equal(stale.status,409);
+  assert.deepEqual(await state(f),current);
+  const noop = await f.call("/occurrences/move","POST",body,{revision:moved.result.revision});
+  assert.equal(noop.status,200);
+  assert.equal(noop.result.moved,0);
+  assert.equal(noop.result.revision,moved.result.revision);
+ } finally { f.db.close(); }
+});
