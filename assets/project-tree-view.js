@@ -12,7 +12,12 @@ import {
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
 import { node, checkbox, listCard, actions } from "./workshop-ui.js";
-import { duplicatePart, editItem, placementEditor } from "./project-editors.js";
+import {
+  duplicatePart,
+  editItem,
+  moveSelectedPlacements,
+  placementEditor,
+} from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
@@ -189,8 +194,47 @@ export function renderProjectTree(
         void ctx.refresh();
       }),
     );
-  tools.append(add, filters);
-  header.append(tools);
+  const selectedIds = new Set(),
+    checkboxes = new Map(),
+    selection = node("div", "", "project-tree-selection-tools"),
+    selectionCount = node("span"),
+    selectItems = button("Select items", () => setSelecting(!selecting), {
+      variant: "quiet",
+      small: true,
+    }),
+    moveSelected = button(
+      "Move selected",
+      () => moveSelectedPlacements(ctx, [...selectedIds]),
+      { small: true },
+    );
+  selectItems.setAttribute("aria-pressed", "false");
+  selection.hidden = true;
+  selectionCount.setAttribute("aria-live", "polite");
+  selection.append(selectionCount, moveSelected);
+  let selecting = false;
+  function syncSelection() {
+    selectionCount.textContent = selectedIds.size + " selected";
+    moveSelected.disabled = !selectedIds.size;
+  }
+  function setSelecting(value) {
+    selecting = value;
+    selectItems.setAttribute("aria-pressed", String(value));
+    selection.hidden = !value;
+    if (!value) selectedIds.clear();
+    for (const [id, input] of checkboxes) {
+      input.hidden = !value;
+      input.checked = selectedIds.has(id);
+    }
+    syncSelection();
+  }
+  function setSelected(id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    checkboxes.get(id).checked = checked;
+    syncSelection();
+  }
+  tools.append(add, selectItems, filters);
+  header.append(tools, selection);
   nav.append(header);
   let dragging = null,
     busy = false;
@@ -388,9 +432,12 @@ export function renderProjectTree(
       const item = tree.definitions.get(occurrence.item_id),
         local = { ...ctx, itemId: item.id, occurrenceId: occurrence.id },
         holder = node("li"),
-        row = listCard("", () =>
-          ctx.navigate(ctx.projectId, item.id, "part", occurrence.id),
-        ),
+        row = listCard("", (event) => {
+          if (selecting || event.ctrlKey || event.metaKey) {
+            if (!selecting) setSelecting(true);
+            setSelected(occurrence.id, !selectedIds.has(occurrence.id));
+          } else ctx.navigate(ctx.projectId, item.id, "part", occurrence.id);
+        }),
         title = node("strong"),
         flag = attention.itemFlag(item, occurrence),
         mark = node("span", "", "ui-status-mark");
@@ -487,7 +534,7 @@ export function renderProjectTree(
       row.title =
         "Drag to reorder; drop onto an assembly to move inside. Right-click for actions.";
       row.ondragstart = (event) => {
-        if (busy) {
+        if (busy || selecting) {
           event.preventDefault();
           return;
         }
@@ -517,7 +564,13 @@ export function renderProjectTree(
       };
       const line = node("div", "", "project-tree-row"),
         expander = node("span", "", "project-tree-expander");
-      line.append(expander);
+      const select = node("input", "", "project-tree-select");
+      select.type = "checkbox";
+      select.hidden = true;
+      select.setAttribute("aria-label", "Select " + partLabel(item));
+      select.onchange = () => setSelected(occurrence.id, select.checked);
+      checkboxes.set(occurrence.id, select);
+      line.append(expander, select);
       if (flag) line.append(flag);
       line.append(row, more);
       holder.append(line);

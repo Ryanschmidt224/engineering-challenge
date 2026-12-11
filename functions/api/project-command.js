@@ -73,6 +73,17 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.project_id=? AND o.removed_at IS json_extract(j.value,'$.removed_at') AND o.archive_group_id IS json_extract(j.value,'$.archive_group_id'))=?",values:[serialized,projectId,members.length]});
    writes.push(statement(`UPDATE engine_occurrences SET removed_at=?,archive_group_id=?,removed_path=CASE WHEN ? THEN removed_path ELSE (SELECT json_extract(value,'$.path') FROM json_each(?) WHERE json_extract(value,'$.id')=engine_occurrences.id) END WHERE project_id=? AND id IN(SELECT json_extract(value,'$.id') FROM json_each(?)) AND ${gate}`,[restore?null:createdAt,restore?null:groupId,restore?1:0,serialized,projectId,serialized,...gateValues]));
   },
+  moveOccurrences(parentId,ids,firstOrder){
+   if(parentId!==null&&!uuid(parentId)||!Array.isArray(ids)||!ids.length||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length||
+      !Number.isSafeInteger(firstOrder)||firstOrder<0||!Number.isSafeInteger(firstOrder+ids.length-1))
+    throw Error("Use active placements and a valid destination order.");
+   const serialized=JSON.stringify(ids);
+   guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)))=?",values:[projectId,serialized,ids.length]});
+   writes.push(statement(
+    `UPDATE engine_occurrences SET parent_id=?,sort_order=?+(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,
+    [parentId,firstOrder,serialized,projectId,serialized,...gateValues]
+   ));
+  },
   reorderOccurrences(parentId,ids){
    if(parentId!==null&&!uuid(parentId)||!Array.isArray(ids)||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length)throw Error("Provide the complete ordered placement IDs.");
    const serialized=JSON.stringify(ids);

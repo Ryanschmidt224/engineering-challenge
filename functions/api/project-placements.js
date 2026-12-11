@@ -23,6 +23,32 @@ export async function editPlacement(db,input,project,id,data){
  if(Object.entries(patch).every(([key,value])=>(old[key]??null)===value))return unchangedProject(db,project,input);
  return commitProjectCommand(db,input,w=>{w.update("engine_occurrences",patch,{project_id:project.id,id,removed_at:null});return {itemId:old.item_id,occurrenceId:id};});
 }
+export async function movePlacements(db,input,project,{ids,parentId}){
+ if(parentId===undefined)throw Error("Choose a destination.");
+ const tree=await loadProjectTree(db,project.id);
+ if(!Array.isArray(ids)||!ids.length||ids.length>MAX_PROJECT_PLACEMENTS||new Set(ids).size!==ids.length||
+    ids.some(id=>!tree.placements.has(id)||!tree.active(tree.placements.get(id))))
+  throw Error("Select distinct active items in this project.");
+ const parent=parentPlacement(tree,parentId),selected=new Set(ids),moving=[];
+ // Visit in tree order. A selected assembly carries its children with it.
+ const visit=parentId=>{
+  for(const row of tree.children.get(parentId)||[]){
+   if(!selected.has(row.id))visit(row.id);
+   else if((row.parent_id||null)!==parent)moving.push(row.id);
+  }
+ };
+ visit(null);
+ if(!moving.length)return {...await unchangedProject(db,project,input),moved:0};
+ const firstOrder=Math.max(-1,...(tree.children.get(parent)||[]).map(row=>row.sort_order))+1;
+ const order=new Map(moving.map((id,index)=>[id,firstOrder+index]));
+ projectTree([...tree.definitions.values()],[...tree.placements.values()].map(row=>
+  order.has(row.id)?{...row,parent_id:parent,sort_order:order.get(row.id)}:row
+ ));
+ return commitProjectCommand(db,input,w=>{
+  w.moveOccurrences(parent,moving,firstOrder);
+  return {moved:moving.length};
+ });
+}
 export async function reorderPlacements(db,input,project,id,data){
  const tree=await loadProjectTree(db,project.id),selected=tree.placements.get(id);if(!selected||!tree.active(selected))throw Error("Choose an active placement.");
  const siblings=(tree.children.get(selected.parent_id||null)||[]).filter(tree.active),ids=data.ids;

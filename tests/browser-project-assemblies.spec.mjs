@@ -81,3 +81,63 @@ for(const width of [1440,390])test("Workshop category browsing, live search and 
  await page.getByRole('navigation',{name:'Feature tree'}).getByRole('button').filter({hasText:'Bearing B'}).click();const photo=page.getByRole('region',{name:'Photo viewer'}).getByRole('img');await expect(photo).toBeVisible();await expect.poll(()=>photo.evaluate(el=>el.naturalWidth)).toBeGreaterThan(0);
 
 });
+
+for (const width of [390, 1440]) {
+ test("move selected tree items together at " + width + "px", async ({page, request, context}) => {
+  await page.setViewportSize({width,height:950});
+  const f = await start(page,request,context);
+  const base = "/api/project-engine/projects/" + f.projectId;
+  let revision = (await f.state()).project.revision;
+  const add = async (name, {parentId = null, isAssembly = false} = {}) => {
+   const response = await context.request.post(base + "/items", {
+    headers:{origin:"http://127.0.0.1:4173"},
+    data:{operationId:crypto.randomUUID(),expectedRevision:revision,parentId,details:{name,is_assembly:isAssembly}},
+   });
+   expect(response.ok(),await response.text()).toBe(true);
+   const result = await response.json();
+   revision = result.revision;
+   return result;
+  };
+  const baseAssembly = await add("Base",{isAssembly:true});
+  const target = await add("Final assembly",{isAssembly:true});
+  const bracket = await add("Bearing bracket",{parentId:baseAssembly.occurrenceId});
+  const group = await add("Drive module",{parentId:baseAssembly.occurrenceId,isAssembly:true});
+  const nested = await add("Drive plate",{parentId:group.occurrenceId,isAssembly:true});
+  await page.reload();
+  const tree = page.getByRole("navigation",{name:"Feature tree",exact:true});
+  const row = item => tree.locator('[data-occurrence-id="' + item.occurrenceId + '"]');
+  const select = tree.getByRole("button",{name:"Select items",exact:true});
+  const move = tree.getByRole("button",{name:"Move selected",exact:true});
+  const requests = [];
+  page.on("request",request=> {
+   if (request.url().endsWith("/occurrences/move")) requests.push(request.postDataJSON());
+  });
+  await expect(move).toBeHidden();
+  if (width === 1440) await row(bracket).click({modifiers:["Control"]});
+  else {
+   await select.click();
+   await expect(move).toBeDisabled();
+   await tree.getByRole("checkbox",{name:/Select.*Bearing bracket/}).check();
+  }
+  await expect(select).toHaveAttribute("aria-pressed","true");
+  await row(group).click();
+  await expect(tree.getByText("2 selected",{exact:true})).toBeVisible();
+  await move.click();
+  const dialog = page.getByRole("dialog",{name:"Move selected items",exact:true});
+  const destination = dialog.getByLabel("Parent subassembly",{exact:true});
+  const save = dialog.getByRole("button",{name:"Move items",exact:true});
+  await expect(save).toBeDisabled();
+  expect(await destination.locator("option").evaluateAll(options=>options.map(option=>option.value))).not.toContain(nested.occurrenceId);
+  await destination.selectOption(target.occurrenceId);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("[data-notice]")).toContainText("Moved 2 items.");
+  expect(requests).toHaveLength(1);
+  const placements = (await f.state()).occurrences;
+  expect(placements.find(row=>row.id===bracket.occurrenceId).parent_id).toBe(target.occurrenceId);
+  expect(placements.find(row=>row.id===group.occurrenceId).parent_id).toBe(target.occurrenceId);
+  expect(placements.find(row=>row.id===nested.occurrenceId).parent_id).toBe(group.occurrenceId);
+  await expect(tree.locator(".project-tree-select:visible")).toHaveCount(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+ });
+}
