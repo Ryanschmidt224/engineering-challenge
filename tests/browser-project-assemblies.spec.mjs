@@ -141,3 +141,62 @@ for (const width of [390, 1440]) {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
  });
 }
+
+test("Shift-click selects visible rows and group drag reorders, moves and undoes together", async ({page,request,context})=>{
+ await page.setViewportSize({width:1440,height:1040});
+ const f=await start(page,request,context);
+ const base="/api/project-engine/projects/"+f.projectId;
+ let revision=(await f.state()).project.revision;
+ const add=async(name,parentId=null,is_assembly=false)=>{
+  const response=await context.request.post(base+"/items",{
+   headers:{origin:"http://127.0.0.1:4173"},
+   data:{operationId:crypto.randomUUID(),expectedRevision:revision,parentId,details:{name,is_assembly}},
+  });
+  expect(response.ok(),await response.text()).toBe(true);
+  const item=await response.json();
+  revision=item.revision;
+  return item.occurrenceId;
+ };
+ const source=await add("Source",null,true), destination=await add("Destination",null,true);
+ const first=await add("First bracket",source), group=await add("Drive",source,true);
+ const nested=await add("Hidden under collapsed Drive",group);
+ const last=await add("Last bracket",source), other=await add("Existing bracket",source);
+ await page.reload();
+ const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
+ const row=id=>tree.locator('[data-occurrence-id="'+id+'"]');
+ const selectRange=async()=>{
+  await row(first).click();
+  await expect(row(first)).toHaveAttribute("aria-current","true");
+  await row(last).click({modifiers:["Shift"]});
+  await expect(tree.getByText("3 selected",{exact:true})).toBeVisible();
+ };
+ await tree.getByRole("button",{name:"Collapse Drive",exact:true}).click();
+ await expect(row(nested)).toBeHidden();
+ const sent=[];
+ page.on("request",req=>{
+  if(req.method()==="POST"&&/\/occurrences\/(move|undo-move|[^/]+\/reorder)$/.test(req.url()))
+   sent.push({path:new URL(req.url()).pathname,payload:req.postDataJSON()});
+ });
+ await selectRange();
+ const box=await row(other).boundingBox();
+ await row(last).dragTo(row(other),{targetPosition:{x:box.width/2,y:box.height-2}});
+ await expect(page.locator("[data-notice]")).toContainText("Feature tree saved.");
+ expect(sent).toHaveLength(1);
+ expect(sent[0].path).toMatch(/\/reorder$/);
+ expect(sent[0].payload.ids).toEqual([other,first,group,last]);
+ const previous=(await f.state()).occurrences;
+ await selectRange();
+ await row(group).dragTo(row(destination));
+ const undo=page.getByRole("button",{name:"Undo move",exact:true});
+ await expect(undo).toBeVisible();
+ expect(sent).toHaveLength(2);
+ expect(sent[1].payload.ids).toEqual([first,group,last]);
+ expect(sent[1].payload.parentId).toBe(destination);
+ const moved=(await f.state()).occurrences;
+ for(const id of [first,group,last])expect(moved.find(row=>row.id===id).parent_id).toBe(destination);
+ expect(moved.find(row=>row.id===nested).parent_id).toBe(group);
+ await undo.click();
+ await expect(page.locator("[data-notice]")).toContainText("Move undone.");
+ expect(sent).toHaveLength(3);
+ expect((await f.state()).occurrences).toEqual(previous);
+});
