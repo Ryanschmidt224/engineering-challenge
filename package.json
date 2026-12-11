@@ -14,10 +14,10 @@
     "check:dependencies": "npm audit --audit-level=high"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "esbuild": "0.28.2",
     "miniflare": "4.20260730.0",
-    "prettier": "3.10.1"
+    "prettier": "3.10.2"
   },
   "overrides": {
     "miniflare@4.20260730.0": {
