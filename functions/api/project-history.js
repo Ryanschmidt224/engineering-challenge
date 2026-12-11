@@ -1,6 +1,9 @@
+import {commitProjectCommand,CommandConflict,canonicalJSON} from "./project-command.js";
+import {entryEvidence} from "./project-part-snapshot.js";
+import {revisionSearchLevel} from "../../assets/project-presentation.js";
 import {legacyRecordContext} from "../../assets/project-record-context.js";
 import {expandProjectSnapshot} from "./project-snapshot-values.js";
-import {rows,statement,decode,uuid,ProjectNotFound} from "./project-state.js";
+import {rows,statement,decode,uuid,ProjectNotFound,addFileLinks,unchangedProject} from "./project-state.js";
 const effectiveType="COALESCE(r.type,e.type)";
 const searchText=`lower(COALESCE(r.title,e.title)||' '||CASE WHEN r.id IS NULL THEN e.summary ELSE '' END||' '||i.name||' '||i.part_number||' '||COALESCE(json_extract(e.payload,'$.source.part_number'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whatChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whyChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.notes'),'')||' '||COALESCE(json_extract(e.payload,'$.reason'),'')||' '||COALESCE(json_extract(e.payload,'$.label'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(r.fields)),'')||' '||COALESCE(json_extract(e.payload,'$.record_edit.before.title'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.before.fields')),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.after.fields')),'')||' '||COALESCE((SELECT group_concat(COALESCE(json_extract(value,'$.label'),'')||' '||COALESCE(json_extract(value,'$.before.value'),'')||' '||COALESCE(json_extract(value,'$.after.value'),''),' ') FROM json_each(e.payload,'$.changes')),''))`;
 const filterTypes={revisions:["revision"],instruction_revisions:["instruction_revision"],archives:["archived","removed"],activity:["part_renumbered","instruction_revision","record_edited","test","problem","note","change_note","file_replaced","restored","step_retired","step_restored"],tests:["test"],problems:["problem"],notes:["note"],changes:["part_renumbered","instruction_revision","record_edited","archived","revision","change_note","file_replaced","removed","restored","step_retired","step_restored"]};
@@ -18,7 +21,14 @@ export async function historyPage(db,projectId,params){
  if(instruction){conditions.push("e.type='instruction_revision' AND json_extract(e.payload,'$.step_id')=?");values.push(instruction);}
  if(scope){conditions.push("(e.item_id=? OR json_extract(e.payload,'$.parent_item_id')=?)");values.push(scope,scope);}
  if(type!=="all"){conditions.push(effectiveType+" IN("+filterTypes[type].map(()=>"?").join(",")+")");values.push(...filterTypes[type]);}
- if(q){conditions.push("instr("+searchText+",?)>0");values.push(q);}
+ if(q){
+  const level=revisionSearchLevel(q), ordinary="instr("+searchText+",?)>0";
+  if(level===null){conditions.push(ordinary);values.push(q);}
+  else{
+   conditions.push("("+ordinary+" OR (e.type='revision' AND (json_extract(e.payload,'$.level')=? OR (json_extract(e.payload,'$.level') IS NULL AND lower(e.title)=?))))");
+   values.push(q,level,"revision "+level);
+  }
+ }
  if(occurrence){conditions.push("json_extract(e.payload,'$.occurrence_id')=?");values.push(occurrence);}
  const countConditions=[...conditions],countValues=[...values];
  if(after){conditions.push("(e.created_at<? OR e.created_at=? AND e.id<?)");values.push(after.time,after.time,after.id);}
@@ -37,8 +47,31 @@ export async function eventDetail(db,projectId,id){
  const record=event.payload.record_id?decode(await statement(db,"SELECT * FROM engine_records WHERE project_id=? AND id=?",projectId,event.payload.record_id).first()):null;
  const configIds=[record?.configuration_id,event.payload.configuration_id,event.payload.before,event.payload.after].filter(value=>uuid(value));
  const configurations=[];for(const id of new Set(configIds)){const config=decode(await statement(db,"SELECT * FROM engine_configurations WHERE project_id=? AND id=?",projectId,id).first());if(config)configurations.push(config);}
- const attachments=await rows(db,"SELECT f.* FROM engine_file_links l JOIN engine_files f ON f.project_id=l.project_id AND f.id=l.file_id WHERE l.project_id=? AND (l.event_id=? OR l.record_id=? AND l.active=1) ORDER BY f.id,l.id",projectId,id,record?.id||"");
+ const attachments=await rows(db,"SELECT f.* FROM engine_file_links l JOIN engine_files f ON f.project_id=l.project_id AND f.id=l.file_id WHERE l.project_id=? AND l.active=1 AND (l.event_id=? OR l.record_id=?) ORDER BY f.id,l.id",projectId,id,record?.id||"");
  const captured=record?configurations.find(config=>config.id===record.configuration_id)?.snapshot:null;
  const recordContext=event.payload.record_context||legacyRecordContext(captured);
  return {event,record,configurations,attachments,recordContext};
+}
+
+export async function editRevisionEntry(db,input,project,id,data){
+ if(!uuid(id))throw new ProjectNotFound("Saved revision not found.");
+ const event=decode(await statement(db,"SELECT * FROM engine_events WHERE project_id=? AND id=? AND type='revision'",project.id,id).first());
+ if(!event)throw new ProjectNotFound("Saved revision not found.");
+ if((event.payload.entryRevision??null)!==(data.entryRevision??null))
+  throw new CommandConflict("This revision entry was edited. Reopen it to review the current notes before saving.");
+ const {details,photos}=await entryEvidence(db,project,data),photoFiles=photos.map(({id,name})=>({id,name}));
+ const previous=event.payload.entryDetails||{};
+ const normalizedPrevious={whatChanged:previous.whatChanged||"",whyChanged:previous.whyChanged||"",notes:previous.notes||"",photos:previous.photos||[],photoNames:previous.photoNames||{}};
+ if(canonicalJSON(details)===canonicalJSON(normalizedPrevious))
+  return {...await unchangedProject(db,project,input),entryDetails:details,entryRevision:event.payload.entryRevision??null,photoFiles};
+ const links=await rows(db,"SELECT * FROM engine_file_links WHERE project_id=? AND event_id=? AND active=1",project.id,id);
+ return commitProjectCommand(db,input,w=>{
+  w.editRevisionEntry(id,details);
+  for(const link of links){
+   if(normalizedPrevious.photos.includes(link.file_id)&&!details.photos.includes(link.file_id))
+    w.update("engine_file_links",{active:0},{project_id:project.id,id:link.id,active:1});
+  }
+  addFileLinks(w,project.id,{event_id:id},photos.filter(file=>!links.some(link=>link.file_id===file.id)));
+  return {eventId:id,entryDetails:details,entryRevision:w.revision,photoFiles};
+ });
 }

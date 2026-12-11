@@ -7,6 +7,7 @@ import {
   recordLabels,
   containerName,
   partLabel,
+  revisionLetter,
 } from "./project-presentation.js";
 import { legacyRecordContext } from "./project-record-context.js";
 import { node } from "./workshop-ui.js";
@@ -50,7 +51,7 @@ export function configurationView(
     [
       ...(includeContainer
         ? [
-            ["Revision", item.revision_level],
+            ["Revision", revisionLetter(item.revision_level)],
             ["Part Name (Generic)", containerName(item)],
             ["Part number", item.part_number],
           ]
@@ -176,7 +177,7 @@ export function buildContextView(
     body = node("div", "", "project-stack");
   body.append(
     information(title, [
-      ["Part revision", context.part?.revision_level],
+      ["Part revision", revisionLetter(context.part?.revision_level)],
       [
         "Quantity",
         build.quantity === undefined
@@ -210,7 +211,7 @@ export function buildContextView(
     body.append(
       information(child.item?.name || "Saved component", [
         ["Part number", child.item?.part_number],
-        ["Part revision", child.item?.revision_level],
+        ["Part revision", revisionLetter(child.item?.revision_level)],
         ["Quantity", child.quantity + " " + child.unit],
         ["Status", systemLabel(child.build_status)],
         ["Needs attention", child.attention ? attentionFlag() : "No"],
@@ -449,7 +450,7 @@ function appendSavedRecords(ctx, body, snapshot) {
   render(null, body);
 }
 
-export function savedPartView(ctx, event) {
+export function savedPartView(ctx, event, configuration) {
   const snapshot = event.payload.snapshot,
     body = node("div", "", "project-stack");
   renderHistoryEntryDetails(event.payload.entryDetails, body, {
@@ -462,6 +463,10 @@ export function savedPartView(ctx, event) {
       id +
       "?inline=1",
   });
+  if (!snapshot) {
+    if (configuration) body.append(configurationView(configuration));
+    return body;
+  }
   if (!snapshot.scope)
     body.append(configurationView({ snapshot }, "Saved part information"));
   for (const step of snapshot.scope ? [] : snapshot.steps || [])

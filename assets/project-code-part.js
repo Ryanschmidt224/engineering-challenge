@@ -1,3 +1,4 @@
+import { revisionLetter } from "./project-presentation.js";
 import { beginActivity } from "./activity-feedback.js";
 import { detailsFor, editable } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
@@ -322,7 +323,7 @@ export function codePartSections(ctx, item, buildControls) {
       "p",
       item.part_number +
         " · Code · Revision " +
-        (item.revision_level || 1) +
+        revisionLetter(item.revision_level || 1) +
         " (working draft)",
       "muted",
     ),

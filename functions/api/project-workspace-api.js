@@ -15,7 +15,7 @@ import {inventoryProjectOrphans,validateOrphanInventory} from "./project-orphan-
 import {replayProjectCommand} from "./project-command.js";
 import {uuid,rows,statement,decode,ownedProject,expectedProject,itemContext,workspaceState,ProjectNotFound} from "./project-state.js";
 import * as commands from "./project-workspace-commands.js";
-import {historyPage,eventDetail} from "./project-history.js";
+import {historyPage,eventDetail,editRevisionEntry} from "./project-history.js";
 import {placeExisting,editPlacement,lifePreview,changePlacementLife,reorderPlacements,movePlacements,undoPlacementMove} from "./project-placements.js";
 import {workshopChoices,createWorkshopItem,selectWorkshopProduct} from "./project-workshop.js";
 import {addMedia,editMedia,removeMedia,reorderMedia,selectMainPicture} from "./project-media.js";
@@ -81,6 +81,7 @@ export async function handleProjectWorkspace(request,env,owner){
    }
    if(area==="items"&&path.length===4&&action==="restore-preview")return engineJSON(await commands.restorePreview(db,project,id,url.searchParams.get("occurrence")));
   }else{
+   if(area==="history"&&path.length===3&&method==="PATCH")return engineJSON(await editRevisionEntry(db,input,project,id,body));
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){

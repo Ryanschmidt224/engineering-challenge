@@ -120,6 +120,14 @@ export async function commitProjectCommand(db,input,build){
     if(selected.length)writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,[projectId,JSON.stringify(selected),...gateValues]));
    }
   },
+  editRevisionEntry(id,details){
+   if(!uuid(id))throw Error("Use an exact saved revision.");
+   guards.push({sql:"EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND id=? AND type='revision')",values:[projectId,id]});
+   writes.push(statement(
+    `UPDATE engine_events SET summary=?,payload=json_set(payload,'$.entryDetails',json(?),'$.entryRevision',?) WHERE project_id=? AND id=? AND type='revision' AND ${gate}`,
+    [details.whatChanged,JSON.stringify(details),revision,projectId,id,...gateValues]
+   ));
+  },
   update(table,patch,where){
    if(!mutable.has(table))throw Error("Unsupported update table.");
    if(!where||!uuid(where.id))throw Error("A guarded update requires one exact row ID.");

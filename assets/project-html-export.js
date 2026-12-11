@@ -1,4 +1,5 @@
 import { beginActivity } from "./activity-feedback.js";
+import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { projectTree } from "./project-tree-model.js";
@@ -142,10 +143,15 @@ export function htmlArchive({ manifest, bytes }) {
     if (value && typeof value === "object")
       return Object.fromEntries(
         Object.entries(value)
-          .filter(([key]) => !["r2_key", "restore_job_id"].includes(key))
+          .filter(
+            ([key]) =>
+              !["r2_key", "restore_job_id", "entryRevision"].includes(key),
+          )
           .map(([key, item]) => [
             key,
-            display(key === "snapshot" ? expand(item) : item),
+            key === "revision_level"
+              ? revisionLetter(item) || item
+              : display(key === "snapshot" ? expand(item) : item),
           ]),
       );
     return typeof value === "string" && keys.has(value)
@@ -228,6 +234,15 @@ export function htmlArchive({ manifest, bytes }) {
     "investigations/history.json",
     (tables.events || []).map((event) => ({
       ...event,
+      title: revisionEventTitle(event),
+      ...(event.type === "revision" && revisionLetter(event.payload?.level)
+        ? {
+            payload: {
+              ...event.payload,
+              level: revisionLetter(event.payload.level),
+            },
+          }
+        : {}),
       part:
         tables.items.find((item) => item.id === event.item_id)?.name ||
         manifest.project.name,

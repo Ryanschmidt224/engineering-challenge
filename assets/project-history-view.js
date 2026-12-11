@@ -2,8 +2,12 @@ import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
-import { partLabel } from "./project-presentation.js";
-import { recordLabels, cadFileLabel } from "./project-presentation.js";
+import {
+  partLabel,
+  recordLabels,
+  cadFileLabel,
+  revisionEventTitle,
+} from "./project-presentation.js";
 import {
   information,
   configurationView,
@@ -20,6 +24,7 @@ import { initSplitPanes } from "./split-panes.js";
 import { editRecord, confirmAction } from "./project-editors.js";
 import { instructionTree } from "./project-instruction-model.js";
 import { savedComparison } from "./project-history-comparison.js";
+import { editSavedRevision } from "./project-part-history.js";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
@@ -47,7 +52,7 @@ function entryCard(entry, select) {
               : "")
         : entry.type === "file_replaced"
           ? cadFileLabel(entry.display_title || entry.title)
-          : entry.display_title || entry.title,
+          : revisionEventTitle(entry),
     ),
     node(
       "small",
@@ -83,7 +88,7 @@ export async function showEvent(ctx, id, container) {
               : "")
           : event.type === "file_replaced"
             ? cadFileLabel(event.title)
-            : event.title),
+            : revisionEventTitle(event)),
     ),
     node(
       "p",
@@ -169,6 +174,12 @@ export async function showEvent(ctx, id, container) {
         buildContextView(build.after, "Build context after revision"),
       );
   }
+  if (event.type === "revision") {
+    const edit = button("Edit revision", () =>
+      editSavedRevision(ctx, event, attachments, edit, () => ctx.refresh()),
+    );
+    body.append(edit);
+  }
   if (event.payload.snapshot) {
     const deletion = linkedDeleteControl(
       "Delete revision",
@@ -178,6 +189,8 @@ export async function showEvent(ctx, id, container) {
     body.append(deletion);
     const comparison = savedComparison(ctx, event);
     if (comparison) body.append(comparison);
+    body.append(savedPartView(ctx, event));
+  } else if (event.type === "revision" && event.payload.entryDetails) {
     body.append(savedPartView(ctx, event));
   }
   if (event.payload.file_id) {
