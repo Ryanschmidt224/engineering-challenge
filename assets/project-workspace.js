@@ -19,7 +19,7 @@ import { projectCadLinks } from "./project-cad-links.js";
 import { projectStatusChoices } from "./project-item-model.js";
 import { loadWebsiteSettings } from "./website-settings-client.js";
 import { summaryAssembly } from "./project-root-view.js";
-import { containerName } from "./project-presentation.js";
+import { containerName, revisionLetter } from "./project-presentation.js";
 import { initSiteHeader } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
@@ -443,7 +443,7 @@ export function initProjectWorkspace(root = document) {
           "p",
           item.part_number +
             " · Revision " +
-            (item.revision_level || 1) +
+            revisionLetter(item.revision_level || 1) +
             " (working draft)",
           "muted",
         ),

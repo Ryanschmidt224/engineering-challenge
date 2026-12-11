@@ -1,3 +1,4 @@
+import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
 import { readControl } from "./part-page-mode.js";
 import { uploadPanel } from "./photo-editor.js";
 import {
@@ -222,6 +223,67 @@ export function partHistoryPrompt(
   return form;
 }
 
+export function editSavedRevision(ctx, event, files, trigger, onSaved) {
+  const projectId = ctx.projectId,
+    initialDetails = event.payload.entryDetails || {},
+    path = "/history/" + event.id;
+  let token = ctx.client.state.project.revision;
+  return openHistoryEntryDialog({
+    trigger,
+    title: "Edit revision",
+    submitLabel: "Save changes",
+    description:
+      "Update the change description, reason, notes, or photos for this saved revision.",
+    ui: window.BSUI,
+    photoEditor: { uploadPanel },
+    initialDetails,
+    savedPhotos: (initialDetails.photos || []).map((id) => ({
+      id,
+      name: initialDetails.photoNames?.[id] || "",
+      filename: files.find((file) => file.id === id)?.name || "Saved photo",
+      url:
+        "/api/project-engine/projects/" +
+        projectId +
+        "/files/" +
+        id +
+        "?inline=1",
+    })),
+    uploadPhoto: async (file) => {
+      const result = await ctx.client.upload(projectId, file, {
+        expectedRevision: token,
+      });
+      token = result.revision;
+      return result.fileId;
+    },
+    onSave: async (entryDetails) => {
+      const saved = await ctx.client.write(
+        projectId,
+        path,
+        "PATCH",
+        {
+          entryDetails,
+          entryRevision: event.payload.entryRevision ?? null,
+        },
+        token,
+      );
+      const current = {
+        ...event,
+        summary: saved.entryDetails.whatChanged,
+        payload: {
+          ...event.payload,
+          entryDetails: saved.entryDetails,
+          entryRevision: saved.entryRevision,
+        },
+      };
+      if ((await onSaved(current, saved.photoFiles)) === false)
+        throw Error(
+          "Saved, but the revision could not be reopened. Retry this same save.",
+        );
+      ctx.client.acknowledge(projectId);
+    },
+  });
+}
+
 export async function partRevisions(
   ctx,
   item,
@@ -242,7 +304,11 @@ export async function partRevisions(
   );
   window.BSUI.sectionActions(section.body, { primary: create });
   section.body.append(
-    node("p", "Working revision " + (item.revision_level || 1), "muted"),
+    node(
+      "p",
+      "Working revision " + revisionLetter(item.revision_level || 1),
+      "muted",
+    ),
     list,
     message,
   );
@@ -270,9 +336,7 @@ export async function partRevisions(
       for (const event of result.entries) {
         if (seen.has(event.id)) continue;
         seen.add(event.id);
-        const title = event.payload.level
-            ? "Revision " + event.payload.level
-            : "Earlier copy",
+        const title = revisionEventTitle(event) || "Earlier copy",
           entry = window.BSUI.section({ title, role: "part-revision" }),
           date = node(
             "time",
@@ -299,15 +363,27 @@ export async function partRevisions(
             const saved = await ctx.client.request(
               "/" + ctx.projectId + "/history/" + event.id,
             );
-            entry.body.replaceChildren(
-              saved.event.payload.snapshot
-                ? savedPartView(ctx, saved.event)
-                : configurationView(
-                    saved.configurations.find(
-                      (row) => row.id === saved.event.payload.before,
-                    ),
+            const render = (current, files) => {
+              const edit = window.BSUI.button("Edit revision", () =>
+                editSavedRevision(ctx, current, files, edit, render),
+              );
+              changed.textContent =
+                current.payload.entryDetails?.whatChanged ??
+                current.summary ??
+                "";
+              entry.body.replaceChildren();
+              window.BSUI.sectionActions(entry.body, { primary: edit });
+              entry.body.append(
+                savedPartView(
+                  ctx,
+                  current,
+                  saved.configurations.find(
+                    (row) => row.id === current.payload.before,
                   ),
-            );
+                ),
+              );
+            };
+            render(saved.event, saved.attachments);
             loaded = true;
           } catch (error) {
             entry.body.replaceChildren(node("p", error.message));

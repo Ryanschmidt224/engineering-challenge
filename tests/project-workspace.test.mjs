@@ -281,3 +281,35 @@ test("forged staging metadata cannot substitute corrupt bytes during backup rest
   const response=await handleProjectWorkspace(new Request(origin+"/api/project-engine/projects/"+f.projectId+"/import",{method:"POST",headers:{origin,"x-operation-id":operationId,"x-project-revision":"new"},body:backup}),target,f.owner);assert.equal(response.status,400,await response.clone().text());assert.match((await response.json()).error,/byte verification/);assert.equal((await target.WORKSHOP_DB.prepare("SELECT COUNT(*) AS n FROM engine_projects").first()).n,0);assert.equal((await target.WORKSHOP_DB.prepare("SELECT COUNT(*) AS n FROM engine_operations").first()).n,0);
  }finally{f.db.close();target.WORKSHOP_DB.close();}
 });
+
+test("saved revision edits change the explanation and photo links while retaining the captured design and revision",async()=>{
+ const f=await fixture();
+ try{
+  const image=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/qLkAAAAASUVORK5CYII=","base64");
+  const original=await upload(f,"original.png",image,"support",{contentType:"image/png"});
+  const created=await f.call("/items/"+f.itemId+"/revisions","POST",{entryDetails:{whatChanged:"Old wording",photos:[original.fileId]}});
+  assert.equal(created.status,200);
+  const path="/history/"+created.result.eventId;
+  const frozen=(await f.call(path)).result.event;
+  const replacement=await upload(f,"replacement.png",image,"support",{contentType:"image/png"});
+  const body={entryRevision:null,entryDetails:{whatChanged:"Corrected wording",whyChanged:"Corrected reason",notes:"Retest",photos:[replacement.fileId],photoNames:{[replacement.fileId]:"New view"}}};
+  const token={revision:f.revision(),operationId:id()};
+  const edit=await f.call(path,"PATCH",body,token);
+  assert.equal(edit.status,200,JSON.stringify(edit));
+  assert.equal(edit.result.entryRevision,edit.result.revision);
+  assert.deepEqual((await f.call(path,"PATCH",body,token)).result,edit.result);
+  const saved=(await f.call(path)).result;
+  assert.equal(saved.event.created_at,frozen.created_at);
+  assert.equal(saved.event.payload.level,frozen.payload.level);
+  assert.deepEqual(saved.event.payload.snapshot,frozen.payload.snapshot);
+  assert.equal(saved.event.summary,"Corrected wording");
+  assert.deepEqual(saved.attachments.map(row=>row.id),[replacement.fileId]);
+  assert.equal((await f.call("/state")).result.items[0].revision_level,2);
+  assert.equal((await f.call(path,"PATCH",body)).status,409);
+  const matches=(await f.call("/history?type=revisions&q=Revision%20A")).result;
+  assert.equal(matches.total,1);
+  assert.equal(matches.entries[0].id,created.result.eventId);
+  assert.equal((await f.call("/history?q=Corrected%20reason")).result.total,1);
+  assert.equal((await f.call("/history?q=Old%20wording")).result.total,0);
+ }finally{f.db.close();}
+});
