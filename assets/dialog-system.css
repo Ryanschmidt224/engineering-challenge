@@ -77,6 +77,9 @@ dialog.bs-dialog {
   min-height: 100px;
   resize: vertical;
 }
+.bs-dialog .bs-dialog-field + .ui-button {
+  margin-top: var(--space-2);
+}
 .bs-dialog .bs-dialog-actions {
   display: flex;
   align-items: center;
