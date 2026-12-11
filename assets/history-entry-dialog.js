@@ -21,7 +21,15 @@ export function openHistoryEntryDialog({trigger,title,description,submitLabel,ar
   await onSave(details,operation);dirty=false;
  }});
  for(const [key,label] of [...(archive?[]:[["whatChanged","What changed"]]),["whyChanged",archive?"Why are you archiving it?":"Why did you change it"],["notes","Notes"]]){
-  const field=make("div","","bs-dialog-field"),caption=make("label",label),input=make("textarea","","field ui-control");input.rows=3;input.maxLength=5000;input.addEventListener("input",()=>{dirty=true;});caption.append(input);field.append(caption);form.body.append(field);fields[key]=input;
+  const field=make("div","","bs-dialog-field"),caption=make("label",label),input=make("textarea","","field ui-control");
+  input.id="history-entry-"+crypto.randomUUID();
+  caption.htmlFor=input.id;
+  input.rows=3;
+  input.maxLength=5000;
+  input.addEventListener("input",()=>{dirty=true;});
+  field.append(caption,input);
+  form.body.append(field);
+  fields[key]=input;
  }
  const gallery=make("div","","investigation-note-photo-gallery");
  function draw(){
