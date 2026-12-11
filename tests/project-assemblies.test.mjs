@@ -149,5 +149,10 @@ test("one bulk move preserves nested structure and tree order and rejects invali
   assert.equal(noop.status,200);
   assert.equal(noop.result.moved,0);
   assert.equal(noop.result.revision,moved.result.revision);
+  const undo=await f.call("/occurrences/undo-move","POST",{moveId:moved.result.moveId});
+  assert.equal(undo.status,200,JSON.stringify(undo));
+  assert.equal(undo.result.moved,3);
+  assert.deepEqual((await state(f)).occurrences,before.occurrences);
+  assert.equal((await f.call("/occurrences/undo-move","POST",{moveId:moved.result.moveId})).status,409);
  } finally { f.db.close(); }
 });

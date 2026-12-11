@@ -73,15 +73,18 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.project_id=? AND o.removed_at IS json_extract(j.value,'$.removed_at') AND o.archive_group_id IS json_extract(j.value,'$.archive_group_id'))=?",values:[serialized,projectId,members.length]});
    writes.push(statement(`UPDATE engine_occurrences SET removed_at=?,archive_group_id=?,removed_path=CASE WHEN ? THEN removed_path ELSE (SELECT json_extract(value,'$.path') FROM json_each(?) WHERE json_extract(value,'$.id')=engine_occurrences.id) END WHERE project_id=? AND id IN(SELECT json_extract(value,'$.id') FROM json_each(?)) AND ${gate}`,[restore?null:createdAt,restore?null:groupId,restore?1:0,serialized,projectId,serialized,...gateValues]));
   },
-  moveOccurrences(parentId,ids,firstOrder){
-   if(parentId!==null&&!uuid(parentId)||!Array.isArray(ids)||!ids.length||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length||
-      !Number.isSafeInteger(firstOrder)||firstOrder<0||!Number.isSafeInteger(firstOrder+ids.length-1))
+  moveOccurrences(positions){
+   if(!positions.length||new Set(positions.map(row=>row.id)).size!==positions.length||
+      positions.some(({id,parentId,sortOrder})=>!uuid(id)||parentId!==null&&!uuid(parentId)||!Number.isSafeInteger(sortOrder)||sortOrder<0))
     throw Error("Use active placements and a valid destination order.");
-   const serialized=JSON.stringify(ids);
-   guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)))=?",values:[projectId,serialized,ids.length]});
+   const serialized=JSON.stringify(positions);
+   guards.push({
+    sql:"(SELECT COUNT(*) FROM engine_occurrences o JOIN json_each(?) m ON o.id=json_extract(m.value,'$.id') WHERE o.project_id=? AND o.removed_at IS NULL)=?",
+    values:[serialized,projectId,positions.length],
+   });
    writes.push(statement(
-    `UPDATE engine_occurrences SET parent_id=?,sort_order=?+(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,
-    [parentId,firstOrder,serialized,projectId,serialized,...gateValues]
+    `UPDATE engine_occurrences SET parent_id=json_extract(m.value,'$.parentId'),sort_order=json_extract(m.value,'$.sortOrder') FROM json_each(?) m WHERE engine_occurrences.project_id=? AND engine_occurrences.removed_at IS NULL AND engine_occurrences.id=json_extract(m.value,'$.id') AND ${gate}`,
+    [serialized,projectId,...gateValues]
    ));
   },
   reorderOccurrences(parentId,ids){

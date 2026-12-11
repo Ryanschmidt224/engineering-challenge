@@ -1,4 +1,4 @@
-import {projectTree,MAX_PROJECT_PLACEMENTS} from "../../assets/project-tree-model.js";
+import {projectTree,MAX_PROJECT_PLACEMENTS,batchMovePositions,validatePlacementPositions} from "../../assets/project-tree-model.js";
 import {normalizeOccurrence} from "../../assets/project-item-model.js";
 import {commitProjectCommand,CommandConflict} from "./project-command.js";
 import {rows,statement,decode,itemContext,buildDetails,storedBuild,addEvent,originalPath,addFileLinks,unchangedProject} from "./project-state.js";
@@ -25,28 +25,27 @@ export async function editPlacement(db,input,project,id,data){
 }
 export async function movePlacements(db,input,project,{ids,parentId}){
  if(parentId===undefined)throw Error("Choose a destination.");
- const tree=await loadProjectTree(db,project.id);
- if(!Array.isArray(ids)||!ids.length||ids.length>MAX_PROJECT_PLACEMENTS||new Set(ids).size!==ids.length||
-    ids.some(id=>!tree.placements.has(id)||!tree.active(tree.placements.get(id))))
-  throw Error("Select distinct active items in this project.");
- const parent=parentPlacement(tree,parentId),selected=new Set(ids),moving=[];
- // Visit in tree order. A selected assembly carries its children with it.
- const visit=parentId=>{
-  for(const row of tree.children.get(parentId)||[]){
-   if(!selected.has(row.id))visit(row.id);
-   else if((row.parent_id||null)!==parent)moving.push(row.id);
-  }
- };
- visit(null);
- if(!moving.length)return {...await unchangedProject(db,project,input),moved:0};
- const firstOrder=Math.max(-1,...(tree.children.get(parent)||[]).map(row=>row.sort_order))+1;
- const order=new Map(moving.map((id,index)=>[id,firstOrder+index]));
- projectTree([...tree.definitions.values()],[...tree.placements.values()].map(row=>
-  order.has(row.id)?{...row,parent_id:parent,sort_order:order.get(row.id)}:row
- ));
+ const tree=await loadProjectTree(db,project.id),positions=batchMovePositions(tree,ids,parentId);
+ if(!positions.length)return {...await unchangedProject(db,project,input),moved:0};
+ const undoPositions=positions.map(({id})=>{
+  const row=tree.placements.get(id);
+  return {id,parentId:row.parent_id||null,sortOrder:row.sort_order};
+ });
  return commitProjectCommand(db,input,w=>{
-  w.moveOccurrences(parent,moving,firstOrder);
-  return {moved:moving.length};
+  w.moveOccurrences(positions);
+  return {moved:positions.length,moveId:input.operationId,undoPositions};
+ });
+}
+export async function undoPlacementMove(db,input,project,{moveId}){
+ if(typeof moveId!=="string")throw Error("Choose a placement move to undo.");
+ const receipt=await statement(db,"SELECT result FROM engine_operations WHERE project_id=? AND actor_id=? AND operation_id=?",project.id,input.actorId,moveId).first();
+ const move=receipt?JSON.parse(receipt.result):null;
+ if(move?.moveId!==moveId||move.revision!==project.revision)throw new CommandConflict("The project changed after this move.");
+ const tree=await loadProjectTree(db,project.id);
+ validatePlacementPositions(tree,move.undoPositions);
+ return commitProjectCommand(db,input,w=>{
+  w.moveOccurrences(move.undoPositions);
+  return {moved:move.undoPositions.length};
  });
 }
 export async function reorderPlacements(db,input,project,id,data){

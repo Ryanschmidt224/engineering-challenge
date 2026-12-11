@@ -96,6 +96,69 @@ export function projectTree(items, occurrences) {
   };
   return { definitions, placements, children, active, subtree, path, total };
 }
+export function treeSelectionRoots(tree, ids) {
+  if (
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > MAX_PROJECT_PLACEMENTS ||
+    new Set(ids).size !== ids.length ||
+    ids.some(
+      (id) => !tree.placements.has(id) || !tree.active(tree.placements.get(id)),
+    )
+  )
+    throw Error("Select distinct active items in this project.");
+  const selected = new Set(ids),
+    roots = [];
+  // Use tree order and let selected assemblies carry their descendants.
+  const visit = (parentId) => {
+    for (const row of tree.children.get(parentId) || []) {
+      if (selected.has(row.id)) roots.push(row);
+      else visit(row.id);
+    }
+  };
+  visit(null);
+  return roots;
+}
+
+export function validatePlacementPositions(tree, positions) {
+  const updates = new Map(positions.map((row) => [row.id, row]));
+  projectTree(
+    [...tree.definitions.values()],
+    [...tree.placements.values()].map((row) => {
+      const next = updates.get(row.id);
+      return next
+        ? { ...row, parent_id: next.parentId, sort_order: next.sortOrder }
+        : row;
+    }),
+  );
+}
+
+export function batchMovePositions(tree, ids, parentId) {
+  const destination = tree.placements.get(parentId);
+  if (
+    parentId !== null &&
+    (!destination ||
+      !tree.active(destination) ||
+      !tree.definitions.get(destination.item_id).is_assembly)
+  )
+    throw Error("Choose an active subassembly in this project.");
+  const moving = treeSelectionRoots(tree, ids).filter(
+      (row) => (row.parent_id || null) !== parentId,
+    ),
+    firstOrder =
+      Math.max(
+        -1,
+        ...(tree.children.get(parentId) || []).map((row) => row.sort_order),
+      ) + 1,
+    positions = moving.map((row, index) => ({
+      id: row.id,
+      parentId,
+      sortOrder: firstOrder + index,
+    }));
+  if (positions.length) validatePlacementPositions(tree, positions);
+  return positions;
+}
+
 export function projectBOM(items, occurrences, scope = null) {
   const tree = projectTree(items, occurrences),
     rows = scope ? tree.subtree(scope) : occurrences.filter(tree.active),

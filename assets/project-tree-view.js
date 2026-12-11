@@ -211,7 +211,8 @@ export function renderProjectTree(
   selection.hidden = true;
   selectionCount.setAttribute("aria-live", "polite");
   selection.append(selectionCount, moveSelected);
-  let selecting = false;
+  let selecting = false,
+    anchor = selectedOccurrence;
   function syncSelection() {
     selectionCount.textContent = selectedIds.size + " selected";
     moveSelected.disabled = !selectedIds.size;
@@ -220,7 +221,10 @@ export function renderProjectTree(
     selecting = value;
     selectItems.setAttribute("aria-pressed", String(value));
     selection.hidden = !value;
-    if (!value) selectedIds.clear();
+    if (!value) {
+      selectedIds.clear();
+      anchor = selectedOccurrence;
+    }
     for (const [id, input] of checkboxes) {
       input.hidden = !value;
       input.checked = selectedIds.has(id);
@@ -228,16 +232,50 @@ export function renderProjectTree(
     syncSelection();
   }
   function setSelected(id, checked) {
+    anchor = id;
     if (checked) selectedIds.add(id);
     else selectedIds.delete(id);
     checkboxes.get(id).checked = checked;
+    syncSelection();
+  }
+  function selectRange(id, keepSelection) {
+    if (!selecting) setSelecting(true);
+    const visible = [...nav.querySelectorAll("[data-occurrence-id]")]
+        .filter((row) => !row.closest("[hidden]"))
+        .map((row) => row.dataset.occurrenceId),
+      end = visible.indexOf(id),
+      anchorIndex = visible.indexOf(anchor),
+      start = anchorIndex < 0 ? end : anchorIndex;
+    if (anchorIndex < 0) anchor = id;
+    if (!keepSelection) selectedIds.clear();
+    for (const selected of visible.slice(
+      Math.min(start, end),
+      Math.max(start, end) + 1,
+    ))
+      selectedIds.add(selected);
+    for (const [key, input] of checkboxes) input.checked = selectedIds.has(key);
     syncSelection();
   }
   tools.append(add, selectItems, filters);
   header.append(tools, selection);
   nav.append(header);
   let dragging = null,
-    busy = false;
+    busy = false,
+    latestDrop = null;
+  const planDrop = (id, position) => {
+    if (latestDrop?.id === id && latestDrop.position === position) {
+      if (latestDrop.error) throw latestDrop.error;
+      return latestDrop.plan;
+    }
+    latestDrop = { id, position };
+    try {
+      latestDrop.plan = treeDropPlan(tree, dragging, id, position);
+      return latestDrop.plan;
+    } catch (error) {
+      latestDrop.error = error;
+      throw error;
+    }
+  };
   const clearDrop = () => {
     for (const row of nav.querySelectorAll("[data-drop-position]"))
       delete row.dataset.dropPosition;
@@ -263,10 +301,12 @@ export function renderProjectTree(
       event.preventDefault();
       event.stopPropagation();
       clearDrop();
+      const targetPosition = position(event);
       try {
-        treeDropPlan(tree, dragging, id, position(event));
-        row.dataset.dropPosition = position(event);
-        event.dataTransfer.dropEffect = "move";
+        if (planDrop(id, targetPosition)) {
+          row.dataset.dropPosition = targetPosition;
+          event.dataTransfer.dropEffect = "move";
+        } else event.dataTransfer.dropEffect = "none";
       } catch {
         event.dataTransfer.dropEffect = "none";
       }
@@ -279,35 +319,47 @@ export function renderProjectTree(
       event.preventDefault();
       event.stopPropagation();
       const source = dragging;
-      dragging = null;
       clearDrop();
       let finishActivity;
       try {
-        const plan = treeDropPlan(tree, source, id, position(event));
+        const plan = planDrop(id, position(event));
         if (!plan) return;
         busy = true;
         nav.setAttribute("aria-busy", "true");
         finishActivity = beginActivity(nav, "Saving feature tree…");
-        const previous = tree.placements.get(source),
-          moved = await ctx.client.write(
-            ctx.projectId,
-            plan.path,
-            plan.method,
-            plan.data,
-          );
+        const moved = await ctx.client.write(
+          ctx.projectId,
+          plan.path,
+          plan.method,
+          plan.data,
+        );
         await ctx.refresh();
-        if (plan.method === "PATCH") {
+        const previous = tree.placements.get(source);
+        const undoMove = moved.moveId
+          ? {
+              path: "/occurrences/undo-move",
+              method: "POST",
+              data: { moveId: moved.moveId },
+            }
+          : plan.method === "PATCH"
+            ? {
+                path: plan.path,
+                method: "PATCH",
+                data: {
+                  parentId: previous.parent_id || null,
+                  sortOrder: previous.sort_order,
+                },
+              }
+            : null;
+        if (undoMove) {
           const undo = button("Undo move", async () => {
             undo.disabled = true;
             try {
               await ctx.client.write(
                 ctx.projectId,
-                plan.path,
-                "PATCH",
-                {
-                  parentId: previous.parent_id || null,
-                  sortOrder: previous.sort_order,
-                },
+                undoMove.path,
+                undoMove.method,
+                undoMove.data,
                 moved.revision,
               );
               await ctx.refresh();
@@ -322,6 +374,8 @@ export function renderProjectTree(
         ctx.notify(error.message);
       } finally {
         finishActivity?.();
+        dragging = null;
+        latestDrop = null;
         busy = false;
         nav.removeAttribute("aria-busy");
       }
@@ -433,10 +487,15 @@ export function renderProjectTree(
         local = { ...ctx, itemId: item.id, occurrenceId: occurrence.id },
         holder = node("li"),
         row = listCard("", (event) => {
-          if (selecting || event.ctrlKey || event.metaKey) {
+          if (event.shiftKey)
+            selectRange(occurrence.id, event.ctrlKey || event.metaKey);
+          else if (selecting || event.ctrlKey || event.metaKey) {
             if (!selecting) setSelecting(true);
             setSelected(occurrence.id, !selectedIds.has(occurrence.id));
-          } else ctx.navigate(ctx.projectId, item.id, "part", occurrence.id);
+          } else {
+            anchor = occurrence.id;
+            ctx.navigate(ctx.projectId, item.id, "part", occurrence.id);
+          }
         }),
         title = node("strong"),
         flag = attention.itemFlag(item, occurrence),
@@ -532,19 +591,22 @@ export function renderProjectTree(
         ]);
       row.draggable = true;
       row.title =
-        "Drag to reorder; drop onto an assembly to move inside. Right-click for actions.";
+        "Shift-click to select a range. Drag to move or reorder. Right-click for actions.";
       row.ondragstart = (event) => {
-        if (busy || selecting) {
+        if (busy) {
           event.preventDefault();
           return;
         }
-        dragging = occurrence.id;
+        if (selecting && !selectedIds.has(occurrence.id)) setSelecting(false);
+        dragging = selectedIds.size > 1 ? [...selectedIds] : occurrence.id;
+        latestDrop = null;
         event.stopPropagation();
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("application/x-bs-placement", occurrence.id);
       };
       row.ondragend = () => {
         dragging = null;
+        latestDrop = null;
         clearDrop();
       };
       dropTarget(row, occurrence.id, !!item.is_assembly);
