@@ -6,11 +6,11 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  const loaded=[];page.on("request",request=>loaded.push(new URL(request.url()).pathname));
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators",exact:true});
- await expect(grid.locator(".ui-project-card")).toHaveCount(6);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
- await expect(grid.locator("img")).toHaveCount(6);
- expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(6).fill(210));
+ await expect(grid.locator(".ui-project-card")).toHaveCount(7);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(grid.locator("img")).toHaveCount(7);
+ expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(7).fill(210));
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
- await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Ohm's law","DC wire power","Bolts, taps & clearance holes"]);
+ await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Ohm's law","Material properties","DC wire power","Bolts, taps & clearance holes"]);
  await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No calculators match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
  await root.locator(".project-filter-menu > summary").click();await root.getByRole("button",{name:"Machining 1",exact:true}).click();await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);
  await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("no topic");await expect(root.getByRole("button",{name:"Machining 1",exact:true})).toBeVisible();await root.getByRole("button",{name:"Clear selected",exact:true}).click();await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("");await root.locator(".project-filter-menu > summary").click();
@@ -97,17 +97,63 @@ test("bolt and tap charts use plain OSG data and keep searches and reference sel
  await page.getByRole("button",{name:"Taps",exact:true}).click();
  await expect(page.getByRole("searchbox",{name:"Find a size or OSG part no."})).toHaveValue("1650501708");
  await chart.getByRole("link",{name:"1/4-20",exact:true}).click();
- const reference=page.getByLabel("Reference",{exact:true});
- await reference.selectOption("bolt:BHCS");
- await expect(page.locator("#head-facts")).toContainText("0.419/0.437");
- await reference.selectOption("hole:countersink");
- await expect(page.locator("#detail-panel").getByRole("img")).toHaveCount(1);
+ const headStyle = page.getByLabel("Head style", { exact: true });
+ const holeType = page.getByRole("combobox", { name: "Hole type", exact: true });
+ await headStyle.selectOption("BHCS");
+ await expect(page.locator("#head-facts")).toContainText("Head diameter (max)0.437 in");
+ await expect(page.locator("#head-facts")).toContainText("Head height (max)0.132 in");
+ await holeType.selectOption("countersink");
+ await expect(page.locator("#detail-panel").getByRole("img")).toHaveCount(3);
  await page.reload();
- await expect(reference).toHaveValue("hole:countersink");
- await expect(page.getByRole("heading",{name:"Countersink for FHCS",exact:true})).toBeVisible();
+ await expect(holeType).toHaveValue("countersink");
+ await expect(page.getByText("Countersink for FHCS", { exact: true })).toBeVisible();
+ await page.getByRole("link", {name:"More info", exact:true}).click();
+ const lead = page.getByRole("combobox", { name: "Chamfer lead", exact: true });
+ const angle = page.getByRole("combobox", { name: "Drill tip angle", exact: true });
+ await expect(lead).toHaveValue("2.5");
+ await expect(lead.locator("option")).toHaveText(["2.5P Roll Form, Spiral Flute", "4P Spiral Point"]);
+ await expect(angle).toHaveValue("135");
+ await expect(angle.locator("option")).toHaveText(["135° Carbide Drill", "118° Cobalt Drill"]);
+ await lead.selectOption({ label: "4P Spiral Point" });
+ const tapDetails = page.locator("#thread-panel");
+ await expect(tapDetails.getByText("Required Drill Depth", { exact: true })).toHaveCount(0);
+ await expect(tapDetails.getByText("Drill excess", { exact: true })).toHaveCount(0);
+ await expect(tapDetails.locator("#tap-info-facts").getByText("Drill to tip", { exact: true })).toHaveCount(0);
+ await expect(page.locator("#requested-tap-depth")).toHaveText("0.7500 in");
+ await angle.selectOption({ label: "118° Cobalt Drill" });
+ await expect(angle).toHaveValue("118");
+ await expect(page.getByLabel("Required Tap Depth", { exact: true })).toHaveText("0.7500 in");
+ await expect(page.getByText("Drill depth at full diameter", { exact: true })).toHaveCount(0);
+ const leadHelp = page.getByRole("button", { name: "About chamfer lead", exact: true });
+ const tooltip = page.getByRole("tooltip");
+ await leadHelp.focus();
+ await expect(tooltip.getByRole("img")).toBeVisible();
+ await expect(tooltip).toContainText("Catalog chamfer: 2.5P. This estimate uses 4P.");
+ await page.keyboard.press("Escape");
+ await expect(tooltip).toBeHidden();
+ await page.getByRole("button", { name: "About drill tip angle", exact: true }).click();
+ await expect(tooltip.getByRole("img")).toBeVisible();
+ await expect(tooltip).toContainText("The 118° point extends farther");
+ await angle.selectOption("135");
+ await expect(page.locator("#feed-equation")).toHaveText("300 rev/min × 0.05 in/rev = 15.00 in/min");
+ const rpm = page.getByRole("spinbutton", { name: "Spindle speed (RPM)" });
+ const sfm = page.getByLabel("Surface footage per minute", { exact: true });
+ await expect(sfm).toHaveText("19.63 ft/min");
+ await expect(page.locator("#calculated-feed")).toHaveCSS("font-weight", "400");
+ const sfmRow = page.locator("#feed > .tap-setup-row").nth(1);
+ await expect(sfmRow).toContainText("Surface footage per minute");
+ await expect(sfmRow).toContainText("10 SFM for stainless steel and 20 SFM for aluminum or plastic.");
+ await rpm.fill("600");
+ await expect(sfm).toHaveText("39.27 ft/min");
+ await rpm.fill("0");
+ await expect(sfm).toHaveText("—");
+ await page.getByRole("link",{name:"Back to thread",exact:true}).click();
  await page.getByRole("link",{name:"Back to sizes",exact:true}).click();
- await expect(page.getByRole("button",{name:"Countersink",exact:true})).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByRole("button",{name:"Taps",exact:true})).toHaveAttribute("aria-pressed","true");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+ await page.goto("/calculators.html#bolts-threads/taps/" + encodeURIComponent("M6 × 1") + "/SHCS/sft?more-info");
+ await rpm.fill("300");
+ await expect(sfm).toHaveText("18.55 ft/min");
 });
 
 test("bolt reference content aligns left in the centered page and wider tap charts scroll on phones", async ({ page }) => {
@@ -133,9 +179,9 @@ test("bolt reference content aligns left in the centered page and wider tap char
   expect(Math.abs(styles.x - left)).toBeLessThan(2);
 
   await boltTable.getByRole("link", { name: "#0-80", exact: true }).click();
-  const detail = reference.locator("#detail-panel .detail-body");
+  const detail = reference.locator("#detail-panel .detail-stack");
   await expect(detail).toBeVisible();
-  expect(Math.abs((await detail.boundingBox()).x - left)).toBeLessThan(2);
+  expect(await centerOffset(detail)).toBeLessThan(2);
   await reference.getByRole("link", { name: "Back to sizes", exact: true }).click();
   await expect(boltTable).toBeVisible();
 
@@ -148,5 +194,56 @@ test("bolt reference content aligns left in the centered page and wider tap char
     element.scrollLeft = element.scrollWidth;
     return element.scrollLeft > left;
   })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+test("bolt chart and size details show one head diameter and head height for every head style", async ({ page }) => {
+  for (const [style, size, diameter, height, unit] of [
+    ["SHCS", "1/4-20", "0.375", "0.250", "in"],
+    ["BHCS", "1/4-20", "0.437", "0.132", "in"],
+    ["FHCS", "1/4-20", "0.531", "0.161", "in"],
+    ["SHCS", "M6 × 1", "10.22", "6.00", "mm"],
+    ["BHCS", "M6 × 1", "10.50", "3.30", "mm"],
+    ["FHCS", "M6 × 1", "12.00", "3.30", "mm"],
+  ]) {
+    await page.goto("/calculators.html#bolts-threads/screws/" + style);
+    const sizeLink = page.getByRole("link", { name: size, exact: true });
+    const row = page.getByRole("row").filter({ has: sizeLink });
+    const cells = row.getByRole("cell");
+    await expect(cells.nth(2)).toHaveText(diameter);
+    await expect(cells.nth(3)).toHaveText(height);
+    await sizeLink.click();
+    const facts = page.locator("#head-facts");
+    await expect(facts.getByText(diameter + " " + unit, { exact: true })).toBeVisible();
+    await expect(facts.getByText(height + " " + unit, { exact: true })).toBeVisible();
+    if (style === "FHCS" && unit === "in") {
+      await expect(facts).toContainText("Head height (reference)");
+    }
+  }
+});
+
+
+test("Material properties connects condition-specific data and mass to the units selection", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/calculators.html");
+  await page.getByRole("button", { name: "Other", exact: true }).click();
+  await page.getByRole("button", { name: "Open Material properties", exact: true }).click();
+  const panel = page.locator(".material-properties");
+  const material = panel.getByLabel("Material", { exact: true });
+  await expect(material.locator("option")).toHaveCount(5);
+  await material.selectOption({ label: "17-4 PH stainless steel" });
+  await expect(panel).toContainText("43 HRC");
+  await panel.getByLabel("Condition", { exact: true }).selectOption({ label: "H900 · AMS 5604 limits" });
+  await expect(panel).toContainText("40–47 HRC");
+  await panel.getByLabel("Part volume (in³)").fill("1");
+  await expect(panel.locator("output")).toHaveText("0.28 lb");
+  await panel.getByLabel("Units", { exact: true }).selectOption({ label: "Metric" });
+  await expect(panel).toContainText("1,170 MPa");
+  await expect(panel.getByLabel("Part volume (cm³)")).toHaveValue("16.387064");
+  await expect(panel.locator("output")).toHaveText("126.9997 g");
+  await material.selectOption({ label: "A2 tool steel" });
+  await expect(panel).toContainText("Compressive yield (0.2%)");
+  await expect(panel.getByText("Tensile yield strength (0.2%)", { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("link", { name: "Uddeholm Rigor technical brochure" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });

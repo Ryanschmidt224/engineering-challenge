@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="158" viewBox="0 0 64 48" fill="none" stroke="#2d4864" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <title>Tensile test specimen</title>
+  <path fill="#dce7f4" d="M14 12h10c0 4 3 7 7 7h2c4 0 7-3 7-7h10v24H40c0-4-3-7-7-7h-2c-4 0-7 3-7 7H14z"/>
+  <path d="M14 24H3l4-4m-4 4 4 4m43-4h11l-4-4m4 4-4 4"/>
+</svg>

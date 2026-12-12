@@ -9,7 +9,6 @@
 }
 .bolt-reference .reference-heading,
 .bolt-reference .reference-toolbar,
-.bolt-reference .detail-reference,
 .bolt-reference .reference-switch {
   display: flex;
   gap: 0.35rem;
@@ -27,10 +26,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.65rem;
   margin-block: 0.6rem;
-}
-.bolt-reference .detail-body {
-  max-width: 46rem;
-  margin-inline: 0 auto;
 }
 .bolt-reference .reference-switch button,
 .bolt-reference button:not(.tap-cell-help, .dimension-help),
@@ -87,9 +82,15 @@
   gap: 0.45rem 0.6rem;
   margin-block: 0.25rem;
 }
-.bolt-reference .tap-depth-fields label:not([hidden]) {
+.bolt-reference .tap-depth-fields > :not([hidden]) {
   display: grid;
   justify-items: start;
+}
+.bolt-reference :is(.tap-help-field, #requested-depth-calc) label {
+  display: inline;
+}
+.bolt-reference :is(.tap-help-field, #requested-depth-calc) .dimension-help {
+  margin-inline-start: 0.25rem;
 }
 .bolt-reference p,
 .bolt-reference h3 {
@@ -224,7 +225,6 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.bolt-reference .bolt-detail-layout,
 .bolt-reference .hole-detail-group {
   display: grid;
   align-items: center;
@@ -287,7 +287,6 @@
 }
 @media (max-width: 620px) {
   .bolt-reference .chart-photo,
-  .bolt-reference .bolt-detail-layout,
   .bolt-reference .hole-detail-group {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -324,5 +323,511 @@
   }
   .bolt-reference .reference-chart tr {
     break-inside: avoid;
+  }
+}
+
+#thread-panel.tap-info-layout {
+  max-width: 57rem;
+  margin-inline: auto;
+}
+.tap-info-layout #tap-calculators {
+  display: grid;
+  gap: 12px;
+}
+.bolt-reference .tap-info-layout .tap-depth,
+.tap-info-reference {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tap-info-layout .tap-depth > h3,
+.tap-info-reference > h3,
+.bolt-reference .tap-info-layout .tap-diagrams > summary {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 15px;
+  font-weight: 650;
+  background: var(--color-header);
+  border-bottom: 1px solid var(--color-border);
+}
+.tap-info-layout .tap-setup-body {
+  padding: 8px 12px 10px;
+}
+#tap-info-facts {
+  margin: 8px 12px 10px;
+}
+.bolt-reference .tap-info-layout .tap-depth-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  margin: 0;
+}
+.bolt-reference .tap-info-layout .tap-depth-fields > :not([hidden]),
+.bolt-reference .tap-info-layout .tap-setup-row,
+.bolt-reference .tap-info-layout #tap-info-facts > div {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  justify-items: start;
+  min-height: 33px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 14px;
+}
+.bolt-reference .tap-info-layout #tap-info-facts dd {
+  text-align: left;
+}
+.bolt-reference .tap-info-layout #tap-info-facts > div {
+  border-top: 0;
+}
+.bolt-reference .tap-info-layout .tap-depth-fields > :nth-child(odd),
+.bolt-reference .tap-info-layout .tap-setup-row:nth-of-type(odd) {
+  background: var(--color-surface-muted);
+}
+.bolt-reference .tap-info-layout :is(.tap-setup-row, .tap-help-field) label {
+  font-weight: 400;
+}
+.bolt-reference
+  .tap-info-layout
+  :is(.tap-depth-fields, .tap-setup-row)
+  :is(input, select) {
+  width: min(100%, 15rem);
+  min-width: 0;
+}
+.bolt-reference
+  .tap-info-layout
+  :is(.tap-depth-fields, .tap-setup-row)
+  input[type="number"] {
+  width: min(100%, 9rem);
+}
+.tap-info-layout .tap-setup-row output {
+  font-variant-numeric: tabular-nums;
+}
+.tap-info-layout #requested-tap-depth {
+  font-weight: 650;
+}
+.tap-sfm-readout {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.65rem;
+}
+.bolt-reference .tap-info-layout #requested-depth-calc > .tap-setup-row {
+  background: transparent;
+}
+.bolt-reference .tap-info-layout #feed {
+  display: block;
+  padding: 0;
+}
+.bolt-reference .feed {
+  display: block;
+}
+.bolt-reference #thread-feed-slot .feed > .tap-setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+}
+@media (max-width: 550px) {
+  .bolt-reference .tap-info-layout .tap-depth-fields > :not([hidden]),
+  .bolt-reference .tap-info-layout .tap-setup-row,
+  .bolt-reference .tap-info-layout #tap-info-facts > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  }
+}
+
+#thread-panel h2 {
+  font-size: 1.25rem;
+}
+.detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.bolt-reference .reference-category {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--color-text-muted);
+}
+#thread-title {
+  margin: 2px 0;
+  font-size: 1.85rem;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+#detail-units {
+  font-size: 14px;
+}
+.detail-nav {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 6px 11px;
+  font-size: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  text-decoration: none;
+}
+.detail-nav:hover {
+  background: var(--color-hover);
+}
+#detail-panel {
+  max-width: 57rem;
+  margin-inline: auto;
+}
+.detail-stack {
+  display: grid;
+  gap: 12px;
+}
+.bolt-reference .detail-stack .selection {
+  min-width: 0;
+  background: var(--color-surface);
+  border-radius: 7px;
+}
+.selection > h2 {
+  margin: 0;
+  padding: 9px 13px;
+  font-size: 16px;
+  background: var(--color-header);
+  border-bottom: 1px solid var(--color-border);
+}
+.thread-column-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  background: var(--color-header);
+  border-bottom: 1px solid var(--color-border);
+}
+.thread-column-heading h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.thread-column-heading .detail-nav {
+  padding: 3px 8px;
+}
+#tap-info-title {
+  margin: 2px 0;
+  font-size: 1.7rem;
+  line-height: 1.2;
+}
+.column-inner {
+  padding: 11px;
+}
+.bolt-reference .column-control {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 34px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.column-control select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 500;
+}
+.detail-pair,
+.bolt-reference .hole-detail-group:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 13.75rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.bolt-reference .hole-detail-group:not([hidden]) {
+  margin-top: 8px;
+}
+.bolt-reference .detail-stack .detail-diagram,
+.bolt-reference .detail-stack .hole-drawing {
+  min-height: 84px;
+  height: auto;
+  margin: 0;
+  padding: 5px;
+}
+.bolt-reference #head-title {
+  margin-top: 8px;
+}
+@media (max-width: 590px) {
+  .detail-pair,
+  .bolt-reference .hole-detail-group:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bolt-reference .detail-stack .detail-diagram,
+  .bolt-reference .detail-stack .hole-drawing {
+    max-width: 13.75rem;
+  }
+}
+.bolt-reference .screw-drawing {
+  width: 100%;
+  border: 0;
+}
+.bolt-reference .hole-drawing svg {
+  width: min(100%, 260px);
+}
+.bolt-reference .detail-diagram,
+.bolt-reference .hole-drawing {
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  height: 132px;
+  margin: 9px 0;
+  padding: 0 8px;
+}
+#detail-screw-drawing {
+  width: min(100%, 335px);
+}
+.bolt-reference .table-caption {
+  font-weight: 650;
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+.bolt-reference .facts {
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bolt-reference .facts > div {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  font-size: 14px;
+  padding: 6px 8px;
+}
+.bolt-reference .facts > div + div {
+  border-top: 1px solid var(--color-border);
+}
+.bolt-reference .facts dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bolt-reference .facts dt {
+  color: var(--color-text);
+}
+.bolt-reference .tap-details {
+  border-top: 1px solid var(--color-border);
+  margin-top: 10px;
+  padding-top: 7px;
+}
+.tap-details summary {
+  cursor: pointer;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--color-accent);
+}
+.thread-control {
+  margin-bottom: 9px;
+}
+.bolt-reference .material-diameters {
+  margin-bottom: 10px;
+}
+.bolt-reference .material-diameters h3 {
+  margin: 0 0 5px;
+  padding: 0;
+  background: transparent;
+  font-size: 14px;
+}
+.material-table-wrap {
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.material-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.material-table th,
+.material-table td {
+  padding: 5px 7px;
+  text-align: right;
+}
+.material-table th:first-child {
+  text-align: left;
+}
+.material-table thead {
+  background: var(--color-header);
+}
+.material-table tbody th {
+  font-weight: 500;
+}
+.material-table tbody td {
+  white-space: nowrap;
+  font-weight: 650;
+}
+.material-table tbody tr:nth-child(even) {
+  background: var(--color-surface-muted);
+}
+.material-table tbody tr {
+  border-top: 1px solid var(--color-border);
+}
+.material-table .material-percent {
+  display: block;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.thread-diagram svg {
+  display: block;
+  width: min(100%, 352px);
+  height: auto;
+}
+
+.bolt-reference .tap-model {
+  margin: 5px 0;
+  font-size: 14px;
+}
+.bolt-reference .facts:empty,
+.bolt-reference .column-note:empty {
+  display: none;
+}
+.bolt-reference .column-note,
+.bolt-reference .drawing-note {
+  color: var(--color-text-muted);
+  font-size: 13px;
+  margin: 7px 0 0;
+}
+.bolt-reference .feed {
+  grid-template-columns: 1fr auto;
+  font-size: 14px;
+  padding: 8px 0 0;
+}
+.bolt-reference #thread-feed-slot .feed output {
+  text-align: right;
+}
+@media (max-width: 640px) {
+  main {
+    padding: 14px;
+  }
+  .detail-header {
+    align-items: end;
+  }
+  #thread-title {
+    font-size: 1.55rem;
+  }
+}
+.bolt-reference .tap-diagrams {
+  margin-top: 5px;
+}
+.bolt-reference .tap-diagrams h2 {
+  margin: 0 0 8px;
+}
+.tap-diagram-grid {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px 10px;
+}
+.bolt-reference .tap-info-layout .tap-diagrams {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tap-diagrams > summary {
+  cursor: pointer;
+}
+.tap-diagrams p.tap-diagram-note {
+  padding: 0 12px 10px;
+}
+.tap-diagram {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.tap-diagram h3 {
+  padding: 8px 12px;
+  background: var(--color-header);
+  font-size: 15px;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  margin: 5px auto 0;
+  padding: 0 3px;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg text {
+  font:
+    11px system-ui,
+    sans-serif;
+  fill: var(--color-text);
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .measure-label {
+  font-weight: 650;
+  fill: #244563;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .workpiece {
+  fill: url(#tap-chart-stock);
+  stroke: #445972;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .tool {
+  fill: #c6d8eb;
+  stroke: #344c67;
+}
+:is(.tap-diagram, .tap-tooltip-sketch)
+  svg
+  :is(.axis, .guide, .measure, .leader, .angle) {
+  fill: none;
+  stroke: #3d5c79;
+  stroke-width: 0.8;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .guide {
+  stroke: #7d8fa3;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .axis {
+  stroke-dasharray: 5 3;
+}
+:is(.tap-diagram, .tap-tooltip-sketch) svg .measure {
+  marker-start: url(#tap-chart-arrow);
+  marker-end: url(#tap-chart-arrow);
+}
+.tap-tooltip-sketch {
+  width: 18rem;
+  max-width: 100%;
+  font-size: 0.85rem;
+}
+.tap-diagram dl {
+  margin: 5px 12px 10px;
+  font-size: 13px;
+}
+.tap-diagram dl > div {
+  border-top: 1px solid var(--color-border);
+  padding: 5px 0;
+}
+.tap-diagram dt {
+  font-weight: 650;
+}
+.tap-diagram dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+.bolt-reference .tap-diagram-note {
+  margin-top: 7px;
+  font-size: 13px;
+}
+.tap-diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  align-items: start;
+}
+.tap-diagram h3 {
+  grid-column: 1 / -1;
+}
+.tap-diagram svg {
+  padding: 4px 8px;
+}
+@media (max-width: 550px) {
+  .tap-diagram {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tap-diagram svg {
+    max-width: 15rem;
   }
 }

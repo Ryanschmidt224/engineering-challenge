@@ -1,4 +1,4 @@
-const threadPercent = { plastic: 75, aluminum: 60, stainless: 55 };
+export const threadPercent = { plastic: 75, aluminum: 60, stainless: 55 };
 
 export function pilotEstimate(row, forming, material) {
   if (forming && material === "plastic") return null;
