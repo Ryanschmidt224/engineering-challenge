@@ -1,0 +1,68 @@
+.material-properties {
+  display: grid;
+  gap: 12px;
+  max-width: 54rem;
+  margin-inline: auto;
+}
+.material-property-panel {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.material-property-panel[hidden] {
+  display: none;
+}
+.material-property-panel > h3 {
+  margin: 0;
+  padding: 9px 12px;
+  background: var(--color-header);
+  font-size: 1rem;
+}
+.material-property-panel > div {
+  padding: 8px 12px;
+}
+.material-property-panel :is(dl, p) {
+  margin: 0;
+}
+.material-property-panel p {
+  margin-block: 5px 8px;
+  font-size: 0.875rem;
+}
+.material-property-row {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  font-size: 0.9375rem;
+}
+.material-property-row:nth-child(odd) {
+  background: var(--color-surface-muted);
+}
+.material-property-row + .material-property-row {
+  border-top: 1px solid var(--color-border);
+}
+.material-property-row dd {
+  margin: 0;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.material-property-row .ui-control {
+  width: min(100%, 27rem);
+  min-width: 0;
+  padding: 4px 8px;
+  color: inherit;
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+}
+.material-property-row output {
+  font-weight: 650;
+}
+@media (max-width: 540px) {
+  .material-property-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+}

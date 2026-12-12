@@ -16,8 +16,16 @@ import {
 import { referenceMarkup } from "./bolts-threads-template.js";
 import { createReferenceTable } from "./reference-table.js";
 import { blindDepths, pilotEstimate, roundDepth } from "./tap-depth.js";
+import {
+  attachTapSetupHelp,
+  blindDepthCells,
+  catalogDiameter,
+  depthCell,
+  renderMaterialDiameters,
+  tapDepthColumns,
+  tapTravelColumn,
+} from "./tap-reference-fields.js";
 export const referenceHash = "#bolts-threads";
-
 export function renderBoltsThreads(mount) {
   mount.classList.add("bolt-reference");
   mount.innerHTML = referenceMarkup;
@@ -58,7 +66,6 @@ export function renderBoltsThreads(mount) {
       view === "screws" ? screwStyle : view === "taps" ? tapChart : holeType,
     ].join("/");
   const queries = { screws: "", taps: "", clearance: "" };
-
   let view = "screws",
     unitFilter = "all",
     holeType = "plain",
@@ -73,35 +80,48 @@ export function renderBoltsThreads(mount) {
   function pitch(row) {
     return format(row.unit === "in" ? row.pitch * 25.4 : row.pitch) + " mm";
   }
-  function stress(row) {
-    return (
-      format(
-        (Math.PI / 4) *
-          (row.diameter - (row.unit === "mm" ? 0.9382 : 0.9743) * row.pitch) **
-            2,
-        row.unit === "mm" ? 2 : 4,
-      ) +
-      " " +
-      row.unit +
-      "²"
-    );
-  }
   function feed() {
+    const row = infoRow ?? chosen;
+    if (!row) return;
     const speed = byId("rpm").valueAsNumber;
-    byId("calculated-feed").textContent =
-      Number.isFinite(speed) && speed > 0
-        ? format(speed * chosen.pitch, 2) + " " + chosen.unit + "/min"
-        : "Enter a positive RPM.";
+    const valid = Number.isFinite(speed) && speed > 0;
+    const diameterInches =
+      row.unit === "in" ? row.diameter : row.diameter / 25.4;
+    byId("tap-sfm").value = valid
+      ? format((Math.PI * diameterInches * speed) / 12, 2) + " ft/min"
+      : "—";
+    const pitch = Number(row.pitch.toPrecision(7)) + " " + row.unit + "/rev";
+    const result = valid
+      ? format(speed * row.pitch, 2) + " " + row.unit + "/min"
+      : "—";
+    byId("feed-thread-pitch").textContent = pitch;
+    byId("feed-equation").textContent = valid
+      ? speed + " rev/min × " + pitch + " = " + result
+      : "RPM × thread pitch";
+    byId("calculated-feed").value = valid ? result : "Enter a positive RPM.";
   }
-  const { hideDimensionTooltip, tapCellHelp, setFacts, chart } =
-    createReferenceTable(mount);
+  const {
+    attachDimensionTooltip,
+    hideDimensionTooltip,
+    tapCellHelp,
+    setFacts,
+    chart,
+  } = createReferenceTable(mount);
+  const infoTap = () => infoRow && tapProducts[tapChart]?.[infoRow.name];
+  attachTapSetupHelp(
+    mount,
+    attachDimensionTooltip,
+    infoTap,
+    usesFormPilot,
+    () => tapSources[tapChart].notes,
+  );
   function showScrewChartDrawing() {
     renderScrewDrawing(byId("screw-drawing"), screwStyle);
     const style = styles[screwStyle],
       caption = byId("chart-photo-credit");
     byId("chart-photo-title").textContent = style.title;
     byId("chart-photo-note").textContent =
-      style.inch + " (inch) · " + style.metric + " (metric)";
+      style.inch + " (inch) \xB7 " + style.metric + " (metric)";
     const ref = text("a", "Metric dimensions source");
     ref.href = style.reference;
     caption.replaceChildren("Drawing not to scale. ", ref);
@@ -111,7 +131,7 @@ export function renderBoltsThreads(mount) {
         screwStyle === "BHCS"
           ? "https://www.fastenal.com/content/product_specifications/BHSCS.SS.02.pdf"
           : "https://www.jandesupply.com/reference-flat-button-socket-dimensions.php";
-      caption.append(" · ", inchRef);
+      caption.append(" \xB7 ", inchRef);
     }
   }
   function threadLink(row, style = screwStyle) {
@@ -130,7 +150,7 @@ export function renderBoltsThreads(mount) {
       label: "Head Dia",
       tip: metric
         ? "Maximum head diameter from the DIN 7991 chart."
-        : "ASME B18.3 theoretical sharp maximum. It is the diameter of an exact 82° countersink that seats the largest permitted head flush.",
+        : "ASME B18.3 theoretical sharp maximum. It is the diameter of an exact 82\xB0 countersink that seats the largest permitted head flush.",
     };
   }
   function screwCharts(filtered) {
@@ -146,21 +166,13 @@ export function renderBoltsThreads(mount) {
         "Thread size",
         "Series",
         "Major Dia",
-        flat ? flatHeadDiameterLabel(metric) : "Head Dia (min/max)",
-        flat
-          ? metric
-            ? "Head height (max)"
-            : "Head height (ref)"
-          : "Head height (min/max)",
+        flat ? flatHeadDiameterLabel(metric) : "Head Dia (max)",
+        flat && !metric ? "Head height (ref)" : "Head height (max)",
       ];
-      const display = (min, max) =>
-        min === null
-          ? format(max, places)
-          : format(min, places) + "/" + format(max, places);
       results.push(
         chart(
           style.title +
-            " · " +
+            " \xB7 " +
             (metric ? style.metric : style.inch) +
             " (" +
             unit +
@@ -176,10 +188,10 @@ export function renderBoltsThreads(mount) {
             return head
               ? [
                   ...base,
-                  display(flat ? null : head.diameterMin, head.diameterMax),
-                  display(head.heightMin, head.heightMax),
+                  format(head.diameterMax, places),
+                  format(head.heightMax, places),
                 ]
-              : [...base, "—", "—"];
+              : [...base, "\u2014", "\u2014"];
           }),
         ),
       );
@@ -191,17 +203,15 @@ export function renderBoltsThreads(mount) {
     tip: "Maximum SHCS head height from the ASME B18.3 or ISO 4762 reference, plus the specified 0.020 in recess allowance (0.508 mm).",
   };
   function clearanceDrillLabel(drill) {
-    if (drill === "—") return drill;
+    if (drill === "\u2014") return drill;
     const [top, bottom] = drill.split("/");
     const decimal = bottom ? Number(top) / Number(bottom) : drillInches[drill];
-    return decimal === undefined
-      ? drill
-      : drill + " (" + format(decimal, 4) + ")";
+    return decimal === void 0 ? drill : drill + " (" + format(decimal, 4) + ")";
   }
   const clearanceFits = ["Close", "Normal", "Loose"];
   function clearanceDrills(row) {
-    return (row.clearance ?? ["—", "—", "—"]).map((drill) =>
-      drill === "—"
+    return (row.clearance ?? ["\u2014", "\u2014", "\u2014"]).map((drill) =>
+      drill === "\u2014"
         ? drill
         : row.unit === "in"
           ? clearanceDrillLabel(drill)
@@ -218,13 +228,13 @@ export function renderBoltsThreads(mount) {
     counterbore: {
       title: "Counterbore for SHCS",
       style: "SHCS",
-      columns: ["Counterbore Ø", counterboreDepthLabel],
+      columns: ["Counterbore \xD8", counterboreDepthLabel],
       note: "Cbore depth includes the recess allowance for the screw head. Add washer thickness if used.",
     },
     countersink: {
       title: "Countersink for FHCS",
       style: "FHCS",
-      columns: ["Countersink Ø", "Included angle"],
+      columns: ["Countersink \xD8", "Included angle"],
       note: "The FHCS head dimensions give a starting countersink diameter. Check flush seating with the actual screw. A dash marks an unavailable dimension.",
     },
   };
@@ -235,7 +245,7 @@ export function renderBoltsThreads(mount) {
       const diameter = metric
         ? metricCounterbore[row.diameter]
         : inchCounterbore[size];
-      if (diameter === undefined) return [];
+      if (diameter === void 0) return [];
       const maxHeadHeight = metric
         ? row.diameter
         : size === "#12"
@@ -250,7 +260,10 @@ export function renderBoltsThreads(mount) {
         "FHCS",
       );
       return head
-        ? [format(head.diameterMax, metric ? 2 : 3), metric ? "90°" : "82°"]
+        ? [
+            format(head.diameterMax, metric ? 2 : 3),
+            metric ? "90\xB0" : "82\xB0",
+          ]
         : [];
     }
     return [];
@@ -265,7 +278,7 @@ export function renderBoltsThreads(mount) {
       ...config.columns,
     ];
     for (const unit of ["in", "mm"]) {
-      const groups = new Map();
+      const groups = /* @__PURE__ */ new Map();
       for (const row of filtered) {
         if (row.unit !== unit) continue;
         const size = sizeLabel(row);
@@ -275,14 +288,16 @@ export function renderBoltsThreads(mount) {
       if (!groups.size) continue;
       results.push(
         chart(
-          config.title + " · " + (unit === "in" ? "Inch (in)" : "Metric (mm)"),
+          config.title +
+            " \xB7 " +
+            (unit === "in" ? "Inch (in)" : "Metric (mm)"),
           headers,
           [...groups].map(([size, sizes]) => {
             const row = sizes[0],
               dimensions = holeDimensions(row, holeType);
             return [
               size,
-              sizes.map((size) => threadLink(size, config.style)),
+              sizes.map((size2) => threadLink(size2, config.style)),
               ...clearanceDrills(row),
               ...config.columns.map((_, index) => dimensions[index]),
             ];
@@ -296,17 +311,23 @@ export function renderBoltsThreads(mount) {
     return tapChart === "nrt";
   }
   function tapDepthSettings() {
-    const through = tapChart === "pot",
-      auto = !through && byId("tap-depth-basis").value === "major";
+    const through = tapChart === "pot";
+    const requested = infoRow && !through;
+    const auto =
+      !through && !requested && byId("tap-depth-basis").value === "major";
     const depth = byId(
-      through ? "through-thickness" : "full-thread-depth",
+      through
+        ? "through-thickness"
+        : requested
+          ? "requested-thread-depth"
+          : "full-thread-depth",
     ).valueAsNumber;
     if (!auto && (!Number.isFinite(depth) || depth <= 0)) return null;
     return {
       auto,
       depth,
-      point: byId("tap-drill-angle").valueAsNumber,
-      unit: byId("tap-depth-unit").value,
+      point: Number(byId("tap-drill-angle").value),
+      unit: requested ? infoRow.unit : byId("tap-depth-unit").value,
     };
   }
   function aboveDepth(row, settings) {
@@ -330,7 +351,7 @@ export function renderBoltsThreads(mount) {
         ),
       );
     } catch {
-      return new Map();
+      return /* @__PURE__ */ new Map();
     }
   }
   const stockPilots = readStockPilots();
@@ -344,7 +365,7 @@ export function renderBoltsThreads(mount) {
     const target = tapChart === "pot" ? null : targetPilotDiameter(row);
     const key = pilotKey(row),
       saved = stockPilots.get(key),
-      stock = saved < row.diameter ? saved : undefined;
+      stock = saved < row.diameter ? saved : void 0;
     const [min, max] = tap.pilot;
     return {
       row,
@@ -370,7 +391,7 @@ export function renderBoltsThreads(mount) {
   function pilotCell(setup, tap) {
     const { row, key, stock } = setup,
       range = tapPilot(tap, row);
-    const value = stock === undefined ? range : stockPilotLabel(stock, row);
+    const value = stock === void 0 ? range : stockPilotLabel(stock, row);
     const button = text("button", value);
     button.className = "tap-cell-help";
     button.type = "button";
@@ -379,17 +400,19 @@ export function renderBoltsThreads(mount) {
       "aria-label",
       "Edit pilot for " +
         row.name +
-        " · " +
-        (stock === undefined ? "OSG range " : "Stock ") +
+        " \xB7 " +
+        (stock === void 0 ? "OSG range " : "Stock ") +
         value +
         " " +
         row.unit,
     );
     button.addEventListener("click", () => openPilotEditor(setup));
-    if (stock === undefined) return [button];
+    if (stock === void 0) return [button];
     const mark = text(
       "span",
-      outsidePilotRange(stock, setup) ? "Stock · outside OSG range" : "Stock",
+      outsidePilotRange(stock, setup)
+        ? "Stock \xB7 outside OSG range"
+        : "Stock",
     );
     mark.className = "pilot-stock-mark";
     return [button, mark];
@@ -417,12 +440,12 @@ export function renderBoltsThreads(mount) {
           catalogDiameter(target, row) +
           " " +
           row.unit +
-          (outsidePilotRange(target, setup) ? " · outside OSG range." : "."),
+          (outsidePilotRange(target, setup) ? " \xB7 outside OSG range." : "."),
       reference,
     ]
       .filter(Boolean)
       .join(" ");
-    byId("pilot-editor-reset").hidden = stock === undefined;
+    byId("pilot-editor-reset").hidden = stock === void 0;
     byId("pilot-editor-reset").textContent = "Use OSG range";
     updatePilotEditorWarning();
     pilotEditor.showModal();
@@ -430,7 +453,7 @@ export function renderBoltsThreads(mount) {
   }
   function finishPilotEdit(diameter) {
     const { key } = editedPilot;
-    if (diameter === undefined) stockPilots.delete(key);
+    if (diameter === void 0) stockPilots.delete(key);
     else stockPilots.set(key, diameter);
     const note = byId("pilot-storage-note");
     try {
@@ -473,74 +496,23 @@ export function renderBoltsThreads(mount) {
   });
   byId("pilot-editor-warning").textContent =
     "This diameter falls outside the catalog range for this tap.";
-  function depthCell(row, depth, tip) {
-    const value = roundDepth(row, depth);
-    return value === "—" ? value : [tapCellHelp(value, tip)];
+  function selectedLead(tap) {
+    return infoRow ? Number(byId("tap-lead").value) || tap.lead : tap.lead;
   }
-  function blindHoleDepth(row, settings, pilot, tap, lead) {
-    if (!settings) return ["—", "—", "—", "—", "—"];
-    const values = blindDepths({
+  function calculateBlindHole(row, settings, pilot, tap) {
+    return blindDepths({
       fullThread: aboveDepth(row, settings),
       majorDiameter: row.diameter,
       pitch: row.pitch,
-      lead,
+      lead: selectedLead(tap) * row.pitch,
       forming: usesFormPilot(),
       pointAngle: settings.point,
-      pilots:
-        pilot.stock === undefined ? [pilot.min, pilot.max] : [pilot.stock],
+      pilots: pilot.stock === void 0 ? [pilot.min, pilot.max] : [pilot.stock],
     });
-    const depths = values.tipDepths.map((value) => roundDepth(row, value));
-    const tip = depths.length
-      ? [
-          tapCellHelp(
-            [...new Set(depths)].join("–"),
-            pilot.stock === undefined
-              ? "Drill-tip depth range for the OSG pilot range and the selected point angle."
-              : "Drill-tip depth for the stock pilot and the selected point angle.",
-          ),
-        ]
-      : "—";
-    const needsReach = values.tapTravel > tap.threadLength;
-    const travel = depthCell(
-      row,
-      values.tapTravel,
-      "Full thread depth + axial lead + " +
-        (usesFormPilot() ? "1.5 pitches" : "1 pitch") +
-        ". Include any protruding center length. Catalog threaded length: " +
-        tap.threadLength +
-        " " +
-        row.unit +
-        ".",
-    );
-    if (needsReach && Array.isArray(travel)) {
-      const reach = text("span", " †");
-      reach.title = "Check usable reach for this tap";
-      reach.setAttribute("aria-label", "Check usable reach for this tap");
-      travel.push(reach);
-    }
-    return [
-      depthCell(
-        row,
-        values.fullDiameter,
-        "Full thread depth + axial lead + one major diameter of shop allowance, measured at full drill diameter.",
-      ),
-      tip,
-      travel,
-      depthCell(row, values.fullThread, "Requested full thread depth."),
-      depthCell(
-        row,
-        values.excess,
-        "Full-diameter drill depth minus full thread depth.",
-      ),
-    ];
-  }
-  function catalogDiameter(value, row, places) {
-    if (value === null || value === undefined) return "—";
-    return format(value, places ?? (row.unit === "in" ? 4 : 3));
   }
   function tapPilot(tap, row) {
     const [min, max] = tap.pilot || [];
-    if (min === undefined) return "—";
+    if (min === void 0) return "\u2014";
     const pilotDecimal = (value) => {
       const publishedPlaces = String(value).split(".")[1]?.length ?? 0;
       return format(
@@ -548,36 +520,10 @@ export function renderBoltsThreads(mount) {
         Math.max(row.unit === "in" ? 4 : 2, publishedPlaces),
       );
     };
-    return min === max || max === undefined
+    return min === max || max === void 0
       ? pilotDecimal(min)
-      : pilotDecimal(min) + "–" + pilotDecimal(max);
+      : pilotDecimal(min) + "\u2013" + pilotDecimal(max);
   }
-  const tapDepthColumns = [
-    {
-      label: "Drill depth",
-      tip: "Full thread depth + 1 × major diameter + axial tap lead. This is the depth at full pilot diameter. The drill point is included in the next column.",
-    },
-    {
-      label: "Drill to tip",
-      tip: "Full-diameter drill depth plus the drill point. The range uses the listed OSG pilot diameters.",
-    },
-    {
-      label: "Calc. tap travel",
-      tip: "Full thread depth + axial lead + margin (one pitch for cutting, 1.5 for forming). † marks travel beyond the catalog threaded length. Check usable reach.",
-    },
-    {
-      label: "Full thread depth",
-      tip: "Defaults to two times the thread’s major diameter. A custom depth can be entered above.",
-    },
-    {
-      label: "Drill excess",
-      tip: "Drill depth minus full thread depth. This excludes the drill point.",
-    },
-  ];
-  const tapTravelColumn = {
-    label: "Tap tip travel",
-    tip: "Part thickness + axial tap lead, measured from the entry face.",
-  };
   function pipeTapChart(query) {
     if (unitFilter === "mm") return [];
     const sizes = nptProducts.filter(([name, edp]) =>
@@ -586,7 +532,7 @@ export function renderBoltsThreads(mount) {
     if (!sizes.length) return [];
     return [
       chart(
-        "OSG General Purpose NPT · List 108 (in)",
+        "OSG General Purpose NPT \xB7 List 108 (in)",
         [
           "Thread size",
           "OSG part no.",
@@ -606,20 +552,55 @@ export function renderBoltsThreads(mount) {
       ),
     ];
   }
-  function manufacturerTapCharts(filtered) {
-    const results = [],
-      settings = tapDepthSettings();
-    const through = tapChart === "pot",
-      source = tapSources[tapChart];
-    const headers = [
+  function tapChartHeaders() {
+    return [
       "Thread size",
       "OSG part no.",
       "Limit",
       "Lead (P)",
       "Axial lead",
       "Pilot diameter",
-      ...(through ? [tapTravelColumn] : tapDepthColumns),
+      ...(tapChart === "pot" ? [tapTravelColumn] : tapDepthColumns),
     ];
+  }
+  function tapChartRow(row, tap, settings, size) {
+    const lead = selectedLead(tap);
+    const axialLead = lead * row.pitch;
+    const pilot = pilotSetup(row, tap);
+    const depths =
+      tapChart === "pot"
+        ? [
+            settings
+              ? depthCell(
+                  tapCellHelp,
+                  row,
+                  aboveDepth(row, settings) + axialLead,
+                  tapTravelColumn.tip,
+                )
+              : "—",
+          ]
+        : blindDepthCells(row, {
+            values: settings && calculateBlindHole(row, settings, pilot, tap),
+            pilot,
+            tap,
+            forming: usesFormPilot(),
+            tapCellHelp,
+          });
+    return [
+      size,
+      tap.edp,
+      tap.limit,
+      String(lead),
+      catalogDiameter(axialLead, row),
+      pilotCell(pilot, tap),
+      ...depths,
+    ];
+  }
+  function manufacturerTapCharts(filtered) {
+    const results = [],
+      settings = tapDepthSettings();
+    const source = tapSources[tapChart],
+      headers = tapChartHeaders();
     for (const unit of ["in", "mm"]) {
       const matches = filtered.filter(
         (row) => row.unit === unit && tapProducts[tapChart][row.name],
@@ -629,42 +610,83 @@ export function renderBoltsThreads(mount) {
         chart(
           source.title + " · " + (unit === "in" ? "Inch (in)" : "Metric (mm)"),
           headers,
-          matches.map((row) => {
-            const tap = tapProducts[tapChart][row.name],
-              axialLead = tap.axial ?? tap.lead * row.pitch;
-            const shownLead = String(tap.lead);
-            const pilot = pilotSetup(row, tap);
-            const depths = through
-              ? [
-                  settings
-                    ? depthCell(
-                        row,
-                        aboveDepth(row, settings) + axialLead,
-                        tapTravelColumn.tip,
-                      )
-                    : "—",
-                ]
-              : blindHoleDepth(row, settings, pilot, tap, axialLead);
-            return [
+          matches.map((row) =>
+            tapChartRow(
+              row,
+              tapProducts[tapChart][row.name],
+              settings,
               threadLink(row),
-              tap.edp,
-              tap.limit,
-              shownLead,
-              catalogDiameter(axialLead, row),
-              pilotCell(pilot, tap),
-              ...depths,
-            ];
-          }),
+            ),
+          ),
         ),
       );
     }
     return results;
   }
+  function renderTapInfoFacts(row) {
+    const tap = infoTap();
+    byId("tap-info-spec-title").textContent =
+      "Tap specifications (" + row.unit + ")";
+    const empty = byId("tap-info-no-match");
+    empty.hidden = Boolean(tap);
+    empty.textContent = tap
+      ? ""
+      : "No " +
+        tapSources[tapChart].title +
+        " catalog entry for " +
+        row.name +
+        ".";
+    const values = tap
+      ? tapChartRow(row, tap, tapDepthSettings(), row.name)
+      : [];
+    const labels = tapChartHeaders();
+    setFacts(
+      "tap-info-facts",
+      values.flatMap((value, index) => {
+        const label = labels[index];
+        return label.chartOnly
+          ? []
+          : [[label.detailLabel ?? label.label ?? label, value]];
+      }),
+    );
+  }
+  let requestedDepthRow = null;
+  function renderRequestedDepth() {
+    const row = infoRow;
+    if (requestedDepthRow !== row) {
+      requestedDepthRow = row;
+      byId("requested-thread-depth").value = String(2 * row.diameter);
+      byId("requested-depth-label").textContent =
+        "Requested thread depth (" + row.unit + ")";
+    }
+    const settings = tapDepthSettings();
+    const tap = infoTap();
+    const depths =
+      settings && tap
+        ? calculateBlindHole(row, settings, pilotSetup(row, tap), tap)
+        : null;
+    const value = roundDepth(row, depths?.tapTravel);
+    const display = value === "—" ? value : value + " " + row.unit;
+    const output = byId("requested-tap-depth");
+    if (output.value !== display) output.value = display;
+  }
+  let leadKey = "";
+  function renderTapLead() {
+    const tap = infoTap();
+    byId("tap-lead-field").hidden = !tap;
+    if (!tap) return;
+    const selector = byId("tap-lead");
+    const key = tapChart + "/" + tap.edp;
+    if (key !== leadKey) {
+      selector.value = String(tap.lead);
+      leadKey = key;
+    }
+  }
   function renderTapControls() {
-    const selected = view === "taps";
+    const selected = Boolean(infoRow) || view === "taps";
     const through = tapChart === "pot",
       pipe = tapChart === "npt";
-    byId("tap-chart-switch").hidden = !selected;
+    byId("tap-chart-switch").hidden = !selected || Boolean(infoRow);
     byId("tap-depth").hidden = !selected || pipe;
     const pilotNote = byId("pilot-storage-note");
     pilotNote.hidden = !selected || pipe || !pilotNote.textContent;
@@ -672,23 +694,30 @@ export function renderBoltsThreads(mount) {
       "tap-material-field",
       "tap-depth-basis-field",
       "tap-angle-field",
-      "tap-blind-formula",
-      "tap-pilot-reference",
     ]) {
       byId(id).hidden = through;
     }
-    const custom = !through && byId("tap-depth-basis").value === "custom";
+    const requested = Boolean(infoRow) && !through;
+    byId("requested-depth-field").hidden = !requested;
+    byId("requested-depth-calc").hidden = !requested;
+    byId("tap-depth-basis-field").hidden = requested || through;
+    const custom =
+      !requested && !through && byId("tap-depth-basis").value === "custom";
     byId("tap-custom-depth-field").hidden = !custom;
     byId("through-thickness-field").hidden = !through;
     byId("tap-depth-unit-field").hidden = !(custom || through);
-    byId("tap-form-margin").hidden = !usesFormPilot();
-    byId("tap-plastic-form-note").hidden = !(
-      usesFormPilot() && byId("tap-material").value === "plastic"
-    );
-    byId("tap-through-note").hidden = !through;
+    const forming = usesFormPilot();
+    const material = byId("tap-material");
+    const plastic = material.querySelector('option[value="plastic"]');
+    plastic.hidden = plastic.disabled = forming;
+    if (forming && material.value === "plastic") material.value = "aluminum";
+    renderTapLead();
+    if (requested) renderRequestedDepth();
     byId("tap-depth-title").textContent = through
       ? "Through-hole tap travel"
-      : "Blind-hole drill depth";
+      : requested
+        ? "Blind-hole depth calculator"
+        : "Blind-hole drill depth";
     const source = byId("tap-catalog-source");
     source.hidden = !selected;
     if (selected) source.textContent = tapSources[tapChart].source;
@@ -696,7 +725,32 @@ export function renderBoltsThreads(mount) {
   function renderList() {
     hideDimensionTooltip();
     const search = byId("search"),
-      taps = view === "taps";
+      taps = Boolean(infoRow) || view === "taps";
+    const showInfo = Boolean(infoRow);
+    byId("tap-info-heading").hidden = !showInfo;
+    byId("info-tap-feed").hidden = !showInfo;
+    byId("thread-panel").classList.toggle("tap-info-layout", showInfo);
+    byId("tap-info-reference").hidden = !showInfo;
+    byId("thread-results").hidden = showInfo;
+    if (showInfo) {
+      const feedFields = byId("feed");
+      if (feedFields.parentElement !== byId("info-feed-body"))
+        byId("info-feed-body").append(feedFields);
+      feed();
+    }
+    byId("tap-field-diagrams").hidden = !showInfo;
+    if (showInfo) {
+      const diagramMode = tapChart === "pot" ? "through" : "blind";
+      for (const diagram of byId("tap-field-diagrams").querySelectorAll(
+        "[data-tap-diagram]",
+      ))
+        diagram.toggleAttribute(
+          "hidden",
+          diagram.dataset.tapDiagram !== diagramMode,
+        );
+    }
+    for (const id of ["chart-heading", "chart-toolbar", "chart-units"])
+      byId(id).hidden = showInfo;
     const query = normalized(search.value);
     byId("catalog-search-label").textContent = taps
       ? "Find a size or OSG part no."
@@ -704,232 +758,191 @@ export function renderBoltsThreads(mount) {
     search.placeholder = taps
       ? "e.g. 1/4-20, 1650501708"
       : "e.g. 1/2-13, #10, M6";
-    const filtered = rows.filter((row) => {
-      const edp = taps ? (tapProducts[tapChart]?.[row.name]?.edp ?? "") : "";
-      return (
-        (unitFilter === "all" || unitFilter === row.unit) &&
-        normalized(row.name + " " + row.series + " " + edp).includes(query)
-      );
-    });
+    const filtered = infoRow
+      ? [infoRow]
+      : rows.filter((row) => {
+          const edp = taps
+            ? (tapProducts[tapChart]?.[row.name]?.edp ?? "")
+            : "";
+          return (
+            (unitFilter === "all" || unitFilter === row.unit) &&
+            normalized(row.name + " " + row.series + " " + edp).includes(query)
+          );
+        });
     setPressed("[data-view]", "view", view);
     setPressed("[data-unit]", "unit", unitFilter);
     renderTapControls();
-    byId("screw-style-switch").hidden = view !== "screws";
+    byId("screw-style-switch").hidden = showInfo || view !== "screws";
     setPressed("[data-screw-style]", "screwStyle", screwStyle);
-    const clearance = view === "clearance",
-      bolts = view === "screws";
+    const clearance = !showInfo && view === "clearance",
+      bolts = !showInfo && view === "screws";
     byId("hole-type-switch").hidden = !clearance;
     byId("chart-figure").hidden = !bolts;
     byId("thread-references").hidden = !bolts;
     byId("hole-references").hidden = !clearance;
     setPressed("[data-hole-type]", "holeType", holeType);
     if (bolts) showScrewChartDrawing();
-    const charts = clearance
-      ? holeCharts(filtered)
-      : bolts
-        ? screwCharts(filtered)
-        : tapChart === "npt"
-          ? pipeTapChart(query)
-          : manufacturerTapCharts(filtered);
-    byId("thread-results").replaceChildren(
-      ...(charts.length
-        ? charts
-        : [text("p", "No matching sizes in this chart.")]),
-    );
-    byId("table-note").textContent = clearance
+    if (showInfo) {
+      byId("thread-results").replaceChildren();
+      renderTapInfoFacts(infoRow);
+    } else {
+      const charts = clearance
+        ? holeCharts(filtered)
+        : bolts
+          ? screwCharts(filtered)
+          : tapChart === "npt"
+            ? pipeTapChart(query)
+            : manufacturerTapCharts(filtered);
+      byId("thread-results").replaceChildren(
+        ...(charts.length
+          ? charts
+          : [text("p", "No matching sizes in this chart.")]),
+      );
+    }
+    const tableNote = byId("table-note");
+    tableNote.hidden = showInfo;
+    tableNote.textContent = clearance
       ? holes[holeType].note
       : bolts
-        ? "Click a thread size for the bolt drawing, pitch diameter and tensile stress area. Dashes indicate dimensions unavailable in the selected reference."
+        ? "Click a thread size for its dimensions, clearance holes, and screw drawing."
         : tapSources[tapChart].notes;
   }
   const clearanceKinds = ["plain", "counterbore", "countersink"];
   function sketchLabel(id, symbol, value) {
-    byId(id).textContent = value === undefined ? symbol : symbol + " " + value;
+    byId(id).textContent = value === void 0 ? symbol : symbol + " " + value;
   }
-  function showClearanceDetail(row, selected) {
-    byId("clearance-section").hidden = !selected;
-    if (!selected) return;
-    byId("clearance-title").textContent =
-      holeType === "plain" ? "Clearance hole" : holes[holeType].title;
+  function showClearanceDetail(row) {
     for (const kind of clearanceKinds) {
       byId("hole-detail-" + kind).hidden = kind !== holeType;
     }
     const length = (value) =>
-      value === undefined ? "—" : value + " " + row.unit;
+      value === void 0 ? "\u2014" : value + " " + row.unit;
     const drills = clearanceDrills(row).map((drill) =>
-      row.unit === "in" && drill !== "—" ? length(drill) : drill,
+      row.unit === "in" && drill !== "\u2014" ? length(drill) : drill,
     );
     const normalDrill = drills[1];
-    const throughDiameter = normalDrill === "—" ? undefined : normalDrill;
-    const throughFact = ["Through-hole drill · normal fit (ØD)", normalDrill];
+    const throughDiameter = normalDrill === "\u2014" ? void 0 : normalDrill;
+    const throughFact = [
+      "Through-hole drill \xB7 normal fit (\xD8D)",
+      normalDrill,
+    ];
     if (holeType === "plain") {
       setFacts(
         "clearance-fit-facts",
         clearanceFits.map((fit, index) => [fit, drills[index]]),
       );
-      sketchLabel("through-dimension", "ØD", throughDiameter);
+      sketchLabel("through-dimension", "\xD8D", throughDiameter);
     } else if (holeType === "counterbore") {
       const [bore, depth] = holeDimensions(row, holeType);
       setFacts("counterbore-facts", [
-        ["Counterbore Ø (D₁)", length(bore)],
+        ["Counterbore \xD8 (D\u2081)", length(bore)],
         [{ ...counterboreDepthLabel, label: "Cbore depth (H)" }, length(depth)],
         throughFact,
       ]);
       sketchLabel(
         "counterbore-diameter",
-        "ØD₁",
-        bore === undefined ? undefined : length(bore),
+        "\xD8D\u2081",
+        bore === void 0 ? void 0 : length(bore),
       );
       sketchLabel(
         "counterbore-depth",
         "H",
-        depth === undefined ? undefined : length(depth),
+        depth === void 0 ? void 0 : length(depth),
       );
-      sketchLabel("counterbore-through", "ØD", throughDiameter);
+      sketchLabel("counterbore-through", "\xD8D", throughDiameter);
     } else {
       const [sink, angle] = holeDimensions(row, holeType);
       setFacts("countersink-facts", [
-        ["Countersink Ø (D₂)", length(sink)],
-        ["Included angle (A)", angle ?? "—"],
+        ["Countersink \xD8 (D\u2082)", length(sink)],
+        ["Included angle (A)", angle ?? "\u2014"],
         throughFact,
       ]);
       sketchLabel(
         "countersink-diameter",
-        "ØD₂",
-        sink === undefined ? undefined : length(sink),
+        "\xD8D\u2082",
+        sink === void 0 ? void 0 : length(sink),
       );
       sketchLabel("countersink-angle", "A", angle);
-      sketchLabel("countersink-through", "ØD", throughDiameter);
+      sketchLabel("countersink-through", "\xD8D", throughDiameter);
       drawCountersink(mount, angle, row.unit);
     }
   }
-  function showDetail(row, from) {
-    chosen = row;
-    const isClearance = view === "screws" && from === "clearance";
-    const isBolt = view === "screws" && !isClearance;
-    byId("thread-title").textContent = row.name + " · " + row.series;
-    byId("detail-reference").value =
-      view === "taps"
-        ? "tap:" + tapChart
-        : from === "clearance"
-          ? "hole:" + holeType
-          : "bolt:" + screwStyle;
-    const tap = view === "taps" ? tapProducts[tapChart]?.[row.name] : null;
-    byId("facts-title").textContent =
-      view === "screws" ? "Thread dimensions" : "Thread size";
-    byId("tap-product-section").hidden = !tap;
+  let cutTapFamily = "sft";
+  function syncTapInfoLink(remember = false) {
+    const [path, query] = location.hash.split("?");
+    const params = new URLSearchParams(query);
+    params.set("tap", tapChart === "npt" ? "sft" : tapChart);
+    params.set("head", screwStyle);
+    params.set("hole", holeType);
+    if (remember) history.replaceState(null, "", path + "?" + params);
+    params.set("more-info", "1");
+    byId("tap-info-link").href = path + "?" + params;
+  }
+  function showTapDetail(row) {
+    const family = tapChart === "npt" ? "sft" : tapChart;
+    const tap = tapProducts[family]?.[row.name];
+    setFacts("facts", [
+      row.unit === "in" ? ["TPI", String(row.tpi)] : ["Pitch", pitch(row)],
+      ["Major diameter", majorDiameter(row)],
+    ]);
+    const roll = family === "nrt";
+    renderMaterialDiameters(mount, row, roll);
+    byId("detail-tap-type").value = roll ? "roll" : "cut";
+    byId("detail-tap-model").textContent = tapSources[family].title;
+    byId("detail-tap-note").hidden = Boolean(tap);
+    byId("detail-tap-note").textContent =
+      "No catalog entry for this thread size in the selected tap family.";
+    const tapFacts = [];
     if (tap) {
       const axial = tap.axial ?? tap.lead * row.pitch;
-      byId("tap-product-title").textContent = tapSources[tapChart].title;
-      const pilot = pilotSetup(row, tap),
-        chosenDiameter = pilot.stock;
-      const pilotFacts =
-        chosenDiameter === undefined || chosenDiameter === null
-          ? []
-          : [
-              [
-                "Stock pilot",
-                stockPilotLabel(chosenDiameter, row) +
-                  " " +
-                  row.unit +
-                  (outsidePilotRange(chosenDiameter, pilot)
-                    ? " · outside OSG range"
-                    : ""),
-              ],
-            ];
-      setFacts("tap-product-facts", [
+      const pilot = pilotSetup(row, tap);
+      tapFacts.push(
         ["OSG part no.", tap.edp],
+        ["Thread limit", tap.limit],
+        ["Lead (pitches)", String(tap.lead)],
+        ["Axial lead", catalogDiameter(axial, row) + " " + row.unit],
         [
           "Thread length",
           catalogDiameter(tap.threadLength, row) + " " + row.unit,
         ],
-        ["Thread limit", tap.limit],
-        ["Lead (pitches)", String(tap.lead)],
-        ["Axial lead", catalogDiameter(axial, row) + " " + row.unit],
-        ["Catalog pilot", tapPilot(tap, row) + " " + row.unit],
-        ...pilotFacts,
-      ]);
+      );
+      if (pilot.stock != null)
+        tapFacts.push([
+          "Stock pilot",
+          stockPilotLabel(pilot.stock, row) +
+            " " +
+            row.unit +
+            (outsidePilotRange(pilot.stock, pilot)
+              ? " \xB7 outside OSG range"
+              : ""),
+        ]);
     }
+    setFacts("tap-product-facts", tapFacts);
+    feed();
+  }
+  function showDetail(row, from) {
+    chosen = row;
+    byId("thread-feed-slot").append(byId("feed"));
+    byId("thread-title").textContent = row.name + " \xB7 " + row.series;
+    byId("detail-units").textContent =
+      row.unit === "in" ? "Inch dimensions" : "Metric dimensions";
+    byId("detail-screw-style").value = screwStyle;
+    byId("detail-hole-type").value = holeType;
+    byId("detail-taps").open = false;
+    if (tapChart === "sft" || tapChart === "pot") cutTapFamily = tapChart;
     byId("detail-back").href =
-      from === "clearance" ? baseHash + "clearance/" + holeType : listHash();
-    const tpi = row.unit === "in" ? row.tpi + " TPI" : pitch(row);
-    const facts =
-      view === "screws"
-        ? [
-            ["Major diameter", majorDiameter(row)],
-            ["Pitch / TPI", tpi],
-            [
-              "Basic pitch diameter",
-              format(
-                row.diameter - 0.649519 * row.pitch,
-                row.unit === "in" ? 4 : 3,
-              ) +
-                " " +
-                row.unit,
-            ],
-            ["Tensile stress area", stress(row)],
-          ]
-        : [
-            ["Pitch / TPI", tpi],
-            ["Major diameter", majorDiameter(row)],
-          ];
-    setFacts("facts", facts);
-    showClearanceDetail(row, isClearance);
-    byId("feed").hidden = view !== "taps";
-    if (view === "taps") feed();
-    byId("head-section").hidden = !isBolt;
-    const boltDrawing = byId("detail-screw-drawing");
-    if (isBolt) {
-      showHead(row);
-      renderScrewDrawing(boltDrawing, screwStyle);
-    } else {
-      boltDrawing.replaceChildren();
-    }
-    byId("detail-note").replaceChildren();
-    if (tap) {
-      byId("detail-note").append(tapSources[tapChart].notes);
-    } else if (view === "taps") {
-      byId("detail-note").append(
-        "No " +
-          tapSources[tapChart].title +
-          " catalog entry is listed for this size.",
-      );
-    } else if (isClearance) {
-      byId("detail-note").append(holes[holeType].note);
-    } else if (screwStyle !== "SHCS") {
-      byId("detail-note").append(
-        "Head dimensions are specific to " +
-          (row.unit === "mm"
-            ? styles[screwStyle].metric
-            : styles[screwStyle].inch) +
-          ".",
-      );
-    } else if (row.unit === "mm") {
-      const link = text("a", "Fastenal ISO 4762 product sheet");
-      link.href =
-        "https://www.fastenal.com/content/product_specifications/M.SHCS.4762.10.9.BO.04.pdf";
-      byId("detail-note").append(
-        "Socket-head dimensions shown for the listed ISO 4762 coarse-thread product series. Check your supplier for fine threads and other head styles. ",
-        link,
-      );
-    } else {
-      byId("detail-note").append(
-        "Socket-head dimensions from the supplied 1960-series chart. Dimensions depend on the fastener style and series.",
-      );
-    }
-    const other = view === "screws" ? "taps" : "screws",
-      link = byId("related");
-    link.href =
-      other === "taps" && tapChart === "npt"
-        ? baseHash +
-          "taps/" +
-          encodeURIComponent(row.name) +
-          "/" +
-          screwStyle +
-          "/sft"
-        : detailHash(other, row);
-    link.textContent =
-      "Open matching " + (view === "screws" ? "tap" : "screw") + " reference";
+      from === "clearance"
+        ? baseHash + "clearance/" + returnHoleType
+        : view === "taps" && Object.hasOwn(tapSources, from)
+          ? baseHash + "taps/" + from
+          : listHash();
+    showClearanceDetail(row);
+    byId("detail-hole-note").textContent =
+      holeType === "plain" ? "" : holes[holeType].note;
+    showTapDetail(row);
+    syncTapInfoLink();
+    showHead(row);
+    renderScrewDrawing(byId("detail-screw-drawing"), screwStyle);
   }
   function showHead(row) {
     const metric = row.unit === "mm",
@@ -937,7 +950,7 @@ export function renderBoltsThreads(mount) {
       style = styles[screwStyle],
       head = headDimensions(row, screwStyle);
     byId("head-title").textContent =
-      style.title + " · " + (metric ? style.metric : style.inch);
+      style.title + " \xB7 " + (metric ? style.metric : style.inch);
     if (!head) {
       setFacts("head-facts", [
         ["Dimensions", "No matching row in the referenced chart."],
@@ -950,21 +963,17 @@ export function renderBoltsThreads(mount) {
         format(low, d) + "/" + format(high, d) + unit;
     const facts = [
       [
-        flat ? flatHeadDiameterLabel(metric) : "A · Head diameter (min/max)",
-        flat
-          ? format(head.diameterMax, places) + unit
-          : range(head.diameterMin, head.diameterMax),
+        flat ? flatHeadDiameterLabel(metric) : "A \xB7 Head diameter (max)",
+        format(head.diameterMax, places) + unit,
       ],
       [
-        flat
-          ? "H · Head height (" + (metric ? "max" : "reference") + ")"
-          : "H · Head height (min/max)",
-        flat
-          ? format(head.heightMax, places) + unit
-          : range(head.heightMin, head.heightMax),
+        flat && !metric
+          ? "H \xB7 Head height (reference)"
+          : "H \xB7 Head height (max)",
+        format(head.heightMax, places) + unit,
       ],
       [
-        "J · Hex socket",
+        "J \xB7 Hex socket",
         head.socketMin == null
           ? head.socket + unit
           : range(head.socketMin, head.socket, 3),
@@ -972,14 +981,18 @@ export function renderBoltsThreads(mount) {
     ];
     if (screwStyle === "SHCS")
       facts.unshift([
-        "D · Body diameter (min/max)",
+        "D \xB7 Body diameter (min/max)",
         range(head.bodyMin, row.diameter, metric ? 2 : 4),
       ]);
-    if (flat) facts.push(["Countersink angle", metric ? "90°" : "82°"]);
+    if (flat) facts.push(["Countersink angle", metric ? "90\xB0" : "82\xB0"]);
     setFacts("head-facts", facts);
   }
+  let returnHoleType = "plain",
+    infoRow = null;
   function route() {
-    const hash = location.hash;
+    const [hash, query] = location.hash.split("?");
+    const params = new URLSearchParams(query);
+    const returningFromInfo = Boolean(infoRow);
     if (hash !== referenceHash && !hash.startsWith(baseHash)) return;
     const [mode, which, style, from, kind] = (
       hash.startsWith(baseHash) ? hash.slice(baseHash.length) : "screws"
@@ -997,69 +1010,74 @@ export function renderBoltsThreads(mount) {
       from === "clearance" &&
       clearanceKinds.includes(kind)
     )
-      holeType = kind;
+      returnHoleType = holeType = kind;
     if (view === "taps") {
       const family = row ? from : which;
       if (Object.hasOwn(tapSources, family)) tapChart = family;
+      if (row && (family === "sft" || family === "pot")) cutTapFamily = family;
       byId("tap-family").value = tapChart;
       if (tapChart === "npt" && unitFilter === "mm") unitFilter = "all";
     }
-    byId("search").value = queries[view];
-    const showRow =
+    const tap = params.get("tap"),
+      head = params.get("head"),
+      hole = params.get("hole");
+    const hasDetail =
       Boolean(row) &&
       view !== "clearance" &&
       !(view === "taps" && tapChart === "npt");
+    if (hasDetail) {
+      if (["sft", "pot", "nrt"].includes(tap)) tapChart = tap;
+      if (Object.hasOwn(styles, head)) screwStyle = head;
+      if (clearanceKinds.includes(hole)) holeType = hole;
+    }
+    byId("search").value = queries[view];
+    infoRow = hasDetail && params.has("more-info") ? row : null;
+    const showRow = hasDetail && !infoRow;
     byId("thread-panel").hidden = showRow;
     byId("detail-panel").hidden = !showRow;
     if (showRow) {
       showDetail(row, from);
-      byId(
-        keepDetailReferenceFocus ? "detail-reference" : "thread-title",
-      ).focus();
-    } else {
-      renderList();
+      if (returningFromInfo) byId("tap-info-link").focus();
+      else if (document.activeElement?.closest("#thread-panel"))
+        byId("thread-title").focus();
+      return;
     }
-    keepDetailReferenceFocus = false;
+    if (infoRow) {
+      params.delete("more-info");
+      byId("tap-info-back").href = hash + "?" + params;
+      byId("tap-info-title").textContent =
+        infoRow.name + " · " + infoRow.series;
+      byId("tap-info-model").textContent = tapSources[tapChart].title;
+    }
+    renderList();
+    if (infoRow) {
+      byId("tap-info-title").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
   }
-  let keepDetailReferenceFocus = false;
   function navigate(hash, replace = false) {
     if (replace) {
       history.replaceState(null, "", hash);
       route();
     } else if (location.hash !== hash) location.hash = hash;
   }
-  for (const option of byId("tap-family").options) {
-    const label =
-      option.value === "npt"
-        ? option.textContent + " (chart)"
-        : option.textContent;
-    byId("detail-tap-options").append(new Option(label, "tap:" + option.value));
-  }
-  byId("detail-reference").addEventListener("change", (event) => {
-    const [kind, value] = event.target.value.split(":");
-    if (kind === "tap" && value === "npt") {
-      queries.taps = "";
-      if (unitFilter === "mm") unitFilter = "all";
-      navigate(baseHash + "taps/npt");
-      return;
-    }
-    keepDetailReferenceFocus = true;
-    if (kind === "bolt") location.hash = detailHash("screws", chosen, value);
-    else if (kind === "hole")
-      location.hash =
-        detailHash("screws", chosen, holes[value].style) +
-        "/clearance/" +
-        value;
-    else
-      navigate(
-        baseHash +
-          "taps/" +
-          encodeURIComponent(chosen.name) +
-          "/" +
-          screwStyle +
-          "/" +
-          value,
-      );
+  byId("detail-screw-style").addEventListener("change", (event) => {
+    screwStyle = event.target.value;
+    showHead(chosen);
+    renderScrewDrawing(byId("detail-screw-drawing"), screwStyle);
+    syncTapInfoLink(true);
+  });
+  byId("detail-hole-type").addEventListener("change", (event) => {
+    holeType = event.target.value;
+    showClearanceDetail(chosen);
+    byId("detail-hole-note").textContent =
+      holeType === "plain" ? "" : holes[holeType].note;
+    syncTapInfoLink(true);
+  });
+  byId("detail-tap-type").addEventListener("change", (event) => {
+    tapChart = event.target.value === "roll" ? "nrt" : cutTapFamily;
+    showTapDetail(chosen);
+    syncTapInfoLink(true);
   });
   for (const button of mount.querySelectorAll("[data-view]"))
     button.onclick = () => {
@@ -1087,12 +1105,17 @@ export function renderBoltsThreads(mount) {
   });
   for (const id of [
     "full-thread-depth",
+    "requested-thread-depth",
     "through-thickness",
-    "tap-drill-angle",
   ]) {
     byId(id).addEventListener("input", renderList);
   }
-  for (const id of ["tap-depth-basis", "tap-material"]) {
+  for (const id of [
+    "tap-depth-basis",
+    "tap-material",
+    "tap-lead",
+    "tap-drill-angle",
+  ]) {
     byId(id).addEventListener("change", renderList);
   }
   byId("tap-depth-unit").addEventListener("change", (event) => {
@@ -1113,7 +1136,6 @@ export function renderBoltsThreads(mount) {
     renderList();
   });
   byId("rpm").addEventListener("input", feed);
-
   window.addEventListener("hashchange", route);
   return route;
 }

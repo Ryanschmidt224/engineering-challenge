@@ -119,4 +119,26 @@ export const calculators = [
     detail:
       "Find bolt dimensions, OSG taps, and clearance hole dimensions by thread size.",
   },
+  {
+    id: "material-properties",
+    category: "Other",
+    tags: ["Materials"],
+    keywords: [
+      "steel",
+      "420",
+      "440C",
+      "17-4",
+      "H900",
+      "A2",
+      "H13",
+      "yield",
+      "tensile",
+      "hardness",
+      "heat treat",
+    ],
+    name: "Material properties",
+    subtitle: "Strength, hardness, density and heat treatment",
+    detail:
+      "Look up condition-specific material data, convert units, and estimate part mass.",
+  },
 ];

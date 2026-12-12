@@ -3,7 +3,6 @@ function text(tag, value) {
   node.textContent = value;
   return node;
 }
-
 export function createReferenceTable(mount) {
   const byId = (id) => mount.querySelector("#" + id);
   const dimensionTooltip = byId("dimension-tooltip");
@@ -18,7 +17,7 @@ export function createReferenceTable(mount) {
       hideDimensionTooltip();
       tooltipOwner = button;
       button.setAttribute("aria-describedby", dimensionTooltip.id);
-      dimensionTooltip.textContent = tip;
+      dimensionTooltip.replaceChildren(typeof tip === "function" ? tip() : tip);
       dimensionTooltip.hidden = false;
       const anchor = button.getBoundingClientRect();
       const left = Math.max(
@@ -36,7 +35,8 @@ export function createReferenceTable(mount) {
     };
     button.addEventListener("pointerenter", show);
     button.addEventListener("pointerleave", () => {
-      if (document.activeElement !== button) hideDimensionTooltip();
+      if (tooltipOwner === button && document.activeElement !== button)
+        hideDimensionTooltip();
     });
     button.addEventListener("focus", show);
     button.addEventListener("blur", hideDimensionTooltip);
@@ -63,13 +63,19 @@ export function createReferenceTable(mount) {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") hideDimensionTooltip();
   });
+  mount.addEventListener("pointerdown", (event) => {
+    if (tooltipOwner && !tooltipOwner.contains(event.target))
+      hideDimensionTooltip();
+  });
   document.addEventListener("scroll", hideDimensionTooltip, true);
   window.addEventListener("resize", hideDimensionTooltip);
-  function setFacts(id, rows) {
+  function setFacts(id, rows2) {
     byId(id).replaceChildren(
-      ...rows.map(([label, value]) => {
+      ...rows2.map(([label, value]) => {
         const group = document.createElement("div");
-        group.append(dimensionLabel("dt", label), text("dd", value));
+        const content = document.createElement("dd");
+        content.append(...(Array.isArray(value) ? value : [value ?? ""]));
+        group.append(dimensionLabel("dt", label), content);
         return group;
       }),
     );
@@ -125,11 +131,17 @@ export function createReferenceTable(mount) {
       for (const value of values) {
         const cell = row.insertCell();
         if (Array.isArray(value)) cell.append(...value);
-        else cell.textContent = value ?? "—";
+        else cell.textContent = value ?? "\u2014";
       }
     }
     wrap.append(table);
     return wrap;
   }
-  return { hideDimensionTooltip, tapCellHelp, setFacts, chart };
+  return {
+    attachDimensionTooltip,
+    hideDimensionTooltip,
+    tapCellHelp,
+    setFacts,
+    chart,
+  };
 }

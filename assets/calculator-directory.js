@@ -1,3 +1,4 @@
+import { renderMaterialProperties } from "./material-properties.js";
 import { referenceHash, renderBoltsThreads } from "./bolts-threads.js";
 import { renderDCWirePower } from "./dc-wire-power-ui.js";
 import { renderWireCalculator } from "./wire-resistance-ui.js";
@@ -148,6 +149,7 @@ export function initCalculatorDirectory({ root, calculators }) {
 function renderCalculator(mount, item) {
   mount.replaceChildren();
   if (item.id === "bolts-threads") return renderBoltsThreads(mount);
+  if (item.id === "material-properties") return renderMaterialProperties(mount);
   if (item.id === "dc-wire-power") {
     renderDCWirePower(mount);
     return;
