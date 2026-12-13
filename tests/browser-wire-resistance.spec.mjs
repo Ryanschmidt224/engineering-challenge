@@ -28,7 +28,7 @@ for (const path of [
         await page.goto(path);
         const root = page.locator("#resource-calculators");
         await root
-          .getByRole("searchbox", { name: "Search calculators", exact: true })
+          .getByRole("searchbox", { name: "Search calculators and references", exact: true })
           .fill("shunt");
         await root
           .getByRole("button", { name: "Open Wire resistance", exact: true })
@@ -89,7 +89,7 @@ for (const path of [
           "Outside the heat model's range",
         );
         await root
-          .getByRole("button", { name: "Back to calculators", exact: true })
+          .getByRole("button", { name: "Back to Calc/Ref", exact: true })
           .click();
         await root
           .getByRole("button", { name: "Open Wire resistance", exact: true })

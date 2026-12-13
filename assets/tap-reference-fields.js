@@ -112,13 +112,7 @@ export const tapTravelColumn = {
   tip: "Part thickness + axial tap lead, measured from the entry face.",
 };
 
-export function attachTapSetupHelp(
-  mount,
-  attachTooltip,
-  selectedTap,
-  forming,
-  familyNote,
-) {
+export function attachTapSetupHelp(mount, attachTooltip, forming, familyNote) {
   const byId = (id) => mount.querySelector("#" + id);
   function attach(id, sketchId, description) {
     attachTooltip(byId(id), () => {
@@ -134,24 +128,13 @@ export function attachTapSetupHelp(
       return content;
     });
   }
-  attach("tap-lead-help", "tap-lead-sketch", () => {
-    const catalog = selectedTap();
-    const chosen = Number(byId("tap-lead").value);
-    const comparison =
-      catalog && chosen !== catalog.lead
-        ? " Catalog chamfer: " +
-          catalog.lead +
-          "P. This estimate uses " +
-          chosen +
-          "P."
-        : "";
-    return (
-      "P is one thread pitch. These are calculator presets. Check the actual tap’s chamfer." +
-      " " +
-      familyNote() +
-      comparison
-    );
-  });
+  attach(
+    "tap-lead-help",
+    "tap-lead-sketch",
+    () =>
+      "P is one thread pitch. The lead comes from the selected tap family. Check the actual tap’s chamfer. " +
+      familyNote(),
+  );
   attach(
     "tap-angle-help",
     "tap-blind-drill-sketch",

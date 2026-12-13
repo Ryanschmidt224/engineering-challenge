@@ -15,7 +15,12 @@ import {
 } from "./bolt-reference-drawings.js";
 import { referenceMarkup } from "./bolts-threads-template.js";
 import { createReferenceTable } from "./reference-table.js";
-import { blindDepths, pilotEstimate, roundDepth } from "./tap-depth.js";
+import {
+  blindDepths,
+  pilotEstimate,
+  roundDepth,
+  tapLeadPitches,
+} from "./tap-depth.js";
 import {
   attachTapSetupHelp,
   blindDepthCells,
@@ -83,13 +88,12 @@ export function renderBoltsThreads(mount) {
   function feed() {
     const row = infoRow ?? chosen;
     if (!row) return;
-    const speed = byId("rpm").valueAsNumber;
-    const valid = Number.isFinite(speed) && speed > 0;
+    const sfm = byId("tap-sfm").valueAsNumber;
     const diameterInches =
       row.unit === "in" ? row.diameter : row.diameter / 25.4;
-    byId("tap-sfm").value = valid
-      ? format((Math.PI * diameterInches * speed) / 12, 2) + " ft/min"
-      : "—";
+    const speed = Math.round((sfm * 12) / (Math.PI * diameterInches));
+    const valid = Number.isFinite(speed) && speed > 0;
+    byId("rpm").value = valid ? String(speed) : "—";
     const pitch = Number(row.pitch.toPrecision(7)) + " " + row.unit + "/rev";
     const result = valid
       ? format(speed * row.pitch, 2) + " " + row.unit + "/min"
@@ -98,7 +102,7 @@ export function renderBoltsThreads(mount) {
     byId("feed-equation").textContent = valid
       ? speed + " rev/min × " + pitch + " = " + result
       : "RPM × thread pitch";
-    byId("calculated-feed").value = valid ? result : "Enter a positive RPM.";
+    byId("calculated-feed").value = valid ? result : "—";
   }
   const {
     attachDimensionTooltip,
@@ -111,7 +115,6 @@ export function renderBoltsThreads(mount) {
   attachTapSetupHelp(
     mount,
     attachDimensionTooltip,
-    infoTap,
     usesFormPilot,
     () => tapSources[tapChart].notes,
   );
@@ -310,8 +313,11 @@ export function renderBoltsThreads(mount) {
   function usesFormPilot() {
     return tapChart === "nrt";
   }
+  function usesThroughHole() {
+    return infoRow ? infoThrough : tapChart === "pot";
+  }
   function tapDepthSettings() {
-    const through = tapChart === "pot";
+    const through = usesThroughHole();
     const requested = infoRow && !through;
     const auto =
       !through && !requested && byId("tap-depth-basis").value === "major";
@@ -362,7 +368,7 @@ export function renderBoltsThreads(mount) {
     return (usesFormPilot() ? "form:" : "cut:") + row.name;
   }
   function pilotSetup(row, tap) {
-    const target = tapChart === "pot" ? null : targetPilotDiameter(row);
+    const target = usesThroughHole() ? null : targetPilotDiameter(row);
     const key = pilotKey(row),
       saved = stockPilots.get(key),
       stock = saved < row.diameter ? saved : void 0;
@@ -497,7 +503,7 @@ export function renderBoltsThreads(mount) {
   byId("pilot-editor-warning").textContent =
     "This diameter falls outside the catalog range for this tap.";
   function selectedLead(tap) {
-    return infoRow ? Number(byId("tap-lead").value) || tap.lead : tap.lead;
+    return tap?.lead ?? tapLeadPitches[tapChart];
   }
   function calculateBlindHole(row, settings, pilot, tap) {
     return blindDepths({
@@ -507,7 +513,11 @@ export function renderBoltsThreads(mount) {
       lead: selectedLead(tap) * row.pitch,
       forming: usesFormPilot(),
       pointAngle: settings.point,
-      pilots: pilot.stock === void 0 ? [pilot.min, pilot.max] : [pilot.stock],
+      pilots: !pilot
+        ? []
+        : pilot.stock === void 0
+          ? [pilot.min, pilot.max]
+          : [pilot.stock],
     });
   }
   function tapPilot(tap, row) {
@@ -560,32 +570,31 @@ export function renderBoltsThreads(mount) {
       "Lead (P)",
       "Axial lead",
       "Pilot diameter",
-      ...(tapChart === "pot" ? [tapTravelColumn] : tapDepthColumns),
+      ...(usesThroughHole() ? [tapTravelColumn] : tapDepthColumns),
     ];
   }
   function tapChartRow(row, tap, settings, size) {
     const lead = selectedLead(tap);
     const axialLead = lead * row.pitch;
     const pilot = pilotSetup(row, tap);
-    const depths =
-      tapChart === "pot"
-        ? [
-            settings
-              ? depthCell(
-                  tapCellHelp,
-                  row,
-                  aboveDepth(row, settings) + axialLead,
-                  tapTravelColumn.tip,
-                )
-              : "—",
-          ]
-        : blindDepthCells(row, {
-            values: settings && calculateBlindHole(row, settings, pilot, tap),
-            pilot,
-            tap,
-            forming: usesFormPilot(),
-            tapCellHelp,
-          });
+    const depths = usesThroughHole()
+      ? [
+          settings
+            ? depthCell(
+                tapCellHelp,
+                row,
+                aboveDepth(row, settings) + axialLead,
+                tapTravelColumn.tip,
+              )
+            : "—",
+        ]
+      : blindDepthCells(row, {
+          values: settings && calculateBlindHole(row, settings, pilot, tap),
+          pilot,
+          tap,
+          forming: usesFormPilot(),
+          tapCellHelp,
+        });
     return [
       size,
       tap.edp,
@@ -661,30 +670,17 @@ export function renderBoltsThreads(mount) {
     }
     const settings = tapDepthSettings();
     const tap = infoTap();
-    const depths =
-      settings && tap
-        ? calculateBlindHole(row, settings, pilotSetup(row, tap), tap)
-        : null;
+    const pilot = tap ? pilotSetup(row, tap) : null;
+    const depths = settings && calculateBlindHole(row, settings, pilot, tap);
     const value = roundDepth(row, depths?.tapTravel);
     const display = value === "—" ? value : value + " " + row.unit;
     const output = byId("requested-tap-depth");
     if (output.value !== display) output.value = display;
   }
-  let leadKey = "";
-  function renderTapLead() {
-    const tap = infoTap();
-    byId("tap-lead-field").hidden = !tap;
-    if (!tap) return;
-    const selector = byId("tap-lead");
-    const key = tapChart + "/" + tap.edp;
-    if (key !== leadKey) {
-      selector.value = String(tap.lead);
-      leadKey = key;
-    }
-  }
   function renderTapControls() {
-    const selected = Boolean(infoRow) || view === "taps";
-    const through = tapChart === "pot",
+    const showInfo = Boolean(infoRow);
+    const selected = showInfo || view === "taps";
+    const through = usesThroughHole(),
       pipe = tapChart === "npt";
     byId("tap-chart-switch").hidden = !selected || Boolean(infoRow);
     byId("tap-depth").hidden = !selected || pipe;
@@ -711,7 +707,13 @@ export function renderBoltsThreads(mount) {
     const plastic = material.querySelector('option[value="plastic"]');
     plastic.hidden = plastic.disabled = forming;
     if (forming && material.value === "plastic") material.value = "aluminum";
-    renderTapLead();
+    byId("info-tap-type-field").hidden = !showInfo;
+    byId("tap-lead-field").hidden = !showInfo;
+    if (showInfo) {
+      byId("info-tap-type").value = tapChart;
+      byId("tap-lead").value = selectedLead(infoTap()) + "P";
+      byId("tap-info-model").textContent = tapSources[tapChart].title;
+    }
     if (requested) renderRequestedDepth();
     byId("tap-depth-title").textContent = through
       ? "Through-hole tap travel"
@@ -740,7 +742,7 @@ export function renderBoltsThreads(mount) {
     }
     byId("tap-field-diagrams").hidden = !showInfo;
     if (showInfo) {
-      const diagramMode = tapChart === "pot" ? "through" : "blind";
+      const diagramMode = usesThroughHole() ? "through" : "blind";
       for (const diagram of byId("tap-field-diagrams").querySelectorAll(
         "[data-tap-diagram]",
       ))
@@ -988,7 +990,13 @@ export function renderBoltsThreads(mount) {
     setFacts("head-facts", facts);
   }
   let returnHoleType = "plain",
-    infoRow = null;
+    infoRow = null,
+    infoThrough = false;
+  function syncTapInfoBack(path, params) {
+    const back = new URLSearchParams(params);
+    back.delete("more-info");
+    byId("tap-info-back").href = path + "?" + back;
+  }
   function route() {
     const [hash, query] = location.hash.split("?");
     const params = new URLSearchParams(query);
@@ -1026,12 +1034,15 @@ export function renderBoltsThreads(mount) {
       view !== "clearance" &&
       !(view === "taps" && tapChart === "npt");
     if (hasDetail) {
-      if (["sft", "pot", "nrt"].includes(tap)) tapChart = tap;
+      if (Object.hasOwn(tapLeadPitches, tap)) tapChart = tap;
       if (Object.hasOwn(styles, head)) screwStyle = head;
       if (clearanceKinds.includes(hole)) holeType = hole;
     }
     byId("search").value = queries[view];
     infoRow = hasDetail && params.has("more-info") ? row : null;
+    infoThrough =
+      (params.get("tap-hole-mode") ??
+        (tapChart === "pot" ? "through" : "blind")) === "through";
     const showRow = hasDetail && !infoRow;
     byId("thread-panel").hidden = showRow;
     byId("detail-panel").hidden = !showRow;
@@ -1043,11 +1054,9 @@ export function renderBoltsThreads(mount) {
       return;
     }
     if (infoRow) {
-      params.delete("more-info");
-      byId("tap-info-back").href = hash + "?" + params;
+      syncTapInfoBack(hash, params);
       byId("tap-info-title").textContent =
         infoRow.name + " · " + infoRow.series;
-      byId("tap-info-model").textContent = tapSources[tapChart].title;
     }
     renderList();
     if (infoRow) {
@@ -1103,6 +1112,16 @@ export function renderBoltsThreads(mount) {
     tapChart = event.target.value;
     navigate(listHash(), true);
   });
+  byId("info-tap-type").addEventListener("change", (event) => {
+    tapChart = event.target.value;
+    const [path, query] = location.hash.split("?");
+    const params = new URLSearchParams(query);
+    params.set("tap", tapChart);
+    params.set("tap-hole-mode", infoThrough ? "through" : "blind");
+    history.replaceState(null, "", path + "?" + params);
+    syncTapInfoBack(path, params);
+    renderList();
+  });
   for (const id of [
     "full-thread-depth",
     "requested-thread-depth",
@@ -1110,12 +1129,7 @@ export function renderBoltsThreads(mount) {
   ]) {
     byId(id).addEventListener("input", renderList);
   }
-  for (const id of [
-    "tap-depth-basis",
-    "tap-material",
-    "tap-lead",
-    "tap-drill-angle",
-  ]) {
+  for (const id of ["tap-depth-basis", "tap-material", "tap-drill-angle"]) {
     byId(id).addEventListener("change", renderList);
   }
   byId("tap-depth-unit").addEventListener("change", (event) => {
@@ -1135,7 +1149,7 @@ export function renderBoltsThreads(mount) {
     queries[view] = event.target.value;
     renderList();
   });
-  byId("rpm").addEventListener("input", feed);
+  byId("tap-sfm").addEventListener("input", feed);
   window.addEventListener("hashchange", route);
   return route;
 }

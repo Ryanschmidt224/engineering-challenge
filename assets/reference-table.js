@@ -9,10 +9,11 @@ export function createReferenceTable(mount) {
   let tooltipOwner = null;
   function hideDimensionTooltip() {
     tooltipOwner?.removeAttribute("aria-describedby");
-    dimensionTooltip.hidden = true;
+    if (dimensionTooltip) dimensionTooltip.hidden = true;
     tooltipOwner = null;
   }
   function attachDimensionTooltip(button, tip) {
+    if (!dimensionTooltip) return;
     const show = () => {
       hideDimensionTooltip();
       tooltipOwner = button;
@@ -44,6 +45,7 @@ export function createReferenceTable(mount) {
   }
   function dimensionLabel(tag, spec) {
     if (typeof spec === "string") return text(tag, spec);
+    if (!dimensionTooltip) return text(tag, spec.label);
     const label = text(tag, spec.label),
       button = text("button", "?");
     button.className = "dimension-help";
@@ -60,15 +62,17 @@ export function createReferenceTable(mount) {
     attachDimensionTooltip(button, tip);
     return button;
   }
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") hideDimensionTooltip();
-  });
-  mount.addEventListener("pointerdown", (event) => {
-    if (tooltipOwner && !tooltipOwner.contains(event.target))
-      hideDimensionTooltip();
-  });
-  document.addEventListener("scroll", hideDimensionTooltip, true);
-  window.addEventListener("resize", hideDimensionTooltip);
+  if (dimensionTooltip) {
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hideDimensionTooltip();
+    });
+    mount.addEventListener("pointerdown", (event) => {
+      if (tooltipOwner && !tooltipOwner.contains(event.target))
+        hideDimensionTooltip();
+    });
+    document.addEventListener("scroll", hideDimensionTooltip, true);
+    window.addEventListener("resize", hideDimensionTooltip);
+  }
   function setFacts(id, rows2) {
     byId(id).replaceChildren(
       ...rows2.map(([label, value]) => {

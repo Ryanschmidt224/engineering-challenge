@@ -109,7 +109,7 @@
   border: 1px solid var(--color-border);
   border-radius: 0.25rem;
 }
-.bolt-reference .chart-table-scroll {
+:is(.bolt-reference, .sheet-metal-reference) .chart-table-scroll {
   inline-size: fit-content;
   max-inline-size: 100%;
   overflow-x: auto;
@@ -118,39 +118,47 @@
   margin-block-end: 0.4rem;
   margin-inline: 0 auto;
 }
-.bolt-reference .reference-chart {
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart {
   width: max-content;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-.bolt-reference .reference-chart caption {
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart caption {
   padding: 0.4rem 0.6rem;
   text-align: start;
   font-weight: 650;
 }
-.bolt-reference .reference-chart th,
-.bolt-reference .reference-chart td {
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart :is(th, td) {
   border: 1px solid var(--color-border);
   padding: 0.25rem 10px;
   text-align: center;
 }
-.bolt-reference .reference-chart tbody th {
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart tbody th {
   text-align: start;
   white-space: nowrap;
 }
-.bolt-reference .reference-chart tbody td {
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart tbody td {
   white-space: nowrap;
 }
 .bolt-reference td a + a {
   margin-inline-start: 0.35rem;
 }
-.bolt-reference .reference-chart thead th,
+:is(.bolt-reference, .sheet-metal-reference) .reference-chart thead th,
 .bolt-reference .selection h3 {
   background: var(--color-header);
 }
-.bolt-reference .reference-chart tbody tr:nth-child(odd),
+:is(.bolt-reference, .sheet-metal-reference)
+  .reference-chart
+  tbody
+  tr:nth-child(odd),
 .bolt-reference .facts > div:nth-child(even) {
   background: var(--color-surface-muted);
+}
+.sheet-metal-reference > label {
+  margin-block-end: var(--space-2);
+}
+.sheet-metal-reference .reference-chart th {
+  white-space: nowrap;
 }
 .bolt-reference [data-heading-text]::before {
   content: attr(data-heading-text);
@@ -413,7 +421,8 @@
 .tap-sfm-readout {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.65rem;
+  align-items: center;
+  gap: 0.25rem 0.65rem;
 }
 .bolt-reference .tap-info-layout #requested-depth-calc > .tap-setup-row {
   background: transparent;
@@ -427,7 +436,7 @@
 }
 .bolt-reference #thread-feed-slot .feed > .tap-setup-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 4px 0;
 }
@@ -536,7 +545,7 @@
 .detail-pair,
 .bolt-reference .hole-detail-group:not([hidden]) {
   display: grid;
-  grid-template-columns: minmax(0, 13.75rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 13.75rem);
   align-items: start;
   gap: 12px;
 }
@@ -814,7 +823,7 @@
 }
 .tap-diagram {
   display: grid;
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
   align-items: start;
 }
 .tap-diagram h3 {

@@ -1,4 +1,5 @@
 import { renderMaterialProperties } from "./material-properties.js";
+import { renderSheetMetal } from "./sheet-metal-reference.js";
 import { referenceHash, renderBoltsThreads } from "./bolts-threads.js";
 import { renderDCWirePower } from "./dc-wire-power-ui.js";
 import { renderWireCalculator } from "./wire-resistance-ui.js";
@@ -23,12 +24,13 @@ export function initCalculatorDirectory({ root, calculators }) {
   const categoryBar = element("div", "calculator-categories");
   categoryBar.setAttribute("role", "group");
   categoryBar.setAttribute("aria-label", "Calculator categories");
-  let category = "All calculators";
+  let category = "All";
   for (const name of [
-    "All calculators",
+    "All",
     "Electrical",
     "Speed/Distance",
     "Bolts/Threads",
+    "References",
     "Other",
   ]) {
     const button = element("button", "ui-button", name);
@@ -45,8 +47,8 @@ export function initCalculatorDirectory({ root, calculators }) {
   const searchLabel = element("label", "ui-toolbar-search"),
     search = element("input", "ui-control");
   search.type = "search";
-  search.placeholder = "Search calculators…";
-  search.setAttribute("aria-label", "Search calculators");
+  search.placeholder = "Search calculators and references…";
+  search.setAttribute("aria-label", "Search calculators and references");
   searchLabel.append(search);
   const sortLabel = element("label", "ui-toolbar-field", "Sort by"),
     sort = element("select", "ui-control");
@@ -104,7 +106,7 @@ export function initCalculatorDirectory({ root, calculators }) {
       forms.set(item.id, panel);
     }
     active = item.id;
-    const back = window.BSUI.button("Back to calculators", () => close(button));
+    const back = window.BSUI.button("Back to Calc/Ref", () => close(button));
     detail.replaceChildren(back, panel.root);
     detail.hidden = false;
     directory.hidden = true;
@@ -120,7 +122,7 @@ export function initCalculatorDirectory({ root, calculators }) {
     grid,
     toolbar,
     projects: () =>
-      category === "All calculators"
+      category === "All"
         ? items
         : items.filter((item) => item.category === category),
     tags: () => filters.active,
@@ -128,7 +130,7 @@ export function initCalculatorDirectory({ root, calculators }) {
     sort,
     status,
     empty,
-    noun: "calculators",
+    noun: "entries",
     viewLabel: "Calculator view",
     storageKey: "bs-calculator-view",
     coverUrl: (item) => "assets/calculator-drawings/" + item.id + ".svg",
@@ -150,6 +152,7 @@ function renderCalculator(mount, item) {
   mount.replaceChildren();
   if (item.id === "bolts-threads") return renderBoltsThreads(mount);
   if (item.id === "material-properties") return renderMaterialProperties(mount);
+  if (item.id === "sheet-metal") return renderSheetMetal(mount);
   if (item.id === "dc-wire-power") {
     renderDCWirePower(mount);
     return;

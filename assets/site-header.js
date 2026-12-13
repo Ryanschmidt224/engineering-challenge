@@ -22,7 +22,7 @@ export function initSiteHeader() {
   for (const [id, label, href] of [
     ["home", "Projects", projectHref],
     ["knowledge", "Lessons Learned", "knowledge.html"],
-    ["calculators", "Calculators", "calculators.html"],
+    ["calculators", "Calc/Ref", "calculators.html"],
     ["commonparts", "The Workshop", "workshop.html"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);

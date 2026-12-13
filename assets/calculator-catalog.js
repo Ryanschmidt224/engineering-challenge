@@ -141,4 +141,25 @@ export const calculators = [
     detail:
       "Look up condition-specific material data, convert units, and estimate part mass.",
   },
+  {
+    id: "sheet-metal",
+    category: "References",
+    tags: ["Materials"],
+    keywords: [
+      "gauge",
+      "gage",
+      "thickness",
+      "sheet",
+      "steel",
+      "stainless",
+      "galvanized",
+      "aluminum",
+      "aluminium",
+      "brass",
+      "copper",
+    ],
+    name: "Sheet metal",
+    subtitle: "Gauge thickness by material",
+    detail: "Compare nominal sheet thickness in inches and millimeters.",
+  },
 ];
