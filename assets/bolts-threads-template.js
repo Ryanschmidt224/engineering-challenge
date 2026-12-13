@@ -37,6 +37,7 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <h3 id="tap-depth-title">Blind-hole drill depth</h3>
 <div class="tap-setup-body">
 <div class="tap-depth-fields">
+<label id="info-tap-type-field" for="info-tap-type" hidden>Tap type<select id="info-tap-type"><option value="nrt">Roll form</option><option value="pot">Spiral point</option><option value="sft">Spiral flute</option></select></label>
 <label id="requested-depth-field" for="requested-thread-depth" hidden><span id="requested-depth-label">Requested thread depth</span><input id="requested-thread-depth" type="number" min="0" step="any" inputmode="decimal"></label>
 <label id="tap-material-field">Material<select id="tap-material" aria-label="Material">
 <option value="plastic">Plastic \xB7 75%</option>
@@ -53,14 +54,14 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <label id="tap-depth-unit-field" hidden><span id="tap-depth-unit-label">Depth units</span><select id="tap-depth-unit" aria-labelledby="tap-depth-unit-label"><option value="in">Inch</option><option value="mm">mm</option></select></label>
 <div class="tap-help-field" id="tap-lead-field" hidden>
 <div><label for="tap-lead">Chamfer lead</label><button class="dimension-help" id="tap-lead-help" type="button" aria-label="About chamfer lead">?</button></div>
-<select id="tap-lead"><option value="2.5">2.5P Roll Form, Spiral Flute</option><option value="4">4P Spiral Point</option></select></div>
+<output id="tap-lead" for="info-tap-type" aria-live="polite"></output></div>
 <div class="tap-help-field" id="tap-angle-field">
 <div><label for="tap-drill-angle">Drill tip angle</label><button class="dimension-help" id="tap-angle-help" type="button" aria-label="About drill tip angle">?</button></div>
 <select id="tap-drill-angle"><option value="135">135° Carbide Drill</option><option value="118">118° Cobalt Drill</option></select></div>
 </div>
 <div id="requested-depth-calc" hidden>
 <div class="tap-setup-row"><div><label for="requested-tap-depth">Required Tap Depth</label><button class="dimension-help" id="tap-travel-help" type="button" aria-label="About required tap depth">?</button></div>
-<output id="requested-tap-depth" for="requested-thread-depth tap-lead" aria-live="polite"></output></div>
+<output id="requested-tap-depth" for="requested-thread-depth info-tap-type" aria-live="polite"></output></div>
 </div>
 </div>
 </section>
@@ -109,6 +110,15 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <div class="tap-diagram-grid">
 <figure class="tap-diagram">
 <h3>Tap and chamfer</h3>
+<figcaption>
+<dl>
+<div><dt>Thread size</dt><dd>Nominal diameter and the thread spacing, given as TPI or metric pitch.</dd></div>
+<div><dt>OSG part no.</dt><dd>Catalog identifier for the specific tap.</dd></div>
+<div><dt>Limit</dt><dd>Tap pitch-diameter tolerance code, such as H3.</dd></div>
+<div><dt>Lead (P)</dt><dd>Chamfer length expressed in thread pitches. P is the spacing between adjacent threads.</dd></div>
+<div><dt>Axial lead</dt><dd>The chamfer length measured along the tap axis.</dd></div>
+</dl>
+</figcaption>
 <svg viewBox="0 0 360 185" role="img" aria-label="Tap side view with one thread pitch and the axial chamfer lead from the tip to the first full thread">
 <path class="tool" d="M28 89H88V86H126L132 75H139L147 88L154 75H161L169 88L176 75H183L191 88L198 75H205L213 88L220 75H227L235 88L242 78H249L257 89L264 82H271L279 90L286 87H293L304 96V128L293 137H286L279 134L271 142H264L257 135L249 146H242L235 136L227 149H220L213 136L205 149H198L191 136L183 149H176L169 136L161 149H154L147 136L139 149H132L126 138H88V135H28Z"/>
 <path class="axis" d="M19 112H314"/>
@@ -120,18 +130,17 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <path class="leader" d="M221 160V149"/>
 <text x="315" y="142">Tip</text><path class="leader" d="M313 137L304 127"/>
 </svg>
-<figcaption>
-<dl>
-<div><dt>Thread size</dt><dd>Nominal diameter and the thread spacing, given as TPI or metric pitch.</dd></div>
-<div><dt>OSG part no.</dt><dd>Catalog identifier for the specific tap.</dd></div>
-<div><dt>Limit</dt><dd>Tap pitch-diameter tolerance code, such as H3.</dd></div>
-<div><dt>Lead (P)</dt><dd>Chamfer length expressed in thread pitches. P is the spacing between adjacent threads.</dd></div>
-<div><dt>Axial lead</dt><dd>The chamfer length measured along the tap axis.</dd></div>
-</dl>
-</figcaption>
 </figure>
 <figure class="tap-diagram">
 <h3>Pilot hole before tapping</h3>
+<figcaption>
+<dl>
+<div><dt>Pilot diameter</dt><dd>Diameter of the hole drilled before tapping. The chart shows the catalog range or your stock drill.</dd></div>
+<div data-tap-diagram="blind"><dt>Drill depth</dt><dd>From the entry face to the bottom of the full-diameter bore.</dd></div>
+<div data-tap-diagram="blind"><dt>Drill to tip</dt><dd>From the entry face to the deepest point of the drill cone.</dd></div>
+<div data-tap-diagram="blind"><dt>Drill point angle</dt><dd>Included angle of the drill tip. It determines how much deeper the tip goes.</dd></div>
+</dl>
+</figcaption>
 <svg id="tap-blind-drill-sketch" viewBox="0 0 360 185" role="img" aria-label="Blind pilot hole with diameter, depth at full drill diameter, depth to the drill tip, and drill point angle" data-tap-diagram="blind">
 <path class="workpiece" d="M81 42H123V138L169 160L215 138V42H240V171H81Z"/>
 <path class="axis" d="M169 32V172"/>
@@ -151,17 +160,17 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <text class="measure-label" x="169" y="24" text-anchor="middle">Pilot diameter</text>
 <text x="169" y="166" text-anchor="middle">Open exit</text>
 </svg>
-<figcaption>
-<dl>
-<div><dt>Pilot diameter</dt><dd>Diameter of the hole drilled before tapping. The chart shows the catalog range or your stock drill.</dd></div>
-<div data-tap-diagram="blind"><dt>Drill depth</dt><dd>From the entry face to the bottom of the full-diameter bore.</dd></div>
-<div data-tap-diagram="blind"><dt>Drill to tip</dt><dd>From the entry face to the deepest point of the drill cone.</dd></div>
-<div data-tap-diagram="blind"><dt>Drill point angle</dt><dd>Included angle of the drill tip. It determines how much deeper the tip goes.</dd></div>
-</dl>
-</figcaption>
 </figure>
 <figure class="tap-diagram">
 <h3>Tap position at full travel</h3>
+<figcaption>
+<dl>
+<div data-tap-diagram="blind"><dt>Full thread depth</dt><dd>Requested length of fully formed thread, measured from the entry face.</dd></div>
+<div data-tap-diagram="blind"><dt>Required Tap Depth</dt><dd>Depth to the tap tip. It includes full thread depth, axial lead, and the calculator’s tap allowance.</dd></div>
+<div data-tap-diagram="through"><dt>Part thickness</dt><dd>Distance from the entry face to the exit face.</dd></div>
+<div data-tap-diagram="through"><dt>Tap tip travel</dt><dd>Part thickness plus axial lead, measured from the entry face to the tap tip.</dd></div>
+</dl>
+</figcaption>
 <svg id="tap-blind-travel-sketch" viewBox="0 0 360 185" role="img" aria-label="Blind tapping cross-section with full thread depth and required tap depth measured from the entry face" data-tap-diagram="blind">
 <path class="workpiece" d="M81 42H117L127 49L117 56L127 63L117 70L127 77L117 84L127 91L117 98L127 105L119 112V153L168 174L217 153V112L209 105L219 98L209 91L219 84L209 77L219 70L209 63L219 56L209 49L219 42H246V183H81Z"/>
 <path class="tool" d="M150 12H186V39L205 45L196 52L205 59L196 66L205 73L196 80L205 87L196 94L205 101L196 108L201 115L191 122L192 129L184 136L179 145H157L152 136L144 129L145 122L135 115L140 108L131 101L140 94L131 87L140 80L131 73L140 66L131 59L140 52L131 45L150 39Z"/>
@@ -180,14 +189,6 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <text class="measure-label" x="43" y="74" text-anchor="middle" transform="rotate(-90 43 74)">Part thickness</text>
 <text class="measure-label" x="277" y="94" text-anchor="middle" transform="rotate(-90 277 94)">Tap tip travel</text>
 </svg>
-<figcaption>
-<dl>
-<div data-tap-diagram="blind"><dt>Full thread depth</dt><dd>Requested length of fully formed thread, measured from the entry face.</dd></div>
-<div data-tap-diagram="blind"><dt>Required Tap Depth</dt><dd>Depth to the tap tip. It includes full thread depth, axial lead, and the calculator’s tap allowance.</dd></div>
-<div data-tap-diagram="through"><dt>Part thickness</dt><dd>Distance from the entry face to the exit face.</dd></div>
-<div data-tap-diagram="through"><dt>Tap tip travel</dt><dd>Part thickness plus axial lead, measured from the entry face to the tap tip.</dd></div>
-</dl>
-</figcaption>
 </figure>
 </div>
 <p class="muted tap-diagram-note">Drawings not to scale.</p>
@@ -209,6 +210,35 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <div class="thread-column-heading"><h2 id="facts-title">Thread dimensions</h2>
 <a id="tap-info-link" class="detail-nav" href="#bolts-threads">More info</a></div>
 <div class="column-inner detail-pair">
+<div>
+<section class="material-diameters" aria-labelledby="material-diameters-title">
+<h3 id="material-diameters-title">Diameter targets by material</h3>
+<div class="column-control thread-control"><label for="detail-tap-type">Tap type</label>
+<select id="detail-tap-type"><option value="cut">Cut tap</option><option value="roll">Roll tap</option></select>
+</div>
+<div class="material-table-wrap">
+<table class="material-table" aria-labelledby="material-diameters-title">
+<thead><tr><th scope="col">Material</th><th scope="col">Drill dia.</th><th scope="col">Minor dia.</th></tr></thead>
+<tbody id="material-diameter-rows"></tbody>
+</table>
+</div>
+<p class="column-note" id="material-diameter-note"></p>
+</section>
+<dl class="facts" id="facts"></dl>
+<details class="tap-details" id="detail-taps">
+<summary>OSG tap reference</summary>
+<p class="tap-model muted" id="detail-tap-model"></p>
+<dl class="facts" id="tap-product-facts"></dl>
+<p class="column-note" id="detail-tap-note" hidden></p>
+<div id="thread-feed-slot"><div class="feed" id="feed">
+<div class="tap-setup-row"><label for="tap-sfm">Surface footage per minute (SFM)</label><div class="tap-sfm-readout"><input id="tap-sfm" type="number" min="0" step="any" value="10" aria-describedby="tap-sfm-note"><span class="muted" id="tap-sfm-note">Recommended starting speeds are 10 SFM for stainless steel and 20 SFM for aluminum or plastic.</span></div></div>
+<div class="tap-setup-row"><label for="rpm">Spindle speed (RPM)</label><output id="rpm" for="tap-sfm" aria-live="polite"></output></div>
+<div class="tap-setup-row"><span>Thread pitch</span><span id="feed-thread-pitch"></span></div>
+<div class="tap-setup-row"><span>Feed equation</span><span id="feed-equation"></span></div>
+<div class="tap-setup-row"><label for="calculated-feed">Tap feed</label><output id="calculated-feed" for="tap-sfm" aria-live="polite"></output></div>
+</div></div>
+</details>
+</div>
 <figure class="detail-diagram thread-diagram">
 <svg viewBox="0 0 352 128" role="img" aria-labelledby="thread-diagram-title" xmlns="http://www.w3.org/2000/svg">
 <title id="thread-diagram-title">Cross-section before and after tapping showing drill diameter, internal major and minor diameters, and thread pitch</title>
@@ -235,35 +265,6 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 </g>
 </svg>
 </figure>
-<div>
-<section class="material-diameters" aria-labelledby="material-diameters-title">
-<h3 id="material-diameters-title">Diameter targets by material</h3>
-<div class="column-control thread-control"><label for="detail-tap-type">Tap type</label>
-<select id="detail-tap-type"><option value="cut">Cut tap</option><option value="roll">Roll tap</option></select>
-</div>
-<div class="material-table-wrap">
-<table class="material-table" aria-labelledby="material-diameters-title">
-<thead><tr><th scope="col">Material</th><th scope="col">Drill dia.</th><th scope="col">Minor dia.</th></tr></thead>
-<tbody id="material-diameter-rows"></tbody>
-</table>
-</div>
-<p class="column-note" id="material-diameter-note"></p>
-</section>
-<dl class="facts" id="facts"></dl>
-<details class="tap-details" id="detail-taps">
-<summary>OSG tap reference</summary>
-<p class="tap-model muted" id="detail-tap-model"></p>
-<dl class="facts" id="tap-product-facts"></dl>
-<p class="column-note" id="detail-tap-note" hidden></p>
-<div id="thread-feed-slot"><div class="feed" id="feed">
-<div class="tap-setup-row"><label for="rpm">Spindle speed (RPM)</label><input id="rpm" type="number" min="0" step="any" value="300"></div>
-<div class="tap-setup-row"><label for="tap-sfm">Surface footage per minute</label><div class="tap-sfm-readout"><output id="tap-sfm" for="rpm" aria-live="polite" aria-describedby="tap-sfm-note"></output><span class="muted" id="tap-sfm-note">Recommended starting speeds are 10 SFM for stainless steel and 20 SFM for aluminum or plastic.</span></div></div>
-<div class="tap-setup-row"><span>Thread pitch</span><span id="feed-thread-pitch"></span></div>
-<div class="tap-setup-row"><span>Feed equation</span><span id="feed-equation"></span></div>
-<div class="tap-setup-row"><label for="calculated-feed">Tap feed</label><output id="calculated-feed" for="rpm" aria-live="polite"></output></div>
-</div></div>
-</details>
-</div>
 </div>
 </section>
 <section class="selection" id="clearance-section" aria-labelledby="clearance-column-title">
@@ -282,6 +283,8 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 </defs>
 </svg>
 <div class="hole-detail-group" id="hole-detail-plain" hidden>
+<div class="hole-facts"><p class="table-caption">Through-hole drill sizes</p>
+<dl class="facts" id="clearance-fit-facts"></dl></div>
 <figure class="hole-drawing">
 <svg viewBox="0 0 280 146" role="img" aria-labelledby="through-sketch-title through-dimension" xmlns="http://www.w3.org/2000/svg">
 <title id="through-sketch-title">Through-hole section drawing, normal-fit diameter</title>
@@ -292,10 +295,10 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <text id="through-dimension" x="125" y="22">\xD8D</text>
 </svg>
 </figure>
-<div class="hole-facts"><p class="table-caption">Through-hole drill sizes</p>
-<dl class="facts" id="clearance-fit-facts"></dl></div>
 </div>
 <div class="hole-detail-group" id="hole-detail-counterbore" hidden>
+<div class="hole-facts"><p class="table-caption">Counterbore for SHCS</p>
+<dl class="facts" id="counterbore-facts"></dl></div>
 <figure class="hole-drawing">
 <svg viewBox="0 0 280 146" role="img" aria-labelledby="counterbore-sketch-title counterbore-diameter counterbore-depth counterbore-through" xmlns="http://www.w3.org/2000/svg">
 <title id="counterbore-sketch-title">Counterbore section drawing</title>
@@ -308,10 +311,10 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <text id="counterbore-through" x="125" y="140">\xD8D</text>
 </svg>
 </figure>
-<div class="hole-facts"><p class="table-caption">Counterbore for SHCS</p>
-<dl class="facts" id="counterbore-facts"></dl></div>
 </div>
 <div class="hole-detail-group" id="hole-detail-countersink" hidden>
+<div class="hole-facts"><p class="table-caption">Countersink for FHCS</p>
+<dl class="facts" id="countersink-facts"></dl></div>
 <figure class="hole-drawing">
 <svg viewBox="0 0 280 146" role="img" aria-labelledby="countersink-sketch-title countersink-diameter countersink-angle countersink-through" xmlns="http://www.w3.org/2000/svg">
 <title id="countersink-sketch-title">Countersink section drawing</title>
@@ -326,8 +329,6 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <text id="countersink-through" x="125" y="140">\xD8D</text>
 </svg>
 </figure>
-<div class="hole-facts"><p class="table-caption">Countersink for FHCS</p>
-<dl class="facts" id="countersink-facts"></dl></div>
 </div>
 <p class="column-note" id="detail-hole-note"></p>
 </div>
@@ -335,7 +336,6 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <section class="selection" id="head-section" aria-labelledby="screw-column-title">
 <h2 id="screw-column-title">Screw information</h2>
 <div class="column-inner detail-pair">
-<figure class="detail-diagram"><div id="detail-screw-drawing"></div></figure>
 <div>
 <div class="column-control"><label for="detail-screw-style">Head style</label>
 <select id="detail-screw-style"><option value="SHCS">SHCS \xB7 Socket head</option><option value="BHCS">BHCS \xB7 Button head</option><option value="FHCS">FHCS \xB7 Flat head</option></select>
@@ -343,6 +343,7 @@ export const referenceMarkup = `<section class="reference-panel" id="thread-pane
 <p class="table-caption" id="head-title"></p>
 <dl class="facts" id="head-facts"></dl>
 </div>
+<figure class="detail-diagram"><div id="detail-screw-drawing"></div></figure>
 </div>
 </section>
 </div>

@@ -40,3 +40,4 @@ export function blindDepths({
       : [];
   return { fullThread, fullDiameter, tapTravel, excess, tipDepths };
 }
+export const tapLeadPitches = { nrt: 2.5, pot: 4, sft: 2.5 };
