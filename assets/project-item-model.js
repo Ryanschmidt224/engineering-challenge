@@ -2,6 +2,8 @@ import { normalizeCost, costRows } from "./cost-model.js";
 import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
 import { codeSetupFields, normalizeCodeDetails } from "./project-code-model.js";
 import { partSourceLabel, vendorPurchaseTypes } from "./project-sourcing.js";
+export const genericPartNameLimit = 30;
+
 export const projectStatusChoices = [
   ["not_started", "Not started"],
   ["ordered", "Ordered"],
@@ -206,9 +208,12 @@ export function normalizeCustomItem(input) {
   const assembly = boolean(input.is_assembly, "Is a subassembly");
   if (assembly && (kind !== "part" || input.is_tool))
     throw Error("A subassembly must be a part and cannot be a tool.");
-  const short_name = text(input.short_name, "Part Name (Generic)", 20, {
-    required: normalized.name_linked === true,
-  });
+  const short_name = text(
+    input.short_name,
+    "Part Name (Generic)",
+    genericPartNameLimit,
+    { required: normalized.name_linked === true },
+  );
   return {
     name: normalized.name_linked
       ? short_name

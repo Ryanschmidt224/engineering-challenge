@@ -14,8 +14,10 @@ test("custom part validation keeps optional data small and never mixes occurrenc
  assert.throws(()=>normalizeCustomItem(part({is_tool:"false"})),/true or false/);
 });
 test("part field boundaries reject malformed or oversized input",()=>{
- for(const input of [null,[],false,part({name:" "}),part({name:"a".repeat(181)}),part({name:"A\nB"}),part({short_name:"a".repeat(21)}),part({part_number:" "}),part({fields:null}),part({fields:{description:"x".repeat(5001)}})])assert.throws(()=>normalizeCustomItem(input));
- assert.equal(normalizeCustomItem(part({name:"a".repeat(180),short_name:"x".repeat(20),fields:{description:"a\nb",purpose:"Mount the board",acceptance:"Deflection < 1 mm",manufacturer:"Example",mpn:"A-1"}})).fields.description,"a\nb");
+ for(const input of [null,[],false,part({name:" "}),part({name:"a".repeat(181)}),part({name:"A\nB"}),part({short_name:"a".repeat(31)}),part({part_number:" "}),part({fields:null}),part({fields:{description:"x".repeat(5001)}})])assert.throws(()=>normalizeCustomItem(input));
+ const valid=normalizeCustomItem(part({name:"a".repeat(180),short_name:"x".repeat(30),fields:{description:"a\nb",purpose:"Mount the board",acceptance:"Deflection < 1 mm",manufacturer:"Example",mpn:"A-1"}}));
+ assert.equal(valid.short_name,"x".repeat(30));
+ assert.equal(valid.fields.description,"a\nb");
 });
 test("specification IDs and JSON types survive normalization without guessing",()=>{
  const specs=[0,false,"",null].map((value,index)=>({field_id:"field-"+index,label:"Repeated label",value,unit:""}));

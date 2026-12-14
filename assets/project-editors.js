@@ -34,6 +34,7 @@ import {
   diffCustomItems,
   formatRevisionValue,
   allocatePartNumber,
+  genericPartNameLimit,
 } from "./project-item-model.js";
 import {
   recordPrompts,
@@ -83,11 +84,13 @@ function containerField(details, update) {
     },
     { placeholder: "e.g. Power supply" },
   );
-  row.querySelector("input").maxLength = 20;
+  row.querySelector("input").maxLength = genericPartNameLimit;
   fieldHelp(
     row,
     "Part Name (Generic)",
-    "Use a category-style name, such as Power supply or Motor mounting plate. Use up to 20 characters. The specific name identifies a particular model or version.",
+    "Use a category-style name, such as Power supply or Motor mounting plate. Use up to " +
+      genericPartNameLimit +
+      " characters. The specific name identifies a particular model or version.",
   );
   return row;
 }
