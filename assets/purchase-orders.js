@@ -1,0 +1,386 @@
+import { node } from "./workshop-ui.js";
+import { field, lineTitle, remaining } from "./purchase-dialog.js";
+import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
+import { editOrder } from "./purchase-editor.js";
+import { receiveOrder } from "./purchase-receipt.js";
+
+const { button } = window.BSUI;
+const filters = { query: "", status: "" };
+const states = {
+  draft: "Draft",
+  ordered: "Ordered",
+  partial: "Partially received",
+  received: "Received",
+  cancelled: "Cancelled",
+};
+const open = (order) => ["ordered", "partial"].includes(order.status);
+function date(value) {
+  return value
+    ? new Date(
+        value.length === 10 ? value + "T12:00:00" : value,
+      ).toLocaleDateString(undefined, { dateStyle: "medium" })
+    : "—";
+}
+function status(order) {
+  const label = node("span", states[order.status], "purchase-status");
+  label.dataset.status = order.status;
+  return label;
+}
+
+function listing(root, ctx) {
+  const toolbar = node("div", "", "purchase-toolbar");
+  const search = field(toolbar, "Search orders", node("input"), filters.query);
+  search.type = "search";
+  search.placeholder = "PO, vendor, buyer, reference or item";
+  const select = node("select");
+  select.add(new Option("All orders", ""));
+  select.add(new Option("Awaiting delivery", "open"));
+  for (const [value, label] of Object.entries(states))
+    select.add(new Option(label, value));
+  field(toolbar, "Order status", select, filters.status);
+  const clear = button(
+    "Reset",
+    () => {
+      filters.query = search.value = filters.status = select.value = "";
+      render();
+      search.focus();
+    },
+    { variant: "quiet" },
+  );
+  const add = button("New purchase order", () => editOrder(ctx), {
+    variant: "primary",
+  });
+  toolbar.append(clear, add);
+  const results = node("div", "", "purchase-list");
+  const orders = [...ctx.state.orders].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt),
+  );
+  function render() {
+    const query = filters.query.toLocaleLowerCase().trim();
+    const matches = orders.filter((order) => {
+      if (
+        filters.status &&
+        (filters.status === "open"
+          ? !open(order)
+          : order.status !== filters.status)
+      )
+        return false;
+      return (
+        !query ||
+        [
+          order.number,
+          order.vendor,
+          order.reference,
+          order.buyer,
+          ...order.lines.map(lineTitle),
+        ]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(query)
+      );
+    });
+    clear.hidden = !(filters.query || filters.status);
+    if (!matches.length) {
+      const empty = node("div", "", "purchase-empty");
+      empty.append(
+        node(
+          "strong",
+          orders.length ? "No matching orders" : "No purchase orders yet",
+        ),
+        node(
+          "span",
+          orders.length
+            ? "Try another search or status."
+            : "Create a draft for stock items or outside services.",
+        ),
+      );
+      results.replaceChildren(empty);
+      return;
+    }
+    const heading = node("div", "", "purchase-row purchase-heading");
+    for (const label of [
+      "Purchase order",
+      "Vendor",
+      "Buyer",
+      "Status",
+      "Expected",
+      "Total (USD)",
+    ])
+      heading.append(node("strong", label));
+    const list = node("ul");
+    list.setAttribute("aria-label", "Purchase orders");
+    for (const order of matches) {
+      const item = node("li", "", "purchase-row");
+      const link = node("a", order.number);
+      link.href =
+        "/inventory.html?order=" + encodeURIComponent(order.id) + "#orders";
+      link.onclick = (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        ctx.openOrder(order.id);
+      };
+      const id = node("div"),
+        vendor = node("div");
+      id.append(
+        link,
+        node("span", date(order.orderedAt || order.createdAt), "muted"),
+      );
+      vendor.append(node("strong", order.vendor));
+      if (order.reference)
+        vendor.append(node("span", order.reference, "muted"));
+      item.append(
+        id,
+        vendor,
+        node("span", order.buyer),
+        status(order),
+        node("span", date(order.expectedDate)),
+        node("strong", usd(orderAmount(order.lines))),
+      );
+      for (const [i, cell] of Array.from(item.children).entries())
+        cell.dataset.caption = heading.children[i].textContent;
+      list.append(item);
+    }
+    results.replaceChildren(heading, list);
+  }
+  search.oninput = () => {
+    filters.query = search.value;
+    render();
+  };
+  select.onchange = () => {
+    filters.status = select.value;
+    render();
+  };
+  root.append(toolbar, results);
+  render();
+}
+
+async function transition(ctx, order, action, caption) {
+  const place = action === "place";
+  const message = place
+    ? "Record " +
+      order.number +
+      " for " +
+      order.vendor +
+      " at " +
+      usd(orderAmount(order.lines)) +
+      " and lock its lines? " +
+      order.buyer +
+      " will track delivery in My tasks. Contact the vendor separately."
+    : order.status === "draft"
+      ? "This draft will close without changing inventory."
+      : "The remaining quantities will close. Received quantities and stock stay unchanged. Contact the vendor separately.";
+  if (
+    !(await window.BSConfirmation.open({
+      title: caption + "?",
+      message,
+      confirmLabel: caption,
+      danger: !place,
+    }))
+  )
+    return;
+  try {
+    await ctx.save({ action, orderId: order.id });
+    ctx.notify(
+      place
+        ? order.number + " recorded. No message was sent to the vendor."
+        : order.number + " cancelled. No message was sent to the vendor.",
+    );
+  } catch (cause) {
+    ctx.showError(cause);
+  }
+}
+
+function orderActions(ctx, order) {
+  const toolbar = node("div", "", "purchase-actions");
+  toolbar.append(button("Back to orders", () => ctx.openOrder(null)));
+  if (order.status === "draft") {
+    toolbar.append(button("Edit draft", () => editOrder(ctx, order)));
+    const place = button(
+      "Place order",
+      () => transition(ctx, order, "place", "Place order"),
+      { variant: "primary" },
+    );
+    place.disabled = orderAmount(order.lines) === null;
+    toolbar.append(place);
+  } else if (open(order)) {
+    toolbar.append(
+      button(
+        "Receive items",
+        async () => {
+          const posted = await receiveOrder(order, (receipt) =>
+            ctx.save({ action: "receive", orderId: order.id, ...receipt }),
+          );
+          if (posted) ctx.notify("Receipt saved for " + order.number + ".");
+        },
+        { variant: "primary" },
+      ),
+    );
+  }
+  toolbar.append(button("Print PO", () => window.print()));
+  if (order.status === "draft" || open(order)) {
+    const caption =
+      order.status === "partial"
+        ? "Cancel remainder"
+        : order.status === "draft"
+          ? "Cancel draft"
+          : "Cancel order";
+    toolbar.append(
+      button(caption, () => transition(ctx, order, "cancel", caption), {
+        variant: "quiet",
+      }),
+    );
+  }
+  return toolbar;
+}
+
+function linesTable(order, ctx) {
+  const table = node("table", "", "purchase-table");
+  const fields = [
+    "Item / service",
+    "Quantity",
+    "Received",
+    order.status === "cancelled" ? "Cancelled" : "Remaining",
+    "Unit price",
+    "Amount",
+  ];
+  const head = table.createTHead().insertRow(),
+    body = table.createTBody();
+  for (const title of fields) {
+    const th = node("th", title);
+    th.scope = "col";
+    head.append(th);
+  }
+  for (const line of order.lines) {
+    const row = body.insertRow();
+    const item = row.insertCell();
+    if (line.stockId) {
+      const link = node("a", lineTitle(line));
+      link.href =
+        "/inventory.html?stock=" + encodeURIComponent(line.stockId) + "#stock";
+      link.onclick = (event) => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        ctx.openStock(line.stockId);
+      };
+      item.append(link);
+    } else
+      item.append(
+        node("strong", line.description),
+        node("span", "Service", "muted"),
+      );
+    for (const value of [
+      line.quantity + " " + line.unit,
+      line.received,
+      remaining(line),
+      usd(line.unitCents),
+      usd(lineAmount(line)),
+    ]) {
+      const cell = row.insertCell();
+      cell.textContent = value;
+      cell.dataset.caption = fields[cell.cellIndex];
+    }
+  }
+  return table;
+}
+
+function receiptHistory(order) {
+  const section = node("section", "", "purchase-history");
+  section.append(node("h3", "Receipt history"));
+  for (const receipt of [...order.receipts].reverse()) {
+    const entry = node("div");
+    const when = new Date(receipt.at).toLocaleString(undefined, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    entry.append(node("strong", when + " · " + receipt.by));
+    for (const received of receipt.lines) {
+      const line = order.lines.find((line) => line.id === received.lineId);
+      entry.append(
+        node(
+          "div",
+          lineTitle(line) + " · " + received.quantity + " " + line.unit,
+        ),
+      );
+    }
+    if (receipt.note) entry.append(node("p", receipt.note, "muted"));
+    section.append(entry);
+  }
+  return section;
+}
+
+function detail(root, ctx, order) {
+  root.append(orderActions(ctx, order));
+  const sheet = node("article", "", "purchase-document");
+  const heading = node("div", "", "purchase-title");
+  heading.append(node("h2", order.number), status(order));
+  sheet.append(
+    node(
+      "strong",
+      "Building Schmidt · Purchase order",
+      "purchase-print-heading",
+    ),
+    heading,
+  );
+  const meta = node("dl", "", "purchase-meta");
+  const values = [
+    ["Vendor", order.vendor],
+    ["Buyer", order.buyer],
+    ["Vendor reference", order.reference || "—"],
+    [
+      order.orderedAt ? "Ordered" : "Created",
+      date(order.orderedAt || order.createdAt),
+    ],
+    ["Expected", date(order.expectedDate)],
+  ];
+  if (order.cancelledAt) values.push(["Cancelled", date(order.cancelledAt)]);
+  if (order.receivedAt) values.push(["Received", date(order.receivedAt)]);
+  for (const [label, value] of values) {
+    const field = node("div");
+    field.append(node("dt", label), node("dd", value));
+    meta.append(field);
+  }
+  const amount = orderAmount(order.lines);
+  const total = node("div", "", "purchase-total");
+  total.append(
+    node(
+      "span",
+      order.status === "cancelled" ? "Original total (USD)" : "Total (USD)",
+    ),
+    node("strong", usd(amount)),
+  );
+  if (order.status === "draft" && amount === null)
+    root.append(
+      node(
+        "p",
+        "Edit the draft to add a unit price on every line before placing the order.",
+        "purchase-warning",
+      ),
+    );
+  sheet.append(meta, linesTable(order, ctx), total);
+  if (order.notes) sheet.append(node("p", order.notes, "purchase-notes"));
+  root.append(sheet);
+  if (order.receipts.length) root.append(receiptHistory(order));
+}
+
+export function renderOrders(root, ctx, { orderId, stockId, newOrder } = {}) {
+  root.replaceChildren();
+  if (orderId) {
+    const order = ctx.state.orders.find((entry) => entry.id === orderId);
+    if (order) detail(root, ctx, order);
+    else
+      root.append(
+        node("p", "Purchase order unavailable."),
+        button("Back to orders", () => ctx.openOrder(null)),
+      );
+    return;
+  }
+  listing(root, ctx);
+  if (newOrder)
+    editOrder(
+      ctx,
+      null,
+      ctx.state.items.find((item) => item.id === stockId && !item.archived),
+    );
+}

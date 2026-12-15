@@ -1,6 +1,7 @@
 import { node } from "./workshop-ui.js";
+import { lineTitle } from "./purchase-dialog.js";
 import { partLabel } from "./project-presentation.js";
-import { isNewTask } from "./task-client.js";
+import { isNewTask, isOrder } from "./task-client.js";
 
 const { button } = window.BSUI;
 export const partName = (task) =>
@@ -10,8 +11,15 @@ export const projectName = (task) =>
   [task.projectNumber, task.projectName].filter(Boolean).join(" - ") ||
   "Unnamed project";
 
-function partLink(task, text) {
+function workLink(task, text) {
   const link = node("a", text);
+  if (isOrder(task)) {
+    link.href =
+      "/inventory.html?" +
+      new URLSearchParams({ order: task.opId }) +
+      "#orders";
+    return link;
+  }
   const query = new URLSearchParams({
     project: task.projectId,
     item: task.itemId,
@@ -21,7 +29,29 @@ function partLink(task, text) {
   return link;
 }
 
+function orderItems(task) {
+  const items = task.lines.map((line) => {
+    const description = lineTitle(line);
+    const amount = line.received
+      ? line.received + " of " + line.quantity + " " + line.unit + " received"
+      : line.quantity + " " + line.unit;
+    return node("span", [description, amount].filter(Boolean).join(" · "));
+  });
+  if (items.length === 1) return items[0];
+  const rows = node("details", "", "tasks-items");
+  rows.append(node("summary", task.quantity), ...items);
+  return rows;
+}
+
 function stepDetail(task) {
+  if (isOrder(task)) {
+    if (!task.expectedDate || task.bucket === "completed") return "";
+    const date = new Date(task.expectedDate + "T12:00:00");
+    return Number.isFinite(date.getTime())
+      ? "Expected " +
+          date.toLocaleDateString(undefined, { dateStyle: "medium" })
+      : "";
+  }
   if (task.bucket === "upcoming") {
     return task.waitingFor
       ? "Waiting for " + task.waitingFor
@@ -50,7 +80,11 @@ function progress(task) {
   status.append(node("strong", label));
   const detail = stepDetail(task);
   if (detail) status.append(node("span", detail));
-  for (const event of task.events || []) {
+  const events =
+    isOrder(task) && task.completedAt
+      ? [{ at: task.completedAt }]
+      : task.events || [];
+  for (const event of events) {
     const time = new Date(event.at);
     if (!Number.isFinite(time.getTime())) continue;
     const stamp = node(
@@ -69,12 +103,14 @@ function taskRow(data, task, update) {
   const row = node("li", "", "tasks-row");
   row.dataset.taskId = task.opId;
   const part = node("div", "", "tasks-part");
+  const purchase = isOrder(task);
+  const subject = purchase ? task.partNumber : partName(task);
   part.append(
-    data.admin
-      ? partLink(task, partName(task))
-      : node("strong", partName(task)),
+    data.admin ? workLink(task, subject) : node("strong", subject),
+    node("span", purchase ? task.vendor : projectName(task)),
   );
-  part.append(node("span", projectName(task)));
+  if (purchase && task.reference)
+    part.append(node("span", "Ref. " + task.reference));
 
   const operation = node("div", "", "tasks-operation");
   const title = node("strong", task.title);
@@ -82,16 +118,19 @@ function taskRow(data, task, update) {
     title.prepend(node("span", "New", "tasks-new"));
   }
   operation.append(title);
-  const source =
-    task.source === "outside" ? task.vendor || "Outside vendor" : "In-house";
-  operation.append(
-    node(
-      "span",
-      ["Step " + task.position, task.quantity, source]
-        .filter(Boolean)
-        .join(" · "),
-    ),
-  );
+  if (purchase) operation.append(orderItems(task));
+  else {
+    const source =
+      task.source === "outside" ? task.vendor || "Outside vendor" : "In-house";
+    operation.append(
+      node(
+        "span",
+        ["Step " + task.position, task.quantity, source]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+  }
   row.append(part, operation);
   if (data.admin) {
     const person = node("div", "", "tasks-person");
@@ -104,7 +143,10 @@ function taskRow(data, task, update) {
   const actions = node("div", "", "tasks-actions");
   if (task.blocked) {
     actions.append(node("span", task.blocked));
-    if (data.admin) actions.append(partLink(task, "Edit assignment"));
+    if (data.admin)
+      actions.append(
+        workLink(task, purchase ? "Review order" : "Edit assignment"),
+      );
   } else if (task.action && task.actionLabel) {
     actions.append(
       button(
@@ -133,7 +175,9 @@ export function taskList(data, visible, title, update) {
     data.admin ? "tasks-list" : "tasks-list tasks-list--member",
   );
   const header = node("div", "", "tasks-row tasks-labels");
-  const labels = ["Part / project", "Operation"];
+  const labels = visible.some(isOrder)
+    ? [visible.every(isOrder) ? "Order / vendor" : "Part / order", "Task"]
+    : ["Part / project", "Operation"];
   if (data.admin) labels.push("Assigned to");
   labels.push("Status", "Action");
   if (

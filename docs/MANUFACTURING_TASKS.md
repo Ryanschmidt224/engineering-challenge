@@ -8,6 +8,8 @@
 4. For an outside operation, choose the vendor and an internal buyer. The buyer marks it ordered, received, then complete. These actions record progress in Building Schmidt. They never send an order or message to the vendor.
 5. **My tasks** opens on the owner’s own work. **Everyone** shows the whole team. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
 
+[Purchase orders](INVENTORY.md) also appear here for the assigned buyer. Use the order’s receipt form to put delivered items into stock. Marking an outside manufacturing step received tracks progress only.
+
 The dashboard refreshes on focus, on demand and every 30 seconds while visible. **New** flags ready work. **Mark as read** applies to the current filtered list. Read markers are local to the signed-in account in this browser. No email, text or push notifications are sent.
 
 ## Give a person access

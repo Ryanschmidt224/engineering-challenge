@@ -181,6 +181,19 @@ li.tasks-row {
 .tasks-row :is(.tasks-part, .tasks-operation, .tasks-status) > :is(span, time) {
   color: var(--color-text-muted);
 }
+.tasks-items {
+  color: var(--color-text-muted);
+}
+.tasks-items summary {
+  cursor: pointer;
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.tasks-items > span {
+  display: block;
+  padding-top: var(--space-1);
+}
 .tasks-status time {
   font-size: var(--text-caption);
 }

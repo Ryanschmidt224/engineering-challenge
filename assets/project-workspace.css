@@ -647,11 +647,42 @@
   width: 4.5rem;
   text-align: center;
 }
-.project-bom-grid [data-column="Total quantity"] {
+.project-bom-stock:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-small);
+}
+.project-bom-stock > span {
+  flex: 1 1 10rem;
+}
+.project-bom-grid
+  :is(
+    [data-column="Total quantity"],
+    [data-column="On hand"],
+    [data-column="On order"],
+    [data-column="Shortage"]
+  ) {
   text-align: right;
 }
-.project-bom-grid td[data-column="Total quantity"] {
+.project-bom-grid
+  td:is(
+    [data-column="Total quantity"],
+    [data-column="On hand"],
+    [data-column="On order"],
+    [data-column="Shortage"]
+  ) {
   padding-inline-end: var(--space-4);
+}
+.project-bom-grid [data-short] {
+  color: var(--color-danger);
+  font-weight: var(--font-semibold);
+}
+.project-bom-usages > a {
+  display: inline-block;
+  padding: var(--space-2);
 }
 .project-bom-grid .project-bom-thumb {
   width: 3rem;

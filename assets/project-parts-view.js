@@ -5,6 +5,7 @@ import {
   projectNumberKey,
 } from "./project-item-model.js";
 import { node, field, checkbox } from "./workshop-ui.js";
+import { stockColumns } from "./project-bom-inventory.js";
 import { resetBOMColumns } from "./project-bom-columns.js";
 
 const optional = [
@@ -15,6 +16,7 @@ const optional = [
   "Specifications",
   "Manufacturer",
   "Mfr. part number",
+  ...stockColumns,
   "Needs attention",
   "Hidden in tree",
   "Actions",

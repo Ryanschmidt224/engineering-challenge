@@ -479,7 +479,18 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   expect((await directory()).people.map((entry) => entry.name)).not.toContain(
     "New person",
   );
-  await input.fill("R");
+  // Start the next search synchronously, before the queued dialog close.
+  await input.fill("New person");
+  await view.getByRole("option", { name: "Enter new name…" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).evaluate((cancel) => {
+    cancel.click();
+    const input = document.querySelector('[aria-label="Assigned to"].mfg-name');
+    input.focus();
+    input.value = "R";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect(dialog).toHaveCount(0);
+  await expect(input).toHaveValue("R");
   await change("rename", { id, name: "R. Smith" });
   await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
   await expect(
