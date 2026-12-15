@@ -95,6 +95,8 @@ function detail(value) {
   const { id: key, kind, value: content } = object(value);
   const row = { id: id(key), kind };
   if (kind === "photo" || kind === "instructions") row.value = id(content);
+  else if (kind === "procedure")
+    row.value = text(content, 4000, "Operation instructions", true);
   else if (["fixture", "tool", "note"].includes(kind))
     row.value = text(content, kind === "note" ? 2000 : 180, kind);
   else if (kind === "document") {
@@ -112,6 +114,10 @@ function detail(value) {
     )
       invalid("Enter an HTTP or HTTPS document link.");
     row.value = url.href;
+    if (value.name !== undefined) {
+      const name = text(value.name, 120, "Document name");
+      if (name) row.name = name;
+    }
   } else invalid("Choose a type of operation detail.");
   if (kind === "instructions" && value.photoIds !== undefined) {
     if (

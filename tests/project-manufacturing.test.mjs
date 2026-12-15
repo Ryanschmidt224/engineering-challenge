@@ -43,7 +43,13 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
         {
           id: uid(),
           kind: "document",
+          name: "Setup drawing",
           value: "https://example.test/setup.pdf",
+        },
+        {
+          id: uid(),
+          kind: "procedure",
+          value: "Machine both faces.\nLeave stock for finish grinding.",
         },
       ],
     };
@@ -71,7 +77,7 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       entries: [{ id: mill.id, title: "Mill", minutes: 920 }],
     };
     const plan = {
-      operations: [{ ...mill, details: [], setups }, service],
+      operations: [{ ...mill, details: [mill.details[2]], setups }, service],
       builds: [build],
       quantity: 4,
       rate: 60,
@@ -94,6 +100,12 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       assert.equal(f.revision(), before);
     };
     await invalid({ ...plan, operations: [mill, { ...service, partCost: 0 }] });
+    for (const detail of [
+      { ...mill.details[2], value: " " },
+      { ...mill.details[2], value: "a".repeat(4001) },
+      { ...mill.details[1], name: "a".repeat(121) },
+    ])
+      await invalid({ ...plan, operations: [{ ...mill, details: [detail] }] });
     await invalid({
       ...plan,
       operations: [

@@ -1,80 +1,140 @@
-// Pointer capture lets the same handle reorder rows with a mouse or touch.
+// A tap still opens the name editor or details. Only movement reorders.
 export function operationGrip(grip, row, list, move) {
-  let pointer = null,
-    start,
-    x,
-    y,
-    frame,
-    target,
-    after;
-  function clearTarget() {
-    target?.classList.remove("mfg-drop-before", "mfg-drop-after");
-    target = null;
+  grip.classList.add("mfg-draggable");
+  grip.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  grip.setAttribute(
+    "aria-description",
+    "In edit mode, drag or press Alt and the up or down arrow key to reorder.",
+  );
+
+  const editable = () =>
+    grip.isConnected &&
+    !grip.disabled &&
+    !grip.closest("[inert]") &&
+    grip.closest(".project-part-page.is-editing");
+  // Dropping anywhere on the adjacent row exchanges the two rows.
+  const below = (other) =>
+    Boolean(
+      row.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  function place(destination) {
+    if (!destination?.dataset.mfgOperation || !editable()) return;
+    const content = list.parentElement;
+    move(destination.dataset.mfgOperation, below(destination));
+
+    // Reordering repaints the list. Keep the same control in focus.
+    const selector = grip.matches(".mfg-type") ? ".mfg-type" : ".mfg-reveal";
+    const moved = content.querySelector(
+      '[data-mfg-operation="' + row.dataset.mfgOperation + '"] ' + selector,
+    );
+    moved?.focus({ preventScroll: true });
+    moved?.scrollIntoView({ block: "nearest" });
   }
-  function findTarget() {
-    clearTarget();
-    const hit = document
-      .elementFromPoint(x, y)
-      ?.closest("[data-mfg-operation]");
-    if (!hit || hit === row || !list.contains(hit)) return;
-    const box = hit.firstElementChild.getBoundingClientRect();
-    target = hit;
-    after = y > box.top + box.height / 2;
-    hit.classList.add(after ? "mfg-drop-after" : "mfg-drop-before");
-  }
-  function tick() {
-    if (!row.isConnected) return stop(true);
-    const bounds = list.getBoundingClientRect();
-    if (x >= bounds.left && x <= bounds.right) {
-      if (y < 45) window.scrollBy(0, -14);
-      else if (y > window.innerHeight - 45) window.scrollBy(0, 14);
-    }
-    findTarget();
-    frame = requestAnimationFrame(tick);
-  }
-  function stop(cancel) {
-    if (pointer === null) return;
-    const captured = pointer,
-      chosen = target?.dataset.mfgOperation;
-    pointer = null;
-    cancelAnimationFrame(frame);
-    frame = null;
-    clearTarget();
-    row.classList.remove("mfg-drag-source");
-    if (grip.hasPointerCapture(captured)) grip.releasePointerCapture(captured);
-    if (!cancel && chosen) move(chosen, after);
-  }
-  grip.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || pointer !== null) return;
-    pointer = event.pointerId;
-    start = event.clientY;
-    grip.setPointerCapture(pointer);
-  });
-  grip.addEventListener("pointermove", (event) => {
-    if (event.pointerId !== pointer) return;
-    ({ clientX: x, clientY: y } = event);
-    if (frame == null && Math.abs(y - start) >= 4) {
-      row.classList.add("mfg-drag-source");
-      tick();
-    }
-  });
-  grip.addEventListener("pointerup", (event) => {
-    if (event.pointerId !== pointer) return;
-    if (frame != null) {
-      ({ clientX: x, clientY: y } = event);
-      findTarget();
-    }
-    stop(false);
-  });
-  for (const event of ["pointercancel", "lostpointercapture"])
-    grip.addEventListener(event, () => stop(true));
+
+  let active = false,
+    ignoreClick = false;
   grip.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") stop(true);
-    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    if (active || !editable()) return;
     event.preventDefault();
-    const down = event.key === "ArrowDown";
-    const adjacent = down ? row.nextElementSibling : row.previousElementSibling;
-    if (adjacent?.dataset.mfgOperation)
-      move(adjacent.dataset.mfgOperation, down);
+    place(
+      event.key === "ArrowDown"
+        ? row.nextElementSibling
+        : row.previousElementSibling,
+    );
+  });
+  grip.addEventListener(
+    "click",
+    (event) => {
+      if (!ignoreClick || event.detail === 0) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  grip.addEventListener("pointerdown", (start) => {
+    if (!start.isPrimary || start.button !== 0 || active) return;
+    ignoreClick = false;
+    if (!editable()) return;
+    const { pointerId, clientY: startY } = start;
+    grip.setPointerCapture(pointerId);
+    active = true;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal, capture: true };
+    let x, y, frame, target;
+    function mark(next) {
+      if (next === target) return;
+      target?.classList.remove("mfg-drop-before", "mfg-drop-after");
+      target = next;
+      if (target)
+        target.classList.add(
+          below(target) ? "mfg-drop-after" : "mfg-drop-before",
+        );
+    }
+    function hit() {
+      const over = document
+        .elementFromPoint(x, y)
+        ?.closest("[data-mfg-operation]");
+      return over && over !== row && list.contains(over) ? over : null;
+    }
+    function tick() {
+      if (!editable()) return cancel();
+      const bounds = list.getBoundingClientRect();
+      if (x >= bounds.left && x <= bounds.right) {
+        if (y < 45 && bounds.top < 0) window.scrollBy(0, -14);
+        else if (
+          y > window.innerHeight - 45 &&
+          bounds.bottom > window.innerHeight
+        )
+          window.scrollBy(0, 14);
+      }
+      mark(hit());
+      frame = requestAnimationFrame(tick);
+    }
+    function cancel() {
+      listeners.abort();
+      active = false;
+      cancelAnimationFrame(frame);
+      mark(null);
+      row.classList.remove("mfg-drag-source");
+      if (grip.hasPointerCapture(pointerId))
+        grip.releasePointerCapture(pointerId);
+    }
+    function track(event) {
+      if (event.pointerId !== pointerId) return;
+      ({ clientX: x, clientY: y } = event);
+      if (event.type === "pointermove") {
+        if (frame == null && Math.abs(y - startY) >= 6) {
+          ignoreClick = true;
+          row.classList.add("mfg-drag-source");
+          tick();
+        }
+        return;
+      }
+      const destination =
+        event.type === "pointerup" && frame != null ? hit() : null;
+      cancel();
+      if (destination) place(destination);
+    }
+    // The initiating control can disappear on rerender during capture.
+    for (const event of [
+      "pointermove",
+      "pointerup",
+      "pointercancel",
+      "lostpointercapture",
+    ])
+      document.addEventListener(event, track, options);
+    window.addEventListener("blur", cancel, { signal: listeners.signal });
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          ignoreClick = true;
+          cancel();
+        }
+      },
+      options,
+    );
   });
 }

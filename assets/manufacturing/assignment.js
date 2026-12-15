@@ -1,8 +1,8 @@
 import { node } from "../workshop-ui.js";
-import { dialogForm } from "../dialog-form.js";
+import { icon } from "./icons.js";
 import { getTeam, addTeamName, findTeamName } from "../team-client.js";
 import { resolveEntry } from "./workflow.js";
-import { cell, field } from "./controls.js";
+import { action, cell, edit, field } from "./controls.js";
 
 const normalize = (name) =>
   name.trim().replace(/\s+/g, " ").normalize("NFKC").toLowerCase();
@@ -49,6 +49,17 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
   let team,
     generation = 0;
   const directory = {
+    saving: false,
+    async add(kind, name) {
+      directory.saving = true;
+      draft.update();
+      try {
+        return await addTeamName(kind, name);
+      } finally {
+        directory.saving = false;
+        draft.update();
+      }
+    },
     async refresh() {
       const request = ++generation;
       try {
@@ -97,46 +108,85 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
   return directory;
 }
 
-function enterName(kind, initial, max, commit, onClose) {
-  const label = kind === "vendors" ? "Vendor name" : "Person name";
+function enterName({ directory, panel, kind, initial, max, commit, restore }) {
+  const vendor = kind === "vendors";
+  const group = edit(node("div", "", "mfg-grid mfg-name-row"));
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Enter new name");
+  const label = vendor ? "Vendor name" : "Person name";
   const input = field(label, initial, null, { max, required: true });
-  input.className = "field ui-control";
-  const form = dialogForm({
-    ui: window.BSUI,
-    onClose,
-    title: "Enter new name",
-    description:
-      kind === "vendors"
-        ? "Save this vendor in Website settings for future orders."
-        : "Save this person in Website settings and assign the operation to them.",
-    submitLabel: kind === "vendors" ? "Save vendor" : "Save and assign",
-    async onSubmit() {
-      if (!input.value.trim()) throw Error("Enter a name.");
-      commit(await addTeamName(kind, input.value.trim()));
-    },
-  });
-  const caption = node("label", label, "bs-dialog-field");
-  caption.append(input);
-  form.body.append(caption);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
+  input.autocomplete = "off";
+  input.placeholder = label;
+  const message = node("span", "", "mfg-name-error");
+  message.setAttribute("role", "alert");
+  const save = action(vendor ? "Save vendor" : "Save and assign", submit);
+  const cancel = action("Cancel", dismiss);
+  const fields = node("div", "", "mfg-name-fields");
+  fields.append(input, save, cancel, message);
+  group.append(node("span", label), fields);
+  if (vendor) group.classList.add("mfg-vendor-row");
+
+  function dismiss() {
+    if (directory.saving) return;
+    group.remove();
+    restore();
+  }
+  async function submit() {
+    if (directory.saving) return;
+    if (!input.value.trim()) {
+      message.textContent = "Enter a name.";
+      input.focus();
+      return;
+    }
+    group.setAttribute("aria-busy", "true");
+    save.textContent = "Saving…";
+    try {
+      const entry = await directory.add(kind, input.value.trim());
+      if (!group.isConnected) return;
+      group.remove();
+      commit(entry);
+      directory.refresh();
+      restore();
+    } catch (error) {
+      group.removeAttribute("aria-busy");
+      save.textContent = vendor ? "Save vendor" : "Save and assign";
+      message.textContent = error.message;
+      input.focus();
+    }
+  }
+  group.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
       event.preventDefault();
-      form.submit.click();
+      event.stopPropagation();
+      dismiss();
+    } else if (event.key === "Enter" && event.target === input) {
+      event.preventDefault();
+      submit();
     }
   });
-  form.open();
+  // Keep focus in the group when the browser doesn't focus a clicked button.
+  fields.addEventListener("mousedown", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
+  });
+  group.addEventListener("focusout", (event) => {
+    if (!directory.saving && !group.contains(event.relatedTarget))
+      group.remove();
+  });
+  panel.replaceChildren(group);
+  input.focus();
 }
 
-export function assignmentCell(directory, op, kind, changed) {
+export function assignmentCell(directory, op, kind, changed, { panel }) {
   const key = keyFor(kind),
     id = key + "Id";
   const vendor = kind === "vendors";
+  const inHouse = () => vendor && op.source === "in-house";
   const label = vendor ? "Vendor name" : "Assigned to";
   const max = vendor ? 180 : 120;
   const input = field(label, "", null, { max, disabled: !!op.progress });
   const root = cell(label, input),
     reading = root.lastElementChild;
-  const list = node("div", "", "mfg-options");
   root.classList.add("mfg-assignment");
   reading.removeAttribute("title");
   input.className = "mfg-name";
@@ -145,57 +195,72 @@ export function assignmentCell(directory, op, kind, changed) {
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
+
+  const strip = edit(node("div", "", "mfg-grid mfg-name-row"));
+  if (vendor) strip.classList.add("mfg-vendor-row");
+  const list = node("div", "", "mfg-options");
   list.id = "mfg-names-" + crypto.randomUUID();
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", vendor ? "Vendors" : "People");
-  list.hidden = true;
-  input.setAttribute("aria-controls", list.id);
-  root.append(list);
+  const dismiss = action("", close);
+  dismiss.setAttribute("aria-label", "Cancel change");
+  dismiss.tabIndex = -1;
+  dismiss.append(icon("close"));
+  const caption = vendor
+    ? "Choose vendor"
+    : op.source === "outside"
+      ? "Internal buyer"
+      : "Assign to";
+  strip.append(node("span", caption), list, dismiss);
+  const visible = () => strip.parentNode === panel;
   let choices = [],
     query = "",
     active = -1,
     typed = false;
   function display() {
     const entry = directory.current(kind, op);
-    const name = entry?.name || op[key] || "";
+    const name = inHouse() ? "In house" : entry?.name || op[key] || "";
     if (!typed && input.value !== name) input.value = name;
     reading.textContent = name || (vendor ? "No vendor" : "Unassigned");
-    root.classList.toggle("mfg-archived", !!entry?.archived);
+    root.classList.toggle("mfg-archived", !inHouse() && !!entry?.archived);
   }
   function close() {
-    list.hidden = true;
+    strip.remove();
     list.replaceChildren();
     input.removeAttribute("aria-activedescendant");
+    input.removeAttribute("aria-controls");
     input.setAttribute("aria-expanded", "false");
     active = -1;
     typed = false;
     display();
   }
-  function commit(entry) {
-    if (op[id] !== entry?.id || (op[key] || "") !== (entry?.name || "")) {
+  function commit(entry, source = op.source) {
+    if (op.progress || directory.saving || !root.isConnected) return;
+    if (vendor && entry) source = "outside";
+    const dirty =
+      source !== op.source ||
+      op[id] !== entry?.id ||
+      (op[key] || "") !== (entry?.name || "");
+    if (dirty) {
+      op.source = source;
       op[key] = entry?.name || "";
       if (entry) op[id] = entry.id;
       else delete op[id];
-      changed();
     }
     close();
+    if (dirty) changed();
   }
   function create(initial) {
     close();
-    enterName(
+    enterName({
+      directory,
+      panel,
       kind,
       initial,
       max,
-      (entry) => {
-        commit(entry);
-        directory.refresh();
-      },
-      // The dialog's close event is queued. If focus has already returned
-      // and the user started another search, leave that search intact.
-      () => {
-        if (!typed) close();
-      },
-    );
+      commit,
+      restore: () => input.focus({ preventScroll: true }),
+    });
   }
   function activate(index, scroll = false) {
     active = index;
@@ -231,50 +296,54 @@ export function assignmentCell(directory, op, kind, changed) {
       item.addEventListener("click", choose);
       list.append(item);
     }
+    if (vendor && "in house".includes(query))
+      option("In house", () => commit(null, "in-house"));
     for (const entry of matches)
-      option(entry.name, () => (entry.id ? commit(entry) : create(entry.name)));
-    if (op[key] && !query)
+      option(
+        vendor && normalize(entry.name) === "in house"
+          ? entry.name + " (vendor)"
+          : entry.name,
+        () => (entry.id ? commit(entry) : create(entry.name)),
+      );
+    if (!inHouse() && op[key] && !query)
       option(vendor ? "Clear vendor" : "Unassign", () => commit(null));
     option("Enter new name…", () => create(typed ? input.value.trim() : ""));
-    list.hidden = false;
-    list.classList.toggle(
-      "mfg-align-end",
-      input.getBoundingClientRect().left > innerWidth / 2,
-    );
+    if (!visible()) panel.replaceChildren(strip);
+    input.setAttribute("aria-controls", list.id);
     input.setAttribute("aria-expanded", "true");
     activate(-1);
     list.scrollTop = 0;
   }
   function open() {
-    if (!list.hidden) return;
+    if (visible()) return;
     choices = directory.choices(kind);
     suggest();
   }
-  // A partial query never changes the plan. Only a selection, an exact
-  // directory match or deliberately clearing an existing value commits.
   input.addEventListener("directory-loaded", () => {
     display();
-    if (!list.hidden) {
+    if (visible()) {
       choices = directory.choices(kind);
       suggest();
     }
   });
-  input.addEventListener("focus", () => {
-    input.select();
+  input.addEventListener("focus", () => input.select());
+  input.addEventListener("click", () => {
+    if (!visible()) input.select();
     open();
   });
-  input.addEventListener("click", open);
   input.addEventListener("input", () => {
     typed = true;
-    if (list.hidden) open();
-    else suggest();
+    if (visible()) suggest();
+    else open();
   });
-  list.addEventListener("mousedown", (event) => event.preventDefault());
+  strip.addEventListener("mousedown", (event) => event.preventDefault());
+  // A search never changes the route on blur. For people, preserve the
+  // existing exact-match and clear behavior without saving partial names.
   input.addEventListener("blur", () => {
     const match = choices.find(
       (entry) => entry.id && normalize(entry.name) === query,
     );
-    if (typed && (!query || match)) commit(match);
+    if (!vendor && typed && (!query || match)) commit(match);
     else close();
   });
   input.addEventListener("keydown", (event) => {
@@ -288,11 +357,11 @@ export function assignmentCell(directory, op, kind, changed) {
         key === "ArrowDown" ? (active + 1) % n : (active > 0 ? active : n) - 1,
         true,
       );
-    } else if (key === "Escape" && !list.hidden) {
+    } else if (key === "Escape" && visible()) {
       event.preventDefault();
       event.stopPropagation();
       close();
-    } else if (key === "Enter" && !list.hidden) {
+    } else if (key === "Enter" && visible()) {
       event.preventDefault();
       if (active >= 0) list.children[active].click();
       else if (typed && query) list.firstElementChild.click();

@@ -2,17 +2,19 @@ import { node } from "../workshop-ui.js";
 import { action, childCount, edit, field, labeled } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { MAX_SETUPS } from "./model.js";
+import { icon } from "./icons.js";
 
 export function operationSetups(
   ctx,
   draft,
   operation,
-  { entryDrafts, openSetups, onSetupsChange, refresh },
+  { entryDrafts, openSetups, onSetupsChange, refresh, setupActions },
 ) {
   const root = node("div", "", "mfg-setups");
   const setups = operation.setups || [];
   function render(focusId) {
     root.replaceChildren();
+    setupActions.replaceChildren();
     for (const [index, setup] of setups.entries()) {
       const name = "Setup " + (index + 1);
       const section = node("details", "", "mfg-setup");
@@ -43,28 +45,40 @@ export function operationSetups(
         onDetailsChange: updateCount,
         refresh,
       });
-      const remove = action("Remove setup", async () => {
-        if (entryDrafts.get(setup.id)?.uploading) return;
-        const confirmed = await window.BSConfirmation.open({
-          title: "Remove setup",
-          message: "Remove this setup and its entries from the operation?",
-          confirmLabel: "Remove setup",
-          danger: true,
+      const controls = edit(node("div", "", "mfg-setup-controls"));
+      const remove = action("Remove setup", () => {
+        if (entryDrafts.has(setup.id)) {
+          ctx.notify("Finish or cancel this setup’s open detail first.");
+          return;
+        }
+        const keep = action("Keep", () => {
+          controls.replaceChildren(remove);
+          remove.focus();
         });
-        if (!confirmed) return;
-        setups.splice(setups.indexOf(setup), 1);
-        entryDrafts.delete(setup.id);
-        openSetups.delete(setup.id);
-        draft.save();
-        onSetupsChange();
-        render();
-        root.querySelector(".mfg-add-setup")?.focus();
+        const confirm = action("Remove setup", () => {
+          if (entryDrafts.has(setup.id)) return;
+          setups.splice(setups.indexOf(setup), 1);
+          entryDrafts.delete(setup.id);
+          openSetups.delete(setup.id);
+          draft.save();
+          onSetupsChange();
+          render();
+          setupActions.querySelector(".mfg-add-setup")?.focus();
+        });
+        confirm.classList.add("mfg-remove");
+        controls.replaceChildren(
+          node("span", "Remove this setup and all its details?"),
+          keep,
+          confirm,
+        );
+        keep.focus();
       });
+      controls.append(remove);
       section.append(
         heading,
         edit(labeled("Setup name", control)),
         details,
-        remove,
+        controls,
       );
       root.append(section);
       if (focusId === setup.id) control.focus();
@@ -79,8 +93,9 @@ export function operationSetups(
         onSetupsChange();
         render(id);
       });
-      add.classList.add("mfg-add-setup");
-      root.append(add);
+      add.classList.add("mfg-add-setup", "mfg-entry-add");
+      add.prepend(icon("plus"));
+      setupActions.append(add);
     }
   }
   render();

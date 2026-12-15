@@ -48,6 +48,19 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     }
     return result;
   }
+  // Project edits and task transitions share a revision. Invalidate late
+  // snapshots and never roll a newer token back on a replay.
+  function acceptRevision(projectId, expectedRevision, revision) {
+    loadSequence++;
+    if (
+      state?.project.id !== projectId ||
+      (state.project.revision !== expectedRevision &&
+        state.project.revision !== revision)
+    )
+      return false;
+    state.project.revision = revision;
+    return true;
+  }
   async function write(
     projectId,
     path,
@@ -81,13 +94,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
         (value) => typeof value?.revision === "string" && !!value.revision,
       );
       entry.confirmed = true;
-      loadSequence++;
-      if (
-        state?.project.id === projectId &&
-        (state.project.revision === expectedRevision ||
-          state.project.revision === result.revision)
-      )
-        state.project.revision = result.revision;
+      acceptRevision(projectId, expectedRevision, result.revision);
       return result;
     };
     entry.running = task();
@@ -196,6 +203,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     request,
     cachedProject,
     load,
+    acceptRevision,
     write,
     upload,
     acknowledge,

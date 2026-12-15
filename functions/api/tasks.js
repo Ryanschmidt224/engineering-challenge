@@ -279,6 +279,11 @@ export async function updateTask(db, identity, body) {
     );
     return {
       next: action === "complete" ? stepName(identity, ops, index + 1) : "",
+      // Let the owner patch only the server-controlled fields in an open part.
+      ...(admin && {
+        assigneeId: op.assigneeId,
+        progress: op.progress ?? null,
+      }),
     };
   });
 }
