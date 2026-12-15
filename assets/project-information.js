@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { costRows } from "./cost-model.js";
 import { recordedPrice } from "./cost-model.js";
 import { systemLabel } from "./system-labels.js";
@@ -259,12 +260,7 @@ export function recordVersionView(
     );
     if (file?.content_type?.startsWith("image/")) {
       const image = node("img");
-      image.src =
-        "/api/project-engine/projects/" +
-        ctx.projectId +
-        "/files/" +
-        id +
-        "?inline=1";
+      image.src = projectPhotoUrl(ctx.projectId, id, "preview");
       image.alt = named.find((entry) => entry.name)?.name || file.name;
       image.loading = "lazy";
       image.className = "project-picture";
@@ -456,12 +452,7 @@ export function savedPartView(ctx, event, configuration) {
   renderHistoryEntryDetails(event.payload.entryDetails, body, {
     ui: window.BSUI,
     archive: event.type === "archived",
-    imageUrlFor: (id) =>
-      "/api/project-engine/projects/" +
-      ctx.projectId +
-      "/files/" +
-      id +
-      "?inline=1",
+    imageUrlFor: (id) => projectPhotoUrl(ctx.projectId, id, "thumb"),
   });
   if (!snapshot) {
     if (configuration) body.append(configurationView(configuration));

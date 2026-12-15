@@ -31,7 +31,7 @@ export async function commandBody(request,max=256000){
 }
 // A replay is resolved before domain reads (including number allocation). The
 // route and target are fingerprinted so another action cannot reuse a receipt.
-export async function handleProjectWorkspace(request,env,owner){
+export async function handleProjectWorkspace(request,env,owner,ctx){
  const url=new URL(request.url),base="/api/project-engine/projects",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
  if(!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  let body;
@@ -42,6 +42,8 @@ export async function handleProjectWorkspace(request,env,owner){
   if(settings&&method==="PATCH")body=await websiteSettingsBody(request);
   if(!settings&&!reminder&&!importing&&!["GET","PUT"].includes(method))body=await commandBody(request);
   if(path.length&&!uuid(path[0]))throw new ProjectNotFound();
+  // Reading a file never creates or migrates a project. Authorize and find it in one query.
+  if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db);
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
   if(settings)return engineJSON(await websiteSettingsResponse(db,body));
@@ -72,8 +74,11 @@ export async function handleProjectWorkspace(request,env,owner){
    if(area==="occurrences"&&path.length===4&&["archive-preview","restore-preview"].includes(action))return engineJSON(await lifePreview(db,project,id,action==="restore-preview"));
    if(area==="export"&&path.length===2)return await exportProject(env,project);
    if(area==="automatic-backups"&&path.length===2)return await automaticBackupsResponse(env,project,url.searchParams.get("id"));
-   if(area==="files"&&path.length===3)return await downloadFile(env,project,id,url.searchParams.get("inline")==="1");
-   if(path.length===2&&area==="state")return engineJSON(await workspaceState(db,project));
+   if(path.length===2&&area==="state"){
+    // Only compare after checking current ownership and deletion status.
+    if(request.headers.get("x-loaded-project-revision")===project.revision)return engineJSON({unchanged:true});
+    return engineJSON(await workspaceState(db,project));
+   }
    if(area==="history"&&path.length===2)return engineJSON(await historyPage(db,projectId,url.searchParams));
    if(area==="history"&&path.length===3)return engineJSON(await eventDetail(db,projectId,id));
    if(area==="configurations"&&path.length===3&&uuid(id)){

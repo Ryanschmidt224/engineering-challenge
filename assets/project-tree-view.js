@@ -117,6 +117,7 @@ export function renderProjectTree(
     onShowDocuments = () => {},
     showWorkshop = true,
     onShowWorkshop = () => {},
+    onShowAssembly = ctx.refresh,
     selectedOccurrence,
     summarySelected = false,
     collapsed = new Set(),
@@ -191,11 +192,12 @@ export function renderProjectTree(
     filters.append(
       checkbox("Show top assembly", showTopAssembly, (value) => {
         setShowAssemblyRow(ctx.projectId, value);
-        void ctx.refresh();
+        onShowAssembly();
       }),
     );
   const selectedIds = new Set(),
     checkboxes = new Map(),
+    rows = new Map(),
     selection = node("div", "", "project-tree-selection-tools"),
     selectionCount = node("span"),
     selectItems = button("Select items", () => setSelecting(!selecting), {
@@ -419,13 +421,18 @@ export function renderProjectTree(
     });
   root.classList.add("project-tree-root");
   root.setAttribute("aria-label", "Open project details");
-  root.setAttribute(
-    "aria-current",
-    String(
-      summarySelected ||
-        (combined && selectedOccurrence === assembly.occurrence.id),
-    ),
-  );
+  function selectCurrent(id, projectSelected) {
+    rows.get(selectedOccurrence)?.setAttribute("aria-current", "false");
+    selectedOccurrence = id;
+    anchor = id;
+    if (selecting) setSelecting(false);
+    root.setAttribute(
+      "aria-current",
+      String(projectSelected || !!(combined && id === assembly.occurrence.id)),
+    );
+    rows.get(id)?.setAttribute("aria-current", "true");
+  }
+  nav.bsSelectCurrent = selectCurrent;
   root.append(
     node("strong", projectLabel(state.project)),
     node("span", "Project details", "project-tree-root-caption"),
@@ -524,10 +531,8 @@ export function renderProjectTree(
         row.classList.add("project-tree-part-names");
         row.append(specific);
       }
-      row.setAttribute(
-        "aria-current",
-        String(occurrence.id === selectedOccurrence),
-      );
+      row.setAttribute("aria-current", "false");
+      rows.set(occurrence.id, row);
       row.dataset.occurrenceId = occurrence.id;
       const more = button("⋯", () => menu(), { variant: "quiet", small: true });
       more.setAttribute("aria-label", "Actions for " + item.name);
@@ -667,5 +672,6 @@ export function renderProjectTree(
     return list;
   }
   children(rootParent, nav);
+  selectCurrent(selectedOccurrence, summarySelected);
   return nav;
 }

@@ -302,3 +302,40 @@ test("Calc/Ref shows material-specific sheet metal gauges and converts thickness
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(page.getByRole("link", { name: "Metal Supermarkets gauge chart" })).toHaveAttribute("href", "https://www.metalsupermarkets.com/sheet-metal-gauge-chart/");
 });
+
+test("Calc/Ref loads tools on demand and Back can interrupt a slow module", async ({page}) => {
+  const tools = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    const tool = path.match(/\/(basic-calculators|bolts-threads(?:-data)?|dc-wire-power-ui|material-properties(?:-data)?|sheet-metal-reference|wire-resistance-ui)(?:-[A-Z0-9]+)?\.js$/);
+    if (tool) tools.push(tool[1]);
+  });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(/\/sheet-metal-reference(?:-[A-Z0-9]+)?\.js$/, async route => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(path);
+  const openSheet = page.getByRole("button", {name:"Open Sheet metal", exact:true});
+  await expect(openSheet).toBeVisible();
+  expect(tools).toEqual([]);
+  await openSheet.click();
+  await expect(page.locator(".calculator-detail [role=status]")).toHaveText("Loading…");
+  await page.getByRole("button", {name:"Back to Calc/Ref"}).click();
+  await page.getByRole("button", {name:"Open Ohm's law"}).click();
+  await expect(page.getByLabel("Voltage (V)", {exact:true})).toBeVisible();
+  release();
+  await page.getByRole("button", {name:"Back to Calc/Ref"}).click();
+  await openSheet.click();
+  await expect(page.getByRole("table", {name:/Sheet metal gauge thickness/})).toBeVisible();
+  expect(tools).toEqual(["sheet-metal-reference", "basic-calculators"]);
+});
+
+test("a failed calculator import leaves the directory accessible and can recover on reload", async ({page}) => {
+  await page.route(/\/bolts-threads(?:-[A-Z0-9]+)?\.js$/, route => route.abort(), {times:1});
+  await page.goto(path + "#bolts-threads");
+  await expect(page.getByRole("button", {name:"Back to Calc/Ref"})).toBeVisible();
+  await page.getByRole("button", {name:"Reload page"}).click();
+  await expect(page.getByRole("button", {name:"Taps",exact:true})).toBeVisible();
+});

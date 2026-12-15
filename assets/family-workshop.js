@@ -110,8 +110,18 @@ async function run(operation) {
     $("#category-tree").inert = false;
   }
 }
-async function refresh() {
+const productsByFamily = new Map();
+async function loadCatalog() {
   data = await requestWorkshop();
+  productsByFamily.clear();
+  for (const product of data.products) {
+    if (!productsByFamily.has(product.family_id))
+      productsByFamily.set(product.family_id, []);
+    productsByFamily.get(product.family_id).push(product);
+  }
+}
+async function refresh() {
+  await loadCatalog();
   renderNavigation();
 }
 function updateLocation() {
@@ -207,6 +217,9 @@ function renderNavigation() {
     }
   };
   build(null, tree);
+  renderFamilyList();
+}
+function renderFamilyList() {
   const query = $("#catalog-search").value.toLowerCase().trim(),
     categories = selectedCategory
       ? descendantCategories(selectedCategory)
@@ -217,9 +230,7 @@ function renderNavigation() {
     .filter((f) => active(f) && (!categories || categories.has(f.category_id)))
     .filter((f) => {
       if (!query) return true;
-      const products = data.products.filter(
-        (p) => p.family_id === f.id && active(p),
-      );
+      const products = (productsByFamily.get(f.id) || []).filter(active);
       return [
         f.name,
         f.description,
@@ -235,8 +246,8 @@ function renderNavigation() {
         .includes(query);
     })
     .sort((a, b) => a.name.localeCompare(b.name))) {
-    const count = data.products.filter(
-      (p) => p.family_id === item.id && !p.archived,
+    const count = (productsByFamily.get(item.id) || []).filter(
+      (p) => !p.archived,
     ).length;
     const entry = listCard(
       "",
@@ -308,7 +319,7 @@ function newProduct() {
 }
 async function finishDraft(entity, result) {
   try {
-    await refresh();
+    await loadCatalog();
   } catch (error) {
     throw Error(
       "Saved, but the page could not refresh. Your fields are retained. Press Save again to refresh without repeating the save. " +
@@ -650,9 +661,7 @@ function renderFamilyRead(record) {
   detail.append(familyDetails.root);
   const related = panel("Products");
   const list = node("div", "", "product-list");
-  for (const product of data.products.filter(
-    (p) => p.family_id === record.id && active(p),
-  ))
+  for (const product of (productsByFamily.get(record.id) || []).filter(active))
     list.append(
       button(
         product.name +
@@ -964,7 +973,7 @@ const { productPhotos, renderAttachments } = workshopReferences({
   dialog,
 });
 $("#add-family").onclick = newFamily;
-$("#catalog-search").oninput = renderNavigation;
+$("#catalog-search").oninput = renderFamilyList;
 $("#show-archived").onchange = () => {
   renderNavigation();
   renderDetail();
@@ -992,7 +1001,7 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 try {
-  await refresh();
+  await loadCatalog();
   selectedFamily = params.get("family") || "";
   selectedProduct = params.get("product") || "";
   const product = data.products.find(

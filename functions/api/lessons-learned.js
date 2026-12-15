@@ -1,3 +1,4 @@
+import { photoPreview } from "./photo-preview.js";
 import {
   catalogDeletePreview,
   deleteUnusedCatalogItem,
@@ -71,9 +72,13 @@ export async function lessonsSnapshot(db, { archived = false } = {}) {
         "SELECT * FROM lessons WHERE archived=? ORDER BY updated_at DESC",
       )
       .bind(archived ? 1 : 0),
-    db.prepare(
-      "SELECT id,bit_id,title,media_type,size,created_at FROM lesson_photos WHERE archived=0 ORDER BY created_at",
-    ),
+    db
+      .prepare(
+        `SELECT p.id,p.bit_id,p.title,p.media_type,p.size,p.created_at
+       FROM lesson_photos p JOIN lessons l ON l.id=p.bit_id
+       WHERE p.archived=0 AND l.archived=? ORDER BY p.created_at`,
+      )
+      .bind(archived ? 1 : 0),
   ]);
   return { bits: bits.results.map(parseBit), photos: photos.results };
 }
@@ -273,7 +278,7 @@ export async function handleLessons(request, env) {
   }
 }
 
-export async function handleLessonPhoto(request, env) {
+export async function handleLessonPhoto(request, env, ctx) {
   const denied = await access(request, env);
   if (denied) return denied;
   if (!env.PHOTOS)
@@ -290,6 +295,14 @@ export async function handleLessonPhoto(request, env) {
       .bind(id)
       .first();
     if (!record) return json({ error: "Photo not found" }, 404);
+    const preview = await photoPreview(
+      env,
+      url,
+      record.r2_key,
+      record.media_type,
+      ctx,
+    );
+    if (preview) return preview;
     const object = await env.PHOTOS.get(record.r2_key);
     if (!object) return json({ error: "Photo bytes are missing" }, 404);
     return new Response(object.body, {

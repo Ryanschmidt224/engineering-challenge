@@ -3,6 +3,24 @@ import { requestResult } from "./request-result.js";
 import { actionBar, uploadPanel } from "./photo-editor.js";
 import { node, button, panel } from "./workshop-ui.js";
 
+// Keep links to originals, including any signed parameters on remote images.
+export function workshopThumbnail(file, original, first) {
+  const image = node("img", "", "photo-thumb");
+  image.loading = first ? "eager" : "lazy";
+  image.decoding = "async";
+  image.alt = file.title;
+  if (!file.url) {
+    image.dataset.workshopPhoto = "";
+    image.title = "Double-click for full size";
+    image.tabIndex = 0;
+    image.onkeydown = (event) => {
+      if (event.key === "Enter") window.BSPhotoViewer.open(image);
+    };
+  }
+  image.src = file.url ? original : original + "&size=thumb";
+  return image;
+}
+
 // Product photos use the existing Workshop attachment storage and shared upload
 // controls. Stable upload IDs make a retry after a lost response safe.
 export function workshopProductPhotos({
@@ -32,13 +50,11 @@ export function workshopProductPhotos({
       !file.archived && file.product_id === product.id && file.kind === "photo",
   )) {
     const row = node("li"),
-      link = node("a", file.title),
-      image = node("img", "", "photo-thumb");
+      link = node("a", file.title);
     link.href = file.url || "/api/workshop/file?id=" + file.id;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    image.src = link.href;
-    image.alt = file.title;
+    const image = workshopThumbnail(file, link.href, !list.childElementCount);
     row.append(image, link);
     if (canEdit)
       actionBar(image, {

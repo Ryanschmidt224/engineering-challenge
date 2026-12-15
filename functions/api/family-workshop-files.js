@@ -1,3 +1,4 @@
+import { photoPreview } from "./photo-preview.js";
 import { isCadFileName } from "../../assets/cad-link-model.js";
 import { isAdmin } from "./auth.js";
 import { initializeWorkshop, workshopSnapshot } from "./workshop-db.js";
@@ -85,7 +86,7 @@ export async function readWorkshopBytes(request, max = maxBytes) {
   }
   return bytes;
 }
-export async function handleFamilyWorkshopFile(request, env) {
+export async function handleFamilyWorkshopFile(request, env, ctx) {
   const denied = await access(request, env);
   if (denied) return denied;
   const url = new URL(request.url),
@@ -99,6 +100,14 @@ export async function handleFamilyWorkshopFile(request, env) {
       .first();
     if (!record) return json({ error: "File not found" }, 404);
     if (record.url) return Response.redirect(record.url, 302);
+    const preview = await photoPreview(
+      env,
+      url,
+      record.r2_key,
+      record.media_type,
+      ctx,
+    );
+    if (preview) return preview;
     const object = await env.PHOTOS.get(record.r2_key);
     if (!object) return json({ error: "File bytes are missing" }, 404);
     const inline = [

@@ -313,3 +313,24 @@ test("saved revision edits change the explanation and photo links while retainin
   assert.equal((await f.call("/history?q=Old%20wording")).result.total,0);
  }finally{f.db.close();}
 });
+
+test("project revision check skips the workspace batch only for the current owner and version",async()=>{
+ const f=await fixture();
+ try{
+  const loaded=f.revision();
+  const request=()=>new Request(origin+"/api/project-engine/projects/"+f.projectId+"/state",{
+   headers:{"x-loaded-project-revision":loaded}
+  });
+  const batch=f.db.batch.bind(f.db);
+  let batches=0;
+  f.db.batch=(statements)=>{batches++;return batch(statements);};
+  const unchanged=await handleProjectWorkspace(request(),f.env,f.owner);
+  assert.deepEqual(await unchanged.json(),{unchanged:true});
+  assert.equal(batches,0);
+  assert.equal((await handleProjectWorkspace(request(),f.env,{id:"other-owner"})).status,404);
+  await f.call("","PATCH",{name:"Changed elsewhere"});
+  const refreshed=await (await handleProjectWorkspace(request(),f.env,f.owner)).json();
+  assert.equal(refreshed.project.name,"Changed elsewhere");
+  assert.equal(refreshed.items[0].id,f.itemId);
+ }finally{f.db.close();}
+});

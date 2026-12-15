@@ -126,6 +126,7 @@ export function initLessons(root) {
     quality: "",
     busy: false,
     archiveView: false,
+    archiveLoaded: false,
     paused: false,
   };
 
@@ -191,15 +192,31 @@ export function initLessons(root) {
     if (state.draft?.dirty) event.preventDefault();
   });
 
+  // Keep the active list usable if the archive is slow or temporarily unavailable.
+  async function loadArchive() {
+    if (state.archiveLoaded) return true;
+    try {
+      const archived = await request(api + "?archived=1");
+      const ids = new Set(archived.bits.map((bit) => bit.id));
+      state.bits = [
+        ...state.bits.filter((b) => !b.archived && !ids.has(b.id)),
+        ...archived.bits,
+      ];
+      for (const photo of archived.photos) state.photos.set(photo.id, photo);
+      state.archiveLoaded = true;
+      say("");
+      return true;
+    } catch (error) {
+      say("Could not open archived lessons. " + error.message, true);
+      return false;
+    }
+  }
+
   async function load() {
-    const [live, archived] = await Promise.all([
-      request(api),
-      request(api + "?archived=1"),
-    ]);
-    state.bits = [...live.bits, ...archived.bits];
-    state.photos = new Map(
-      [...live.photos, ...archived.photos].map((p) => [p.id, p]),
-    );
+    const live = await request(api);
+    state.bits = live.bits;
+    state.photos = new Map(live.photos.map((p) => [p.id, p]));
+    state.archiveLoaded = false;
     if (!state.draft) {
       try {
         const draft = JSON.parse(sessionStorage.getItem(draftKey));
@@ -214,8 +231,16 @@ export function initLessons(root) {
         }
       } catch {}
     }
-    if (!current() && !state.draft)
-      state.selected = state.bits.find((b) => !b.archived)?.id || "";
+    if (!state.draft) {
+      // A bookmarked ?bit= URL can point to an archived lesson.
+      if (state.archiveView || (state.selected && !current())) {
+        if (!(await loadArchive())) state.archiveView = false;
+      }
+      if (current()) state.archiveView = !!current().archived;
+      else
+        state.selected =
+          state.bits.find((b) => !!b.archived === state.archiveView)?.id || "";
+    }
     render();
   }
 
@@ -225,7 +250,17 @@ export function initLessons(root) {
     else state.bits = state.bits.map((b) => (b.id === record.id ? record : b));
   }
 
-  function select(id, { edit = false } = {}) {
+  function showLesson(id) {
+    state.selected = id;
+    state.archiveView = !!current()?.archived;
+    state.draft = null;
+    state.paused = false;
+    persistDraft();
+    rememberLocation();
+    render();
+  }
+
+  function select(id) {
     if (state.busy || id === state.selected) return;
     return run(async () => {
       if (state.pendingPhotos)
@@ -233,13 +268,7 @@ export function initLessons(root) {
           "Retry the pending photo upload before leaving this lesson.",
         );
       await save();
-      state.selected = id;
-      state.draft = null;
-      state.paused = false;
-      persistDraft();
-      rememberLocation();
-      if (edit) startEditing();
-      render();
+      showLesson(id);
     });
   }
 
@@ -267,6 +296,13 @@ export function initLessons(root) {
           "Retry the pending photo upload before adding another lesson.",
         );
       await save();
+      // An unresolved [[link]] can refer to an archived title or alias.
+      // Check before starting a new lesson with the same name.
+      if (happened && !state.archiveLoaded) {
+        if (!(await loadArchive())) return;
+        const linked = titleIndex(state.bits).get(nameKey(happened));
+        if (linked) return showLesson(linked.id);
+      }
       const record = {
         id: newId(),
         happened,
@@ -568,6 +604,7 @@ export function initLessons(root) {
                 "Retry the pending photo upload before leaving this lesson.",
               );
             await save();
+            if (!state.archiveView && !(await loadArchive())) return;
             state.draft = null;
             state.archiveView = !state.archiveView;
             state.selected =
@@ -600,7 +637,7 @@ export function initLessons(root) {
             class: "ib-link" + (part.target ? "" : " ib-link--new"),
             title: part.target
               ? "Open " + part.name
-              : "Start a new lesson called " + part.name,
+              : "Open or start a lesson called " + part.name,
             text: part.text,
             onclick: () =>
               part.target ? select(part.target.id) : addBit(part.name),
@@ -614,7 +651,7 @@ export function initLessons(root) {
     const photo = state.photos.get(id);
     return h("img", {
       class: className,
-      src: photoUrl(id),
+      src: photoUrl(id) + "&size=thumb",
       alt: photo?.title || "Photo",
       loading: "lazy",
     });

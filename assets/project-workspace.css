@@ -1173,7 +1173,7 @@
   gap: var(--space-3);
   padding-top: var(--space-2);
 }
-.project-log-files a {
+.project-log-files > * {
   max-width: min(100%, 11rem);
   overflow-wrap: anywhere;
 }

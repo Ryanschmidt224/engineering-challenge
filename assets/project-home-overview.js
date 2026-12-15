@@ -5,7 +5,7 @@ import { money } from "./cost-model.js";
 import { projectHomeData } from "./project-home-model.js";
 import { projectNumber } from "./project-identity.js";
 import { partLabel } from "./project-presentation.js";
-import { photosFor } from "./project-media.js";
+import { galleryEntries, photosFor } from "./project-media.js";
 import { projectTree } from "./project-tree-model.js";
 import { summaryAssembly } from "./project-root-view.js";
 import { cadLinkRows } from "./cad-link-view.js";
@@ -34,24 +34,7 @@ function photoGallery(ctx) {
     );
     if (assembly) photos = photosFor(state, assembly.item.id);
   }
-  const entries = photos
-    .map((row) => ({
-      row,
-      file: state.files.find((file) => file.id === row.file_id),
-    }))
-    .filter(
-      ({ file }) =>
-        file && /^image\/(jpeg|png|webp|gif|avif)$/.test(file.content_type),
-    )
-    .map(({ row, file }) => ({
-      src:
-        "/api/project-engine/projects/" +
-        ctx.projectId +
-        "/files/" +
-        file.id +
-        "?inline=1",
-      alt: row.caption || file.name,
-    }));
+  const entries = galleryEntries(ctx, photos);
   root.bsPhotoGallery = () => entries;
   if (!entries.length) {
     root.append(
@@ -64,8 +47,15 @@ function photoGallery(ctx) {
     count = node("span"),
     nav = node("div", "", "project-home-photo-nav");
   image.decoding = "async";
+  image.fetchPriority = "high";
+  image.title = "Double-click for full size";
+  image.tabIndex = 0;
+  image.onkeydown = (event) => {
+    if (event.key === "Enter") window.BSPhotoViewer.open(image);
+  };
   const show = () => {
-    image.src = entries[index].src;
+    image.dataset.photoId = entries[index].id;
+    image.src = entries[index].src + "&size=preview";
     image.alt = entries[index].alt;
     count.textContent = index + 1 + " / " + entries.length;
   };

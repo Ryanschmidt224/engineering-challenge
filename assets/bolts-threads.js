@@ -1,3 +1,4 @@
+import { referenceHash } from "./calculator-catalog.js";
 import {
   rows,
   tapProducts,
@@ -30,7 +31,7 @@ import {
   tapDepthColumns,
   tapTravelColumn,
 } from "./tap-reference-fields.js";
-export const referenceHash = "#bolts-threads";
+export { referenceHash };
 export function renderBoltsThreads(mount) {
   mount.classList.add("bolt-reference");
   mount.innerHTML = referenceMarkup;

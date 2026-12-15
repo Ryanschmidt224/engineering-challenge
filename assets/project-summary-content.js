@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { websiteSettings } from "./website-settings-client.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { normalizeOverview } from "./project-overview-model.js";
@@ -349,12 +350,7 @@ export function projectDetailsSection(ctx) {
         p.body.append(fileLink(ctx, f));
         if (/^image\/(png|jpeg|webp|gif|avif)$/.test(f.content_type)) {
           const image = node("img", "", "project-summary-photo");
-          image.src =
-            "/api/project-engine/projects/" +
-            ctx.projectId +
-            "/files/" +
-            f.id +
-            "?inline=1";
+          image.src = projectPhotoUrl(ctx.projectId, f.id, "preview");
           image.alt = f.name;
           image.loading = "lazy";
           p.body.append(image);

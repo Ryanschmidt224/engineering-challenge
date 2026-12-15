@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "../project-photo-urls.js";
 import { unusedProjectDeleteControl } from "../project-unused-delete.js";
 import { instructionTree, recordTree } from "../project-instruction-model.js";
 import { retireInstruction } from "../project-editors.js";
@@ -5,12 +6,7 @@ import { revisions } from "./revisions.js";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function instructionRepository(ctx, item) {
   const state = () => ctx.client.state;
-  const fileUrl = (id) =>
-    "/api/project-engine/projects/" +
-    ctx.projectId +
-    "/files/" +
-    id +
-    "?inline=1";
+  const fileUrl = (id) => projectPhotoUrl(ctx.projectId, id);
   const photos = (ids, names = {}) =>
     ids.flatMap((id) => {
       const f = state().files.find((f) => f.id === id);

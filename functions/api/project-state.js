@@ -10,9 +10,10 @@ export async function rows(db,sql,...values){return (await statement(db,sql,...v
 export function decode(row){return row&&Object.fromEntries(Object.entries(row).map(([key,value])=>[key,key==="is_assembly"?!!value:["photo_ids","fields","snapshot","payload","step_snapshot","removed_path","retired_path","requirements","members"].includes(key)&&value!==null?JSON.parse(value):value]));}
 export class ProjectNotFound extends Error {constructor(message="Project or item not found."){super(message);this.status=404;}}
 export const text=(value,max,label,required=false)=>{if(value===undefined)value="";if(typeof value!=="string"||value.length>max||value.includes("\0")||required&&!value.trim())throw Error(label+" must be valid text"+(required?" (required)":"")+" of at most "+max+" characters.");return value.trim();};
+export const ownedProjectFilter="p.id=? AND p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)";
 export async function ownedProject(db,id,actor){
  if(!uuid(id))throw new ProjectNotFound();
- const project=await statement(db,"SELECT p.*,n.project_number FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE p.id=? AND p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)",id,actor).first();if(!project)throw new ProjectNotFound();return project;
+ const project=await statement(db,"SELECT p.*,n.project_number FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE "+ownedProjectFilter,id,actor).first();if(!project)throw new ProjectNotFound();return project;
 }
 export function expectedProject(project,input){if(project.revision!==input.expectedRevision)throw new CommandConflict();}
 export async function unchangedProject(db,project,input){const row=await statement(db,"SELECT revision FROM engine_projects WHERE id=? AND owner_id=?",project.id,input.actorId).first();if(row?.revision!==input.expectedRevision)throw new CommandConflict();return {ok:true,noop:true,revision:row.revision};}

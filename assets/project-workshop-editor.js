@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { beginActivity } from "./activity-feedback.js";
 import { costRows, workshopCost } from "./cost-model.js";
 import { addWorkshopPart } from "./project-workshop-browser.js";
@@ -397,7 +398,8 @@ export function workshopSourceView(ctx, item) {
       ) {
         const image = node("img", "", "project-picture");
         image.alt = document.title;
-        image.src = a.href + "?inline=1";
+        image.loading = "lazy";
+        image.src = projectPhotoUrl(ctx.projectId, file.id, "preview");
         section.body.append(image);
       }
     } else if (isWebUrl(document.url)) {

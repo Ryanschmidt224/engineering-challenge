@@ -103,13 +103,43 @@ for(const width of [390,1440])test("product photos are visible, save independent
  await photos.getByRole("button",{name:"+ Add photo",exact:true}).click();await photos.locator('input[type="file"]').setInputFiles(workshopPhoto);
  await expect(page.locator("#workshop-status")).toHaveText("Photos saved.");await expect(photos.getByRole("img",{name:"bench.webp",exact:true})).toBeVisible();
  let state=await snapshot(page);expect(state.attachments).toHaveLength(1);expect(state.attachments[0]).toMatchObject({product_id:product.id,family_id:null,kind:"photo"});expect(state.products[0].revision).toBe(product.revision);
- await page.reload();await expect(photos.getByRole("img",{name:"bench.webp",exact:true})).toBeVisible();expect(await photos.locator("img").evaluate(image=>image.naturalWidth)).toBeGreaterThan(0);
+ const original="/api/workshop/file?id="+state.attachments[0].id;
+ await expect(photos.getByRole("link",{name:"bench.webp"})).toHaveAttribute("href",original);
+ await expect(photos.getByRole("img")).toHaveAttribute("src","http://127.0.0.1:4173"+original+"&size=thumb");
+ await photos.getByRole("img").dblclick();
+ const viewer=page.getByRole("dialog",{name:"Full-screen photo"});
+ await expect(viewer.getByRole("img")).toHaveAttribute("src","http://127.0.0.1:4173"+original);
+ await expect(viewer.getByRole("link",{name:"Download original"})).toHaveAttribute("href","http://127.0.0.1:4173"+original);
+ await viewer.getByRole("button",{name:"Close full-screen photo"}).click();
+ await page.reload();await expect(photos.getByRole("img",{name:"bench.webp",exact:true})).toBeVisible();
+ await expect.poll(()=>photos.locator("img").evaluate(image=>image.naturalWidth)).toBeGreaterThan(0);
  await page.getByRole("button",{name:"Edit product",exact:true}).click();await page.getByLabel("Product name",{exact:true}).fill("Still an unsaved draft");
  await photos.getByRole("button",{name:"+ Add photo",exact:true}).click();await photos.locator('input[type="file"]').setInputFiles({...workshopPhoto,name:"second.webp"});
  await expect(page.locator("#workshop-status")).toHaveText("Photos saved. Your other edits are still unsaved.");await expect(page.getByLabel("Product name",{exact:true})).toHaveValue("Still an unsaved draft");
  state=await snapshot(page);expect(state.products[0].name).toBe(product.name);expect(state.attachments).toHaveLength(2);
  await page.getByRole("button",{name:"Cancel",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Discard changes",exact:true}).click();
  await expect(photos.getByRole("img")).toHaveCount(2);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath("workshop-product-photos.png"),fullPage:true});
+});
+test("family photo links retain their originals and searching preserves categories",async({page})=>{
+ const product=await post(page,"product",productRecord());
+ const remote="https://example.test/image.webp?foo=bar&token=abc";
+ await page.route(remote,route=>route.fulfill({contentType:workshopPhoto.mimeType,body:workshopPhoto.buffer}));
+ await post(page,"attachment",{id:crypto.randomUUID(),owner_type:"family",owner_id:product.family_id,title:"External",kind:"photo",url:remote});
+ const upload=await page.request.post("/api/workshop/file?owner=family&id="+product.family_id,{
+  headers:{origin:"http://127.0.0.1:4173","x-file-name":workshopPhoto.name},data:workshopPhoto.buffer
+ });
+ expect(upload.ok()).toBe(true);
+ const original="/api/workshop/file?id="+(await upload.json()).id;
+ await page.goto("/workshop.html?family="+product.family_id);
+ await expect(detail(page).getByRole("link",{name:"External",exact:true})).toHaveAttribute("href",remote);
+ await expect(detail(page).getByRole("img",{name:"External",exact:true})).toHaveAttribute("src",remote);
+ await expect(detail(page).getByRole("link",{name:workshopPhoto.name,exact:true})).toHaveAttribute("href",original);
+ await expect(detail(page).getByRole("img",{name:workshopPhoto.name,exact:true})).toHaveAttribute("src","http://127.0.0.1:4173"+original+"&size=thumb");
+ const category=await page.locator("#category-tree .category-button").first().elementHandle();
+ await page.locator("#catalog-search").fill(product.mpn);
+ await expect(page.locator("#family-list .family-card")).toHaveCount(1);
+ await expect(page.locator("#family-list .family-card")).toContainText("1 product");
+ expect(await category.evaluate(el=>el.isConnected)).toBe(true);
 });
 test("product photo retry after a committed lost response does not duplicate bytes or attachments",async({page})=>{
  const product=await post(page,"product",productRecord());await page.goto("/workshop.html?product="+product.id);const photos=page.getByRole("region",{name:"Product photos",exact:true});let uploads=0;const ids=[];

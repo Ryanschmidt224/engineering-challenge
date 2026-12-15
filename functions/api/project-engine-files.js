@@ -1,9 +1,10 @@
+import {photoPreview} from "./photo-preview.js";
 import {requireNonCadUpload} from "../../assets/cad-link-model.js";
 import {unchanged} from "./project-workspace-commands.js";
 import {commitProjectCommand,CommandConflict} from "./project-command.js";
 import {assertStorageKeyWritable} from "./project-storage-fence.js";
 import {deletionJob} from "./project-delete-status.js";
-import {statement,uuid,text,itemContext,buildContext,configurationPlan,currentEngineeringFile,addFileLinks,addEvent,ProjectNotFound,expectedProject} from "./project-state.js";
+import {ownedProjectFilter,statement,uuid,text,itemContext,buildContext,configurationPlan,currentEngineeringFile,addFileLinks,addEvent,ProjectNotFound,expectedProject} from "./project-state.js";
 export const MAX_ENGINE_FILE=20*1024*1024;
 export async function readBounded(request,max){
  const reader=request.body?.getReader();if(!reader)return new Uint8Array();const chunks=[];let length=0;
@@ -62,8 +63,15 @@ export async function admitFile(db,env,input,project,id,data){
   return {fileId:id,eventId,configurationId:config?.id||null};
  });
 }
-export async function downloadFile(env,project,id,inline=false){
- const file=await fileRow(env.WORKSHOP_DB,project.id,id);if(file.state!=="ready")throw new ProjectNotFound("File not found.");
+export async function downloadFile(env,projectId,actor,id,url,ctx){
+ if(!uuid(projectId)||!uuid(id))throw new ProjectNotFound("File not found.");
+ const file=await statement(env.WORKSHOP_DB,"SELECT f.* FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id JOIN engine_files f ON f.project_id=p.id WHERE "+ownedProjectFilter+" AND f.id=? AND f.state='ready'",projectId,actor,id).first();
+ if(!file)throw new ProjectNotFound("File not found.");
+ const inline=url.searchParams.get("inline")==="1";
+ if(inline){
+  const preview=await photoPreview(env,url,file.r2_key,file.content_type,ctx);
+  if(preview)return preview;
+ }
  const object=await env.PHOTOS.get(file.r2_key);if(!object)throw new ProjectNotFound("File bytes are unavailable.");
  const safeImage=inline&&["image/jpeg","image/png","image/webp","image/gif","image/avif"].includes(file.content_type),name=encodeURIComponent(file.name).replace(/'/g,"%27");
  return new Response(object.body,{headers:{"content-type":safeImage?file.content_type:"application/octet-stream","content-disposition":(safeImage?"inline":"attachment")+"; filename*=UTF-8''"+name,"content-length":String(file.size),"cache-control":"private, no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; sandbox"}});

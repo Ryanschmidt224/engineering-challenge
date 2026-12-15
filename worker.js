@@ -78,7 +78,7 @@ const application = {
           { status: 410, headers: { "cache-control": "private, no-store" } },
         );
       if (path.startsWith("/api/project-engine/"))
-        return await handleProjectEngine(request, env);
+        return await handleProjectEngine(request, env, ctx);
       const handler = apiDispatch.get(path);
       if (handler) return await handler(request, env, ctx);
       if (path.startsWith("/api/"))

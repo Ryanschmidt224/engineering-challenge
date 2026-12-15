@@ -58,6 +58,13 @@ test("parts and subassemblies have separate build and test logs", async ({page,r
  await flagged.getByRole("button",{name:"Open log entry",exact:true}).click();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toBeVisible();
  await expect(log.getByRole("img",{name:"bracket.png",exact:true})).toHaveJSProperty("naturalWidth",1);
+ const logImage=log.getByRole("img",{name:"bracket.png",exact:true});
+ await expect(logImage).toHaveAttribute("src",/size=thumb$/);
+ await expect(log.getByRole("link",{name:"bracket.png",exact:true})).toBeVisible();
+ await logImage.dblclick();
+ const fullPhoto=page.getByRole("dialog",{name:"Full-screen photo"});
+ await expect(fullPhoto.getByRole("img")).toHaveAttribute("src",/inline=1$/);
+ await fullPhoto.getByRole("button",{name:"Close full-screen photo"}).click();
  await expect(log.getByText("No load was applied.",{exact:true})).toBeVisible();
  await log.getByRole("button",{name:"Edit First bracket test",exact:true}).click();
  await expect(mark).toBeChecked();await mark.uncheck();
@@ -352,4 +359,43 @@ test("feature tree opens the selected subassembly BOM in view mode", async ({pag
  await page.getByRole("navigation", {name:"Project pages", exact:true}).getByRole("button", {name:"Open BOM", exact:true}).click();
  await expect(page.getByRole("heading", {name:"Project BOM", exact:true})).toBeVisible();
  await expect(bom.getByText("Loose washer", {exact:true})).toBeVisible();
+});
+
+test("switching parts keeps the tree and scroll, revalidates the snapshot and picks up external changes",async({page,request,context})=>{
+ await page.setViewportSize({width:1440,height:800});
+ const f=await setup(page,request,context);
+ const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
+ const row=id=>tree.locator('[data-occurrence-id="'+id+'"]');
+ for(let n=0;n<18;n++)await f.write("/items/"+f.part.itemId+"/placements",{parentId:f.assembly.occurrenceId});
+ await page.reload();
+ await expect(row(f.part.occurrenceId)).toBeVisible();
+ const firstTree=await tree.elementHandle();
+ const position=await tree.evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop;});
+ expect(position).toBeGreaterThan(0);
+ const entries=tree.locator("[data-occurrence-id]");
+ const calls=[];
+ page.on("request",req=>{
+  if(req.url().endsWith("/state")||req.url().endsWith("/api/project-engine/settings"))calls.push(new URL(req.url()).pathname);
+ });
+ const clickAndWait=async(target)=>{
+  const pending=page.waitForResponse(res=>res.url().endsWith(f.base+"/state"));
+  await target.click();
+  return (await pending).json();
+ };
+ const last=entries.last(), prior=entries.nth((await entries.count())-2);
+ expect(await clickAndWait(last)).toEqual({unchanged:true});
+ expect(await clickAndWait(prior)).toEqual({unchanged:true});
+ await expect(last).toHaveAttribute("aria-current","false");
+ await expect(prior).toHaveAttribute("aria-current","true");
+ expect(await firstTree.evaluate(el=>el.isConnected)).toBe(true);
+ expect(await tree.evaluate(el=>el.scrollTop)).toBe(position);
+ await tree.getByRole("button",{name:"Tree display options",exact:true}).click();
+ await tree.getByLabel("Show hidden parts",{exact:true}).check();
+ await expect(tree.getByLabel("Show hidden parts",{exact:true})).toBeChecked();
+ expect(calls).toEqual([f.base+"/state",f.base+"/state"]);
+ const external=await f.write("/items",{details:{name:"External update"}});
+ const updated=await clickAndWait(row(f.part.occurrenceId));
+ expect(updated.project.revision).toBe(external.revision);
+ await expect(row(external.occurrenceId)).toBeVisible();
+ await expect(row(f.part.occurrenceId)).toHaveAttribute("aria-current","true");
 });
