@@ -22,6 +22,7 @@ export function initSiteHeader() {
   for (const [id, label, href] of [
     ["home", "Projects", projectHref],
     ["tasks", "My tasks", "/tasks.html"],
+    ["inventory", "Inventory", "/inventory.html"],
     ["knowledge", "Lessons Learned", "knowledge.html"],
     ["calculators", "Calc/Ref", "calculators.html"],
     ["commonparts", "The Workshop", "workshop.html"],

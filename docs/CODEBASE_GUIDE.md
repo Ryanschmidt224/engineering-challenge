@@ -7,6 +7,7 @@ Private application with an owner workspace and invite-only manufacturing tasks 
 | Current project app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
 | Project views | `project-tree-view.js`, `project-bom-view.js`, `instructions/index.js`, `project-history-view.js` | Presentation over current project identities and placements |
 | Owner account | `site-header.js`, `project-signin.js`, `functions/api/accounts.js` | One Account menu and current-page owner dialog; existing account/session format |
+| Inventory and purchase orders | `inventory.html`, `assets/inventory-*.js`, `assets/purchase-*.js`, `functions/api/inventory*.js` | [Stock and purchasing](INVENTORY.md), D1 receipts, vendor and buyer assignments, optional BOM columns |
 | Task dashboard | `tasks.html`, `assets/tasks-page.js`, `assets/task-client.js`, `functions/api/tasks.js` | Ready, upcoming and completed operations across projects, with [handoff and access rules](MANUFACTURING_TASKS.md) |
 | People and vendors | `assets/team-settings.js`, `assets/team-client.js`, `functions/api/team*.js` | Owner directory, invitations and membership |
 | Global settings | `website-settings-page.js`, `website-settings-client.js` | Tags, owner labels, refresh without replacing drafts, backup/restore entry points |

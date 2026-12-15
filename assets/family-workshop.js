@@ -641,7 +641,14 @@ function renderDetail() {
       ),
     ),
   );
-  heading.querySelector(".actions")?.append(
+  const controls = heading.querySelector(".actions");
+  if (product && !product.archived && !selected.archived) {
+    const inventory = node("a", "Inventory", "button");
+    inventory.href =
+      "/inventory.html?" + new URLSearchParams({ product: product.id });
+    controls.prepend(inventory);
+  }
+  controls.append(
     catalogUnusedDeleteControl({
       api: "/api/workshop",
       kind: entity,
@@ -1068,6 +1075,7 @@ try {
     familiesToggle.ariaExpanded = "false";
   renderNavigation();
   renderDetail();
+  if (product && phone.matches) detail.scrollIntoView({ block: "start" });
   await initProjectProductCopy({
     params,
     data,

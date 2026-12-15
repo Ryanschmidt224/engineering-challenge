@@ -3,10 +3,12 @@ import { beginActivity } from "./activity-feedback.js";
 import { initSiteHeader } from "./site-header.js";
 import {
   getTasks,
+  isOrder,
   advanceTask,
   isNewTask,
   markTasksRead,
 } from "./task-client.js";
+import { receiveOrder } from "./purchase-receipt.js";
 import { teamHeader, signIn } from "./tasks-account.js";
 import { partName, projectName, taskList } from "./tasks-list.js";
 
@@ -39,6 +41,13 @@ function confirmation(task) {
 }
 
 function outcome(task, undo, next) {
+  if (isOrder(task)) {
+    return (
+      (task.action === "place" ? "Marked ordered" : "Receipt recorded") +
+      " · " +
+      partName(task)
+    );
+  }
   const summary = undo
     ? "Update reversed"
     : { order: "Ordered", receive: "Received", complete: "Completed" }[
@@ -99,7 +108,10 @@ function showBoard(initial) {
     );
     const options = Array.from(projects, ([id, name]) => new Option(name, id));
     options.sort((a, b) => a.text.localeCompare(b.text));
-    project.replaceChildren(new Option("All projects", ""), ...options);
+    const all = data.tasks.some(isOrder)
+      ? "All projects and orders"
+      : "All projects";
+    project.replaceChildren(new Option(all, ""), ...options);
     if (projectId && !projects.has(projectId))
       project.add(new Option("Selected project", projectId));
     project.value = projectId;
@@ -108,11 +120,19 @@ function showBoard(initial) {
       const part = data.tasks.find(
         (t) => matchesProject(t) && t.itemId === itemId,
       );
+      const orders = projectId === "purchasing";
       scope.append(
-        node("strong", part ? partName(part) : "Selected part"),
-        button("Show all parts", () => changeScope(project.value), {
-          small: true,
-        }),
+        node(
+          "strong",
+          part ? partName(part) : orders ? "Selected order" : "Selected part",
+        ),
+        button(
+          orders ? "Show all orders" : "Show all parts",
+          () => changeScope(project.value),
+          {
+            small: true,
+          },
+        ),
       );
     }
   }
@@ -149,6 +169,8 @@ function showBoard(initial) {
         task.title,
         task.assignee,
         task.label,
+        task.reference,
+        ...(task.lines || []).flatMap((line) => [line.sku, line.description]),
       ]
         .join(" ")
         .toLocaleLowerCase()
@@ -234,8 +256,8 @@ function showBoard(initial) {
           node(
             "span",
             data.admin
-              ? "Add manufacturing steps and assign them to people in Projects."
-              : "Tasks will appear here when someone assigns you a manufacturing step.",
+              ? "Assign manufacturing work in Projects or a purchase order in Inventory."
+              : "Assigned manufacturing steps and purchase orders will appear here.",
           ),
         );
       }
@@ -306,14 +328,63 @@ function showBoard(initial) {
 
   async function update(task, undo = false) {
     if (saving || stale) return;
-    if (undo) {
-      const ok = await window.BSConfirmation.open({
-        title: task.undoLabel + "?",
-        message: confirmation(task),
-        confirmLabel: task.undoLabel,
-      });
+    if (isOrder(task) && task.action === "receive") {
+      let previous, operationId;
+      const saved = await receiveOrder(
+        { number: task.partNumber, vendor: task.vendor, lines: task.lines },
+        async (receipt) => {
+          const current = data.tasks.find(
+            (row) => isOrder(row) && row.opId === task.opId,
+          );
+          if (
+            saving ||
+            stale ||
+            !current ||
+            current.revision !== task.revision ||
+            current.action !== "receive"
+          ) {
+            throw Error(
+              "Cancel and refresh tasks to check the latest order before receiving.",
+            );
+          }
+          // A retry of the same quantities must never add stock twice.
+          const signature = JSON.stringify(receipt);
+          if (previous !== signature) {
+            operationId = crypto.randomUUID();
+            previous = signature;
+          }
+          const failure = await save(task, false, receipt, operationId);
+          if (failure) throw Error(failure);
+        },
+      );
+      if (saved) focusTask(task);
+      return;
+    }
+    if (undo || isOrder(task)) {
+      const ok = await window.BSConfirmation.open(
+        undo
+          ? {
+              title: task.undoLabel + "?",
+              message: confirmation(task),
+              confirmLabel: task.undoLabel,
+            }
+          : {
+              title: "Mark purchase order as ordered?",
+              message:
+                "Confirm you placed " +
+                task.partNumber +
+                " with " +
+                task.vendor +
+                ". This updates Inventory only.",
+              confirmLabel: task.actionLabel,
+            },
+      );
       if (!ok || saving || stale) return;
     }
+    await save(task, undo);
+  }
+
+  async function save(task, undo, receipt, operationId) {
     clearTimeout(feedbackTimer);
     feedback.textContent = "";
     error.textContent = "";
@@ -321,15 +392,17 @@ function showBoard(initial) {
     generation++;
     refreshing = false;
     setButtons();
-    const finish = beginActivity(
-      main,
-      undo ? "Reopening step…" : "Updating task…",
-    );
+    const finish = receipt
+      ? null
+      : beginActivity(main, undo ? "Reopening step…" : "Updating task…");
     let failure = "";
     try {
-      const result = undo
-        ? await advanceTask(task, "undo")
-        : await advanceTask(task);
+      const result = await advanceTask(
+        task,
+        undo ? "undo" : task.action,
+        receipt,
+        operationId,
+      );
       if (!undo) markTasksRead(data, [task]);
       announce(outcome(task, undo, result.next));
     } catch (cause) {
@@ -337,28 +410,34 @@ function showBoard(initial) {
       failure =
         cause.status && cause.status < 500
           ? cause.message
-          : "Update unconfirmed. Check the current step before trying again.";
+          : isOrder(task)
+            ? "Update unconfirmed. Check the order before trying again."
+            : "Update unconfirmed. Check the current step before trying again.";
     } finally {
-      finish();
+      finish?.();
     }
     await reload(true);
     if (failure)
       error.textContent = [failure, error.textContent]
         .filter(Boolean)
         .join(" ");
-    // Keep keyboard navigation at this list after the initiating button disappears.
-    if (document.activeElement === document.body) {
-      const sameTask = Array.from(
-        results.querySelectorAll("[data-task-id]"),
-      ).find((row) => row.dataset.taskId === task.opId);
-      const target = sameTask || tabs.querySelector('[aria-pressed="true"]');
-      if (sameTask) sameTask.tabIndex = -1;
-      target.focus({ preventScroll: true });
-    }
+    if (!receipt) focusTask(task);
     // A rapid double tap should never mark an order received or finish another task.
     await new Promise((resolve) => setTimeout(resolve, 450));
     saving = false;
     setButtons();
+    return failure;
+  }
+
+  // Keep keyboard navigation at this list after the initiating button disappears.
+  function focusTask(task) {
+    if (document.activeElement !== document.body) return;
+    const sameTask = Array.from(
+      results.querySelectorAll("[data-task-id]"),
+    ).find((row) => row.dataset.taskId === task.opId);
+    const target = sameTask || tabs.querySelector('[aria-pressed="true"]');
+    if (sameTask) sameTask.tabIndex = -1;
+    target.focus({ preventScroll: true });
   }
 
   const projectId = url.searchParams.get("project") || "";

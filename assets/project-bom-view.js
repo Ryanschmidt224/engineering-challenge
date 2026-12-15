@@ -6,6 +6,7 @@ import { attentionFlag } from "./attention-ui.js";
 import { editItem } from "./project-editors.js";
 import { bomModel, filterBOM } from "./project-bom-model.js";
 import { orderBOMColumns, setupBOMColumns } from "./project-bom-columns.js";
+import { bomInventory, inventoryLink } from "./project-bom-inventory.js";
 import { bomPhotos } from "./project-bom-photos.js";
 import { partsToolbar, reservedNumbers } from "./project-parts-view.js";
 
@@ -82,6 +83,7 @@ function usages(ctx, row) {
     line.append(actions);
     box.append(line);
   }
+  if (row.material) box.append(inventoryLink(ctx.projectId, row));
   return box;
 }
 function specifications(text) {
@@ -91,8 +93,9 @@ function specifications(text) {
   details.append(preview);
   return details;
 }
-function addRow(ctx, table, labels, row, expanded, photo) {
+function addRow(ctx, table, labels, row, expanded, photo, inventory) {
   const item = row.item,
+    stock = inventory.cells(row),
     key = item.id + "\0" + row.unit;
   const number = button(item.part_number, toggle, {
       variant: "quiet",
@@ -105,7 +108,9 @@ function addRow(ctx, table, labels, row, expanded, photo) {
       { variant: "quiet", small: true, className: "project-bom-name" },
     );
   number.setAttribute("aria-label", "Show usage for " + item.part_number);
-  number.title = "Show locations, quantities and editing controls";
+  number.title = row.material
+    ? "Show locations, quantities, inventory and editing controls"
+    : "Show locations and editing controls";
   name.setAttribute("aria-label", "Open " + item.name);
   let detail;
   function toggle() {
@@ -142,6 +147,10 @@ function addRow(ctx, table, labels, row, expanded, photo) {
         return row.quantity ?? "—";
       case "Unit":
         return row.material ? row.unit : "—";
+      case "On hand":
+      case "On order":
+      case "Shortage":
+        return stock?.[label] ?? "—";
       case "Status":
         return row.status === "mixed" ? "Mixed" : systemLabel(row.status);
       case "Used in":
@@ -164,10 +173,16 @@ function addRow(ctx, table, labels, row, expanded, photo) {
           : row.uses.every((use) => use.placement.hidden)
             ? "Yes"
             : "Mixed";
-      case "Actions":
-        return row.uses.length === 1
-          ? editUsage(ctx, item, row.uses[0].placement)
-          : button("Locations", toggle, { small: true });
+      case "Actions": {
+        const action =
+          row.uses.length === 1
+            ? editUsage(ctx, item, row.uses[0].placement)
+            : button("Locations", toggle, { small: true });
+        if (!row.material) return action;
+        const actions = node("div", "", "project-bom-extra");
+        actions.append(action, inventoryLink(ctx.projectId, row));
+        return actions;
+      }
     }
   }
   const line = table.append(labels.map(value));
@@ -187,12 +202,13 @@ export function renderProjectBOM(ctx, main, scope, session) {
     expanded = (session.expanded ??= new Set()),
     materialCount = rows.filter((row) => row.material).length,
     toolbar = partsToolbar(section.body, session, render),
+    inventory = bomInventory(ctx.projectId),
     area = node("div", "", "project-bom-grid");
   if (scope)
     section.aside.textContent = tree
       .path(tree.placements.get(scope))
       .at(-1).name;
-  section.body.append(area);
+  section.body.append(inventory.note, area);
   main.append(section.root, reservedNumbers(state, tree));
   function render(selected, filters) {
     const labels = orderBOMColumns(selected),
@@ -205,6 +221,7 @@ export function renderProjectBOM(ctx, main, scope, session) {
           )
         : null,
       table = dataTable("Bill of materials", labels, { striped: true });
+    inventory.configure(labels, filtered);
     const element = table.body.closest("table");
     for (const th of element.tHead.rows[0].cells)
       th.dataset.column = labels[th.cellIndex];
@@ -215,7 +232,8 @@ export function renderProjectBOM(ctx, main, scope, session) {
         th.scope = "rowgroup";
         table.body.insertRow().append(th);
       }
-      for (const row of group) addRow(ctx, table, labels, row, expanded, photo);
+      for (const row of group)
+        addRow(ctx, table, labels, row, expanded, photo, inventory);
     }
     const scroll = area.firstElementChild?.scrollLeft || 0;
     area.replaceChildren(table.root);

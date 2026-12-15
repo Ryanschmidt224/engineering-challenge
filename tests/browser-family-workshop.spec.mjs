@@ -19,7 +19,8 @@ test("family and name-only product work without templates, stock or a manufactur
  await page.goto("/workshop.html");await expect(page.locator("#family-list .family-card")).toHaveCount(60);
  await page.getByRole("button",{name:"Add family",exact:true}).click();await page.getByLabel("Family name",{exact:true}).fill("Bench fixture");await save(page,"family");
  await page.getByRole("button",{name:"Add product",exact:true}).click();await page.getByLabel("Product name",{exact:true}).fill("Fixture prototype");await save(page,"product");
- await expect(detail(page)).not.toContainText(/Inventory|In stock|Master template|Product Builder/);
+ await expect(detail(page)).not.toContainText(/In stock|Master template|Product Builder/);
+ await expect(detail(page).getByRole("link",{name:"Inventory",exact:true})).toHaveAttribute("href","/inventory.html?product="+(await snapshot(page)).products[0].id);
  const data=await snapshot(page);expect(data.products).toHaveLength(1);expect(data.products[0].mpn).toBe("");expect(data.uses).toHaveLength(0);await page.screenshot({path:testInfo.outputPath("workshop-desktop.png"),fullPage:true});
 });
 test("two tabs reject stale product saves and keep the losing draft",async({page,context})=>{

@@ -1,0 +1,67 @@
+dialog.bs-confirmation.purchase-form:modal {
+  width: min(40rem, calc(100vw - 2rem));
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+}
+.purchase-form .bs-confirmation-actions {
+  position: sticky;
+  bottom: 0;
+  gap: var(--space-2);
+  z-index: 1;
+}
+.purchase-form .purchase-error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--color-danger);
+}
+.purchase-form .purchase-error:empty {
+  display: none;
+}
+.purchase-field {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: var(--font-semibold);
+}
+.purchase-field .ui-control {
+  min-width: 0;
+  width: 100%;
+}
+.purchase-field textarea {
+  resize: vertical;
+}
+.purchase-receipt {
+  display: grid;
+  gap: var(--space-3);
+}
+.purchase-receipt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.purchase-receipt p {
+  margin: 0;
+}
+.purchase-receipt-row {
+  display: grid;
+  grid-template-columns: 1fr 9rem;
+  gap: var(--space-3);
+  align-items: center;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+@media (max-width: 640px) {
+  .purchase-form .bs-confirmation-header,
+  .purchase-form .bs-confirmation-body,
+  .purchase-form .bs-confirmation-actions {
+    padding: var(--space-3);
+  }
+  .purchase-receipt-row {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+}

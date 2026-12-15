@@ -5,6 +5,7 @@ import {
 import { normalizeManufacturing } from "../../assets/manufacturing/model.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
+import { orderTasks, advanceOrderTask } from "./inventory.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -294,20 +295,26 @@ export async function handleTasks(request, env) {
     if (!identity) return json({ error: "Sign in to see your tasks." }, 401);
     const db = env.WORKSHOP_DB;
     // Only the authenticated project workspace owns schema initialization.
-    if (!(await projectEngineSchemaReady(db))) {
-      if (request.method === "GET")
-        return json(await listTasks(null, identity));
-      return json({ error: "Open Projects before updating tasks." }, 409);
+    if (request.method === "GET") {
+      const [data, purchases] = await Promise.all([
+        listTasks((await projectEngineSchemaReady(db)) ? db : null, identity),
+        orderTasks(db, identity),
+      ]);
+      data.tasks.push(...purchases);
+      return json(data);
     }
-    if (request.method === "GET") return json(await listTasks(db, identity));
     const raw = await request.text();
-    if (raw.length > 2048) return json({ error: "Request too large" }, 413);
+    if (raw.length > 16000) return json({ error: "Request too large" }, 413);
     let body;
     try {
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid task request" }, 400);
     }
+    if (uuid(body?.orderId))
+      return json(await advanceOrderTask(db, identity, body));
+    if (!(await projectEngineSchemaReady(db)))
+      return json({ error: "Open Projects before updating tasks." }, 409);
     return json(await updateTask(db, identity, body));
   } catch (error) {
     if (error.status === 404) return json({ error: "Task unavailable." }, 404);

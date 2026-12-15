@@ -17,14 +17,28 @@ async function request(body) {
   return data;
 }
 export const getTasks = () => request();
-export function advanceTask(task, action = task.action) {
+export const isOrder = (task) => task.source === "purchase-order";
+export function advanceTask(
+  task,
+  action = task.action,
+  receipt,
+  operationId = crypto.randomUUID(),
+) {
+  if (isOrder(task))
+    return request({
+      orderId: task.opId,
+      expectedRevision: task.revision,
+      operationId,
+      action,
+      ...(receipt && { lines: receipt.lines, note: receipt.note }),
+    });
   return request({
     projectId: task.projectId,
     itemId: task.itemId,
     occurrenceId: task.occurrenceId,
     opId: task.opId,
     expectedRevision: task.revision,
-    operationId: crypto.randomUUID(),
+    operationId,
     action,
   });
 }

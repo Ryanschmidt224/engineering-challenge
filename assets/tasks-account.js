@@ -77,7 +77,7 @@ export function signIn({ token = "", email = "", notice = "" } = {}) {
       notice ||
         (token
           ? "Choose a password with at least 12 characters. Activation signs you in to the invited account."
-          : "Sign in to see your manufacturing tasks."),
+          : "Sign in to see your manufacturing work and purchase orders."),
     ),
   );
   let address, confirm;

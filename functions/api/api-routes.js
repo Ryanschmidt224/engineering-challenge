@@ -2,6 +2,7 @@
 import { handleAutomaticSiteBackups } from "./automatic-site-backups.js";
 import { handleAutomaticBackupStatus } from "./automatic-backup-status.js";
 import { handleSiteDataBackup } from "./site-data-backup.js";
+import { handleInventory } from "./inventory.js";
 import { handleTasks } from "./tasks.js";
 import { handleTeam } from "./team.js";
 import { handleAccounts } from "./accounts.js";
@@ -20,6 +21,7 @@ export const apiRoutes = [
   ["/api/site-data-backup", handleSiteDataBackup],
   ["/api/accounts", handleAccounts],
   ["/api/tasks", handleTasks],
+  ["/api/inventory", handleInventory],
   ["/api/team", handleTeam],
   ["/api/team/activate", handleTeam],
   ["/api/workshop", handleFamilyWorkshop],

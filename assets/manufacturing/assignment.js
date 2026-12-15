@@ -190,7 +190,11 @@ export function assignmentCell(directory, op, kind, changed) {
         commit(entry);
         directory.refresh();
       },
-      close,
+      // The dialog's close event is queued. If focus has already returned
+      // and the user started another search, leave that search intact.
+      () => {
+        if (!typed) close();
+      },
     );
   }
   function activate(index, scroll = false) {

@@ -1,0 +1,178 @@
+// Every item, purchase order and stock movement belongs to one owner.
+// One D1 batch admits a revision and all its rows or none. The command
+// receipt and per-attempt gate also protect retries after connection loss.
+import { canonicalJSON, sha256 } from "./project-command.js";
+import { statement, uuid } from "./project-state.js";
+const schema = [
+  `CREATE TABLE IF NOT EXISTS inventory_heads(
+   owner_id TEXT PRIMARY KEY,revision TEXT NOT NULL,next_number INTEGER NOT NULL CHECK(next_number>0))`,
+  `CREATE TABLE IF NOT EXISTS inventory_records(
+   owner_id TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('items','orders','movements')),
+   id TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),PRIMARY KEY(owner_id,kind,id))`,
+  `CREATE TABLE IF NOT EXISTS inventory_commands(
+   owner_id TEXT NOT NULL,operation_id TEXT NOT NULL,attempt_id TEXT NOT NULL,
+   request_hash TEXT NOT NULL,result TEXT NOT NULL CHECK(json_valid(result)),created_at TEXT NOT NULL,
+   PRIMARY KEY(owner_id,operation_id))`,
+];
+const initial = "empty-v1";
+const kinds = ["items", "orders", "movements"];
+const unavailable = () =>
+  Object.assign(
+    Error(
+      "Inventory changed. Refresh and review the latest counts before trying again.",
+    ),
+    { status: 409 },
+  );
+const installed = async (db) =>
+  !!(await db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_heads'",
+    )
+    .first());
+export async function loadInventory(db, ownerId, view = "all") {
+  const data = {
+    revision: initial,
+    nextNumber: 1001,
+    items: [],
+    orders: [],
+    movements: [],
+  };
+  if (!(await installed(db))) return data;
+  const filter =
+    view === "orders"
+      ? "AND kind='orders'"
+      : view === "stock"
+        ? "AND kind!='movements'"
+        : "";
+  const [head, records] = await db.batch([
+    statement(
+      db,
+      "SELECT revision,next_number FROM inventory_heads WHERE owner_id=?",
+      ownerId,
+    ),
+    statement(
+      db,
+      "SELECT kind,payload FROM inventory_records WHERE owner_id=? " +
+        filter +
+        " ORDER BY rowid",
+      ownerId,
+    ),
+  ]);
+  const saved = head.results[0];
+  if (saved) {
+    data.revision = saved.revision;
+    data.nextNumber = saved.next_number;
+    for (const { kind, payload } of records.results)
+      data[kind].push(JSON.parse(payload));
+  }
+  return data;
+}
+export async function commitInventory(db, identity, body, apply) {
+  const { ownerId, userId } = identity;
+  const { operationId, expectedRevision, ...command } = body;
+  if (
+    !uuid(operationId) ||
+    !(expectedRevision === initial || uuid(expectedRevision))
+  )
+    throw Object.assign(
+      Error("Use the current inventory revision and a unique operation ID."),
+      { status: 400 },
+    );
+  if (!(await installed(db))) {
+    if (!identity.admin)
+      throw Object.assign(Error("Order unavailable."), { status: 404 });
+    await db.batch(schema.map((sql) => db.prepare(sql)));
+  }
+  const hash = await sha256(
+    canonicalJSON({ userId, expectedRevision, command }),
+  );
+  async function replay() {
+    const saved = await statement(
+      db,
+      "SELECT request_hash,result FROM inventory_commands WHERE owner_id=? AND operation_id=?",
+      ownerId,
+      operationId,
+    ).first();
+    if (!saved) return null;
+    if (saved.request_hash !== hash) throw unavailable();
+    return JSON.parse(saved.result);
+  }
+  const previous = await replay();
+  if (previous) return previous;
+  // Only new movements can be appended. Historical rows are never rewritten.
+  const data = await loadInventory(
+    db,
+    ownerId,
+    command.action === "saveItem" ? "all" : "stock",
+  );
+  if (data.revision !== expectedRevision) {
+    const retry = await replay();
+    if (retry) return retry;
+    throw unavailable();
+  }
+  const snapshot = new Map(
+    kinds.flatMap((kind) =>
+      data[kind].map((entry) => [kind + entry.id, JSON.stringify(entry)]),
+    ),
+  );
+  const now = new Date().toISOString(),
+    revision = crypto.randomUUID(),
+    attempt = crypto.randomUUID();
+  const result = { ...(await apply(data, command, now)), revision };
+  const gate =
+    "EXISTS(SELECT 1 FROM inventory_commands WHERE owner_id=? AND operation_id=? AND attempt_id=?)";
+  const gateValues = [ownerId, operationId, attempt];
+  const writes = [
+    statement(
+      db,
+      `INSERT INTO inventory_commands(owner_id,operation_id,attempt_id,request_hash,result,created_at)
+    SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT revision FROM inventory_heads WHERE owner_id=?),?)=?
+    ON CONFLICT(owner_id,operation_id) DO NOTHING`,
+      ownerId,
+      operationId,
+      attempt,
+      hash,
+      JSON.stringify(result),
+      now,
+      ownerId,
+      initial,
+      expectedRevision,
+    ),
+    statement(
+      db,
+      `INSERT INTO inventory_heads(owner_id,revision,next_number) SELECT ?,?,? WHERE ${gate}
+    ON CONFLICT(owner_id) DO UPDATE SET revision=excluded.revision,next_number=excluded.next_number`,
+      ownerId,
+      revision,
+      data.nextNumber,
+      ...gateValues,
+    ),
+  ];
+  for (const kind of kinds)
+    for (const entry of data[kind]) {
+      const payload = JSON.stringify(entry);
+      if (snapshot.get(kind + entry.id) === payload) continue;
+      const upsert =
+        kind === "movements"
+          ? ""
+          : " ON CONFLICT(owner_id,kind,id) DO UPDATE SET payload=excluded.payload";
+      writes.push(
+        statement(
+          db,
+          "INSERT INTO inventory_records(owner_id,kind,id,payload) SELECT ?,?,?,? WHERE " +
+            gate +
+            upsert,
+          ownerId,
+          kind,
+          entry.id,
+          payload,
+          ...gateValues,
+        ),
+      );
+    }
+  const [admission] = await db.batch(writes);
+  if (admission.meta.changes) return result;
+  const retry = await replay();
+  if (retry) return retry;
+  throw unavailable();
+}

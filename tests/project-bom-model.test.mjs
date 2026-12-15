@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { stockQuantities } from "../assets/project-bom-inventory.js";
 import { bomModel, filterBOM } from "../assets/project-bom-model.js";
 import { projectBOM } from "../assets/project-tree-model.js";
 
@@ -168,4 +169,25 @@ test("Manufacturer fields and part source follow Workshop selections and explici
   fields.supply = "purchased";
   fields.purchase_type = "made_to_order";
   assert.deepEqual(read(), ["Made to order by vendor", "Acme", "AX-4"]);
+});
+
+test("shortages respect each row, fractional quantities and excess stock", () => {
+  const stock = { onHand: 1.1, onOrder: 0.2 };
+  assert.deepEqual(stockQuantities(2, stock), {
+    "On hand": 1.1,
+    "On order": 0.2,
+    Shortage: 0.7,
+  });
+  assert.equal(stockQuantities(2, stock).Shortage, 0.7);
+  assert.equal(stockQuantities(1, stock).Shortage, 0);
+  assert.equal(stockQuantities(0, stock).Shortage, 0);
+  assert.equal(
+    stockQuantities(0.1 + 0.2, { onHand: 0.1, onOrder: 0.2 }).Shortage,
+    0,
+  );
+  assert.equal(stockQuantities(0.00001).Shortage, 0.00001);
+  assert.equal(
+    stockQuantities(1000000000, { onHand: 999999999.9999 }).Shortage,
+    0.0001,
+  );
 });

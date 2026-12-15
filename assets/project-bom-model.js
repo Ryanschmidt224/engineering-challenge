@@ -66,6 +66,7 @@ function describe(row, tree, selection) {
   return {
     ...row,
     material: row.quantity !== null,
+    productId: selection?.product_id || null,
     category: item.is_tool ? "tool" : item.is_assembly ? "assembly" : item.kind,
     status: uses.every(({ placement }) => placement.build_status === status)
       ? status
