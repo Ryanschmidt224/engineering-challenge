@@ -249,10 +249,30 @@ test("bolt chart and size details show one head diameter and head height for eve
 });
 
 
+for (const width of [390, 1440]) test("Materials groups both reference pages at " + width + "px", async ({ page }, info) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(path);
+  const categories = page.getByRole("group", { name: "Calculator categories" });
+  const materials = categories.getByRole("button", { name: "Materials", exact: true });
+  const names = page.locator(".ui-project-list .ui-project-name");
+  await materials.click();
+  await expect(materials).toHaveAttribute("aria-pressed", "true");
+  await expect(names).toHaveText(["Material properties", "Sheet metal"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await page.screenshot({ path: info.outputPath("materials.png"), fullPage: true });
+  await page.getByRole("button", { name: "Open Sheet metal", exact: true }).click();
+  await expect(page.getByLabel("Thickness units")).toBeVisible();
+  await page.getByRole("button", { name: "Back to Calc/Ref" }).click();
+  await expect(materials).toHaveAttribute("aria-pressed", "true");
+  await expect(names).toHaveText(["Material properties", "Sheet metal"]);
+  await categories.getByRole("button", { name: "All", exact: true }).click();
+  await expect(names).toHaveCount(8);
+});
+
 test("Material properties connects condition-specific data and mass to the units selection", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/calculators.html");
-  await page.getByRole("button", { name: "Other", exact: true }).click();
+  await page.getByRole("button", { name: "Materials", exact: true }).click();
   await page.getByRole("button", { name: "Open Material properties", exact: true }).click();
   const panel = page.locator(".material-properties");
   const material = panel.getByLabel("Material", { exact: true });
@@ -277,7 +297,7 @@ test("Material properties connects condition-specific data and mass to the units
 test("Calc/Ref shows material-specific sheet metal gauges and converts thickness units", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/calculators.html");
-  await page.getByRole("button", { name: "References", exact: true }).click();
+  await page.getByRole("button", { name: "Materials", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search calculators and references" }).fill("gage");
   await page.getByRole("button", { name: "Open Sheet metal", exact: true }).click();
   const chart = page.getByRole("table", { name: "Sheet metal gauge thickness (in)", exact: true });

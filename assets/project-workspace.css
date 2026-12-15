@@ -537,14 +537,42 @@
   background: var(--color-tree-header);
   border-top: 1px solid var(--color-border);
 }
-.project-bom-grid thead th {
+/* Put the grip over the actual divider. The label remains a separate
+   drag target for reordering in the full BOM. */
+.project-bom-table thead th {
   position: relative;
   padding-block: var(--space-2);
-  padding-inline-end: var(--space-4);
-  cursor: grab;
+  padding-inline: var(--space-3);
   user-select: none;
-  touch-action: pan-y;
   overflow-wrap: break-word;
+}
+.project-bom-table thead th:last-child {
+  padding-inline-end: var(--space-5);
+}
+.project-bom-table tbody .ui-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+[data-section="summary-bom"] .project-bom-table tbody .ui-button {
+  justify-content: flex-start;
+  text-align: left;
+  padding-inline: 0;
+  font-weight: var(--font-normal);
+}
+@media (max-width: 640px) {
+  .project-bom-table {
+    font-size: var(--text-small);
+  }
+  .project-bom-table thead th {
+    padding-inline: var(--space-2);
+  }
+  .project-bom-table tbody td {
+    padding-inline: var(--space-1);
+  }
+}
+.project-bom-grid thead th {
+  cursor: grab;
+  touch-action: pan-y;
 }
 .project-bom-grid th[data-drop="before"] {
   box-shadow: inset 3px 0 var(--color-accent);
@@ -552,21 +580,60 @@
 .project-bom-grid th[data-drop="after"] {
   box-shadow: inset -3px 0 var(--color-accent);
 }
-.project-bom-grid .project-column-resizer {
+.project-bom-table .project-column-resizer {
   position: absolute;
+  z-index: 1;
   inset: 0 0 0 auto;
-  width: 10px;
-  min-width: 10px;
+  transform: translateX(50%);
+  width: 24px;
   min-height: 0;
   height: 100%;
   padding: 0;
+  border: 0;
   border-radius: 0;
-  border-inline-end: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-muted);
   cursor: col-resize;
   touch-action: none;
 }
-.project-bom-grid .project-column-resizer:hover {
-  border-inline-end-color: var(--color-accent);
+.project-bom-table th:last-child .project-column-resizer {
+  transform: none;
+}
+.project-column-resizer::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-1);
+  width: 1px;
+  background: var(--color-border-strong);
+}
+.project-column-resizer::after {
+  content: "";
+  z-index: 1;
+  width: 3px;
+  height: 14px;
+  border-inline: 1px solid currentColor;
+  background: var(--color-tree-header);
+  box-sizing: content-box;
+}
+.project-bom-table .project-column-resizer:is(:hover, :focus-visible),
+.project-bom-table th[data-sizing] .project-column-resizer {
+  color: var(--color-on-accent);
+  background: var(--color-accent-soft);
+  outline-offset: -2px;
+}
+.project-column-resizer:is(:hover, :focus-visible)::after,
+.project-bom-table th[data-sizing] .project-column-resizer::after {
+  height: 18px;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent);
+  border-radius: 1px;
+}
+.project-bom-table th[data-sizing] {
+  background: var(--color-accent-soft);
+}
+.project-bom-options > p {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-small);
 }
 .project-bom-grid [data-column="Photo"] {
   width: 4.5rem;
@@ -691,6 +758,12 @@
   .project-bom-toolbar .muted {
     margin-inline-start: auto;
   }
+  .project-bom-grid th[data-column="Part number"] {
+    min-width: 4.375rem;
+  }
+  .project-bom-grid th[data-column="Name"] {
+    min-width: 5.5rem;
+  }
   .project-bom-grid .data-table {
     font-size: 0.8125rem;
   }
@@ -699,12 +772,11 @@
     padding-inline: var(--space-1);
   }
   .project-bom-grid .data-table thead th {
-    padding-inline-end: var(--space-2);
+    padding-inline: 7px;
     font-size: inherit;
   }
-  .project-bom-grid .project-column-resizer {
-    width: 0.5rem;
-    min-width: 0.5rem;
+  .project-bom-grid .data-table thead th:last-child {
+    padding-inline-end: var(--space-5);
   }
   .project-bom-grid .project-bom-number,
   .project-bom-grid .project-bom-name {

@@ -122,7 +122,7 @@ export const calculators = [
   },
   {
     id: "material-properties",
-    category: "Other",
+    category: "Materials",
     tags: ["Materials"],
     keywords: [
       "steel",
@@ -144,7 +144,7 @@ export const calculators = [
   },
   {
     id: "sheet-metal",
-    category: "References",
+    category: "Materials",
     tags: ["Materials"],
     keywords: [
       "gauge",
