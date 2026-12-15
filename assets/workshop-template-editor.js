@@ -6,6 +6,7 @@ import {
   field,
   checkbox,
 } from "./workshop-ui.js";
+import { supplierLinksTemplate } from "./workshop-suppliers.js";
 
 export function renderFamilyEditor(
   form,
@@ -169,5 +170,5 @@ export function renderFamilyEditor(
       repaint();
     }),
   );
-  form.append(definitions);
+  form.append(definitions, supplierLinksTemplate());
 }
