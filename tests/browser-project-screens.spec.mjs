@@ -165,6 +165,88 @@ for(const width of [1440,390])test("BOM browses grouped parts and all items with
  expect(writes).toBe(0);
  expect(await f.state()).toEqual(before);
 });
+function bomGrip(page,tableName,label){
+ const table=page.getByRole("table",{name:tableName,exact:true});
+ const header=table.getByRole("columnheader",{name:label,exact:true});
+ const handle=table.getByRole("button",{name:"Resize "+label+" column",exact:true});
+ const width=()=>header.evaluate(th=>th.getBoundingClientRect().width);
+ const expectWidth=target=>expect.poll(async()=>Math.abs(await width()-target)).toBeLessThanOrEqual(2);
+ return {table,header,handle,width,expectWidth};
+}
+test("BOM resize drags the exact header boundary without moving columns and remembers a double-click reset",async({page,request,context})=>{
+ await page.setViewportSize({width:1440,height:960});
+ const f=await setup(page,request,context),before=await f.state(),writes=[];
+ page.on("request",r=>{if(r.url().includes(f.base)&&r.method()!=="GET")writes.push(r.method())});
+ await page.getByRole("button",{name:"Open BOM",exact:true}).click();
+ const name=bomGrip(page,"Bill of materials","Name");
+ await name.header.scrollIntoViewIfNeeded();
+ const box=await name.header.boundingBox(),x=box.x+box.width,y=box.y+box.height/2;
+ await page.mouse.move(x,y);
+ await page.mouse.down();
+ await page.mouse.move(x+80,y,{steps:6});
+ await page.mouse.up();
+ await name.expectWidth(box.width+80);
+ await expect(name.table.locator("thead th")).toHaveText(["Part number","Name","Total quantity","Unit"]);
+ await page.reload();
+ await name.expectWidth(box.width+80);
+ await name.handle.dblclick();
+ await name.expectWidth(box.width);
+ await page.reload();
+ await name.expectWidth(box.width);
+ expect(writes).toEqual([]);
+ expect(await f.state()).toEqual(before);
+});
+test("BOM resize keeps Overview and collapsed Details widths independent and supports keyboard reset",async({page,request,context})=>{
+ await page.setViewportSize({width:1440,height:960});
+ const f=await setup(page,request,context),before=await f.state();
+ const summary=bomGrip(page,"Summary bill of materials","Name");
+ const overview=bomGrip(page,"Overview bill of materials","Part");
+ const openSummary=async()=>{
+  const section=page.locator('[data-section="summary-bom"]');
+  await expect(section).not.toHaveAttribute("open","");
+  await section.locator(":scope > summary").click();
+ };
+ await openSummary();
+ const nameWidth=await summary.width();
+ await summary.handle.press("ArrowRight");
+ await summary.expectWidth(nameWidth+20);
+ await page.getByRole("button",{name:"Overview",exact:true}).click();
+ const partWidth=await overview.width();
+ await overview.handle.press("ArrowLeft");
+ await overview.expectWidth(partWidth-20);
+ await page.reload();
+ await overview.expectWidth(partWidth-20);
+ await overview.handle.press("Enter");
+ await overview.expectWidth(partWidth);
+ await page.getByRole("button",{name:"Details",exact:true}).click();
+ await openSummary();
+ await summary.expectWidth(nameWidth+20);
+ await summary.handle.press("Enter");
+ await summary.expectWidth(nameWidth);
+ expect(await f.state()).toEqual(before);
+});
+test.describe(()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:960}});
+ test("BOM resize accepts touch on either side of the divider at 390px",async({page,request,context})=>{
+  const f=await setup(page,request,context),before=await f.state();
+  await page.getByRole("button",{name:"Open BOM",exact:true}).click();
+  const name=bomGrip(page,"Bill of materials","Name");
+  await name.header.scrollIntoViewIfNeeded();
+  const box=await name.header.boundingBox(),x=box.x+box.width,y=box.y+box.height/2;
+  const cursors=await page.evaluate(({x,y})=>[-5,0,5].map(dx=>getComputedStyle(document.elementFromPoint(x+dx,y)).cursor),{x,y});
+  expect(cursors).toEqual(["col-resize","col-resize","col-resize"]);
+  const session=await context.newCDPSession(page);
+  const touch=(type,dx)=>session.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x:x+dx,y}]});
+  await touch("touchStart",4);
+  await touch("touchMove",20);
+  await touch("touchMove",36);
+  await touch("touchEnd");
+  await session.detach();
+  await name.expectWidth(box.width+32);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+  expect(await f.state()).toEqual(before);
+ });
+});
 test("BOM keeps column order across reloads and restores the compact layout",async({page,request,context})=>{
  const f=await setup(page,request,context),before=await f.state();
  const button=name=>page.getByRole("button",{name,exact:true});

@@ -9,6 +9,7 @@ import { galleryEntries, photosFor } from "./project-media.js";
 import { projectTree } from "./project-tree-model.js";
 import { summaryAssembly } from "./project-root-view.js";
 import { cadLinkRows } from "./cad-link-view.js";
+import { setupBOMColumns } from "./project-bom-columns.js";
 import { dataTable } from "./data-table.js";
 export const homeCard = (title) => {
   const root = node("section", "", "project-home-card");
@@ -147,6 +148,8 @@ export function projectHomeOverview(ctx) {
     ["Part", "Quantity", "Unit"],
     { striped: true },
   );
+  if (bom.length)
+    setupBOMColumns(table.body.closest("table"), { view: "overview" });
   for (const row of bom)
     table.append([
       partLabel(row.item, row.item.name),

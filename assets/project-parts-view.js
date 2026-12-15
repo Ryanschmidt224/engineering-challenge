@@ -144,6 +144,11 @@ export function partsToolbar(body, session, render) {
     );
   columns.append(
     choices,
+    node(
+      "p",
+      "Drag a heading to move it. Drag a divider to resize the column, or double-click the divider to reset its width.",
+      "muted",
+    ),
     foot(columnsButton, "Restore defaults", () => {
       selected.clear();
       for (const input of choices.querySelectorAll("input"))

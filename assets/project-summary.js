@@ -2,6 +2,7 @@ import { partLabel } from "./project-presentation.js";
 import { projectDetailsSection } from "./project-summary-content.js";
 import { buildTestLogSection } from "./project-build-test-log.js";
 import { costSection } from "./project-summary-cost.js";
+import { setupBOMColumns } from "./project-bom-columns.js";
 import { dataTable } from "./data-table.js";
 import { projectTree, projectBOM } from "./project-tree-model.js";
 
@@ -46,6 +47,8 @@ export function projectSummary(ctx) {
       ctx.navigate(ctx.projectId, null, "bom"),
     ),
   });
+  if (bom.length)
+    setupBOMColumns(table.body.closest("table"), { view: "details" });
   for (const row of bom)
     table.append([
       row.item.part_number,

@@ -1,14 +1,16 @@
 // Labels, rather than column indices, keep widths attached to the same fields
 // as photos and optional columns are toggled.
-const key = "bs-bom-layout";
-let memory;
-function layout() {
-  if (memory) return memory;
+// The two summary tables have less space and keep independent widths.
+const storageKey = (view) =>
+  view === "bom" ? "bs-bom-layout" : "bs-bom-layout-" + view;
+const memory = new Map();
+function layout(view = "bom") {
+  if (memory.has(view)) return memory.get(view);
   let saved;
   try {
-    saved = JSON.parse(localStorage.getItem(key));
+    saved = JSON.parse(localStorage.getItem(storageKey(view)));
   } catch {}
-  memory = {
+  const data = {
     order: Array.isArray(saved?.order)
       ? [...new Set(saved.order.filter((label) => typeof label === "string"))]
       : [],
@@ -19,19 +21,20 @@ function layout() {
         ? saved.widths
         : {},
   };
-  return memory;
+  memory.set(view, data);
+  return data;
 }
-function save() {
+function save(view) {
   try {
-    localStorage.setItem(key, JSON.stringify(layout()));
+    localStorage.setItem(storageKey(view), JSON.stringify(layout(view)));
   } catch {
     /* Keep the current tab usable with storage disabled. */
   }
 }
 export function resetBOMColumns() {
-  memory = { order: [], widths: {} };
+  memory.set("bom", { order: [], widths: {} });
   try {
-    localStorage.removeItem(key);
+    localStorage.removeItem(storageKey("bom"));
   } catch {}
 }
 
@@ -44,12 +47,13 @@ export function orderBOMColumns(labels) {
   );
 }
 
-export function setupBOMColumns(table, onReorder) {
+export function setupBOMColumns(table, { onReorder, view = "bom" } = {}) {
   const headers = Array.from(table.tHead.rows[0].cells),
     labels = headers.map((th) => th.textContent),
-    state = layout(),
+    state = layout(view),
     group = document.createElement("colgroup"),
     cols = headers.map(() => group.appendChild(document.createElement("col")));
+  table.classList.add("project-bom-table");
   table.prepend(group);
 
   function move(from, to, focus = false) {
@@ -61,7 +65,7 @@ export function setupBOMColumns(table, onReorder) {
     state.order = state.order
       .map((label) => (labels.includes(label) ? next[i++] : label))
       .concat(next.slice(i));
-    save();
+    save(view);
     onReorder();
     if (focus) {
       const handle = Array.from(
@@ -84,19 +88,36 @@ export function setupBOMColumns(table, onReorder) {
     widths.forEach((w, i) => (cols[i].style.width = w + "px"));
   }
   const clamp = (w) => Math.max(56, Math.min(1600, Math.round(w)));
-  if (labels.some((label) => Number.isFinite(state.widths[label]))) {
-    // The view can be built before its section is attached to the document.
-    queueMicrotask(() => {
-      if (!table.isConnected || !table.offsetWidth) return;
-      apply(
-        measure().map((w, i) =>
-          Number.isFinite(state.widths[labels[i]])
-            ? clamp(state.widths[labels[i]])
-            : w,
-        ),
-      );
-    });
+  function restore() {
+    table.style.width = table.style.tableLayout = "";
+    cols.forEach((col) => (col.style.width = ""));
+    if (
+      !labels.some((label) => Number.isFinite(state.widths[label])) ||
+      !table.offsetWidth
+    )
+      return;
+    apply(
+      measure().map((width, i) =>
+        Number.isFinite(state.widths[labels[i]])
+          ? clamp(state.widths[labels[i]])
+          : width,
+      ),
+    );
   }
+  // A summary may start collapsed. Wait for a measurable table and refit
+  // automatic columns when the tree splitter or viewport changes the space.
+  let available = 0,
+    dragging = false;
+  const viewport = table.parentElement;
+  function fit() {
+    if (dragging || !viewport.clientWidth || available === viewport.clientWidth)
+      return;
+    available = viewport.clientWidth;
+    restore();
+  }
+  new ResizeObserver(fit).observe(viewport);
+  queueMicrotask(fit);
+
   headers.forEach((th, index) => {
     const label = labels[index],
       handle = window.BSUI.button("", null, {
@@ -104,60 +125,87 @@ export function setupBOMColumns(table, onReorder) {
         small: true,
         className: "project-column-resizer",
       });
+    const help =
+      "Drag to resize. Double-click or press Enter to reset. Use the left and right arrows to adjust width." +
+      (onReorder ? " Alt + arrow moves the column." : "");
     th.setAttribute("aria-label", label);
-    th.title = "Drag to move this column";
     handle.setAttribute("aria-label", "Resize " + label + " column");
+    handle.setAttribute("aria-description", help);
     handle.setAttribute(
       "aria-keyshortcuts",
-      "ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight",
+      "ArrowLeft ArrowRight Enter" +
+        (onReorder ? " Alt+ArrowLeft Alt+ArrowRight" : ""),
     );
-    handle.title =
-      "Drag or use left and right arrows to resize. Alt + arrow moves the column.";
+    handle.title = "Drag to resize. Double-click to reset.";
     th.append(handle);
+    function reset() {
+      delete state.widths[label];
+      save(view);
+      restore();
+    }
     function resize(widths, width, commit) {
       const next = widths.slice();
       next[index] = clamp(width);
       apply(next);
       if (commit) {
         state.widths[label] = next[index];
-        save();
+        save(view);
       }
     }
+    handle.ondblclick = reset;
     handle.onkeydown = (e) => {
+      if (dragging) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        reset();
+        return;
+      }
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.altKey && !onReorder) return;
       e.preventDefault();
       e.stopPropagation();
       const step = e.key === "ArrowLeft" ? -1 : 1;
       if (e.altKey) return move(index, index + step, true);
       const widths = measure();
-      resize(widths, widths[index] + 20 * step, true);
+      resize(widths, widths[index] + (e.shiftKey ? 1 : 20) * step, true);
     };
     handle.onpointerdown = (e) => {
       e.stopPropagation();
-      if (e.button !== 0 || !e.isPrimary) return;
+      if (e.button !== 0 || !e.isPrimary || dragging) return;
+      e.preventDefault();
       const widths = measure(),
-        start = e.clientX,
-        fixed = table.style.tableLayout === "fixed";
-      let changed = false;
+        start = e.clientX;
       handle.setPointerCapture(e.pointerId);
+      // Keep focus-triggered tooltips out of the way while dragging.
+      const escape = (event) => {
+        if (event.key === "Escape") finish();
+      };
+      document.addEventListener("keydown", escape, true);
+      dragging = true;
+      th.dataset.sizing = "";
+      function finish(event) {
+        if (event && event.pointerId !== e.pointerId) return;
+        document.removeEventListener("keydown", escape, true);
+        handle.onpointermove = handle.onpointerup = null;
+        handle.onpointercancel = handle.onlostpointercapture = null;
+        dragging = false;
+        delete th.dataset.sizing;
+        if (handle.hasPointerCapture(e.pointerId))
+          handle.releasePointerCapture(e.pointerId);
+        if (event && event.clientX !== start)
+          resize(widths, widths[index] + event.clientX - start, true);
+        else restore();
+        fit();
+      }
       handle.onpointermove = (event) => {
-        if (event.pointerId !== e.pointerId || event.clientX === start) return;
-        changed = true;
+        if (event.pointerId !== e.pointerId) return;
         resize(widths, widths[index] + event.clientX - start, false);
       };
-      handle.onpointerup = (event) => {
-        if (event.pointerId !== e.pointerId || event.clientX === start) return;
-        changed = false;
-        resize(widths, widths[index] + event.clientX - start, true);
-      };
-      handle.onlostpointercapture = () => {
-        handle.onpointermove = handle.onpointerup = null;
-        if (!changed) return;
-        if (fixed) return apply(widths);
-        table.style.width = table.style.tableLayout = "";
-        cols.forEach((col) => (col.style.width = ""));
-      };
+      handle.onpointerup = finish;
+      handle.onpointercancel = handle.onlostpointercapture = () => finish();
     };
+    if (!onReorder) return;
+    th.title = "Drag to move this column";
     th.onpointerdown = (e) => {
       if (e.button !== 0 || !e.isPrimary) return;
       const start = e.clientX;

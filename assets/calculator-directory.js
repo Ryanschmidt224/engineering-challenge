@@ -20,15 +20,10 @@ export function initCalculatorDirectory({ root, calculators }) {
   const categoryBar = element("div", "calculator-categories");
   categoryBar.setAttribute("role", "group");
   categoryBar.setAttribute("aria-label", "Calculator categories");
+  // Use catalog order and leave out categories with no tools.
+  const categories = new Set(["All", ...items.map((item) => item.category)]);
   let category = "All";
-  for (const name of [
-    "All",
-    "Electrical",
-    "Speed/Distance",
-    "Bolts/Threads",
-    "References",
-    "Other",
-  ]) {
+  for (const name of categories) {
     const button = element("button", "ui-button", name);
     button.type = "button";
     button.setAttribute("aria-pressed", String(name === category));

@@ -219,7 +219,7 @@ export function renderProjectBOM(ctx, main, scope, session) {
     }
     const scroll = area.firstElementChild?.scrollLeft || 0;
     area.replaceChildren(table.root);
-    setupBOMColumns(element, toolbar.refresh);
+    setupBOMColumns(element, { onReorder: toolbar.refresh });
     table.root.scrollLeft = scroll;
     if (!filtered.length)
       area.append(node("p", "No items match this view.", "muted"));

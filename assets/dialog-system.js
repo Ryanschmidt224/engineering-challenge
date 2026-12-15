@@ -65,7 +65,7 @@
   positionTooltip(target);
  };
  document.addEventListener("pointerover",event=>{
-  if(event.pointerType==="touch")return;
+  if(event.pointerType==="touch"||event.buttons)return;
   const target=tooltipTarget(event.target);
   if(!target||target===activeTooltip||target===pendingTooltip)return;
   dismissTooltip();pendingTooltip=target;
