@@ -86,38 +86,6 @@
 .project-tree > .project-tree-children {
   padding-inline-start: 0;
 }
-.project-parts-panes[data-parts-view="full"] {
-  display: block;
-}
-.project-parts-panes[data-parts-view="full"] > .ui-pane-resizer {
-  display: none;
-}
-.project-parts-browse {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-border);
-  padding-bottom: var(--space-2);
-}
-.project-parts-browse > [aria-pressed="true"] {
-  background: var(--color-selected);
-  border-color: var(--color-border-strong);
-}
-.project-parts-browse[hidden] {
-  display: none;
-}
-.project-column-resizer {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 10px;
-  min-width: 10px;
-  padding: 0;
-  border-radius: 0;
-  border-inline-end: 1px solid var(--color-border);
-  cursor: col-resize;
-  touch-action: none;
-}
 /* Photo galleries: compact tiles (owner asked for smaller photos). */
 .project-media-grid {
   display: grid;
@@ -477,44 +445,297 @@
   grid-template-columns: 2.5rem minmax(0, 1fr);
 }
 
-.project-specification-preview {
+.ui-table-details:not([open]) > .project-specification-preview {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.project-parts-controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-  align-items: start;
-  gap: var(--space-2) var(--space-3);
+/* The same BOM table serves the full project and a selected subassembly. */
+[data-section="project-bom"] {
+  min-width: 0;
+  container-type: inline-size;
+}
+[data-section="project-bom"] > .ui-section__body {
+  padding: 0;
+}
+.project-bom-toolbar,
+.project-bom-buttons,
+.project-bom-actions,
+.project-bom-usage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.project-bom-toolbar {
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-medium);
-  background: var(--color-surface);
+  font-size: var(--text-small);
 }
-.project-parts-controls .field-row {
+.project-bom-toolbar .ui-control {
+  min-height: var(--toolbar-control-height);
+  padding: var(--space-1) var(--space-2);
+  width: auto;
+}
+.project-bom-buttons {
+  margin-inline-start: auto;
+}
+.project-bom-buttons [aria-expanded="true"],
+.project-bom-buttons .is-filtered {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.project-bom-buttons .is-filtered::before {
+  content: "";
+  background: currentColor;
+  border-radius: 50%;
+  width: var(--space-2);
+  height: var(--space-2);
+}
+.project-bom-options {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+}
+.project-bom-actions {
+  justify-content: space-between;
+  margin-top: var(--space-2);
+}
+.project-bom-choices,
+.project-bom-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-small);
+}
+.project-bom-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  align-items: end;
+}
+.project-bom-filters .field-row,
+.project-bom-options .checkbox {
   margin: 0;
+  min-width: 0;
 }
-.project-parts-filters {
-  grid-column: 1 / -1;
+.project-bom-options .checkbox {
+  min-height: var(--toolbar-control-height);
 }
-.project-parts-filters > summary {
-  cursor: pointer;
-  color: var(--color-accent);
+.project-bom-grid {
+  min-width: 0;
 }
-.project-parts-filters .checkbox {
-  margin-block: var(--space-2);
+.project-bom-grid .ui-table-scroll {
+  border-radius: 0 0 var(--radius-large) var(--radius-large);
 }
-.project-parts-panes th {
+.project-bom-grid > p {
+  padding: var(--space-2) var(--space-3);
+}
+.project-bom-grid .data-table {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.project-bom-grid th {
+  background: var(--color-tree-header);
+  border-top: 1px solid var(--color-border);
+}
+.project-bom-grid thead th {
   position: relative;
+  padding-block: var(--space-2);
+  padding-inline-end: var(--space-4);
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-y;
+  overflow-wrap: break-word;
+}
+.project-bom-grid th[data-drop="before"] {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+.project-bom-grid th[data-drop="after"] {
+  box-shadow: inset -3px 0 var(--color-accent);
+}
+.project-bom-grid .project-column-resizer {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 10px;
+  min-width: 10px;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  border-inline-end: 1px solid var(--color-border);
+  cursor: col-resize;
+  touch-action: none;
+}
+.project-bom-grid .project-column-resizer:hover {
+  border-inline-end-color: var(--color-accent);
+}
+.project-bom-grid [data-column="Photo"] {
+  width: 4.5rem;
+  text-align: center;
+}
+.project-bom-grid [data-column="Total quantity"] {
+  text-align: right;
+}
+.project-bom-grid td[data-column="Total quantity"] {
   padding-inline-end: var(--space-4);
 }
-
-.project-parts-panes {
-  min-width: 0;
+.project-bom-grid .project-bom-thumb {
+  width: 3rem;
+  height: 3rem;
+  max-width: 100%;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--color-border);
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+.project-bom-thumb img {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+.project-bom-grid .project-bom-thumb:hover {
+  border-color: var(--color-accent);
+}
+.project-bom-grid .project-bom-number,
+.project-bom-grid .project-bom-name,
+.project-bom-usage > .ui-button {
+  padding-inline: 0;
+  font-weight: var(--font-normal);
+  text-align: left;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.project-bom-grid .project-bom-number {
+  color: var(--color-text);
+  gap: var(--space-2);
+  padding-inline-start: var(--space-1);
+}
+.project-bom-number::before {
+  content: "";
+  flex: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: var(--chevron-stroke) solid var(--color-text-muted);
+  border-bottom: var(--chevron-stroke) solid var(--color-text-muted);
+  transform: rotate(-45deg);
+}
+.project-bom-number[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.project-bom-grid .project-bom-name {
+  justify-content: flex-start;
+}
+.project-bom-grid th[data-column="Name"] {
+  min-width: 6rem;
+}
+.project-bom-grid th[data-column="Part number"] {
+  min-width: 5.25rem;
+}
+.project-bom-grid th[data-column="Status"],
+.project-bom-grid th[data-column="Used in"],
+.project-bom-grid th[data-column="Source"],
+.project-bom-grid th[data-column="Manufacturer"] {
+  min-width: 7rem;
+}
+.project-bom-grid th[data-column="Specifications"] {
+  min-width: 10rem;
+}
+.project-bom-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.project-bom-grid .data-table tbody tr.project-bom-detail > td {
+  background: var(--color-surface-inset);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
+}
+/* Keep the expanded location and Edit control in view on wide tables. */
+.project-bom-usages {
+  position: sticky;
+  left: var(--space-2);
+  max-width: calc(100cqi - var(--space-5) - var(--space-3));
+}
+.project-bom-usage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-1);
+}
+.project-bom-usage > .ui-button {
+  justify-self: start;
+}
+.project-bom-usage + .project-bom-usage {
+  border-block-start: 1px solid var(--color-border);
+}
+.project-bom-usage-actions {
+  justify-content: end;
+}
+@container (max-width:34rem) {
+  .project-bom-toolbar {
+    padding: var(--space-2);
+    font-size: var(--text-small);
+  }
+  .project-bom-buttons {
+    margin: 0;
+    flex-basis: 100%;
+  }
+  .project-bom-buttons .ui-button {
+    flex: auto;
+    padding-inline: var(--space-1);
+  }
+  .project-bom-toolbar .muted {
+    margin-inline-start: auto;
+  }
+  .project-bom-grid .data-table {
+    font-size: 0.8125rem;
+  }
+  .project-bom-grid .data-table td,
+  .project-bom-grid .data-table th {
+    padding-inline: var(--space-1);
+  }
+  .project-bom-grid .data-table thead th {
+    padding-inline-end: var(--space-2);
+    font-size: inherit;
+  }
+  .project-bom-grid .project-column-resizer {
+    width: 0.5rem;
+    min-width: 0.5rem;
+  }
+  .project-bom-grid .project-bom-number,
+  .project-bom-grid .project-bom-name {
+    font-size: inherit;
+  }
+  .project-bom-grid .project-bom-number {
+    gap: var(--space-1);
+    padding-inline-start: 0;
+  }
+  .project-bom-grid [data-column="Photo"] {
+    width: 3.25rem;
+  }
+  .project-bom-grid .project-bom-thumb {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .project-bom-usage {
+    grid-template-columns: 1fr auto;
+    gap: var(--space-1) var(--space-2);
+  }
+  .project-bom-usage-actions {
+    grid-column: 2;
+    grid-row: 1/4;
+    flex-direction: column;
+  }
+  .project-bom-grid .data-table tbody tr.project-bom-detail > td {
+    padding: var(--space-1) var(--space-2);
+  }
+  .project-bom-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .project-media-tile .bs-photo-stage {

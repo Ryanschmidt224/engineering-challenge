@@ -1,68 +1,233 @@
-import { projectBOM } from "./project-tree-model.js";
 import { dataTable } from "./data-table.js";
-import { node, field } from "./workshop-ui.js";
-export function renderProjectBOM(ctx, scope = null) {
-  const { items, occurrences } = ctx.client.state,
-    rows = projectBOM(items, occurrences, scope),
+import { node } from "./workshop-ui.js";
+import { systemLabel, itemTypeLabel } from "./system-labels.js";
+import { attentionNoteButton } from "./project-attention.js";
+import { attentionFlag } from "./attention-ui.js";
+import { editItem } from "./project-editors.js";
+import { bomModel, filterBOM } from "./project-bom-model.js";
+import { orderBOMColumns, setupBOMColumns } from "./project-bom-columns.js";
+import { bomPhotos } from "./project-bom-photos.js";
+import { partsToolbar, reservedNumbers } from "./project-parts-view.js";
+
+const button = (...args) => window.BSUI.button(...args);
+function groupsFor(rows, grouping) {
+  if (grouping !== "type") return [["", rows]];
+  return [
+    ["Subassemblies", rows.filter((row) => row.category === "assembly")],
+    ["Parts", rows.filter((row) => row.category === "part")],
+    ["Other items", rows.filter((row) => !row.material)],
+  ].filter(([, list]) => list.length);
+}
+function attention(ctx, uses) {
+  const flagged = uses.filter((use) => use.placement.attention);
+  if (!flagged.length) return "No";
+  const mark = node("span", "", "attention-indicator");
+  mark.append(attentionFlag());
+  const notes = flagged.filter((use) => use.placement.attention_note);
+  if (notes.length)
+    mark.append(
+      attentionNoteButton(ctx, () =>
+        notes
+          .map(
+            ({ placement, location }) =>
+              (uses.length === 1 ? "" : location + " — ") +
+              placement.attention_note,
+          )
+          .join("\n"),
+      ),
+    );
+  return mark;
+}
+function editUsage(ctx, item, placement) {
+  return button(
+    "Edit",
+    () =>
+      editItem(
+        { ...ctx, itemId: item.id, occurrenceId: placement.id },
+        item,
+        placement,
+      ),
+    { small: true },
+  );
+}
+
+function usages(ctx, row) {
+  const box = node("div", "", "project-bom-usages");
+  for (const use of row.uses) {
+    const { placement, location, multiplier, total } = use,
+      line = node("div", "", "project-bom-usage"),
+      link = button(
+        location,
+        () => ctx.navigate(ctx.projectId, row.item.id, "part", placement.id),
+        { small: true, variant: "quiet" },
+      ),
+      qty = placement.quantity + " " + placement.unit;
+    line.dataset.bomUsage = placement.id;
+    link.title = "Open " + row.item.part_number + " in " + location;
+    line.append(
+      link,
+      node(
+        "span",
+        row.material && multiplier !== 1
+          ? qty + " × " + multiplier + " = " + total + " " + row.unit
+          : qty,
+      ),
+      node("span", systemLabel(placement.build_status)),
+    );
+    const actions = node("div", "", "project-bom-usage-actions");
+    if (placement.hidden)
+      actions.append(node("small", "Hidden in tree", "muted"));
+    if (placement.attention) actions.append(attention(ctx, [use]));
+    actions.append(editUsage(ctx, row.item, placement));
+    line.append(actions);
+    box.append(line);
+  }
+  return box;
+}
+function specifications(text) {
+  if (!text) return "—";
+  const details = node("details", "", "ui-table-details");
+  const preview = node("summary", text, "project-specification-preview");
+  details.append(preview);
+  return details;
+}
+function addRow(ctx, table, labels, row, expanded, photo) {
+  const item = row.item,
+    key = item.id + "\0" + row.unit;
+  const number = button(item.part_number, toggle, {
+      variant: "quiet",
+      small: true,
+      className: "project-bom-number",
+    }),
+    name = button(
+      item.name,
+      () => ctx.navigate(ctx.projectId, item.id, "part", row.placements[0]),
+      { variant: "quiet", small: true, className: "project-bom-name" },
+    );
+  number.setAttribute("aria-label", "Show usage for " + item.part_number);
+  number.title = "Show locations, quantities and editing controls";
+  name.setAttribute("aria-label", "Open " + item.name);
+  let detail;
+  function toggle() {
+    if (detail) {
+      detail.remove();
+      detail = null;
+      expanded.delete(key);
+    } else {
+      detail = node("tr", "", "project-bom-detail");
+      const cell = detail.insertCell();
+      cell.colSpan = labels.length;
+      cell.append(usages(ctx, row));
+      line.after(detail);
+      expanded.add(key);
+    }
+    number.setAttribute("aria-expanded", String(!!detail));
+  }
+  function value(label) {
+    switch (label) {
+      case "Part number":
+        return number;
+      case "Photo":
+        return photo(row);
+      case "Name": {
+        if (row.material) return name;
+        const other = node("div", "", "project-bom-extra");
+        other.append(
+          name,
+          node("small", itemTypeLabel(item) + " · Off BOM", "muted"),
+        );
+        return other;
+      }
+      case "Total quantity":
+        return row.quantity ?? "—";
+      case "Unit":
+        return row.material ? row.unit : "—";
+      case "Status":
+        return row.status === "mixed" ? "Mixed" : systemLabel(row.status);
+      case "Used in":
+        return row.usedIn;
+      case "Item type":
+        return itemTypeLabel(item);
+      case "Source":
+        return row.source || "—";
+      case "Specifications":
+        return specifications(row.specifications);
+      case "Manufacturer":
+        return row.manufacturer || "—";
+      case "Mfr. part number":
+        return row.mpn || "—";
+      case "Needs attention":
+        return attention(ctx, row.uses);
+      case "Hidden in tree":
+        return !row.hidden
+          ? "No"
+          : row.uses.every((use) => use.placement.hidden)
+            ? "Yes"
+            : "Mixed";
+      case "Actions":
+        return row.uses.length === 1
+          ? editUsage(ctx, item, row.uses[0].placement)
+          : button("Locations", toggle, { small: true });
+    }
+  }
+  const line = table.append(labels.map(value));
+  for (const cell of line.cells) cell.dataset.column = labels[cell.cellIndex];
+  number.setAttribute("aria-expanded", "false");
+  if (expanded.has(key)) toggle();
+}
+
+export function renderProjectBOM(ctx, main, scope, session) {
+  const state = ctx.client.state,
+    { tree, rows } = bomModel(state, scope),
     section = window.BSUI.section({
       title: scope ? "Subassembly BOM" : "Project BOM",
       role: "project-bom",
       open: true,
     }),
-    table = dataTable(
-      "Bill of materials",
-      ["Part number", "Name", "Total quantity", "Unit"],
-      { striped: true },
-    );
-  section.body.append(
-    node(
-      "p",
-      "Quantities include every active parent subassembly multiplier and all placements of each part. Tools and documents are excluded. Different units remain separate.",
-    ),
-  );
-  const render = (grouped) => {
-    table.body.replaceChildren();
-    for (const group of grouped
-      ? [
-          ["Subassemblies", rows.filter((row) => row.item.is_assembly)],
-          ["Parts", rows.filter((row) => !row.item.is_assembly)],
-        ]
-      : [["", rows]]) {
-      if (!group[1].length) continue;
-      if (group[0]) {
-        const row = table.body.insertRow(),
-          header = document.createElement("th");
-        header.colSpan = 4;
-        header.scope = "rowgroup";
-        header.textContent = group[0];
-        row.append(header);
+    expanded = (session.expanded ??= new Set()),
+    materialCount = rows.filter((row) => row.material).length,
+    toolbar = partsToolbar(section.body, session, render),
+    area = node("div", "", "project-bom-grid");
+  if (scope)
+    section.aside.textContent = tree
+      .path(tree.placements.get(scope))
+      .at(-1).name;
+  section.body.append(area);
+  main.append(section.root, reservedNumbers(state, tree));
+  function render(selected, filters) {
+    const labels = orderBOMColumns(selected),
+      filtered = filterBOM(rows, filters),
+      groups = groupsFor(filtered, filters.grouping),
+      photo = labels.includes("Photo")
+        ? bomPhotos(
+            ctx,
+            groups.flatMap(([, list]) => list),
+          )
+        : null,
+      table = dataTable("Bill of materials", labels, { striped: true });
+    const element = table.body.closest("table");
+    for (const th of element.tHead.rows[0].cells)
+      th.dataset.column = labels[th.cellIndex];
+    for (const [heading, group] of groups) {
+      if (heading) {
+        const th = node("th", heading);
+        th.colSpan = labels.length;
+        th.scope = "rowgroup";
+        table.body.insertRow().append(th);
       }
-      for (const row of group[1]) {
-        const link = window.BSUI.button(
-          row.item.name,
-          () =>
-            ctx.navigate(ctx.projectId, row.item.id, "part", row.placements[0]),
-          { variant: "quiet" },
-        );
-        link.setAttribute("aria-label", "Open " + row.item.name);
-        table.append([
-          row.item.part_number,
-          link,
-          String(row.quantity),
-          row.unit,
-        ]);
-      }
+      for (const row of group) addRow(ctx, table, labels, row, expanded, photo);
     }
-  };
-  section.body.append(
-    field("BOM grouping", "none", (value) => render(value === "type"), {
-      options: [
-        { value: "none", label: "Part number" },
-        { value: "type", label: "Subassemblies and parts" },
-      ],
-    }),
-    table.root,
-  );
-  render(false);
-  return section.root;
+    const scroll = area.firstElementChild?.scrollLeft || 0;
+    area.replaceChildren(table.root);
+    setupBOMColumns(element, toolbar.refresh);
+    table.root.scrollLeft = scroll;
+    if (!filtered.length)
+      area.append(node("p", "No items match this view.", "muted"));
+    toolbar.updateCount(
+      filtered.length,
+      filters.scope === "all" ? rows.length : materialCount,
+      materialCount,
+    );
+  }
+  toolbar.refresh();
 }

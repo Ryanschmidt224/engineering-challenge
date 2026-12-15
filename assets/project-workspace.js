@@ -55,7 +55,6 @@ import {
 } from "./project-workshop-editor.js";
 import { projectCatalog } from "./project-catalog.js";
 import { projectSummary } from "./project-summary.js";
-import { renderProjectParts } from "./project-parts-view.js";
 import { downloadProjectHTML } from "./project-html-export.js";
 import { initProjectSignin } from "./project-signin.js";
 const button = (...args) => window.BSUI.button(...args);
@@ -94,6 +93,7 @@ export function initProjectWorkspace(root = document) {
     occurrenceId = null,
     renderSequence = 0,
     mountedState = null,
+    bomSession = null,
     disposePanes = null,
     showHidden = false,
     showDocuments = true,
@@ -709,9 +709,6 @@ export function initProjectWorkspace(root = document) {
       pages = node("nav", "", "project-navigation ui-navigation-list");
     pages.setAttribute("aria-label", "Project pages");
     const summary = button("Project details", () => navigate(projectId)),
-      parts = button("Parts Management", () =>
-        navigate(projectId, null, "parts"),
-      ),
       bom = button("Open BOM", () => navigate(projectId, null, "bom")),
       historyButton = button("Project history", () => openHistory()),
       settings = button("Project settings", () =>
@@ -719,13 +716,12 @@ export function initProjectWorkspace(root = document) {
       );
     for (const [control, selected] of [
       [summary, !itemId && view === "part"],
-      [parts, view === "parts"],
-      [bom, view === "bom"],
+      [bom, view === "bom" || view === "parts"],
       [historyButton, view === "history"],
       [settings, view === "settings"],
     ])
       if (selected) control.setAttribute("aria-current", "page");
-    pages.append(summary, parts, bom, historyButton, settings);
+    pages.append(summary, bom, historyButton, settings);
     pageActions.replaceChildren(
       button("All projects", () => navigate()),
       ...(["history", "bom", "parts", "settings"].includes(view)
@@ -793,12 +789,13 @@ export function initProjectWorkspace(root = document) {
       main.append(exports);
       return;
     }
-    if (view === "bom") {
-      main.append(renderProjectBOM(ctx(), occurrenceId));
-      return;
-    }
-    if (view === "parts") {
-      main.append(renderProjectParts(ctx()));
+    // Old Parts Management links open the same table with non-materials included.
+    if (view === "bom" || view === "parts") {
+      const scope = view === "bom" ? occurrenceId : null;
+      const key = [projectId, view, scope].join("/");
+      if (bomSession?.key !== key)
+        bomSession = { key, scope: view === "parts" ? "all" : "bom" };
+      renderProjectBOM(ctx(), main, scope, bomSession);
       return;
     }
     if (itemId) await renderPart(main, itemId);
@@ -903,6 +900,8 @@ export function initProjectWorkspace(root = document) {
   async function refresh({ preview = false } = {}) {
     const sequence = ++renderSequence,
       url = new URL(location.href);
+    if (!["bom", "parts"].includes(url.searchParams.get("view")))
+      bomSession = null;
     projectId = url.searchParams.get("project");
     itemId = url.searchParams.get("item");
     occurrenceId = url.searchParams.get("occurrence");

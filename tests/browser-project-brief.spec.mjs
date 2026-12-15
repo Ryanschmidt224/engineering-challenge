@@ -23,8 +23,33 @@ test("project loading, read failure and retry show useful states",async({page,re
 test("settings preview numbering without renumbering saved parts",async({page,request,context})=>{
  const f=await start(page,request,context),before=await f.state();await page.getByRole("button",{name:"Project settings",exact:true}).click();const editor=page.locator(".project-main");await expect(editor.getByLabel("Project name",{exact:true})).toHaveAttribute("maxlength","180");await editor.getByLabel("Number prefix",{exact:true}).fill("TB");await expect(editor.locator("[data-number-preview]")).toContainText("Next subassembly: TB001 · Next part: TB100");await editor.getByRole("button",{name:"Save settings",exact:true}).click();await expect(editor.getByLabel("Number prefix",{exact:true})).toHaveValue("TB");expect((await f.state()).items).toEqual(before.items);
 });
-test("Parts Management saves the selected row and retains a stale draft for review",async({page,request,context})=>{
- const f=await start(page,request,context);await page.getByRole("button",{name:"Parts Management",exact:true}).click();const table=page.getByRole("table",{name:"Parts Management",exact:true});await table.getByRole("button",{name:"Edit",exact:true}).click();let editor=page.getByRole("dialog",{name:"Edit part details",exact:true});await editor.getByRole("checkbox",{name:"Part Name (Generic) and Part Name (Specific) are the same.",exact:true}).uncheck();await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Controller updated");await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor).not.toBeVisible();await expect(table).toContainText("Controller updated");await table.getByRole("button",{name:"Edit",exact:true}).click();editor=page.getByRole("dialog",{name:"Edit part details",exact:true});await editor.getByRole("checkbox",{name:"Part Name (Generic) and Part Name (Specific) are the same.",exact:true}).uncheck();await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Stale draft");const current=await f.state(),r=await context.request.patch(f.base,{headers:{origin},data:{operationId:crypto.randomUUID(),expectedRevision:current.project.revision,name:"Other-tab name"}});expect(r.ok()).toBe(true);await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor.getByRole("alert")).toContainText("changed");await expect(editor.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("Stale draft");expect((await f.state()).items[0].name).toBe("Controller updated");await editor.getByRole("button",{name:"Cancel",exact:true}).click();
+test("BOM usage saves the selected row and retains a stale draft for review",async({page,request,context})=>{
+ const f=await start(page,request,context);
+ const number=(await f.state()).items.find(item=>item.id===f.part.itemId).part_number;
+ await page.getByRole("button",{name:"Open BOM",exact:true}).click();
+ const table=page.getByRole("table",{name:"Bill of materials",exact:true});
+ const edit=table.getByRole("button",{name:"Edit",exact:true});
+ await expect(edit).toHaveCount(0);
+ await table.getByRole("button",{name:"Show usage for "+number,exact:true}).click();
+ const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ const specific=editor.getByLabel("Part Name (Specific)",{exact:true});
+ async function rename(name){
+  await edit.click();
+  await editor.getByRole("checkbox",{name:"Part Name (Generic) and Part Name (Specific) are the same.",exact:true}).uncheck();
+  await specific.fill(name);
+ }
+ await rename("Controller updated");
+ await editor.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(editor).not.toBeVisible();
+ await expect(table).toContainText("Controller updated");
+ await rename("Stale draft");
+ const current=await f.state(),r=await context.request.patch(f.base,{headers:{origin},data:{operationId:crypto.randomUUID(),expectedRevision:current.project.revision,name:"Other-tab name"}});
+ expect(r.ok()).toBe(true);
+ await editor.getByRole("button",{name:"Save",exact:true}).click();
+ await expect(editor.getByRole("alert")).toContainText("changed");
+ await expect(specific).toHaveValue("Stale draft");
+ expect((await f.state()).items[0].name).toBe("Controller updated");
+ await editor.getByRole("button",{name:"Cancel",exact:true}).click();
 });
 test("instruction list selection and width persist independently of the part",async({page,request,context})=>{
  await page.setViewportSize({width:1600,height:1050});const f=await start(page,request,context);await f.write("/items/"+f.part.itemId+"/steps",{title:"Fit controller",body:"Clamp in place"});await f.write("/items/"+f.part.itemId+"/steps",{title:"Check fit",body:"Check clearance"});await f.open();const section=page.locator('[data-section="work-instructions"]');await section.evaluate(element=>element.open=true);await section.getByRole("button",{name:"Detailed",exact:true}).click();await page.getByRole("button",{name:"Show instruction Check fit",exact:true}).click();await expect(section.locator('[data-section="step"]')).toHaveCount(2);await expect(section.locator('[data-section="step"] > summary').filter({hasText:'Check fit'})).toBeVisible();await expect(section.getByRole('button',{name:'Show instruction Check fit',exact:true})).toHaveAttribute('aria-current','true');const handle=page.getByRole("separator",{name:"Resize instruction list column",exact:true});await handle.focus();await page.keyboard.press("ArrowRight");const width=await handle.getAttribute("aria-valuenow");await page.reload();await section.evaluate(element=>element.open=true);await expect(handle).toHaveAttribute("aria-valuenow",width);expect((await f.state()).steps).toHaveLength(2);
@@ -38,5 +63,15 @@ test("Copy to Workshop opens a reviewed product draft and leaves the project unt
 test("tree visibility filters and BOM grouping do not change saved membership",async({page,request,context})=>{
  const f=await start(page,request,context),familyId=await family(context);await f.write("/items",{details:{name:"Drawing notes",kind:"document"}});await f.write("/workshop-items",{name:"Workshop controller",selection:{familyId,productId:null,expectedFamilyRevision:1,expectedProductRevision:null},requirements:{}});await f.write("/items",{details:{name:"Controller frame",is_assembly:true}});await f.open();const before=await f.state(),tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
  await expect(tree).toContainText("Drawing notes");await tree.getByRole("button",{name:"Tree display options",exact:true}).click();await tree.getByLabel("Show documents",{exact:true}).uncheck();await expect(tree).not.toContainText("Drawing notes");await tree.getByLabel("Show Workshop items",{exact:true}).uncheck();await expect(tree).not.toContainText("Workshop controller");await tree.getByLabel("Show documents",{exact:true}).check();await expect(tree).toContainText("Drawing notes");
- await page.getByRole("button",{name:"Open BOM",exact:true}).click();await page.getByLabel("BOM grouping",{exact:true}).selectOption("type");const table=page.getByRole("table",{name:"Bill of materials",exact:true});await expect(table.getByRole("row",{name:"Subassemblies",exact:true})).toBeVisible();await expect(table).toContainText("Workshop controller");await expect(table).not.toContainText("Drawing notes");expect(await f.state()).toEqual(before);
+ await page.getByRole("button",{name:"Open BOM",exact:true}).click();
+ await page.getByRole("button",{name:"Filters",exact:true}).click();
+ await page.getByLabel("BOM grouping",{exact:true}).selectOption("type");
+ const table=page.getByRole("table",{name:"Bill of materials",exact:true});
+ await expect(table.getByRole("row",{name:"Subassemblies",exact:true})).toBeVisible();
+ await expect(table).toContainText("Workshop controller");
+ await expect(table).not.toContainText("Drawing notes");
+ await page.getByLabel("Items to show",{exact:true}).selectOption("all");
+ await expect(table).toContainText("Drawing notes");
+ await expect(table.getByRole("row").filter({hasText:"Drawing notes"}).getByRole("cell").nth(2)).toHaveText("—");
+ expect(await f.state()).toEqual(before);
 });
