@@ -5,6 +5,11 @@ import { fixture } from "./helpers/project-workspace.mjs";
 import { readDirectory } from "../functions/api/team.js";
 import { listTasks, updateTask } from "../functions/api/tasks.js";
 import { emptyManufacturing } from "../assets/manufacturing/model.js";
+import {
+  hasManufacturingDraft,
+  manufacturingSession,
+} from "../assets/manufacturing/session.js";
+import { createProjectClient } from "../assets/project-client.js";
 
 const id = () => crypto.randomUUID();
 const op = (title, assignee, extra = {}) => ({
@@ -92,16 +97,20 @@ test("only the current assignee advances work, and a vendor handoff waits for re
   const first = command(tasks[0]),
     result = await act(first);
   assert.equal(result.next, "Wes · Heat treat");
+  assert.equal(result.assigneeId, admin.personId);
+  assert.equal(result.progress.stage, "completed");
   assert.deepEqual(await act(first), result);
   await assert.rejects(act({ ...first, operationId: id() }), { status: 409 });
   tasks = await get();
+  assert.deepEqual(result.progress.events, tasks[0].events);
   const vendor = tasks[1];
   assert.equal(vendor.action, "order");
   assert.ok(vendor.notificationId);
   await assert.rejects(act(command(vendor, "complete"), member), {
     status: 409,
   });
-  await act(command(vendor), member);
+  const ordered = await act(command(vendor), member);
+  assert.deepEqual(Object.keys(ordered).sort(), ["next", "revision"]);
   tasks = await get();
   assert.equal(tasks[1].action, "receive");
   assert.equal(tasks[1].notificationId, vendor.notificationId);
@@ -125,11 +134,16 @@ test("only the current assignee advances work, and a vendor handoff waits for re
     ],
   );
   assert.equal(tasks[1].undoLabel, "Reopen");
-  await act(command(tasks[1], "undo"));
+  const reopened = await act(command(tasks[1], "undo"));
+  assert.equal(reopened.progress.stage, "received");
   tasks = await get();
   assert.equal(tasks[1].action, "complete");
   assert.equal(tasks[2].bucket, "upcoming");
   assert.equal((await get(member))[0].undoLabel, "");
+  await act(command(tasks[1], "undo"));
+  const unstarted = await act(command((await get())[1], "undo"));
+  assert.equal(unstarted.progress, null);
+  assert.equal(unstarted.assigneeId, wes.id);
 });
 test("named work never skips an empty assignment or missing vendor, and edits cannot fabricate or erase progress", async (t) => {
   const { save, get, act, call, itemId, admin } = await setup(t);
@@ -178,6 +192,52 @@ test("named work never skips an empty assignment or missing vendor, and edits ca
     200,
   );
   assert.equal((await get())[0].label, "Ordered");
+});
+test("inline progress retries a lost response once and keeps the part in sync without overwriting other edits", async (t) => {
+  const { save, get, act, call, projectId, itemId, admin } = await setup(t);
+  await save([op("Mill", "Ryan"), op("Inspect", "Wes")]);
+  const [{ occurrenceId }] = await get();
+  const client = createProjectClient({
+    fetcher: async () => Response.json((await call("/state")).result),
+  });
+  const state = await client.load(projectId);
+  const item = state.items.find((row) => row.id === itemId);
+  const draft = manufacturingSession({ client, projectId, occurrenceId }, item);
+  const [first, second] = draft.plan.operations;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    assert.equal(path, "/api/tasks");
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    const result = await act(request);
+    if (requests.length === 1) throw Error("Lost response");
+    return Response.json(result);
+  });
+  const firstAttempt = draft.advance(first, "complete");
+  assert.equal(hasManufacturingDraft(client), true);
+  await assert.rejects(draft.advance(first, "complete"), /Finish saving/);
+  await assert.rejects(firstAttempt, /Lost response/);
+  assert.equal(first.progress, undefined);
+  const retry = draft.advance(first, "complete");
+  item.fields.description = "Unrelated edit";
+  await retry;
+  assert.deepEqual(requests[1], requests[0]);
+  assert.equal(hasManufacturingDraft(client), false);
+  assert.equal(item.fields.description, "Unrelated edit");
+  assert.equal(first.assigneeId, admin.personId);
+  assert.equal(first.progress.stage, "completed");
+  assert.deepEqual(
+    item.fields.manufacturing.operations[0].progress,
+    first.progress,
+  );
+  assert.equal(client.cachedProject(projectId), null);
+  const tasks = await get();
+  assert.equal(client.state.project.revision, tasks[1].revision);
+  // A newer action in My tasks cannot be overwritten by an open part.
+  await act(command(tasks[1]));
+  await assert.rejects(draft.advance(second, "complete"), { status: 409 });
+  assert.equal(second.progress, undefined);
+  assert.equal(draft.busy, false);
 });
 test("active placements share one queue and archived branches stop contributing to totals", async (t) => {
   const { save, get, call, itemId, member, admin, wes } = await setup(t);

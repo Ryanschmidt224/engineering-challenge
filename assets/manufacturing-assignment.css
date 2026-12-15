@@ -1,0 +1,99 @@
+.mfg-name-row {
+  padding-block: 0.43rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  font-size: 0.85rem;
+}
+.mfg-name-row > span {
+  grid-column: 2 / 4;
+  padding-inline-end: 0.7rem;
+  color: var(--color-text-muted);
+  text-align: end;
+}
+.mfg-vendor-row > span {
+  grid-column-end: 3;
+}
+.mfg-options,
+.mfg-name-fields {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+}
+.mfg-options {
+  grid-column-end: -2;
+  grid-column-start: 4;
+  max-height: 10rem;
+  overflow-y: auto;
+}
+.mfg-name-fields {
+  grid-column: 4 / -1;
+}
+.mfg-vendor-row > :is(.mfg-options, .mfg-name-fields) {
+  grid-column-start: 3;
+}
+.mfg-name-row > .mfg-action {
+  display: grid;
+  place-items: center;
+  min-height: 2rem;
+  color: var(--color-text-muted);
+}
+.mfg-options > [role="option"] {
+  cursor: pointer;
+  padding: 0.38rem 0.62rem;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+.mfg-options > [role="option"]:last-child {
+  color: var(--color-info);
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
+}
+.mfg-name-row
+  .mfg-options
+  > :is([aria-selected="true"], [role="option"]:hover) {
+  background: var(--color-hover);
+  border-color: var(--color-info);
+}
+.mfg-name-fields > input {
+  flex: 1 1 11rem;
+  max-width: 20rem;
+}
+.mfg-name-fields > .mfg-action:first-of-type {
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius-small);
+  color: var(--color-on-accent);
+  background: var(--color-info);
+  text-decoration: none;
+}
+.mfg-name-error {
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+.mfg-name-error:empty {
+  display: none;
+}
+@container (max-width: 56rem) {
+  .mfg-grid.mfg-name-row {
+    display: flex;
+    align-items: center;
+    padding-inline: 0.7rem;
+  }
+  .mfg-name-row > span {
+    padding-inline-end: 0.2rem;
+  }
+  .mfg-name-fields,
+  .mfg-options {
+    flex: 1;
+  }
+}
+@container (max-width: 30rem) {
+  .mfg-name-row > span {
+    display: none;
+  }
+}

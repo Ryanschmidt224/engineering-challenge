@@ -1,4 +1,5 @@
 import { beginActivity } from "../activity-feedback.js";
+import { advanceTask } from "../task-client.js";
 import { emptyManufacturing, normalizeManufacturing } from "./model.js";
 
 const drafts = new WeakMap();
@@ -26,6 +27,7 @@ export function manufacturingSession(ctx, item) {
   let base = savedPlan(item),
     pending,
     running,
+    taskAttempt,
     error;
   let generation = 0,
     committed = 0;
@@ -35,8 +37,9 @@ export function manufacturingSession(ctx, item) {
     plan: structuredClone(base),
     templates: templatesFrom(client.state),
     update() {},
+    advancing: false,
     get busy() {
-      return !!running;
+      return !!running || draft.advancing;
     },
     get dirty() {
       return uploads.length > 0 || generation !== committed;
@@ -52,10 +55,73 @@ export function manufacturingSession(ctx, item) {
       uploads.push({ file, apply });
       return draft.save();
     },
+    async advance(op, action) {
+      if (draft.busy || draft.dirty || error || client.hasPendingChanges)
+        throw Error("Finish saving before recording progress.");
+      const state = client.state;
+      const saved = state?.items.find((row) => row.id === item.id);
+      if (
+        state?.project.id !== projectId ||
+        !saved ||
+        !same(savedPlan(saved), base) ||
+        !draft.plan.operations.includes(op)
+      )
+        throw Error("Reload this part before recording progress.");
+      const revision = state.project.revision;
+      // A lost response must be replayable even for an undo, which could
+      // otherwise roll back two stages of an outside operation.
+      if (
+        taskAttempt?.revision !== revision ||
+        taskAttempt.opId !== op.id ||
+        taskAttempt.action !== action
+      )
+        taskAttempt = {
+          projectId,
+          itemId: item.id,
+          occurrenceId,
+          opId: op.id,
+          action,
+          revision,
+          operationId: crypto.randomUUID(),
+        };
+      draft.advancing = true;
+      cache.set(key, draft);
+      draft.update();
+      try {
+        const result = await advanceTask(
+          taskAttempt,
+          action,
+          undefined,
+          taskAttempt.operationId,
+        );
+        if (!result.revision || !Object.hasOwn(result, "progress"))
+          throw Error("Reload the part to check its progress.");
+        if (!client.acceptRevision(projectId, revision, result.revision))
+          throw Error("Progress recorded. Reload this part to see the change.");
+        const current = client.state.items.find((row) => row.id === item.id);
+        base = savedPlan(current);
+        // Keep both the live draft and the saved snapshot current without
+        // replacing any other fields in either copy.
+        for (const row of [
+          op,
+          base.operations.find((row) => row.id === op.id),
+        ]) {
+          row.assigneeId = result.assigneeId;
+          if (result.progress) row.progress = structuredClone(result.progress);
+          else delete row.progress;
+        }
+        taskAttempt = null;
+      } finally {
+        draft.advancing = false;
+        if (draft.dirty) draft.save(true);
+        else cache.delete(key);
+        draft.update();
+      }
+    },
     save(retry = false) {
       if (!retry) generation++;
       cache.set(key, draft);
-      if (running || (error && !retry)) {
+      if (draft.busy || (error && !retry)) {
         draft.update();
         return running;
       }

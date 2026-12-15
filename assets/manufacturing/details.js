@@ -1,6 +1,7 @@
 import { projectPhotoUrl } from "../project-photo-urls.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
+import { icon } from "./icons.js";
 import {
   MAX_DETAILS,
   MAX_INSTRUCTION_PHOTOS,
@@ -14,7 +15,17 @@ const types = [
   ["photo", "Photo"],
   ["instructions", "Manufacturing Instructions"],
 ];
-const labels = new Map([...types, ["tool", "Tool"]]);
+const labels = new Map([
+  ...types,
+  ["tool", "Tool"],
+  ["procedure", "Instructions"],
+]);
+const detailIcons = {
+  fixture: "box",
+  tool: "box",
+  document: "link",
+  note: "note",
+};
 const cncSetup = [
   "Job: part number, drawing revision, program, stock, and machine",
   "Workholding: fixture or vise, part orientation, and clamping. Add a setup photo.",
@@ -26,52 +37,67 @@ const cncSetup = [
 const photoTypes =
   "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif";
 
+function group(name, symbol, empty) {
+  const row = node("div", "", "mfg-detail-group");
+  const label = node("span", name, "mfg-detail-heading");
+  label.prepend(icon(symbol));
+  const body = node("div", "", "mfg-detail-body");
+  row.append(label, body);
+  if (empty) edit(row);
+  return { row, body };
+}
+
+function entryAction(label, symbol, run) {
+  const button = action("", run);
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.classList.add("mfg-detail-action");
+  button.append(icon(symbol));
+  return button;
+}
+
 export function operationDetails(
   ctx,
   draft,
   op,
-  { custom, onChange, onDetailsChange, entryDrafts, refresh },
+  { onDetailsChange, entryDrafts, refresh },
 ) {
   const root = node("div", "", "mfg-details");
-  if (custom) {
-    const control = field(
-      "Operation name",
-      op.title,
-      (title) => {
-        op.title = title;
-        draft.save();
-        onChange();
-      },
-      { max: 80 },
-    );
-    root.append(edit(labeled("Operation name", control)));
-  }
   const list = node("div", "", "mfg-entry-list");
-  const next = action("Add", () => start());
-  next.classList.add("mfg-entry-add");
-  const nextRow = edit(node("div", "", "mfg-entry"));
-  nextRow.append(next);
-  root.append(list, nextRow);
+  const next = action("Add detail", () => start());
+  const instructions = action("Add instructions", () =>
+    start(null, "procedure"),
+  );
+  for (const button of [next, instructions]) {
+    button.classList.add("mfg-entry-add");
+    button.prepend(icon("plus"));
+  }
+  const setupActions = edit(node("span", "", "mfg-setup-actions"));
+  root.append(list);
   let activeForm;
 
-  function start(existing = null) {
+  function start(existing = null, kind = existing?.kind || "") {
     if (activeForm) {
       activeForm.requestSubmit();
       if (entryDrafts.has(op.id)) return;
     }
+    if (!existing && op.details.length >= MAX_DETAILS) return;
     entryDrafts.set(op.id, {
       existing,
-      kind: existing?.kind || "",
+      kind,
+      name: existing?.name || "",
       value: existing?.value || "",
       photoIds: [...(existing?.photoIds || [])],
       photos: [],
     });
     render(true);
+    draft.update();
   }
   function close() {
     entryDrafts.delete(op.id);
     render();
     next.focus();
+    draft.update();
   }
   function apply(state, value) {
     const detail = state.existing || {
@@ -79,6 +105,11 @@ export function operationDetails(
       kind: state.kind,
     };
     detail.value = value;
+    if (state.kind === "document") {
+      const name = state.name.trim();
+      if (name) detail.name = name;
+      else delete detail.name;
+    }
     if (state.kind === "instructions") {
       if (state.photoIds.length) detail.photoIds = state.photoIds;
       else delete detail.photoIds;
@@ -91,14 +122,38 @@ export function operationDetails(
   function render(focus = false) {
     activeForm = null;
     const state = entryDrafts.get(op.id);
-    list.replaceChildren();
-    for (const detail of op.details)
-      list.append(
+    const isInstruction = (detail) =>
+      detail.kind === "instructions" || detail.kind === "procedure";
+    const steps = group(
+      "Instructions",
+      "book",
+      !op.details.some(isInstruction),
+    );
+    const details = group("Details", "link", op.details.every(isInstruction));
+    for (const detail of op.details) {
+      const group = isInstruction(detail) ? steps : details;
+      group.body.append(
         state?.existing === detail ? editor(state, focus) : savedRow(detail),
       );
-    if (state && !state.existing) list.append(editor(state, focus));
-    nextRow.hidden = op.details.length >= MAX_DETAILS;
-    next.disabled = !!state?.uploading;
+    }
+    if (state && !state.existing) {
+      const group = state.kind === "procedure" ? steps : details;
+      group.body.append(editor(state, focus));
+    }
+    if (op.details.length < MAX_DETAILS) {
+      if (
+        !op.details.some((entry) => entry.kind === "procedure") &&
+        state?.kind !== "procedure"
+      )
+        steps.body.append(instructions);
+      details.body.append(next);
+    }
+    details.body.append(setupActions);
+    instructions.disabled = next.disabled = !!state?.uploading;
+    list.replaceChildren(
+      ...(steps.body.childElementCount ? [steps.row] : []),
+      details.row,
+    );
   }
   function photoLink(id, description) {
     const link = node("a");
@@ -113,9 +168,18 @@ export function operationDetails(
     return link;
   }
   function savedRow(detail) {
-    const row = node("div", "", "mfg-entry");
+    const row = node("div", "", "mfg-saved-detail");
+    row.dataset.kind = detail.kind;
     const label = labels.get(detail.kind);
-    const value = node("div", "", "mfg-entry-content");
+    const value = node("div", "", "mfg-saved-value");
+    if (detailIcons[detail.kind]) {
+      const symbol = node("span", "", "mfg-detail-symbol");
+      symbol.title = label;
+      symbol.setAttribute("role", "img");
+      symbol.setAttribute("aria-label", label + " detail");
+      symbol.append(icon(detailIcons[detail.kind]));
+      row.append(symbol);
+    }
     if (detail.kind === "instructions") {
       const template = draft.templates.find((row) => row.id === detail.value);
       if (template)
@@ -123,8 +187,12 @@ export function operationDetails(
           node("strong", template.name),
           node("div", template.text, "mfg-note-text"),
         );
-      for (const [index, id] of (detail.photoIds || []).entries())
-        value.append(photoLink(id, "Setup photo " + (index + 1)));
+      if (detail.photoIds?.length) {
+        const photos = node("div", "", "mfg-setup-photos");
+        for (const [index, id] of detail.photoIds.entries())
+          photos.append(photoLink(id, "Setup photo " + (index + 1)));
+        value.append(photos);
+      }
     } else if (detail.kind === "photo") {
       value.append(
         photoLink(
@@ -133,39 +201,38 @@ export function operationDetails(
         ),
       );
     } else if (detail.kind === "document") {
-      const link = node("a", detail.value, "mfg-note-text");
+      const link = node("a", detail.name || detail.value, "mfg-note-text");
       link.href = detail.value;
+      link.title = detail.value;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       value.append(link);
     } else value.append(node("span", detail.value, "mfg-note-text"));
-    const editEntry = action("Edit", () => start(detail));
-    editEntry.setAttribute("aria-label", "Edit " + label.toLowerCase());
-    editEntry.disabled = !!entryDrafts.get(op.id)?.uploading;
-    const remove = action("Remove", () => {
-      op.details = op.details.filter((entry) => entry !== detail);
-      draft.save();
-      render();
-      onDetailsChange();
-    });
-    remove.setAttribute("aria-label", "Remove " + label.toLowerCase());
-    row.append(
-      node("span", label, "mfg-detail-label"),
-      value,
-      editEntry,
-      remove,
+    const editEntry = entryAction("Edit " + label.toLowerCase(), "edit", () =>
+      start(detail),
     );
+    const remove = entryAction(
+      "Remove " + label.toLowerCase(),
+      "remove",
+      () => {
+        op.details = op.details.filter((entry) => entry !== detail);
+        draft.save();
+        render();
+        onDetailsChange();
+      },
+    );
+    remove.classList.add("mfg-detail-remove");
+    editEntry.disabled = remove.disabled = !!entryDrafts.get(op.id)?.uploading;
+    row.append(value, editEntry, remove);
     return row;
   }
   function editor(state, focus) {
     const form = edit(node("form", "", "mfg-entry"));
     activeForm = form;
-    if (state.existing)
-      form.append(node("span", labels.get(state.kind), "mfg-detail-label"));
-    else {
-      const add = action("Add", close);
-      add.classList.add("mfg-entry-add");
-      add.setAttribute("aria-expanded", "true");
+    if (state.existing) {
+      if (state.kind !== "procedure")
+        form.append(node("span", labels.get(state.kind), "mfg-detail-label"));
+    } else if (state.kind !== "procedure") {
       const menu = select(
         "Add to operation",
         [["", "Choose…"], ...types],
@@ -184,7 +251,7 @@ export function operationDetails(
         },
       );
       menu.required = true;
-      form.append(add, menu);
+      form.append(menu);
     }
     const fields = node("div", "", "mfg-entry-content");
     const message = node("span", "", "mfg-entry-message");
@@ -192,8 +259,7 @@ export function operationDetails(
     if (state.kind === "photo") {
       const file = node("input");
       file.type = "file";
-      file.accept =
-        "image/jpeg,image/png,image/gif,image/webp,image/avif,image/heic,image/heif";
+      file.accept = photoTypes;
       file.setAttribute("aria-label", "Operation photo");
       message.textContent =
         state.file?.name || (state.existing ? "Replace photo" : "");
@@ -279,13 +345,20 @@ export function operationDetails(
       message.textContent = state.photos.map((file) => file.name).join(", ");
       fields.append(labeled("Import setup photos", imports));
     } else if (state.kind) {
-      const label = labels.get(state.kind);
+      const label =
+        state.kind === "procedure"
+          ? "Manufacturing instructions"
+          : labels.get(state.kind);
       const control = field(
         label,
         state.value,
         null,
-        state.kind === "note"
-          ? { kind: "textarea", max: 2000, required: true }
+        state.kind === "note" || state.kind === "procedure"
+          ? {
+              kind: "textarea",
+              max: state.kind === "note" ? 2000 : 4000,
+              required: true,
+            }
           : state.kind === "document"
             ? { kind: "url", max: 2048, required: true }
             : { required: true },
@@ -295,6 +368,15 @@ export function operationDetails(
         state.value = control.value;
       });
       fields.append(control);
+      if (state.kind === "document") {
+        control.placeholder = "https://";
+        const name = field("Document name", state.name, null, { max: 120 });
+        name.placeholder = "Document name (optional)";
+        name.addEventListener("input", () => {
+          state.name = name.value;
+        });
+        fields.append(name);
+      }
     }
     const done = action("Done");
     done.type = "submit";
@@ -305,6 +387,16 @@ export function operationDetails(
       for (const control of form.elements) control.disabled = true;
       message.textContent = "Finish the photo save to continue.";
     }
+    form.addEventListener("keydown", (event) => {
+      if (event.isComposing || state.uploading) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!state.kind || state.uploading) return;
