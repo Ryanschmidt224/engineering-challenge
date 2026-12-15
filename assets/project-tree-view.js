@@ -596,7 +596,8 @@ export function renderProjectTree(
         ]);
       row.draggable = true;
       row.title =
-        "Shift-click to select a range. Drag to move or reorder. Right-click for actions.";
+        partLabel(item) +
+        "\nShift-click to select a range. Drag to move or reorder. Right-click for actions.";
       row.ondragstart = (event) => {
         if (busy) {
           event.preventDefault();

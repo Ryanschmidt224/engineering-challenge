@@ -46,6 +46,43 @@ const $ = (selector) => document.querySelector(selector),
   detail = $("#workshop-detail"),
   dialog = $("#workshop-dialog");
 const params = new URLSearchParams(location.search);
+const phone = window.matchMedia("(max-width: 640px)");
+// Keep the phone tab order in sync with the visible search-first layout.
+function placeSearch() {
+  const container = phone.matches ? $(".workshop-layout") : $(".family-panel");
+  container.prepend($(".search-label"), $("#catalog-search"));
+}
+phone.addEventListener("change", placeSearch);
+placeSearch();
+function disclosure(label, controls, expanded) {
+  const toggle = button(
+    label,
+    () => {
+      toggle.ariaExpanded = String(toggle.ariaExpanded !== "true");
+    },
+    "button--quiet workshop-disclosure",
+  );
+  toggle.setAttribute("aria-controls", controls);
+  toggle.ariaExpanded = String(expanded);
+  return toggle;
+}
+const categoriesToggle = disclosure("Categories", "category-tree", false);
+const familiesToggle = disclosure("Families", "family-list", true);
+$(".category-panel .section-header").prepend(categoriesToggle);
+$("#family-list").before(familiesToggle);
+function showResults() {
+  categoriesToggle.ariaExpanded = "false";
+  familiesToggle.ariaExpanded = "true";
+}
+function showSelection() {
+  categoriesToggle.ariaExpanded = "false";
+  familiesToggle.ariaExpanded = "false";
+  if (phone.matches) {
+    detail.tabIndex = -1;
+    detail.focus({ preventScroll: true });
+    detail.scrollIntoView({ block: "start" });
+  }
+}
 let data = {
   categories: [],
   families: [],
@@ -151,6 +188,11 @@ async function changeSelection({
   updateLocation();
   renderNavigation();
   renderDetail();
+  if (familyId) showSelection();
+  else {
+    showResults();
+    if (phone.matches) familiesToggle.focus();
+  }
 }
 function descendantCategories(id) {
   const found = new Set([id]);
@@ -270,6 +312,12 @@ function renderFamilyList() {
     );
     list.append(entry);
   }
+  const category = data.categories.find((c) => c.id === selectedCategory);
+  familiesToggle.textContent =
+    "Families (" +
+    list.children.length +
+    ")" +
+    (category ? " · " + category.name : "");
   if (!list.children.length)
     list.append(
       node("p", "No matching families. Add one or change the search.", "empty"),
@@ -289,6 +337,7 @@ async function begin(entity, record) {
     expectedFamilyRevision: family()?.revision,
   };
   renderDetail();
+  showSelection();
 }
 async function newFamily() {
   if (!(await mayLeave())) return;
@@ -568,7 +617,10 @@ function renderDetail() {
     return;
   }
   const selected = family();
-  if (!selected) return;
+  if (!selected) {
+    familiesToggle.ariaExpanded = "true";
+    return;
+  }
   const product = data.products.find((p) => p.id === selectedProduct);
   const entity = product ? "product" : "family",
     record = product || selected;
@@ -973,8 +1025,12 @@ const { productPhotos, renderAttachments } = workshopReferences({
   dialog,
 });
 $("#add-family").onclick = newFamily;
-$("#catalog-search").oninput = renderFamilyList;
+$("#catalog-search").oninput = () => {
+  showResults();
+  renderFamilyList();
+};
 $("#show-archived").onchange = () => {
+  showResults();
   renderNavigation();
   renderDetail();
 };
@@ -1008,6 +1064,8 @@ try {
     (product) => product.id === selectedProduct,
   );
   if (product) selectedFamily = product.family_id;
+  if (family() && !$("#catalog-search").value)
+    familiesToggle.ariaExpanded = "false";
   renderNavigation();
   renderDetail();
   await initProjectProductCopy({

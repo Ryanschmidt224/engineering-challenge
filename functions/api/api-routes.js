@@ -2,6 +2,8 @@
 import { handleAutomaticSiteBackups } from "./automatic-site-backups.js";
 import { handleAutomaticBackupStatus } from "./automatic-backup-status.js";
 import { handleSiteDataBackup } from "./site-data-backup.js";
+import { handleTasks } from "./tasks.js";
+import { handleTeam } from "./team.js";
 import { handleAccounts } from "./accounts.js";
 import { onRequest as workshopLookupApi } from "./workshop-lookup.js";
 import { handleFamilyWorkshop } from "./workshop-db.js";
@@ -17,6 +19,9 @@ export const apiRoutes = [
   ["/api/backup-status", handleAutomaticBackupStatus],
   ["/api/site-data-backup", handleSiteDataBackup],
   ["/api/accounts", handleAccounts],
+  ["/api/tasks", handleTasks],
+  ["/api/team", handleTeam],
+  ["/api/team/activate", handleTeam],
   ["/api/workshop", handleFamilyWorkshop],
   ["/api/workshop/file", handleFamilyWorkshopFile],
   ["/api/workshop/export", handleWorkshopExport],

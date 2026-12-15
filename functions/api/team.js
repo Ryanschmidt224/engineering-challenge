@@ -1,0 +1,197 @@
+import { accountSession, accountUser } from "./accounts.js";
+import { activate, issueInvite } from "./team-invitations.js";
+import {
+  loadDirectory,
+  publicDirectory,
+  readDirectory,
+  saveDirectory,
+  staleDirectory,
+  TeamError,
+} from "./team-directory.js";
+
+export { readDirectory };
+
+const json = (data, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: {
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+
+export async function taskIdentity(request, env) {
+  const session = await accountSession(request, env);
+  if (!session) return null;
+  const { user, team } = session;
+  if (user.role === "admin") {
+    const directory = await readDirectory(env, user.id);
+    return {
+      ownerId: user.id,
+      personId: directory.ownerPersonId,
+      admin: true,
+      directory,
+      userId: user.id,
+    };
+  }
+  return team ? { ...team, admin: false, userId: user.id } : null;
+}
+
+// The activation endpoint accepts requests without a session. Bound the
+// actual stream, including requests without a declared Content-Length.
+async function readBody(request) {
+  const reader = request.body?.getReader();
+  if (!reader) throw new TeamError(400, "Missing request body");
+  const bytes = new Uint8Array(8192);
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > bytes.length) {
+        await reader.cancel();
+        throw new TeamError(413, "Request too large");
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  try {
+    const body = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)),
+    );
+    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch {}
+  throw new TeamError(400, "Invalid request");
+}
+
+export async function handleTeam(request, env) {
+  const { pathname, origin } = new URL(request.url);
+  const activation = pathname === "/api/team/activate";
+  if (!activation && pathname !== "/api/team")
+    return json({ error: "Not found" }, 404);
+  if (request.method !== "POST" && (activation || request.method !== "GET"))
+    return json({ error: "Method not allowed" }, 405);
+  if (request.method === "POST" && request.headers.get("origin") !== origin)
+    return json({ error: "Invalid request origin" }, 403);
+  try {
+    if (!env.PHOTOS || !env.admin_password)
+      throw Error("Account storage unavailable");
+    const user = activation ? null : await accountUser(request, env);
+    if (!activation && user?.role !== "admin")
+      return json({ error: "Owner sign-in required" }, 401);
+    if (request.method === "GET")
+      return json(await readDirectory(env, user.id));
+    const body = await readBody(request);
+    if (activation) return json(await activate(env, body));
+    const current = await loadDirectory(env, user.id);
+    if (body.expectedRevision !== current.data.revision) throw staleDirectory();
+    const result = await editDirectory(current.data, body, env, origin);
+    await saveDirectory(env, current);
+    return json({ ...publicDirectory(current.data), ...result });
+  } catch (error) {
+    if (error instanceof TeamError)
+      return json({ error: error.message }, error.status);
+    return json(
+      { error: "The team directory is temporarily unavailable. Please retry." },
+      503,
+    );
+  }
+}
+
+const normalized = (name) => name.normalize("NFKC").toLowerCase();
+
+function newName(entries, candidate, kind, previousId) {
+  const limit = kind === "people" ? 120 : 180;
+  if (typeof candidate !== "string" || /[\x00-\x1f\x7f]/.test(candidate))
+    throw new TeamError(400, "Choose a valid name.");
+  const name = candidate.trim().replace(/\s+/g, " ");
+  if (!name || name.length > limit)
+    throw new TeamError(
+      400,
+      "Choose a name between 1 and " + limit + " characters.",
+    );
+  if (
+    entries.some(
+      (entry) =>
+        entry.id !== previousId &&
+        [entry.name, ...entry.aliases].some(
+          (value) => normalized(value) === normalized(name),
+        ),
+    )
+  )
+    throw new TeamError(
+      409,
+      "That name is already in use or reserved by an earlier assignment.",
+    );
+  return name;
+}
+
+function revoke(person) {
+  delete person.invite;
+  delete person.credentials;
+}
+
+async function editDirectory(data, body, env, origin) {
+  const { action, id, kind = "people" } = body;
+  if (kind !== "people" && kind !== "vendors")
+    throw new TeamError(400, "Choose people or vendors.");
+  const entries = data[kind];
+  if (action === "add") {
+    const name = newName(entries, body.name, kind);
+    const addedId = crypto.randomUUID();
+    entries.push({ id: addedId, name, aliases: [], archived: false });
+    return { addedId };
+  }
+  if (kind !== "people" && ["invite", "revoke", "setOwner"].includes(action))
+    throw new TeamError(400, "Only internal people can have sign-in access.");
+  if (action === "setOwner" && id === null) {
+    data.ownerPersonId = null;
+    return;
+  }
+  const entry = entries.find((p) => p.id === id);
+  if (!entry) throw new TeamError(404, "This team entry could not be found.");
+  if (entry.archived && action !== "restore")
+    throw new TeamError(409, "Restore this entry before editing it.");
+  switch (action) {
+    case "rename": {
+      const name = newName(entries, body.name, kind, id);
+      entry.aliases = [...entry.aliases, entry.name].filter(
+        (alias) => normalized(alias) !== normalized(name),
+      );
+      entry.name = name;
+      break;
+    }
+    case "archive":
+      if (data.ownerPersonId === id)
+        throw new TeamError(
+          409,
+          "Change the owner assignment before archiving this person.",
+        );
+      revoke(entry);
+      entry.archived = true;
+      break;
+    case "restore":
+      entry.archived = false;
+      break;
+    case "setOwner":
+      if (entry.credentials || entry.invite)
+        throw new TeamError(
+          409,
+          "Revoke this person's sign-in access before assigning the owner.",
+        );
+      data.ownerPersonId = id;
+      break;
+    case "invite":
+      if (data.ownerPersonId === id)
+        throw new TeamError(409, "The owner already has sign-in access.");
+      return issueInvite(env, data, entry, body.email, origin);
+    case "revoke":
+      revoke(entry);
+      break;
+    default:
+      throw new TeamError(400, "Unknown team action.");
+  }
+}

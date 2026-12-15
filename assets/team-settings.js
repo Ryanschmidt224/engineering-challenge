@@ -1,0 +1,384 @@
+import { beginActivity } from "./activity-feedback.js";
+import { getTeam, updateTeam } from "./team-client.js";
+import { node } from "./workshop-ui.js";
+
+const { button, section, sectionActions } = window.BSUI;
+const noun = (kind) => (kind === "people" ? "person" : "vendor");
+
+function invitation(dialog, url, email) {
+  const actions = node("div"),
+    content = node("div"),
+    field = node("label", "Invitation link", "bs-confirmation-field"),
+    link = node("input", "", "ui-control"),
+    status = node("p");
+  status.setAttribute("role", "status");
+  link.readOnly = true;
+  link.autocomplete = "off";
+  link.value = url;
+  field.append(link);
+  content.append(
+    node(
+      "p",
+      "Share this link privately with " +
+        email +
+        ". It expires in 24 hours. No email was sent.",
+    ),
+    field,
+    status,
+  );
+  const copy = button(
+    "Copy link",
+    async () => {
+      try {
+        await navigator.clipboard.writeText(link.value);
+        status.textContent = "Link copied.";
+      } catch {
+        link.select();
+        status.textContent = "Copy the selected link manually.";
+      }
+    },
+    { variant: "primary" },
+  );
+  actions.append(
+    copy,
+    button("Done", () => dialog.close()),
+  );
+  window.BSConfirmation.frame(dialog, {
+    title: "Share invitation",
+    content,
+    actions,
+  });
+  copy.focus();
+  // Don't restore a one-time URL when returning from the back-forward cache.
+  const clear = () => {
+    link.value = "";
+    dialog.close();
+  };
+  window.addEventListener("pagehide", clear, { once: true });
+  dialog.addEventListener(
+    "close",
+    () => {
+      link.value = "";
+      window.removeEventListener("pagehide", clear);
+    },
+    { once: true },
+  );
+}
+
+function editName(kind, entry, invite, save, fallback) {
+  const dialog = node("dialog"),
+    form = node("form"),
+    content = node("div"),
+    actions = node("div"),
+    title = invite
+      ? entry.access
+        ? "Reset access"
+        : "Invite person"
+      : (entry ? "Rename " : "Add ") + noun(kind),
+    field = node("label", invite ? "Email" : "Name", "bs-confirmation-field"),
+    input = node("input", "", "ui-control"),
+    error = node("p", "", "team-error"),
+    cancel = button("Cancel", () => dialog.close()),
+    submit = button(invite ? "Create link" : entry ? "Save" : title, null, {
+      variant: "primary",
+    });
+  if (invite) {
+    content.append(
+      node(
+        "p",
+        "Give " +
+          entry.name +
+          " access to My tasks. You'll share the link yourself." +
+          (entry.access
+            ? " Creating a new link immediately ends their current access and cancels any previous link."
+            : ""),
+      ),
+    );
+  }
+  input.type = invite ? "email" : "text";
+  input.maxLength = invite ? 254 : kind === "people" ? 120 : 180;
+  input.autocomplete = "off";
+  input.required = true;
+  input.value = (invite ? entry.email : entry?.name) || "";
+  field.append(input);
+  error.setAttribute("role", "alert");
+  content.append(field, error);
+  submit.type = "submit";
+  actions.append(cancel, submit);
+  window.BSConfirmation.frame(dialog, { title, content, actions, form });
+  dialog.oncancel = (event) => {
+    if (submit.disabled) event.preventDefault();
+  };
+  dialog.onclose = () => {
+    dialog.remove();
+    if (document.activeElement === document.body)
+      fallback.focus({ preventScroll: true });
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const value = input.value.trim();
+    if (!value) {
+      error.textContent = invite ? "Enter an email address." : "Enter a name.";
+      input.focus();
+      return;
+    }
+    submit.disabled = cancel.disabled = input.readOnly = true;
+    const finish = beginActivity(dialog, "Saving…");
+    try {
+      const url = await save(
+        invite
+          ? { action: "invite", id: entry.id, email: value }
+          : { action: entry ? "rename" : "add", id: entry?.id, name: value },
+      );
+      if (invite) invitation(dialog, url, value);
+      else dialog.close();
+    } catch (reason) {
+      error.textContent = reason.message;
+    } finally {
+      finish();
+      submit.disabled = cancel.disabled = input.readOnly = false;
+    }
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+  input.select();
+}
+
+function personStatus(entry, self) {
+  if (self) return "You";
+  if (!entry.access) return "";
+  const status =
+    entry.access === "active"
+      ? "Active"
+      : Date.parse(entry.expiresAt) <= Date.now()
+        ? "Link expired"
+        : "Invited";
+  return status + " · " + entry.email;
+}
+
+function teamRow(entry, group, self, save, apply) {
+  const { id, name, access } = entry,
+    { kind, header } = group,
+    item = node("div", "", "team-row"),
+    detail = node("div", "", "team-name"),
+    action = (label, handler) =>
+      button(label, handler, { small: true, variant: "quiet" });
+  item.setAttribute("role", "group");
+  item.setAttribute("aria-label", name);
+  detail.append(node("strong", name));
+  item.append(detail);
+  if (entry.archived) {
+    item.append(action("Restore", () => apply({ action: "restore", id })));
+    return item;
+  }
+  async function confirm(action) {
+    const revoke = action === "revoke";
+    if (
+      await window.BSConfirmation.open({
+        title: revoke ? "Revoke access?" : "Archive " + noun(kind) + "?",
+        message: revoke
+          ? name +
+            " will lose access to My tasks immediately. Their assignments will stay in place."
+          : name +
+            " will no longer appear in suggestions. " +
+            (kind === "people"
+              ? "Their unfinished tasks will pause until you reassign them or restore this person."
+              : "New orders with this vendor will pause until you change or restore the vendor.") +
+            (access
+              ? " This also ends their sign-in access and cancels any invitation."
+              : ""),
+        confirmLabel: revoke ? "Revoke" : "Archive",
+        danger: true,
+      })
+    )
+      await apply({ action, id });
+  }
+  if (kind === "people") {
+    const note = personStatus(entry, self);
+    if (note) detail.append(node("span", note, "muted"));
+    if (!self) {
+      item.append(
+        action(access ? "Reset access" : "Invite", () =>
+          editName(kind, entry, true, save, header),
+        ),
+      );
+      if (access) item.append(action("Revoke", () => confirm("revoke")));
+    }
+  }
+  item.append(
+    action("Rename", () => editName(kind, entry, false, save, header)),
+  );
+  if (!self) item.append(action("Archive", () => confirm("archive")));
+  return item;
+}
+
+function renderGroup(group, directory, save) {
+  const { kind, body, status, header } = group,
+    people = kind === "people",
+    entries = directory[kind],
+    current = entries.filter((item) => !item.archived),
+    archived = entries.filter((item) => item.archived),
+    list = node("div");
+  group.setCount(current.length);
+  body.replaceChildren(
+    node(
+      "p",
+      people
+        ? "People appear under Assigned to in Manufacturing. Invite each person to see their own work in My tasks."
+        : "Vendors handle outside work. Assign each order to someone on your team to track it in My tasks.",
+      "muted",
+    ),
+    status,
+    list,
+  );
+  async function apply(change) {
+    const finish = beginActivity(body, "Saving…");
+    try {
+      await save(change);
+      const target =
+        change.action === "setOwner" ? body.querySelector("select") : header;
+      target.focus({ preventScroll: true });
+    } catch (error) {
+      status.textContent = error.message;
+      if (change.action === "setOwner" && ownerSelect.isConnected)
+        ownerSelect.value = directory.ownerPersonId || "";
+    } finally {
+      finish();
+    }
+  }
+
+  const add = button("Add " + noun(kind), () =>
+    editName(kind, null, false, save, header),
+  );
+  let ownerSelect;
+  if (people) {
+    const label = node("label", "My name", "team-owner");
+    ownerSelect = node("select", "", "ui-control");
+    ownerSelect.append(new Option("Unassigned", ""));
+    for (const person of current) {
+      const option = new Option(person.name, person.id);
+      if (person.access) {
+        option.disabled = true;
+        option.textContent += " (revoke access first)";
+      }
+      ownerSelect.append(option);
+    }
+    ownerSelect.value = directory.ownerPersonId || "";
+    ownerSelect.onchange = () =>
+      apply({ action: "setOwner", id: ownerSelect.value || null });
+    label.append(ownerSelect);
+    sectionActions(body, { primary: add, secondary: [label] });
+  } else sectionActions(body, { primary: add });
+
+  const row = (entry) =>
+    teamRow(
+      entry,
+      group,
+      people && entry.id === directory.ownerPersonId,
+      save,
+      apply,
+    );
+  for (const item of current) list.append(row(item));
+  if (archived.length) {
+    const saved = node("details");
+    saved.append(node("summary", "Archived (" + archived.length + ")"));
+    for (const item of archived) saved.append(row(item));
+    body.append(saved);
+  }
+}
+
+export function initTeamSettings(anchor) {
+  let directory,
+    saving = false,
+    generation = 0;
+  const groups = ["people", "vendors"].map((kind) => {
+    const group = section({
+      title: kind === "people" ? "People" : "Vendors",
+      role: "website-" + kind,
+      countLabel:
+        kind === "people" ? ["person", "people"] : ["vendor", "vendors"],
+    });
+    const status = node("p", "", "team-error");
+    status.setAttribute("role", "alert");
+    group.root.id = kind;
+    group.root.classList.add("team-settings");
+    group.root.ontoggle = () => {
+      if (group.root.open) void refresh();
+    };
+    anchor.before(group.root);
+    return { ...group, kind, status };
+  });
+
+  function display(latest) {
+    directory = latest;
+    for (const group of groups) {
+      renderGroup(group, latest, (change) => save(group, latest, change));
+    }
+  }
+  async function refresh() {
+    if (saving || !groups.some((group) => group.root.open)) return;
+    const read = ++generation;
+    const finish = beginActivity(anchor, "Loading names…");
+    try {
+      const latest = await getTeam();
+      if (read === generation && directory?.revision !== latest.revision)
+        display(latest);
+    } catch (error) {
+      if (read !== generation) return;
+      for (const { body } of groups) {
+        body.replaceChildren(
+          node("p", error.message, "team-error"),
+          button("Try again", refresh),
+        );
+      }
+      directory = null;
+    } finally {
+      finish();
+    }
+  }
+  async function save(group, snapshot, change) {
+    if (saving) throw Error("Please wait for the current change to finish.");
+    // Never submit a stale rename or access change using a newer revision.
+    if (
+      !directory ||
+      (snapshot.revision !== directory.revision && change.action !== "add")
+    )
+      throw Error(
+        "The list changed. Close this dialog and review the latest names before trying again.",
+      );
+    saving = true;
+    generation++;
+    for (const { body } of groups) body.inert = true;
+    group.status.textContent = "";
+    let reload = false;
+    try {
+      const { inviteUrl, revision, ownerPersonId, people, vendors } =
+        await updateTeam(directory, {
+          kind: group.kind,
+          ...change,
+        });
+      display({ revision, ownerPersonId, people, vendors });
+      return inviteUrl;
+    } catch (error) {
+      reload = error.status === 409 || error.uncertain;
+      throw error;
+    } finally {
+      saving = false;
+      for (const { body } of groups) body.inert = false;
+      if (reload) void refresh();
+    }
+  }
+  const locate = () => {
+    const target = groups.find(
+      (group) => location.hash === "#" + group.kind,
+    )?.root;
+    if (!target) return;
+    target.open = true;
+    requestAnimationFrame(() => target.scrollIntoView());
+  };
+  window.addEventListener("hashchange", locate);
+  window.addEventListener("bs-team-changed", refresh);
+  window.addEventListener("focus", refresh);
+  locate();
+}

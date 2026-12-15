@@ -1,6 +1,6 @@
 import { handleProjectEngine } from "./functions/api/project-engine.js";
 import { runNightlyBackups } from "./functions/api/scheduled-backups.js";
-import { isAdmin } from "./functions/api/auth.js";
+import { accountUser } from "./functions/api/accounts.js";
 import { guardPrivateApi } from "./functions/api/private-access.js";
 import { apiDispatch } from "./functions/api/api-routes.js";
 import { secureResponse } from "./functions/security-headers.js";
@@ -50,9 +50,14 @@ const application = {
         "/project",
         "/project/",
         "/project.html",
+        "/website-settings",
+        "/website-settings/",
         "/website-settings.html",
       ].includes(path);
-      if (enginePage && !(await isAdmin(request, env))) {
+      const user = enginePage ? await accountUser(request, env) : null;
+      if (user?.taskOnly)
+        return Response.redirect(new URL("/tasks.html", request.url), 302);
+      if (enginePage && user?.role !== "admin") {
         const url = new URL(request.url);
         url.pathname = "/project-signin.html";
         url.search = "";

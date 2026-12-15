@@ -962,3 +962,47 @@ for (const width of [390, 1440]) {
     },
   );
 }
+
+for (const width of [390, 1440]) {
+  test(
+    "Checklist fits short work and scrolls long work at " + width,
+    async ({ page, request, context }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const f = await setup(page, request, context);
+      const pane = f.work.locator(".wi-checklist-pane");
+      await expect(pane).toBeVisible();
+      const short = await pane.evaluate((element) => ({
+        height: element.clientHeight,
+        content: element.scrollHeight,
+        blank:
+          element.getBoundingClientRect().bottom -
+          element.lastElementChild.getBoundingClientRect().bottom,
+      }));
+      expect(short.height).toBe(short.content);
+      expect(short.blank).toBeLessThan(2);
+      for (let n = 0; n < 14; n++)
+        await f.write("/items/" + f.itemId + "/steps", {
+          title: "Inspection " + (n + 1),
+          body: "Verify the alignment of the board.",
+        });
+      await page.reload();
+      const disclosure = f.work.locator(":scope > summary");
+      await expect(disclosure).toBeVisible();
+      if (!(await f.work.evaluate((element) => element.open)))
+        await disclosure.click();
+      await expect(pane.locator(".wi-checklist-step")).toHaveCount(16);
+      const long = await pane.evaluate((element) => ({
+        height: element.clientHeight,
+        content: element.scrollHeight,
+      }));
+      expect(long.height).toBe(width === 390 ? 540 : 585);
+      expect(long.content).toBeGreaterThan(long.height);
+      await pane.locator(".wi-checklist-title").last().click();
+      await expect(f.work.locator(".wi-list")).toBeVisible();
+      await expect(f.work.locator(".wi-instruction-pane")).toHaveCSS(
+        "height",
+        long.height + "px",
+      );
+    },
+  );
+}

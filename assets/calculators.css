@@ -5,6 +5,16 @@
 .calculator-directory .ui-project-image {
   background: white;
 }
+.calculator-directory .bs-project-tag-filter-heading,
+.calculator-directory .bs-project-tag-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.calculator-directory .bs-project-tag-filter-heading {
+  justify-content: space-between;
+}
 .calculator-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
@@ -135,6 +145,17 @@
   min-height: 44px;
 }
 @media (max-width: 760px) {
+  /* Align Filters with the toolbar when its trigger wraps to the right edge. */
+  .calculator-directory .ui-directory-toolbar {
+    position: relative;
+  }
+  .calculator-directory .ui-toolbar-menu {
+    position: static;
+  }
+  .calculator-directory .ui-toolbar-menu__panel {
+    inset: auto 0 auto auto;
+    margin-top: var(--space-2);
+  }
   .wire-layout {
     grid-template-columns: minmax(0, 1fr);
   }

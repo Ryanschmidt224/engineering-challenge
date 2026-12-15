@@ -1,3 +1,4 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from "@playwright/test";
 test.describe.configure({mode:"serial"});
 const origin="http://127.0.0.1:4173",base=origin+"/api/project-engine/projects";
@@ -5,7 +6,7 @@ test.beforeEach(async({request,context,page})=>{const {cookie}=await(await reque
 async function create(page,name,owner='Ryan'){
  await page.getByRole('button',{name:'New project',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Ryan');await page.getByLabel('Project name',{exact:true}).fill(name);await page.getByLabel('Project owner',{exact:true}).selectOption(owner);await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();return new URL(page.url()).searchParams.get('project');
 }
-async function deletionDialog(page){await page.getByRole('button',{name:'Project settings',exact:true}).click();await page.locator('[data-section="delete-project"] > summary').click();await page.getByRole('button',{name:'Delete project',exact:true}).click();await expect(page.getByRole('dialog',{name:'Delete project permanently',exact:true})).toBeVisible();}
+async function deletionDialog(page){await openProjectNavigation(page);await page.getByRole('button',{name:'Project settings',exact:true}).click();await page.locator('[data-section="delete-project"] > summary').click();await page.getByRole('button',{name:'Delete project',exact:true}).click();await expect(page.getByRole('dialog',{name:'Delete project permanently',exact:true})).toBeVisible();}
 test('delete requires the exact name, cancellation writes nothing and another project survives',async({page})=>{
  const other=await create(page,'Keep this project','Wyatt');const before=await(await page.request.get(base+'/'+other+'/state')).json();await page.getByRole('button',{name:'All projects',exact:true}).click();const disposable=await create(page,'Disposable','Wes');await deletionDialog(page);const confirm=page.getByLabel('Type project name',{exact:true}),remove=page.getByRole('button',{name:'Permanently delete project',exact:true});await expect(remove).toBeDisabled();await confirm.fill('disposable');await expect(remove).toBeDisabled();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();expect((await page.request.get(base+'/'+disposable+'/state')).ok()).toBe(true);
  const state=await(await page.request.get(base+'/'+disposable+'/state')).json(),crossOrigin=await page.request.post(base+'/'+disposable+'/delete',{headers:{origin:'https://other.example.test'},data:{name:'Disposable',operationId:crypto.randomUUID(),expectedRevision:state.project.revision}});expect(crossOrigin.status()).toBe(403);

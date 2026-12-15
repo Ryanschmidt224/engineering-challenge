@@ -1,0 +1,322 @@
+import {
+  operationStatus,
+  resolveEntry,
+} from "../../assets/manufacturing/workflow.js";
+import { normalizeManufacturing } from "../../assets/manufacturing/model.js";
+import { projectNumber } from "../../assets/project-identity.js";
+import { itemSupply } from "../../assets/project-sourcing.js";
+import { taskIdentity } from "./team.js";
+import {
+  commitProjectCommand,
+  replayProjectCommand,
+} from "./project-command.js";
+import { projectEngineSchemaReady } from "./project-engine-migrations.js";
+import {
+  expectedProject,
+  itemContext,
+  ownedProject,
+  rows,
+  statement,
+  uuid,
+} from "./project-state.js";
+
+const json = (data, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: {
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    },
+  });
+const fail = (status, message) => {
+  throw Object.assign(Error(message), { status });
+};
+const personFor = (directory, op) =>
+  resolveEntry(directory.people, op.assigneeId, op.assignee);
+const displayName = ({ personId, directory }) =>
+  directory.people.find((entry) => entry.id === personId)?.name || "Owner";
+const actions = {
+  order: "Mark ordered",
+  receive: "Mark received",
+  complete: "Complete",
+};
+const stages = { order: "ordered", receive: "received", complete: "completed" };
+const undo = {
+  ordered: "Undo order",
+  received: "Undo receipt",
+  completed: "Reopen",
+};
+function assignment(directory, op) {
+  const person = personFor(directory, op);
+  const vendor =
+    op.source === "outside"
+      ? resolveEntry(directory.vendors, op.vendorId, op.vendor)
+      : null;
+  const missingVendor =
+    op.source === "outside" && (!op.vendor?.trim() || (op.vendorId && !vendor));
+  const blocked = !person
+    ? "Assign a person first."
+    : person.archived
+      ? "Restore or reassign this person."
+      : missingVendor
+        ? "Choose a vendor first."
+        : vendor?.archived && !op.progress
+          ? "Restore or change this vendor."
+          : "";
+  return { person, vendor, blocked };
+}
+function stepName(identity, ops, index) {
+  const op = ops[index];
+  if (!op) return "";
+  if (!identity.admin) return "Step " + (index + 1);
+  return (
+    (personFor(identity.directory, op)?.name || op.assignee || "Unassigned") +
+    " · " +
+    op.title
+  );
+}
+function canUndo(ops, index) {
+  return (
+    !!ops[index].progress && !ops.slice(index + 1).some((next) => next.progress)
+  );
+}
+
+// Walk active placements once, including quantities of parent assemblies. A
+// shared part has one plan and one queue, even if its BOM has several units.
+const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
+ SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit FROM engine_occurrences o
+ JOIN engine_projects p ON p.id=o.project_id WHERE p.owner_id=? AND p.restore_job_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
+ AND o.parent_id IS NULL AND o.removed_at IS NULL
+ UNION ALL
+ SELECT o.project_id,o.id,o.item_id,a.quantity*o.quantity,o.unit FROM active a
+ JOIN engine_occurrences o ON o.project_id=a.project_id AND o.parent_id=a.id WHERE o.removed_at IS NULL
+), totals AS (
+ SELECT project_id,item_id,MIN(id) AS placement,SUM(quantity) AS quantity,unit FROM active GROUP BY project_id,item_id,unit
+), parts AS (
+ SELECT project_id,item_id,MIN(placement) AS occurrence_id,
+ GROUP_CONCAT(trim(printf('%.10g',quantity)||' '||unit), ' + ') AS quantity FROM totals GROUP BY project_id,item_id
+)
+SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
+ i.id,i.name,i.part_number,t.quantity,t.occurrence_id,json_extract(i.fields,'$.manufacturing.operations') AS operations
+ FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
+ JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
+ LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
+ WHERE i.kind='part' AND i.is_assembly=0 AND json_array_length(i.fields,'$.manufacturing.operations')>0
+ AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
+ ORDER BY n.project_number,i.part_number,i.name,i.id`;
+export async function listTasks(db, identity) {
+  const { ownerId, personId, admin, directory, userId } = identity;
+  const people = directory.people
+    .filter((person) => admin || person.id === personId)
+    .map(({ id, name, archived }) => ({ id, name, archived }));
+  const tasks = [];
+  for (const row of db ? await rows(db, query, ownerId) : []) {
+    const ops = JSON.parse(row.operations).filter((op) => op.title);
+    for (const [i, op] of ops.entries()) {
+      const { person, vendor, blocked } = assignment(directory, op);
+      if (!admin && (!person || person.id !== personId || person.archived))
+        continue;
+      const state = operationStatus(ops, op);
+      const events = op.progress?.events ?? [];
+      const problem = state.bucket === "completed" ? "" : blocked;
+      const action = problem ? null : state.action;
+      const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
+      tasks.push({
+        projectId: row.project_id,
+        projectName: row.project_name,
+        projectNumber: projectNumber(row),
+        itemId: row.id,
+        occurrenceId: row.occurrence_id,
+        partNumber: row.part_number ?? "",
+        partName: row.name,
+        opId: op.id,
+        title: op.title,
+        position: i + 1,
+        quantity: row.quantity === "1 pcs" ? "1 pc" : row.quantity,
+        source: op.source,
+        assignee: person?.name || op.assignee || "",
+        assigneeId: person?.id ?? null,
+        vendor: vendor?.name || op.vendor || "",
+        ...state,
+        label:
+          problem && state.bucket === "ready"
+            ? !person || person.archived
+              ? "Needs assignee"
+              : "Needs vendor"
+            : state.label,
+        action,
+        actionLabel: actions[action] || "",
+        blocked: admin
+          ? problem
+          : problem
+            ? "Contact the owner to update this assignment."
+            : "",
+        next: stepName(identity, ops, i + 1),
+        waitingFor: stepName(identity, ops, i - 1),
+        revision: row.revision,
+        notificationId:
+          state.bucket === "ready" && !problem
+            ? [row.project_id, row.id, op.id, person?.id, previous].join("/")
+            : "",
+        completedAt: state.bucket === "completed" ? events.at(-1).at : null,
+        events,
+        undoLabel: admin && canUndo(ops, i) ? undo[op.progress.stage] : "",
+      });
+    }
+  }
+  return {
+    admin,
+    personId,
+    userId,
+    displayName: displayName(identity),
+    people,
+    tasks,
+  };
+}
+export async function updateTask(db, identity, body) {
+  const {
+    projectId,
+    itemId,
+    occurrenceId,
+    opId,
+    action,
+    operationId,
+    expectedRevision,
+  } = body ?? {};
+  if (
+    ![
+      projectId,
+      itemId,
+      occurrenceId,
+      opId,
+      operationId,
+      expectedRevision,
+    ].every(uuid) ||
+    !["order", "receive", "complete", "undo"].includes(action)
+  )
+    fail(400, "Choose a task and a valid action.");
+  const { admin, personId, userId, ownerId, directory } = identity;
+  if (!admin && action === "undo") fail(403, "Only the owner can reopen work.");
+  const input = {
+    projectId,
+    operationId,
+    expectedRevision,
+    actorId: ownerId,
+    payload: {
+      path: "/api/tasks",
+      userId,
+      personId,
+      itemId,
+      occurrenceId,
+      opId,
+      action,
+    },
+  };
+  const project = await ownedProject(db, projectId, ownerId);
+  const { item } = await itemContext(db, projectId, itemId, { occurrenceId });
+  const selection = await statement(
+    db,
+    "SELECT id FROM engine_selections WHERE project_id=? AND id=?",
+    projectId,
+    itemId,
+  ).first();
+  const ops =
+    item.fields.manufacturing?.operations.filter((op) => op.title) ?? [];
+  const index = ops.findIndex((op) => op.id === opId),
+    op = ops[index];
+  if (
+    !op ||
+    item.kind !== "part" ||
+    item.is_assembly ||
+    itemSupply(item, selection) !== "made"
+  )
+    fail(404, "Task unavailable.");
+  const { person, blocked } = assignment(directory, op);
+  if (!admin && (!person || person.id !== personId || person.archived))
+    fail(404, "Task unavailable.");
+  const previous = await replayProjectCommand(db, input);
+  if (previous) return previous.result;
+  expectedProject(project, input);
+  const events = [...(op.progress?.events ?? [])];
+  if (action === "undo") {
+    if (!canUndo(ops, index)) fail(409, "Undo the later operation first.");
+    events.pop();
+  } else {
+    if (blocked)
+      fail(
+        409,
+        admin ? blocked : "Contact the owner to update this assignment.",
+      );
+    if (operationStatus(ops, op).action !== action)
+      fail(409, "This step is not ready for that action. Refresh tasks.");
+    events.push({
+      stage: stages[action],
+      at: new Date().toISOString(),
+      by: displayName(identity),
+    });
+    // Bind previously name-only plans to this person at the first recorded action.
+    op.assigneeId = person.id;
+  }
+  if (events.length) op.progress = { stage: events.at(-1).stage, events };
+  else delete op.progress;
+  try {
+    item.fields.manufacturing = normalizeManufacturing(
+      item.fields.manufacturing,
+    );
+  } catch {
+    fail(
+      409,
+      "This plan could not store task history. Ask the owner to check its size and details.",
+    );
+  }
+  return commitProjectCommand(db, input, (writer) => {
+    writer.update(
+      "engine_items",
+      { fields: JSON.stringify(item.fields) },
+      { project_id: projectId, id: itemId },
+    );
+    return {
+      next: action === "complete" ? stepName(identity, ops, index + 1) : "",
+    };
+  });
+}
+export async function handleTasks(request, env) {
+  if (!["GET", "POST"].includes(request.method))
+    return json({ error: "Method not allowed" }, 405);
+  if (
+    request.method === "POST" &&
+    request.headers.get("origin") !== new URL(request.url).origin
+  )
+    return json({ error: "Invalid request origin" }, 403);
+  try {
+    const identity = await taskIdentity(request, env);
+    if (!identity) return json({ error: "Sign in to see your tasks." }, 401);
+    const db = env.WORKSHOP_DB;
+    // Only the authenticated project workspace owns schema initialization.
+    if (!(await projectEngineSchemaReady(db))) {
+      if (request.method === "GET")
+        return json(await listTasks(null, identity));
+      return json({ error: "Open Projects before updating tasks." }, 409);
+    }
+    if (request.method === "GET") return json(await listTasks(db, identity));
+    const raw = await request.text();
+    if (raw.length > 2048) return json({ error: "Request too large" }, 413);
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return json({ error: "Invalid task request" }, 400);
+    }
+    return json(await updateTask(db, identity, body));
+  } catch (error) {
+    if (error.status === 404) return json({ error: "Task unavailable." }, 404);
+    if (error.status === 409) return json({ error: error.message }, 409);
+    if (error.status === 400 || error.status === 403)
+      return json({ error: error.message }, error.status);
+    return json(
+      { error: "Tasks are temporarily unavailable. Please try again." },
+      503,
+    );
+  }
+}

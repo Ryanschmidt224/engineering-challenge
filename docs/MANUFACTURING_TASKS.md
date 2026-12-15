@@ -1,0 +1,30 @@
+# Manufacturing tasks
+
+## Assign work
+
+1. In Account → Website settings → People, select **My name**. The initial choice is Ryan. Ryan, Wes and Wyatt are directory entries. A name alone grants no access.
+2. Add people and vendors in their separate lists or use **Enter new name** while editing a manufacturing operation. Typing filters the suggestions. Select one or type the exact name. Leaving a partial match keeps the saved assignment.
+3. Put a part’s operations in the order the work should happen. The first named, unfinished operation is ready. Empty drafts are ignored. Unassigned operations hold their place. Open **My tasks → Unassigned** to find them.
+4. For an outside operation, choose the vendor and an internal buyer. The buyer marks it ordered, received, then complete. These actions record progress in Building Schmidt. They never send an order or message to the vendor.
+5. **My tasks** opens on the owner’s own work. **Everyone** shows the whole team. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
+
+The dashboard refreshes on focus, on demand and every 30 seconds while visible. **New** flags ready work. **Mark as read** applies to the current filtered list. Read markers are local to the signed-in account in this browser. No email, text or push notifications are sent.
+
+## Give a person access
+
+Choose **Invite** beside their name. Share the one-time link privately. It expires in 24 hours and the recipient sets a password. Creating another link invalidates the previous link and any current login for that person. A person can sign in again at `/tasks.html`. A task account sees and advances only its own assigned operations. It has no access to owner tools, costs, project files or other people's queues. A vendor cannot have a task account.
+
+Revoke access to invalidate existing sessions. Archiving a person also revokes access. Restoring the name does not restore credentials. Activated email addresses remain reserved to that person, which prevents reusing an address to claim someone else's history. The owner can complete work on another person's behalf and the event shows the owner’s selected name.
+
+## Correct a handoff
+
+The owner can undo the most recent step for a part. If another step has already started, undo that one first. Reopen a completed outside operation to return to Received. Undo receipt to return to Ordered. Undo order to unlock the assignment. Reversing an order here has no effect on a real purchase. Costs and instructions remain editable during the job.
+
+## Data and recovery
+
+- A manufacturing plan belongs to the shared part definition. Active placements contribute their nested BOM quantities to one queue. Archived branches, pending imports, projects being deleted and purchased standalone items do not produce manufacturing tasks.
+- Completion advances only the operation sequence. Existing build records, placement statuses and project-owner labels remain independent. This release tracks one sequence per part. It does not start a fresh run on each recorded batch.
+- Each plan retains names and stable directory IDs. Older name-only assignments match current or former directory names. Adding an existing name can therefore make its prior work visible in the corresponding queue. Review assignments before inviting a person.
+- The server recomputes eligibility, checks the loaded project revision and saves status with the plan in a guarded D1 command. Retrying the same operation ID cannot advance twice. A stale browser reloads the current queue before the user tries again. The project editor cannot overwrite task progress.
+- A project export includes its manufacturing history and assignments. A restored copy has a separate queue. Directory, invitation and account records reside separately in private R2 storage and require whole-site recovery. Project imports cannot create accounts. Credentials and invitation tokens stay out of project records.
+- Existing sites need no schema change or public registration. Reading a queue does not create directory records or change plans. Only the project workspace initializes the project schema.

@@ -4,6 +4,7 @@ import {
   normalizeManufacturingTemplates,
   supportedManufacturingPhoto,
 } from "../../assets/manufacturing/model.js";
+import { readDirectory } from "./team-directory.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
 import { canonicalJSON, commitProjectCommand } from "./project-command.js";
@@ -14,7 +15,58 @@ import {
   unchangedProject,
 } from "./project-state.js";
 
-export async function saveManufacturing(db, input, project, itemId, data) {
+// Manufacturing edits may change instructions, costs and unstarted work.
+// Only the task endpoint can record progress or roll it back.
+async function validateAssignments(env, owner, previous, operations) {
+  const saved = new Map(previous.map((op) => [op.id, op]));
+  const locked = previous.filter((op) => op.progress);
+  const ordered = operations.filter((op) => op.title);
+  const identity = [
+    "id",
+    "title",
+    "source",
+    "assigneeId",
+    "assignee",
+    "vendorId",
+    "vendor",
+  ];
+  if (
+    locked.some((op, i) =>
+      identity.some((key) => ordered[i]?.[key] !== op[key]),
+    )
+  )
+    throw Error(
+      "Reopen started operations in My tasks before moving, removing or reassigning them.",
+    );
+  let directory;
+  for (const op of operations) {
+    const old = saved.get(op.id);
+    if (
+      canonicalJSON(old?.progress ?? null) !==
+      canonicalJSON(op.progress ?? null)
+    )
+      throw Error("Update operation progress in My tasks.");
+    for (const [field, kind] of [
+      ["assignee", "people"],
+      ["vendor", "vendors"],
+    ]) {
+      const key = field + "Id";
+      if (!op[key] || (op[key] === old?.[key] && op[field] === old?.[field]))
+        continue;
+      directory ??= await readDirectory(env, owner);
+      const entry = directory[kind].find((entry) => entry.id === op[key]);
+      if (!entry || entry.archived)
+        throw Error(
+          "Choose an active " +
+            (field === "vendor" ? "vendor" : "person") +
+            " from Website settings.",
+        );
+      op[field] = entry.name;
+    }
+  }
+}
+
+export async function saveManufacturing(db, input, project, itemId, data, env) {
   const { item } = await itemContext(db, project.id, itemId, {
     occurrenceId: data.occurrenceId,
     requireOccurrence: true,
@@ -33,6 +85,12 @@ export async function saveManufacturing(db, input, project, itemId, data) {
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const plan = normalizeManufacturing(data.plan);
+  await validateAssignments(
+    env,
+    input.actorId,
+    item.fields.manufacturing?.operations ?? [],
+    plan.operations,
+  );
   const overview = normalizeOverview(project.overview || {});
   const savedTemplates = overview.manufacturingTemplates || [];
   const library = new Map(

@@ -1,3 +1,4 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from '@playwright/test';
 const origin='http://127.0.0.1:4173';
 async function fixture(page,context,request){
@@ -48,7 +49,7 @@ for(const width of [390,1440])test('home modes show saved data, preserve last se
  await expect(cost).toHaveText(/Estimated cost\s*\$15\.00 parts · \$15\.00 full packages/);
  await expect(cost.locator('xpath=preceding-sibling::*[1]')).toHaveText(new RegExp('Project number\\s*P'+before.project.project_number));
  await expect(overview.locator('.project-home-stats')).toHaveCount(0);
- await expect(overview.locator('.project-home-columns h3')).toHaveText([/Parts & materials\s*1 material/,'Project purpose']);
+ await expect(overview.locator('.project-home-columns h3')).toHaveText([/Parts & materials\s*1 part · 1 assembly/,'Project purpose']);
  if(width===1440){
   const partHeading=await overview.getByRole('heading',{name:/Parts & materials/}).boundingBox();
   const purposeHeading=await overview.getByRole('heading',{name:'Project purpose',exact:true}).boundingBox();
@@ -75,7 +76,7 @@ for(const width of [390,1440])test('home modes show saved data, preserve last se
  await expect(milestoneDialog.getByRole('button',{name:'Save entry',exact:true})).toBeVisible();
  await milestoneDialog.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.getByRole('button',{name:'Done editing',exact:true}).click();
- await page.reload();await expect(page.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await page.getByRole('button',{name:'Project details',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');expect(writes).toBe(0);expect(await f.state()).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.reload();await expect(page.getByRole('button',{name:'Details',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('button',{name:'Status',exact:true}).click();await openProjectNavigation(page);await page.getByRole('button',{name:'Project details',exact:true}).click();await expect(page.getByRole('button',{name:'Status',exact:true})).toHaveAttribute('aria-pressed','true');expect(writes).toBe(0);expect(await f.state()).toEqual(before);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test('home remains usable when browser preference storage is unavailable',async({page,context,request})=>{
  await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='bs-project-home-view')throw new DOMException('denied');return original.call(this,key,value);};});
@@ -258,4 +259,17 @@ test('section flags reveal a project CAD link and an assembly instruction from v
  await dialog.getByRole('button',{name:'Open flagged field',exact:true}).click();
  await expect(instructions.locator('[data-wi-step="'+step.stepId+'"]')).toBeFocused();
  await expect(instructions.getByText('Measure the bore.',{exact:true})).toBeVisible();
+});
+
+test("Overview counts all BOM rows while prices apply to parts only", async ({page, context, request}) => {
+ const {write} = await fixture(page, context, request);
+ await write("/items", {details:{name:"Drive module", is_assembly:true}});
+ for (const name of ["Shaft", "Bearing", "Bracket", "Spacer"])
+  await write("/items", {details:{name}});
+ await write("/items", {details:{name:"Caliper", is_tool:true}});
+ await page.reload();
+ await expect(page.locator(".project-home-materials-heading span")).toHaveText("5 parts · 2 assemblies");
+ const table = page.getByRole("table", {name:"Overview bill of materials"});
+ await expect(table.locator("tbody tr")).toHaveCount(7);
+ await expect(page.locator(".project-home-cost")).toContainText("$15.00 parts · $15.00 full packages · 1 of 5 priced");
 });

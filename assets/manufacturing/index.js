@@ -1,4 +1,5 @@
-import { assignmentControl } from "./assignment.js";
+import { assignmentCell, assignmentDirectory } from "./assignment.js";
+import { operationStatus } from "./workflow.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { readControl } from "../part-page-mode.js";
@@ -54,6 +55,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     role: "manufacturing",
     open: draft.dirty,
   });
+  const directory = assignmentDirectory(section.root, ctx, draft, updateTasks);
+  const tasksHref =
+    "/tasks.html?" +
+    new URLSearchParams({ project: ctx.projectId, item: item.id });
   const tabs = node("div", "", "mfg-tabs"),
     content = node("div", "", "mfg-content"),
     status = node("div", "", "mfg-save-status"),
@@ -133,17 +138,41 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     if (target < 0 || target === index) return;
     const to = target + Number(after) - Number(index < target);
     if (index === to) return;
+    if (
+      op.progress ||
+      (op.title && to <= list.findLastIndex((row) => row.progress))
+    ) {
+      ctx.notify(
+        "Undo progress in My tasks before moving work ahead of a started operation.",
+      );
+      return;
+    }
     list.splice(index, 1);
     list.splice(to, 0, op);
     draft.save();
     render();
     operationRoot(op).querySelector(".mfg-grip").focus({ preventScroll: true });
   }
+  function updateTasks() {
+    if (showBuilds) return;
+    for (const op of draft.plan.operations) {
+      const row = operationRoot(op);
+      const status = operationStatus(draft.plan.operations, op);
+      const link = row.querySelector(".mfg-task");
+      row.dataset.bucket = status.bucket;
+      const missing = status.bucket === "ready" ? directory.blocker(op) : "";
+      link.textContent = missing || status.label;
+      link.setAttribute(
+        "aria-label",
+        op.title + " · " + link.textContent + " · My tasks",
+      );
+      link.title = "View " + op.title + " in My tasks";
+    }
+  }
   function renderOperations() {
-    const scroller = node("div", "", "mfg-table-scroll"),
-      list = node("div", "", "mfg-table"),
+    const list = node("div", "", "mfg-table"),
       head = node("div", "", "mfg-grid mfg-head");
-    for (const name of ["", "Operation", "Vendor", "Assigned to"])
+    for (const name of ["", "Operation", "Vendor", "Assigned to", "My tasks"])
       head.append(node("div", name));
     for (const [key, label, unit] of measures) {
       const header = node(
@@ -156,8 +185,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     }
     list.append(head);
     for (const op of draft.plan.operations) list.append(operationRow(op, list));
-    scroller.append(list);
-    content.append(scroller);
+    content.append(list);
+    updateTasks();
     if (!draft.plan.operations.length)
       content.append(
         node("p", "No manufacturing operations yet.", "mfg-secondary"),
@@ -232,9 +261,18 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     root.dataset.mfgOperation = op.id;
     const reorder = action("⠿");
     reorder.classList.add("mfg-grip");
-    reorder.title = "Drag to reorder";
+    reorder.setAttribute(
+      "aria-description",
+      "Drag or use the up and down arrow keys to reorder.",
+    );
     reorder.setAttribute("aria-label", "Reorder " + (op.title || "operation"));
-    reorder.disabled = draft.plan.operations.length < 2;
+    const locked = !!op.progress;
+    const priorDraft =
+      !op.title &&
+      draft.plan.operations
+        .slice(draft.plan.operations.indexOf(op) + 1)
+        .some((row) => row.progress);
+    reorder.disabled = locked || draft.plan.operations.length < 2;
     operationGrip(reorder, root, list, (id, after) =>
       moveOperation(op, id, after),
     );
@@ -287,19 +325,39 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         }
       },
     );
+    type.disabled = locked || priorDraft;
+    type.title = priorDraft
+      ? "Move this draft after started work to name it."
+      : operationTypes.includes(op.title)
+        ? ""
+        : op.title;
     const vendor = select("Vendor", vendorChoices, op.source, (source) => {
       op.source = source;
       draft.save();
       render();
-      focusOperation(op, "Assigned to");
+      focusOperation(op, source === "outside" ? "Vendor name" : "Assigned to");
     });
-    const assignedName = outside ? "vendor" : "assignee";
-    const assigned = assignmentControl(ctx, draft, op, (name) => {
-      op[assignedName] = name;
-      assigneeCell.lastElementChild.textContent = name;
+    vendor.disabled = locked;
+    function changeAssignment() {
       draft.save();
-    });
-    const assigneeCell = cell("Assigned to", assigned, op[assignedName]);
+      updateTasks();
+    }
+    const assigneeCell = assignmentCell(
+      directory,
+      op,
+      "people",
+      changeAssignment,
+    );
+    assigneeCell.dataset.label = "Assigned to";
+    if (outside) {
+      assigneeCell.querySelector("input").placeholder = "Buyer name";
+      assigneeCell
+        .querySelector("input")
+        .setAttribute(
+          "aria-description",
+          "The internal person responsible for ordering and receiving this part.",
+        );
+    }
     const typeCell = cell("Operation", type, op.title);
     typeCell.classList.add("project-field-with-flag");
     flagField(
@@ -316,7 +374,22 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       vendor,
       outside ? "Outside vendor" : "In house",
     );
-    row.append(handles, typeCell, vendorCell, assigneeCell);
+    vendorCell.dataset.label = "Vendor";
+    if (outside)
+      vendorCell.append(
+        assignmentCell(directory, op, "vendors", changeAssignment),
+      );
+    const task = node("a", "", "mfg-task");
+    task.href = tasksHref;
+    task.addEventListener("click", (event) => {
+      if (draft.dirty || draft.busy || entryDrafts.size) {
+        event.preventDefault();
+        ctx.notify(
+          "Finish saving or cancel open entries before viewing My tasks.",
+        );
+      }
+    });
+    row.append(handles, typeCell, vendorCell, assigneeCell, task);
     function syncName() {
       if (![...type.options].some((option) => option.value === op.title)) {
         const option = node("option", op.title);
@@ -324,6 +397,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         type.insertBefore(option, type.lastElementChild);
       }
       type.value = op.title;
+      type.title = operationTypes.includes(op.title) ? "" : op.title;
+      updateTasks();
       typeCell.lastElementChild.textContent = op.title;
       reveal.setAttribute(
         "aria-label",
@@ -365,13 +440,14 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       wrap.classList.add("mfg-measure");
       wrap.dataset.measureLabel = label + " (" + unit + ")";
       if (cost) wrap.classList.add("mfg-cost-column");
+      if (outside !== cost) wrap.classList.add("mfg-inapplicable");
       numeric.set(key, wrap);
       row.append(wrap);
     }
     root.append(row);
     if (expanded.has(op.id)) {
       const details = operationDetails(ctx, draft, op, {
-        custom: custom.has(op.id),
+        custom: !locked && !priorDraft && custom.has(op.id),
         onChange: syncName,
         onDetailsChange: updateCount,
         entryDrafts,
@@ -407,7 +483,19 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         draft.save();
         render();
       });
-      details.append(remove);
+      if (priorDraft)
+        details.append(edit(node("p", type.title, "mfg-secondary")));
+      if (locked)
+        details.append(
+          edit(
+            node(
+              "p",
+              "Work has started. Undo progress in My tasks before changing the operation, vendor, assignee or sequence.",
+              "mfg-secondary",
+            ),
+          ),
+        );
+      else details.append(remove);
       root.append(details);
     }
     return root;

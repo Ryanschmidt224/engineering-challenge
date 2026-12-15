@@ -682,6 +682,19 @@ export function initProjectWorkspace(root = document) {
       collapsed: collapsedTree,
     });
   }
+  function sidebarButton() {
+    const toggle = button(
+      "Feature tree & pages",
+      () => {
+        const open = toggle.getAttribute("aria-expanded") === "true";
+        toggle.setAttribute("aria-expanded", String(!open));
+      },
+      { className: "project-sidebar-button" },
+    );
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.append(node("span"));
+    return toggle;
+  }
   async function showWorkspace(state, sequence, url) {
     if (itemId && !occurrenceId)
       occurrenceId =
@@ -729,6 +742,10 @@ export function initProjectWorkspace(root = document) {
         : []),
     );
     const previousTree = content.querySelector(".project-tree"),
+      sameProject = previousTree?.dataset.projectId === projectId,
+      toggle = sameProject
+        ? content.querySelector(".project-sidebar-button")
+        : sidebarButton(),
       main = node("div", "", "project-main project-stack");
     if (previousTree && mountedState === state) {
       // The tree handlers belong to this snapshot. Keep the mounted rows,
@@ -737,16 +754,13 @@ export function initProjectWorkspace(root = document) {
       content.querySelector(".project-navigation").replaceWith(pages);
       content.querySelector(".project-main").replaceWith(main);
     } else {
-      const treeScroll =
-        previousTree?.dataset.projectId === projectId
-          ? previousTree.scrollTop
-          : 0;
+      const treeScroll = sameProject ? previousTree.scrollTop : 0;
       releaseWorkspace();
       const panes = node("div", "", "project-panes"),
         sidebar = node("aside", "", "project-sidebar"),
         tree = workspaceTree(view);
       sidebar.append(tree, pages);
-      panes.append(sidebar, main);
+      panes.append(toggle, sidebar, main);
       content.replaceChildren(panes);
       mountedState = state;
       disposePanes = initSplitPanes(panes, {
@@ -755,8 +769,15 @@ export function initProjectWorkspace(root = document) {
           { key: "tree", selector: ".project-sidebar", name: "feature tree" },
         ],
       });
+      toggle.setAttribute("aria-controls", sidebar.id);
       tree.scrollTop = treeScroll;
     }
+    toggle.lastElementChild.textContent =
+      (view === "part" &&
+        itemId &&
+        state.items.find((item) => item.id === itemId)?.part_number) ||
+      pages.querySelector("[aria-current]")?.textContent ||
+      "";
     if (view === "history") {
       const memo = historyMemos.get(projectId) || {
         mode: "history",
@@ -905,6 +926,16 @@ export function initProjectWorkspace(root = document) {
     projectId = url.searchParams.get("project");
     itemId = url.searchParams.get("item");
     occurrenceId = url.searchParams.get("occurrence");
+    // A selection or browser navigation returns the phone to the content.
+    // Keep the tree open for in-place actions such as moving a row.
+    const toggle = content.querySelector(".project-sidebar-button");
+    if (preview && toggle?.getAttribute("aria-expanded") === "true") {
+      toggle.setAttribute("aria-expanded", "false");
+      if (toggle.offsetWidth) {
+        toggle.focus({ preventScroll: true });
+        toggle.scrollIntoView({ block: "nearest" });
+      }
+    }
     const finishActivity = beginActivity(
       content.parentElement,
       "Loading projects…",

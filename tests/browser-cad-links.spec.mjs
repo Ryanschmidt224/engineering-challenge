@@ -1,3 +1,4 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from '@playwright/test';
 test.describe.configure({mode:'serial'});
 async function setup(page,context,request){
@@ -22,6 +23,7 @@ for(const width of [390,1440])test('summary CAD section exists without an assemb
  await page.reload();await open(cad);await expect(cad.getByRole('link',{name:'bracket.step',exact:true})).toBeVisible();
  const state=await f.state();expect(state.files).toHaveLength(0);expect(state.items.find(i=>i.id===part.itemId).fields.cad_links).toHaveLength(1);expect(JSON.parse(state.project.overview).cadLinks).toHaveLength(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await cad.screenshot({path:info.outputPath('cad-links.png')});
+ await openProjectNavigation(page);
  await page.getByRole('button',{name:'Project details',exact:true}).click();
  await open(summary);
  const combined=summary.getByRole('table',{name:'Project CAD files',exact:true});

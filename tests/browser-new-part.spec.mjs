@@ -1,9 +1,11 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from '@playwright/test';
 for(const width of [390,1440])test('approved New part workflow persists tool, source, fields and Ordered at '+width,async({page,request,context})=>{
  await page.setViewportSize({width,height:900});
  const {cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');
  await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:'http://127.0.0.1:4173',httpOnly:true,sameSite:'Strict'}]);
  await page.goto('/project.html');await page.getByRole('button',{name:'New project',exact:true}).click();await page.getByLabel('Project name',{exact:true}).fill('New part trial');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
+ await openProjectNavigation(page);
  await page.getByRole("button",{name:"New part",exact:true}).click();
  const editor=page.getByRole('dialog',{name:'New part',exact:true});await expect(editor).toBeVisible();
  await editor.getByLabel('Item type',{exact:true}).selectOption('code');await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
@@ -114,6 +116,7 @@ for (const width of [390, 1440]) {
     });
     const read = async () => (await (await context.request.get(base + "/state")).json());
     await page.goto("/project.html?project=" + projectId + "&item=" + motor.itemId + "&occurrence=" + motor.occurrenceId);
+    await openProjectNavigation(page);
     const tree = page.getByRole("navigation", {name: "Feature tree"});
     const treeRow = (id) => tree.locator('[data-occurrence-id="' + id + '"]');
     const original = treeRow(motor.occurrenceId);
@@ -171,6 +174,7 @@ for (const width of [390, 1440]) {
     expect(state.items).toHaveLength(3);
     const reused = state.occurrences.find(row => row.item_id === motor.itemId && row.parent_id === upper.occurrenceId);
     expect(reused).toMatchObject({quantity: 1, build_status: "not_started"});
+    await openProjectNavigation(page);
     await expect(treeRow(reused.id).locator(".project-tree-specific-name")).toHaveText("StepperOnline 17HS19-2004S1");
 
     await duplicate();
@@ -189,6 +193,7 @@ for (const width of [390, 1440]) {
     expect(copied.part_number).toBe(width === 390 ? "SR220" : "NR100");
     expect(state.occurrences.find(row => row.item_id === copied.id)).toMatchObject({parent_id: upper.occurrenceId, quantity: 3});
     expect(state.items.find(row => row.id === motor.itemId).name).toBe("StepperOnline 17HS19-2004S1");
+    await openProjectNavigation(page);
     await page.getByRole("button", {name: "Open BOM", exact: true}).click();
     const bom = page.getByRole("table", {name: "Bill of materials"});
     const shared = bom.getByRole("row").filter({hasText: "SR108"});

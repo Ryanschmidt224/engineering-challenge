@@ -103,7 +103,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    }
    if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body));
    if(area==="items"){
-    if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body));
+    if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body,env));
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editItem(db,input,project,id,body));
     if(path.length===4&&method==="POST"){

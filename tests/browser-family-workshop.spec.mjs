@@ -53,12 +53,50 @@ test("multiple documents export with verified bytes and archiving stays reversib
  await page.getByRole("button",{name:"Restore family",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Restore family",exact:true}).click();await expect(page.locator("#workshop-status")).toHaveText("Restored.");const restored=await snapshot(page);expect(restored.products.find(p=>p.id===activeProduct.id).archived).toBe(0);expect(restored.products.find(p=>p.id===archivedProduct.id).archived).toBe(1);
 });
 test("phone layout and keyboard category actions remain usable; failed saves preserve input",async({page},testInfo)=>{
- await page.setViewportSize({width:390,height:844});await page.goto("/workshop.html");await page.locator("#category-tree button.category-button").filter({hasText:"Electronics"}).press("Shift+F10");await page.getByRole("menuitem",{name:"Add family",exact:true}).click();
+ await page.setViewportSize({width:390,height:844});await page.goto("/workshop.html");
+ await expect(page.locator("#category-tree")).toBeHidden();
+ await page.getByRole("button",{name:"Categories",exact:true}).press("Enter");
+ await page.locator("#category-tree button.category-button").filter({hasText:"Electronics"}).press("Shift+F10");await page.getByRole("menuitem",{name:"Add family",exact:true}).click();
  await page.getByLabel("Family name",{exact:true}).fill("Draft after network failure");
  await page.route("**/api/workshop",route=>route.request().method()==="POST"?route.fulfill({status:503,json:{error:"Temporary storage failure"}}):route.continue());
  await page.getByRole("button",{name:"Save family",exact:true}).click();await expect(page.locator("#workshop-status")).toContainText("Temporary storage failure");await expect(page.getByLabel("Family name",{exact:true})).toHaveValue("Draft after network failure");
  await page.unroute("**/api/workshop");await save(page,"family");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await page.screenshot({path:testInfo.outputPath("workshop-phone.png"),fullPage:true});
+});
+
+test("phone search, category filters and selected products stay in reach", async ({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const product=await post(page,"product",productRecord());
+ await page.goto("/workshop.html?product="+product.id);
+ const search=page.getByLabel("Search families & products"), categories=page.getByRole("button",{name:"Categories",exact:true}), families=page.locator("#family-list");
+ await expect(page.getByRole("complementary",{name:"Backup copy reminder"})).toBeVisible();
+ await expect(detail(page).getByRole("heading",{name:product.name})).toBeInViewport();
+ await expect(families).toBeHidden();
+ expect((await search.boundingBox()).y).toBeLessThan((await categories.boundingBox()).y);
+ await categories.click();
+ await page.locator("#category-tree .category-button").filter({hasText:"Electronics"}).click();
+ await expect(categories).toHaveAttribute("aria-expanded","false");
+ await expect(families).toBeVisible();
+ await search.fill(product.mpn);
+ await expect(families.locator(".family-card")).toHaveCount(1);
+ await families.locator(".family-card").click();
+ await expect(families).toBeHidden();
+ await expect(detail(page).getByRole("heading",{name:"Resistor",exact:true})).toBeInViewport();
+ const results=page.getByRole("button",{name:"Families (1) · Electronics",exact:true});
+ await results.click();
+ await expect(families).toBeVisible();
+ await results.click();
+ await search.fill(product.name);
+ await expect(families).toBeVisible();
+ await families.locator(".family-card").click();
+ await detail(page).getByRole("button",{name:"Example 10k resistor · EX-10K",exact:true}).click();
+ await expect(detail(page).getByRole("heading",{name:product.name})).toBeInViewport();
+ await page.setViewportSize({width:320,height:800});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+ await page.setViewportSize({width:1440,height:900});
+ await expect(page.locator(".family-panel #catalog-search")).toHaveValue(product.name);
+ await expect(page.locator("#category-tree")).toBeVisible();
+ await expect(families).toBeVisible();
 });
 
 test("Workshop photo references use the shared unfilled corner pencil",async({page})=>{

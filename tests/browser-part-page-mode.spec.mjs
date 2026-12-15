@@ -1,3 +1,4 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from "@playwright/test";
 
 async function setup(page,request,context){
@@ -20,6 +21,7 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  const status=root.getByLabel('Status',{exact:true});
  await expect(status).toBeVisible();await expect(root.getByLabel('Quantity',{exact:true})).toBeHidden();
  await status.selectOption('complete');
+ await openProjectNavigation(page);
  const tree=page.getByRole('navigation',{name:'Feature tree',exact:true});
  await expect(tree.getByRole('button',{name:/Complete .* USB Trigger Board$/})).toBeVisible();
  await expect(page.getByRole('button',{name:'Edit page',exact:true})).toBeVisible();
@@ -38,12 +40,14 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(activeFlag).toBeVisible();
  await page.getByRole('button',{name:'Done editing',exact:true}).click();
  await expect(activeFlag).toBeHidden();
+ await openProjectNavigation(page);
  const treeFlag=tree.getByRole('button',{name:'USB Trigger Board needs attention (1)',exact:true});
  await treeFlag.click();
  await expect(flagDialog).toContainText('Verify the connector fit.');
  await flagDialog.getByRole('button',{name:'Open build status',exact:true}).click();
  await expect(root.locator('[data-attention-target^="placement:"]')).toBeFocused();
  await page.reload();
+ await openProjectNavigation(page);
  await expect(treeFlag).toBeVisible();
  await page.getByRole('button',{name:'Edit page',exact:true}).click();
  await activeFlag.click();

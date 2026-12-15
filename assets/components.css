@@ -142,7 +142,7 @@ textarea.field {
 }
 .context-menu {
   position: fixed;
-  z-index: 20;
+  z-index: 40;
   display: grid;
   background: var(--color-surface);
   padding: var(--space-2);

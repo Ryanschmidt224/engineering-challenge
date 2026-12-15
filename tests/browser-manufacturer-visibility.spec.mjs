@@ -1,8 +1,10 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {test,expect} from '@playwright/test';
 const origin='http://127.0.0.1:4173';
 for(const width of [390,1440])test('purchased Part and Tool manufacturer fields retain values through source/type changes at '+width,async({page,request,context})=>{
  const {cookie}=await(await request.post('/__test__/reset')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.setViewportSize({width,height:950});await page.goto('/project.html');
  await page.getByRole('button',{name:'New project',exact:true}).click();await page.getByLabel('Project name',{exact:true}).fill('Source visibility');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('heading',{name:'P1001 — Source visibility',exact:true})).toBeVisible();
+ await openProjectNavigation(page);
  await page.getByRole('button',{name:'New part',exact:true}).click();const dialog=page.getByRole('dialog',{name:'New part',exact:true}),manufacturer=dialog.getByLabel('Manufacturer',{exact:true}),mpn=dialog.getByLabel('Mfg part number',{exact:true});
  await dialog.getByLabel('Part Name (Generic)',{exact:true}).fill('Meter');await expect(manufacturer).toBeHidden();await expect(mpn).toBeHidden();await dialog.getByLabel('Part source',{exact:true}).selectOption('off_the_shelf');await expect(manufacturer).toBeVisible();await manufacturer.fill('Fixture maker');await mpn.fill('M-117');
  for(const type of ['tool','part']){await dialog.getByLabel('Item type',{exact:true}).selectOption(type);await expect(manufacturer).toHaveValue('Fixture maker');await expect(manufacturer).toBeVisible();}

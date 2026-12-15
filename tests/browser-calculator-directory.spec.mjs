@@ -7,12 +7,16 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators and references",exact:true});
  await expect(grid.locator(".ui-project-card")).toHaveCount(8);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(view).toHaveValue(width>1024?"list":"details");
  await expect(grid.locator("img")).toHaveCount(8);
  expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(8).fill(210));
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
  await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Sheet metal","Ohm's law","Material properties","DC wire power","Bolts, taps & clearance holes"]);
  await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No entries match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
- await root.locator(".project-filter-menu > summary").click();await root.getByRole("button",{name:"Machining 1",exact:true}).click();await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);
+ await root.locator(".project-filter-menu > summary").click();
+ const filters=await root.locator(".ui-toolbar-menu__panel").boundingBox();
+ expect(filters.x).toBeGreaterThanOrEqual(0);expect(filters.x+filters.width).toBeLessThanOrEqual(width);
+ await root.getByRole("button",{name:"Machining 1",exact:true}).click();await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);
  await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("no topic");await expect(root.getByRole("button",{name:"Machining 1",exact:true})).toBeVisible();await root.getByRole("button",{name:"Clear selected",exact:true}).click();await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("");await root.locator(".project-filter-menu > summary").click();
  await search.fill("spindle");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("ft/min");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("m/s");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("Ω");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law"]);await search.fill("mm");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("voltage");
  await view.selectOption("tiles");await root.getByRole("button",{name:"Open Ohm's law",exact:true}).focus();await page.keyboard.press("Enter");await expect(root.locator(".calculator-detail")).toBeVisible();await expect(root.locator(".ui-section__header")).toBeFocused();
@@ -40,7 +44,7 @@ test("Workshop and Knowledge return to current Projects",async({page})=>{
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Projects","Lessons Learned","Calc/Ref","The Workshop"]);
+ await expect(nav.getByRole("link")).toHaveText(["Projects","My tasks","Lessons Learned","Calc/Ref","The Workshop"]);
  await expect(page.getByRole("heading",{name:"Lessons Learned",exact:true})).toBeVisible();
  await expect(page.locator("#resource-calculators")).toHaveCount(0);
  await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();
