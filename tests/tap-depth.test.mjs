@@ -48,6 +48,33 @@ test("blind tap estimates retain shop allowance and distinguish the drill point 
   assert.deepEqual(form.tipDepths, [20.5]);
 });
 
+test("every screw has an external root reference at its own pitch", () => {
+  for (const row of rows) {
+    const depthFactor = row.unit === "in" ? 1.190785 : 1.226869;
+    // Allow for tabular rounding at intermediate steps in the inch standard.
+    const tolerance = row.unit === "in" ? 0.0001 : 0.000001;
+    assert.ok(
+      Math.abs(
+        row.diameter - row.pitch * depthFactor - row.screwMinorDiameter,
+      ) < tolerance,
+      row.name,
+    );
+  }
+  for (const [name, value] of [
+    ["#0-80", "0.0451"],
+    ["1/4-20", "0.1905"],
+    ["1/4-28", "0.2074"],
+    ["M6 × 1", "4.773"],
+    ["M12 × 1.5", "10.160"],
+  ]) {
+    const row = rows.find((item) => item.name === name);
+    assert.equal(
+      row.screwMinorDiameter.toFixed(row.unit === "in" ? 4 : 3),
+      value,
+    );
+  }
+});
+
 test("head geometry resolves by screw style and keeps published gaps", () => {
   const row = rows.find((item) => item.name === "1/4-20");
   assert.equal(headDimensions(row, "SHCS").heightMax, 0.25);

@@ -244,6 +244,8 @@ test("bolt chart and size details show one head diameter and head height for eve
     await expect(cells.nth(3)).toHaveText(height);
     await sizeLink.click();
     const facts = page.locator("#head-facts");
+    const minor = facts.locator("div").filter({ hasText: "Screw minor diameter" });
+    await expect(minor.locator("dd")).toHaveText(unit === "in" ? "0.1905 in" : "4.773 mm");
     await expect(facts.getByText(diameter + " " + unit, { exact: true })).toBeVisible();
     await expect(facts.getByText(height + " " + unit, { exact: true })).toBeVisible();
     if (style === "FHCS" && unit === "in") {
@@ -252,6 +254,19 @@ test("bolt chart and size details show one head diameter and head height for eve
   }
 });
 
+
+test("screw minor diameter remains available without a head chart", async ({page}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/calculators.html#bolts-threads/screws/" + encodeURIComponent("M12 × 1.5") + "/SHCS");
+  const facts = page.locator("#head-facts");
+  for (const style of ["SHCS", "BHCS", "FHCS"]) {
+    await page.locator("#detail-screw-style").selectOption(style);
+    await expect(facts).toContainText("No matching row");
+    await expect(facts.getByText("10.160 mm", { exact: true })).toBeVisible();
+    await expect(facts.getByRole("button", { name: /About Screw minor diameter/ })).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
 
 for (const width of [390, 1440]) test("Materials groups both reference pages at " + width + "px", async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 });
