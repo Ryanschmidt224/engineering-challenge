@@ -38,7 +38,9 @@ async function asset(request) {
       name,
     );
   const path = resolve(
-    root,
+    !proof && process.env.BS_BUILT_ASSETS === "1"
+      ? resolve(root, "dist")
+      : root,
     proof ? "tests/proof/" + name.split("/").at(-1) : "." + name,
   );
   if (

@@ -1,7 +1,10 @@
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { systemLabel } from "./system-labels.js";
 import { actionBar } from "./photo-editor.js";
-import { workshopProductPhotos } from "./workshop-product-photos.js";
+import {
+  workshopProductPhotos,
+  workshopThumbnail,
+} from "./workshop-product-photos.js";
 import {
   node,
   button,
@@ -81,9 +84,7 @@ export function workshopReferences({
       row.append(link);
       let image;
       if (file.kind === "photo") {
-        image = node("img", "", "photo-thumb");
-        image.src = link.href;
-        image.alt = file.title;
+        image = workshopThumbnail(file, link.href, !list.childElementCount);
         row.prepend(image);
       }
       if (canEdit) {

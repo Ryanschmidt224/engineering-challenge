@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "../project-photo-urls.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
 import {
@@ -101,18 +102,13 @@ export function operationDetails(
   }
   function photoLink(id, description) {
     const link = node("a");
-    link.href =
-      "/api/project-engine/projects/" +
-      ctx.projectId +
-      "/files/" +
-      id +
-      "?inline=1";
+    link.href = projectPhotoUrl(ctx.projectId, id);
     link.target = "_blank";
     link.rel = "noopener";
     const image = node("img", "", "mfg-photo");
-    image.src = link.href;
     image.alt = description;
     image.loading = "lazy";
+    image.src = link.href + "&size=thumb";
     link.append(image);
     return link;
   }

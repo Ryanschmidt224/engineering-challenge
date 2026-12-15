@@ -1,4 +1,5 @@
 // Shared calculator descriptions; independent of legacy projects and Workshop data.
+export const referenceHash = "#bolts-threads";
 export const calculators = [
   {
     id: "ohms-law",

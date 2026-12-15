@@ -70,3 +70,70 @@ for(const width of [390,1440])test('photo reorder gives immediate feedback and r
 
 // These workflows exercise the existing working page, now named Details.
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("bs-project-home-view", "details")); });
+
+test("small gallery images open the matching original for zoom, panning and download", async ({page, request, context}) => {
+  const f = await setup(page,request,context);
+  await page.setViewportSize({width:390,height:820});
+  await page.goto("/project.html?project="+f.id+"&item="+f.itemId);
+  const root = page.locator('[data-section="part-photo-section"]');
+  const png = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 2200;
+    canvas.height = 1500;
+    return canvas.toDataURL().split(",")[1];
+  }),"base64");
+  // Exercise the real original while simulating a downscaled response, even
+  // in environments where the image resizing service isn't configured.
+  const originalRequests = [];
+  await page.route("**/files/*?inline=1*",route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("size"))
+      return route.fulfill({contentType:"image/png",body:PNG});
+    originalRequests.push(url.href);
+    return route.continue();
+  });
+  await root.getByLabel("Photo library files").setInputFiles([
+    {name:"first.png",mimeType:"image/png",buffer:PNG},
+    {name:"detail.png",mimeType:"image/png",buffer:png}
+  ]);
+  const main = root.getByRole("region",{name:"Photo viewer"}).locator("img");
+  await expect(main).toHaveAttribute("src",/inline=1&size=preview$/);
+  const tile = root.locator("figure img").nth(1);
+  await expect(tile).toHaveAttribute("src",/inline=1&size=thumb$/);
+  await expect(tile).toHaveJSProperty("naturalWidth",1);
+  expect(originalRequests).toEqual([]);
+  const original = await tile.evaluate(image=>image.src.replace("&size=thumb",""));
+  await tile.dblclick();
+  const full = page.getByRole("dialog",{name:"Full-screen photo"});
+  const image = full.locator("img");
+  await expect(image).toHaveJSProperty("naturalWidth",2200);
+  expect(originalRequests).toEqual([original]);
+  await expect(image).toHaveAttribute("src",original);
+  await expect(image).toHaveAttribute("alt","detail.png");
+  await expect(full.getByRole("link",{name:"Download original"})).toHaveAttribute("href",original);
+  const download = page.waitForEvent("download");
+  await full.getByRole("link",{name:"Download original"}).click();
+  expect((await download).suggestedFilename()).toBe("detail.png");
+  await full.getByRole("button",{name:"100%",exact:true}).click();
+  const actual = await image.boundingBox();
+  expect(actual.width).toBe(2200);
+  expect(actual.x).toBeCloseTo((390-2200)/2,0);
+  await page.mouse.move(150,300);
+  await page.mouse.down();
+  await page.mouse.move(190,335);
+  await page.mouse.up();
+  expect((await image.boundingBox()).x).toBeCloseTo(actual.x+40,0);
+  await page.mouse.wheel(0,-100);
+  await expect(full.locator("output")).toHaveText("120%");
+  await full.getByRole("button",{name:"Fit",exact:true}).click();
+  expect((await image.boundingBox()).width).toBeCloseTo(390,0);
+  await page.setViewportSize({width:1440,height:1000});
+  await expect.poll(async ()=>(await image.boundingBox()).width).toBeGreaterThan(1000);
+  await full.press("ArrowLeft");
+  await expect(image).toHaveAttribute("alt","first.png");
+  await full.press("ArrowRight");
+  await expect(image).toHaveAttribute("src",original);
+  await full.press("Escape");
+  await expect(full).toHaveCount(0);
+  await expect(main).toHaveAttribute("alt","first.png");
+});

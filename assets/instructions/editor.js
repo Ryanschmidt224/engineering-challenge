@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "../project-photo-urls.js";
 import { beginActivity } from "../activity-feedback.js";
 import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node, field } from "../workshop-ui.js";
@@ -44,7 +45,8 @@ export function editor(
     for (const [i, p] of images.entries()) {
       const tile = node("div"),
         img = node("img");
-      img.src = p.src;
+      img.loading = "lazy";
+      img.src = p.src + "&size=thumb";
       img.alt = p.name;
       tile.append(
         img,
@@ -89,12 +91,7 @@ export function editor(
         images.push({
           id: saved.fileId,
           name: file.name,
-          src:
-            "/api/project-engine/projects/" +
-            ctx.projectId +
-            "/files/" +
-            saved.fileId +
-            "?inline=1",
+          src: projectPhotoUrl(ctx.projectId, saved.fileId),
         });
         pending.shift();
         paint();
@@ -213,40 +210,14 @@ export function editor(
 export function photoGallery(host, photos) {
   if (!photos?.length) return;
   const row = node("div", "", "wi-photos");
-  for (const [index, p] of photos.entries()) {
+  for (const p of photos) {
     const image = node("img");
-    image.src = p.src;
+    image.loading = "lazy";
+    image.src = p.src + "&size=thumb";
     image.alt = p.name;
     image.tabIndex = 0;
-    const open = () => {
-      let current = index;
-      const dialog = node("dialog", "", "wi-photo-viewer"),
-        large = node("img"),
-        controls = node("div", "", "actions");
-      function paint() {
-        large.src = photos[current].src;
-        large.alt = photos[current].name;
-      }
-      controls.append(
-        button("Previous", () => {
-          current = (current + photos.length - 1) % photos.length;
-          paint();
-        }),
-        button("Next", () => {
-          current = (current + 1) % photos.length;
-          paint();
-        }),
-        button("Done", () => dialog.close(), "primary"),
-      );
-      dialog.append(large, controls);
-      document.body.append(dialog);
-      dialog.onclose = () => dialog.remove();
-      paint();
-      dialog.showModal();
-    };
-    image.ondblclick = open;
-    image.onkeydown = (e) => {
-      if (e.key === "Enter") open();
+    image.onkeydown = (event) => {
+      if (event.key === "Enter") window.BSPhotoViewer.open(image);
     };
     row.append(image);
   }

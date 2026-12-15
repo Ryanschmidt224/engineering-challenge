@@ -100,6 +100,8 @@ test("write an lesson with steps, a photo, a link and a rated resolution", async
   ).toBeVisible();
   await expect(main.locator(".ib-quality")).toContainText("Meh");
   await expect(main.locator(".ib-step img")).toHaveCount(1);
+  await expect(main.locator(".ib-step img")).toHaveAttribute("src", /&size=thumb$/);
+  await expect(main.locator(".ib-photos a")).toHaveAttribute("href", /photo\?id=[^&]+$/);
   await page.screenshot({
     path: testInfo.outputPath("info-bit-view.png"),
     fullPage: true,
@@ -256,4 +258,39 @@ test('partial lesson photo batches retain remaining files and retry final saves 
  await page.locator('.ib-form__footer').getByRole('button',{name:'Done',exact:true}).click();await page.reload();
  await expect(page.locator('.ib-main img')).toHaveCount(2);
  expect((await (await page.request.get('/api/lessons-learned')).json()).photos).toHaveLength(2);
+});
+
+test("Lessons defers archive reads, retries without losing the active view and resolves archived links", async ({page,context}) => {
+  const api = "/api/lessons-learned";
+  const headers = {origin:"http://127.0.0.1:4173"};
+  const create = async happened => {
+    const record = {id:crypto.randomUUID(), happened, steps:[], resolution:null};
+    const response = await context.request.post(api, {headers, data:{record,expectedRevision:null,operationId:crypto.randomUUID()}});
+    expect(response.ok()).toBe(true);
+    return record.id;
+  };
+  const archived = await create("Earlier test");
+  const response = await context.request.patch(api, {headers, data:{id:archived, archived:true, expectedRevision:1, operationId:crypto.randomUUID()}});
+  expect(response.ok()).toBe(true);
+  await create("Current lesson\nRefer to [[Earlier test]].");
+  let archives = 0;
+  await page.route("**/api/lessons-learned?archived=1", route => ++archives === 1 ? route.abort() : route.continue());
+  await page.goto("/knowledge.html");
+  const title = page.locator(".ib-view__title");
+  await expect(title).toHaveText("Current lesson");
+  expect(archives).toBe(0);
+  await page.getByRole("button", {name:"Archived", exact:true}).click();
+  await expect(page.locator(".ib-status")).toContainText("Could not open archived lessons");
+  await expect(title).toHaveText("Current lesson");
+  await page.locator(".ib-view").getByRole("button", {name:"Earlier test"}).click();
+  await expect(title).toHaveText("Earlier test");
+  await expect(page.getByRole("button", {name:"Restore", exact:true})).toBeVisible();
+  await page.getByRole("button", {name:"Active lessons"}).click();
+  await page.getByRole("button", {name:"Archived", exact:true}).click();
+  await expect(title).toHaveText("Earlier test");
+  expect(archives).toBe(2);
+  await page.reload();
+  await expect(title).toHaveText("Earlier test");
+  await page.getByRole("button", {name:"Restore", exact:true}).click();
+  await expect(page.locator(".ib-list__items button")).toHaveCount(2);
 });

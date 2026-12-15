@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import {
   attentionEntryControl,
   mountAttentionSummary,
@@ -304,13 +305,20 @@ function appendAttachments(ctx, entry, body) {
     link.textContent = name;
     if (file.content_type.startsWith("image/")) {
       const photo = node("img");
-      photo.src = link.href + "?inline=1";
+      const src = projectPhotoUrl(ctx.projectId, id);
       photo.alt = name;
       photo.loading = "lazy";
-      link.prepend(photo);
-      photos.push({ id, src: photo.src, name });
-    }
-    files.append(link);
+      photo.src = src + "&size=thumb";
+      const attachment = node("div");
+      photo.tabIndex = 0;
+      photo.title = "Double-click for full size";
+      photo.onkeydown = (event) => {
+        if (event.key === "Enter") window.BSPhotoViewer.open(photo);
+      };
+      attachment.append(photo, link);
+      files.append(attachment);
+      photos.push({ id, src, name });
+    } else files.append(link);
   }
   if (files.children.length) body.append(files);
   return photos;

@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
 import { readControl } from "./part-page-mode.js";
 import { uploadPanel } from "./photo-editor.js";
@@ -241,12 +242,7 @@ export function editSavedRevision(ctx, event, files, trigger, onSaved) {
       id,
       name: initialDetails.photoNames?.[id] || "",
       filename: files.find((file) => file.id === id)?.name || "Saved photo",
-      url:
-        "/api/project-engine/projects/" +
-        projectId +
-        "/files/" +
-        id +
-        "?inline=1",
+      url: projectPhotoUrl(projectId, id, "thumb"),
     })),
     uploadPhoto: async (file) => {
       const result = await ctx.client.upload(projectId, file, {

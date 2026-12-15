@@ -3,6 +3,7 @@ import { requestResult } from "./request-result.js";
 // edited content receives a new operation. Conflicts never retry automatically.
 export function createProjectClient({ fetcher = fetch } = {}) {
   let state = null,
+    loadedRevision = null,
     loadSequence = 0,
     uploading = 0;
   const pending = new Map(),
@@ -19,10 +20,32 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     );
   }
 
-  async function load(projectId) {
+  // A write advances the concurrency token before the updated project arrives.
+  // Only a full snapshot can stand in for an unchanged server response.
+  function cachedProject(projectId) {
+    return state?.project.id === projectId &&
+      loadedRevision &&
+      state.project.revision === loadedRevision
+      ? state
+      : null;
+  }
+  async function load(projectId, { revalidate = false } = {}) {
     const sequence = ++loadSequence,
-      result = await request("/" + projectId + "/state");
-    if (sequence === loadSequence) state = result;
+      cached = revalidate && cachedProject(projectId),
+      result = await request(
+        "/" + projectId + "/state",
+        cached
+          ? { headers: { "x-loaded-project-revision": loadedRevision } }
+          : {},
+        (value) =>
+          (cached && value?.unchanged === true) ||
+          (value?.project?.id === projectId && !!value.project.revision),
+      );
+    if (result.unchanged) return cached;
+    if (sequence === loadSequence) {
+      state = result;
+      loadedRevision = result.project.revision;
+    }
     return result;
   }
   async function write(
@@ -171,6 +194,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
   }
   return {
     request,
+    cachedProject,
     load,
     write,
     upload,

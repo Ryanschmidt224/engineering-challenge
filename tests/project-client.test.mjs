@@ -87,3 +87,45 @@ test('reviewing a newer server revision releases a stale failed draft without di
  revision='reviewed';await client.load('project');assert.equal(client.hasPendingChanges,false);
  fail=false;await client.write('project','/items','PATCH',{name:'A'},'old');assert.deepEqual(commands[0],commands[1]);
 });
+
+test("cached navigation validates only fully loaded snapshots, never a write token",async()=>{
+ const requests=[];
+ let revision="first";
+ const client=createProjectClient({fetcher:async(url,options)=>{
+  const loaded=options.headers?.["x-loaded-project-revision"];
+  requests.push(loaded);
+  if(options.method==="PATCH")return Response.json({revision:"written"});
+  if(loaded===revision)return Response.json({unchanged:true});
+  return Response.json({project:{id:"one",revision},items:[{name:revision}]});
+ }});
+ const navigate=()=>client.load("one",{revalidate:true});
+ const first=await navigate();
+ assert.equal(client.cachedProject("one"),first);
+ assert.equal(client.cachedProject("two"),null);
+ assert.equal(await navigate(),first);
+ revision="external";
+ const latest=await navigate();
+ assert.equal(latest.items[0].name,"external");
+ assert.notEqual(latest,first);
+ await client.write("one","","PATCH",{name:"Updated"});
+ revision="written";
+ assert.equal(client.cachedProject("one"),null);
+ assert.equal((await navigate()).items[0].name,"written");
+ assert.deepEqual(requests,[undefined,"first","first",undefined,undefined]);
+});
+
+test("a late unchanged response does not bless a save as fully loaded",async()=>{
+ const gate=deferred();
+ const client=createProjectClient({fetcher:async(url,options)=>{
+  if(options.method==="PATCH")return Response.json({revision:"written"});
+  if(options.headers)return gate.promise;
+  return Response.json({project:{id:"one",revision:"first"}});
+ }});
+ await client.load("one");
+ const pending=client.load("one",{revalidate:true});
+ await client.write("one","","PATCH",{name:"Changed"});
+ gate.resolve(Response.json({unchanged:true}));
+ await pending;
+ assert.equal(client.state.project.revision,"written");
+ assert.equal(client.cachedProject("one"),null);
+});

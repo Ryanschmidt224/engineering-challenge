@@ -87,13 +87,14 @@ export function initProjectWorkspace(root = document) {
     notice = root.querySelector("[data-notice]"),
     dialog = root.querySelector("[data-project-editor]"),
     historyMemos = new Map(),
-    loadedRevisions = new WeakMap(),
     collapsedTree = new Set(),
     summaryPhotoState = new Map();
   let projectId = null,
     itemId = null,
     occurrenceId = null,
     renderSequence = 0,
+    mountedState = null,
+    disposePanes = null,
     showHidden = false,
     showDocuments = true,
     showWorkshop = true;
@@ -339,15 +340,7 @@ export function initProjectWorkspace(root = document) {
               );
               updateTreeStatusMark(mark, occ.build_status);
             } else {
-              const view =
-                new URL(location.href).searchParams.get("view") || "part";
-              const previousTree = content.querySelector(".project-tree");
-              if (previousTree) {
-                const scroll = previousTree.scrollTop,
-                  next = workspaceTree(view);
-                previousTree.replaceWith(next);
-                next.scrollTop = scroll;
-              }
+              replaceTree();
               renderAttention();
             }
             buildControls.dispatchEvent(
@@ -626,7 +619,13 @@ export function initProjectWorkspace(root = document) {
       });
     }
   }
+  function releaseWorkspace() {
+    disposePanes?.();
+    disposePanes = null;
+    mountedState = null;
+  }
   async function projectList() {
+    releaseWorkspace();
     const pendingDirectory = Promise.all([
       client.request(""),
       loadWebsiteSettings(),
@@ -651,23 +650,33 @@ export function initProjectWorkspace(root = document) {
     create.disabled = false;
     area.replaceChildren(projectCatalog(ctx(), projects, create));
   }
+  function replaceTree() {
+    const previous = content.querySelector(".project-tree");
+    if (!previous || previous.dataset.projectId !== projectId) return;
+    const scroll = previous.scrollTop,
+      view = new URL(location.href).searchParams.get("view") || "part",
+      next = workspaceTree(view);
+    previous.replaceWith(next);
+    next.scrollTop = scroll;
+  }
   function workspaceTree(view) {
     return renderProjectTree(ctx(), {
       showHidden,
       onShowHidden: (value) => {
         showHidden = value;
-        void refresh();
+        replaceTree();
       },
       showDocuments,
       onShowDocuments: (value) => {
         showDocuments = value;
-        void refresh();
+        replaceTree();
       },
       showWorkshop,
       onShowWorkshop: (value) => {
         showWorkshop = value;
-        void refresh();
+        replaceTree();
       },
+      onShowAssembly: replaceTree,
       selectedOccurrence: occurrenceId,
       summarySelected: !itemId && view === "part",
       collapsed: collapsedTree,
@@ -723,25 +732,35 @@ export function initProjectWorkspace(root = document) {
         ? [button("Back to build", () => navigate(projectId))]
         : []),
     );
-    const previousTree = content.querySelector(".project-tree");
-    const treeScroll =
-      previousTree?.dataset.projectId === projectId
-        ? previousTree.scrollTop
-        : 0;
-    const panes = node("div", "", "project-panes"),
-      sidebar = node("aside", "", "project-sidebar"),
-      tree = workspaceTree(view),
+    const previousTree = content.querySelector(".project-tree"),
       main = node("div", "", "project-main project-stack");
-    sidebar.append(tree, pages);
-    panes.append(sidebar, main);
-    content.replaceChildren(panes);
-    initSplitPanes(panes, {
-      key: "project-workspace",
-      panes: [
-        { key: "tree", selector: ".project-sidebar", name: "feature tree" },
-      ],
-    });
-    tree.scrollTop = treeScroll;
+    if (previousTree && mountedState === state) {
+      // The tree handlers belong to this snapshot. Keep the mounted rows,
+      // their scroll position and the splitter when only the selection changed.
+      previousTree.bsSelectCurrent(occurrenceId, !itemId && view === "part");
+      content.querySelector(".project-navigation").replaceWith(pages);
+      content.querySelector(".project-main").replaceWith(main);
+    } else {
+      const treeScroll =
+        previousTree?.dataset.projectId === projectId
+          ? previousTree.scrollTop
+          : 0;
+      releaseWorkspace();
+      const panes = node("div", "", "project-panes"),
+        sidebar = node("aside", "", "project-sidebar"),
+        tree = workspaceTree(view);
+      sidebar.append(tree, pages);
+      panes.append(sidebar, main);
+      content.replaceChildren(panes);
+      mountedState = state;
+      disposePanes = initSplitPanes(panes, {
+        key: "project-workspace",
+        panes: [
+          { key: "tree", selector: ".project-sidebar", name: "feature tree" },
+        ],
+      });
+      tree.scrollTop = treeScroll;
+    }
     if (view === "history") {
       const memo = historyMemos.get(projectId) || {
         mode: "history",
@@ -891,34 +910,27 @@ export function initProjectWorkspace(root = document) {
       content.parentElement,
       "Loading projects…",
     );
-    let shownRevision = null,
-      cachedRender;
     try {
       if (!projectId) {
         await projectList();
         return;
       }
-      if (preview && client.state?.project.id === projectId) {
-        shownRevision = loadedRevisions.get(client.state) ?? null;
-        cachedRender = showWorkspace(client.state, sequence, url);
-        notify("Refreshing project…");
-      }
+      const sameProject = mountedState?.project.id === projectId,
+        cached =
+          preview &&
+          sameProject &&
+          !needsSignin &&
+          client.cachedProject(projectId);
+      if (cached) notify("Refreshing project…");
       const [state] = await Promise.all([
-        client.load(projectId).then((state) => {
-          loadedRevisions.set(state, state.project.revision);
-          return state;
-        }),
-        cachedRender,
-        loadWebsiteSettings(),
+        client.load(projectId, { revalidate: !!cached }),
+        cached && showWorkspace(cached, sequence, url),
+        // Settings also refresh on save, focus, visibility and cross-tab edits.
+        !sameProject && loadWebsiteSettings(),
       ]);
-      if (sequence !== renderSequence) return;
+      if (sequence !== renderSequence || state !== client.state) return;
       if (notice.textContent === "Refreshing project…") notify("");
-      if (shownRevision === loadedRevisions.get(state)) {
-        revealLinkedRecord(state, url);
-        revealProjectAttention(content, url.searchParams.get("attention"));
-        return;
-      }
-      await showWorkspace(state, sequence, url);
+      if (state !== cached) await showWorkspace(state, sequence, url);
       revealLinkedRecord(state, url);
       revealProjectAttention(content, url.searchParams.get("attention"));
     } catch (error) {
@@ -928,6 +940,7 @@ export function initProjectWorkspace(root = document) {
           ? "Sign in with your owner account to open Projects."
           : error.message,
       );
+      releaseWorkspace();
       content.replaceChildren(
         node(
           "p",

@@ -22,6 +22,12 @@ Private owner application on Cloudflare Workers with D1 metadata and immutable R
 
 Browser modules should declare dependencies and initialize explicitly. DOM helpers remain safe to import into pure model/export checks; importing a helper must not bootstrap the UI or require `window` before use. `window.BSUI` is the current UI-kit bridge; current photo/clipboard helpers are named ES-module exports, not a retired global service.
 
+## Page loading
+
+- `npm run build:assets` creates the deployable `dist/` directory. Wrangler runs this automatically. Each HTML page has its own compiled module graph, shared chunks and on-demand imports. Edit source files only. Run `BS_BUILT_ASSETS=1 npm run test:browser` after building to exercise the compiled UI.
+- The project client sends the last fully loaded revision when switching within an unchanged project. A successful write invalidates that snapshot until a refresh. The mounted tree belongs to a specific snapshot. Refresh it after changes and keep it mounted for simple selections.
+- Private photo handlers check the user's access and the file record before looking up any cached image. A first request for `size=thumb` or `size=preview` uses the Images binding on the original R2 bytes. Derivatives use a separate named cache and are disposable. No original, backup, or database row needs a conversion. Keep full-resolution links free of the size parameter.
+
 ## Persistence contracts
 
 - `project-part-numbers.js` derives current/former number reservations from item rows and immutable configuration snapshots. Renumbering writes both configurations and an audit event in the same guarded command. No separate ledger or migration is needed; archived/former numbers cannot identify a different item in the same project. The same item may return to its former number.

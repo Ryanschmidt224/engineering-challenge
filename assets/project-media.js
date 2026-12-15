@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { activity } from "./activity-feedback.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
 import { readControl } from "./part-page-mode.js";
@@ -15,12 +16,6 @@ import {
 // the stored file and its row are kept. Double-click a photo for full size.
 const button = (...args) => window.BSUI.button(...args);
 const SHOWN = /^image\/(jpeg|png|webp|gif|avif)$/;
-const src = (ctx, file) =>
-  "/api/project-engine/projects/" +
-  ctx.projectId +
-  "/files/" +
-  file.id +
-  "?inline=1";
 const fileOf = (ctx, row) =>
   ctx.client.state.files.find((file) => file.id === row.file_id);
 // Ordered photo rows are authoritative. Old standalone pictures remain visible
@@ -40,7 +35,23 @@ export function photosFor(state, itemId = null) {
   return photos;
 }
 
-function thumbnail(ctx, file, alt) {
+export function galleryEntries(ctx, photos) {
+  return photos.flatMap((photo) => {
+    const file = fileOf(ctx, photo);
+    return file && SHOWN.test(file.content_type)
+      ? [
+          {
+            id: photo.id,
+            src: projectPhotoUrl(ctx.projectId, file.id),
+            alt: photo.caption || file.name,
+          },
+        ]
+      : [];
+  });
+}
+
+function photoImage(ctx, photo, size) {
+  const file = fileOf(ctx, photo);
   if (!file) return node("p", "Unavailable photo", "muted");
   if (!SHOWN.test(file.content_type)) {
     const note = node("p", "", "muted");
@@ -51,14 +62,19 @@ function thumbnail(ctx, file, alt) {
       ),
     );
     const link = node("a", "Download");
-    link.href = src(ctx, file).replace("?inline=1", "");
+    link.href =
+      "/api/project-engine/projects/" + ctx.projectId + "/files/" + file.id;
     note.append(link);
     return note;
   }
-  const img = node("img", "", "project-media-image");
-  img.src = src(ctx, file);
-  img.alt = alt || file.name;
-  img.loading = "lazy";
+  const main = size === "preview";
+  const img = node("img", "", main ? "project-picture" : "project-media-image");
+  img.alt = photo.caption || file.name;
+  img.dataset.photoId = photo.id;
+  img.loading = main ? "eager" : "lazy";
+  img.fetchPriority = main ? "high" : "low";
+  img.decoding = "async";
+  img.src = projectPhotoUrl(ctx.projectId, file.id, size);
   img.title = "Double-click for full size";
   return img;
 }
@@ -226,30 +242,16 @@ export function orderedPhotoGallery(
     library.hidden = !open;
     layout.classList.toggle("part-photo-layout--collapsed", !open);
   };
-  root.bsPhotoGallery = () =>
-    photos
-      .map((photo) => {
-        const file = fileOf(ctx, photo);
-        return file && SHOWN.test(file.content_type)
-          ? { src: src(ctx, file), alt: photo.caption || file.name }
-          : null;
-      })
-      .filter(Boolean);
+  root.bsPhotoGallery = () => galleryEntries(ctx, photos);
   function renderView() {
-    const photo = photos[index],
-      file = photo && fileOf(ctx, photo);
+    const photo = photos[index];
     slot.replaceChildren(
-      file
-        ? thumbnail(ctx, file, photo.caption || file.name)
+      photo
+        ? photoImage(ctx, photo, "preview")
         : node("span", "No photos yet", "muted"),
     );
     if (attentionSection && photo)
       markFieldTarget(flagContext, attentionSection, "photo:" + photo.id, slot);
-    const image = slot.querySelector("img");
-    if (image) {
-      image.className = "project-picture";
-      image.loading = "eager";
-    }
     position.textContent =
       (photos.length ? index + 1 : 0) + " / " + photos.length;
     navigation.hidden = photos.length < 2;
@@ -275,6 +277,10 @@ export function orderedPhotoGallery(
   position.setAttribute("aria-live", "polite");
   navigation.append(previous, position, next);
   slot.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      const image = slot.querySelector("img");
+      if (image) window.BSPhotoViewer.open(image);
+    }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       cycle(event.key === "ArrowLeft" ? -1 : 1);
@@ -351,7 +357,7 @@ export function orderedPhotoGallery(
   photos.forEach((photo, i) => {
     const file = fileOf(ctx, photo),
       tile = node("figure", "", "project-media-tile"),
-      image = thumbnail(ctx, file, photo.caption || file?.name),
+      image = photoImage(ctx, photo, "thumb"),
       name = button(
         photo.caption || file?.name || "Photo",
         () => editCaption(ctx, photo),

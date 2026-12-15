@@ -1,8 +1,4 @@
-import { renderMaterialProperties } from "./material-properties.js";
-import { renderSheetMetal } from "./sheet-metal-reference.js";
-import { referenceHash, renderBoltsThreads } from "./bolts-threads.js";
-import { renderDCWirePower } from "./dc-wire-power-ui.js";
-import { renderWireCalculator } from "./wire-resistance-ui.js";
+import { referenceHash } from "./calculator-catalog.js";
 import { initDirectory } from "./project-directory.js";
 import { createDirectoryFilters } from "./directory-filters.js";
 const element = (tag, className, text) => {
@@ -90,21 +86,17 @@ export function initCalculatorDirectory({ root, calculators }) {
     document.documentElement.classList.remove("calculator-reference-print");
     (button?.isConnected ? button : search).focus();
   };
-  const open = (item, button) => {
+  const open = async (item, button) => {
     if (item.id === "bolts-threads" && !isReference())
       history.pushState(null, "", referenceHash);
-    let panel = forms.get(item.id);
-    if (!panel) {
-      panel = window.BSUI.section({
+    const cached = forms.get(item.id);
+    const panel =
+      cached ||
+      window.BSUI.section({
         title: item.name,
         role: "calculator-" + item.id,
         open: true,
       });
-      const host = element("div", "");
-      panel.route = renderCalculator(host, item);
-      panel.body.append(host);
-      forms.set(item.id, panel);
-    }
     active = item.id;
     const back = window.BSUI.button("Back to Calc/Ref", () => close(button));
     detail.replaceChildren(back, panel.root);
@@ -116,6 +108,29 @@ export function initCalculatorDirectory({ root, calculators }) {
       active === "bolts-threads",
     );
     panel.header.focus();
+    if (!cached) {
+      const message = element("p", "muted", "Loading…");
+      message.setAttribute("role", "status");
+      panel.body.append(message);
+      try {
+        const renderTool = await calculatorRenderer(item.id);
+        // Back and hash navigation stay responsive during the download.
+        if (detail.hidden || !detail.contains(panel.root)) return;
+        const host = element("div", "");
+        panel.route = renderTool(host, item, element);
+        panel.body.replaceChildren(host);
+        forms.set(item.id, panel);
+      } catch (error) {
+        console.error("Unable to open " + item.name, error);
+        message.textContent =
+          "Could not open " + item.name + ". Check your connection and reload.";
+        // Browsers may cache rejected module imports until the next page load.
+        panel.body.append(
+          window.BSUI.button("Reload page", () => location.reload()),
+        );
+        return;
+      }
+    }
     panel.route?.();
   };
   ({ render } = initDirectory({
@@ -148,125 +163,21 @@ export function initCalculatorDirectory({ root, calculators }) {
   window.addEventListener("hashchange", openReferenceFromUrl);
   openReferenceFromUrl();
 }
-function renderCalculator(mount, item) {
-  mount.replaceChildren();
-  if (item.id === "bolts-threads") return renderBoltsThreads(mount);
-  if (item.id === "material-properties") return renderMaterialProperties(mount);
-  if (item.id === "sheet-metal") return renderSheetMetal(mount);
-  if (item.id === "dc-wire-power") {
-    renderDCWirePower(mount);
-    return;
+
+async function calculatorRenderer(id) {
+  switch (id) {
+    case "bolts-threads":
+      return (await import("./bolts-threads.js")).renderBoltsThreads;
+    case "material-properties":
+      return (await import("./material-properties.js"))
+        .renderMaterialProperties;
+    case "sheet-metal":
+      return (await import("./sheet-metal-reference.js")).renderSheetMetal;
+    case "dc-wire-power":
+      return (await import("./dc-wire-power-ui.js")).renderDCWirePower;
+    case "wire-resistance":
+      return (await import("./wire-resistance-ui.js")).renderWireCalculator;
+    default:
+      return (await import("./basic-calculators.js")).renderBasicCalculator;
   }
-  if (item.id === "wire-resistance") {
-    renderWireCalculator(mount);
-    return;
-  }
-  const card = element("div", "");
-  card.append(element("p", "", item.detail));
-  const controls = element("div", "calculator-fields");
-  if (item.id === "ohms-law") {
-    const volts = makeNum("Voltage (V)", 12, 0.01),
-      ohms = makeNum("Resistance (Ω)", 6, 0.01);
-    const result = element("output", "calculator-output");
-    const calculate = () => {
-      const v = Number(volts.input.value),
-        r = Number(ohms.input.value);
-      result.textContent =
-        Number.isFinite(v) && Number.isFinite(r) && r > 0
-          ? "Current " +
-            format(v / r) +
-            " A · Power " +
-            format((v * v) / r) +
-            " W"
-          : "Enter a resistance greater than 0 Ω.";
-    };
-    controls.append(volts.label, ohms.label, result);
-    [volts.input, ohms.input].forEach((input) =>
-      input.addEventListener("input", calculate),
-    );
-    calculate();
-  } else if (item.id === "wheel-speed") {
-    const rpm = makeNum("RPM", 10000, 1),
-      diameter = makeNum("Wheel diameter (mm)", 50, 0.1);
-    const result = element("output", "calculator-output");
-    const calculate = () => {
-      const r = Number(rpm.input.value),
-        d = Number(diameter.input.value);
-      result.textContent =
-        r >= 0 && d > 0
-          ? "Surface speed " +
-            format((((Math.PI * d) / 1000) * r) / 60) +
-            " m/s"
-          : "Enter a positive diameter and nonnegative RPM.";
-    };
-    controls.append(rpm.label, diameter.label, result);
-    [rpm.input, diameter.input].forEach((input) =>
-      input.addEventListener("input", calculate),
-    );
-    calculate();
-    card.append(
-      element(
-        "p",
-        "calculator-note",
-        "Speed = π × diameter × RPM ÷ 60. The dart usually leaves slower because of slip and deformation.",
-      ),
-    );
-  } else {
-    const diameter = makeNum("Diameter (in)", 0.5, 0.001),
-      rpm = makeNum("RPM", 4000, 1),
-      sfm = makeNum("SFM", 523.599, 0.01);
-    const result = element("output", "calculator-output");
-    const computeSpeed = () => {
-      const d = Number(diameter.input.value),
-        r = Number(rpm.input.value);
-      sfm.input.value =
-        d > 0 && r >= 0
-          ? String(Number(((Math.PI * d * r) / 12).toFixed(3)))
-          : "";
-      result.textContent =
-        d > 0 && r >= 0
-          ? "Surface speed: " + format((Math.PI * d * r) / 12) + " ft/min"
-          : "Enter a positive diameter and nonnegative RPM.";
-    };
-    const computeRpm = () => {
-      const d = Number(diameter.input.value),
-        speed = Number(sfm.input.value);
-      if (d > 0 && speed >= 0) {
-        const value = (12 * speed) / (Math.PI * d);
-        rpm.input.value = String(Number(value.toFixed(1)));
-        result.textContent =
-          "Required spindle speed: " + format(value) + " RPM";
-      } else
-        result.textContent = "Enter a positive diameter and nonnegative SFM.";
-    };
-    controls.append(diameter.label, rpm.label, sfm.label, result);
-    diameter.input.addEventListener("input", computeSpeed);
-    rpm.input.addEventListener("input", computeSpeed);
-    sfm.input.addEventListener("input", computeRpm);
-    computeSpeed();
-    card.append(
-      element(
-        "p",
-        "calculator-note",
-        "SFM = π × diameter (in) × RPM ÷ 12. Calculator is for cutting surface speed, not feed rate.",
-      ),
-    );
-  }
-  card.append(controls);
-  mount.append(card);
 }
-function makeNum(name, value, step) {
-  const label = element("label", "calculator-label", name),
-    input = element("input", "field");
-  input.type = "number";
-  input.step = String(step);
-  input.value = String(value);
-  label.append(input);
-  return { label, input };
-}
-const format = (value) =>
-  Number.isFinite(value)
-    ? Number(value.toFixed(4)).toLocaleString("en-US", {
-        maximumFractionDigits: 4,
-      })
-    : "—";

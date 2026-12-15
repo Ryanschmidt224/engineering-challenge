@@ -1,3 +1,4 @@
+import { projectPhotoUrl } from "./project-photo-urls.js";
 import { projectLabel } from "./project-identity.js";
 import { node } from "./workshop-ui.js";
 import { initDirectory } from "./project-directory.js";
@@ -83,11 +84,7 @@ export function projectCatalog(ctx, projects, create = null) {
       storageKey: "bs-engine-project-view",
       coverUrl: (project) =>
         project.cover_file_id
-          ? "/api/project-engine/projects/" +
-            project.id +
-            "/files/" +
-            project.cover_file_id +
-            "?inline=1"
+          ? projectPhotoUrl(project.id, project.cover_file_id, "thumb")
           : null,
       onOpen: (project) => {
         const original = projects.find((row) => row.id === project.id);

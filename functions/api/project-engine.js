@@ -9,7 +9,7 @@ const json = (data, status = 200) =>
       "x-content-type-options": "nosniff",
     },
   });
-export async function handleProjectEngine(request, env) {
+export async function handleProjectEngine(request, env, ctx) {
   const owner = await accountUser(request, env);
   if (owner?.role !== "admin")
     return json({ error: "Owner sign-in required" }, 401);
@@ -50,5 +50,5 @@ export async function handleProjectEngine(request, env) {
   }
   if (!env.WORKSHOP_DB)
     return json({ error: "Project D1 binding is not configured" }, 503);
-  return handleProjectWorkspace(request, env, owner);
+  return handleProjectWorkspace(request, env, owner, ctx);
 }

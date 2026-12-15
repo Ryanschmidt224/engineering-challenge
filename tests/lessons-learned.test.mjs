@@ -349,3 +349,23 @@ test('two simultaneous lesson saves at the same timestamp cannot archive the win
  // Either request may reach the conditional write first; promise order is not admission order.
  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);const snapshot=await(await call('/api/lessons-learned')).json();const winningPhotos=responses[0].status===200?[photo]:[];assert.deepEqual(snapshot.bits[0].steps[0].photos,winningPhotos);for(const id of winningPhotos)assert.ok(snapshot.photos.some(row=>row.id===id), 'The winning photo must remain readable');
 });
+
+test("active and archived snapshots include only their own photo metadata", async t => {
+  const {call, save, upload} = await fixture(t);
+  const active = bit(), archived = bit();
+  for (const record of [active, archived]) {
+    await save(record);
+    const photo = id();
+    await upload(record.id,photo);
+    record.steps[0].photos = [photo];
+    await save(record,1);
+  }
+  const result = await call("/api/lessons-learned","PATCH",{
+    id:archived.id, archived:true, expectedRevision:2,
+  });
+  assert.equal(result.status,200);
+  for (const [query, record] of [["",active],["?archived=1",archived]]) {
+    const snapshot = await (await call("/api/lessons-learned"+query)).json();
+    assert.deepEqual(snapshot.photos.map(photo => photo.id),record.steps[0].photos);
+  }
+});
