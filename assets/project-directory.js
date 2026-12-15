@@ -18,11 +18,13 @@ export function initDirectory({
   noun = "projects",
   viewLabel = "Project view",
   storageKey = "bs-project-view",
+  initialView,
   onOpen,
 }) {
   const mode = viewMode({
     label: viewLabel,
     storageKey,
+    initial: initialView,
     onChange: (value) => {
       view = value;
       render();

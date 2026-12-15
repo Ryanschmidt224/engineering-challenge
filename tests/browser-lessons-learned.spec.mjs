@@ -291,6 +291,18 @@ test("Lessons defers archive reads, retries without losing the active view and r
   expect(archives).toBe(2);
   await page.reload();
   await expect(title).toHaveText("Earlier test");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height:844});
+    const head = page.locator(".ib-view__head");
+    const bounds = await head.boundingBox();
+    for (const name of ["Restore", "Delete lesson"]) {
+      const action = head.getByRole("button", {name, exact:true});
+      await expect(action).toBeVisible();
+      const box = await action.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+  }
   await page.getByRole("button", {name:"Restore", exact:true}).click();
   await expect(page.locator(".ib-list__items button")).toHaveCount(2);
 });

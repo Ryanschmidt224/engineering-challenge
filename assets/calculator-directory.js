@@ -143,6 +143,9 @@ export function initCalculatorDirectory({ root, calculators }) {
     noun: "entries",
     viewLabel: "Calculator view",
     storageKey: "bs-calculator-view",
+    initialView: window.matchMedia("(min-width: 1025px)").matches
+      ? "list"
+      : "details",
     coverUrl: (item) => "assets/calculator-drawings/" + item.id + ".svg",
     onOpen: open,
   }));

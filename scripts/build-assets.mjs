@@ -8,6 +8,7 @@ const pages = [
   "project",
   "project-signin",
   "website-settings",
+  "tasks",
   "workshop",
   "knowledge",
   "calculators",

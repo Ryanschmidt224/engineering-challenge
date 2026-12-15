@@ -7,6 +7,7 @@ import { automaticBackupStatus } from "./automatic-backup-status.js";
 import { backupAllDataButton } from "./site-data-backup.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { initSiteHeader } from "./site-header.js";
+import { initTeamSettings } from "./team-settings.js";
 import { settingsSaved } from "./website-settings-client.js";
 import { normalizeWebsiteSettings } from "./website-settings-model.js";
 initSiteHeader();
@@ -15,7 +16,8 @@ const root = document.querySelector("[data-website-settings]"),
   button = (...args) => window.BSUI.button(...args);
 const choicesKey = ({ tags, owners, defaultOwner }) =>
   JSON.stringify({ tags, owners, defaultOwner });
-let baselineChoices;
+let baselineChoices,
+  teamMounted = false;
 let draft,
   revision,
   dirty = false;
@@ -122,6 +124,10 @@ async function read() {
     revision = data.revision;
     baselineChoices = choicesKey(data);
     dirty = false;
+    if (!teamMounted) {
+      initTeamSettings(root);
+      teamMounted = true;
+    }
     render();
   } finally {
     finishActivity();
@@ -215,7 +221,7 @@ function render() {
     defaultField,
     node(
       "p",
-      "Names label projects; they do not grant access. New projects start with the default owner.",
+      "Project owners label projects and do not grant sign-in access. New projects start with the default owner.",
       "muted",
     ),
   );
@@ -236,7 +242,7 @@ function render() {
   form.append(
     node(
       "p",
-      "Manage the choices available across the website. Removing or renaming a choice does not change existing projects.",
+      "Changing project owners or tags here leaves existing projects unchanged.",
       "muted",
     ),
     owners.root,

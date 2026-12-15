@@ -87,7 +87,7 @@ export function initProjectSignin(callbacks = {}) {
   form.onsubmit = (event) => {
     event.preventDefault();
     void run(async () => {
-      await account("POST", {
+      const { user } = await account("POST", {
         action: "login",
         email: address.value.trim(),
         password: secret.value,
@@ -95,6 +95,7 @@ export function initProjectSignin(callbacks = {}) {
       secret.value = "";
       dialog.close();
       window.dispatchEvent(new Event("bs:owner-session-changed"));
+      if (user?.taskOnly) return location.assign("/tasks.html");
       handlers.onSignIn();
     });
   };

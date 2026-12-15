@@ -44,7 +44,8 @@
   border-color: var(--color-accent);
 }
 .wi-instruction-pane {
-  height: 65vh;
+  --wi-pane-height: 65vh;
+  height: var(--wi-pane-height);
   min-height: 22rem;
   overflow: auto;
   overscroll-behavior: contain;
@@ -258,7 +259,7 @@
     max-height: 7rem;
   }
   .wi-instruction-pane {
-    height: 60vh;
+    --wi-pane-height: 60vh;
   }
   .wi-tools {
     gap: var(--space-1);
@@ -294,6 +295,9 @@
   display: none;
 }
 .wi-checklist-pane {
+  height: auto;
+  min-height: 0;
+  max-height: var(--wi-pane-height);
   padding: 0 var(--space-2) 0 0;
 }
 .wi-checklist-step {

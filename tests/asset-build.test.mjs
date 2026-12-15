@@ -19,6 +19,7 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
       "project.html",
       "project-signin.html",
       "website-settings.html",
+      "tasks.html",
       "calculators.html",
       "knowledge.html",
       "workshop.html",

@@ -21,6 +21,7 @@ export function initSiteHeader() {
   nav.setAttribute("aria-label", "Main navigation");
   for (const [id, label, href] of [
     ["home", "Projects", projectHref],
+    ["tasks", "My tasks", "/tasks.html"],
     ["knowledge", "Lessons Learned", "knowledge.html"],
     ["calculators", "Calc/Ref", "calculators.html"],
     ["commonparts", "The Workshop", "workshop.html"],

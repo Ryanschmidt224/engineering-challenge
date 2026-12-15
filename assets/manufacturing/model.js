@@ -124,6 +124,34 @@ function detail(value) {
   }
   return row;
 }
+// The server records each transition. A valid history is an exact prefix
+// of the stages allowed for this type of operation.
+function progress(value, source) {
+  const { stage, events } = object(value);
+  const path =
+    source === "outside" ? ["ordered", "received", "completed"] : ["completed"];
+  if (
+    !Array.isArray(events) ||
+    !events.length ||
+    events.length > path.length ||
+    stage !== path[events.length - 1]
+  )
+    invalid("Invalid manufacturing progress.");
+  return {
+    stage,
+    events: events.map((event, i) => {
+      const { stage, at, by } = object(event);
+      if (
+        stage !== path[i] ||
+        typeof at !== "string" ||
+        !Number.isFinite(Date.parse(at)) ||
+        new Date(at).toISOString() !== at
+      )
+        invalid("Invalid manufacturing event.");
+      return { stage, at, by: text(by, 120, "Completed by", true) };
+    }),
+  };
+}
 function operation(value) {
   const op = object(value);
   const row = {
@@ -154,12 +182,18 @@ function operation(value) {
     row.machine = number(op.machine, "Machine minutes");
     row.labor = number(op.labor, "Labor minutes");
   } else if (op.source === "outside") {
+    if (op.assignee !== undefined)
+      row.assignee = text(op.assignee, 120, "Assigned to");
+    if (op.vendorId) row.vendorId = id(op.vendorId);
     row.vendor = text(op.vendor ?? "", 180, "Vendor name");
     row.partCost = number(op.partCost, "Cost per part");
     row.batchCost = number(op.batchCost, "Cost per batch");
     if (row.partCost !== null && row.batchCost !== null)
       invalid("Enter either cost per part or cost per batch.");
   } else invalid("Choose In house or Outside vendor.");
+  if (op.assigneeId) row.assigneeId = id(op.assigneeId);
+  if (op.progress !== undefined)
+    row.progress = progress(op.progress, op.source);
   return row;
 }
 function build(value) {

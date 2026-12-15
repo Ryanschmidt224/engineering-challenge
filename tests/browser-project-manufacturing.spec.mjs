@@ -45,7 +45,24 @@ async function setup(page, context, request) {
     (await (await context.request.get(base + "/state")).json()).items.find(
       (item) => item.id === made.itemId,
     ).fields.manufacturing;
-  return { show, made, purchased, plan, base };
+  return { show, made, purchased, plan, base, id };
+}
+async function addName(page, row, name, vendor = false) {
+  const control = row.getByRole("combobox", {
+    name: vendor ? "Vendor name" : "Assigned to",
+    exact: true,
+  });
+  await control.click();
+  await row
+    .getByRole("option", { name: "Enter new name…", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Enter new name" });
+  await dialog.getByLabel(vendor ? "Vendor name" : "Person name").fill(name);
+  await dialog
+    .getByRole("button", { name: vendor ? "Save vendor" : "Save and assign" })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(control).toHaveValue(name);
 }
 test("manufacturing rows route in-house work, reuse instructions, accept photos, reorder and record actual time", async ({
   page,
@@ -70,12 +87,11 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await add.click();
   const mill = rows.first();
   await mill.getByLabel("Operation", { exact: true }).selectOption("Mill");
-  await mill
-    .getByLabel("Assigned to", { exact: true })
-    .selectOption({ label: "Enter new name…" });
-  await fill(mill, "Person name", "Ryan");
-  await expect(mill.getByLabel("Assigned to", { exact: true })).toHaveValue(
-    "Ryan",
+  await addName(page, mill, "Ryan");
+  await expect(mill.locator(".mfg-task")).toHaveText("Ready");
+  await expect(mill.locator(".mfg-task")).toHaveAttribute(
+    "href",
+    "/tasks.html?project=" + f.id + "&item=" + f.made.itemId,
   );
   await fill(mill, "Setup time", "69");
   await fill(mill, "Machine time", "33");
@@ -178,15 +194,38 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await outside
     .getByLabel("Operation", { exact: true })
     .selectOption("Heat treat");
-  await outside.getByLabel("Assigned to", { exact: true }).selectOption("Ryan");
+  const buyer = outside.getByRole("combobox", {
+    name: "Assigned to",
+    exact: true,
+  });
+  await buyer.fill("R");
+  await expect(
+    outside.getByRole("option", { name: "Ryan", exact: true }),
+  ).toBeVisible();
+  await buyer.press("ArrowDown");
+  await buyer.press("Enter");
+  await expect(buyer).toHaveValue("Ryan");
   await outside.getByLabel("Vendor", { exact: true }).selectOption("outside");
-  await outside
-    .getByLabel("Assigned to", { exact: true })
-    .selectOption({ label: "Enter new name…" });
-  await fill(outside, "Vendor name", "Phx heat treat");
-  await expect(outside.getByLabel("Assigned to", { exact: true })).toHaveValue(
-    "Phx heat treat",
-  );
+  await expect(
+    outside.getByRole("option", { name: "Ryan", exact: true }),
+  ).toHaveCount(0);
+  await addName(page, outside, "Phx heat treat", true);
+  await expect(buyer).toHaveValue("Ryan");
+  await expect(outside.locator(".mfg-task")).toHaveText("Upcoming");
+  await expect
+    .poll(async () => (await f.plan())?.operations[1]?.vendor)
+    .toBe("Phx heat treat");
+  const { people, vendors } = await (
+    await context.request.get("/api/team")
+  ).json();
+  const person = people.find((entry) => entry.name === "Ryan");
+  const vendor = vendors.find((entry) => entry.name === "Phx heat treat");
+  expect((await f.plan()).operations[1]).toMatchObject({
+    vendor: vendor.name,
+    vendorId: vendor.id,
+    assignee: person.name,
+    assigneeId: person.id,
+  });
   await expect(
     outside.getByLabel("Setup time", { exact: true }),
   ).toBeDisabled();
@@ -230,6 +269,8 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await expect
     .poll(async () => (await f.plan())?.operations.map((row) => row.title))
     .toEqual(["Heat treat", "Mill"]);
+  await expect(rows.first().locator(".mfg-task")).toHaveText("Ready to order");
+  await expect(rows.nth(1).locator(".mfg-task")).toHaveText("Upcoming");
   await view.screenshot({
     path: testInfo.outputPath("manufacturing-operations.png"),
   });
@@ -252,6 +293,15 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await page.setViewportSize({ width: 390, height: 850 });
   await page.reload();
   await view.locator(":scope > summary").click();
+  await expect(
+    rows.first().getByLabel("Assigned to", { exact: true }),
+  ).toHaveValue("Ryan");
+  await expect(
+    rows.first().getByLabel("Vendor name", { exact: true }),
+  ).toHaveValue("Phx heat treat");
+  await view.screenshot({
+    path: testInfo.outputPath("manufacturing-phone.png"),
+  });
   await expect(
     rows.first().getByLabel("Cost / batch", { exact: true }),
   ).toBeHidden();
@@ -378,4 +428,198 @@ test("four mill setups retain independent entries and reopen after reload", asyn
   await page.getByRole("button", { name: "Edit page", exact: true }).click();
   await third.getByRole("button", { name: "Remove note", exact: true }).click();
   await expect(third.locator(":scope > summary .mfg-child-count")).toBeHidden();
+});
+
+test("typed suggestions preserve the existing assignment until chosen and track renamed people", async ({
+  page,
+  context,
+  request,
+}) => {
+  const f = await setup(page, context, request);
+  const directory = async () => (await context.request.get("/api/team")).json();
+  const change = async (action, data) => {
+    const result = await context.request.post("/api/team", {
+      headers: { origin },
+      data: {
+        action,
+        kind: "people",
+        expectedRevision: (await directory()).revision,
+        ...data,
+      },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+    return result.json();
+  };
+  const { addedId: id } = await change("add", { name: "Reese" });
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  await view.locator(":scope > summary").click();
+  await view.getByRole("button", { name: "Add operation" }).click();
+  await view.getByLabel("Operation", { exact: true }).selectOption("Inspect");
+  const input = view.getByRole("combobox", { name: "Assigned to" });
+  const status = view.locator(".mfg-task");
+  await expect(status).toHaveText("Needs assignee");
+  await input.fill("r");
+  await view.getByRole("option", { name: "Reese", exact: true }).click();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].assigneeId)
+    .toBe(id);
+  await input.fill("Ry");
+  await input.blur();
+  await expect(input).toHaveValue("Reese");
+  await input.fill("New person");
+  await input.press("Escape");
+  await expect(input).toHaveValue("Reese");
+  await input.fill("New person");
+  await view.getByRole("option", { name: "Enter new name…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Enter new name" });
+  await expect(dialog.getByLabel("Person name")).toHaveValue("New person");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(input).toHaveValue("Reese");
+  expect((await directory()).people.map((entry) => entry.name)).not.toContain(
+    "New person",
+  );
+  await input.fill("R");
+  await change("rename", { id, name: "R. Smith" });
+  await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
+  await expect(
+    view.getByRole("option", { name: "R. Smith", exact: true }),
+  ).toBeVisible();
+  await expect(input).toHaveValue("R");
+  await input.blur();
+  await expect(input).toHaveValue("R. Smith");
+  expect((await f.plan()).operations[0]).toMatchObject({
+    assigneeId: id,
+    assignee: "Reese",
+  });
+  await change("archive", { id });
+  await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
+  await expect(status).toHaveText("Needs assignee");
+  await input.fill("R");
+  await expect(
+    view.getByRole("option", { name: "R. Smith", exact: true }),
+  ).toHaveCount(0);
+  await input.fill("");
+  await input.blur();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].assignee)
+    .toBe("");
+  expect((await f.plan()).operations[0]).not.toHaveProperty("assigneeId");
+});
+
+test("an outside operation keeps its legacy vendor separate and locks its route when ordered", async ({
+  page,
+  context,
+  request,
+}, testInfo) => {
+  const f = await setup(page, context, request);
+  const opId = crypto.randomUUID();
+  const result = await context.request.patch(
+    f.base + "/items/" + f.made.itemId + "/manufacturing",
+    {
+      headers: { origin },
+      data: {
+        operationId: crypto.randomUUID(),
+        occurrenceId: f.made.occurrenceId,
+        expectedRevision: f.purchased.revision,
+        plan: {
+          operations: [
+            {
+              id: opId,
+              title: "Order material",
+              source: "outside",
+              vendor: "Phx heat treat",
+              details: [],
+            },
+            {
+              id: crypto.randomUUID(),
+              title: "Inspect",
+              source: "in-house",
+              assignee: "Robin",
+              details: [],
+            },
+          ],
+          builds: [],
+          quantity: null,
+          rate: null,
+        },
+      },
+    },
+  );
+  expect(result.ok(), await result.text()).toBe(true);
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  const rows = view.locator("[data-mfg-operation]");
+  const op = rows.first();
+  const show = () => view.locator(":scope > summary").click();
+  await show();
+  await expect(op.getByLabel("Vendor name", { exact: true })).toHaveValue(
+    "Phx heat treat",
+  );
+  const buyer = op.getByLabel("Assigned to", { exact: true });
+  await expect(buyer).toHaveValue("");
+  await expect(op.locator(".mfg-task")).toHaveText("Needs assignee");
+  await buyer.fill("R");
+  await op.getByRole("option", { name: "Robin", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Enter new name" });
+  await expect(dialog.getByLabel("Person name")).toHaveValue("Robin");
+  await dialog.getByRole("button", { name: "Save and assign" }).click();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].assignee)
+    .toBe("Robin");
+  await expect(op.locator(".mfg-task")).toHaveText("Ready to order");
+  await page.mouse.move(0, 0);
+  await view.screenshot({
+    path: testInfo.outputPath("manufacturing-medium.png"),
+  });
+
+  const taskAction = async (action) => {
+    const { tasks } = await (await context.request.get("/api/tasks")).json();
+    const task = tasks.find((row) => row.opId === opId);
+    const response = await context.request.post("/api/tasks", {
+      headers: { origin },
+      data: {
+        projectId: f.id,
+        itemId: f.made.itemId,
+        occurrenceId: f.made.occurrenceId,
+        opId,
+        action,
+        operationId: crypto.randomUUID(),
+        expectedRevision: task.revision,
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    await page.reload();
+    await show();
+  };
+  await taskAction("order");
+  await expect(op.locator(".mfg-task")).toHaveText("Ordered");
+  for (const name of ["Operation", "Vendor", "Vendor name", "Assigned to"])
+    await expect(op.getByLabel(name, { exact: true })).toBeDisabled();
+  await expect(
+    op.getByRole("button", { name: "Reorder Order material" }),
+  ).toBeDisabled();
+  await rows
+    .nth(1)
+    .getByRole("button", { name: "Reorder Inspect" })
+    .press("ArrowUp");
+  await expect(op.getByLabel("Operation", { exact: true })).toHaveValue(
+    "Order material",
+  );
+  await op.getByRole("button", { name: "Details for Order material" }).click();
+  await expect(op).toContainText("Undo progress in My tasks");
+  await expect(
+    op.getByRole("button", { name: "Remove operation" }),
+  ).toHaveCount(0);
+  const cost = op.getByLabel("Cost / part", { exact: true });
+  await cost.fill("17");
+  await cost.blur();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].partCost)
+    .toBe(17);
+  expect((await f.plan()).operations[0].progress.stage).toBe("ordered");
+  await taskAction("undo");
+  await expect(buyer).toBeEnabled();
+  await expect(op.locator(".mfg-task")).toHaveText("Ready to order");
 });

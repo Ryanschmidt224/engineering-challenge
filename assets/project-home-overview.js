@@ -127,12 +127,20 @@ export function projectHomeOverview(ctx) {
   const lower = node("div", "", "project-home-columns"),
     purpose = homeCard("Project purpose"),
     parts = homeCard("Parts & materials");
-  const partsHeading = parts.querySelector("h3");
+  const partsHeading = parts.querySelector("h3"),
+    assemblies = bom.filter(({ item }) => item.is_assembly).length,
+    partCount = bom.length - assemblies;
   partsHeading.classList.add("project-home-materials-heading");
   partsHeading.append(
     node(
       "span",
-      totals.total + (totals.total === 1 ? " material" : " materials"),
+      partCount +
+        (partCount === 1 ? " part" : " parts") +
+        (assemblies
+          ? " · " +
+            assemblies +
+            (assemblies === 1 ? " assembly" : " assemblies")
+          : ""),
       "muted",
     ),
   );

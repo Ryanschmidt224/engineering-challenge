@@ -1,3 +1,4 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
 import {engineeringFixture} from "./helpers/browser-engineering-file.mjs";
 import {readFile} from "node:fs/promises";
 import {test,expect} from "@playwright/test";
@@ -101,6 +102,7 @@ for(const width of [1440,390])test("BOM browses grouped parts and all items with
  let writes=0;
  page.on("request",r=>{if(r.url().includes("/api/project-engine/")&&r.method()!=="GET")writes++;});
  const button=name=>page.getByRole("button",{name,exact:true});
+ await openProjectNavigation(page);
  await expect(button("Parts Management")).toHaveCount(0);
  await button("Open BOM").click();
  const table=page.getByRole("table",{name:"Bill of materials",exact:true});
@@ -229,6 +231,7 @@ test.describe(()=>{
  test.use({hasTouch:true,viewport:{width:390,height:960}});
  test("BOM resize accepts touch on either side of the divider at 390px",async({page,request,context})=>{
   const f=await setup(page,request,context),before=await f.state();
+  await openProjectNavigation(page);
   await page.getByRole("button",{name:"Open BOM",exact:true}).click();
   const name=bomGrip(page,"Bill of materials","Name");
   await name.header.scrollIntoViewIfNeeded();
@@ -329,18 +332,36 @@ test("an interrupted readable export shows an error and never downloads a partia
 });
 
 for(const width of [1440,900,390])test("familiar project shell keeps tree and page navigation while preserving saved data at "+width+"px",async({page,request,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,request,context),before=await f.state();let writes=0;
+ await page.setViewportSize({width,height:844});const f=await setup(page,request,context),before=await f.state();let writes=0;
  page.on("request",r=>{if(r.url().includes("/api/project-engine/")&&r.method()!=="GET")writes++;});
+ const disclosure=page.getByRole("button",{name:/^Feature tree & pages/});
  const sidebar=page.locator(".project-sidebar"),pages=page.getByRole("navigation",{name:"Project pages",exact:true});
+ if(width===390){
+  await expect(disclosure).toHaveAttribute("aria-expanded","false");
+  await expect(sidebar).toBeHidden();
+  await disclosure.press("Enter");
+  await expect(disclosure).toHaveAttribute("aria-expanded","true");
+ } else await expect(disclosure).toBeHidden();
+ await openProjectNavigation(page);
  await expect(sidebar.getByRole("heading",{name:"Feature tree",exact:true})).toBeVisible();await expect(sidebar.locator(".project-tree-header")).toHaveCSS("background-color","rgb(231, 238, 247)");await expect(sidebar.locator(".project-tree")).toHaveCSS("background-color","rgb(251, 253, 255)");await expect(sidebar.getByRole("button",{name:"Open project details",exact:true})).toBeVisible();await expect(pages.getByRole("button",{name:"Project details",exact:true})).toHaveAttribute("aria-current","page");
  await sidebar.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]').click();
  const overview=page.locator(".project-part-overview");await expect(overview.getByRole("heading",{name:"A very long mounting bracket",exact:true})).toBeVisible();await expect(overview.getByLabel("Quantity",{exact:true})).toHaveValue("3");
+ if(width===390){
+  await expect(disclosure).toHaveAttribute("aria-expanded","false");
+  await expect(disclosure).toBeFocused();
+  await expect(disclosure).toContainText(before.items.find(item=>item.id===f.part.itemId).part_number);
+  await expect(sidebar).toBeHidden();
+  await expect(overview.getByLabel("Status",{exact:true})).toBeInViewport({ratio:1});
+  await expect(overview.getByLabel("Quantity",{exact:true})).toBeInViewport({ratio:1});
+  await disclosure.press("Space");
+ }
  await expect(sidebar.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]')).toHaveAttribute("aria-current","true");
- await pages.getByRole("button",{name:"Project history",exact:true}).click();await expect(sidebar).toBeVisible();await expect(pages.getByRole("button",{name:"Project history",exact:true})).toHaveAttribute("aria-current","page");
- await pages.getByRole("button",{name:"Open BOM",exact:true}).click();await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toBeVisible();await expect(sidebar).toBeVisible();
+ await pages.getByRole("button",{name:"Project history",exact:true}).click();await openProjectNavigation(page);await expect(sidebar).toBeVisible();await expect(pages.getByRole("button",{name:"Project history",exact:true})).toHaveAttribute("aria-current","page");
+ await pages.getByRole("button",{name:"Open BOM",exact:true}).click();await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toBeVisible();await openProjectNavigation(page);await expect(sidebar).toBeVisible();
  await pages.getByRole("button",{name:"Project details",exact:true}).click();await expect(page.locator(".project-summary-overview")).toBeVisible();
  expect(await f.state()).toEqual(before);expect(writes).toBe(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
  await page.screenshot({path:testInfo.outputPath("familiar-summary.png"),fullPage:true});
+ await openProjectNavigation(page);
  await sidebar.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]').click();await page.screenshot({path:testInfo.outputPath("familiar-part.png"),fullPage:true});
 });
 
@@ -394,7 +415,12 @@ test("tree drag changes order and parent through guarded saves and rejects cycle
 
 for(const width of [390,1440])test("tree hierarchy and detail groups remain distinct at "+width,async({page,request,context},testInfo)=>{
  await page.setViewportSize({width,height:1000});const f=await setup(page,request,context,{cadLinks:[{id:crypto.randomUUID(),name:"Bracket drawing",kind:"file",url:"https://www.dropbox.com/scl/fi/demo/bracket.step?rlkey=demo&dl=0"}]}),tree=page.getByRole("navigation",{name:"Feature tree",exact:true}),row=tree.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]');
+ await openProjectNavigation(page);
  const item=(await f.state()).items.find(item=>item.id===f.part.itemId);await expect(row.locator("strong")).toHaveText(item.part_number+" - "+item.name+" (3)");
+ const title=row.locator("strong");
+ await expect(title).toHaveCSS("-webkit-line-clamp","2");
+ const lines=await title.evaluate(el=>el.clientHeight/parseFloat(getComputedStyle(el).lineHeight));
+ expect(lines).toBeCloseTo(2,1);
  const styles=await row.evaluate(el=>{const number=getComputedStyle(el.querySelector('.project-tree-number')),name=getComputedStyle(el.querySelector('.project-tree-name')),holder=el.closest('li');return {number:[number.fontSize,number.fontWeight,number.color],name:[name.fontSize,name.fontWeight,name.color],rail:getComputedStyle(holder,'::before').borderInlineStartStyle,branch:getComputedStyle(holder,'::after').borderTopStyle};});expect(styles.number).toEqual(styles.name);expect(styles.rail).toBe("dotted");expect(styles.branch).toBe("dotted");
  await tree.getByRole("button",{name:"Collapse Frame",exact:true}).click();await expect(row).not.toBeVisible();await tree.getByRole("button",{name:"Expand Frame",exact:true}).click();await row.click();await page.locator('[data-section="details"] > summary').click();
  const groups=page.locator('[data-section="details"] .ui-information-panel__title');await expect(groups).toHaveText(["Part identity","Part details"]);const heading=await groups.first().evaluate(el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,border:s.borderInlineStartWidth,weight:s.fontWeight};});expect(heading.background).toBe("rgba(0, 0, 0, 0)");expect(heading.border).toBe("0px");expect(Number(heading.weight)).toBe(650);
@@ -449,6 +475,7 @@ test("moving every root part into the top assembly keeps its row visible and cle
 for(const width of [390,1440])test("project root opens summary and a single assembly shares it without moving saved work at "+width,async({page,request,context},testInfo)=>{
  await page.setViewportSize({width,height:1100});const f=await setup(page,request,context),before=await f.state();const changed=await context.request.patch(f.base+"/items/"+f.assembly.itemId,{headers:{origin:"http://127.0.0.1:4173"},data:{operationId:crypto.randomUUID(),expectedRevision:before.project.revision,occurrenceId:f.assembly.occurrenceId,build:{quantity:1}}});expect(changed.ok()).toBe(true);
  await f.write("/items/"+f.assembly.itemId+"/steps",{title:"Assemble the project",body:"Keep this assembly instruction"});await f.write("/items/"+f.assembly.itemId+"/records",{record:{type:"note",title:"Assembly evidence",fields:{text:"Keep this history"}},occurrenceId:f.assembly.occurrenceId});await page.reload();
+ await openProjectNavigation(page);
  const tree=page.getByRole("navigation",{name:"Feature tree",exact:true}),root=tree.getByRole("button",{name:"Open project details",exact:true}),row=id=>tree.locator('[data-occurrence-id="'+id+'"]');await expect(root).toHaveAttribute("aria-current","true");await expect(row(f.assembly.occurrenceId)).toBeVisible();await expect(row(f.part.occurrenceId)).toBeVisible();await expect(page.locator('[data-section="summary-assembly"] > summary')).toContainText("Top assembly");await expect(page.locator('[data-section="summary-assembly"]')).toHaveAttribute("open", "");await expect(page.locator('[data-section="details"] > summary')).toContainText("Part details");await expect(page.locator('[data-section="details"]')).toHaveAttribute("open", "");
  const details=page.locator('[data-section="summary-assembly"] [data-section="details"]');
  await expect(details.locator(".ui-information-panel__title")).toHaveText(["Part identity","Part details"]);
@@ -456,7 +483,7 @@ for(const width of [390,1440])test("project root opens summary and a single asse
  await expect(details.locator(".ui-field-row").nth(1)).toHaveCSS("background-color","rgb(251, 253, 255)");
  await expect(page.locator('[data-section="summary-assembly"] .project-build-read')).toContainText("Quantity: 1 pcs");
  const grouped=page.locator('[data-section="revisions-history"]');await expect(grouped).toHaveCount(1);await expect(page.getByRole("heading",{name:"Assembly history",exact:true})).not.toBeVisible();await grouped.locator(":scope > summary").click();for(const name of ["Assembly history","Assembly revisions","Project history"])await expect(grouped.getByRole("heading",{name,exact:true})).toBeVisible();await grouped.locator(":scope > summary").click();
- const saved=await f.state();await row(f.part.occurrenceId).click();await root.focus();await root.press("Enter");await expect(page.locator(".project-summary-overview")).toBeVisible();await expect(page.locator('[data-section="summary-assembly"]')).toHaveAttribute("open", "");await expect(page.locator('[data-section="work-instructions"]')).toBeVisible();await page.locator('[data-section="work-instructions"] > summary').click();await page.getByRole("button",{name:"Detailed",exact:true}).click();await expect(page.getByRole("heading",{name:"Assemble the project",exact:true})).toBeVisible();await expect(page.locator('[data-section="step"]')).toContainText("Keep this assembly instruction");await page.getByRole("button",{name:"Add entry",exact:true}).click();await page.getByLabel("Title",{exact:true}).fill("Assembly check");await page.getByLabel("Checklist Note",{exact:true}).fill("Added from project summary");await page.getByRole("button",{name:"Save entry",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();expect((await f.state()).records.find(row=>row.fields.checklist_note==="Added from project summary").item_id).toBe(f.assembly.itemId);
+ const saved=await f.state();await row(f.part.occurrenceId).click();await openProjectNavigation(page);await root.focus();await root.press("Enter");await expect(page.locator(".project-summary-overview")).toBeVisible();await expect(page.locator('[data-section="summary-assembly"]')).toHaveAttribute("open", "");await expect(page.locator('[data-section="work-instructions"]')).toBeVisible();await page.locator('[data-section="work-instructions"] > summary').click();await page.getByRole("button",{name:"Detailed",exact:true}).click();await expect(page.getByRole("heading",{name:"Assemble the project",exact:true})).toBeVisible();await expect(page.locator('[data-section="step"]')).toContainText("Keep this assembly instruction");await page.getByRole("button",{name:"Add entry",exact:true}).click();await page.getByLabel("Title",{exact:true}).fill("Assembly check");await page.getByLabel("Checklist Note",{exact:true}).fill("Added from project summary");await page.getByRole("button",{name:"Save entry",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();expect((await f.state()).records.find(row=>row.fields.checklist_note==="Added from project summary").item_id).toBe(f.assembly.itemId);
  await expect(page.locator('[data-section="summary-assembly"]')).toHaveAttribute("open", "");await engineeringFixture(page,"project.dat","assembly CAD",{itemId:f.assembly.itemId,occurrenceId:f.assembly.occurrenceId});const withFile=await f.state();expect(withFile.file_links.some(link=>link.item_id===f.assembly.itemId&&link.role==="engineering"&&link.active)).toBe(true);
  const cad=page.locator('[data-section="summary-cad-files"]');
  await cad.locator(":scope > summary").click();
@@ -464,14 +491,16 @@ for(const width of [390,1440])test("project root opens summary and a single asse
  await expect(upload.getByRole("link",{name:"project.dat",exact:true})).toHaveAttribute("download","project.dat");
  await expect(upload.getByRole("button",{name:/Frame$/})).toBeVisible();
  await expect(page.locator('[data-section="summary-assembly"] [data-section="engineering-file"]')).toHaveCount(0);
+ await openProjectNavigation(page);
  await tree.getByRole("button",{name:"New part",exact:true}).click();await expect(page.getByLabel("Parent subassembly",{exact:true})).toHaveValue(f.assembly.occurrenceId);await page.getByRole("button",{name:"Cancel",exact:true}).click();
- await tree.getByRole("button",{name:"Tree display options",exact:true}).click();await expect(page.getByLabel("Show top assembly",{exact:true})).toBeChecked();await page.getByLabel("Show top assembly",{exact:true}).uncheck();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await page.reload();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
+ await tree.getByRole("button",{name:"Tree display options",exact:true}).click();await expect(page.getByLabel("Show top assembly",{exact:true})).toBeChecked();await page.getByLabel("Show top assembly",{exact:true}).uncheck();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await page.reload();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
  await page.getByRole("menuitem",{name:"Open subassembly BOM",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Subassembly BOM",exact:true})).toBeVisible();
  expect(new URL(page.url()).searchParams.get("occurrence")).toBe(f.assembly.occurrenceId);
  await page.getByRole("button",{name:"Back to build",exact:true}).click();
- await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add another top-level assembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await expect(page.getByLabel("Show top assembly",{exact:true})).toHaveCount(0);
+ await openProjectNavigation(page);
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add another top-level assembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await expect(page.getByLabel("Show top assembly",{exact:true})).toHaveCount(0);
 });
 
  test("same-project page switches render cached content without loading closed history",async({page,request,context})=>{

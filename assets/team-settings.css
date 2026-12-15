@@ -1,0 +1,52 @@
+.team-settings {
+  scroll-margin-top: calc(var(--site-header-height, 5rem) + var(--space-3));
+}
+.team-settings .muted,
+.team-settings details,
+.team-row,
+.team-owner {
+  font-size: var(--text-small);
+}
+.team-owner,
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.team-owner select {
+  min-width: 0;
+  max-width: min(18rem, 100%);
+}
+.team-owner {
+  margin-left: auto;
+}
+.team-row {
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+.team-name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: var(--space-1);
+}
+.team-settings details summary {
+  padding-block: var(--space-2);
+  cursor: pointer;
+}
+.team-error {
+  color: var(--color-danger);
+  font-size: var(--text-small);
+}
+@media (max-width: 640px) {
+  .team-owner,
+  .team-name {
+    flex-basis: 100%;
+  }
+  .team-owner select {
+    flex: 1;
+  }
+}

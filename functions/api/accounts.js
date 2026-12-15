@@ -1,5 +1,6 @@
 // First-party account sessions; users own private projects, not the global admin password.
 import { reserveLoginAttempt } from "./login-attempt-limits.js";
+import { loadDirectory, publicDirectory } from "./team-directory.js";
 const encoder = new TextEncoder(),
   decoder = new TextDecoder();
 const b64 = (bytes) =>
@@ -34,14 +35,78 @@ const key = (env) =>
     false,
     ["sign", "verify"],
   );
-const userKey = (id) => "users/" + id + ".json";
-const emailKey = async (mail) =>
+export const userKey = (id) => "users/" + id + ".json";
+export const emailKey = async (mail) =>
   "user-email/" +
   b64(
     new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(mail))),
   ) +
   ".json";
+async function userRecord(env, id) {
+  if (!/^u[a-f0-9]{32}$/.test(id)) return null;
+  const object = await env.PHOTOS.get(userKey(id));
+  if (!object) return null;
+  const user = JSON.parse(await object.text());
+  return user.id === id && !user.disabled ? user : null;
+}
+
+export async function activeTeamOwner(env, id) {
+  const owner = await userRecord(env, id);
+  return owner?.role === "admin" && !owner.taskOwnerId;
+}
+
+// For a task account the user record is an immutable lookup, never a grant.
+// Revocation, archiving, and re-inviting remove the live credentials in one
+// directory write. This lookup is shared by login and cookie verification.
+async function principal(env, id) {
+  const record = await userRecord(env, id);
+  if (!record) return null;
+  if (!record.taskOwnerId) return { user: record, team: null };
+  const { taskOwnerId: ownerId, personId, email } = record;
+  if (record.role !== "member" || !(await activeTeamOwner(env, ownerId)))
+    return null;
+  const { data } = await loadDirectory(env, ownerId);
+  const person = data.people.find((p) => p.id === personId);
+  const credentials = person?.credentials;
+  if (
+    !credentials?.sessionVersion ||
+    person.archived ||
+    personId === data.ownerPersonId ||
+    credentials.userId !== id ||
+    credentials.email !== email
+  )
+    return null;
+  const { sessionVersion, salt, passwordHash } = credentials;
+  return {
+    user: {
+      id,
+      email,
+      displayName: person.name,
+      role: "member",
+      taskOnly: true,
+      sessionVersion,
+      salt,
+      passwordHash,
+    },
+    team: { ownerId, personId, directory: publicDirectory(data) },
+  };
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role === "admin" ? "admin" : "member",
+    ...(user.taskOnly ? { taskOnly: true } : {}),
+  };
+}
+
 export async function accountUser(request, env) {
+  return (await accountSession(request, env))?.user ?? null;
+}
+
+export async function accountSession(request, env) {
   if (!env.admin_password || !env.PHOTOS) return null;
   const value = request.headers
     .get("cookie")
@@ -70,16 +135,10 @@ export async function accountUser(request, env) {
       claims.exp > Date.now() + 31 * 86400000
     )
       return null;
-    const object = await env.PHOTOS.get(userKey(claims.uid));
-    if (!object) return null;
-    const user = JSON.parse(await object.text());
-    if (user.disabled || user.sessionVersion !== claims.version) return null;
-    return {
-      id: user.id,
-      email: user.email,
-      displayName: user.displayName,
-      role: user.role === "admin" ? "admin" : "member",
-    };
+    const identity = await principal(env, claims.uid);
+    if (!identity || identity.user.sessionVersion !== claims.version)
+      return null;
+    return { user: publicUser(identity.user), team: identity.team };
   } catch {
     return null;
   }
@@ -116,14 +175,31 @@ async function passwordHash(password, salt) {
   );
   return b64(new Uint8Array(derived));
 }
-function equal(a, b) {
+export const validEmail = (email) =>
+  typeof email === "string" &&
+  /^[^\s@]{1,80}@[^\s@]{1,120}\.[^\s@]{2,30}$/.test(email);
+export const validPassword = (password) =>
+  typeof password === "string" &&
+  password.length >= 12 &&
+  password.length <= 256;
+
+export async function taskCredentials(password) {
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  return {
+    sessionVersion: crypto.randomUUID(),
+    salt,
+    passwordHash: await passwordHash(password, salt),
+  };
+}
+
+export function equal(a, b) {
   if (a.length !== b.length) return false;
   let different = 0;
   for (let i = 0; i < a.length; i++)
     different |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return different === 0;
 }
-export async function handleAccounts(request, env) {
+async function accountRequest(request, env) {
   if (!env.PHOTOS || !env.admin_password)
     return json(
       {
@@ -159,12 +235,7 @@ export async function handleAccounts(request, env) {
       .toLowerCase()
       .trim(),
     password = body?.password;
-  if (
-    !/^[^\s@]{1,80}@[^\s@]{1,120}\.[^\s@]{2,30}$/.test(email) ||
-    typeof password !== "string" ||
-    password.length < 12 ||
-    password.length > 256
-  )
+  if (!validEmail(email) || !validPassword(password))
     return json(
       {
         error:
@@ -186,40 +257,26 @@ export async function handleAccounts(request, env) {
     );
   const emailObject = await env.PHOTOS.get(await emailKey(email));
   if (!emailObject) return json({ error: "Invalid email or password" }, 401);
-  const { id } = JSON.parse(await emailObject.text()),
-    object = await env.PHOTOS.get(userKey(id));
-  if (!object) return json({ error: "Invalid email or password" }, 401);
-  const user = JSON.parse(await object.text());
+  const { id } = JSON.parse(await emailObject.text());
+  const user = (await principal(env, id))?.user;
   if (
-    user.disabled ||
+    !user ||
+    (user.taskOnly && user.email !== email) ||
     !equal(await passwordHash(password, user.salt), user.passwordHash)
   )
     return json({ error: "Invalid email or password" }, 401);
-  return json(
-    {
-      user: {
-        id: user.id,
-        email,
-        displayName: user.displayName,
-        role: user.role === "admin" ? "admin" : "member",
-      },
-    },
-    200,
-    { "set-cookie": cookie(await createSession(user, env), 30 * 86400) },
-  );
+  return json({ user: { ...publicUser(user), email } }, 200, {
+    "set-cookie": cookie(await createSession(user, env), 30 * 86400),
+  });
 }
 
-export async function onRequest({ request, env }) {
+export async function handleAccounts(request, env) {
   try {
-    return await handleAccounts(request, env);
-  } catch (error) {
+    return await accountRequest(request, env);
+  } catch {
     const reference = crypto.randomUUID();
-    // Logs retain diagnostic detail; the public response never exposes credentials.
-    console.error(
-      "Account API failure",
-      reference,
-      error?.stack || String(error),
-    );
+    // A parsing exception can include a fragment of the account record.
+    console.error("Account API failure", reference);
     return json(
       {
         error:
@@ -230,4 +287,8 @@ export async function onRequest({ request, env }) {
       500,
     );
   }
+}
+
+export function onRequest({ request, env }) {
+  return handleAccounts(request, env);
 }
