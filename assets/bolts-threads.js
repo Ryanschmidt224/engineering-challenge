@@ -954,9 +954,22 @@ export function renderBoltsThreads(mount) {
       head = headDimensions(row, screwStyle);
     byId("head-title").textContent =
       style.title + " \xB7 " + (metric ? style.metric : style.inch);
+    const minor = [
+      {
+        label: "Screw minor diameter (ref.)",
+        tip:
+          "Diameter at the external thread roots. " +
+          (metric
+            ? "ISO 724 design profile."
+            : "ASME B1.1 UNR design profile.") +
+          " Actual limits depend on thread class and root form.",
+      },
+      catalogDiameter(row.screwMinorDiameter, row) + " " + row.unit,
+    ];
     if (!head) {
       setFacts("head-facts", [
-        ["Dimensions", "No matching row in the referenced chart."],
+        minor,
+        ["Head dimensions", "No matching row in the referenced chart."],
       ]);
       return;
     }
@@ -965,6 +978,7 @@ export function renderBoltsThreads(mount) {
       range = (low, high, d = places) =>
         format(low, d) + "/" + format(high, d) + unit;
     const facts = [
+      minor,
       [
         flat ? flatHeadDiameterLabel(metric) : "A \xB7 Head diameter (max)",
         format(head.diameterMax, places) + unit,

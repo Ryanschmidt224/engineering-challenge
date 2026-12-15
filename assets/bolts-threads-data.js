@@ -29,6 +29,40 @@ const metric = [
   [10, 1.5, [1.25, 1], [10.5, 11, 12]],
   [12, 1.75, [1.5, 1.25], [13, 13.5, 14.5]],
 ];
+// ASME B1.1-2003, Tables 6 and 7. Published external UNR design
+// minor diameters d3 (inches), keyed by size and pitch, independent of head.
+const inchScrewMinor = {
+  "#0-80": 0.0451,
+  "#1-64": 0.0544,
+  "#1-72": 0.0565,
+  "#2-56": 0.0648,
+  "#2-64": 0.0674,
+  "#3-48": 0.0741,
+  "#3-56": 0.0778,
+  "#4-40": 0.0822,
+  "#4-48": 0.0871,
+  "#5-40": 0.0952,
+  "#5-44": 0.0979,
+  "#6-32": 0.1008,
+  "#6-40": 0.1082,
+  "#8-32": 0.1268,
+  "#8-36": 0.1309,
+  "#10-24": 0.1404,
+  "#10-32": 0.1528,
+  "#12-24": 0.1664,
+  "#12-28": 0.1734,
+  "1/4-20": 0.1905,
+  "1/4-28": 0.2074,
+  "5/16-18": 0.2464,
+  "5/16-24": 0.2629,
+  "3/8-16": 0.3005,
+  "3/8-24": 0.3254,
+  "7/16-14": 0.3525,
+  "7/16-20": 0.378,
+  "1/2-13": 0.4084,
+  "1/2-20": 0.4405,
+};
+
 export const rows = [
   ...inch.flatMap(([size, diameter, coarse, fine, clearance]) =>
     [
@@ -38,6 +72,7 @@ export const rows = [
       .filter(([spec]) => spec)
       .map(([tpi, series]) => ({
         name: size + "-" + tpi,
+        screwMinorDiameter: inchScrewMinor[size + "-" + tpi],
         diameter,
         tpi,
         pitch: 1 / tpi,
@@ -51,6 +86,8 @@ export const rows = [
       name: "M" + diameter + " × " + pitch,
       diameter,
       pitch,
+      // ISO 724:2023, section 5. External design profile d3 in mm.
+      screwMinorDiameter: diameter - 1.226869 * pitch,
       tpi: 25.4 / pitch,
       clearance,
       series: index ? "Metric fine" : "Metric coarse",
