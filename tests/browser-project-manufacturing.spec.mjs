@@ -296,7 +296,21 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await expect
     .poll(async () => (await f.plan())?.builds[0]?.entries[0].minutes)
     .toBe(920);
-  await page.setViewportSize({ width: 390, height: 850 });
+  await view.getByRole("button", { name: "Operations", exact: true }).click();
+  for (const width of [1440, 1270, 1200, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    const header = view
+      .locator(".mfg-head")
+      .getByText("Setup / batch", { exact: true });
+    const inlineLabel = await rows
+      .last()
+      .locator(".mfg-measure")
+      .first()
+      .evaluate((cell) => getComputedStyle(cell, "::before").content);
+    expect(
+      (await header.isVisible()) || inlineLabel.includes("Setup / batch"),
+    ).toBe(true);
+  }
   await page.reload();
   await view.locator(":scope > summary").click();
   await expect(

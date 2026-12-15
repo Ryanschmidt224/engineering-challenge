@@ -477,7 +477,7 @@
   gap: 0.7rem;
 }
 
-@container (max-width:60rem) {
+@container (max-width: 56rem) {
   .mfg-grid {
     grid-template-columns:
       var(--mfg-gutter) minmax(0, 1.35fr) minmax(0, 1.15fr)
@@ -498,7 +498,7 @@
     grid-column: -2;
   }
 }
-@container (max-width:43rem) {
+@container (max-width: 43rem) {
   [data-section="manufacturing"][open] > .ui-section__header {
     gap: 0.45rem 0.25rem;
   }
@@ -567,7 +567,7 @@
     opacity: 0.75;
   }
 }
-@container (max-width:24rem) {
+@container (max-width: 24rem) {
   .mfg-field {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.12rem;
