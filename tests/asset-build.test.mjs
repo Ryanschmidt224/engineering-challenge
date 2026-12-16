@@ -21,6 +21,7 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
       "website-settings.html",
       "tasks.html",
       "inventory.html",
+      "vendor.html",
       "calculators.html",
       "knowledge.html",
       "workshop.html",

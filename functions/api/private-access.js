@@ -13,11 +13,15 @@ const json = (body, status) =>
 export async function guardPrivateApi(request, env) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return null;
-  // These exact handlers enforce their own account, invite or scoped task access.
+  // These exact handlers enforce their own account, invite, scoped task or vendor access.
   if (
-    ["/api/accounts", "/api/auth", "/api/tasks", "/api/team/activate"].includes(
-      url.pathname,
-    )
+    [
+      "/api/accounts",
+      "/api/auth",
+      "/api/tasks",
+      "/api/team/activate",
+      "/api/vendor-portal",
+    ].includes(url.pathname)
   )
     return null;
   if (!(await isAdmin(request, env))) {

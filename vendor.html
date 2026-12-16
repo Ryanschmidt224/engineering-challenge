@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Vendor portal — Building Schmidt</title>
+    <link rel="stylesheet" href="assets/base.css" />
+    <link rel="stylesheet" href="assets/theme.css" />
+    <link rel="stylesheet" href="assets/ui-kit.css" />
+    <link rel="stylesheet" href="assets/vendor-portal.css" />
+    <script type="module" src="assets/vendor-page.js"></script>
+  </head>
+  <body class="vp-page">
+    <header class="vp-masthead">
+      <div class="vp-frame">
+        <div class="vp-brand">
+          <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+            <path d="M2 10 18 1 34 10V26L18 35 2 26Z" fill="currentColor" />
+            <path
+              d="M3 10 18 19 33 10M18 19V34M10 6 26 15V23"
+              stroke="var(--color-on-accent)"
+              stroke-width="2"
+              fill="none"
+            />
+          </svg>
+          <strong>Building Schmidt</strong>
+          <span>Vendor portal</span>
+        </div>
+        <button class="ui-button" type="button" id="vp-refresh" hidden>
+          Refresh
+        </button>
+      </div>
+    </header>
+    <main class="vp-frame">
+      <noscript
+        >Enable JavaScript and reopen the order link from your
+        invitation.</noscript
+      >
+      <div class="vp-feedback">
+        <p id="vp-error" role="alert"></p>
+        <p id="vp-notice" role="status"></p>
+      </div>
+      <div id="vp-order"></div>
+      <p class="vp-help" hidden>
+        Keep your invitation private. Use Refresh above to check for updates. To
+        return later, reopen the original link.
+      </p>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,131 @@
+.vendor-buyer {
+  margin-top: var(--space-4);
+  scroll-margin-top: var(--site-header-height);
+}
+.vb-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-block: var(--space-3);
+}
+.vb-header h3,
+.vb-stack h3,
+.vb-stack p,
+.vb-error {
+  margin: 0;
+}
+.vb-header .ui-button {
+  margin-left: auto;
+}
+.vb-status {
+  color: var(--color-success);
+}
+.vb-error {
+  color: var(--color-danger);
+  scroll-margin-top: calc(var(--site-header-height, 4rem) + var(--space-4));
+}
+.vb-stack,
+.vb-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+}
+.vb-compose,
+.vp-card > .vb-stack,
+.vendor-buyer form.vb-stack {
+  padding: var(--space-3) var(--space-4);
+}
+.vb-compose {
+  border-bottom: 1px solid var(--color-border);
+}
+.vendor-buyer form.vb-stack {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  gap: var(--space-3);
+}
+.vb-disclosure {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+.vb-disclosure summary {
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+}
+.vb-disclosure > :not(summary) {
+  margin-top: var(--space-2);
+}
+.vb-text {
+  white-space: pre-wrap;
+}
+.vb-files {
+  max-height: 14rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+}
+.vb-error:empty,
+.vb-files:empty {
+  display: none;
+}
+.vb-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  cursor: pointer;
+}
+.vb-file + .vb-file {
+  border-top: 1px solid var(--color-border);
+}
+.vb-file .muted {
+  display: block;
+}
+.vb-file input {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.vb-file:hover,
+.vb-file:has(:checked) {
+  background: var(--color-selected);
+}
+.vb-model {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+@media (max-width: 640px) {
+  .vb-model {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vb-model .ui-button {
+    justify-self: end;
+  }
+  .vb-header h3 {
+    flex: auto;
+  }
+  .vb-status {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .vb-compose,
+  .vp-card > .vb-stack,
+  .vendor-buyer form.vb-stack {
+    padding: var(--space-3);
+  }
+}
+@media screen {
+  #order-vendor-panel:not([hidden]):has(.vp-view) + .purchase-document {
+    display: none;
+  }
+}
+@media print {
+  .vendor-buyer {
+    display: none;
+  }
+}
