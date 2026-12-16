@@ -118,7 +118,7 @@ test("placement deletion keeps instructions until the last placement and preserv
     f.db.close();
   }
 });
-test("part deletion preserves assembly steps linked from another part or saved revisions", async () => {
+test("only outside links prevent deleting an instruction with its part", async () => {
   const f = await fixture();
   try {
     const occurrence = (await f.call("/state")).result.occurrences[0].id;
@@ -159,7 +159,7 @@ test("part deletion preserves assembly steps linked from another part or saved r
       },
     });
     assert.equal(other.status, 200);
-    await assertBlocked(/used elsewhere/);
+    await assertBlocked(/Another part links/);
     assert.equal(
       (
         await f.call(
@@ -176,8 +176,61 @@ test("part deletion preserves assembly steps linked from another part or saved r
         .status,
       200,
     );
-    await assertBlocked(/saved revisions/);
+    assert.equal(
+      (await f.call("/steps/" + step.result.stepId + "/delete-preview")).result
+        .allowed,
+      false,
+    );
+    const allowed = (await f.call(path + "/delete-preview")).result;
+    assert.equal(allowed.allowed, true);
+    assert.equal(allowed.historyCount, 1);
   } finally {
     f.db.close();
   }
+});
+
+test("renumbering alone allows deletion, with confirmation, revision checks and safe retries", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const created = await f.call("/items", "POST", {
+    assignNumber: false,
+    details: { name: "Spacer", part_number: "SP151" },
+  });
+  assert.equal(created.status, 200);
+  const { itemId, occurrenceId } = created.result;
+  const path = "/occurrences/" + occurrenceId + "/delete";
+  const oldRevision = f.revision();
+  const renamed = await f.call("/items/" + itemId, "PATCH", {
+    details: { name: "Spacer", part_number: "SP125" },
+  });
+  assert.equal(renamed.status, 200);
+  const preview = await f.call(path + "-preview");
+  assert.equal(preview.result.allowed, true);
+  assert.equal(preview.result.historyCount, 1);
+  const body = { title: "Spacer" };
+  assert.equal(
+    (await f.call(path, "POST", { title: "Incorrect" })).status,
+    400,
+  );
+  assert.equal(
+    (await f.call(path, "POST", body, { revision: oldRevision })).status,
+    409,
+  );
+  const retry = { revision: f.revision(), operationId: crypto.randomUUID() };
+  const saved = await f.call(path, "POST", body, retry);
+  assert.equal(saved.status, 200);
+  assert.deepEqual(
+    (await f.call(path, "POST", body, retry)).result,
+    saved.result,
+  );
+  assert.equal(
+    (await f.call("/history/" + renamed.result.eventId)).status,
+    404,
+  );
+  const after = (await f.call("/state")).result;
+  assert.deepEqual(
+    after.items.map((r) => r.id),
+    [f.itemId],
+  );
+  assert.ok(after.part_numbers.every((r) => r.id !== itemId));
 });

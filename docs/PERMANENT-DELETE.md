@@ -1,14 +1,14 @@
 # Restricted permanent deletion
 
-The owner chose restricted Delete for unused items, with Archive retained for referenced items. This supersedes the earlier request to erase individual items from saved revisions. Implementation tests use disposable fixtures. Removal of a named owner instruction is a separate explicit action.
+A part can be permanently deleted when nothing outside it depends on it. History that belongs only to the part is removed with the last placement. Archive remains available to preserve the part and its history.
 
 ## Behavior
 
-Delete remains visible beside the existing item actions, including archived-item views. The entry action opens normally; the dialog checks dependencies and keeps its final Delete button disabled while checking or blocked, explaining: “Cannot delete because other items or saved revisions use this item. Archive it instead.” Blocked final actions read “Delete unavailable” with a circle/slash icon and neutral gray styling. Pending checks read “Checking…”, and successful checks restore the specific red Delete action. Photo and revision controls explain their specific saved connection. The server enforces the same restriction; a preview is not authorization.
+Delete remains visible beside the existing item actions, including archived views. The dialog shows “Checking…” while it checks dependencies. When blocked, it explains the connection and disables the final action as “Delete unavailable.” For a part, the dialog distinguishes removing one placement from deleting the whole part and reports how many history entries will be removed. The server checks the same dependencies again when the owner confirms.
 
 | Area | Allowed removal | Connections that block removal |
 | --- | --- | --- |
-| Feature tree | Selected leaf placement; its definition only after the last unused placement | Children, archive groups, saved references; last-placement definitions with instructions, records, media, linked files or history |
+| Feature tree | A leaf placement, including its part and owned history only on the last placement | Child placements, shared archive groups, links from inventory, manufacturing batches, purchase orders or knowledge entries, other project entries, saved evidence outside the part, and staged references |
 | Work instructions | Whole instruction with contained child steps, entries, local audit events and exclusive attached files | Any current, saved or staged connection from outside that instruction, including a shared photo |
 | Instruction/development entries | Unreferenced entry metadata | Child records, linked files, source links or saved/current/staged references; normal recorded history keeps most entries referenced |
 | Workshop | Empty leaf category, template or unused product | Children, fields, products, uses, attachments and current/frozen project references |
@@ -16,7 +16,9 @@ Delete remains visible beside the existing item actions, including archived-item
 | Photos, attached files and saved revisions | Delete opens a dialog with a disabled final Delete action | They remain associated with their item or immutable evidence; existing Remove/Archive actions retain their meaning |
 | Projects | Existing full-project permanent deletion | Existing typed-name, receipt, cleanup and retry behavior is unchanged |
 
-Removing one of several placements preserves the underlying part and its other placements. An independent imported Workshop copy remains unchanged. Instruction deletion includes its owned subtree and attachments; feature-tree deletion remains restricted to leaf placements. Current or saved references block removal; saved history and frozen hashes stay unchanged. External Dropbox objects are never deleted.
+Removing one of several placements preserves the part and its other placements. Deleting the last placement removes its assembly instructions, build log, revisions, renumbering and file history, single-placement archives, attachment links, prices, flags and number reservations. Project files, Workshop originals and external Dropbox objects remain available. Standalone instruction deletion continues to check the entire instruction and its attached files.
+
+The ownership list in `project-placement-contents.js` uses exact project and item IDs. Only frozen values referenced by the root of the part’s own saved history are candidates for deletion. File snapshots remain available. A reference from another saved revision prevents deletion, including a reference to a shared frozen value. No surviving revision is rewritten.
 
 ## Implementation boundaries
 

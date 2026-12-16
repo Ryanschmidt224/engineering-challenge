@@ -93,20 +93,18 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL)=? AND (SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)))=?",values:[projectId,parentId,ids.length,projectId,parentId,serialized,ids.length]});
    writes.push(statement(`UPDATE engine_occurrences SET sort_order=(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND ${gate}`,[serialized,projectId,parentId,...gateValues]));
   },
-  deleteUnusedPlacement(id,itemId,eraseDefinition){
-   if(!uuid(id)||!uuid(itemId)||typeof eraseDefinition!=="boolean")throw Error("Use exact placement and part IDs.");
+  deleteUnusedPlacement(id,itemId,contents){
+   if(!uuid(id)||!uuid(itemId))throw Error("Use exact placement and part IDs.");
    guards.push({sql:"EXISTS(SELECT 1 FROM engine_occurrences WHERE project_id=? AND id=? AND item_id=?)",values:[projectId,id,itemId]});
-   guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND item_id=?)"+(eraseDefinition?"=1":">1"),values:[projectId,itemId]});
-   writes.push(statement(`DELETE FROM engine_occurrences WHERE project_id=? AND id=? AND ${gate}`,[projectId,id,...gateValues]));
-   if(eraseDefinition){
-    // Attachment rows belong to the part, but the underlying files may be shared.
-    writes.push(statement(
-     `DELETE FROM engine_file_links WHERE project_id=? AND (item_id=? OR configuration_id IN(SELECT id FROM engine_configurations WHERE project_id=? AND item_id=?)) AND ${gate}`,
-     [projectId,itemId,projectId,itemId,...gateValues]
-    ));
-    writes.push(statement(`DELETE FROM engine_media WHERE project_id=? AND item_id=? AND ${gate}`,[projectId,itemId,...gateValues]));
-    for(const table of ["configurations","selections"])writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND ${table==="selections"?"id":"item_id"}=? AND ${gate}`,[projectId,itemId,...gateValues]));
-    writes.push(statement(`DELETE FROM engine_items WHERE project_id=? AND id=? AND ${gate}`,[projectId,itemId,...gateValues]));
+   guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND item_id=?)"+(contents?"=1":">1"),values:[projectId,itemId]});
+   // Remove links before their owners and one-member archives before their
+   // root placement. Files and Workshop originals are never part of this set.
+   const ids=contents||{occurrences:[id]};
+   for(const table of ["file_links","media","records","events","steps","snapshot_values","archive_groups","occurrences","configurations","selections","items"]){
+    const selected=ids[table];
+    if(!selected?.length)continue;
+    if(!Array.isArray(selected)||selected.some(value=>!uuid(value)))throw Error("Use exact part content IDs.");
+    writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,[projectId,JSON.stringify(selected),...gateValues]));
    }
   },
   deleteUnusedRecord(id){
