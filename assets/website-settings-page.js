@@ -8,6 +8,7 @@ import { backupAllDataButton } from "./site-data-backup.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { initSiteHeader } from "./site-header.js";
 import { initTeamSettings } from "./team-settings.js";
+import { initTemplates } from "./manufacturing/template-editor.js";
 import { settingsSaved } from "./website-settings-client.js";
 import { normalizeWebsiteSettings } from "./website-settings-model.js";
 initSiteHeader();
@@ -126,6 +127,7 @@ async function read() {
     dirty = false;
     if (!teamMounted) {
       initTeamSettings(root);
+      initTemplates(root);
       teamMounted = true;
     }
     render();

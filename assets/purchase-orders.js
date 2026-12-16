@@ -192,11 +192,27 @@ async function transition(ctx, order, action, caption) {
   }
 }
 
+function manufacturingLink(line, label) {
+  const link = node("a", label);
+  const query = new URLSearchParams({
+    project: line.projectId,
+    item: line.itemId,
+    ...(line.occurrenceId && { occurrence: line.occurrenceId }),
+    ...(line.batchId ? { batch: line.batchId } : { operation: line.opId }),
+  });
+  link.href = "/project.html?" + query;
+  return link;
+}
+
 function orderActions(ctx, order) {
   const toolbar = node("div", "", "purchase-actions");
   toolbar.append(button("Back to orders", () => ctx.openOrder(null)));
   if (order.status === "draft") {
-    toolbar.append(button("Edit draft", () => editOrder(ctx, order)));
+    toolbar.append(
+      order.routeOrder
+        ? manufacturingLink(order.lines[0], "Edit draft in Manufacturing")
+        : button("Edit draft", () => editOrder(ctx, order)),
+    );
     const place = button(
       "Place order",
       () => transition(ctx, order, "place", "Place order"),
@@ -204,7 +220,10 @@ function orderActions(ctx, order) {
     );
     place.disabled = orderAmount(order.lines) === null;
     toolbar.append(place);
-  } else if (open(order)) {
+  } else if (
+    open(order) &&
+    order.lines.some((l) => !l.batchId && remaining(l) > 0)
+  ) {
     toolbar.append(
       button(
         "Receive items",
@@ -219,7 +238,10 @@ function orderActions(ctx, order) {
     );
   }
   toolbar.append(button("Print PO", () => window.print()));
-  if (order.status === "draft" || open(order)) {
+  if (
+    order.status === "draft" ||
+    (open(order) && !order.lines.some((l) => l.batchId && remaining(l) > 0))
+  ) {
     const caption =
       order.status === "partial"
         ? "Cancel remainder"
@@ -271,6 +293,17 @@ function linesTable(order, ctx) {
         node("strong", line.description),
         node("span", "Service", "muted"),
       );
+    if (order.routeOrder) {
+      const link = manufacturingLink(
+        line,
+        line.batchId ? "Batch " + line.lot : "Manufacturing",
+      );
+      const info = node("div", "", "muted purchase-source");
+      info.append(link);
+      if (line.batchId && open(order) && remaining(line))
+        info.append(" · Receive on batch return");
+      item.append(info);
+    }
     for (const value of [
       line.quantity + " " + line.unit,
       line.received,

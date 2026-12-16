@@ -1,0 +1,150 @@
+import {
+  actionLabel,
+  destination,
+} from "../../assets/manufacturing/route-step.js";
+import { hasDestination } from "../../assets/manufacturing/template-model.js";
+
+const linkKey = (project, part, operation) =>
+  [project, part, operation].join("/");
+
+// A linked batch replaces the plan's manual task. A direct purchase replaces
+// ordering/receiving only. After delivery a person can complete the operation.
+export function managedOperations({ batches, orders }) {
+  const active = new Set();
+  function add(link) {
+    if (link.opId) active.add(linkKey(link.projectId, link.itemId, link.opId));
+  }
+  for (const batch of batches)
+    if (!batch.completedAt && batch.index < batch.steps.length) add(batch);
+  for (const order of orders) {
+    if (!order.routeOrder || order.status === "cancelled") continue;
+    for (const line of order.lines)
+      if (!line.batchId && line.received < line.quantity) add(line);
+  }
+  return (project, part, operation) =>
+    active.has(linkKey(project, part, operation));
+}
+
+function blockedReason(person, step) {
+  if (!person || person.archived) return "Assign an active person.";
+  if (hasDestination(step.kind) && !step.place) return "Choose a destination.";
+  return "";
+}
+
+// The paperwork description can include a buyer's name. Task accounts
+// see the status without learning who owns another step in the route.
+function paperwork(label, admin) {
+  if (admin) return label;
+  if (label?.startsWith("PO with ")) return "PO created";
+  if (label?.endsWith(" · Purchasing")) return "With purchasing";
+  return label;
+}
+
+function currentLabel(batch, step) {
+  if (batch.transit) return "In transit";
+  if (step.kind === "ready") return "Awaiting vendor";
+  return "Ready";
+}
+
+// Expose only the assigned step, never the template, other people's task
+// descriptions, project attachments, financial data or a complete PO.
+export function batchTasks({ batches, revision }, identity, activeParts) {
+  const { directory, admin, personId } = identity;
+  const people = new Map(directory.people.map((p) => [p.id, p]));
+  const tasks = [];
+  for (const batch of batches) {
+    const part = activeParts.get(batch.projectId + "/" + batch.itemId);
+    if (!part?.placements.has(batch.occurrenceId)) continue;
+    function adjacent(i) {
+      const step = batch.steps[i];
+      if (!step) return "";
+      if (!admin) return "Step " + (i + 1);
+      return (
+        (people.get(step.ownerId)?.name || step.owner || "Unassigned") +
+        " · " +
+        step.label
+      );
+    }
+    for (const [i, step] of batch.steps.entries()) {
+      const person = people.get(step.ownerId);
+      if (!admin && (!person || person.archived || person.id !== personId))
+        continue;
+      const done = i < batch.index,
+        ready = i === batch.index;
+      const buy = ready && step.kind === "buy";
+      // Once a draft exists the buyer has a single placement task, with
+      // one line per batch. Placement releases each linked batch.
+      if (buy && batch.orderId) continue;
+      const reason = ready ? blockedReason(person, step) : "";
+      const canAdvance = ready && !reason && !buy;
+      const canDraft = buy && !reason && !admin;
+      const opId = batch.id + "/" + step.id;
+      const event = done && batch.events.findLast((e) => e.stepId === step.id);
+      const task = {
+        source: "batch",
+        batchId: batch.id,
+        opId,
+        projectId: batch.projectId,
+        projectName: part.name,
+        projectNumber: part.number,
+        itemId: batch.itemId,
+        occurrenceId: batch.occurrenceId,
+        partNumber: part.partNumber,
+        partName: part.partName,
+        lot: batch.lot,
+        title: step.label,
+        position: i + 1,
+        stepCount: batch.steps.length,
+        quantity:
+          batch.quantity +
+          " " +
+          (batch.quantity === 1 && batch.unit === "pcs" ? "pc" : batch.unit),
+        assignee: person?.name || step.owner,
+        assigneeId: person?.id || null,
+        vendor: batch.vendor,
+        orderNumber: batch.orderNumber,
+        bucket: done ? "completed" : ready ? "ready" : "upcoming",
+        label: done
+          ? "Completed"
+          : ready
+            ? currentLabel(batch, step)
+            : "Upcoming",
+        blocked:
+          reason && !admin ? "Ask the owner to update the batch." : reason,
+        action: canAdvance ? "advanceBatch" : canDraft ? "draftBatches" : null,
+        actionLabel: canAdvance
+          ? actionLabel(batch)
+          : canDraft
+            ? "Create draft PO"
+            : "",
+        needsPO: buy && !reason,
+        ...(canDraft && { vendorId: batch.vendorId }),
+        revision,
+        notificationId:
+          ready && !reason
+            ? [opId, person.id, batch.transit ? "transit" : "ready"].join("/")
+            : "",
+        ...(event && {
+          completedAt: event.at,
+          events: [
+            {
+              at: event.at,
+              stage: "completed",
+              ...(admin && { by: event.actor }),
+            },
+          ],
+        }),
+        ...(ready && {
+          instructions: step.note,
+          location: batch.location,
+          destination: destination(batch),
+          paperwork: paperwork(batch.paperwork, admin),
+          next: adjacent(i + 1),
+        }),
+        ...(!done && !ready && { waitingFor: adjacent(i - 1) }),
+      };
+      tasks.push(task);
+    }
+  }
+  return tasks;
+}

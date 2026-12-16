@@ -12,6 +12,7 @@ import { operationSetups } from "./setups.js";
 import { renderBuilds } from "./builds.js";
 import { icon } from "./icons.js";
 import { operationHandoff } from "./handoff.js";
+import { routeWorkspace, resumeWorkflow } from "./route-workspace.js";
 import { operationMeasures, renderEstimate } from "./estimate.js";
 import {
   copyOperation,
@@ -27,10 +28,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   )
     return document.createDocumentFragment();
   const draft = manufacturingSession(ctx, item);
+  const resume = resumeWorkflow(ctx);
   const section = window.BSUI.section({
     title: "Manufacturing",
     role: "manufacturing",
-    open: draft.dirty,
+    open: draft.dirty || !!resume,
   });
   const directory = assignmentDirectory(section.root, ctx, draft, updateTasks);
   const tasksHref =
@@ -46,24 +48,27 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   status.setAttribute("role", "status");
   status.append(message, retry);
-  const operations = action("Operations", () => switchView(false), {
+  const operations = action("Operations", () => switchView("operations"), {
     read: true,
   });
-  const builds = action("Production records", () => switchView(true), {
+  const batches = action("Batches", () => switchView("batches"), {
+    read: true,
+  });
+  const builds = action("Production records", () => switchView("records"), {
     read: true,
   });
   const add = action("Add operation", () => openChoice(null));
   add.classList.add("mfg-add");
   add.prepend(icon("plus"));
-  tabs.append(operations, builds);
+  tabs.append(operations, batches, builds);
   section.count.after(tabs);
   section.aside.append(add);
   section.body.append(status, content);
-  const expanded = new Set(),
+  const expanded = new Set(resume?.operation ? [resume.operation] : []),
     entryDrafts = new Map(),
     openSetups = new Set(),
     estimateState = {};
-  let showBuilds = false,
+  let view = resume?.batch ? "batches" : "operations",
     updateTotals,
     choosing,
     menu;
@@ -71,14 +76,30 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     1,
     Math.min(100000, Math.ceil(Number(occurrence.quantity) || 1)),
   );
-  mountAttentionSummary(ctx, section, {
-    prepare() {
-      if (showBuilds) switchView(false);
+  const routes = routeWorkspace({
+    ctx,
+    draft,
+    item,
+    occurrence,
+    section,
+    content,
+    entryDrafts,
+    defaultQuantity,
+    resume,
+    updateTasks,
+    showBatches() {
+      switchView("batches");
+      section.root.scrollIntoView({ block: "start" });
     },
   });
-  function switchView(buildMode) {
-    if (showBuilds === buildMode) return;
-    showBuilds = buildMode;
+  mountAttentionSummary(ctx, section, {
+    prepare() {
+      if (view !== "operations") switchView("operations");
+    },
+  });
+  function switchView(next) {
+    if (view === next || routes.busy) return;
+    view = next;
     render();
   }
   function refreshHandoffs() {
@@ -86,7 +107,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       handoff.update();
   }
   draft.update = () => {
-    section.root.inert = !!(draft.advancing || directory.saving);
+    section.root.inert = !!(draft.advancing || directory.saving || routes.busy);
     section.root.toggleAttribute("data-unsaved-page-edit", !!entryDrafts.size);
     content.setAttribute(
       "aria-busy",
@@ -96,15 +117,20 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     message.textContent = draft.error?.message ?? "";
     retry.disabled = draft.busy;
     refreshHandoffs();
+    routes.update();
   };
   function render() {
     choosing = menu = undefined;
-    operations.setAttribute("aria-pressed", String(!showBuilds));
+    const showBuilds = view === "records";
+    operations.setAttribute("aria-pressed", String(view === "operations"));
+    batches.setAttribute("aria-pressed", String(view === "batches"));
     builds.setAttribute("aria-pressed", String(showBuilds));
-    add.hidden = showBuilds || draft.plan.operations.length >= MAX_OPERATIONS;
+    add.hidden =
+      view !== "operations" || draft.plan.operations.length >= MAX_OPERATIONS;
     content.replaceChildren();
     content.classList.toggle("mfg-records", showBuilds);
     if (showBuilds) renderBuilds(content, draft, render);
+    else if (view === "batches") routes.mountBatches();
     else renderOperations();
     draft.update();
   }
@@ -174,6 +200,20 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const to = target + Number(after) - Number(index < target);
     if (index === to) return;
     if (
+      routes.locked(op) ||
+      list.some(
+        (entry, i) =>
+          routes.locked(entry) &&
+          i >= Math.min(index, to) &&
+          i <= Math.max(index, to),
+      )
+    ) {
+      ctx.notify(
+        "Finish the linked batch or purchase order before moving this operation.",
+      );
+      return;
+    }
+    if (
       op.progress ||
       (op.title && to <= list.findLastIndex((row) => row.progress))
     ) {
@@ -189,13 +229,17 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     focus(op);
   }
   function updateTasks() {
-    if (showBuilds) return;
+    if (view !== "operations") return;
     for (const op of draft.plan.operations) {
       const row = operationRoot(op);
       if (!row) continue;
-      const state = operationStatus(draft.plan.operations, op);
+      const state =
+        routes.status(op) || operationStatus(draft.plan.operations, op);
       const link = row.querySelector(".mfg-task");
-      const missing = state.bucket === "ready" ? directory.blocker(op) : "";
+      const missing =
+        !routes.locked(op) && state.bucket === "ready"
+          ? directory.blocker(op)
+          : "";
       row.dataset.bucket = missing ? "blocked" : state.bucket;
       link.textContent = missing || state.label;
       link.setAttribute(
@@ -392,6 +436,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     options.append(icon("more"));
     row.append(reveal, typeCell, source, assignee, task, measures, options);
     root.append(row, panel);
+    routes.bindOperation(root, op);
     if (expanded.has(op.id)) {
       const details = operationDetails(ctx, draft, op, {
         onDetailsChange: updateCount,
@@ -418,7 +463,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
             ),
           ),
         );
-      details.append(
+      routes.mountOperation(
+        details,
+        op,
         operationHandoff({ ctx, draft, op, directory, entryDrafts, render }),
       );
       root.append(details);
@@ -426,5 +473,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     return root;
   }
   render();
+  if (resume)
+    requestAnimationFrame(() => {
+      section.root.open = true;
+      (operationRoot({ id: resume.operation }) || section.root).scrollIntoView({
+        block: "start",
+      });
+    });
   return section.root;
 }

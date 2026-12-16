@@ -41,6 +41,22 @@ function confirmation(task) {
 }
 
 function outcome(task, undo, next) {
+  if (task.action === "draftBatches")
+    return (
+      "Draft PO created for " +
+      task.vendor +
+      ". Review the order before placing it."
+    );
+  if (task.batchId)
+    return [
+      "Updated",
+      task.title,
+      partName(task),
+      task.lot && "Lot " + task.lot,
+      next && "Next · " + next,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   if (isOrder(task)) {
     return (
       (task.action === "place" ? "Marked ordered" : "Receipt recorded") +
@@ -170,6 +186,10 @@ function showBoard(initial) {
         task.assignee,
         task.label,
         task.reference,
+        task.orderNumber,
+        task.lot,
+        task.location,
+        task.destination,
         ...(task.lines || []).flatMap((line) => [line.sku, line.description]),
       ]
         .join(" ")
@@ -375,7 +395,9 @@ function showBoard(initial) {
                 task.partNumber +
                 " with " +
                 task.vendor +
-                ". This updates Inventory only.",
+                (task.routeOrder
+                  ? ". This updates linked manufacturing work without contacting the vendor."
+                  : ". This updates Inventory only."),
               confirmLabel: task.actionLabel,
             },
       );
@@ -417,6 +439,16 @@ function showBoard(initial) {
       finish?.();
     }
     await reload(true);
+    if (
+      !failure &&
+      !stale &&
+      task.action === "draftBatches" &&
+      (project.value || itemId || search.value)
+    ) {
+      // A new draft belongs to Purchase orders, outside the originating project.
+      search.value = "";
+      changeScope("purchasing");
+    }
     if (failure)
       error.textContent = [failure, error.textContent]
         .filter(Boolean)

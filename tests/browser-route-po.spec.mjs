@@ -1,0 +1,279 @@
+import { expect, test } from "@playwright/test";
+
+import {
+  newStep,
+  newTemplate,
+} from "../assets/manufacturing/template-model.js";
+
+const button = (scope, name) =>
+  scope.getByRole("button", { name, exact: true });
+const model = "https://www.dropbox.com/scl/fi/example/Clamp.step?dl=0";
+
+async function setup({ page, request, context, baseURL }) {
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const api = context.request,
+    project = crypto.randomUUID(),
+    base = "/api/project-engine/projects/" + project;
+  const inventory = async () => (await api.get("/api/inventory")).json();
+  const directory = await (await api.get("/api/team")).json();
+  const vendor = await api.post("/api/team", {
+    headers: { origin },
+    data: {
+      action: "add",
+      kind: "vendors",
+      name: "Valley Machine",
+      expectedRevision: directory.revision,
+      operationId: crypto.randomUUID(),
+    },
+  });
+  expect(vendor.ok(), await vendor.text()).toBe(true);
+  const { addedId: vendorId, ownerPersonId: assigneeId } = await vendor.json();
+  let revision = null;
+  async function write(endpoint, data, method = "POST") {
+    const result = await api.fetch(base + endpoint, {
+      method,
+      headers: { origin },
+      data: {
+        ...data,
+        expectedRevision: revision,
+        operationId: crypto.randomUUID(),
+      },
+    });
+    expect(result.ok(), await result.text()).toBe(true);
+    const body = await result.json();
+    revision = body.revision;
+    return body;
+  }
+  await write("", { name: "Order workflow" });
+  async function make(part, title, cost, cad_links = []) {
+    const item = await write("/items", {
+      details: { name: part, fields: { supply: "made", cad_links } },
+    });
+    const op = {
+      id: crypto.randomUUID(),
+      title,
+      source: "outside",
+      details: [],
+      assignee: "Ryan",
+      assigneeId,
+      vendorId,
+      vendor: "Valley Machine",
+      partCost: cost,
+    };
+    await write(
+      "/items/" + item.itemId + "/manufacturing",
+      {
+        occurrenceId: item.occurrenceId,
+        plan: { operations: [op], builds: [], quantity: 2, rate: null },
+      },
+      "PATCH",
+    );
+    return { ...item, title, opId: op.id };
+  }
+  const section = page.locator('[data-section="manufacturing"]');
+  const panel = section.locator(".route-po");
+  const show = async (item) => {
+    await page.goto(
+      "/project.html?" +
+        new URLSearchParams({
+          project,
+          item: item.itemId,
+          occurrence: item.occurrenceId,
+        }),
+    );
+    await expect(section).toBeAttached();
+    if ((await section.getAttribute("open")) === null)
+      await section.locator(":scope > summary").click();
+    await button(section, "Details for " + item.title).click();
+  };
+
+  return {
+    make,
+    show,
+    inventory,
+    write,
+    api,
+    base,
+    panel,
+    project,
+    vendorId,
+    assigneeId,
+    origin,
+  };
+}
+
+test("combine manufacturing parts from two operations, review files and receive stock once", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}, info) => {
+  const { make, show, inventory, write, api, base, panel, origin } =
+    await setup({ page, request, context, baseURL });
+  const clamp = await make("Clamp arm", "Mill", 12, [
+    { id: crypto.randomUUID(), kind: "file", name: "Clamp.step", url: model },
+  ]);
+  await make("Base plate", "Mill", 6);
+  const spacer = await make("Spacer", "Anodize", 4);
+  await page.setContent("<h1>Clamp arm</h1>");
+  const pdf = await page.pdf();
+  const { fileId, revision } = await write("/files/prepare", {
+    name: "Clamp.pdf",
+    content_type: "application/pdf",
+  });
+  const upload = await api.put(base + "/files/" + fileId + "/bytes", {
+    headers: {
+      origin,
+      "x-operation-id": crypto.randomUUID(),
+      "x-project-revision": revision,
+    },
+    data: pdf,
+  });
+  expect(upload.ok()).toBe(true);
+  await write("/files/" + fileId + "/admit", { role: "support" });
+  await write("/media", { role: "drawing", itemId: clamp.itemId, fileId });
+  await show(clamp);
+  await button(panel, "Create PO").click();
+  await panel.getByRole("checkbox", { name: /Include .*Base plate/ }).check();
+  await expect(panel.locator(".rpo-total")).toContainText("36.00");
+  await panel.screenshot({ path: info.outputPath("draft.png") });
+  await button(panel, "Save draft").click();
+  await expect(button(panel, "Edit draft")).toBeVisible();
+  const draft = (await inventory()).orders[0];
+  expect(draft.status).toBe("draft");
+  expect(draft.lines).toHaveLength(2);
+  await show(spacer);
+  await button(panel, "Add to " + draft.number).click();
+  await button(panel, "Edit draft").click();
+  await expect(panel.locator(".rpo-total")).toContainText("44.00");
+  await page.setViewportSize({ width: 390, height: 1350 });
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    .toBe(true);
+  await button(panel, "Review PO").click();
+  await panel.getByRole("checkbox", { name: /Clamp.pdf/ }).check();
+  await panel.getByRole("checkbox", { name: /Clamp.step/ }).check();
+  await panel
+    .getByLabel("Order notes", { exact: true })
+    .fill("Bag by part number.");
+  await panel.screenshot({ path: info.outputPath("review.png") });
+  await button(panel, "Place order").click();
+  await expect(button(panel, "Receive items")).toBeVisible();
+  const placed = (await inventory()).orders[0];
+  expect(placed.id).toBe(draft.id);
+  expect(placed.status).toBe("ordered");
+  expect(placed.lines).toHaveLength(3);
+  expect(placed.lines.find((l) => l.itemId === spacer.itemId).stockId).toBe("");
+  await button(panel, "Receive items").click();
+  await panel.getByLabel(/Receive .*Clamp arm/).fill("1");
+  await button(panel, "Record receipt").click();
+  await expect(panel).toContainText("Partially received");
+  expect(
+    (await inventory()).items.find((i) => i.itemId === clamp.itemId).onHand,
+  ).toBe(1);
+  await panel.getByRole("link", { name: "Vendor portal", exact: true }).click();
+  const portal = page.locator(".vendor-buyer");
+  await expect(portal.getByLabel("Dropbox link")).toHaveValue(model);
+  await expect(
+    portal.getByRole("checkbox", { name: /Clamp.pdf/ }),
+  ).toBeChecked();
+  await expect(portal.getByLabel("Contact email")).toHaveValue("");
+  await show(clamp);
+  await button(panel, "View order").click();
+  await button(panel, "Receive items").click();
+  await button(panel, "Fill remaining").click();
+  await button(panel, "Record receipt").click();
+  await expect(panel).toContainText("Received");
+  const final = await inventory();
+  expect(final.orders[0].status).toBe("received");
+  expect(final.items).toHaveLength(2);
+  expect(final.items.map((i) => i.onHand)).toEqual([2, 2]);
+});
+
+test("place a new mixed PO from a direct operation and reserve batch receipts for handoffs", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const {
+    make,
+    show,
+    inventory,
+    api,
+    panel,
+    project,
+    vendorId,
+    assigneeId,
+    origin,
+  } = await setup({ page, request, context, baseURL });
+  const part = await make("Gear", "Machine", null);
+  const lot = await make("Rotor", "Anodize", 3);
+  async function command(data) {
+    const response = await api.post("/api/inventory", {
+      headers: { origin },
+      data: {
+        expectedRevision: (await inventory()).revision,
+        operationId: crypto.randomUUID(),
+        ...data,
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  }
+  const template = {
+    ...newTemplate(),
+    name: "Outside service",
+    vendorId,
+    steps: [newStep("Order", "buy"), newStep("Reconcile", "paper")].map(
+      (s) => ({ ...s, ownerId: assigneeId }),
+    ),
+  };
+  await command({ action: "saveTemplate", template });
+  await command({
+    action: "startBatch",
+    projectId: project,
+    itemId: lot.itemId,
+    opId: lot.opId,
+    occurrenceId: lot.occurrenceId,
+    templateId: template.id,
+    quantity: 8,
+    lot: "R-10",
+  });
+  await show(part);
+  await button(panel, "Create PO").click();
+  await panel.getByLabel("Include all eligible parts").check();
+  await expect(panel.getByLabel(/Rotor.*purchase type/)).toBeDisabled();
+  await expect(panel.getByLabel(/Rotor.*quantity/)).toHaveAttribute(
+    "readonly",
+    "",
+  );
+  await button(panel, "Review PO").click();
+  await button(panel, "Place order").click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "Enter every unit price",
+  );
+  expect((await inventory()).orders).toHaveLength(0);
+  await panel.getByLabel(/Gear.*unit price/).fill("7.50");
+  await button(panel, "Review PO").click();
+  await button(panel, "Place order").click();
+  await button(panel, "Receive items").click();
+  await expect(panel.getByLabel(/Receive .*Rotor/)).toHaveCount(0);
+  await button(panel, "Fill remaining").click();
+  await button(panel, "Record receipt").click();
+  await expect(panel).toContainText("Partially received");
+  await expect(button(panel, "Receive items")).toHaveCount(0);
+  const result = await inventory();
+  expect(result.orders).toHaveLength(1);
+  const order = result.orders[0];
+  expect(order.lines.find((l) => l.itemId === lot.itemId).received).toBe(0);
+  expect(result.batches[0].index).toBe(1);
+  expect(result.items.map((i) => i.onHand)).toEqual([2]);
+});

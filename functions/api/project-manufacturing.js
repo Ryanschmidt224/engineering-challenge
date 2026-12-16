@@ -4,6 +4,8 @@ import {
   normalizeManufacturingTemplates,
   supportedManufacturingPhoto,
 } from "../../assets/manufacturing/model.js";
+import { loadInventory } from "./inventory-store.js";
+import { managedOperations } from "./route-tasks.js";
 import { readDirectory } from "./team-directory.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
@@ -16,8 +18,9 @@ import {
 } from "./project-state.js";
 
 // Manufacturing edits may change instructions, costs and unstarted work.
-// Only the task endpoint can record progress or roll it back.
-async function validateAssignments(env, owner, previous, operations) {
+// Project task actions and linked inventory transactions own progress.
+async function validateAssignments(db, env, owner, item, operations) {
+  const previous = item.fields.manufacturing?.operations ?? [];
   const saved = new Map(previous.map((op) => [op.id, op]));
   const locked = previous.filter((op) => op.progress);
   const ordered = operations.filter((op) => op.title);
@@ -38,6 +41,20 @@ async function validateAssignments(env, owner, previous, operations) {
     throw Error(
       "Reopen started operations in My tasks before moving, removing or reassigning them.",
     );
+  // The first unfinished step can be committed to a draft or an active
+  // batch before it has progress. Link acquisition also changes the project
+  // revision, so a concurrent plan save cannot win after this check.
+  const current = previous.find((op) => op.title && !op.progress);
+  if (
+    current &&
+    identity.some((key) => ordered[locked.length]?.[key] !== current[key])
+  ) {
+    const linked = managedOperations(await loadInventory(db, owner, "tasks"));
+    if (linked(item.project_id, item.id, current.id))
+      throw Error(
+        "Finish the linked batch or release the purchase order before changing this operation.",
+      );
+  }
   let directory;
   for (const op of operations) {
     const old = saved.get(op.id);
@@ -85,12 +102,7 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const plan = normalizeManufacturing(data.plan);
-  await validateAssignments(
-    env,
-    input.actorId,
-    item.fields.manufacturing?.operations ?? [],
-    plan.operations,
-  );
+  await validateAssignments(db, env, input.actorId, item, plan.operations);
   const overview = normalizeOverview(project.overview || {});
   const savedTemplates = overview.manufacturingTemplates || [];
   const library = new Map(

@@ -208,7 +208,7 @@ function previewFiles(drawings) {
   };
 }
 
-export function releaseEditor(data, client, save, cancel) {
+export function releaseEditor(data, client, save, cancel, initialFiles = []) {
   const { portal, order } = data;
   const form = node("form", "", "vb-stack"),
     preview = node("div"),
@@ -231,8 +231,24 @@ export function releaseEditor(data, client, save, cancel) {
   label.placeholder = portal
     ? "Current revision · " + portal.label
     : "Drawing revision or issue date";
-  const drawings = drawingPicker(form, client, portal?.drawings || []);
-  const models = modelFields(form, portal?.models || [], clearPreview);
+  const planned = (key, identity) => [
+    ...new Map(
+      initialFiles.flatMap((line) =>
+        (line[key] || []).map((file) => [identity(file), file]),
+      ),
+    ).values(),
+  ];
+  const drawings = drawingPicker(
+    form,
+    client,
+    portal?.drawings ??
+      planned("drawings", (d) => d.projectId + "/" + d.fileId),
+  );
+  const models = modelFields(
+    form,
+    portal?.models ?? planned("models", (m) => m.url),
+    clearPreview,
+  );
   const instructions = field(
     form,
     "Instructions for vendor",

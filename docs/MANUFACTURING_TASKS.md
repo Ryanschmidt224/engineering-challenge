@@ -8,7 +8,16 @@
 4. For an outside operation, choose the vendor and an internal buyer. The buyer marks it ordered, received, then complete. These actions record progress in Building Schmidt. They never send an order or message to the vendor.
 5. **My tasks** opens on the owner’s own work. **Everyone** shows the whole team. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
 
-[Purchase orders](INVENTORY.md) also appear here for the assigned buyer. Use the order’s receipt form to put delivered items into stock. Marking an outside manufacturing step received tracks progress only.
+[Purchase orders](INVENTORY.md) also appear here for the assigned buyer. Use the order’s receipt form for direct purchases. For parts sent out for processing, follow the batch through return and putaway.
+
+## Set up a reusable process
+
+1. Open **Website settings → Manufacturing templates**. Choose **New template**, **Use anodize starter** or **Copy template**. The starter provides sample shelf names. Assign your own people, vendor and final stock bin.
+2. Name the steps, choose the action for each one and add instructions. Use the insert, remove and move controls or drag a row to rearrange it. Preview the handoffs and wait for autosave. Archiving a template removes it from the new batch list.
+3. Open a made-in-house part’s **Manufacturing → Batches** tab or expand a ready operation and choose **Start batch from template**. Check quantity, lot, vendor, assignments and locations. A batch keeps its own copy of the steps. Later template edits apply to future batches. You can adjust pending assignments and destinations in the batch.
+4. Complete the current step to hand work to the next person. Record actual locations at each move. Trips have a departure and an arrival. When the vendor calls, record **Vendor says ready**. The return can send paperwork to purchasing while the parts stay on the return shelf. Confirm the destination bin to put parts in stock once.
+
+Each batch supports one PO step and one stock posting. Multiple batches may share a [purchase order](INVENTORY.md#order-from-manufacturing) and make different return trips. A vendor is separate from the internal person responsible for following up.
 
 The dashboard refreshes on focus, on demand and every 30 seconds while visible. **New** flags ready work. **Mark as read** applies to the current filtered list. Read markers are local to the signed-in account in this browser. No email, text or push notifications are sent.
 
@@ -20,13 +29,13 @@ Revoke access to invalidate existing sessions. Archiving a person also revokes a
 
 ## Correct a handoff
 
-The owner can undo the most recent step for a part. If another step has already started, undo that one first. Reopen a completed outside operation to return to Received. Undo receipt to return to Ordered. Undo order to unlock the assignment. Reversing an order here has no effect on a real purchase. Costs and instructions remain editable during the job.
+For an unlinked operation the owner can undo the most recent step for a part. If another step has already started, undo that one first. Reopen a completed outside operation to return to Received. Undo receipt to return to Ordered. Undo order to unlock the assignment. Reversing an order here has no effect on a real purchase. Costs and instructions remain editable during the job.
 
 ## Data and recovery
 
 - A manufacturing plan belongs to the shared part definition. Active placements contribute their nested BOM quantities to one queue. Archived branches, pending imports, projects being deleted and purchased standalone items do not produce manufacturing tasks.
-- Completion advances only the operation sequence. Existing build records, placement statuses and project-owner labels remain independent. This release tracks one sequence per part. It does not start a fresh run on each recorded batch.
+- Completion advances only the operation sequence. Existing build records, placement statuses and project-owner labels remain independent. Explicitly starting a batch gives it an independent sequence. A linked operation follows that batch. A production record alone does not start a new sequence.
 - Each plan retains names and stable directory IDs. Older name-only assignments match current or former directory names. Adding an existing name can therefore make its prior work visible in the corresponding queue. Review assignments before inviting a person.
 - The server recomputes eligibility, checks the loaded project revision and saves status with the plan in a guarded D1 command. Retrying the same operation ID cannot advance twice. A stale browser reloads the current queue before the user tries again. The project editor cannot overwrite task progress.
-- A project export includes its manufacturing history and assignments. A restored copy has a separate queue. Directory, invitation and account records reside separately in private R2 storage and require whole-site recovery. Project imports cannot create accounts. Credentials and invitation tokens stay out of project records.
+- A project export includes its operation history and assignments. Reusable templates, batch records, purchase orders and stock belong to whole-site recovery. A restored copy has a separate queue. Directory, invitation and account records reside separately in private R2 storage and require whole-site recovery. Project imports cannot create accounts. Credentials and invitation tokens stay out of project records.
 - Existing sites need no schema change or public registration. Reading a queue does not create directory records or change plans. Only the project workspace initializes the project schema.
