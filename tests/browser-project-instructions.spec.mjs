@@ -679,15 +679,21 @@ test("Delete checks links inside its dialog and deletes an unused step after con
   expect((await f.state()).steps.map((s) => s.title)).toEqual(["Solder"]);
 });
 
-test("unused tree placement deletion returns to project home and leaves other parts intact", async ({
+test("renumbered part deletion previews its history and leaves other parts intact", async ({
   page,
   request,
   context,
 }) => {
   const f = await setup(page, request, context);
   const added = await f.write("/items", {
-    details: { name: "Unused bracket" },
+    assignNumber: false,
+    details: { name: "Unused bracket", part_number: "BB151" },
   });
+  await f.write(
+    "/items/" + added.itemId,
+    { details: { name: "Unused bracket", part_number: "BB125" } },
+    "PATCH",
+  );
   const step = await f.write("/items/" + added.itemId + "/steps", {
     title: "Fit the bracket",
   });
@@ -705,7 +711,9 @@ test("unused tree placement deletion returns to project home and leaves other pa
     name: "Permanently delete placement",
     exact: true,
   });
-  await expect(dialog).toContainText("Other placements remain");
+  await expect(dialog).toContainText("BB125 - Unused bracket");
+  await expect(dialog).toContainText("last placement");
+  await expect(dialog).toContainText("1 history entry");
   await expect(dialog).toContainText("its assembly instructions");
   await dialog
     .getByRole("button", { name: "Delete part", exact: true })
