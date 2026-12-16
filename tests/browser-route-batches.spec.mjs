@@ -130,25 +130,55 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await expect(view.locator(".route-now")).toContainText("Wes");
   await click("Operations");
   const header = view.locator(":scope > summary");
-  await expect(header).toContainText("Clean & package");
-  await expect(header).toContainText("0 of 1 done");
-  await expect(header).toContainText("Wes · Step 2 of 10");
+  const progress = header.locator(".mfg-progress");
+  await expect(progress).toContainText("Operation 1 of 1");
+  await expect(progress).toContainText("Anodize");
+  await expect(progress).toContainText("Step 2 of 10");
+  await expect(progress).toContainText("0 of 1 complete");
   await header.click();
-  await expect(header).toContainText("Clean & package");
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText("Clean & package");
   await header.click();
   const reveal = view.locator(".mfg-reveal");
-  if ((await reveal.getAttribute("aria-expanded")) === "false")
+  if ((await reveal.getAttribute("aria-expanded")) === "true")
     await reveal.click();
-  const timeline = view.locator(".mfg-timeline");
-  await expect(timeline.locator('[aria-current="step"]')).toContainText("Wes");
+  await expect(reveal).toHaveAttribute("aria-expanded", "false");
+  const row = view.locator(".mfg-operation");
+  const overview = row.locator(".mfg-overview");
+  await expect(overview).toBeVisible();
+  for (const label of ["Anodize", "Clean & package", "Wes"])
+    await expect(overview).toContainText(label, { useInnerText: true });
+  await expect(row.locator(".mfg-task")).toHaveAttribute("href", /tasks\.html/);
+  const timeline = row.locator(".mfg-timeline");
+  const current = timeline.locator('[aria-current="step"]');
+  await expect(current).toContainText("Wes");
+  await expect(current).toContainText("Clean & package");
   await expect(timeline.locator('[data-phase="done"]')).toHaveCount(1);
   await expect(timeline).toContainText("A1");
+  const hideSteps = view.getByLabel("Hide completed");
+  await hideSteps.check();
+  await expect(timeline.locator('[data-phase="done"]')).toBeHidden();
+  await expect(current).toBeVisible();
+  await hideSteps.uncheck();
+  await click("Hide steps");
+  await expect(current).toBeHidden();
+  await expect(overview).toContainText("Step 2 of 10");
+  await click("Show steps");
   await view.screenshot({ path: testInfo.outputPath("progress.png") });
-  await page.setViewportSize({ width: 390, height: 850 });
-  await expect(timeline.locator('[aria-current="step"]')).toBeVisible();
-  expect(
-    await timeline.evaluate((el) => el.scrollWidth - el.clientWidth),
-  ).toBeLessThanOrEqual(1);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(current).toBeVisible();
+    const steps = timeline.locator("[data-phase]");
+    await expect(steps).toHaveCount(10);
+    const tops = await steps.evaluateAll((items) =>
+      items.map((item) => item.getBoundingClientRect().top),
+    );
+    for (let i = 1; i < tops.length; i++)
+      expect(tops[i]).toBeGreaterThan(tops[i - 1]);
+    expect(
+      await timeline.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
   await page.setViewportSize({ width: 1440, height: 1050 });
   await click("Completed Steps");
   await expect(view.locator(".mfg-finished")).toContainText("Mill & label");
@@ -162,6 +192,7 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await click("Place order");
   await expect(view.locator(".route-group")).toContainText("Mounting plate");
   await click("Operations");
+  await click("Show fields");
   const linked = view.locator(".mfg-operation-line");
   const order = (await inventory()).orders[0];
   await expect(
@@ -201,7 +232,8 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   expect((await inventory()).items[0].onHand).toBe(10);
   await click("Operations");
   await expect(view.locator(".mfg-task")).toHaveText("Completed");
-  await expect(header).toContainText("1 of 1 done");
+  await expect(progress).toContainText("1 of 1 complete");
+  await expect(progress).toContainText("All operations complete");
   await view.getByLabel("Hide completed").check();
   await expect(view.locator(".mfg-operation")).toBeHidden();
   await view.getByLabel("Hide completed").uncheck();

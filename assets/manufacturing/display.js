@@ -55,9 +55,9 @@ function place(host, cells) {
 
 export function bindColumns(
   row,
-  { reveal, title, source, assignee, task, measures, options },
+  { line, title, source, assignee, task, measures, options },
 ) {
-  const line = row.firstElementChild;
+  const gutter = node("span");
   const more = node("div", "", "mfg-remainder");
   const po = node("a", "", "mfg-reference"),
     location = node("span", "", "mfg-reference");
@@ -94,7 +94,7 @@ export function bindColumns(
     measures.hidden = !timing.length;
     measures.style.setProperty("--mfg-count", timing.length || 1);
     place(line, [
-      reveal,
+      gutter,
       title,
       ...names.map((key) => fields[key]),
       measures,
@@ -111,6 +111,18 @@ export function bindColumns(
 }
 
 export function manufacturingDisplay(section, content) {
+  let visible = false;
+  const fields = action("Show fields", () => showFields(!visible), {
+    read: true,
+  });
+  fields.classList.add("mfg-fields-toggle");
+  fields.setAttribute("aria-pressed", "false");
+  function showFields(value = true) {
+    visible = value;
+    fields.textContent = visible ? "Hide fields" : "Show fields";
+    fields.setAttribute("aria-pressed", String(visible));
+    apply();
+  }
   const saved = () => websiteSettings().manufacturingDisplay ?? null;
   let baseline = saved(),
     layout = baseline ?? defaults;
@@ -158,7 +170,7 @@ export function manufacturingDisplay(section, content) {
   panel.append(
     node(
       "p",
-      "Columns follow the available width. Expand an operation to see all its fields.",
+      "Choose the fields shown at each width when Show fields is on. Expand an operation to see every field.",
     ),
     table,
     footer,
@@ -202,6 +214,7 @@ export function manufacturingDisplay(section, content) {
     button.setAttribute("aria-expanded", String(!panel.hidden));
     if (panel.hidden) button.focus({ preventScroll: true });
     else if (!saving) {
+      showFields();
       status.textContent = "";
       baseline = saved();
       layout = baseline ?? defaults;
@@ -236,7 +249,15 @@ export function manufacturingDisplay(section, content) {
     size = profile();
     panel.dataset.size = size;
     const head = list.querySelector(".mfg-head");
+    fields.hidden = !head;
     if (!head) return;
+    list.toggleAttribute("data-fields", visible);
+    if (!visible) {
+      // A single expanded operation uses labeled fields in one column.
+      for (const row of list.querySelectorAll("[data-mfg-operation]"))
+        row.showColumns([], new Set());
+      return;
+    }
     const rows = Array.from(list.querySelectorAll("[data-mfg-operation]"));
     const selected = new Set(layout[size]);
     for (const key of ["po", "location"])
@@ -271,10 +292,13 @@ export function manufacturingDisplay(section, content) {
   }
   return {
     button,
+    fields,
+    showFields,
     panel,
     apply,
     show(operations) {
       button.hidden = !operations;
+      fields.hidden = !operations;
       if (!operations) {
         panel.hidden = true;
         button.setAttribute("aria-expanded", "false");
