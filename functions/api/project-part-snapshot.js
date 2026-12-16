@@ -15,9 +15,10 @@ export async function captureProjectPart(db,project,item,occurrence,{shallow=fal
   statement(db,"SELECT * FROM engine_events WHERE project_id=? AND item_id IN(SELECT value FROM json_each(?)) AND (json_type(payload,'$.record_id')='text' OR json_type(payload,'$.edited_record_id')='text') ORDER BY created_at,id",project.id,serialized),
   statement(db,"SELECT * FROM engine_file_links WHERE project_id=?",project.id),
   statement(db,"SELECT * FROM engine_files WHERE project_id=? AND state='ready' ORDER BY id",project.id),
-  statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",project.id,serialized)
+  statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",project.id,serialized),
+  ...(instructionId?[]:[statement(db,"SELECT item_id,file_id FROM engine_media WHERE project_id=? AND item_id IN(SELECT value FROM json_each(?)) AND role='drawing' AND active=1",project.id,serialized)])
  ]);
- const [steps,records,configurations,events,links,files,selections]=data.map(result=>result.results.map(decode)),values=await snapshotValuePlan(db,project.id);
+ const [steps,records,configurations,events,links,files,selections,drawings=[]]=data.map(result=>result.results.map(decode)),values=await snapshotValuePlan(db,project.id);
  async function capture(definition,placement){
   const ownedSteps=instructionId?instructionTree(steps).subtree(instructionId):steps.filter(row=>row.item_id===definition.id),stepIds=new Set(ownedSteps.map(row=>row.id));
   const ownedRecords=records.filter(row=>row.item_id===definition.id&&(!instructionId||stepIds.has(row.step_id))),ownedConfigs=configurations.filter(row=>row.item_id===definition.id&&(!instructionId||ownedRecords.some(record=>record.configuration_id===row.id))),recordIds=new Set(ownedRecords.map(row=>row.id));
@@ -27,7 +28,8 @@ export async function captureProjectPart(db,project,item,occurrence,{shallow=fal
   const references={},list=async(kind,rows)=>{const ids=[];for(const row of rows)ids.push(await values.reference(kind,row));return ids;};
   references.steps=await list("step",ownedSteps);references.records=await list("record",ownedRecords);
   references.record_events=await list("event",recordEvents);references.file_links=await list("link",ownedLinks);references.configurations=await list("configuration",ownedConfigs);
-  references.files=await list("file",files.filter(saved=>ownedLinks.some(link=>link.file_id===saved.id)||ownedSteps.some(step=>step.photo_ids?.includes(saved.id))));references.file=await values.reference("file",file);
+  const drawingIds=new Set(drawings.filter(row=>row.item_id===definition.id).map(row=>row.file_id));
+  references.files=await list("file",files.filter(saved=>drawingIds.has(saved.id)||ownedLinks.some(link=>link.file_id===saved.id)||ownedSteps.some(step=>step.photo_ids?.includes(saved.id))));references.file=await values.reference("file",file);
   if(selected)references.selection=await values.reference("selection",selected);
   return {format:5,item:{id:definition.id,...itemDetails(definition),revision_level:definition.revision_level||1},occurrence:{id:placement.id,...buildDetails(placement),root:{id:project.id,name:project.name},parent_id:placement.parent_id||null},references};
  }

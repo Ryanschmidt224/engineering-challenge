@@ -13,6 +13,13 @@ import { field, node } from "./workshop-ui.js";
 import { editable, detailsFor } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
 import { cadLinkAnchor, cadLinkRows } from "./cad-link-view.js";
+import {
+  addDrawingButton,
+  cadDrawings,
+  drawingActions,
+  drawingLink,
+  drawingRow,
+} from "./project-cad-drawings.js";
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { flagField, mountAttentionSummary } from "./project-attention.js";
@@ -23,8 +30,7 @@ const resolvedLink = (link) => ({
   name: "Name not detected",
 });
 
-function engineeringFiles(state) {
-  const files = new Map(state.files.map((file) => [file.id, file]));
+function engineeringFiles(state, files) {
   const byItem = new Map();
   for (const link of state.file_links) {
     const file = files.get(link.file_id);
@@ -36,7 +42,7 @@ function engineeringFiles(state) {
   return byItem;
 }
 
-function partCadSources(state, filesByItem) {
+function partCadSources(state, filesByItem, drawingsByItem) {
   const tree = projectTree(state.items, state.occurrences);
   const sources = new Map();
   for (const placement of state.occurrences) {
@@ -44,8 +50,9 @@ function partCadSources(state, filesByItem) {
     const item = tree.definitions.get(placement.item_id);
     const links = normalizeCadLinks(item.fields.cad_links || []);
     const files = filesByItem.get(item.id) || [];
-    if (links.length || files.length)
-      sources.set(item.id, { item, placement, links, files });
+    const drawings = drawingsByItem.get(item.id) || [];
+    if (links.length || files.length || drawings.length)
+      sources.set(item.id, { item, placement, links, files, drawings });
   }
   return [...sources.values()].sort((a, b) =>
     partLabel(a.item).localeCompare(partLabel(b.item), undefined, {
@@ -76,13 +83,13 @@ function watchDropbox(section, link, update) {
   else section.root.addEventListener("toggle", refresh);
 }
 
-function projectCadTable(ctx, section, links, parts, linkActions) {
+function projectCadTable(ctx, section, links, drawings, parts, linkActions) {
   let rendered = false;
   function render() {
     if (!section.root.open || rendered) return;
     rendered = true;
     section.root.removeEventListener("toggle", render);
-    if (!links.length && !parts.length) {
+    if (!links.length && !drawings.length && !parts.length) {
       section.body.append(
         node("p", "No CAD files or folders recorded.", "muted"),
       );
@@ -116,7 +123,12 @@ function projectCadTable(ctx, section, links, parts, linkActions) {
         row.cells[2].textContent = cadFileTypeLabel(updated);
       });
     }
-    for (const { item, placement, links, files } of parts) {
+    for (const drawing of drawings) {
+      const cell = drawingLink(ctx, drawing);
+      const row = table.append(["Project", cell, "PDF drawing"]);
+      cell.append(drawingActions(ctx, section, row, drawing));
+    }
+    for (const { item, placement, links, files, drawings } of parts) {
       const source = () =>
         button(
           partLabel(item),
@@ -131,6 +143,8 @@ function projectCadTable(ctx, section, links, parts, linkActions) {
           cadFileTypeLabel(detail),
         ]);
       }
+      for (const drawing of drawings)
+        table.append([source(), drawingLink(ctx, drawing), "PDF drawing"]);
       for (const file of files) {
         const extension = file.name.match(/\.([a-z0-9_]{1,12})$/i)?.[1];
         const type = extension
@@ -201,27 +215,27 @@ export function projectCadLinks(ctx, item = null) {
     textarea.rows = 4;
     editor.fields.append(row);
   }
-  const filesByItem = engineeringFiles(ctx.client.state);
+  const state = ctx.client.state;
+  const filesById = new Map(state.files.map((file) => [file.id, file]));
+  const filesByItem = engineeringFiles(state, filesById);
   const files = item ? filesByItem.get(item.id) || [] : [];
-  const parts = item ? [] : partCadSources(ctx.client.state, filesByItem);
+  const drawingsByItem = cadDrawings(state, filesById);
+  const drawings = drawingsByItem.get(item?.id || null) || [];
+  const parts = item ? [] : partCadSources(state, filesByItem, drawingsByItem);
   const section = window.BSUI.section({
     title: "CAD files",
     role: item ? "engineering-file" : "summary-cad-files",
-    count: item
-      ? links.length
-      : links.length +
-        parts.reduce(
-          (total, part) => total + part.links.length + part.files.length,
-          0,
-        ),
-    countLabel: item
-      ? ["link", "links"]
-      : ["file or folder", "files and folders"],
+    count:
+      links.length +
+      drawings.length +
+      files.length +
+      parts.reduce(
+        (total, part) =>
+          total + part.links.length + part.files.length + part.drawings.length,
+        0,
+      ),
+    countLabel: ["file or folder", "files and folders"],
   });
-  if (item)
-    section.body.append(
-      node("p", "Files and folders linked from Dropbox.", "muted"),
-    );
   const edit = (link = null, remove = false) => {
     const draft = link
       ? structuredClone(link)
@@ -305,7 +319,7 @@ export function projectCadLinks(ctx, item = null) {
   noteButton.dataset.pageEdit = "";
   window.BSUI.sectionActions(section.body, {
     primary: add,
-    secondary: [noteButton],
+    secondary: [addDrawingButton(ctx, section, item?.id || null), noteButton],
   });
   if (note) {
     const row = window.BSUI.fieldRow("Note", note);
@@ -335,7 +349,7 @@ export function projectCadLinks(ctx, item = null) {
     return actions;
   }
   if (!item) {
-    projectCadTable(ctx, section, links, parts, linkActions);
+    projectCadTable(ctx, section, links, drawings, parts, linkActions);
     return section.root;
   }
   mountAttentionSummary(ctx, section);
@@ -360,15 +374,12 @@ export function projectCadLinks(ctx, item = null) {
         .replaceWith(updated.querySelector(".cad-link-details"));
     });
   }
+  for (const drawing of drawings)
+    section.body.append(drawingRow(ctx, drawing, section));
   if (files.length) {
     const previous = node("details");
     previous.append(
       node("summary", "Previously uploaded files (" + files.length + ")"),
-      node(
-        "p",
-        "Existing uploads remain available. Add new CAD through Dropbox.",
-        "muted",
-      ),
       ...files.map((file) => {
         const row = node("div", "", "project-field-with-flag");
         row.append(fileLink(ctx, file));
@@ -386,7 +397,7 @@ export function projectCadLinks(ctx, item = null) {
   section.body.append(
     node(
       "p",
-      "Project backups preserve links, not the contents of Dropbox files.",
+      "Project backups include saved PDFs and Dropbox links. Linked files stay in Dropbox.",
       "muted",
     ),
   );

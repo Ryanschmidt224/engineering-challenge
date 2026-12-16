@@ -128,6 +128,29 @@ export function requireNonCadUpload(name) {
     throw Error("Keep CAD files in Dropbox and add a link in CAD files.");
 }
 
+export function requirePdfDrawing(name, type = "") {
+  if (
+    !/\.pdf$/i.test(name) ||
+    !["", "application/pdf", "application/octet-stream"].includes(
+      type.toLowerCase(),
+    )
+  )
+    throw Error("Choose a PDF drawing (.pdf).");
+}
+
+// Check both ends before uploading and again against the stored object.
+// This catches renamed files and incomplete exports without parsing a PDF.
+export function requirePdfBytes(header, trailer) {
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  if (
+    !/^%PDF-[12]\.\d[\r\n]/.test(decoder.decode(header)) ||
+    !/%%EOF[\x00\t\n\f\r ]*$/.test(decoder.decode(trailer))
+  )
+    throw Error(
+      "The drawing must be a complete PDF. Export it again and retry.",
+    );
+}
+
 // Filename inference is deliberately distinct from reading SolidWorks properties.
 export function cadDetails(url, filename = null, kind = null) {
   let parsed;

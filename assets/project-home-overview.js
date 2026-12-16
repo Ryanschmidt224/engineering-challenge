@@ -8,6 +8,7 @@ import { partLabel } from "./project-presentation.js";
 import { galleryEntries, photosFor } from "./project-media.js";
 import { projectTree } from "./project-tree-model.js";
 import { summaryAssembly } from "./project-root-view.js";
+import { cadDrawings, drawingRow } from "./project-cad-drawings.js";
 import { cadLinkRows } from "./cad-link-view.js";
 import { setupBOMColumns } from "./project-bom-columns.js";
 import { dataTable } from "./data-table.js";
@@ -175,9 +176,12 @@ export function projectHomeOverview(ctx) {
       section.append(node("p", partLabel(item, item.name)));
     root.append(section);
   }
-  if (overview.cadLinks?.length) {
+  const drawings = cadDrawings(state).get(null) || [];
+  if (overview.cadLinks?.length || drawings.length) {
     const section = homeCard("CAD files");
-    section.append(cadLinkRows(overview.cadLinks));
+    if (overview.cadLinks?.length)
+      section.append(cadLinkRows(overview.cadLinks));
+    for (const drawing of drawings) section.append(drawingRow(ctx, drawing));
     root.append(section);
   }
   return root;

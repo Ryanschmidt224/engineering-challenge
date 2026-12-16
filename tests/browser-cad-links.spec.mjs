@@ -12,7 +12,7 @@ async function open(section){if(await section.getAttribute('open')===null)await 
 async function add(page,section,name,url,kind){await open(section);await section.getByRole('button',{name:'Add Dropbox link',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Add Dropbox link',exact:true});await expect(dialog.getByLabel('Project Name',{exact:true})).toHaveAttribute('readonly','');await expect(dialog.getByLabel('Link type',{exact:true})).toHaveCount(0);await dialog.getByLabel('Dropbox link',{exact:true}).fill(url);return dialog;}
 const file='https://www.dropbox.com/scl/fi/demo/bracket.step?rlkey=keep-me&dl=0',folder='https://www.dropbox.com/scl/fo/demo/assembly?rlkey=folder-key&dl=0';
 for(const width of [390,1440])test('summary CAD section exists without an assembly, and file/folder links remain scoped at '+width,async({page,context,request},info)=>{
- await page.setViewportSize({width,height:1000});const f=await setup(page,context,request),summary=page.locator('[data-section="summary-cad-files"]');await expect(summary).toBeVisible();await expect(summary.locator('input[type=file]')).toHaveCount(0);
+ await page.setViewportSize({width,height:1000});const f=await setup(page,context,request),summary=page.locator('[data-section="summary-cad-files"]');await expect(summary).toBeVisible();await expect(summary.locator('input[type=file]')).toHaveAttribute('accept','.pdf,application/pdf');
  let dialog=await add(page,summary,'Project CAD folder',folder,'folder');await dialog.getByRole('button',{name:'Save link',exact:true}).click();await expect(dialog).not.toBeVisible();await open(summary);await expect(summary.getByRole('link',{name:'assembly',exact:true})).toHaveAttribute('href',folder);await expect(summary.getByRole('link',{name:'assembly',exact:true})).toHaveAttribute('target','_blank');
  const assemblyLink='https://www.dropbox.com/scl/fi/assembly/top-frame.sldasm?dl=0';
  const assembly=await f.write('/items',{details:{name:'Top frame',is_assembly:true,fields:{cad_links:[{id:crypto.randomUUID(),name:'Top frame',kind:'file',url:assemblyLink}]}},build:{quantity:1}}),part=await f.write('/items',{details:{name:'Bracket'},parentId:assembly.occurrenceId});
@@ -102,4 +102,96 @@ test('CAD notes can be saved and cleared without a Dropbox link',async({page,con
  await expect(edit).not.toBeVisible();await open(section);
  await expect(section.getByRole('button',{name:'Add note',exact:true})).toBeVisible();
  expect(JSON.parse((await f.state()).project.overview).cadNote).toBeUndefined();
+});
+
+async function drawingFile(context, name, label) {
+ const drawing = await context.newPage();
+ try {
+  await drawing.setContent('<h1>' + label + '</h1><svg><rect x="10" y="10" width="120" height="80" fill="none" stroke="black"/></svg>');
+  return {name, mimeType:"application/pdf", buffer:await drawing.pdf()};
+ } finally {
+  await drawing.close();
+ }
+}
+
+async function chooseDrawing(page,section,pdf) {
+ await open(section);
+ const picker=page.waitForEvent("filechooser");
+ await section.getByRole("button",{name:"Add PDF drawing",exact:true}).click();
+ await (await picker).setFiles(pdf);
+}
+
+for(const width of [390,1440])test("PDF drawings coexist with Dropbox, keep earlier copies and roll up once at "+width,async({page,context,request},info)=>{
+ await page.setViewportSize({width,height:1000});
+ const f=await setup(page,context,request);
+ const assembly=await f.write("/items",{details:{name:"Frame",is_assembly:true},build:{quantity:1}});
+ const part=await f.write("/items",{details:{name:"Bracket",fields:{cad_links:[{id:crypto.randomUUID(),name:"Bracket",kind:"file",url:file}]}},parentId:assembly.occurrenceId});
+ await f.write('/items/'+part.itemId+'/placements',{parentId:assembly.occurrenceId});
+ await page.goto('/project.html?'+new URLSearchParams({project:f.project,item:part.itemId,occurrence:part.occurrenceId}));
+ const section=page.locator('[data-section="engineering-file"]');
+ const first=await drawingFile(context,"Bracket.pdf","Bracket A"), next=await drawingFile(context,"Bracket.pdf","Bracket B");
+ await chooseDrawing(page,section,{...first,buffer:Buffer.from("renamed model")});
+ await expect(section.getByRole("status")).toContainText("complete PDF");
+ expect((await f.state()).files).toHaveLength(0);
+ await chooseDrawing(page,section,first);
+ const copies=section.getByRole("link",{name:first.name,exact:true});
+ await expect(copies).toBeVisible();
+ await chooseDrawing(page,section,next);
+ await expect(copies).toHaveCount(2);
+ await page.reload();
+ await open(section);
+ await expect(copies).toHaveCount(2);
+ await expect(section.locator("time")).toHaveCount(2);
+ await expect(section.getByRole("link",{name:"bracket.step",exact:true})).toHaveAttribute("href",file);
+ await section.screenshot({path:info.outputPath("cad-drawings.png")});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.getByRole("button",{name:"Done editing",exact:true}).click();
+ await expect(section.getByRole("button",{name:"Add PDF drawing"})).toBeHidden();
+ await expect(section.getByRole("button",{name:"Remove PDF"})).toHaveCount(0);
+ for (const [i,expected] of [next,first].entries()) {
+  const downloading=page.waitForEvent("download");
+  await copies.nth(i).click();
+  const download=await downloading;
+  expect(download.suggestedFilename()).toBe(expected.name);
+  const chunks=[];
+  for await(const chunk of await download.createReadStream()) chunks.push(chunk);
+  expect(Buffer.concat(chunks).equals(expected.buffer)).toBe(true);
+ }
+ await page.getByRole("button",{name:"Edit page",exact:true}).click();
+ const latest=section.getByRole("article").filter({hasText:"Latest upload"});
+ await latest.getByRole("button",{name:"Remove PDF",exact:true}).click();
+ const confirmation=page.getByRole("dialog",{name:"Remove PDF drawing?"});
+ await confirmation.getByRole("button",{name:"Remove PDF",exact:true}).click();
+ await expect(confirmation).toBeHidden();
+ await open(section);
+ await expect(copies).toHaveCount(1);
+ await expect(latest).toHaveCount(0);
+ expect((await f.state()).media.filter(row=>row.role==="drawing"&&row.active)).toHaveLength(1);
+ await page.goto('/project.html?project='+f.project);
+ const summary=page.locator('[data-section="summary-cad-files"]');
+ await open(summary);
+ await expect(summary.getByRole("link",{name:"Bracket.pdf",exact:true})).toHaveCount(1);
+ await expect(summary.getByRole("link",{name:"bracket.step",exact:true})).toHaveAttribute("href",file);
+});
+
+test("a lost drawing response retries the same project PDF and appears on Overview",async({page,context,request})=>{
+ const f=await setup(page,context,request),summary=page.locator('[data-section="summary-cad-files"]');
+ const ids=[];
+ await page.route("**/api/project-engine/projects/*/media",async route=>{
+  ids.push(route.request().postDataJSON().operationId);
+  if(ids.length===1){await route.fetch();await route.abort("failed");}
+  else await route.continue();
+ });
+ const plan=await drawingFile(context,"Project layout.pdf","Project layout");
+ await chooseDrawing(page,summary,plan);
+ await summary.getByRole("button",{name:"Retry save",exact:true}).click();
+ const link=summary.getByRole("link",{name:plan.name,exact:true});
+ await expect(link).toBeVisible();
+ expect(ids).toHaveLength(2);expect(ids[0]).toBe(ids[1]);
+ const state=await f.state();
+ expect(state.files).toHaveLength(1);
+ expect(state.media).toHaveLength(1);
+ expect(state.media[0].item_id).toBeNull();
+ await page.getByRole("button",{name:"Overview",exact:true}).click();
+ await expect(page.locator('[data-home-view="overview"]').getByRole("link",{name:plan.name,exact:true})).toBeVisible();
 });

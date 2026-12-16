@@ -128,7 +128,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(area==="records"&&path.length===4&&method==="POST"&&action==="delete")return engineJSON(await deleteUnusedRecord(db,input,project,id,body));
    if(area==="records"&&path.length===3&&method==="PATCH")return engineJSON(await commands.editRecord(db,input,project,id,body));
    if(area==="media"){
-    if(path.length===2&&method==="POST")return engineJSON(await addMedia(db,input,project,body));
+    if(path.length===2&&method==="POST")return engineJSON(await addMedia(db,input,project,body,env.PHOTOS));
     if(path.length===3&&method==="POST"&&id==="main-picture")return engineJSON(await selectMainPicture(db,input,project,body));
     if(path.length===3&&method==="POST"&&id==="reorder")return engineJSON(await reorderMedia(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await editMedia(db,input,project,id,body));
