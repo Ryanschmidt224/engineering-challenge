@@ -493,14 +493,16 @@ for(const width of [390,1440])test("project root opens summary and a single asse
  await expect(page.locator('[data-section="summary-assembly"] [data-section="engineering-file"]')).toHaveCount(0);
  await openProjectNavigation(page);
  await tree.getByRole("button",{name:"New part",exact:true}).click();await expect(page.getByLabel("Parent subassembly",{exact:true})).toHaveValue(f.assembly.occurrenceId);await page.getByRole("button",{name:"Cancel",exact:true}).click();
- await tree.getByRole("button",{name:"Tree display options",exact:true}).click();await expect(page.getByLabel("Show top assembly",{exact:true})).toBeChecked();await page.getByLabel("Show top assembly",{exact:true}).uncheck();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await page.reload();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Hide top assembly",exact:true}).click();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await page.reload();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
  await page.getByRole("menuitem",{name:"Open subassembly BOM",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Subassembly BOM",exact:true})).toBeVisible();
  expect(new URL(page.url()).searchParams.get("occurrence")).toBe(f.assembly.occurrenceId);
  await page.getByRole("button",{name:"Back to build",exact:true}).click();
  await openProjectNavigation(page);
- await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add another top-level assembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await expect(page.getByLabel("Show top assembly",{exact:true})).toHaveCount(0);
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add another top-level assembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
+ await expect(page.getByRole("menuitem",{name:/^(Show|Hide) top assembly$/})).toHaveCount(0);
+ await page.keyboard.press("Escape");
 });
 
  test("same-project page switches render cached content without loading closed history",async({page,request,context})=>{
@@ -614,6 +616,7 @@ test("switching parts keeps the tree and scroll, revalidates the snapshot and pi
  const f=await setup(page,request,context);
  const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
  const row=id=>tree.locator('[data-occurrence-id="'+id+'"]');
+ const hidden=await f.write("/items",{details:{name:"Hidden bearing"},build:{hidden:true}});
  for(let n=0;n<18;n++)await f.write("/items/"+f.part.itemId+"/placements",{parentId:f.assembly.occurrenceId});
  await page.reload();
  await expect(row(f.part.occurrenceId)).toBeVisible();
@@ -637,9 +640,10 @@ test("switching parts keeps the tree and scroll, revalidates the snapshot and pi
  await expect(prior).toHaveAttribute("aria-current","true");
  expect(await firstTree.evaluate(el=>el.isConnected)).toBe(true);
  expect(await tree.evaluate(el=>el.scrollTop)).toBe(position);
- await tree.getByRole("button",{name:"Tree display options",exact:true}).click();
- await tree.getByLabel("Show hidden parts",{exact:true}).check();
- await expect(tree.getByLabel("Show hidden parts",{exact:true})).toBeChecked();
+ await expect(row(hidden.occurrenceId)).toHaveCount(0);
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
+ await page.getByRole("menuitem",{name:"Show hidden parts",exact:true}).click();
+ await expect(row(hidden.occurrenceId)).toBeVisible();
  expect(calls).toEqual([f.base+"/state",f.base+"/state"]);
  const external=await f.write("/items",{details:{name:"External update"}});
  const updated=await clickAndWait(row(f.part.occurrenceId));

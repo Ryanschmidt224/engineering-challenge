@@ -11,7 +11,7 @@ import {
 } from "./project-root-view.js";
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
-import { node, checkbox, listCard, actions } from "./workshop-ui.js";
+import { node, listCard } from "./workshop-ui.js";
 import {
   duplicatePart,
   editItem,
@@ -22,7 +22,6 @@ import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
 let addHintShown = false;
-const filterMemory = new Set();
 export function updateTreeStatusMark(mark, status) {
   if (!mark) return;
   const complete = status === "complete";
@@ -158,90 +157,65 @@ export function renderProjectTree(
   heading.append(node("h2", "Feature tree", "project-tree-heading"));
   if (attention.header) heading.append(attention.header);
   header.append(heading);
-  const tools = node("div", "", "project-tree-tools"),
-    add = button(
-      "New part",
-      () =>
-        addWithHint(ctx, () =>
-          editItem(ctx, null, null, { parentId: newPartParent }),
-        ),
-      { variant: "quiet", small: true },
-    ),
-    filters = node("details", "", "project-tree-filters"),
-    filterTitle = node(
-      "summary",
-      "Show / hide",
-      "ui-button ui-button--quiet ui-button--small",
-    );
-  filterTitle.setAttribute("aria-label", "Tree display options");
-  filterTitle.setAttribute("role", "button");
-  filters.open = filterMemory.has(ctx.projectId);
-  filterTitle.setAttribute("aria-expanded", String(filters.open));
-  filters.addEventListener("toggle", () => {
-    filterTitle.setAttribute("aria-expanded", String(filters.open));
-    if (filters.open) filterMemory.add(ctx.projectId);
-    else filterMemory.delete(ctx.projectId);
-  });
-  filters.append(
-    filterTitle,
-    checkbox("Show hidden parts", showHidden, onShowHidden),
-    checkbox("Show documents", showDocuments, onShowDocuments),
-    checkbox("Show Workshop items", showWorkshop, onShowWorkshop),
+  const add = button(
+    "New part",
+    () =>
+      addWithHint(ctx, () =>
+        editItem(ctx, null, null, { parentId: newPartParent }),
+      ),
+    { variant: "quiet", small: true },
   );
-  if (assembly)
-    filters.append(
-      checkbox("Show top assembly", showTopAssembly, (value) => {
-        setShowAssemblyRow(ctx.projectId, value);
-        onShowAssembly();
-      }),
-    );
+  heading.append(add);
   const selectedIds = new Set(),
     checkboxes = new Map(),
     rows = new Map(),
     selection = node("div", "", "project-tree-selection-tools"),
     selectionCount = node("span"),
-    selectItems = button("Select items", () => setSelecting(!selecting), {
-      variant: "quiet",
-      small: true,
-    }),
     moveSelected = button(
       "Move selected",
       () => moveSelectedPlacements(ctx, [...selectedIds]),
       { small: true },
     );
-  selectItems.setAttribute("aria-pressed", "false");
   selection.hidden = true;
   selectionCount.setAttribute("aria-live", "polite");
-  selection.append(selectionCount, moveSelected);
-  let selecting = false,
-    anchor = selectedOccurrence;
+  selection.append(
+    selectionCount,
+    moveSelected,
+    button("Clear selection", () => clearSelection(true), {
+      variant: "quiet",
+      small: true,
+    }),
+  );
+  let anchor = selectedOccurrence;
   function syncSelection() {
+    selection.hidden = selectedIds.size === 0;
     selectionCount.textContent = selectedIds.size + " selected";
-    moveSelected.disabled = !selectedIds.size;
-  }
-  function setSelecting(value) {
-    selecting = value;
-    selectItems.setAttribute("aria-pressed", String(value));
-    selection.hidden = !value;
-    if (!value) {
-      selectedIds.clear();
-      anchor = selectedOccurrence;
-    }
     for (const [id, input] of checkboxes) {
-      input.hidden = !value;
+      input.hidden = selection.hidden;
       input.checked = selectedIds.has(id);
     }
-    syncSelection();
   }
+  function clearSelection(restoreFocus = false) {
+    const previous = rows.get(anchor);
+    selectedIds.clear();
+    anchor = selectedOccurrence;
+    syncSelection();
+    if (restoreFocus) (previous || add).focus({ preventScroll: true });
+  }
+  nav.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && selectedIds.size) {
+      event.preventDefault();
+      clearSelection(true);
+    }
+  });
   function setSelected(id, checked) {
     anchor = id;
     if (checked) selectedIds.add(id);
     else selectedIds.delete(id);
-    checkboxes.get(id).checked = checked;
-    syncSelection();
+    if (!selectedIds.size) clearSelection(true);
+    else syncSelection();
   }
   function selectRange(id, keepSelection) {
-    if (!selecting) setSelecting(true);
     const visible = [...nav.querySelectorAll("[data-occurrence-id]")]
         .filter((row) => !row.closest("[hidden]"))
         .map((row) => row.dataset.occurrenceId),
@@ -255,11 +229,9 @@ export function renderProjectTree(
       Math.max(start, end) + 1,
     ))
       selectedIds.add(selected);
-    for (const [key, input] of checkboxes) input.checked = selectedIds.has(key);
     syncSelection();
   }
-  tools.append(add, selectItems, filters);
-  header.append(tools, selection);
+  header.append(selection);
   nav.append(header);
   let dragging = null,
     busy = false,
@@ -389,6 +361,37 @@ export function renderProjectTree(
     contextMenu(add, event, rootActions());
   };
 
+  // Keep view-only actions on the project, including access to legacy document rows.
+  const workshopIds = new Set(state.selections.map((entry) => entry.id));
+  const viewActions = () => {
+    const options = [];
+    const active = state.occurrences.filter(tree.active);
+    function toggle(label, shown, change) {
+      options.push({
+        label: (shown ? "Hide " : "Show ") + label,
+        run: () => change(!shown),
+      });
+    }
+    if (assembly)
+      toggle("top assembly", showTopAssembly, (value) => {
+        setShowAssemblyRow(ctx.projectId, value);
+        onShowAssembly();
+      });
+    if (active.some((row) => row.hidden))
+      options.push({
+        label: showHidden ? "Hide marked parts" : "Show hidden parts",
+        run: () => onShowHidden(!showHidden),
+      });
+    if (
+      active.some(
+        (row) => tree.definitions.get(row.item_id).kind === "document",
+      )
+    )
+      toggle("documents", showDocuments, onShowDocuments);
+    if (active.some((row) => workshopIds.has(row.item_id)))
+      toggle("Workshop items", showWorkshop, onShowWorkshop);
+    return options;
+  };
   const rootActions = () => [
     ...addActions(rootParent),
     ...(combined
@@ -413,6 +416,7 @@ export function renderProjectTree(
           },
         ]
       : []),
+    ...viewActions(),
   ];
   const root = listCard("", () => ctx.navigate(ctx.projectId)),
     rootMore = button("⋯", () => contextMenu(rootMore, null, rootActions()), {
@@ -425,7 +429,7 @@ export function renderProjectTree(
     rows.get(selectedOccurrence)?.setAttribute("aria-current", "false");
     selectedOccurrence = id;
     anchor = id;
-    if (selecting) setSelecting(false);
+    if (selectedIds.size) clearSelection();
     root.setAttribute(
       "aria-current",
       String(projectSelected || !!(combined && id === assembly.occurrence.id)),
@@ -486,8 +490,7 @@ export function renderProjectTree(
       const definition = tree.definitions.get(occurrence.item_id);
       if (
         (!showDocuments && definition.kind === "document") ||
-        (!showWorkshop &&
-          state.selections.some((selection) => selection.id === definition.id))
+        (!showWorkshop && workshopIds.has(definition.id))
       )
         continue;
       const item = tree.definitions.get(occurrence.item_id),
@@ -496,8 +499,7 @@ export function renderProjectTree(
         row = listCard("", (event) => {
           if (event.shiftKey)
             selectRange(occurrence.id, event.ctrlKey || event.metaKey);
-          else if (selecting || event.ctrlKey || event.metaKey) {
-            if (!selecting) setSelecting(true);
+          else if (selectedIds.size || event.ctrlKey || event.metaKey) {
             setSelected(occurrence.id, !selectedIds.has(occurrence.id));
           } else {
             anchor = occurrence.id;
@@ -563,6 +565,13 @@ export function renderProjectTree(
                 },
               ]),
           {
+            label: selectedIds.has(occurrence.id) ? "Deselect" : "Select",
+            run: () => {
+              setSelected(occurrence.id, !selectedIds.has(occurrence.id));
+              row.focus({ preventScroll: true });
+            },
+          },
+          {
             label: "Move placement",
             run: () => placementEditor(local, { occurrence }),
           },
@@ -597,13 +606,14 @@ export function renderProjectTree(
       row.draggable = true;
       row.title =
         partLabel(item) +
-        "\nShift-click to select a range. Drag to move or reorder. Right-click for actions.";
+        "\nShift-click to select a range. Ctrl or ⌘-click to toggle an item. Drag to move or reorder. Right-click for actions.";
       row.ondragstart = (event) => {
         if (busy) {
           event.preventDefault();
           return;
         }
-        if (selecting && !selectedIds.has(occurrence.id)) setSelecting(false);
+        if (selectedIds.size && !selectedIds.has(occurrence.id))
+          clearSelection();
         dragging = selectedIds.size > 1 ? [...selectedIds] : occurrence.id;
         latestDrop = null;
         event.stopPropagation();

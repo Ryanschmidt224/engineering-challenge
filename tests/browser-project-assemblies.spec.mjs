@@ -15,7 +15,7 @@ for(const width of [1440,390])test("oversized Archive explains the preview rule 
  await page.setViewportSize({width,height:1000});const f=await start(page,request,context),base="/api/project-engine/projects/"+f.projectId,origin="http://127.0.0.1:4173";let revision=(await f.state()).project.revision;
  const write=async(path,data)=>{const response=await context.request.post(base+path,{headers:{origin},data:{operationId:crypto.randomUUID(),expectedRevision:revision,...data}});expect(response.ok(),await response.text()).toBe(true);const result=await response.json();revision=result.revision;return result;};
  const assembly=await write("/items",{details:{name:"Large assembly",is_assembly:true}}),part=await write("/items",{details:{name:"Repeated bracket"},parentId:assembly.occurrenceId});for(let n=0;n<99;n++)await write("/items/"+part.itemId+"/placements",{parentId:assembly.occurrenceId});
- await page.reload();await openProjectNavigation(page);await page.getByRole("button",{name:"Tree display options",exact:true}).click();await page.getByLabel("Show top assembly",{exact:true}).check();let requests=0;page.on("request",request=>{if(/archive-preview|\/archive$/.test(request.url()))requests++;});
+ await page.reload();await openProjectNavigation(page);await expect(page.locator('[data-occurrence-id="'+assembly.occurrenceId+'"]')).toBeVisible();let requests=0;page.on("request",request=>{if(/archive-preview|\/archive$/.test(request.url()))requests++;});
  await page.getByRole("navigation",{name:"Feature tree"}).locator('[data-occurrence-id="'+assembly.occurrenceId+'"]').click({button:"right"});const archive=page.getByRole("menuitem",{name:"Archive subassembly (over 100 placements)",exact:true});await expect(archive).toBeVisible();await page.screenshot({path:testInfo.outputPath("archive-limit-before-action.png"),fullPage:false});await archive.click();await expect(page.locator("[data-notice]")).toContainText("Archive is limited to 100 placements per action");expect(requests).toBe(0);expect((await f.state()).occurrences.filter(row=>row.removed_at)).toHaveLength(0);
 });
 for(const width of [1440,390])test("nested custom and Workshop parts, BOM, frozen selection and atomic archive group at "+width+"px",async({page,request,context},testInfo)=>{
@@ -112,20 +112,31 @@ for (const width of [390, 1440]) {
   await openProjectNavigation(page);
   const tree = page.getByRole("navigation",{name:"Feature tree",exact:true});
   const row = item => tree.locator('[data-occurrence-id="' + item.occurrenceId + '"]');
-  const select = tree.getByRole("button",{name:"Select items",exact:true});
+  const head=tree.locator(".project-tree-header");
+  await expect(head.getByRole("button",{name:"New part",exact:true})).toBeVisible();
+  await expect(head.getByRole("button",{name:"Select items",exact:true})).toHaveCount(0);
+  await expect(head.getByRole("button",{name:"Tree display options",exact:true})).toHaveCount(0);
+  await expect(head).not.toContainText("Show / hide");
+  expect(await head.evaluate(el=>{
+    const a=el.querySelector("h2").getBoundingClientRect(),b=el.querySelector("button").getBoundingClientRect();
+    return a.right<=b.left && a.top<b.bottom && b.top<a.bottom;
+  })).toBe(true);
   const move = tree.getByRole("button",{name:"Move selected",exact:true});
   const requests = [];
   page.on("request",request=> {
    if (request.url().endsWith("/occurrences/move")) requests.push(request.postDataJSON());
   });
   await expect(move).toBeHidden();
-  if (width === 1440) await row(bracket).click({modifiers:["Control"]});
-  else {
-   await select.click();
-   await expect(move).toBeDisabled();
-   await tree.getByRole("checkbox",{name:/Select.*Bearing bracket/}).check();
+  if (width === 1440) {
+   await row(bracket).click({modifiers:["Control"]});
+   await row(bracket).press("Escape");
+   await expect(move).toBeHidden();
+   await row(bracket).click({modifiers:["Meta"]});
+  } else {
+   await tree.getByRole("button",{name:"Actions for Bearing bracket",exact:true}).click();
+   await page.getByRole("menuitem",{name:"Select",exact:true}).click();
   }
-  await expect(select).toHaveAttribute("aria-pressed","true");
+  await expect(tree.getByRole("checkbox",{name:/Select.*Bearing bracket/})).toBeChecked();
   await row(group).click();
   await expect(tree.getByText("2 selected",{exact:true})).toBeVisible();
   await move.click();
@@ -183,6 +194,9 @@ test("Shift-click selects visible rows and group drag reorders, moves and undoes
   if(req.method()==="POST"&&/\/occurrences\/(move|undo-move|[^/]+\/reorder)$/.test(req.url()))
    sent.push({path:new URL(req.url()).pathname,payload:req.postDataJSON()});
  });
+ await selectRange();
+ await tree.getByRole("button",{name:"Clear selection",exact:true}).click();
+ await expect(tree.locator(".project-tree-select:visible")).toHaveCount(0);
  await selectRange();
  const box=await row(other).boundingBox();
  await row(last).dragTo(row(other),{targetPosition:{x:box.width/2,y:box.height-2}});
