@@ -62,7 +62,17 @@ test("Copy to Workshop opens a reviewed product draft and leaves the project unt
 });
 test("tree visibility filters and BOM grouping do not change saved membership",async({page,request,context})=>{
  const f=await start(page,request,context),familyId=await family(context);await f.write("/items",{details:{name:"Drawing notes",kind:"document"}});await f.write("/workshop-items",{name:"Workshop controller",selection:{familyId,productId:null,expectedFamilyRevision:1,expectedProductRevision:null},requirements:{}});await f.write("/items",{details:{name:"Controller frame",is_assembly:true}});await f.open();const before=await f.state(),tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
- await expect(tree).toContainText("Drawing notes");await tree.getByRole("button",{name:"Tree display options",exact:true}).click();await tree.getByLabel("Show documents",{exact:true}).uncheck();await expect(tree).not.toContainText("Drawing notes");await tree.getByLabel("Show Workshop items",{exact:true}).uncheck();await expect(tree).not.toContainText("Workshop controller");await tree.getByLabel("Show documents",{exact:true}).check();await expect(tree).toContainText("Drawing notes");
+ const toggle=async(name)=>{
+  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
+  await page.getByRole("menuitem",{name,exact:true}).click();
+ };
+ await expect(tree).toContainText("Drawing notes");
+ await toggle("Hide documents");
+ await expect(tree).not.toContainText("Drawing notes");
+ await toggle("Hide Workshop items");
+ await expect(tree).not.toContainText("Workshop controller");
+ await toggle("Show documents");
+ await expect(tree).toContainText("Drawing notes");
  await page.getByRole("button",{name:"Open BOM",exact:true}).click();
  await page.getByRole("button",{name:"Filters",exact:true}).click();
  await page.getByLabel("BOM grouping",{exact:true}).selectOption("type");
