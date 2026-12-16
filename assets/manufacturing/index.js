@@ -1,3 +1,4 @@
+import { manufacturingProgress } from "./progress.js";
 import { manufacturingDisplay, bindColumns } from "./display.js";
 import {
   operationSpecs,
@@ -72,6 +73,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const display = manufacturingDisplay(section.root, content);
   tabs.append(operations, batches, builds);
   nav.append(tabs, display.button, add);
+  const progress = manufacturingProgress(
+    section,
+    tabs,
+    content,
+    switchView,
+    directory,
+  );
   section.body.append(nav, display.panel, status, content);
   const expanded = new Set(resume?.operation ? [resume.operation] : []),
     entryDrafts = new Map(),
@@ -104,6 +112,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   mountAttentionSummary(ctx, section, {
     prepare() {
       if (view !== "operations") switchView("operations");
+      progress.reveal();
     },
   });
   function switchView(next) {
@@ -144,7 +153,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     content.classList.toggle("mfg-records", showBuilds);
     if (showBuilds) renderBuilds(content, draft, render);
     else if (view === "batches") routes.mountBatches();
-    else renderOperations();
+    else if (view === "operations") renderOperations();
+    if (view !== "operations") updateTasks();
     draft.update();
   }
   function operationRoot(op) {
@@ -284,7 +294,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     focus(op);
   }
   function updateTasks() {
-    if (view !== "operations") return;
+    if (view !== "operations")
+      return progress(draft.plan.operations, routes, view, operationRoot);
     for (const op of draft.plan.operations) {
       const row = operationRoot(op);
       if (!row) continue;
@@ -304,6 +315,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       );
       link.title = "View " + op.title + " in My tasks";
     }
+    progress(draft.plan.operations, routes, view, operationRoot);
     display.apply();
     refreshHandoffs();
   }
@@ -353,6 +365,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       "Details for " + (op.title || "operation"),
     );
     reveal.setAttribute("aria-expanded", String(expanded.has(op.id)));
+    if (op.title.trim()) {
+      const mark = node("span", "", "mfg-mark");
+      mark.setAttribute("aria-hidden", "true");
+      reveal.append(mark);
+    }
     reveal.append(icon(expanded.has(op.id) ? "down" : "right"));
     const count = childCount(reveal);
     const updateCount = () => count(op.details.length, op.setups?.length ?? 0);

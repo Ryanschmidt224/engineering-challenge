@@ -110,7 +110,7 @@ export function routeWorkspace({
     for (const slot of content.querySelectorAll(".route-host")) slot.redraw();
     updateTasks();
   }
-  // Load only when the user opens Manufacturing. A project save invalidates
+  // The collapsed header also needs current handoffs. A project save invalidates
   // operation candidates, even if the inventory ledger did not change.
   function read() {
     if (requested || saving) return;
@@ -152,6 +152,15 @@ export function routeWorkspace({
     )
       read();
   }
+  requestAnimationFrame(() => {
+    if (
+      section.root.isConnected &&
+      !section.root.open &&
+      !state &&
+      draft.plan.operations.length
+    )
+      read();
+  });
   let resumed = !!resume?.state;
   section.root.addEventListener("toggle", () => {
     if (resumed) {
@@ -344,6 +353,24 @@ export function routeWorkspace({
     mount(host, null, (context) => renderBatches(host, context, ui));
   }
   return {
+    batchFor(op) {
+      return (
+        activeBatch(op) ||
+        (op.progress?.stage === "completed"
+          ? state?.batches
+              .filter((b) => matches(b) && b.opId === op.id && b.completedAt)
+              .sort((a, b) =>
+                String(b.completedAt).localeCompare(String(a.completedAt)),
+              )[0]
+          : undefined)
+      );
+    },
+    get team() {
+      return state?.team;
+    },
+    get unavailable() {
+      return !!failed;
+    },
     bindOperation,
     locked,
     status,

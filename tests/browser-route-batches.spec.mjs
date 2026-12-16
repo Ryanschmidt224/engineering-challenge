@@ -128,6 +128,31 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
     .selectOption({ label: "Wes" });
   await click("Save route");
   await expect(view.locator(".route-now")).toContainText("Wes");
+  await click("Operations");
+  const header = view.locator(":scope > summary");
+  await expect(header).toContainText("Clean & package");
+  await expect(header).toContainText("0 of 1 done");
+  await expect(header).toContainText("Wes · Step 2 of 10");
+  await header.click();
+  await expect(header).toContainText("Clean & package");
+  await header.click();
+  const reveal = view.locator(".mfg-reveal");
+  if ((await reveal.getAttribute("aria-expanded")) === "false")
+    await reveal.click();
+  const timeline = view.locator(".mfg-timeline");
+  await expect(timeline.locator('[aria-current="step"]')).toContainText("Wes");
+  await expect(timeline.locator('[data-phase="done"]')).toHaveCount(1);
+  await expect(timeline).toContainText("A1");
+  await view.screenshot({ path: testInfo.outputPath("progress.png") });
+  await page.setViewportSize({ width: 390, height: 850 });
+  await expect(timeline.locator('[aria-current="step"]')).toBeVisible();
+  expect(
+    await timeline.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  await click("Completed Steps");
+  await expect(view.locator(".mfg-finished")).toContainText("Mill & label");
+  await click("Batches");
   await view.screenshot({ path: testInfo.outputPath("batch-steps.png") });
   await click("Confirm on B1");
   await click("Create PO");
@@ -176,6 +201,11 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   expect((await inventory()).items[0].onHand).toBe(10);
   await click("Operations");
   await expect(view.locator(".mfg-task")).toHaveText("Completed");
+  await expect(header).toContainText("1 of 1 done");
+  await view.getByLabel("Hide completed").check();
+  await expect(view.locator(".mfg-operation")).toBeHidden();
+  await view.getByLabel("Hide completed").uncheck();
+  await expect(view.locator(".mfg-operation")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto(url(b, { batch: lot.batchId }));
   await expect(button(view, "Confirm pickup")).toBeVisible();
