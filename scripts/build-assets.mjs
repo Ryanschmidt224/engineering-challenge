@@ -10,6 +10,7 @@ const pages = [
   "website-settings",
   "tasks",
   "inventory",
+  "vendor",
   "workshop",
   "knowledge",
   "calculators",

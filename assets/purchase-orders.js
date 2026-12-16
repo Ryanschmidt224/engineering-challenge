@@ -1,3 +1,4 @@
+import { vendorBuyer } from "./vendor-buyer.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
@@ -311,7 +312,24 @@ function receiptHistory(order) {
 }
 
 function detail(root, ctx, order) {
-  root.append(orderActions(ctx, order));
+  const toolbar = orderActions(ctx, order);
+  root.append(toolbar);
+  if (order.orderedAt) {
+    const panel = node("div");
+    panel.id = "order-vendor-panel";
+    panel.hidden = true;
+    const toggle = button("Vendor portal", () => {
+      if (!panel.childElementCount) panel.append(vendorBuyer(order));
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    toggle.setAttribute("aria-controls", panel.id);
+    toggle.setAttribute("aria-expanded", "false");
+    toolbar.append(toggle);
+    root.append(panel);
+    if (new URLSearchParams(location.search).get("portal") === "1")
+      toggle.click();
+  }
   const sheet = node("article", "", "purchase-document");
   const heading = node("div", "", "purchase-title");
   heading.append(node("h2", order.number), status(order));

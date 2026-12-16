@@ -1,3 +1,4 @@
+import { vendorProgress } from "./vendor-store.js";
 import { taskIdentity } from "./team.js";
 import { applyInventory } from "./inventory-model.js";
 import { loadInventory, commitInventory } from "./inventory-store.js";
@@ -65,6 +66,11 @@ function blockedOrder(order, directory) {
 export async function orderTasks(db, identity) {
   const { directory, ownerId, personId, admin } = identity;
   const { orders, revision } = await loadInventory(db, ownerId, "orders");
+  const progress = orders.some((order) =>
+    ["ordered", "partial"].includes(order.status),
+  )
+    ? await vendorProgress(db, ownerId)
+    : new Map();
   return orders
     .filter(
       (order) =>
@@ -80,6 +86,21 @@ export async function orderTasks(db, identity) {
       const vendor = order.vendor;
       const count = order.lines.length;
       const action = blocked || done ? null : draft ? "place" : "receive";
+      const portal = !done && progress.get(order.id);
+      const pending = portal && portal.decision === "";
+      const updates = portal
+        ? [
+            ...(pending
+              ? [admin ? "Review vendor request" : "Awaiting owner approval"]
+              : []),
+            ...(portal.ship
+              ? ["Ship by " + portal.ship]
+              : portal.active
+                ? ["Awaiting vendor confirmation"]
+                : []),
+            ...(!portal.active ? ["Vendor link inactive"] : []),
+          ]
+        : [];
       return {
         projectId: "purchasing",
         projectName: "Purchase orders",
@@ -110,12 +131,15 @@ export async function orderTasks(db, identity) {
               : "",
         quantity: count + (count === 1 ? " line" : " lines"),
         vendor,
+        ...(portal && { vendorUpdate: updates.join(" · ") }),
         assignee: person?.name || order.buyer,
         assigneeId: order.buyerId,
         notificationId:
           done || blocked
             ? ""
-            : [order.id, order.buyerId, order.status].join("/"),
+            : [order.id, order.buyerId, order.status, portal?.last_event]
+                .filter(Boolean)
+                .join("/"),
         blocked,
         revision,
         expectedDate: order.expectedDate,

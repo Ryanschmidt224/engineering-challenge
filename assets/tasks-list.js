@@ -16,7 +16,10 @@ function workLink(task, text) {
   if (isOrder(task)) {
     link.href =
       "/inventory.html?" +
-      new URLSearchParams({ order: task.opId }) +
+      new URLSearchParams({
+        order: task.opId,
+        ...(task.vendorUpdate && { portal: "1" }),
+      }) +
       "#orders";
     return link;
   }
@@ -80,6 +83,7 @@ function progress(task) {
   status.append(node("strong", label));
   const detail = stepDetail(task);
   if (detail) status.append(node("span", detail));
+  if (task.vendorUpdate) status.append(node("span", task.vendorUpdate));
   const events =
     isOrder(task) && task.completedAt
       ? [{ at: task.completedAt }]
