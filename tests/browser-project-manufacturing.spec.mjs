@@ -313,6 +313,8 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   }
   await page.reload();
   await view.locator(":scope > summary").click();
+  await expect(rows.first().locator(".mfg-overview")).toBeVisible();
+  await view.getByRole("button", { name: "Show fields", exact: true }).click();
   await expect(
     rows.first().getByLabel("Assigned to", { exact: true }),
   ).toHaveValue("Ryan");
@@ -589,8 +591,14 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
   const view = page.locator('[data-section="manufacturing"]');
   const rows = view.locator("[data-mfg-operation]");
   const op = rows.first();
-  const show = () => view.locator(":scope > summary").click();
+  const show = async () => {
+    await view.locator(":scope > summary").click();
+    await view
+      .getByRole("button", { name: "Show fields", exact: true })
+      .click();
+  };
   await show();
+  await expect(op.locator(".mfg-overview")).toContainText("Needs assignee");
   await expect(op.getByLabel("Vendor name", { exact: true })).toHaveValue(
     "Phx heat treat",
   );
@@ -706,6 +714,19 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   const mill = rows.nth(0),
     outside = rows.nth(1),
     inspect = rows.nth(2);
+  const progress = view.locator(".mfg-progress");
+  const checkOverview = async (row, ...labels) => {
+    const overview = row.locator(".mfg-overview");
+    await expect(overview).toBeVisible();
+    for (const label of labels)
+      await expect(overview).toContainText(label, { useInnerText: true });
+  };
+  await button(view, "Hide fields").click();
+  await expect(progress).toContainText("Operation 1 of 3");
+  await expect(mill.locator(".mfg-type")).toBeHidden();
+  await checkOverview(mill, "Mill", "Ready to start", "Ryan");
+  await checkOverview(outside, "Heat treat", "Next operation", "Wes");
+  await checkOverview(inspect, "Inspect", "Not started", "Wyatt");
   const open = async (row) => row.locator(".mfg-reveal").click();
   await open(mill);
   await button(mill, "Add instructions").click();
@@ -723,6 +744,11 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   });
   await button(mill, "Complete operation").click();
   await expect(outside.locator(".mfg-task")).toHaveText("Ready to order");
+  await expect(progress).toContainText("Operation 2 of 3");
+  await expect(progress).toContainText("1 of 3 complete");
+  await checkOverview(mill, "Mill", "Complete", "Ryan");
+  await checkOverview(outside, "Heat treat", "Ready to order", "Wes");
+  await checkOverview(inspect, "Inspect", "Next operation", "Wyatt");
   await expect(mill.locator(".mfg-type")).toBeDisabled();
   await open(outside);
   await button(outside, "Mark ordered").click();
@@ -733,6 +759,8 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   await expect(inspect.locator(".mfg-task")).toHaveText("Upcoming");
   await button(outside, "Complete operation").click();
   await expect(inspect.locator(".mfg-task")).toHaveText("Ready");
+  await expect(progress).toContainText("Operation 3 of 3");
+  await checkOverview(inspect, "Inspect", "Ready to start", "Wyatt");
   const tasks = async () =>
     (await (await context.request.get("/api/tasks")).json()).tasks;
   expect(
@@ -747,6 +775,7 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   await button(outside, "Undo order").click();
   await button(mill, "Reopen").click();
   await expect(mill.locator(".mfg-task")).toHaveText("Ready");
+  await expect(progress).toContainText("Operation 1 of 3");
   await mill.getByLabel("Setup time", { exact: true }).fill("12");
   await mill.getByLabel("Setup time", { exact: true }).blur();
   await expect.poll(async () => (await f.plan()).operations[0].setup).toBe(12);

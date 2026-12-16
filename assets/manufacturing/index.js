@@ -6,7 +6,6 @@ import {
   hasSpecEdits,
 } from "./spec-editor.js";
 import { assignmentCell, assignmentDirectory } from "./assignment.js";
-import { operationStatus } from "./workflow.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { flagField, mountAttentionSummary } from "../project-attention.js";
@@ -72,7 +71,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const nav = node("div", "", "mfg-toolbar");
   const display = manufacturingDisplay(section.root, content);
   tabs.append(operations, batches, builds);
-  nav.append(tabs, display.button, add);
+  nav.append(tabs, display.fields, display.button, add);
   const progress = manufacturingProgress(
     section,
     tabs,
@@ -113,6 +112,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     prepare() {
       if (view !== "operations") switchView("operations");
       progress.reveal();
+      display.showFields();
     },
   });
   function switchView(next) {
@@ -161,7 +161,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     return content.querySelector('[data-mfg-operation="' + op.id + '"]');
   }
   function focus(op, selector = ".mfg-type") {
-    const control = op ? operationRoot(op)?.querySelector(selector) : add;
+    let control = op ? operationRoot(op)?.querySelector(selector) : add;
+    if (op && control && !control.getClientRects().length)
+      control = operationRoot(op)?.querySelector(".mfg-reveal");
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: "nearest" });
   }
@@ -236,7 +238,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       )
         closeChoice();
     });
-    if (op) operationRoot(op).firstElementChild.after(chooser);
+    if (op)
+      operationRoot(op).querySelector(".mfg-operation-line").after(chooser);
     else nav.append(chooser);
     chooser.querySelector("input").focus({ preventScroll: true });
     chooser.querySelector("input").select();
@@ -253,6 +256,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       : list.length;
     setOperationSpecs(op, undefined, ctx, item);
     list.splice(position, 0, op);
+    display.showFields();
     draft.save();
     render();
     focus(op, ".mfg-person input");
@@ -294,28 +298,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     focus(op);
   }
   function updateTasks() {
-    if (view !== "operations")
-      return progress(draft.plan.operations, routes, view, operationRoot);
-    for (const op of draft.plan.operations) {
-      const row = operationRoot(op);
-      if (!row) continue;
-      const state =
-        routes.status(op) || operationStatus(draft.plan.operations, op);
-      row.showReferences(state);
-      const link = row.querySelector(".mfg-task");
-      const missing =
-        !routes.locked(op) && state.bucket === "ready"
-          ? directory.blocker(op)
-          : "";
-      row.dataset.bucket = missing ? "blocked" : state.bucket;
-      link.textContent = missing || state.label;
-      link.setAttribute(
-        "aria-label",
-        op.title + " · " + link.textContent + " · My tasks",
-      );
-      link.title = "View " + op.title + " in My tasks";
-    }
     progress(draft.plan.operations, routes, view, operationRoot);
+    if (view !== "operations") return;
     display.apply();
     refreshHandoffs();
   }
@@ -370,10 +354,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       mark.setAttribute("aria-hidden", "true");
       reveal.append(mark);
     }
-    reveal.append(icon(expanded.has(op.id) ? "down" : "right"));
+    const overview = node("span", "", "mfg-overview");
+    overview.append(node("strong", op.title || "Choose operation"));
+    reveal.append(overview);
     const count = childCount(reveal);
     const updateCount = () => count(op.details.length, op.setups?.length ?? 0);
     updateCount();
+    reveal.append(icon(expanded.has(op.id) ? "down" : "right"));
     const name = op.title || "Choose operation";
     const typeCell = node("div", "", "mfg-title project-field-with-flag");
     const type = action("", () => openChoice(op));
@@ -482,7 +469,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         },
         hasDraft: hasDraft(),
       });
-      operationRoot(op).firstElementChild.after(toolbar);
+      operationRoot(op).querySelector(".mfg-operation-line").after(toolbar);
       toolbar.querySelector("button")?.focus();
     });
     function hasDraft() {
@@ -496,10 +483,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     options.setAttribute("aria-expanded", "false");
     options.classList.add("mfg-more");
     options.append(icon("more"));
-    row.append(reveal, typeCell, source, assignee, task, measures, options);
-    root.append(row, panel);
+    row.append(typeCell, source, assignee, task, measures, options);
+    root.append(reveal, row, panel);
     bindColumns(root, {
-      reveal,
+      line: row,
       title: typeCell,
       source,
       assignee,

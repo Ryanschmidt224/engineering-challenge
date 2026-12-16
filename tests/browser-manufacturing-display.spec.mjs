@@ -130,6 +130,9 @@ test("Manufacturing keeps tabs below its header, adds operations by dropdown and
   await button(view, "Done").click();
   await page.reload();
   await summary.click();
+  await expect(row.locator(".mfg-overview")).toContainText("Mill");
+  await expect(vendor).toBeHidden();
+  await button(view, "Show fields").click();
   await expect(vendor).toBeVisible();
   await expect(setup).toBeHidden();
   await reveal.click();
