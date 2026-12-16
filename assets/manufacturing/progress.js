@@ -55,7 +55,7 @@ function timeline(batch, team, collapsed) {
     info.append(node("span", "Follow-up · " + owner(step)));
   if (nextText) info.append(node("span", "Next · " + nextText));
   const list = node("ol");
-  list.setAttribute("aria-label", "Batch steps");
+  list.setAttribute("aria-label", "Batch sequence");
   steps.forEach((s, i) => {
     const li = node("li"),
       desc = node("span", "", "mfg-step-text");
@@ -86,7 +86,7 @@ function timeline(batch, team, collapsed) {
   );
   function sync() {
     list.hidden = collapsed.has(batch.id);
-    toggle.textContent = list.hidden ? "Show steps" : "Hide steps";
+    toggle.textContent = list.hidden ? "Show step list" : "Hide step list";
     toggle.setAttribute("aria-expanded", String(!list.hidden));
   }
   sync();

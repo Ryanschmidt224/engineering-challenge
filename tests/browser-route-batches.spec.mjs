@@ -160,10 +160,10 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await expect(timeline.locator('[data-phase="done"]')).toBeHidden();
   await expect(current).toBeVisible();
   await hideSteps.uncheck();
-  await click("Hide steps");
+  await click("Hide step list");
   await expect(current).toBeHidden();
   await expect(overview).toContainText("Step 2 of 10");
-  await click("Show steps");
+  await click("Show step list");
   await view.screenshot({ path: testInfo.outputPath("progress.png") });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 });
