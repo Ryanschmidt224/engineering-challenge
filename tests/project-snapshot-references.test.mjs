@@ -8,6 +8,39 @@ const saved=async(f,eventId)=>(await f.call("/history/"+eventId)).result.event.p
 const raw=async(f,eventId)=>JSON.parse((await f.db.prepare("SELECT payload FROM engine_events WHERE project_id=? AND id=?").bind(f.projectId,eventId).first()).payload).snapshot;
 const valueCount=async f=>(await f.db.prepare("SELECT count(*) AS n FROM engine_snapshot_values WHERE project_id=?").bind(f.projectId).first()).n;
 
+test("part and assembly revisions retain their own active PDF drawings, outside instruction history",async t=>{
+ const f=await fixture();t.after(()=>f.db.close());
+ const post=async(path,data={})=>{
+  const response=await f.call(path,"POST",data);
+  assert.equal(response.status,200,JSON.stringify(response.result));
+  return response.result;
+ };
+ const drawing=async(itemId,name)=>{
+  const {fileId}=await upload(f,name,"%PDF-1.4\n% "+name+"\n%%EOF\n","support",{contentType:"application/pdf"});
+  const {mediaIds:[mediaId]}=await post("/media",{role:"drawing",itemId,fileId});
+  return mediaId;
+ };
+ const names=snapshot=>snapshot.files.map(file=>file.name).sort();
+ const assembly=await post("/items",{details:{name:"Parent assembly",is_assembly:true}});
+ const placement=(await f.call("/state")).result.occurrences.find(row=>row.item_id===f.itemId);
+ assert.equal((await f.call("/occurrences/"+placement.id,"PATCH",{parentId:assembly.occurrenceId})).status,200);
+ const step=await post("/items/"+f.itemId+"/steps",{title:"Inspect the bracket"});
+ await drawing(null,"project.pdf");
+ await drawing(assembly.itemId,"assembly.pdf");
+ const first=await drawing(f.itemId,"bracket-a.pdf");
+ await drawing(f.itemId,"detail.pdf");
+ const revision=await post("/items/"+assembly.itemId+"/revisions");
+ const instruction=await post("/steps/"+step.stepId+"/revisions");
+ assert.deepEqual(names(await saved(f,instruction.eventId)),[]);
+ await post("/media/"+first+"/remove");
+ await drawing(f.itemId,"bracket-b.pdf");
+ const part=await post("/items/"+f.itemId+"/revisions");
+ assert.deepEqual(names(await saved(f,part.eventId)),["bracket-b.pdf","detail.pdf"]);
+ const original=await saved(f,revision.eventId);
+ assert.deepEqual(names(original),["assembly.pdf"]);
+ assert.deepEqual(names(original.parts.find(child=>child.item.id===f.itemId)),["bracket-a.pdf","detail.pdf"]);
+});
+
 for(const assembly of [false,true])test("1000 records can be revised, archived and recovered with exact earlier evidence on a "+(assembly?"parent assembly":"part"),async()=>{
  const f=await fixture();try{
   const file=await upload(f,"retained-drawing.dat",new TextEncoder().encode("Exact original engineering bytes"));

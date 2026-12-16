@@ -23,6 +23,16 @@
   align-items: start;
   gap: var(--space-1);
 }
+.cad-drawing {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  overflow-wrap: anywhere;
+}
+.cad-drawing time {
+  font-size: var(--text-small);
+}
 .project-cad-table > .data-table {
   min-width: 27rem;
 }

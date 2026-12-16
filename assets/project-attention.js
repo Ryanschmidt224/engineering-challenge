@@ -207,6 +207,7 @@ function fieldStillExists(state, overview, { itemId, section, field }) {
           ? overview.cadLinks
           : item?.fields.cad_links
       )?.some((record) => record.id === id);
+    case "drawing":
     case "photo":
       return state.media.some(
         (record) =>
