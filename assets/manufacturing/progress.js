@@ -201,7 +201,9 @@ function showRow(row, entry, i, next, team, collapsed, unavailable) {
     node("span", status, "mfg-state"),
     node("span", owner),
   );
-  reveal.setAttribute("aria-description", [status, owner].join(" · "));
+  // Keep the disclosure's accessible description for its live entry and setup counts.
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", [op.title, status, owner].join(" · "));
   row.querySelector(".mfg-timeline,.mfg-now")?.remove();
   if (unavailable) return;
   if (
