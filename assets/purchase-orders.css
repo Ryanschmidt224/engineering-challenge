@@ -112,6 +112,11 @@ li.purchase-row {
 .purchase-meta dd {
   font-weight: var(--font-semibold);
 }
+.purchase-table .po-specifications {
+  margin-top: var(--space-1);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
 .purchase-table {
   border-collapse: collapse;
   width: 100%;

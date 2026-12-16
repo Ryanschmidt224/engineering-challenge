@@ -3,6 +3,20 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/manufacturing/display.js",
+  "assets/manufacturing/field-settings.js",
+  "assets/manufacturing/spec-editor.js",
+  "assets/manufacturing/spec-model.js",
+  "assets/po-specifications.js",
+  "functions/api/operation-verification.js",
+  "tests/browser-manufacturing-display.spec.mjs",
+  "tests/browser-operation-fields-settings.spec.mjs",
+  "tests/browser-operation-specs.spec.mjs",
+  "tests/browser-wide-workspace.spec.mjs",
+  "tests/manufacturing-specs.test.mjs",
+  "tests/operation-verification.test.mjs",
+  "assets/website-settings-model.js",
+  "functions/api/website-settings.js",
   "assets/project-tree-search.js",
   "tests/browser-tree-search.spec.mjs",
   "tests/browser-tree-sort.spec.mjs",

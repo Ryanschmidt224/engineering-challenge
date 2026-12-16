@@ -66,3 +66,36 @@ if (typeof window !== "undefined") {
     if (document.visibilityState === "visible") refresh();
   });
 }
+
+// Each editor owns a single section of the same revisioned settings row.
+// Preserve newer edits in other sections while refusing conflicting ones.
+export async function saveWebsiteSetting(key, value, baseline) {
+  if (!["operationFields", "manufacturingDisplay"].includes(key))
+    throw Error("Choose a Manufacturing setting.");
+  const current = await loadWebsiteSettings();
+  const stored = JSON.stringify(current[key] ?? null);
+  if (stored === JSON.stringify(value)) return current;
+  if (stored !== JSON.stringify(baseline ?? null))
+    throw Object.assign(
+      Error(
+        "These settings changed elsewhere. Reload and review your changes.",
+      ),
+      { status: 409 },
+    );
+  const response = await fetch("/api/project-engine/settings", {
+    method: "PATCH",
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      expectedRevision: current.revision,
+      value: { ...current, [key]: value },
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw Object.assign(Error(data.error || "Unable to save settings."), {
+      status: response.status,
+    });
+  settingsSaved(data);
+  return data;
+}

@@ -21,7 +21,7 @@
 }
 .mfg-vendor-cost {
   container-type: inline-size;
-  grid-column: span 3;
+  grid-column: 1 / -1;
   flex-wrap: wrap;
   gap: 0.25rem 0.35rem;
   font-size: 0.8rem;
@@ -182,7 +182,7 @@
     padding-inline: 0.35rem;
   }
 }
-@container (max-width: 56rem) {
+@container (max-width: 52rem) {
   .mfg-measure::before {
     content: attr(data-measure-label);
     font-size: 0.75rem;

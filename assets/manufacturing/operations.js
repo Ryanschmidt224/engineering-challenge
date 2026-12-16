@@ -1,3 +1,4 @@
+import { websiteSettings } from "../website-settings-client.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field } from "./controls.js";
 import { operationTypes, MAX_OPERATIONS } from "./model.js";
@@ -8,18 +9,27 @@ export function operationChooser(operations, initial, choose, cancel) {
   const titles = [
     ...new Set([
       ...operationTypes,
+      ...(websiteSettings().operationFields || []).map((row) => row.title),
       ...operations.map((row) => row.title).filter(Boolean),
     ]),
   ];
   const root = edit(node("div", "", "mfg-chooser"));
   const input = field("Operation name", initial, null, { max: 80 });
   input.placeholder = "Find or type an operation";
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "Choose operation");
   input.autocomplete = "off";
   const options = node("div", "", "mfg-choices");
-  const dismiss = action("Cancel", cancel);
+  const dismiss = action("", cancel);
+  dismiss.setAttribute("aria-label", "Cancel");
+  dismiss.append(icon("close"));
   const search = node("div", "", "mfg-search");
   search.append(input, dismiss);
   root.append(search, options);
+  // Safari may blur the input without focusing the option before its click.
+  root.addEventListener("mousedown", (event) => {
+    if (event.target.closest("button")) event.preventDefault();
+  });
   const normalize = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
   let typed = false;
   function filter(event) {
@@ -74,6 +84,8 @@ export function copyOperation(original, directory) {
   const op = structuredClone(original);
   op.id = crypto.randomUUID();
   delete op.progress;
+  delete op.specs?.verify;
+  delete op.specs?.verified;
   for (const [kind, key] of [
     ["people", "assignee"],
     ["vendors", "vendor"],

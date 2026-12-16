@@ -1,3 +1,8 @@
+import {
+  appendSpecifications,
+  verificationWarning,
+  warnBeforePlacement,
+} from "./po-specifications.js";
 import { vendorBuyer } from "./vendor-buyer.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
@@ -159,7 +164,8 @@ function listing(root, ctx) {
 async function transition(ctx, order, action, caption) {
   const place = action === "place";
   const message = place
-    ? "Record " +
+    ? (warnBeforePlacement(order) ? verificationWarning + " " : "") +
+      "Record " +
       order.number +
       " for " +
       order.vendor +
@@ -218,7 +224,9 @@ function orderActions(ctx, order) {
       () => transition(ctx, order, "place", "Place order"),
       { variant: "primary" },
     );
-    place.disabled = orderAmount(order.lines) === null;
+    place.disabled =
+      orderAmount(order.lines) === null ||
+      order.lines.some((l) => l.specState?.issues.length);
     toolbar.append(place);
   } else if (
     open(order) &&
@@ -293,6 +301,7 @@ function linesTable(order, ctx) {
         node("strong", line.description),
         node("span", "Service", "muted"),
       );
+    appendSpecifications(item, line);
     if (order.routeOrder) {
       const link = manufacturingLink(
         line,
@@ -409,6 +418,19 @@ function detail(root, ctx, order) {
         "purchase-warning",
       ),
     );
+  if (order.status === "draft") {
+    const missing = order.lines.some((l) => l.specState?.issues.length);
+    if (missing || warnBeforePlacement(order))
+      root.append(
+        node(
+          "p",
+          missing
+            ? "Complete the required specifications or drawings and save the draft in Manufacturing before placement."
+            : verificationWarning,
+          "purchase-warning",
+        ),
+      );
+  }
   sheet.append(meta, linesTable(order, ctx), total);
   if (order.notes) sheet.append(node("p", order.notes, "purchase-notes"));
   root.append(sheet);

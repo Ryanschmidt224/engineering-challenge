@@ -228,13 +228,18 @@ export function publicOrder(ctx) {
     expectedDate,
     notes,
     orderedDate: orderDay(orderedAt),
-    lines: lines.map(({ sku, description, quantity, unit, unitCents }) => ({
-      sku,
-      description,
-      quantity,
-      unit,
-      unitCents,
-    })),
+    lines: lines.map(
+      ({ sku, description, quantity, unit, unitCents, specs }) => ({
+        sku,
+        description,
+        quantity,
+        unit,
+        unitCents,
+        ...(specs?.length && {
+          specs: specs.map(({ label, value }) => ({ label, value })),
+        }),
+      }),
+    ),
   };
   const data = { order, revision: ctx.revision, portal: null };
   if (!ctx.portal) return data;

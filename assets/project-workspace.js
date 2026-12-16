@@ -426,12 +426,16 @@ export function initProjectWorkspace(root = document) {
       const flag = attentionSummary(context, containerName(item));
       if (flag) attentionHeading.append(flag);
     }
+    const panels = summary
+      ? container
+      : node("div", "", "project-part-panels project-stack");
     if (!summary) {
       const picture = partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
         identity = node("div", "", "project-part-identity");
-      overview.append(node("h2", containerName(item), "project-part-title"));
-      identity.append(
+      const nameLine = node("div", "", "project-part-name");
+      nameLine.append(
+        node("h2", containerName(item), "project-part-title"),
         node(
           "p",
           item.part_number +
@@ -441,6 +445,7 @@ export function initProjectWorkspace(root = document) {
           "muted",
         ),
       );
+      identity.append(nameLine);
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));
       const headerBody = node("div", "", "project-part-header-body");
@@ -475,7 +480,8 @@ export function initProjectWorkspace(root = document) {
         );
       buildControls.append(readBuild);
       headerBody.append(buildControls);
-      container.append(picture);
+      panels.append(picture);
+      container.append(panels);
     } else container.append(attentionHeading, readBuild);
     const details = window.BSUI.section({
         title: "Part details",
@@ -547,7 +553,7 @@ export function initProjectWorkspace(root = document) {
         },
       ),
     );
-    container.append(details.root);
+    panels.append(details.root);
     const source = workshopSourceView(context, item);
 
     if (!summary)

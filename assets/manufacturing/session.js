@@ -160,6 +160,11 @@ export function manufacturingSession(ctx, item) {
             }
             pending ??= {
               plan: normalizeManufacturing(draft.plan),
+              checks: new Map(
+                draft.plan.operations
+                  .filter((op) => op.specs?.verify || op.specs?.verified)
+                  .map((op) => [op.id, JSON.stringify(op.specs)]),
+              ),
               newTemplates: [...fresh],
               revision: client.state.project.revision,
               generation,
@@ -188,6 +193,22 @@ export function manufacturingSession(ctx, item) {
                 ...overview,
                 manufacturingTemplates: result.templates,
               };
+            }
+            // The server supplies the verifier and time. Do not overwrite
+            // a field edit or an unchecked verification made during this save.
+            for (const op of draft.plan.operations) {
+              if (!op.specs) continue;
+              if (
+                !pending.checks.has(op.id) ||
+                pending.checks.get(op.id) !== JSON.stringify(op.specs)
+              )
+                continue;
+              const stamped = result.plan.operations.find(
+                (row) => row.id === op.id,
+              )?.specs?.verified;
+              delete op.specs.verify;
+              if (stamped) op.specs.verified = structuredClone(stamped);
+              else delete op.specs.verified;
             }
             committed = pending.generation;
             base = result.plan;

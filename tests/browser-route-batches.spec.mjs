@@ -136,6 +136,14 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await click("Review PO");
   await click("Place order");
   await expect(view.locator(".route-group")).toContainText("Mounting plate");
+  await click("Operations");
+  const linked = view.locator(".mfg-operation-line");
+  const order = (await inventory()).orders[0];
+  await expect(
+    linked.getByRole("link", { name: order.number }),
+  ).toHaveAttribute("href", "/inventory.html?order=" + order.id + "#orders");
+  await expect(linked).toContainText("B1 · Packed");
+  await click("Batches");
   await click("Confirm on C1");
   await click("Start delivery");
   await click("Confirm delivery");

@@ -191,6 +191,11 @@
   grid-column: 1/-1;
   font-size: var(--text-body);
 }
+.vp-lines .po-specifications {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+}
 .vp-lines b,
 .vp-total {
   font-variant-numeric: tabular-nums;

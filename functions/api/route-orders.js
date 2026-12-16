@@ -5,6 +5,11 @@ import {
   resolveEntry,
   operationStatus,
 } from "../../assets/manufacturing/workflow.js";
+import {
+  specSummary,
+  drawingVersion,
+} from "../../assets/manufacturing/spec-model.js";
+import { canonicalJSON, sha256 } from "./project-command.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
 import { inventorySource } from "./inventory-source.js";
@@ -40,7 +45,7 @@ ORDER BY i.part_number,i.name,i.id,t.unit='pcs' DESC,t.unit`;
 const drawingQuery = `SELECT m.item_id,f.id,f.name FROM engine_media m JOIN engine_files f
   ON f.project_id=m.project_id AND f.id=m.file_id
   WHERE m.project_id=? AND m.role='drawing' AND m.active=1 AND f.state='ready'
-  AND f.content_type='application/pdf' ORDER BY m.created_at DESC`;
+  AND lower(f.name) LIKE '%.pdf' AND lower(f.content_type) IN ('','application/pdf','application/octet-stream') ORDER BY m.created_at DESC`;
 
 const openOrder = (o) => ["draft", "ordered", "partial"].includes(o.status);
 const rowKey = (l) =>
@@ -70,6 +75,34 @@ function filesFor(row, drawings) {
     } catch {}
   }
   return { drawings: drawings.get(row.id) || [], models };
+}
+
+// Build every specification from the authoritative saved operation. Keep
+// the warning and revision out of the shared list of printed name/value pairs.
+async function specifications(op, drawings) {
+  if (!op?.specs) return {};
+  const summary = specSummary(op.specs, drawings || []);
+  const { entries, drawingIds, issues, unverified } = summary;
+  return {
+    specs: entries,
+    specState: {
+      revision: await sha256(
+        canonicalJSON({
+          summary,
+          drawingId: op.specs.drawingId,
+          files: drawingVersion(drawings || []),
+        }),
+      ),
+      manualDrawing: !!(
+        op.specs.drawingId &&
+        op.specs.fields.some((f) => f.share && f.seeDrawing) &&
+        !drawingIds.includes(op.specs.drawingId)
+      ),
+      drawingIds,
+      issues,
+      unverified,
+    },
+  };
 }
 
 export async function routeCandidates(db, identity, state, projectId) {
@@ -132,6 +165,7 @@ export async function routeCandidates(db, identity, state, projectId) {
       candidates.push({
         ...common,
         ...filesFor(row, drawings),
+        ...(await specifications(op, drawings.get(row.id))),
         opId: op.id,
         opTitle: op.title,
         quantity,
@@ -156,6 +190,10 @@ export async function routeCandidates(db, identity, state, projectId) {
       candidates.push({
         ...common,
         ...filesFor(row, drawings),
+        ...(await specifications(
+          ops.find((op) => op.id === batch.opId),
+          drawings.get(row.id),
+        )),
         opId: batch.opId || "",
         batchId: batch.id,
         opTitle: batch.opTitle || batch.templateName,
@@ -287,7 +325,21 @@ export async function saveRouteOrder(
     const service = !!part.batchId || line.service === true;
     if (!part.batchId && typeof line.service !== "boolean")
       fail("Choose a purchased part or outside service.");
+    if (
+      command.action === "saveRouteOrder" &&
+      (line.specRevision ?? line.specState?.revision ?? "") !==
+        (part.specState?.revision ?? "")
+    )
+      fail(
+        "Specifications changed. Refresh and review this draft in Manufacturing.",
+        409,
+      );
     const drawings = selection(line.drawings, part.drawings, "fileId");
+    for (const fileId of part.specState?.drawingIds || []) {
+      const file = part.drawings.find((d) => d.fileId === fileId);
+      if (file && !drawings.some((d) => d.fileId === fileId))
+        drawings.push(file);
+    }
     const models = selection(line.models, part.models, "url");
     drawings.forEach((d) => drawingIds.add(d.fileId));
     models.forEach((d) => modelUrls.add(d.url));
@@ -327,6 +379,11 @@ export async function saveRouteOrder(
       opTitle,
       lot,
       occurrenceId,
+      ...(part.specState
+        ? { specs: part.specs, specState: part.specState }
+        : drawings.length
+          ? { specState: { drawingIds: [], issues: [], unverified: true } }
+          : {}),
       service,
       drawings,
       models,
@@ -353,6 +410,52 @@ export async function saveRouteOrder(
     });
   });
   return result;
+}
+
+// A draft opened from My tasks or Inventory must agree with what the buyer
+// reviewed. The inventory admission gate rechecks this same project revision.
+export async function validateRoutePlacement(
+  db,
+  identity,
+  state,
+  command,
+  revisions,
+) {
+  const order = state.orders.find((o) => o.id === command.orderId);
+  if (!order?.routeOrder || order.status !== "draft") return;
+  const projectId = order.lines[0].projectId;
+  const { candidates, projectRevision } = await routeCandidates(
+    db,
+    identity,
+    state,
+    projectId,
+  );
+  revisions.set(projectId, projectRevision);
+  const ready = new Map(candidates.map((c) => [rowKey(c), c]));
+  for (const line of order.lines) {
+    const part = ready.get(rowKey(line));
+    if (!part || line.specState?.revision !== part.specState?.revision)
+      fail(
+        "The operation or specifications changed. Review and save the draft again in Manufacturing.",
+        409,
+      );
+    if (part.specState?.issues.length)
+      fail(
+        "Complete required specifications and check the drawings in Manufacturing before placing this order.",
+        409,
+      );
+    const checked = selection(line.drawings, part.drawings, "fileId");
+    if (
+      part.specState?.drawingIds.some(
+        (id) => !checked.some((f) => f.fileId === id),
+      )
+    )
+      fail(
+        "Review the attached drawings in Manufacturing and save the draft before placement.",
+        409,
+      );
+    selection(line.models, part.models, "url");
+  }
 }
 
 export function changeOrder(state, command, team, now) {
