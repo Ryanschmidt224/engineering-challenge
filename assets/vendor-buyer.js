@@ -273,6 +273,9 @@ function composer(portal, drafts, save) {
 
 export function vendorBuyer(order) {
   const client = vendorClient({ orderId: order.id });
+  // The vendor-facing order omits unissued manufacturing files. Use the
+  // owner's linked lines only to seed the initial, editable release.
+  const initialFiles = order.routeOrder ? order.lines : [];
   const root = node("section", "", "vendor-buyer"),
     header = node("div", "", "vb-header"),
     body = node("div"),
@@ -297,7 +300,9 @@ export function vendorBuyer(order) {
       body.replaceChildren(content);
     };
     const revision = () =>
-      editing(releaseEditor(data, client, update, () => render()));
+      editing(
+        releaseEditor(data, client, update, () => render(), initialFiles),
+      );
     if (!portal) {
       if (writable) revision();
       else

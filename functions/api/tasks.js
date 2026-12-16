@@ -5,7 +5,14 @@ import {
 import { normalizeManufacturing } from "../../assets/manufacturing/model.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
-import { orderTasks, advanceOrderTask } from "./inventory.js";
+import {
+  orderTasks,
+  advanceOrderTask,
+  advanceRouteTask,
+  draftBatchesTask,
+} from "./inventory.js";
+import { loadInventory } from "./inventory-store.js";
+import { batchTasks, managedOperations } from "./route-tasks.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -76,9 +83,10 @@ function stepName(identity, ops, index) {
     op.title
   );
 }
-function canUndo(ops, index) {
+function canUndo(ops, index, linked) {
   return (
-    !!ops[index].progress && !ops.slice(index + 1).some((next) => next.progress)
+    !!ops[index].progress &&
+    !ops.slice(index + 1).some((next) => next.progress || linked(next))
   );
 }
 
@@ -93,28 +101,51 @@ const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  SELECT o.project_id,o.id,o.item_id,a.quantity*o.quantity,o.unit FROM active a
  JOIN engine_occurrences o ON o.project_id=a.project_id AND o.parent_id=a.id WHERE o.removed_at IS NULL
 ), totals AS (
- SELECT project_id,item_id,MIN(id) AS placement,SUM(quantity) AS quantity,unit FROM active GROUP BY project_id,item_id,unit
+ SELECT project_id,item_id,MIN(id) AS placement,SUM(quantity) AS quantity,unit,
+ GROUP_CONCAT(id) FILTER (WHERE id IN (SELECT value FROM json_each(?))) AS batch_occurrences
+ FROM active GROUP BY project_id,item_id,unit
 ), parts AS (
- SELECT project_id,item_id,MIN(placement) AS occurrence_id,
+ SELECT project_id,item_id,MIN(placement) AS occurrence_id,GROUP_CONCAT(batch_occurrences) AS batch_occurrences,
  GROUP_CONCAT(trim(printf('%.10g',quantity)||' '||unit), ' + ') AS quantity FROM totals GROUP BY project_id,item_id
 )
 SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
- i.id,i.name,i.part_number,t.quantity,t.occurrence_id,json_extract(i.fields,'$.manufacturing.operations') AS operations
+ i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,json_extract(i.fields,'$.manufacturing.operations') AS operations
  FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
  JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
  LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
- WHERE i.kind='part' AND i.is_assembly=0 AND json_array_length(i.fields,'$.manufacturing.operations')>0
+ WHERE i.kind='part' AND i.is_assembly=0
+ AND (json_array_length(i.fields,'$.manufacturing.operations')>0 OR t.batch_occurrences IS NOT NULL)
  AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
  ORDER BY n.project_number,i.part_number,i.name,i.id`;
-export async function listTasks(db, identity) {
+export async function listTasks(db, identity, inventory) {
   const { ownerId, personId, admin, directory, userId } = identity;
   const people = directory.people
     .filter((person) => admin || person.id === personId)
     .map(({ id, name, archived }) => ({ id, name, archived }));
-  const tasks = [];
-  for (const row of db ? await rows(db, query, ownerId) : []) {
-    const ops = JSON.parse(row.operations).filter((op) => op.title);
+  const tasks = [],
+    activeParts = new Map();
+  const state =
+    inventory ??
+    (db
+      ? await loadInventory(db, ownerId, "tasks")
+      : { batches: [], orders: [] });
+  const managed = managedOperations(state);
+  const batchPlacements = JSON.stringify([
+    ...new Set(state.batches.map((b) => b.occurrenceId)),
+  ]);
+  for (const row of db ? await rows(db, query, ownerId, batchPlacements) : []) {
+    const linked = (op) => managed(row.project_id, row.id, op.id);
+    if (row.batch_occurrences)
+      activeParts.set(row.project_id + "/" + row.id, {
+        name: row.project_name,
+        number: projectNumber(row),
+        partName: row.name,
+        partNumber: row.part_number ?? "",
+        placements: new Set(row.batch_occurrences.split(",")),
+      });
+    const ops = (JSON.parse(row.operations) ?? []).filter((op) => op.title);
     for (const [i, op] of ops.entries()) {
+      if (linked(op)) continue;
       const { person, vendor, blocked } = assignment(directory, op);
       if (!admin && (!person || person.id !== personId || person.archived))
         continue;
@@ -162,7 +193,8 @@ export async function listTasks(db, identity) {
             : "",
         completedAt: state.bucket === "completed" ? events.at(-1).at : null,
         events,
-        undoLabel: admin && canUndo(ops, i) ? undo[op.progress.stage] : "",
+        undoLabel:
+          admin && canUndo(ops, i, linked) ? undo[op.progress.stage] : "",
       });
     }
   }
@@ -172,7 +204,7 @@ export async function listTasks(db, identity) {
     userId,
     displayName: displayName(identity),
     people,
-    tasks,
+    tasks: tasks.concat(batchTasks(state, identity, activeParts)),
   };
 }
 export async function updateTask(db, identity, body) {
@@ -239,9 +271,14 @@ export async function updateTask(db, identity, body) {
   const previous = await replayProjectCommand(db, input);
   if (previous) return previous.result;
   expectedProject(project, input);
+  const managed = managedOperations(await loadInventory(db, ownerId, "tasks"));
+  const linked = (step) => managed(projectId, itemId, step.id);
+  if (linked(op))
+    fail(409, "Use the linked batch or purchase order to record progress.");
   const events = [...(op.progress?.events ?? [])];
   if (action === "undo") {
-    if (!canUndo(ops, index)) fail(409, "Undo the later operation first.");
+    if (!canUndo(ops, index, linked))
+      fail(409, "Undo the later operation first.");
     events.pop();
   } else {
     if (blocked)
@@ -301,9 +338,13 @@ export async function handleTasks(request, env) {
     const db = env.WORKSHOP_DB;
     // Only the authenticated project workspace owns schema initialization.
     if (request.method === "GET") {
+      const [schemaReady, state] = await Promise.all([
+        projectEngineSchemaReady(db),
+        loadInventory(db, identity.ownerId, "tasks"),
+      ]);
       const [data, purchases] = await Promise.all([
-        listTasks((await projectEngineSchemaReady(db)) ? db : null, identity),
-        orderTasks(db, identity),
+        listTasks(schemaReady ? db : null, identity, state),
+        orderTasks(db, identity, state),
       ]);
       data.tasks.push(...purchases);
       return json(data);
@@ -315,6 +356,19 @@ export async function handleTasks(request, env) {
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid task request" }, 400);
+    }
+    if (["advanceBatch", "draftBatches"].includes(body?.action)) {
+      const { batchIds, operationId, expectedRevision, action } = body;
+      const apply =
+        action === "draftBatches" ? draftBatchesTask : advanceRouteTask;
+      return json(
+        await apply(db, identity, {
+          batchIds,
+          operationId,
+          expectedRevision,
+          action,
+        }),
+      );
     }
     if (uuid(body?.orderId))
       return json(await advanceOrderTask(db, identity, body));

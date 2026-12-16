@@ -359,6 +359,7 @@ export function initTeamSettings(anchor) {
           ...change,
         });
       display({ revision, ownerPersonId, people, vendors });
+      window.dispatchEvent(new Event("bs-team-changed"));
       return inviteUrl;
     } catch (error) {
       reload = error.status === 409 || error.uncertain;

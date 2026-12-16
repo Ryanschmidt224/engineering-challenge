@@ -283,6 +283,7 @@ dialog.bs-confirmation.purchase-form.purchase-form--wide:modal {
   body:has(#orders:not([hidden]) .purchase-document) > :not(.inventory-page),
   .inventory-page:has(#orders:not([hidden]) .purchase-document) > :not(#orders),
   #orders:has(.purchase-document) > :not(.purchase-document),
+  .purchase-source,
   .purchase-table :is(td, th):is(:nth-child(3), :nth-child(4)) {
     display: none;
   }

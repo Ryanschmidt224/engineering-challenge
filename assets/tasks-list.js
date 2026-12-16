@@ -1,4 +1,4 @@
-import { node } from "./workshop-ui.js";
+import { checkbox, node } from "./workshop-ui.js";
 import { lineTitle } from "./purchase-dialog.js";
 import { partLabel } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
@@ -28,6 +28,7 @@ function workLink(task, text) {
     item: task.itemId,
   });
   if (task.occurrenceId) query.set("occurrence", task.occurrenceId);
+  if (task.batchId) query.set("batch", task.batchId);
   link.href = "/project.html?" + query;
   return link;
 }
@@ -61,6 +62,14 @@ function stepDetail(task) {
       : "Waiting for earlier work";
   }
   if (task.bucket === "completed" || task.blocked) return "";
+  if (task.batchId && task.location) {
+    return [
+      task.location,
+      task.destination !== task.location && task.destination,
+    ]
+      .filter(Boolean)
+      .join(" → ");
+  }
   if (task.action === "order") return "Track delivery after ordering.";
   if (task.action === "receive")
     return "Record delivery before completing this step.";
@@ -83,6 +92,10 @@ function progress(task) {
   status.append(node("strong", label));
   const detail = stepDetail(task);
   if (detail) status.append(node("span", detail));
+  if (task.paperwork)
+    status.append(node("span", "Paperwork · " + task.paperwork));
+  if (task.batchId && task.bucket === "ready" && task.next)
+    status.append(node("span", "Next · " + task.next));
   if (task.vendorUpdate) status.append(node("span", task.vendorUpdate));
   const events =
     isOrder(task) && task.completedAt
@@ -103,6 +116,66 @@ function progress(task) {
   return status;
 }
 
+function draftAction(data, task, operation, update) {
+  const choices = data.tasks.filter(
+    (other) =>
+      other.action === "draftBatches" &&
+      other.batchId !== task.batchId &&
+      other.assigneeId === task.assigneeId &&
+      other.projectId === task.projectId &&
+      other.vendorId === task.vendorId,
+  );
+  const selected = new Set([task.batchId]);
+  const create = button(
+    task.actionLabel,
+    (event) => {
+      if (event.detail < 2) update({ ...task, batchIds: [...selected] });
+    },
+    { variant: "primary" },
+  );
+  if (!choices.length) return create;
+
+  const group = node("details", "", "tasks-items tasks-batches");
+  const title = "Include other batches (" + choices.length + ")";
+  const summary = node("summary", title);
+  group.append(summary);
+  // A buyer can have many rows for one vendor. Only build the checklist
+  // when opened, and keep checked batches visible in the button count.
+  group.ontoggle = () => {
+    if (!group.open || group.childElementCount > 1) return;
+    if (choices.length > 39)
+      group.append(node("span", "Choose up to 39 more."));
+    for (const other of choices) {
+      const label = [
+        partName(other),
+        other.lot && "Lot " + other.lot,
+        other.quantity,
+        other.location,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      group.append(
+        checkbox(label, false, (checked) => {
+          if (checked) selected.add(other.batchId);
+          else selected.delete(other.batchId);
+          summary.textContent =
+            selected.size === 1
+              ? title
+              : "Additional batches (" + (selected.size - 1) + ")";
+          create.textContent =
+            task.actionLabel +
+            (selected.size === 1 ? "" : " (" + selected.size + ")");
+          if (choices.length > 39)
+            for (const box of group.querySelectorAll("input"))
+              box.disabled = !box.checked && selected.size >= 40;
+        }),
+      );
+    }
+  };
+  operation.append(group);
+  return create;
+}
+
 function taskRow(data, task, update) {
   const row = node("li", "", "tasks-row");
   row.dataset.taskId = task.opId;
@@ -116,6 +189,16 @@ function taskRow(data, task, update) {
   if (purchase && task.reference)
     part.append(node("span", "Ref. " + task.reference));
 
+  if (task.batchId)
+    part.append(
+      node(
+        "span",
+        [task.lot && "Lot " + task.lot, task.orderNumber]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+
   const operation = node("div", "", "tasks-operation");
   const title = node("strong", task.title);
   if (isNewTask(data, task)) {
@@ -123,7 +206,28 @@ function taskRow(data, task, update) {
   }
   operation.append(title);
   if (purchase) operation.append(orderItems(task));
-  else {
+  else if (task.batchId) {
+    operation.append(
+      node(
+        "span",
+        [
+          "Step " + task.position + " of " + task.stepCount,
+          task.quantity,
+          task.vendor,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+    );
+    if (task.instructions) {
+      const instructions = node("details", "", "tasks-items");
+      instructions.append(
+        node("summary", "Instructions"),
+        node("span", task.instructions),
+      );
+      operation.append(instructions);
+    }
+  } else {
     const source =
       task.source === "outside" ? task.vendor || "Outside vendor" : "In-house";
     operation.append(
@@ -151,6 +255,12 @@ function taskRow(data, task, update) {
       actions.append(
         workLink(task, purchase ? "Review order" : "Edit assignment"),
       );
+  } else if (task.needsPO) {
+    if (data.admin) {
+      const link = workLink(task, "Create PO");
+      link.className = "ui-button ui-button--primary";
+      actions.append(link);
+    } else actions.append(draftAction(data, task, operation, update));
   } else if (task.action && task.actionLabel) {
     actions.append(
       button(
@@ -186,7 +296,11 @@ export function taskList(data, visible, title, update) {
   labels.push("Status", "Action");
   if (
     !visible.some(
-      (task) => task.blocked || task.action || (data.admin && task.undoLabel),
+      (task) =>
+        task.blocked ||
+        task.action ||
+        task.needsPO ||
+        (data.admin && task.undoLabel),
     )
   ) {
     list.classList.add("tasks-list--readonly");

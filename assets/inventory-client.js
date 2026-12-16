@@ -62,6 +62,11 @@ async function request(query, body) {
     );
   return data;
 }
+export function getWorkflow(projectId) {
+  const query = new URLSearchParams({ view: "workflow" });
+  if (projectId) query.set("project", projectId);
+  return request("?" + query);
+}
 export function getInventory() {
   const url = new URL(location.href),
     query = new URLSearchParams();
@@ -84,7 +89,7 @@ export async function changeInventory(state, command) {
   };
   try {
     const data = await request("", body);
-    pending.clear();
+    pending.delete(key);
     return data;
   } catch (error) {
     if (error.status >= 400 && error.status < 500) pending.delete(key);

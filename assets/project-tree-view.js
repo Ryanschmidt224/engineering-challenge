@@ -9,6 +9,7 @@ import {
   showAssemblyRow,
   setShowAssemblyRow,
 } from "./project-root-view.js";
+import { projectTreeSearch } from "./project-tree-search.js";
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
 import { node, listCard } from "./workshop-ui.js";
@@ -21,6 +22,10 @@ import {
 import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu } from "./context-menu.js";
 const button = (...args) => window.BSUI.button(...args);
+const nameOrder = new Intl.Collator(undefined, {
+  sensitivity: "base",
+  numeric: true,
+});
 let addHintShown = false;
 export function updateTreeStatusMark(mark, status) {
   if (!mark) return;
@@ -169,6 +174,7 @@ export function renderProjectTree(
   const selectedIds = new Set(),
     checkboxes = new Map(),
     rows = new Map(),
+    expanders = new Map(),
     selection = node("div", "", "project-tree-selection-tools"),
     selectionCount = node("span"),
     moveSelected = button(
@@ -394,6 +400,7 @@ export function renderProjectTree(
   };
   const rootActions = () => [
     ...addActions(rootParent),
+    sortAction(rootParent),
     ...(combined
       ? [
           {
@@ -426,6 +433,7 @@ export function renderProjectTree(
   root.classList.add("project-tree-root");
   root.setAttribute("aria-label", "Open project details");
   function selectCurrent(id, projectSelected) {
+    search.clear();
     rows.get(selectedOccurrence)?.setAttribute("aria-current", "false");
     selectedOccurrence = id;
     anchor = id;
@@ -463,24 +471,74 @@ export function renderProjectTree(
     }
   };
 
-  async function move(occurrence, delta) {
-    const siblings = (
-        tree.children.get(occurrence.parent_id || null) || []
-      ).filter(tree.active),
-      index = siblings.findIndex((row) => row.id === occurrence.id),
-      ids = siblings.map((row) => row.id);
-    [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
-    try {
-      await ctx.client.write(
+  async function reorder(ids, previous = null) {
+    if (busy) return;
+    busy = true;
+    const finish = beginActivity(nav, "Saving feature tree…");
+    const save = (order, revision) =>
+      ctx.client.write(
         ctx.projectId,
-        "/occurrences/" + occurrence.id + "/reorder",
+        "/occurrences/" + ids[0] + "/reorder",
         "POST",
-        { ids },
+        { ids: order },
+        revision,
       );
+    try {
+      const saved = await save(ids);
       await ctx.refresh();
+      if (previous) {
+        const undo = button("Undo sort", async () => {
+          undo.disabled = true;
+          try {
+            await save(previous, saved.revision);
+            await ctx.refresh();
+            ctx.notify("Sort undone.");
+          } catch (error) {
+            ctx.notify(error.message);
+          }
+        });
+        ctx.notify("Sorted this level alphabetically.", undo);
+      }
     } catch (error) {
       ctx.notify(error.message);
+    } finally {
+      finish();
+      busy = false;
     }
+  }
+  function sortAction(parentId) {
+    // The reorder command requires all active siblings, including hidden rows.
+    const children = (tree.children.get(parentId) || []).filter(tree.active);
+    const previous = children.map((row) => row.id);
+    const ids = children
+      .sort((a, b) => {
+        const left = tree.definitions.get(a.item_id);
+        const right = tree.definitions.get(b.item_id);
+        return (
+          nameOrder.compare(
+            left.short_name || left.name,
+            right.short_name || right.name,
+          ) || nameOrder.compare(left.part_number, right.part_number)
+        );
+      })
+      .map((row) => row.id);
+    const sorted = ids.every((id, index) => previous[index] === id);
+    return {
+      label: "Sort alphabetically",
+      disabled: busy || sorted,
+      title:
+        ids.length < 2
+          ? "At least two items are needed to sort this level."
+          : sorted
+            ? "This level is already in alphabetical order."
+            : "Sort this level by name, leaving nested contents in their current order.",
+      run: () => reorder(ids, previous),
+    };
+  }
+  function move(siblings, index, delta) {
+    const ids = siblings.map((row) => row.id);
+    [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
+    return reorder(ids);
   }
   function children(parentId, host) {
     const list = node("ul", "", "project-tree-children");
@@ -557,7 +615,7 @@ export function renderProjectTree(
         contextMenu(more, event, [
           ...addActions(item.is_assembly ? occurrence.id : parentId),
           ...(item.is_assembly
-            ? [assemblyBOM(occurrence)]
+            ? [sortAction(occurrence.id), assemblyBOM(occurrence)]
             : [
                 {
                   label: "Duplicate part",
@@ -576,10 +634,10 @@ export function renderProjectTree(
             run: () => placementEditor(local, { occurrence }),
           },
           ...(index > 0
-            ? [{ label: "Move up", run: () => move(occurrence, -1) }]
+            ? [{ label: "Move up", run: () => move(siblings, index, -1) }]
             : []),
           ...(index < siblings.length - 1
-            ? [{ label: "Move down", run: () => move(occurrence, 1) }]
+            ? [{ label: "Move down", run: () => move(siblings, index, 1) }]
             : []),
           {
             label: archiveTooLarge
@@ -675,6 +733,7 @@ export function renderProjectTree(
           (descendants.hidden ? "Expand " : "Collapse ") + item.name,
         );
         toggle.setAttribute("aria-expanded", String(!descendants.hidden));
+        expanders.set(occurrence.id, toggle);
         expander.append(toggle);
       }
       list.append(holder);
@@ -683,6 +742,16 @@ export function renderProjectTree(
     return list;
   }
   children(rootParent, nav);
+  const search = projectTreeSearch(tree, rows, (occurrence) => {
+    for (const { id } of tree.path(occurrence).slice(0, -1)) {
+      if (collapsed.has(id)) expanders.get(id)?.click();
+    }
+    const row = rows.get(occurrence.id);
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+    ctx.navigate(ctx.projectId, occurrence.item_id, "part", occurrence.id);
+  });
+  header.insertBefore(search.element, selection);
   selectCurrent(selectedOccurrence, summarySelected);
   return nav;
 }

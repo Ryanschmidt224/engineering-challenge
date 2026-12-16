@@ -16,7 +16,16 @@
 4. Enter only the quantities that arrived. Leave other lines blank. A partial delivery increases stock by the received amounts and leaves the balance open. Receiving the last outstanding quantity completes the buyer’s task. Untracked lines never add stock.
 5. If the vendor cannot deliver the balance, the owner can cancel the remainder. Earlier receipts stay in history and on-hand counts remain intact. A recorded delivery error can be offset with a documented stock adjustment. The original PO receipt remains part of the record.
 
-A manufacturing operation and a purchase order are separate records. Marking an operation ordered or received cannot send an order, create a PO or post a second receipt to stock. Team members see only their assigned tasks and order lines. Prices, private notes, the full inventory and other buyers’ orders are owner-only.
+## Order from Manufacturing
+
+1. On a ready outside operation or the **Create PO** step of a [batch](MANUFACTURING_TASKS.md), choose **Create PO** or add the line to an existing manufacturing draft. Select other ready parts for the same project and vendor. Each batch gets its own line, even if the part number repeats.
+2. Choose a buyer. Check the quantity, price and type of each line. Buying a physical item adds stock when received. Outside processing of your own parts is a service. A batch line always covers the full batch as a service. Use separate batches if part of the quantity might come back on a different trip.
+3. Choose the saved drawing PDFs and Dropbox links to offer in the vendor portal, then **Save draft** or **Review PO → Place order**. Placement advances linked work. Sharing the reviewed order and files with the vendor is a separate action.
+4. Receive direct purchases in **Purchase orders**. For a batch, confirm the return in Manufacturing or My tasks. Only the batches marked returned are received. When no pickup step follows the PO, the paperwork step or the final receipt step records the service receipt. Stock changes only at a **Put into stock** step.
+
+Edit linked drafts in Manufacturing. Cancelling a draft frees its lines for another order. Resolve outstanding batch returns before closing a placed order. Manual manufacturing status changes alone do not create or send orders.
+
+An assigned buyer can draft an order from their eligible batch tasks. The server fills in saved prices. The owner supplies any missing prices before placement. Team members see only their assigned tasks and order lines. Prices, private notes, the full inventory and other buyers’ orders are owner-only.
 
 ## Share a purchase order with a vendor
 
@@ -28,7 +37,7 @@ A manufacturing operation and a purchase order are separate records. Marking an 
 
 Anyone holding the invitation can use it and respond as the listed contact. Share it privately. There is one active link per PO, valid for up to 30 days. The link is available to copy on the page that created it. **Renew link** creates a replacement and disables the old link. **Revoke link**, cancelling the remaining order or receiving the final balance ends portal access. Downloaded files and Dropbox links already shared remain outside this control. Vendors can reopen the original invitation after closing or reloading the page.
 
-The owner manages invitations and approvals. Vendor messages and approvals leave PO lines, stock and manufacturing progress unchanged. Record actual deliveries through **Receive items**. Whole-site backups cover the portal records and issued PDF copies.
+The owner manages invitations and approvals. Vendor messages and approvals leave PO lines, stock and manufacturing progress unchanged. Record direct deliveries through **Receive items** and batch returns through the batch handoff. Whole-site backups cover the portal records and issued PDF copies.
 
 ## Consistency and recovery
 

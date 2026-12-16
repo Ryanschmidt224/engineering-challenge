@@ -1,6 +1,17 @@
 import { vendorProgress } from "./vendor-store.js";
 import { taskIdentity } from "./team.js";
-import { applyInventory } from "./inventory-model.js";
+import { saveTemplate } from "./route-templates.js";
+import {
+  routeCandidates,
+  saveRouteOrder,
+  changeOrder,
+} from "./route-orders.js";
+import {
+  startBatch,
+  editBatch,
+  advanceBatch,
+  validateActiveBatches,
+} from "./route-batches.js";
 import { loadInventory, commitInventory } from "./inventory-store.js";
 import { inventorySource } from "./inventory-source.js";
 
@@ -63,9 +74,10 @@ function blockedOrder(order, directory) {
 }
 // No line prices, costs, owner notes, inventory balances or other buyers'
 // orders enter a team member's task list.
-export async function orderTasks(db, identity) {
+export async function orderTasks(db, identity, state) {
   const { directory, ownerId, personId, admin } = identity;
-  const { orders, revision } = await loadInventory(db, ownerId, "orders");
+  const { orders, revision } =
+    state ?? (await loadInventory(db, ownerId, "orders"));
   const progress = orders.some((order) =>
     ["ordered", "partial"].includes(order.status),
   )
@@ -74,7 +86,11 @@ export async function orderTasks(db, identity) {
   return orders
     .filter(
       (order) =>
-        order.status !== "cancelled" && (admin || order.buyerId === personId),
+        order.status !== "cancelled" &&
+        (admin || order.buyerId === personId) &&
+        (!order.routeOrder ||
+          ["draft", "received"].includes(order.status) ||
+          order.lines.some((l) => !l.batchId && l.quantity > l.received)),
     )
     .map((order) => {
       const done = order.status === "received",
@@ -84,7 +100,8 @@ export async function orderTasks(db, identity) {
         (entry) => entry.id === order.buyerId,
       );
       const vendor = order.vendor;
-      const count = order.lines.length;
+      const taskLines = order.lines.filter((l) => draft || done || !l.batchId);
+      const count = taskLines.length;
       const action = blocked || done ? null : draft ? "place" : "receive";
       const portal = !done && progress.get(order.id);
       const pending = portal && portal.decision === "";
@@ -115,6 +132,7 @@ export async function orderTasks(db, identity) {
             ? "Purchase order received"
             : "Receive purchase order",
         source: "purchase-order",
+        ...(order.routeOrder && { routeOrder: true }),
         bucket: done ? "completed" : "ready",
         label: {
           draft: "Draft",
@@ -144,7 +162,7 @@ export async function orderTasks(db, identity) {
         revision,
         expectedDate: order.expectedDate,
         reference: order.reference,
-        lines: order.lines.map(
+        lines: taskLines.map(
           ({ id, stockId, description, sku, unit, quantity, received }) => ({
             id,
             stockId,
@@ -167,24 +185,150 @@ async function change(db, identity, body, fromTasks = false) {
   const team = { ...identity.directory, actorName: memberName(identity) };
   if (fromTasks && !["place", "receive"].includes(body.action))
     fail(403, "Only ordering or receiving is available here.");
-  return commitInventory(db, identity, body, async (state, command, now) => {
-    if (fromTasks) {
-      const order = state.orders.find((order) => order.id === command.orderId);
-      if (!order || (!identity.admin && order.buyerId !== identity.personId))
-        fail(404, "Task unavailable.");
-      const reason = blockedOrder(order, team);
-      if (reason) fail(409, reason);
-    }
-    if (command.action === "saveItem" && !command.item?.id) {
-      const item = command.item;
-      if (item?.projectId || item?.itemId || item?.productId) {
-        const source = await inventorySource(db, identity.ownerId, item);
-        for (const key of ["projectId", "productId", "itemId", "unit"])
-          item[key] = source[key];
+  return commitInventory(
+    db,
+    identity,
+    body,
+    async (state, command, now, revisions) => {
+      if (fromTasks) {
+        const order = state.orders.find(
+          (order) => order.id === command.orderId,
+        );
+        if (!order || (!identity.admin && order.buyerId !== identity.personId))
+          fail(404, "Task unavailable.");
+        const reason = blockedOrder(order, team);
+        if (reason) fail(409, reason);
       }
-    }
-    return applyInventory(state, command, team, now);
-  });
+      if (command.action === "saveItem" && !command.item?.id) {
+        const item = command.item;
+        if (item?.projectId || item?.itemId || item?.productId) {
+          const source = await inventorySource(db, identity.ownerId, item);
+          for (const key of ["projectId", "productId", "itemId", "unit"])
+            item[key] = source[key];
+        }
+      }
+      switch (command.action) {
+        case "saveTemplate":
+          return saveTemplate(state, command, team, now);
+        case "startBatch":
+          return startBatch(db, identity, state, command, team, now);
+        case "editBatch":
+          await validateActiveBatches(
+            db,
+            identity,
+            state,
+            { batchId: command.batchId },
+            revisions,
+          );
+          return editBatch(state, command, team, now);
+        case "advanceBatch":
+          return runBatch(db, identity, state, command, team, now, revisions);
+        case "saveRouteOrder":
+          return saveRouteOrder(
+            db,
+            identity,
+            state,
+            command,
+            team,
+            now,
+            revisions,
+          );
+        default:
+          return changeOrder(state, command, team, now);
+      }
+    },
+  );
+}
+async function runBatch(db, identity, state, command, team, now, revisions) {
+  await validateActiveBatches(
+    db,
+    identity,
+    state,
+    { batchIds: command.batchIds },
+    revisions,
+  );
+  return advanceBatch(state, command, team, now, identity);
+}
+
+// Restricted buyers may group their own current tasks. The server chooses
+// the vendor, buyer, quantities and prices from the saved job, and never
+// exposes prices or project documents to this account.
+export async function draftBatchesTask(db, identity, body) {
+  const { batchIds, operationId, expectedRevision } = body;
+  if (
+    body.action !== "draftBatches" ||
+    !Array.isArray(batchIds) ||
+    !identity.personId
+  )
+    fail(400, "Choose a batch to order.");
+  const team = { ...identity.directory, actorName: memberName(identity) };
+  const result = await commitInventory(
+    db,
+    identity,
+    { action: "draftBatches", batchIds, operationId, expectedRevision },
+    async (state, command, now, revisions) => {
+      await validateActiveBatches(db, identity, state, command, revisions);
+      const lines = batchIds.map((id) => {
+        const b = state.batches.find((b) => b.id === id);
+        const step = b?.steps[b.index];
+        if (
+          !b ||
+          b.orderId ||
+          step?.kind !== "buy" ||
+          step.ownerId !== identity.personId
+        )
+          fail(404, "Task unavailable.");
+        const { projectId, itemId, opId, quantity, unitCents, vendorId } = b;
+        return {
+          projectId,
+          itemId,
+          opId,
+          quantity,
+          unitCents,
+          vendorId,
+          batchId: id,
+          service: true,
+        };
+      });
+      const order = {
+        lines,
+        buyerId: identity.personId,
+        vendorId: lines[0].vendorId,
+      };
+      return saveRouteOrder(
+        db,
+        identity,
+        state,
+        { order },
+        team,
+        now,
+        revisions,
+      );
+    },
+  );
+  return { revision: result.revision, next: "Draft created" };
+}
+
+export async function advanceRouteTask(db, identity, body) {
+  const { batchIds, operationId, expectedRevision } = body;
+  if (
+    body.action !== "advanceBatch" ||
+    !Array.isArray(batchIds) ||
+    (!identity.admin && batchIds.length !== 1)
+  )
+    fail(400, "Choose an assigned batch step.");
+  const team = { ...identity.directory, actorName: memberName(identity) };
+  const result = await commitInventory(
+    db,
+    identity,
+    { action: "advanceBatch", batchIds, operationId, expectedRevision },
+    (state, command, now, revisions) =>
+      runBatch(db, identity, state, command, team, now, revisions),
+  );
+  return {
+    revision: result.revision,
+    next: identity.admin ? result.next || "" : "",
+  };
 }
 export async function advanceOrderTask(db, identity, body) {
   const { orderId, action, lines, note, operationId, expectedRevision } = body;
@@ -211,9 +355,11 @@ export async function handleInventory(request, env) {
     const params = url.searchParams,
       brief = request.method === "GET" && params.get("view") === "stock";
     let source, result;
+    const workflow =
+      request.method === "GET" && params.get("view") === "workflow";
     if (request.method === "POST") {
       const raw = await request.text();
-      if (raw.length > 96000)
+      if (raw.length > 256000)
         return json({ error: "Inventory request too large." }, 413);
       let body;
       try {
@@ -225,9 +371,8 @@ export async function handleInventory(request, env) {
         fail(400, "Use a valid inventory request.");
       result = await change(db, identity, body);
     } else if (
-      params.has("project") ||
-      params.has("item") ||
-      params.has("product")
+      !workflow &&
+      (params.has("project") || params.has("item") || params.has("product"))
     ) {
       source = await inventorySource(db, ownerId, {
         projectId: params.get("project") || "",
@@ -236,7 +381,13 @@ export async function handleInventory(request, env) {
         unit: params.get("unit") || "",
       });
     }
-    const data = await loadInventory(db, ownerId, brief ? "stock" : "all");
+    const data = await loadInventory(
+      db,
+      ownerId,
+      brief ? "stock" : workflow ? "workflow" : "all",
+    );
+    if (workflow)
+      result = await routeCandidates(db, identity, data, params.get("project"));
     return json({ ...result, ...summary(data, identity, brief), source });
   } catch (error) {
     if ([400, 404, 409, 413].includes(error.status))

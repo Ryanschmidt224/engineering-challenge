@@ -141,6 +141,35 @@
   font-size: var(--text-body);
   font-weight: var(--font-semibold);
 }
+.project-tree-search {
+  padding-bottom: var(--space-2);
+  font-size: var(--text-small);
+}
+.project-tree-search > .ui-control {
+  width: 100%;
+  min-height: var(--toolbar-control-height);
+  padding: var(--space-1) var(--space-2);
+}
+.project-tree-search > [role="status"]:not(:empty) {
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--color-text-muted);
+}
+.project-tree-results {
+  max-height: min(15rem, 31vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+.project-tree-results > .list-card {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+}
+.project-tree-results > [aria-selected="true"] {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+}
 .project-tree-selection-tools:not([hidden]) {
   display: flex;
   flex-wrap: wrap;

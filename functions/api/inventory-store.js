@@ -1,6 +1,7 @@
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
 // receipt and per-attempt gate also protect retries after connection loss.
+import { routeSync } from "./route-sync.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
 import { statement, uuid } from "./project-state.js";
 const schema = [
@@ -15,7 +16,19 @@ const schema = [
    PRIMARY KEY(owner_id,operation_id))`,
 ];
 const initial = "empty-v1";
-const kinds = ["items", "orders", "movements"];
+// Keep the original inventory_records kind constraint intact on deployed
+// databases. Routes share the ledger revision and its transaction gate.
+const routeSchema = `CREATE TABLE IF NOT EXISTS inventory_routes(
+  owner_id TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('templates','batches')),
+  id TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),PRIMARY KEY(owner_id,kind,id))`;
+const routeKinds = ["templates", "batches"];
+const kinds = ["items", "orders", "movements", ...routeKinds];
+const routesInstalled = async (db) =>
+  !!(await db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_routes'",
+    )
+    .first());
 const unavailable = () =>
   Object.assign(
     Error(
@@ -36,15 +49,19 @@ export async function loadInventory(db, ownerId, view = "all") {
     items: [],
     orders: [],
     movements: [],
+    templates: [],
+    batches: [],
   };
   if (!(await installed(db))) return data;
   const filter =
-    view === "orders"
+    view === "orders" || view === "tasks"
       ? "AND kind='orders'"
-      : view === "stock"
+      : view === "stock" || view === "workflow"
         ? "AND kind!='movements'"
         : "";
-  const [head, records] = await db.batch([
+  const withRoutes =
+    ["tasks", "workflow", "all"].includes(view) && (await routesInstalled(db));
+  const [head, records, routes] = await db.batch([
     statement(
       db,
       "SELECT revision,next_number FROM inventory_heads WHERE owner_id=?",
@@ -57,12 +74,26 @@ export async function loadInventory(db, ownerId, view = "all") {
         " ORDER BY rowid",
       ownerId,
     ),
+    ...(withRoutes
+      ? [
+          statement(
+            db,
+            "SELECT kind,payload FROM inventory_routes WHERE owner_id=? " +
+              (view === "tasks" ? "AND kind='batches' " : "") +
+              "ORDER BY rowid",
+            ownerId,
+          ),
+        ]
+      : []),
   ]);
   const saved = head.results[0];
   if (saved) {
     data.revision = saved.revision;
     data.nextNumber = saved.next_number;
-    for (const { kind, payload } of records.results)
+    for (const { kind, payload } of [
+      ...records.results,
+      ...(routes?.results || []),
+    ])
       data[kind].push(JSON.parse(payload));
   }
   return data;
@@ -83,6 +114,11 @@ export async function commitInventory(db, identity, body, apply) {
       throw Object.assign(Error("Order unavailable."), { status: 404 });
     await db.batch(schema.map((sql) => db.prepare(sql)));
   }
+  if (
+    ["saveTemplate", "startBatch"].includes(command.action) &&
+    !(await routesInstalled(db))
+  )
+    await db.prepare(routeSchema).run();
   const hash = await sha256(
     canonicalJSON({ userId, expectedRevision, command }),
   );
@@ -103,7 +139,7 @@ export async function commitInventory(db, identity, body, apply) {
   const data = await loadInventory(
     db,
     ownerId,
-    command.action === "saveItem" ? "all" : "stock",
+    command.action === "saveItem" ? "all" : "workflow",
   );
   if (data.revision !== expectedRevision) {
     const retry = await replay();
@@ -118,15 +154,43 @@ export async function commitInventory(db, identity, body, apply) {
   const now = new Date().toISOString(),
     revision = crypto.randomUUID(),
     attempt = crypto.randomUUID();
-  const result = { ...(await apply(data, command, now)), revision };
+  const revisions = new Map();
   const gate =
     "EXISTS(SELECT 1 FROM inventory_commands WHERE owner_id=? AND operation_id=? AND attempt_id=?)";
   const gateValues = [ownerId, operationId, attempt];
+  let result, sync;
+  try {
+    result = { ...(await apply(data, command, now, revisions)), revision };
+    if (command.action === "startBatch") {
+      const batch = data.batches.find((b) => b.id === result.batchId);
+      if (batch?.sourceRevision)
+        revisions.set(batch.projectId, batch.sourceRevision);
+    }
+    sync = await routeSync(
+      db,
+      identity,
+      data,
+      command,
+      now,
+      gate,
+      gateValues,
+      snapshot,
+      revisions,
+    );
+  } catch (error) {
+    if (error.status === 409 || error.status === 404) {
+      const retry = await replay();
+      if (retry) return retry;
+    }
+    throw error;
+  }
+  if (Object.keys(sync.revisions).length)
+    result.projectRevisions = sync.revisions;
   const writes = [
     statement(
       db,
       `INSERT INTO inventory_commands(owner_id,operation_id,attempt_id,request_hash,result,created_at)
-    SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT revision FROM inventory_heads WHERE owner_id=?),?)=?
+    SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT revision FROM inventory_heads WHERE owner_id=?),?)=? AND (${sync.guard})
     ON CONFLICT(owner_id,operation_id) DO NOTHING`,
       ownerId,
       operationId,
@@ -137,6 +201,7 @@ export async function commitInventory(db, identity, body, apply) {
       ownerId,
       initial,
       expectedRevision,
+      ...sync.values,
     ),
     statement(
       db,
@@ -159,7 +224,11 @@ export async function commitInventory(db, identity, body, apply) {
       writes.push(
         statement(
           db,
-          "INSERT INTO inventory_records(owner_id,kind,id,payload) SELECT ?,?,?,? WHERE " +
+          "INSERT INTO " +
+            (routeKinds.includes(kind)
+              ? "inventory_routes"
+              : "inventory_records") +
+            "(owner_id,kind,id,payload) SELECT ?,?,?,? WHERE " +
             gate +
             upsert,
           ownerId,
@@ -170,7 +239,7 @@ export async function commitInventory(db, identity, body, apply) {
         ),
       );
     }
-  const [admission] = await db.batch(writes);
+  const [admission] = await db.batch([...writes, ...sync.writes]);
   if (admission.meta.changes) return result;
   const retry = await replay();
   if (retry) return retry;

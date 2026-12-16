@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fixture } from "./helpers/project-workspace.mjs";
+import { provisionTestAccount } from "./helpers/accounts.mjs";
+import { emptyManufacturing } from "../assets/manufacturing/model.js";
+import worker from "../worker.js";
+const id = () => crypto.randomUUID();
+const origin = "https://preview.example.test";
+
+async function setup(t) {
+  const f = await fixture();
+  const { db, env, projectId, itemId, owner, call } = f;
+  t.after(() => db.close());
+  env.admin_password = "synthetic-workflow-secret";
+  let cookie = "";
+  function request(path, body) {
+    return new Request(origin + "/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { cookie, origin, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  const login = await provisionTestAccount(
+    request("accounts", {
+      action: "register",
+      email: "routing@example.test",
+      password: "synthetic-password",
+    }),
+    env,
+    { role: "admin" },
+  );
+  cookie = login.headers.get("set-cookie").split(";")[0];
+  const { user } = await login.json();
+  db.sqlite
+    .prepare("UPDATE engine_projects SET owner_id=? WHERE id=?")
+    .run(user.id, projectId);
+  owner.id = user.id;
+  const api = async (path, body, expected = 200) => {
+    const res = await worker.fetch(request(path, body), env);
+    const data = await res.json();
+    assert.equal(
+      res.status,
+      expected,
+      JSON.stringify(data.error || data).slice(0, 400),
+    );
+    return data;
+  };
+  const team = await api("team");
+  const vendor = await api("team", {
+    expectedRevision: team.revision,
+    kind: "vendors",
+    action: "add",
+    name: "ABC Anodizing",
+  });
+  const vendorId = vendor.addedId,
+    buyerId = team.ownerPersonId;
+  const second = await call("/items", "POST", {
+    details: { name: "Mounting plate", fields: {} },
+  });
+  assert.equal(second.status, 200);
+  const items = [itemId, second.result.itemId];
+  for (const item of items) {
+    const made = await call("/items/" + item + "/manufacturing", "PATCH", {
+      plan: {
+        ...emptyManufacturing(),
+        quantity: 4,
+        operations: [
+          {
+            title: "Anodize",
+            source: "outside",
+            id: id(),
+            vendorId,
+            vendor: "ABC Anodizing",
+            assigneeId: buyerId,
+            assignee: "Ryan",
+            details: [],
+            partCost: 5.75,
+          },
+          {
+            title: "Inspect",
+            source: "in-house",
+            id: id(),
+            assignee: "Wes",
+            details: [],
+          },
+        ],
+      },
+    });
+    assert.equal(made.status, 200, JSON.stringify(made.result));
+  }
+  const read = () => api("inventory?view=workflow&project=" + projectId);
+  let state = await read();
+  const body = (command) => ({
+    operationId: id(),
+    expectedRevision: state.revision,
+    ...command,
+  });
+  const write = async (command, expected = 200) => {
+    const data = await api("inventory", body(command), expected);
+    if (expected === 200) state = data;
+    return data;
+  };
+  const order = (lines, extra = {}) => ({
+    action: "saveRouteOrder",
+    order: { buyerId, vendorId, lines, ...extra },
+  });
+  return { ...f, items, api, body, read, write, vendorId, buyerId, order };
+}
+
+test("Manufacturing PO links real ready parts, keeps editable drafts and advances only fully received lines", async (t) => {
+  const { api, read, write, order, items } = await setup(t);
+  const { candidates } = await read();
+  assert.equal(candidates.length, 2);
+  assert.equal(candidates[0].unitCents, 575);
+  const [a, b] = candidates.map((c) => ({ ...c, service: false }));
+  await write(order([a, a]), 409);
+  await write(
+    order([{ ...a, drawings: [{ projectId: a.projectId, fileId: id() }] }]),
+    409,
+  );
+  await write(
+    order([
+      {
+        ...a,
+        models: [{ name: "unrelated", url: "https://www.dropbox.com/s/a/b" }],
+      },
+    ]),
+    409,
+  );
+  const first = await write(order([a]));
+  const orderId = first.orderId;
+  assert.ok(first.projectRevisions[a.projectId]);
+  await write(order([a]), 409);
+  await write(
+    { action: "saveOrder", order: { ...first.orders[0], id: " " + orderId } },
+    400,
+  );
+  const draft = await write(
+    order([a, { ...b, service: true }], { id: orderId }),
+  );
+  assert.equal(draft.orders.length, 1);
+  assert.equal(draft.orders[0].lines[1].stockId, "");
+  assert.equal(draft.items.length, 1);
+  const placed = await write({ action: "place", orderId });
+  assert.equal(placed.items[0].onOrder, 4);
+  const [one, two] = placed.orders[0].lines;
+  const receive = (lineId, quantity) =>
+    write({ action: "receive", orderId, lines: [{ lineId, quantity }] });
+  assert.equal((await receive(one.id, 2)).items[0].onHand, 2);
+  assert.equal((await receive(two.id, 4)).items[0].onHand, 2);
+  const work = async () =>
+    (await api("tasks")).tasks.filter((x) => x.title === "Anodize");
+  const current = await work();
+  assert.deepEqual(
+    current.map((r) => r.itemId),
+    [b.itemId],
+  );
+  assert.equal(current[0].action, "complete");
+  const final = await receive(one.id, 2);
+  assert.equal(final.items[0].onHand, 4);
+  assert.equal(final.orders[0].status, "received");
+  assert.deepEqual((await work()).map((r) => r.itemId).sort(), items.sort());
+  assert.equal((await read()).candidates.length, 0);
+});
+
+test("One PO can carry separate lots through split pickups, paperwork and exactly-once putaway", async (t) => {
+  const { api, body, read, write, order, vendorId, buyerId } = await setup(t);
+  const steps = [
+    "buy",
+    "move",
+    "deliver",
+    "ready",
+    "pickup",
+    "paper",
+    "move",
+    "stock",
+  ].map((kind, i) => ({
+    id: id(),
+    label: "Step " + i,
+    kind,
+    place: "Shelf " + i,
+    ownerId: buyerId,
+  }));
+  const template = { id: id(), name: "Anodize", vendorId, steps };
+  const origins = (await read()).candidates;
+  await write({ action: "saveTemplate", template });
+  const ids = [];
+  for (const c of origins) {
+    const started = await write({
+      action: "startBatch",
+      projectId: c.projectId,
+      itemId: c.itemId,
+      opId: c.opId,
+      templateId: template.id,
+      quantity: 4,
+      location: "Packed",
+    });
+    ids.push(started.batchId);
+  }
+  steps[1].label = "Changed later";
+  await write({ action: "saveTemplate", template });
+  const { candidates, batches } = await read();
+  assert.equal(batches[0].steps[1].label, "Step 1");
+  assert.equal(candidates.length, 2);
+  assert.ok(candidates.every((c) => !!c.batchId));
+  await write(order([{ ...candidates[0], quantity: 2 }]), 400);
+  const first = await write(order(candidates));
+  await write({ action: "cancel", orderId: first.orderId });
+  assert.ok((await read()).candidates.every((c) => !c.orderId));
+  const { orderId } = await write(order(candidates));
+  const placed = await write({ action: "place", orderId });
+  const line = placed.orders.at(-1).lines[0];
+  await write(
+    {
+      action: "receive",
+      orderId,
+      lines: [{ lineId: " " + line.id, quantity: 4 }],
+    },
+    409,
+  );
+  assert.equal(placed.batches[0].index, 1);
+  const advance = (batchIds) => write({ action: "advanceBatch", batchIds });
+  await advance(ids);
+  await advance(ids);
+  await advance(ids);
+  const ready = await advance(ids);
+  assert.equal(ready.batches[0].location, "ABC Anodizing");
+  const only = [ids[0]];
+  await advance(only);
+  const returned = await advance(only);
+  assert.equal(returned.batches[0].location, "Shelf 4");
+  assert.equal(returned.batches[1].location, "ABC Anodizing");
+  assert.equal(returned.orders.at(-1).status, "partial");
+  assert.equal(returned.items.length, 0);
+  const paper = await advance(only);
+  assert.equal(paper.batches[0].location, "Shelf 4");
+  assert.equal(paper.batches[0].paperwork, "Complete");
+  await advance(only);
+  const put = body({ action: "advanceBatch", batchIds: only });
+  const stocked = await api("inventory", put);
+  assert.equal(stocked.items[0].onHand, 4);
+  assert.ok(stocked.batches[0].completedAt);
+  const retry = await api("inventory", put);
+  assert.equal(retry.movements.length, 1);
+  assert.equal(retry.revision, stocked.revision);
+  const { tasks } = await api("tasks");
+  assert.ok(
+    tasks.some(
+      (x) =>
+        x.title === "Inspect" &&
+        x.bucket === "ready" &&
+        x.itemId === batches[0].itemId,
+    ),
+  );
+  assert.ok(tasks.some((x) => x.batchId === ids[1] && x.bucket === "ready"));
+});

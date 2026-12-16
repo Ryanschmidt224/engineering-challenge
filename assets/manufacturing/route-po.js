@@ -1,0 +1,642 @@
+import { node } from "../workshop-ui.js";
+import { lineAmount, orderAmount, usd } from "../purchase-cost.js";
+import { action, edit, field, labeled, select } from "./controls.js";
+import {
+  lineChoices,
+  lineKey,
+  linkedOrder,
+  newLine,
+  orderDraft,
+  partTitle,
+  quantities,
+  sameProjectDrafts,
+  savePayload,
+} from "./route-po-model.js";
+
+const labels = {
+  draft: "Draft",
+  ordered: "Ordered",
+  partial: "Partially received",
+  received: "Received",
+};
+const group = (...nodes) => {
+  const wrap = node("div", "", "rpo-group");
+  wrap.append(...nodes);
+  return wrap;
+};
+const spread = (...nodes) => {
+  const wrap = group(...nodes);
+  wrap.classList.add("rpo-spread");
+  return wrap;
+};
+const muted = (text) => node("span", text, "mfg-secondary");
+const primary = (label, run) => {
+  const button = action(label, run);
+  button.classList.add("mfg-advance");
+  return button;
+};
+function link(order, portal = false) {
+  const a = node("a", portal ? "Vendor portal" : order.number);
+  const params = new URLSearchParams({ order: order.id });
+  if (portal) params.set("portal", "1");
+  a.href = "/inventory.html?" + params + "#orders";
+  return a;
+}
+const outstanding = (line) =>
+  Number((line.quantity - line.received).toFixed(4));
+const check = (caption, checked, update) => {
+  const label = node("label", "", "rpo-pick");
+  const input = edit(node("input"));
+  input.type = "checkbox";
+  input.checked = checked;
+  input.onchange = () => update(input.checked);
+  label.append(input, caption);
+  return label;
+};
+function numeric(
+  label,
+  value,
+  { price = false, max = 1e9, required = false, whole = false } = {},
+) {
+  const input = field(label, value, null, {
+    kind: whole ? "whole" : "number",
+    required,
+  });
+  input.step = price ? "0.01" : whole ? "1" : "0.0001";
+  input.max = String(max);
+  if (!price && required) input.min = input.step;
+  return input;
+}
+function lineName(candidate) {
+  const wrap = node("span", "", "rpo-part");
+  wrap.append(node("strong", partTitle(candidate)));
+  if (candidate.opTitle) wrap.append(muted(candidate.opTitle));
+  return wrap;
+}
+function total(lines) {
+  const root = spread(
+    node(
+      "strong",
+      lines.length +
+        (lines.length === 1 ? " line · " : " lines · ") +
+        quantities(lines),
+    ),
+    node("strong", usd(orderAmount(lines))),
+  );
+  root.classList.add("rpo-total");
+  root.setAttribute("aria-live", "polite");
+  return root;
+}
+
+function metadata(draft, team) {
+  const buyers = team.people.filter((person) => !person.archived);
+  const person = select(
+    "PO buyer",
+    [["", "Choose buyer"], ...buyers.map((p) => [p.id, p.name])],
+    draft.buyerId,
+    (id) => (draft.buyerId = id),
+  );
+  person.required = true;
+  const date = field("Requested delivery", draft.expectedDate, null, {
+    kind: "date",
+  });
+  date.oninput = () => (draft.expectedDate = date.value);
+  const ref = field("Vendor reference", draft.reference);
+  ref.oninput = () => (draft.reference = ref.value);
+  const root = group(
+    labeled("Buyer", person),
+    labeled("Requested delivery", date),
+    labeled("Vendor reference", ref),
+  );
+  root.classList.add("rpo-meta");
+  return root;
+}
+function choiceTable(draft, choices, focus, redraw, warn) {
+  const table = node("div", "", "rpo-table");
+  const heading = node("div", "", "rpo-row rpo-head");
+  const chosen = new Map(draft.lines.map((line) => [lineKey(line), line]));
+  const all = check(
+    "Include on PO · " + draft.lines.length + " of " + choices.size,
+    draft.lines.length === choices.size,
+    (yes) => {
+      if (yes && choices.size > 40) warn("Choose up to 40 lines per PO.");
+      else if (yes) {
+        for (const [key, item] of choices)
+          if (!chosen.has(key)) draft.lines.push(newLine(item));
+      } else draft.lines = draft.lines.filter((l) => lineKey(l) === focus);
+      redraw();
+    },
+  );
+  const bulk = all.querySelector("input");
+  bulk.disabled = choices.size <= 1;
+  bulk.indeterminate = !bulk.checked;
+  bulk.setAttribute("aria-label", "Include all eligible parts");
+  heading.append(
+    all,
+    node("span", "Purchase"),
+    node("span", "Qty"),
+    node("span", "USD / unit"),
+    node("span", "Amount"),
+  );
+  table.append(heading);
+  const summary = node("div");
+  function tally() {
+    summary.replaceChildren(
+      total(
+        draft.lines.map((l) => ({ ...l, unit: choices.get(lineKey(l)).unit })),
+      ),
+    );
+  }
+  for (const [key, c] of choices) {
+    const line = chosen.get(key),
+      entry = line || newLine(c);
+    const row = node("div", "", "rpo-row");
+    const title = partTitle(c);
+    const pick = check(lineName(c), !!line, (on) => {
+      if (on && draft.lines.length === 40)
+        warn("Choose up to 40 lines per PO.");
+      else if (on) draft.lines.push(entry);
+      else draft.lines = draft.lines.filter((l) => l !== line);
+      redraw();
+    });
+    const choice = pick.querySelector("input");
+    choice.setAttribute("aria-label", "Include " + title);
+    choice.disabled = key === focus;
+    row.append(pick);
+    function cell(label, control) {
+      const wrap = node("div", "", "rpo-value");
+      wrap.append(node("span", label, "rpo-caption"), control);
+      row.append(wrap);
+    }
+    const price =
+      entry.unitCents == null ? "" : (entry.unitCents / 100).toFixed(2);
+    if (!line) {
+      cell("Purchase", entry.service ? "Service" : "Part");
+      cell("Qty", c.quantity + " " + c.unit);
+      cell("USD / unit", price ? "$" + price : "—");
+      cell("Amount", "—");
+    } else {
+      row.classList.add("rpo-selected");
+      const mode = select(
+        title + " purchase type",
+        [
+          ["part", "Part"],
+          ["service", "Service"],
+        ],
+        line.service ? "service" : "part",
+        (v) => (line.service = v === "service"),
+      );
+      const qty = numeric(title + " quantity", line.quantity, {
+        required: true,
+        whole: c.unit === "pcs",
+      });
+      const amount = node("strong");
+      const cost = numeric(title + " unit price", price, {
+        price: true,
+        max: 1e10,
+      });
+      cost.placeholder = "Optional";
+      const update = () => {
+        line.quantity = qty.valueAsNumber;
+        line.unitCents =
+          cost.value === "" ? null : Math.round(cost.valueAsNumber * 100);
+        amount.textContent = usd(lineAmount(line));
+        tally();
+      };
+      if (line.batchId) {
+        qty.readOnly = true;
+        mode.disabled = true;
+      }
+      qty.oninput = cost.oninput = update;
+      cost.onchange = () => {
+        if (cost.value !== "" && cost.validity.valid)
+          cost.value = cost.valueAsNumber.toFixed(2);
+      };
+      amount.textContent = usd(lineAmount(line));
+      cell("Purchase", mode);
+      cell("Qty", qty);
+      cell("USD / " + c.unit, cost);
+      cell("Amount", amount);
+    }
+    table.append(row);
+  }
+  table.append(summary);
+  tally();
+  return table;
+}
+
+// These are proposed files for a later owner-approved vendor release.
+// Issuing a link is deliberately a separate operation on the PO page.
+function fileChoices(line, candidate) {
+  const group = node("div", "", "rpo-files");
+  for (const kind of ["drawings", "models"]) {
+    const fileKey = (f) =>
+      kind === "drawings" ? f.projectId + "/" + f.fileId : f.url;
+    const selected = new Map((line[kind] || []).map((f) => [fileKey(f), f]));
+    const available = new Map(
+      (candidate[kind] || []).map((f) => [fileKey(f), f]),
+    );
+    for (const [id, f] of new Map([...selected, ...available])) {
+      const label = (kind === "drawings" ? "PDF" : "Dropbox") + " · " + f.name;
+      const pick = check(label, selected.has(id), (yes) => {
+        if (yes) selected.set(id, f);
+        else selected.delete(id);
+        line[kind] = [...selected.values()];
+      });
+      if (kind === "models") pick.title = f.url;
+      if (!available.has(id))
+        pick.append(muted("Unavailable · uncheck to remove"));
+      group.append(pick);
+    }
+  }
+  if (!group.childElementCount)
+    group.append(muted("No saved PDFs or Dropbox file links."));
+  return group;
+}
+function lineSummary(line, candidate = line) {
+  const row = node("div", "", "rpo-summary");
+  row.append(
+    spread(
+      lineName(candidate),
+      group(
+        muted(line.service ? "Service" : "Part"),
+        node(
+          "span",
+          line.quantity + " " + candidate.unit + " × " + usd(line.unitCents),
+        ),
+        node("strong", usd(lineAmount(line))),
+      ),
+    ),
+  );
+  return row;
+}
+function review(root, draft, choices) {
+  root.append(
+    muted(
+      "Select files for the vendor portal. Placing this PO does not send or share anything.",
+    ),
+  );
+  for (const line of draft.lines) {
+    const source = choices.get(lineKey(line));
+    const row = lineSummary(line, source);
+    row.append(fileChoices(line, source));
+    root.append(row);
+  }
+  const notes = field("Order notes", draft.notes, null, {
+    kind: "textarea",
+    max: 2000,
+  });
+  notes.rows = 2;
+  notes.oninput = () => (draft.notes = notes.value);
+  root.append(
+    labeled("Order notes · printed on PO", notes),
+    total(
+      draft.lines.map((l) => ({ ...l, unit: choices.get(lineKey(l)).unit })),
+    ),
+  );
+}
+
+function orderView(root, order, receiving, toggle, post, warn, valid) {
+  const fields = [];
+  root.append(
+    spread(
+      group(
+        node("strong", order.buyer),
+        muted(order.expectedDate ? "Requested · " + order.expectedDate : ""),
+      ),
+      link(order, true),
+    ),
+  );
+  for (const line of order.lines) {
+    const row = lineSummary(line),
+      remaining = outstanding(line);
+    const details = spread(
+      muted(
+        line.received + " of " + line.quantity + " " + line.unit + " received",
+      ),
+    );
+    if (line.batchId)
+      details.append(muted("Receipt follows the batch handoff."));
+    else if (receiving && remaining) {
+      const input = numeric("Receive " + partTitle(line), "", {
+        max: remaining,
+        whole: line.unit === "pcs" && Number.isInteger(remaining),
+      });
+      input.placeholder = "0";
+      details.append(labeled("Receive now", input));
+      fields.push({ lineId: line.id, input });
+    }
+    row.append(details);
+    root.append(row);
+  }
+  if (order.notes) root.append(node("p", order.notes, "rpo-notes"));
+  root.append(total(order.lines));
+  const actions = spread();
+  if (receiving) {
+    const note = field("Receipt note", "", null, {
+      kind: "textarea",
+      max: 2000,
+    });
+    note.rows = 2;
+    root.append(labeled("Receipt note", note));
+    actions.append(
+      action("Cancel", () => toggle("order")),
+      group(
+        action("Fill remaining", () => {
+          for (const { input } of fields) input.value = input.max;
+        }),
+        primary("Record receipt", () => {
+          if (!valid()) return;
+          const lines = fields
+            .filter((f) => f.input.valueAsNumber > 0)
+            .map(({ lineId, input }) => ({
+              lineId,
+              quantity: input.valueAsNumber,
+            }));
+          if (!lines.length)
+            return warn("Enter a received quantity for at least one part.");
+          post(
+            {
+              action: "receive",
+              orderId: order.id,
+              lines,
+              note: note.value.trim(),
+            },
+            "order",
+          );
+        }),
+      ),
+    );
+  } else {
+    actions.append(
+      action("Close order", () => toggle("closed"), { read: true }),
+    );
+    if (order.lines.some((l) => !l.batchId && outstanding(l) > 0))
+      actions.append(primary("Receive items", () => toggle("receive")));
+  }
+  root.append(actions);
+}
+
+// Store drafts per editor session so expanding another operation or
+// switching parts doesn't erase unsaved entries or expose another account.
+const sessions = new WeakMap();
+export function renderRoutePO(container, context) {
+  const { state, ctx, projectId, itemId, operation, batch, change } = context;
+  const identity = {
+    projectId,
+    itemId,
+    opId: operation?.id,
+    batchId: batch?.id,
+  };
+  const key = lineKey(identity);
+  const matches = (line) => lineKey(line) === key;
+  const candidate = state.candidates?.find(matches);
+  const order =
+    candidate && !candidate.orderId
+      ? null
+      : linkedOrder(state.orders, identity);
+  const source = candidate || order?.lines.find(matches);
+  if (!source) return;
+  const client = ctx.client;
+  if (!sessions.has(client)) sessions.set(client, new Map());
+  const cache = sessions.get(client);
+  if (!cache.has(key)) cache.set(key, { mode: "closed" });
+  const local = cache.get(key);
+  const root = node("div", "", "route-po");
+  const error = node("div", "", "rpo-error");
+  error.setAttribute("role", "alert");
+  const warn = (text) => {
+    error.textContent = text;
+    error.scrollIntoView({ block: "nearest" });
+  };
+  // An inventory save can replace this entire project view. Only keep a
+  // reference to the latest mounted panel while the save is in flight.
+  const mount = { root, order, revision: state.revision, change, draw };
+  if (local.pending) local.pending = mount;
+  function reset(mode) {
+    local.mode = mode;
+    local.draft = null;
+    local.target = null;
+  }
+  function toggle(mode) {
+    if (mode === "closed" || mode === "order") reset(mode);
+    else local.mode = mode;
+    error.textContent = "";
+    draw();
+  }
+  function valid() {
+    const invalid = root.querySelector(":invalid");
+    if (invalid) {
+      invalid.reportValidity();
+      return false;
+    }
+    return true;
+  }
+  async function post(command, after, place = false) {
+    if (local.pending || !root.isConnected) return;
+    local.pending = mount;
+    root.inert = true;
+    error.textContent = "";
+    root.setAttribute("aria-busy", "true");
+    try {
+      const result = await change(command);
+      if (place) {
+        const saved = result.orders.find((o) => o.id === result.orderId);
+        const latest = local.pending;
+        if (
+          !saved ||
+          saved.status !== "draft" ||
+          result.savedRevision !== result.revision ||
+          result.revision !== latest.revision ||
+          !latest.root.isConnected ||
+          latest.order?.id !== saved.id
+        ) {
+          reset("closed");
+          ctx.notify("Draft saved. Reopen the PO to confirm placement.");
+          return;
+        }
+        reset("order");
+        await latest.change({ action: "place", orderId: saved.id });
+      }
+      reset(after);
+    } catch {
+      // The workspace presents the error and a refresh action. Keep any
+      // receipt fields intact when the write failed on this same panel.
+      const host = local.pending.root.closest(".route-host");
+      host?.querySelector(".route-error")?.scrollIntoView({ block: "nearest" });
+      if (local.pending === mount) local.pending = null;
+    } finally {
+      const latest = local.pending;
+      local.pending = null;
+      root.removeAttribute("aria-busy");
+      root.inert = false;
+      if (latest?.root.isConnected) latest.draw();
+    }
+  }
+  function open(existing) {
+    local.draft = orderDraft(source, existing, state.team);
+    local.target = existing;
+    local.base = state.revision;
+    toggle("edit");
+  }
+  function save(after, place = false) {
+    if (!valid()) return;
+    if (local.base !== state.revision)
+      return warn(
+        "The order list changed. Close this draft and review the latest lines before saving.",
+      );
+    if (place && local.draft.lines.some((l) => l.unitCents == null)) {
+      toggle("edit");
+      return warn("Enter every unit price before placing the order.");
+    }
+    post(savePayload(local.draft), after, place);
+  }
+  function start() {
+    if (order) {
+      const summary = spread(
+        group(
+          link(order),
+          node("strong", labels[order.status]),
+          muted(order.vendor),
+        ),
+        group(
+          muted(quantities(order.lines)),
+          node("strong", usd(orderAmount(order.lines))),
+        ),
+      );
+      const panel =
+        order.status === "draft"
+          ? action("Edit draft", () => open(order))
+          : action("View order", () => toggle("order"), { read: true });
+      summary.lastElementChild.append(panel);
+      root.append(summary);
+      return;
+    }
+    const drafts = sameProjectDrafts(state.orders, source);
+    const create = drafts.length
+      ? action("Create separate PO", () => open())
+      : primary("Create PO", () => open());
+    root.append(
+      edit(
+        spread(
+          group(
+            node("strong", source.vendor),
+            muted(
+              source.quantity +
+                " " +
+                source.unit +
+                " · " +
+                usd(lineAmount(source)),
+            ),
+          ),
+          create,
+        ),
+      ),
+    );
+    for (const draft of drafts) {
+      const summary = edit(
+        spread(
+          group(
+            node("strong", draft.number + " · Draft"),
+            muted(draft.buyer),
+            muted(quantities(draft.lines)),
+            node("strong", usd(orderAmount(draft.lines))),
+          ),
+          primary("Add to " + draft.number, () => {
+            open(draft);
+            save("closed");
+          }),
+        ),
+      );
+      summary.classList.add("rpo-match");
+      root.append(summary);
+    }
+  }
+  function compose() {
+    const { mode, draft, target } = local;
+    const choices = lineChoices(state.candidates || [], draft, source);
+    const title = target?.number || "New PO";
+    root.append(
+      spread(
+        group(
+          node(
+            "strong",
+            title + " · " + (mode === "review" ? "Review" : "Draft"),
+          ),
+          muted(target?.vendor || source.vendor),
+        ),
+        action("Close without saving", () => toggle("closed")),
+      ),
+    );
+    if (mode === "cancel") {
+      root.append(
+        spread(
+          node("strong", "Cancel " + title + " and release its parts?"),
+          group(
+            action("Keep draft", () => toggle("edit")),
+            action("Cancel draft", () =>
+              post({ action: "cancel", orderId: target.id }, "closed"),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    root.append(metadata(draft, state.team));
+    if (mode === "review") review(root, draft, choices);
+    else root.append(choiceTable(draft, choices, key, draw, warn));
+    root.append(
+      muted("Part receipts add stock. Service receipts leave stock unchanged."),
+    );
+    const actions = spread();
+    if (mode === "review")
+      actions.append(action("Edit parts", () => toggle("edit")));
+    else if (target)
+      actions.append(action("Discard draft", () => toggle("cancel")));
+    actions.append(
+      group(
+        action("Save draft", () => save("closed")),
+        mode === "review"
+          ? primary("Place order", () => save("order", true))
+          : primary("Review PO", () => {
+              if (valid()) toggle("review");
+            }),
+      ),
+    );
+    root.append(actions);
+  }
+  function draw() {
+    root.replaceChildren();
+    root.inert = !!local.pending;
+    root.removeAttribute("data-page-edit");
+    root.removeAttribute("data-unsaved-page-edit");
+    if (local.draft && (!order || order.status === "draft")) {
+      edit(root);
+      root.dataset.unsavedPageEdit = "";
+      compose();
+    } else if (
+      order &&
+      order.status !== "draft" &&
+      ["order", "receive"].includes(local.mode)
+    ) {
+      const receiving =
+        local.mode === "receive" &&
+        order.lines.some((l) => !l.batchId && outstanding(l) > 0);
+      if (receiving) {
+        edit(root);
+        root.dataset.unsavedPageEdit = "";
+      }
+      root.append(
+        group(
+          link(order),
+          node("strong", labels[order.status]),
+          muted(order.vendor),
+        ),
+      );
+      orderView(root, order, receiving, toggle, post, warn, valid);
+    } else start();
+    root.append(error);
+  }
+  draw();
+  container.append(root);
+}
