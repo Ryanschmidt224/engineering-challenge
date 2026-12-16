@@ -1,3 +1,9 @@
+import { manufacturingDisplay, bindColumns } from "./display.js";
+import {
+  operationSpecs,
+  setOperationSpecs,
+  hasSpecEdits,
+} from "./spec-editor.js";
 import { assignmentCell, assignmentDirectory } from "./assignment.js";
 import { operationStatus } from "./workflow.js";
 import { node } from "../workshop-ui.js";
@@ -60,10 +66,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const add = action("Add operation", () => openChoice(null));
   add.classList.add("mfg-add");
   add.prepend(icon("plus"));
+  add.append(icon("down"));
+  add.setAttribute("aria-expanded", "false");
+  const nav = node("div", "", "mfg-toolbar");
+  const display = manufacturingDisplay(section.root, content);
   tabs.append(operations, batches, builds);
-  section.count.after(tabs);
-  section.aside.append(add);
-  section.body.append(status, content);
+  nav.append(tabs, display.button, add);
+  section.body.append(nav, display.panel, status, content);
   const expanded = new Set(resume?.operation ? [resume.operation] : []),
     entryDrafts = new Map(),
     openSetups = new Set(),
@@ -116,11 +125,15 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     status.hidden = !draft.error;
     message.textContent = draft.error?.message ?? "";
     retry.disabled = draft.busy;
+    for (const panel of content.querySelectorAll(".mfg-specs"))
+      panel.update?.();
     refreshHandoffs();
     routes.update();
   };
   function render() {
-    choosing = menu = undefined;
+    closeChoice();
+    menu = undefined;
+    display.show(view === "operations");
     const showBuilds = view === "records";
     operations.setAttribute("aria-pressed", String(view === "operations"));
     batches.setAttribute("aria-pressed", String(view === "batches"));
@@ -142,20 +155,49 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: "nearest" });
   }
+  function closeChoice() {
+    if (!choosing) return;
+    const { trigger, chooser } = choosing;
+    choosing = undefined;
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.removeAttribute("aria-controls");
+    chooser.remove();
+  }
+  section.root.addEventListener("toggle", () => {
+    if (!section.root.open) closeChoice();
+  });
   function openChoice(op) {
-    if (choosing === op) {
-      render();
+    if (choosing?.op === op) {
+      closeChoice();
       focus(op);
       return;
     }
-    render();
-    choosing = op;
+    closeChoice();
+    if (menu) render();
+    const trigger = op ? operationRoot(op).querySelector(".mfg-type") : add;
     const chooser = operationChooser(
       draft.plan.operations,
       op?.title || "",
-      (title) => {
+      async (title) => {
+        closeChoice();
         if (op) {
+          if (
+            hasSpecEdits(op, title) &&
+            !(await window.BSConfirmation.open({
+              title: "Replace specifications?",
+              message:
+                "Changing the operation replaces its specifications with the defaults for " +
+                title +
+                ".",
+              confirmLabel: "Replace specifications",
+            }))
+          ) {
+            focus(op);
+            return;
+          }
+          const previous = op.title;
           op.title = title;
+          setOperationSpecs(op, previous);
           draft.save();
           render();
           focus(op);
@@ -168,12 +210,24 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           });
       },
       () => {
-        render();
+        closeChoice();
         focus(op);
       },
     );
+    chooser.id = "mfg-chooser-" + crypto.randomUUID();
+    choosing = { chooser, trigger, op };
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", chooser.id);
+    chooser.addEventListener("focusout", (event) => {
+      if (
+        choosing?.chooser === chooser &&
+        event.relatedTarget !== trigger &&
+        !chooser.contains(event.relatedTarget)
+      )
+        closeChoice();
+    });
     if (op) operationRoot(op).firstElementChild.after(chooser);
-    else content.querySelector(".mfg-table").after(chooser);
+    else nav.append(chooser);
     chooser.querySelector("input").focus({ preventScroll: true });
     chooser.querySelector("input").select();
     chooser.scrollIntoView({ block: "nearest" });
@@ -187,6 +241,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           list.findLastIndex((step) => step.progress),
         ) + 1
       : list.length;
+    setOperationSpecs(op, undefined, ctx, item);
     list.splice(position, 0, op);
     draft.save();
     render();
@@ -235,6 +290,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       if (!row) continue;
       const state =
         routes.status(op) || operationStatus(draft.plan.operations, op);
+      row.showReferences(state);
       const link = row.querySelector(".mfg-task");
       const missing =
         !routes.locked(op) && state.bucket === "ready"
@@ -248,24 +304,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       );
       link.title = "View " + op.title + " in My tasks";
     }
+    display.apply();
     refreshHandoffs();
   }
   function renderOperations() {
     const list = node("div", "", "mfg-table");
     if (draft.plan.operations.length) {
       const head = node("div", "", "mfg-grid mfg-head");
-      for (const name of [
-        "",
-        "Operation",
-        "Source",
-        "Assigned to",
-        "Task",
-        "Setup / batch",
-        "Machine / part",
-        "Labor / part",
-        "",
-      ])
-        head.append(node("div", name));
       list.append(head);
       for (const op of draft.plan.operations)
         list.append(operationRow(op, list));
@@ -436,6 +481,15 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     options.append(icon("more"));
     row.append(reveal, typeCell, source, assignee, task, measures, options);
     root.append(row, panel);
+    bindColumns(root, {
+      reveal,
+      title: typeCell,
+      source,
+      assignee,
+      task,
+      measures,
+      options,
+    });
     routes.bindOperation(root, op);
     if (expanded.has(op.id)) {
       const details = operationDetails(ctx, draft, op, {
@@ -443,6 +497,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         entryDrafts,
         refresh: render,
       });
+      details.prepend(operationSpecs({ ctx, item, draft, op }));
       if (op.title.toLowerCase() === "mill" || op.setups?.length)
         details.append(
           operationSetups(ctx, draft, op, {

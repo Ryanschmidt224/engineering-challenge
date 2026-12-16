@@ -1,3 +1,4 @@
+import { specsFor } from "../assets/manufacturing/spec-model.js";
 import { expect, test } from "@playwright/test";
 
 import {
@@ -75,7 +76,7 @@ async function setup({ page, request, context, baseURL }) {
       },
       "PATCH",
     );
-    return { ...item, title, opId: op.id };
+    return { ...item, title, opId: op.id, op };
   }
   const section = page.locator('[data-section="manufacturing"]');
   const panel = section.locator(".route-po");
@@ -276,4 +277,110 @@ test("place a new mixed PO from a direct operation and reserve batch receipts fo
   expect(order.lines.find((l) => l.itemId === lot.itemId).received).toBe(0);
   expect(result.batches[0].index).toBe(1);
   expect(result.items.map((i) => i.onHand)).toEqual([2]);
+});
+
+test("Drawing overrides flow through PO review, print and vendor access without hidden values", async ({
+  page,
+  request,
+  baseURL,
+  context,
+  browser,
+}) => {
+  const { make, write, show, panel, inventory, api, origin, base } =
+    await setup({ page, request, context, baseURL });
+  const part = await make("Spacer", "Anodize", 6);
+  await page.setContent("<h1>Print A</h1>");
+  const bytes = await page.pdf();
+  const { fileId, revision } = await write("/files/prepare", {
+    name: "Spacer-A.pdf",
+    content_type: "application/octet-stream",
+  });
+  const upload = await api.put(base + "/files/" + fileId + "/bytes", {
+    headers: {
+      origin,
+      "x-operation-id": crypto.randomUUID(),
+      "x-project-revision": revision,
+    },
+    data: bytes,
+  });
+  expect(upload.ok()).toBe(true);
+  await write("/files/" + fileId + "/admit", { role: "support" });
+  await write("/media", { role: "drawing", itemId: part.itemId, fileId });
+  const specs = specsFor("Anodize");
+  const named = (label) => specs.fields.find((f) => f.label === label);
+  named("Color").value = "Black";
+  Object.assign(named("Thickness"), {
+    value: "Hidden clearance",
+    seeDrawing: true,
+  });
+  Object.assign(named("Finish"), { value: "Internal finish", share: false });
+  specs.drawingId = named("Drawing").value = fileId;
+  await write(
+    "/items/" + part.itemId + "/manufacturing",
+    {
+      occurrenceId: part.occurrenceId,
+      plan: {
+        quantity: 2,
+        operations: [{ ...part.op, specs }],
+        builds: [],
+        rate: null,
+      },
+    },
+    "PATCH",
+  );
+  await show(part);
+  await button(panel, "Create PO").click();
+  await button(panel, "Review PO").click();
+  const verify = async (scope) => {
+    const list = scope.locator(".po-specifications");
+    await expect(list).toBeVisible();
+    await expect(list).toContainText("See Drawing");
+    await expect(list).toContainText("Black");
+    await expect(list).toContainText("Spacer-A.pdf");
+    await expect(scope).not.toContainText(/Hidden clearance|Internal finish/);
+  };
+  await verify(panel);
+  await expect(panel.getByText(/not been verified/)).toBeVisible();
+  await expect(
+    panel.getByRole("checkbox", { name: /Spacer-A.pdf/ }),
+  ).toBeChecked();
+  await button(panel, "Place order").click();
+  await expect(button(panel, "Receive items")).toBeVisible();
+  const order = (await inventory()).orders[0];
+  await page.goto("/inventory.html?order=" + order.id + "#orders");
+  await page.emulateMedia({ media: "print" });
+  await verify(page.locator(".purchase-document"));
+  await page.emulateMedia({ media: "screen" });
+  await button(page, "Vendor portal").click();
+  const portal = page.locator(".vendor-buyer");
+  await expect(
+    portal.getByRole("checkbox", { name: /Spacer-A.pdf/ }),
+  ).toBeChecked();
+  await portal.getByLabel("Contact name").fill("Pat");
+  await portal.getByLabel("Contact email").fill("pat@example.test");
+  await portal.getByLabel("Revision", { exact: true }).fill("A");
+  await button(portal, "Preview vendor view").click();
+  await verify(portal.locator(".vp-view"));
+  await button(portal, "Create vendor link").click();
+  const link = await portal
+    .getByLabel("Vendor link", { exact: true })
+    .inputValue();
+  const visitor = await browser.newContext({
+    baseURL: origin,
+    viewport: { width: 390, height: 920 },
+  });
+  try {
+    const vendor = await visitor.newPage();
+    const data = vendor.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/api/vendor-portal",
+    );
+    await vendor.goto(link);
+    expect(await (await data).text()).not.toMatch(
+      /Internal finish|Hidden clearance|specState|unverified/,
+    );
+    await verify(vendor.locator(".vp-view"));
+    await expect(button(vendor, "Spacer-A.pdf")).toBeVisible();
+  } finally {
+    await visitor.close();
+  }
 });

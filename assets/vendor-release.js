@@ -260,7 +260,7 @@ export function releaseEditor(data, client, save, cancel, initialFiles = []) {
   form.append(
     node(
       "p",
-      "The vendor sees this PO with its prices and printed order notes, the selected files and the shared conversation.",
+      "The vendor sees this PO with its prices, shared specifications and printed notes, the selected files and the shared conversation.",
       "muted",
     ),
   );

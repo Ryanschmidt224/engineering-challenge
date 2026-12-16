@@ -1,3 +1,4 @@
+import { normalizeSpecs } from "./spec-model.js";
 export const operationTypes = [
   "Order material",
   "Saw",
@@ -166,6 +167,7 @@ function operation(value) {
     source: op.source,
     details: unique(op.details, MAX_DETAILS, detail, "operation details"),
   };
+  if (op.specs !== undefined) row.specs = normalizeSpecs(op.specs);
   if (op.setups !== undefined) {
     const setups = unique(
       op.setups,

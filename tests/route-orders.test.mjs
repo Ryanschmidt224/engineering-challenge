@@ -1,3 +1,5 @@
+import { publicOrder } from "../functions/api/vendor-release.js";
+import { specsFor } from "../assets/manufacturing/spec-model.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -253,4 +255,68 @@ test("One PO can carry separate lots through split pickups, paperwork and exactl
     ),
   );
   assert.ok(tasks.some((x) => x.batchId === ids[1] && x.bucket === "ready"));
+});
+
+test("A linked PO preserves only shared values and rejects stale or incomplete specifications before placement", async (t) => {
+  const { call, projectId, itemId, db, read, write, order } = await setup(t);
+  const source = async () =>
+    (await read()).candidates.find((row) => row.itemId === itemId);
+  async function update(color) {
+    const { fields } = db.sqlite
+      .prepare("SELECT fields FROM engine_items WHERE project_id=? AND id=?")
+      .get(projectId, itemId);
+    const plan = JSON.parse(fields).manufacturing;
+    const specs = specsFor("Anodize");
+    const named = (label) => specs.fields.find((f) => f.label === label);
+    Object.assign(named("Color"), { required: true, value: color });
+    Object.assign(named("Finish"), {
+      share: false,
+      value: "Internal polish instructions",
+    });
+    plan.operations[0].specs = specs;
+    const response = await call(
+      "/items/" + itemId + "/manufacturing",
+      "PATCH",
+      { plan },
+      { revision: (await read()).projectRevision },
+    );
+    assert.equal(response.status, 200, JSON.stringify(response.result));
+    return { ...(await source()), service: true };
+  }
+  const initial = await update("");
+  const { orderId } = await write(order([initial]));
+  const place = { action: "place", orderId };
+  await write(place, 409);
+  const line = await update("Black");
+  await write(order([initial], { id: orderId }), 409);
+  const draft = await write(
+    order([{ ...line, specs: [{ label: "Color", value: "Forged" }] }], {
+      id: orderId,
+    }),
+  );
+  const saved = draft.orders[0].lines[0];
+  assert.deepEqual(saved.specs, [{ label: "Color", value: "Black" }]);
+  assert.equal(saved.specState.unverified, true);
+  assert.doesNotMatch(
+    JSON.stringify(saved),
+    /Internal polish instructions|Forged/,
+  );
+  const current = await update("Blue");
+  await write(place, 409);
+  await write(order([current], { id: orderId }));
+  const placed = await write(place);
+  const placedOrder = placed.orders[0];
+  assert.equal(placedOrder.status, "ordered");
+  await update("Gold");
+  const result = (await read()).orders[0];
+  assert.deepEqual(result.lines[0].specs, [{ label: "Color", value: "Blue" }]);
+  result.lines[0].specs[0].by = "PRIVATE VERIFY";
+  const shared = publicOrder({ order: result });
+  assert.deepEqual(shared.order.lines[0].specs, [
+    { label: "Color", value: "Blue" },
+  ]);
+  assert.doesNotMatch(
+    JSON.stringify(shared),
+    /PRIVATE VERIFY|specState|Internal polish instructions|unverified/,
+  );
 });

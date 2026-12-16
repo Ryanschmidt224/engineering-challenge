@@ -1,4 +1,5 @@
 import {commitProjectCommand} from "./project-command.js";
+import {invalidateDrawingChecks} from "./operation-verification.js";
 import {rows,statement,uuid,text,itemContext,readyFiles,unchangedProject,ProjectNotFound} from "./project-state.js";
 import {requirePdfDrawing,requirePdfBytes} from "../../assets/cad-link-model.js";
 
@@ -50,7 +51,9 @@ async function addDrawing(db,input,project,itemId,data,bucket){
  const tail=await read(Math.max(0,file.size-1024),Math.min(file.size,1024));
  requirePdfBytes(file.size<=1024?tail:await read(0,16),tail);
  const last=await statement(db,"SELECT MAX(sort_order) AS position FROM engine_media WHERE project_id=? AND item_id IS ? AND role='drawing'",project.id,itemId).first();
+ const clearChecks=await invalidateDrawingChecks(db,project.id,itemId);
  return commitProjectCommand(db,input,w=>{
+  clearChecks?.(w);
   const id=crypto.randomUUID();
   w.insert("engine_media",{id,project_id:project.id,item_id:itemId,file_id:file.id,role:"drawing",caption,sort_order:(last.position??-1)+1,active:1,created_at:w.createdAt});
   return {mediaIds:[id]};
@@ -93,7 +96,9 @@ export async function removeMedia(db,input,project,id,data={}){
  if(data.fromLibrary!==undefined&&typeof data.fromLibrary!=="boolean")throw Error("Choose a valid photo removal action.");
  const row=await mediaRow(db,project.id,id),photos=row.role==="picture"?await gallery(db,project.id,row.item_id):[];
  const current=row.item_id&&PHOTO_ROLES.includes(row.role)?await statement(db,"SELECT * FROM engine_media WHERE project_id=? AND item_id=? AND role='picture' AND active=1",project.id,row.item_id).first():null;
+ const clearChecks=row.role==="drawing"?await invalidateDrawingChecks(db,project.id,row.item_id):null;
  return commitProjectCommand(db,input,w=>{
+  clearChecks?.(w);
   if(row.role==='picture'&&!data.fromLibrary)preservePicture(w,project.id,row.item_id,row,photos);
   if((row.role==='photo'||data.fromLibrary)&&current?.file_id===row.file_id&&current.id!==row.id)w.update('engine_media',{active:0,removed_at:w.createdAt},{project_id:project.id,id:current.id,active:1});
   if(data.fromLibrary&&row.role==='picture')for(const photo of photos.filter(photo=>photo.file_id===row.file_id))w.update('engine_media',{active:0,removed_at:w.createdAt},{project_id:project.id,id:photo.id,active:1});

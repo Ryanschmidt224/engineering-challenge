@@ -1,3 +1,4 @@
+import { appendSpecifications } from "./po-specifications.js";
 import { node } from "./workshop-ui.js";
 import { lineAmount, orderAmount, usd } from "./purchase-cost.js";
 import { cadDetails } from "./cad-link-model.js";
@@ -160,6 +161,7 @@ function documentCard(order, portal, client, interactive) {
       ),
       node("b", usd(lineAmount(line))),
     );
+    appendSpecifications(row, line);
     lines.append(row);
   }
   const total = node("div", "", "vp-total");

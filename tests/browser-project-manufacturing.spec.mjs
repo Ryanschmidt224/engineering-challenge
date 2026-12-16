@@ -324,11 +324,14 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   });
   await expect(
     rows.first().getByLabel("Cost / batch", { exact: true }),
-  ).toBeVisible();
+  ).toBeHidden();
   await rows
     .first()
     .getByRole("button", { name: "Details for Heat treat" })
     .click();
+  await expect(
+    rows.first().getByLabel("Cost / batch", { exact: true }),
+  ).toBeVisible();
   await expect(
     rows.first().getByLabel("Cost / batch", { exact: true }),
   ).toHaveValue("200");

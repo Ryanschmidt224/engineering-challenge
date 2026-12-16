@@ -1,3 +1,7 @@
+import {
+  appendSpecifications,
+  verificationWarning,
+} from "../po-specifications.js";
 import { node } from "../workshop-ui.js";
 import { lineAmount, orderAmount, usd } from "../purchase-cost.js";
 import { action, edit, field, labeled, select } from "./controls.js";
@@ -227,7 +231,7 @@ function choiceTable(draft, choices, focus, redraw, warn) {
 
 // These are proposed files for a later owner-approved vendor release.
 // Issuing a link is deliberately a separate operation on the PO page.
-function fileChoices(line, candidate) {
+function fileChoices(line, candidate, updateWarning) {
   const group = node("div", "", "rpo-files");
   for (const kind of ["drawings", "models"]) {
     const fileKey = (f) =>
@@ -242,8 +246,13 @@ function fileChoices(line, candidate) {
         if (yes) selected.set(id, f);
         else selected.delete(id);
         line[kind] = [...selected.values()];
+        updateWarning();
       });
       if (kind === "models") pick.title = f.url;
+      else if (candidate.specState?.drawingIds.includes(f.fileId)) {
+        pick.querySelector("input").disabled = true;
+        pick.append(muted("Referenced by specifications"));
+      }
       if (!available.has(id))
         pick.append(muted("Unavailable · uncheck to remove"));
       group.append(pick);
@@ -268,6 +277,7 @@ function lineSummary(line, candidate = line) {
       ),
     ),
   );
+  appendSpecifications(row, candidate);
   return row;
 }
 function review(root, draft, choices) {
@@ -279,7 +289,27 @@ function review(root, draft, choices) {
   for (const line of draft.lines) {
     const source = choices.get(lineKey(line));
     const row = lineSummary(line, source);
-    row.append(fileChoices(line, source));
+    const notice = node("span");
+    function updateWarning() {
+      const missing = source.specState?.issues.length;
+      notice.hidden =
+        !missing && !(source.specState?.unverified ?? line.drawings?.length);
+      notice.className = missing ? "rpo-problem" : "rpo-advisory";
+      notice.textContent = notice.hidden
+        ? ""
+        : missing
+          ? source.specState.issues.join(" ")
+          : verificationWarning;
+    }
+    updateWarning();
+    row.append(notice);
+    if (source.specState?.manualDrawing)
+      row.append(
+        muted(
+          "See Drawing references a PDF excluded by the field settings. Select it below to include it in the portal draft.",
+        ),
+      );
+    row.append(fileChoices(line, source, updateWarning));
     root.append(row);
   }
   const notes = field("Order notes", draft.notes, null, {
@@ -489,6 +519,10 @@ export function renderRoutePO(container, context) {
       toggle("edit");
       return warn("Enter every unit price before placing the order.");
     }
+    if (place && local.draft.lines.some((l) => l.specState?.issues.length))
+      return warn(
+        "Complete the missing specifications or drawings in Manufacturing before placing this PO.",
+      );
     post(savePayload(local.draft), after, place);
   }
   function start() {

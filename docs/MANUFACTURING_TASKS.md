@@ -1,5 +1,24 @@
 # Manufacturing tasks
 
+## Set up operation fields
+
+1. Open **Website settings → Manufacturing templates → Operation fields**. Start with **Order material** or **Anodize**, choose another operation, or add a custom operation.
+2. Choose the field names, order, types and defaults. Dropdown choices go on separate lines. Document fields use PDFs already saved on the part. The first document field identifies the drawing to verify.
+3. Mark any required fields and check **Share on PO** for the values to include on the printed order and vendor portal. New custom fields start internal. Select **Save fields**.
+4. On a part, open **Manufacturing → Operations** and choose **Add operation**. Search the dropdown or type a new name. Expand the operation to enter its specifications. New operations take a copy of the defaults. For earlier operations, **Apply defaults** or edit a field to adopt the current set. Changes to the library leave saved specifications intact.
+
+## Check the print
+
+Select a saved PDF under **Drawing**. **See Drawing** replaces the field on the PO with a reference to the print. Turning it off restores the typed value. **See Drawing for all** applies to all non-document fields. For any shared references, review which PDF is selected before sharing the order.
+
+**Verified against drawing** records the selected internal person and the date and time. Choose **My name** in Website settings before verifying. Editing specifications, choosing another drawing, or adding or removing a drawing on this part clears the check. Duplicated operations also need a fresh check.
+
+A missing required field or missing referenced PDF stops placement. You can still save a draft. A missing verification gives a warning during review. If the drawing or printed information changes, review and save the draft again. A placed order keeps the shared values as issued.
+
+## Choose the visible columns
+
+Open **Manufacturing → Operations → Display settings**. Choose the fields for desktop, tablet and phone widths. The current width is highlighted and each change saves to Website settings. The available width beside the feature tree determines which column choices apply. Expand an operation to see the remaining fields. The operation name always stays visible.
+
 ## Assign work
 
 1. In Account → Website settings → People, select **My name**. The initial choice is Ryan. Ryan, Wes and Wyatt are directory entries. A name alone grants no access.

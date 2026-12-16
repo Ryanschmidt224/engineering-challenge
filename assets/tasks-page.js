@@ -391,6 +391,9 @@ function showBoard(initial) {
           : {
               title: "Mark purchase order as ordered?",
               message:
+                (task.unverified
+                  ? "Some specifications have not been verified against the drawing. Check the print before placing the order. "
+                  : "") +
                 "Confirm you placed " +
                 task.partNumber +
                 " with " +

@@ -7,6 +7,7 @@ import {
 import { loadInventory } from "./inventory-store.js";
 import { managedOperations } from "./route-tasks.js";
 import { readDirectory } from "./team-directory.js";
+import { validateOperationSpecs } from "./operation-verification.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
 import { canonicalJSON, commitProjectCommand } from "./project-command.js";
@@ -56,6 +57,7 @@ async function validateAssignments(db, env, owner, item, operations) {
       );
   }
   let directory;
+  const team = () => (directory ??= readDirectory(env, owner));
   for (const op of operations) {
     const old = saved.get(op.id);
     if (
@@ -70,8 +72,7 @@ async function validateAssignments(db, env, owner, item, operations) {
       const key = field + "Id";
       if (!op[key] || (op[key] === old?.[key] && op[field] === old?.[field]))
         continue;
-      directory ??= await readDirectory(env, owner);
-      const entry = directory[kind].find((entry) => entry.id === op[key]);
+      const entry = (await team())[kind].find((entry) => entry.id === op[key]);
       if (!entry || entry.archived)
         throw Error(
           "Choose an active " +
@@ -81,6 +82,7 @@ async function validateAssignments(db, env, owner, item, operations) {
       op[field] = entry.name;
     }
   }
+  await validateOperationSpecs(db, item, operations, saved, team);
 }
 
 export async function saveManufacturing(db, input, project, itemId, data, env) {
@@ -101,8 +103,12 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
   )
     throw Error("Manufacturing is available on made-in-house parts.");
 
-  const plan = normalizeManufacturing(data.plan);
-  await validateAssignments(db, env, input.actorId, item, plan.operations);
+  const draft = normalizeManufacturing(data.plan);
+  await validateAssignments(db, env, input.actorId, item, draft.operations);
+  // The signed name and drawing version also count toward the plan size limit.
+  const plan = draft.operations.some((op) => op.specs)
+    ? normalizeManufacturing(draft)
+    : draft;
   const overview = normalizeOverview(project.overview || {});
   const savedTemplates = overview.manufacturingTemplates || [];
   const library = new Map(

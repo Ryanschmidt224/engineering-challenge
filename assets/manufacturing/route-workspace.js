@@ -67,18 +67,21 @@ export function routeWorkspace({
       return {
         bucket: "ready",
         label: batch.steps[batch.index]?.label || batch.lot,
+        number: batch.orderNumber,
+        orderId: batch.orderId,
+        place: batch.location,
       };
     if (order)
       return {
         bucket: "ready",
+        number: order.number,
+        orderId: order.id,
         label:
-          order.number +
-          " · " +
-          (order.status === "draft"
+          order.status === "draft"
             ? "Draft"
             : order.status === "partial"
               ? "Partial"
-              : "Ordered"),
+              : "Ordered",
       };
   }
   const locked = (op) => !!status(op);

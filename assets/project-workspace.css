@@ -1,8 +1,6 @@
 /* Project workspace layout. Shared controls, sections and tiles keep their owners. */
 .project-workspace {
-  padding: var(--space-5);
-  max-width: 110rem; /* Task workspace, matching the Workshop's working width. */
-  margin: auto;
+  padding: var(--space-5) 20px;
 }
 .project-heading {
   display: flex;
@@ -228,22 +226,40 @@
   border-radius: var(--radius-large) var(--radius-large) 0 0;
 }
 .project-part-overview {
-  display: block;
-  padding: var(--space-3);
+  container: part-header / inline-size;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background: var(--color-surface);
 }
+.project-part-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.project-part-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--font-semibold);
+}
 .project-part-identity {
   min-width: 0;
-}
-.project-part-identity h2 {
-  margin-bottom: var(--space-1);
   overflow-wrap: anywhere;
 }
-.project-part-identity > p {
+.project-part-identity p {
   font-size: var(--text-small);
-  margin-bottom: var(--space-2);
+  margin: 0;
+}
+/* Use the actual space beside the resizable tree. Keep collapsed panels
+   across the whole row so an open neighbor never leaves an empty column. */
+.project-part-panels {
+  grid-template-columns: minmax(0, 1fr);
+}
+.project-part-panels:has(> [data-section="part-photo-section"][open]):has(
+    > .project-part-details[open]
+  ) {
+  grid-template-columns: repeat(auto-fit, minmax(min(38rem, 100%), 1fr));
+  align-items: start;
 }
 .project-build-controls {
   display: flex;
@@ -261,6 +277,7 @@
   margin: 0;
 }
 .project-build-controls label {
+  padding-top: 0;
   font-size: var(--text-small);
 }
 .project-build-controls select {
@@ -957,8 +974,6 @@
   font-weight: var(--font-semibold);
 }
 
-/* Bound the gallery by the same maximum width as its visible image columns. */
-
 /* Dialog content scrolls independently of its shared action bar. */
 .project-editor-dialog[open] {
   display: flex;
@@ -1051,10 +1066,8 @@
 }
 
 /* Shared photo component; build controls have a separate owner and frame. */
-.project-part-identity {
-  padding-bottom: var(--space-3);
-}
 .project-photo-gallery {
+  container: gallery / inline-size;
   max-width: 1050px;
   width: 100%;
   padding: var(--space-3);
@@ -1094,6 +1107,11 @@
   align-items: center;
   justify-content: center;
   background: var(--color-surface-muted);
+}
+.part-photo-slot:not(:has(img)) {
+  height: auto;
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
 }
 .part-photo-slot .project-picture {
   width: 100%;
@@ -1153,11 +1171,11 @@
 .part-photo-library .project-upload-feedback {
   order: 2;
 }
-@media (max-width: 700px) {
+@container gallery (max-width: 43rem) {
   .part-photo-layout,
   .part-photo-layout--collapsed {
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: var(--space-2);
   }
   .part-photo-slot {
     height: 220px;
@@ -1165,15 +1183,8 @@
   .part-photo-library .project-media-image {
     height: 85px;
   }
-  .project-build-controls {
-    align-items: start;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .project-build-controls .field-row {
-    display: grid;
-    grid-template-columns: 90px minmax(0, 1fr);
-    width: 100%;
+  .part-photo-library .project-media-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
   }
 }
 
@@ -1197,6 +1208,25 @@
 .part-photo-library .project-library-main-label {
   min-height: 18px;
   font-size: 12px;
+}
+
+.part-photo-alone .project-media-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.part-photo-alone .project-media-tile {
+  flex-flow: row wrap;
+  align-items: center;
+  border: 0;
+  padding: 0;
+}
+.part-photo-alone .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  width: auto;
+}
+.part-photo-alone .actions .ui-button {
+  min-width: 2rem;
 }
 
 .cad-link-editor input[readonly] {
@@ -1280,24 +1310,12 @@
   height: max(0px, calc(100vh - 22rem));
   pointer-events: none;
 }
-.project-part-overview {
-  padding: 0;
-  overflow: hidden;
-}
-.project-part-overview > .project-part-title {
-  margin: 0;
-  padding: var(--space-3);
-  background: var(--color-surface-muted);
-  font-size: var(--text-body);
-  font-weight: var(--font-semibold);
-  line-height: 1.35;
-  border-bottom: 1px solid var(--color-border);
-}
 .project-part-header-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
 }
 .project-part-header-body .project-build-controls,
 .project-build-read {
@@ -1305,15 +1323,6 @@
   border-left: 1px solid var(--color-border);
   padding: 0 0 0 var(--space-3);
   margin: 0;
-  display: grid;
-  grid-template-columns: auto auto;
-  align-content: start;
-  gap: var(--space-2);
-}
-.project-part-header-body .project-build-controls > :first-child,
-.project-build-controls > .project-placement-attention,
-.project-build-controls > .project-build-read {
-  grid-column: 1 / -1;
 }
 .project-placement-attention {
   display: flex;
@@ -1342,16 +1351,30 @@
 .project-part-page .project-photo-gallery {
   border: 0;
   padding: 0;
+  max-width: none;
 }
-@media (max-width: 640px) {
+@container part-header (max-width: 50rem) {
   .project-part-header-body {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
   .project-part-header-body .project-build-controls,
   .project-build-read {
     border-left: 0;
     border-top: 1px solid var(--color-border);
     padding: var(--space-2) 0 0;
+  }
+}
+
+@container part-header (max-width: 26rem) {
+  .project-part-header-body .project-build-controls {
+    gap: var(--space-2);
+  }
+  .project-part-header-body .field-row > label {
+    min-width: 4.5rem;
+  }
+  .project-part-header-body .field-row {
+    min-width: 0;
   }
 }
 

@@ -354,10 +354,11 @@ export function orderedPhotoGallery(
     return reorder(ids);
   };
   grid.dataset.view = "tiles";
+  const single = photos.length === 1;
+  if (single) library.classList.add("part-photo-alone");
   photos.forEach((photo, i) => {
     const file = fileOf(ctx, photo),
       tile = node("figure", "", "project-media-tile"),
-      image = photoImage(ctx, photo, "thumb"),
       name = button(
         photo.caption || file?.name || "Photo",
         () => editCaption(ctx, photo),
@@ -368,9 +369,9 @@ export function orderedPhotoGallery(
       "aria-label",
       "Edit caption for " + (photo.caption || file?.name || "photo"),
     );
-    tile.classList.toggle("project-library-main", i === 0);
+    tile.classList.toggle("project-library-main", !single && i === 0);
     tile.dataset.mediaId = photo.id;
-    tile.draggable = true;
+    tile.draggable = !single;
     tile.addEventListener("dragstart", (event) => {
       event.dataTransfer.setData(
         "application/x-bs-photo-order",
@@ -469,8 +470,13 @@ export function orderedPhotoGallery(
       "Cannot delete because this photo is attached to this item or saved history. Remove it from the gallery instead.",
     );
     deletion.classList.add("project-library-delete");
-    const controls = actions(earlier, later, remove, deletion);
-    tile.append(image, name, label, controls);
+    // A single photo already fills the viewer. Keep its editing controls
+    // without loading a duplicate thumbnail or showing reorder buttons.
+    const controls = single
+      ? actions(remove, deletion)
+      : actions(earlier, later, remove, deletion);
+    if (single) tile.append(name, controls);
+    else tile.append(photoImage(ctx, photo, "thumb"), name, label, controls);
     if (attentionSection)
       flagField(
         flagContext,

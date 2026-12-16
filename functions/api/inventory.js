@@ -4,6 +4,7 @@ import { saveTemplate } from "./route-templates.js";
 import {
   routeCandidates,
   saveRouteOrder,
+  validateRoutePlacement,
   changeOrder,
 } from "./route-orders.js";
 import {
@@ -65,6 +66,8 @@ function blockedOrder(order, directory) {
   if (!directory.people.some((p) => p.id === order.buyerId && !p.archived))
     return "Ask the owner to restore the buyer.";
   if (order.status === "draft") {
+    if (order.lines.some((line) => line.specState?.issues?.length))
+      return "Complete required specifications in Manufacturing.";
     if (order.lines.some((line) => line.unitCents == null))
       return "The owner must enter the missing prices.";
     if (!directory.vendors.some((v) => v.id === order.vendorId && !v.archived))
@@ -133,6 +136,12 @@ export async function orderTasks(db, identity, state) {
             : "Receive purchase order",
         source: "purchase-order",
         ...(order.routeOrder && { routeOrder: true }),
+        ...(draft &&
+          order.lines.some(
+            (line) =>
+              line.specState?.unverified ||
+              (!line.specState && line.drawings?.length),
+          ) && { unverified: true }),
         bucket: done ? "completed" : "ready",
         label: {
           draft: "Draft",
@@ -234,6 +243,14 @@ async function change(db, identity, body, fromTasks = false) {
             revisions,
           );
         default:
+          if (command.action === "place")
+            await validateRoutePlacement(
+              db,
+              identity,
+              state,
+              command,
+              revisions,
+            );
           return changeOrder(state, command, team, now);
       }
     },

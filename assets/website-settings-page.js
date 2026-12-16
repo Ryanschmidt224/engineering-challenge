@@ -8,6 +8,7 @@ import { backupAllDataButton } from "./site-data-backup.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { initSiteHeader } from "./site-header.js";
 import { initTeamSettings } from "./team-settings.js";
+import { initOperationFields } from "./manufacturing/field-settings.js";
 import { initTemplates } from "./manufacturing/template-editor.js";
 import { settingsSaved } from "./website-settings-client.js";
 import { normalizeWebsiteSettings } from "./website-settings-model.js";
@@ -128,6 +129,10 @@ async function read() {
     if (!teamMounted) {
       initTeamSettings(root);
       initTemplates(root);
+      initOperationFields(
+        document.getElementById("manufacturing-templates"),
+        draft.operationFields,
+      );
       teamMounted = true;
     }
     render();
@@ -257,8 +262,8 @@ function render() {
     save.disabled = true;
     const finishActivity = beginActivity(form, "Saving settings…");
     try {
-      // Reminder actions share the settings row. Refresh only the revision if
-      // the saved owner/tag choices are unchanged; a real edit still conflicts.
+      // Other panels save independently. Retain their latest values while
+      // still rejecting a concurrent edit to the same owner/tag choices.
       const latestResponse = await fetch("/api/project-engine/settings", {
         credentials: "same-origin",
         cache: "no-store",
@@ -271,7 +276,12 @@ function render() {
         choicesKey(latest) === baselineChoices
       )
         revision = latest.revision;
-      const value = normalizeWebsiteSettings(draft),
+      const value = normalizeWebsiteSettings({
+          ...latest,
+          tags: draft.tags,
+          owners: draft.owners,
+          defaultOwner: draft.defaultOwner,
+        }),
         response = await fetch("/api/project-engine/settings", {
           method: "PATCH",
           credentials: "same-origin",

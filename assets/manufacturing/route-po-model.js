@@ -31,6 +31,23 @@ export function partTitle(line) {
     .join(" · ");
 }
 
+// A shared drawing follows its operation. A replacement must never leave
+// the prior PDF checked on a draft. Keep any additional buyer-selected files.
+function syncDrawingChoices(line, candidate) {
+  const previous = line.specState?.drawingIds || [];
+  const current = candidate.specState?.drawingIds || [];
+  line.specState = candidate.specState;
+  if (!previous.length && !current.length) return;
+  const chosen = new Map(
+    (line.drawings || [])
+      .filter((file) => !previous.includes(file.fileId))
+      .map((file) => [file.fileId, file]),
+  );
+  for (const file of candidate.drawings || [])
+    if (current.includes(file.fileId)) chosen.set(file.fileId, file);
+  line.drawings = [...chosen.values()];
+}
+
 // Mark common finishing operations as services. The buyer can override
 // this per direct line. A batch always follows its own putaway steps.
 export function newLine(candidate) {
@@ -49,7 +66,11 @@ export function newLine(candidate) {
         /anodiz|anodis|heat[ -]?treat|plat(e|ing)|coat(ing)?\b|polish|passivat|black oxide|paint|finish|engrave|grind|blast|debur|inspect/i.test(
           opTitle,
         )),
-    drawings: [],
+    specState: candidate.specState,
+    drawings:
+      candidate.drawings?.filter((d) =>
+        candidate.specState?.drawingIds.includes(d.fileId),
+      ) || [],
     models: [],
   };
 }
@@ -87,6 +108,7 @@ export function savePayload(draft) {
           service,
           drawings,
           models,
+          specState,
         }) => ({
           projectId,
           itemId,
@@ -95,6 +117,7 @@ export function savePayload(draft) {
           quantity,
           unitCents,
           service,
+          ...(specState && { specRevision: specState.revision }),
           drawings: (drawings || []).map(({ projectId, fileId }) => ({
             projectId,
             fileId,
@@ -116,8 +139,11 @@ export function lineChoices(candidates, draft, source) {
       (!c.orderId || c.orderId === draft.id),
   );
   const choices = new Map(matches.map((c) => [lineKey(c), c]));
-  for (const line of draft.lines)
-    if (!choices.has(lineKey(line))) choices.set(lineKey(line), line);
+  for (const line of draft.lines) {
+    const latest = choices.get(lineKey(line));
+    if (!latest) choices.set(lineKey(line), line);
+    else syncDrawingChoices(line, latest);
+  }
   return choices;
 }
 

@@ -1,3 +1,4 @@
+import { specsFor } from "../assets/manufacturing/spec-model.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -340,4 +341,69 @@ test("a direct manufacturing PO controls only the linked outstanding lines", () 
   assert.equal(active("complete", "item", "op"), false);
   assert.equal(active("active", "item", "op"), true);
   assert.equal(active("closed", "item", "op"), false);
+});
+
+test("My tasks warns an assigned buyer without disclosing private fields and rejects a stale linked PO", async (t) => {
+  const { db, admin, wes, call, itemId, start } = await setup(t);
+  const op = {
+    id: id(),
+    title: "Anodize",
+    source: "outside",
+    vendor: "Coatings shop",
+    assignee: "Wes",
+    partCost: 11,
+    details: [],
+    specs: specsFor("Anodize"),
+  };
+  const plan = { ...emptyManufacturing(), operations: [op] };
+  const update = async (color) => {
+    const specs = op.specs.fields;
+    specs.find((f) => f.label === "Color").value = color;
+    Object.assign(
+      specs.find((f) => f.label === "Finish"),
+      { share: false, value: "Fixture B" },
+    );
+    const { project } = (await call("/state")).result;
+    const res = await call(
+      "/items/" + itemId + "/manufacturing",
+      "PATCH",
+      { plan },
+      { revision: project.revision },
+    );
+    assert.equal(res.status, 200, JSON.stringify(res.result));
+  };
+  await update("Blue");
+  const batchId = await start(
+    [step("Order", "Wes", "buy"), step("Receive", "Ryan", "paper")],
+    { opId: op.id },
+  );
+  const { revision } = await loadInventory(db, admin.ownerId);
+  const draft = await draftBatchesTask(db, wes, {
+    action: "draftBatches",
+    batchIds: [batchId],
+    expectedRevision: revision,
+    operationId: id(),
+  });
+  const [task] = await orderTasks(db, wes);
+  assert.equal(task.unverified, true);
+  assert.equal(task.action, "place");
+  assert.doesNotMatch(JSON.stringify(task), /Fixture B|specState|Blue/);
+  const { orders } = await loadInventory(db, admin.ownerId);
+  assert.deepEqual(orders[0].lines[0].specs, [
+    { label: "Color", value: "Blue" },
+  ]);
+  await update("Green");
+  await assert.rejects(
+    advanceOrderTask(db, wes, {
+      orderId: task.opId,
+      action: "place",
+      expectedRevision: draft.revision,
+      operationId: id(),
+    }),
+    { status: 409 },
+  );
+  assert.equal(
+    (await loadInventory(db, admin.ownerId)).orders[0].status,
+    "draft",
+  );
 });

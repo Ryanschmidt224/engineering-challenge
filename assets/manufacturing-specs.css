@@ -1,0 +1,89 @@
+.mfg-specs {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--mfg-line);
+  margin-bottom: 0.35rem;
+  padding-bottom: 0.22rem;
+}
+.spec-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 1.2rem;
+  padding-block: 0.32rem;
+}
+.spec-actions > a {
+  margin-inline-start: auto;
+  font-size: 0.84rem;
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.24rem 2rem;
+}
+.spec-line {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 7.15rem;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  min-height: 1.75rem;
+}
+.spec-label,
+.spec-check,
+.spec-status {
+  color: var(--color-text-muted);
+  font-size: 0.84rem;
+}
+.spec-label small {
+  margin-inline-start: 0.4rem;
+  font-style: italic;
+}
+.spec-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+[data-section="manufacturing"] .mfg-specs input[type="checkbox"] {
+  flex: none;
+  width: 1rem;
+  min-height: 1rem;
+  height: 1rem;
+  accent-color: var(--mfg-teal);
+}
+.spec-value {
+  min-width: 0;
+}
+.spec-drawing:not([hidden]) {
+  display: block;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  min-height: 2rem;
+  padding: 0.24rem 0.36rem;
+  border: 1px solid var(--mfg-line);
+  border-radius: var(--radius-small);
+}
+.spec-problem {
+  color: var(--color-warning);
+  font-size: 0.85rem;
+}
+@container (max-width: 65rem) {
+  .spec-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 32rem) {
+  .spec-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.4rem;
+    padding-block: 0.18rem;
+  }
+  .spec-label {
+    grid-column: 1/-1;
+  }
+  .spec-actions {
+    gap: 0.1rem 0.75rem;
+  }
+}
