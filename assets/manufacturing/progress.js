@@ -115,9 +115,8 @@ function describe(operations, op, routes, directory) {
   let label = state.label;
   if (missing) label = "Blocked · " + missing;
   else if (step) label = handoff(batch, step);
-  else if (bucket === "completed") label = "Complete";
+  else if (bucket === "completed") label = "Completed";
   else if (bucket === "upcoming") label = "Not started";
-  else if (label === "Ready") label = "Ready to start";
   else if (state.orderId && label === "Draft") label = "Draft PO";
   else if (state.orderId && label === "Partial") label = "Partially received";
   return { op, state, missing, bucket, batch, step, number, owner, label };
@@ -160,7 +159,7 @@ function header(summary, data, unavailable) {
           : "Ready";
     const detail = step
       ? number + " · " + label
-      : label === "Ready to start"
+      : label === "Ready"
         ? "Assigned to " + owner
         : label.replace(/^Blocked · /, "");
     line.append(
@@ -175,7 +174,7 @@ function header(summary, data, unavailable) {
   });
 }
 
-function showRow(row, entry, i, next, team, collapsed, unavailable) {
+function showRow(row, entry, i, team, collapsed, unavailable) {
   const { op, state, missing, bucket, batch, number, owner } = entry;
   row.showReferences(state);
   row.dataset.bucket = bucket;
@@ -189,53 +188,37 @@ function showRow(row, entry, i, next, team, collapsed, unavailable) {
   const reveal = row.querySelector(".mfg-reveal");
   const mark = reveal.querySelector(".mfg-mark");
   if (!mark) return;
-  mark.textContent =
-    bucket === "completed" ? "✓" : bucket === "blocked" ? "!" : String(i + 1);
+  mark.textContent = bucket === "completed" ? "✓" : String(i + 1);
   const overview = reveal.querySelector(".mfg-overview");
   const status =
     unavailable && bucket !== "completed"
       ? "Workflow unavailable"
       : [entry.label, number].filter(Boolean).join(" · ");
-  overview.replaceChildren(
-    node("strong", op.title),
+  const current = bucket === "ready" || bucket === "blocked";
+  const heading = node("strong", op.title);
+  const meta = node("span", "", "mfg-meta");
+  meta.append(
     node("span", status, "mfg-state"),
-    node("span", owner),
+    node("span", owner, "mfg-owner"),
   );
+  if (current && !entry.step && op.source === "outside") {
+    const detail = [state.number, op.vendor].filter(Boolean).join(" · ");
+    if (detail) meta.append(node("span", detail));
+  }
+  overview.replaceChildren(heading);
+  if (current) overview.append(node("span", "Current", "mfg-tag"));
+  overview.append(meta);
   // Keep the disclosure's accessible description for its live entry and setup counts.
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", [op.title, status, owner].join(" · "));
-  row.querySelector(".mfg-timeline,.mfg-now")?.remove();
-  if (unavailable) return;
+  row.querySelector(".mfg-timeline")?.remove();
+  const traveler = row.showTraveler(entry, unavailable);
   if (
+    !unavailable &&
     batch &&
-    (bucket === "ready" || reveal.getAttribute("aria-expanded") === "true")
-  ) {
-    reveal.after(timeline(batch, team, collapsed));
-  } else if (bucket === "ready" || bucket === "blocked") {
-    const info = node("div", "", "mfg-now");
-    if (missing)
-      info.append(
-        node(
-          "strong",
-          missing === "Needs vendor"
-            ? "Choose a vendor to continue."
-            : "Assign a person to continue.",
-        ),
-      );
-    else if (op.source === "outside")
-      info.append(
-        node(
-          "strong",
-          [op.vendor, state.number].filter(Boolean).join(" · ") ||
-            "Outside vendor",
-        ),
-      );
-    else info.append(node("strong", owner + " can start this operation."));
-    if (next)
-      info.append(node("span", "Next · " + next.op.title + " · " + next.owner));
-    else info.append(node("span", "Last operation"));
-    reveal.after(info);
-  }
+    (current || reveal.getAttribute("aria-expanded") === "true")
+  )
+    traveler.after(timeline(batch, team, collapsed));
 }
 
 export function manufacturingProgress(
@@ -279,7 +262,7 @@ export function manufacturingProgress(
     );
     const data = entries.filter((x) => x.op.title.trim());
     const firstUpcoming = data.find((x) => x.bucket === "upcoming");
-    if (firstUpcoming) firstUpcoming.label = "Next operation";
+    if (firstUpcoming) firstUpcoming.label = "Next";
     header(summary, data, routes.unavailable);
     const done = data.some(
       (x) => x.bucket === "completed" || x.batch?.index > 0,
@@ -333,15 +316,7 @@ export function manufacturingProgress(
       const row = find(entry.op);
       if (!row) continue;
       const i = data.indexOf(entry);
-      showRow(
-        row,
-        entry,
-        i,
-        data.slice(i + 1).find((x) => x.bucket !== "completed"),
-        routes.team,
-        collapsed,
-        routes.unavailable,
-      );
+      showRow(row, entry, i, routes.team, collapsed, routes.unavailable);
     }
     content.querySelector(".mfg-table")?.append(empty);
     filter();

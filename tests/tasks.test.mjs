@@ -324,3 +324,32 @@ test("project backup preserves handoffs, with independent notification and compl
     [projectId],
   );
 });
+
+test("The traveler confirms an ordered outside step and releases the next task exactly once", async (t) => {
+  const { save, get, act, member } = await setup(t);
+  const outside = op("Order material", "Wes", {
+    source: "outside",
+    vendor: "Supply Co",
+  });
+  assert.equal((await save([outside, op("Mill", "Ryan")])).status, 200);
+  const [first] = await get();
+  await assert.rejects(act(command(first, "receiveAndComplete")), {
+    status: 409,
+  });
+  await act(command(first));
+  const complete = command((await get())[0], "receiveAndComplete");
+  await assert.rejects(act(complete, member), { status: 403 });
+  const result = await act(complete);
+  assert.deepEqual(await act(complete), result);
+  assert.deepEqual(
+    result.progress.events.map((event) => event.stage),
+    ["ordered", "received", "completed"],
+  );
+  assert.equal(result.next, "Ryan · Mill");
+  const [done, next] = await get();
+  assert.equal(next.action, "complete");
+  await assert.rejects(act(command(next, "receiveAndComplete")), {
+    status: 409,
+  });
+  assert.equal((await act(command(done, "undo"))).progress.stage, "received");
+});

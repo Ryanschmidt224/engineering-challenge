@@ -369,6 +369,12 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
       else close();
     }
   });
+  // The traveler uses the same assignment rules, autosave and new-name editor.
+  root.quickAssign = (entry) => {
+    if (input.disabled || directory.saving || op.progress) return;
+    if (entry === "new") create("");
+    else commit(entry);
+  };
   display();
   return root;
 }

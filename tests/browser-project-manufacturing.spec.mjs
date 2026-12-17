@@ -715,17 +715,21 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
     outside = rows.nth(1),
     inspect = rows.nth(2);
   const progress = view.locator(".mfg-progress");
-  const checkOverview = async (row, ...labels) => {
+  const checkOverview = async (row, title, status, person) => {
     const overview = row.locator(".mfg-overview");
     await expect(overview).toBeVisible();
-    for (const label of labels)
+    for (const label of [title, status])
       await expect(overview).toContainText(label, { useInnerText: true });
+    const assignment = row.locator("select.mfg-quick-person:visible");
+    if (await assignment.count())
+      await expect(assignment.locator("option:checked")).toHaveText(person);
+    else await expect(overview).toContainText(person, { useInnerText: true });
   };
   await button(view, "Hide fields").click();
   await expect(progress).toContainText("Operation 1 of 3");
   await expect(mill.locator(".mfg-type")).toBeHidden();
-  await checkOverview(mill, "Mill", "Ready to start", "Ryan");
-  await checkOverview(outside, "Heat treat", "Next operation", "Wes");
+  await checkOverview(mill, "Mill", "Ready", "Ryan");
+  await checkOverview(outside, "Heat treat", "Next", "Wes");
   await checkOverview(inspect, "Inspect", "Not started", "Wyatt");
   const open = async (row) => row.locator(".mfg-reveal").click();
   await open(mill);
@@ -733,22 +737,22 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   await mill
     .getByLabel("Manufacturing instructions", { exact: true })
     .fill("Machine both faces. Leave 0.010 in. for finish grinding.");
-  await expect(button(mill, "Complete operation")).toBeDisabled();
+  await expect(button(mill, "Complete")).toBeDisabled();
   await button(mill, "Done").click();
   await expect(mill.locator(".mfg-next")).toContainText("Heat treat");
   await expect(mill.locator(".mfg-next")).toContainText("Wes");
-  await expect(button(mill, "Complete operation")).toBeEnabled();
+  await expect(button(mill, "Complete")).toBeEnabled();
   await page.mouse.move(0, 0);
   await view.screenshot({
     path: testInfo.outputPath("manufacturing-handoff.png"),
   });
-  await button(mill, "Complete operation").click();
+  await button(mill, "Complete").click();
   await expect(outside.locator(".mfg-task")).toHaveText("Ready to order");
   await expect(progress).toContainText("Operation 2 of 3");
   await expect(progress).toContainText("1 of 3 complete");
   await checkOverview(mill, "Mill", "Complete", "Ryan");
   await checkOverview(outside, "Heat treat", "Ready to order", "Wes");
-  await checkOverview(inspect, "Inspect", "Next operation", "Wyatt");
+  await checkOverview(inspect, "Inspect", "Next", "Wyatt");
   await expect(mill.locator(".mfg-type")).toBeDisabled();
   await open(outside);
   await button(outside, "Mark ordered").click();
@@ -757,10 +761,10 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   await button(outside, "Mark received").click();
   await expect(outside.locator(".mfg-task")).toHaveText("Received");
   await expect(inspect.locator(".mfg-task")).toHaveText("Upcoming");
-  await button(outside, "Complete operation").click();
+  await button(outside, "Complete").click();
   await expect(inspect.locator(".mfg-task")).toHaveText("Ready");
   await expect(progress).toContainText("Operation 3 of 3");
-  await checkOverview(inspect, "Inspect", "Ready to start", "Wyatt");
+  await checkOverview(inspect, "Inspect", "Ready", "Wyatt");
   const tasks = async () =>
     (await (await context.request.get("/api/tasks")).json()).tasks;
   expect(

@@ -198,6 +198,118 @@ test("combine manufacturing parts from two operations, review files and receive 
   expect(final.items.map((i) => i.onHand)).toEqual([2, 2]);
 });
 
+test("the collapsed traveler receives only its order line and advances to the chosen machinist", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}, info) => {
+  const { make, write, show, panel, inventory, api, base } = await setup({
+    page,
+    request,
+    context,
+    baseURL,
+  });
+  const part = await make("Mount", "Order material", 25);
+  const mill = {
+    id: crypto.randomUUID(),
+    title: "Mill",
+    source: "in-house",
+    details: [],
+  };
+  await write(
+    "/items/" + part.itemId + "/manufacturing",
+    {
+      occurrenceId: part.occurrenceId,
+      plan: {
+        operations: [part.op, mill],
+        builds: [],
+        quantity: 2,
+        rate: null,
+      },
+    },
+    "PATCH",
+  );
+  const other = await make("Spare plate", "Mill", 8);
+  const operations = async () =>
+    (await (await api.get(base + "/state")).json()).items.find(
+      (item) => item.id === part.itemId,
+    ).fields.manufacturing.operations;
+  await show(part);
+  await button(panel, "Create PO").click();
+  await panel.getByLabel(/Include .*Spare plate/).check();
+  await button(panel, "Review PO").click();
+  await button(panel, "Place order").click();
+  await expect(button(panel, "Receive items")).toBeVisible();
+  const section = page.locator('[data-section="manufacturing"]');
+  const row = (id) => section.locator('[data-mfg-operation="' + id + '"]');
+  const first = row(part.opId),
+    next = row(mill.id);
+  const receipt = first.locator(".mfg-received input[type=checkbox]");
+  const finish = button(first, "Complete");
+  await receipt.check();
+  await expect(finish).toBeEnabled();
+  await button(panel, "Receive items").click();
+  await panel.getByLabel(/Receive .*Mount/).fill("1");
+  await expect(receipt).not.toBeChecked();
+  await expect(receipt).toBeDisabled();
+  await expect(finish).toBeDisabled();
+  await button(panel, "Cancel").click();
+  await expect(receipt).toBeEnabled();
+  await expect(finish).toBeDisabled();
+  await button(first, "Details for Order material").click();
+  await expect(first.locator(".mfg-reveal")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await next.locator("select.mfg-quick-person").selectOption({ label: "Wes" });
+  await expect.poll(async () => (await operations())[1].assignee).toBe("Wes");
+  await expect(first.locator(".mfg-received")).toContainText("2");
+  await expect(finish).toBeVisible();
+  await expect(finish).toBeDisabled();
+  await receipt.check();
+  await expect(finish).toBeEnabled();
+  await receipt.uncheck();
+  await expect(finish).toBeDisabled();
+  expect((await inventory()).orders[0].status).toBe("ordered");
+  await receipt.check();
+  await section.screenshot({ path: info.outputPath("traveler-receipt.png") });
+  await finish.click();
+  await expect(section.locator(".mfg-progress")).toContainText(
+    "1 of 2 complete",
+  );
+  await expect(next.locator(".mfg-reveal")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(
+    next.locator("select.mfg-quick-person option:checked"),
+  ).toHaveText("Wes");
+  await expect(button(next, "Complete")).toBeEnabled();
+  const { orders, items } = await inventory();
+  expect(orders[0].status).toBe("partial");
+  expect(orders[0].lines.find((l) => l.itemId === other.itemId).received).toBe(
+    0,
+  );
+  expect(items.find((item) => item.itemId === part.itemId).onHand).toBe(2);
+  expect((await operations())[0].progress.events.map((e) => e.stage)).toEqual([
+    "ordered",
+    "received",
+    "completed",
+  ]);
+  await page.setViewportSize({ width: 390, height: 950 });
+  await expect(button(next, "Complete")).toBeVisible();
+  await section.screenshot({ path: info.outputPath("traveler-mill.png") });
+  await button(next, "Complete").click();
+  await expect(section.locator(".mfg-progress")).toContainText(
+    "2 of 2 complete",
+  );
+  expect(
+    (await inventory()).items.find((item) => item.itemId === part.itemId)
+      .onHand,
+  ).toBe(2);
+});
+
 test("place a new mixed PO from a direct operation and reserve batch receipts for handoffs", async ({
   page,
   request,

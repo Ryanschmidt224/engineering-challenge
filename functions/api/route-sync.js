@@ -9,6 +9,7 @@ import {
 import { PROJECT_ENGINE_SCHEMA_VERSION } from "./project-engine-migrations.js";
 import { rows, statement } from "./project-state.js";
 import { validateRouteSources } from "./route-batches.js";
+import { assignment, managedOperations } from "./route-tasks.js";
 
 const conflict = () => {
   throw Object.assign(
@@ -116,6 +117,12 @@ function syncOperation(plan, change, identity, now) {
     events.push({ stage: "ordered", at: now, by: actor });
   } else if (kind === "receive") {
     events.push({ stage: "received", at: now, by: actor });
+    if (change.completeOperation) {
+      const { person, blocked } = assignment(identity.directory, op);
+      if (blocked) throw Object.assign(Error(blocked), { status: 409 });
+      op.assigneeId = person.id;
+      events.push({ stage: "completed", at: now, by: actor });
+    }
   } else {
     // Outside operations have a fixed three-event history in the project.
     // Source milestones from this batch's own line, not a later delivery of
@@ -165,6 +172,26 @@ export async function routeSync(
     }
   }
   const changes = transitions(state, command, snapshot);
+  // The traveler can finish only the specific line just fully received.
+  // Reject partial deliveries, unrelated stock, and stale projects before
+  // admitting either the stock movement or the operation history.
+  if (command.completeOperation === true) {
+    const [change] = changes;
+    if (
+      !identity.admin ||
+      command.action !== "receive" ||
+      changes.length !== 1 ||
+      change.kind !== "receive" ||
+      command.lines.length !== 1 ||
+      command.lines[0].lineId !== change.ref.id
+    )
+      conflict();
+    const { projectId, itemId, opId } = change.ref;
+    if (managedOperations(state)(projectId, itemId, opId)) conflict();
+    await validateRouteSources(db, identity.ownerId, [change.ref], validated);
+    if (validated.get(projectId) !== command.projectRevision) conflict();
+    change.completeOperation = true;
+  }
   if (!changes.length && !validated.size)
     return { writes, revisions, guard: "1", values: [] };
   const refs = changes.map(({ ref }) => ({

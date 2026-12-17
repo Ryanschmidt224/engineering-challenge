@@ -12,7 +12,7 @@ import {
   draftBatchesTask,
 } from "./inventory.js";
 import { loadInventory } from "./inventory-store.js";
-import { batchTasks, managedOperations } from "./route-tasks.js";
+import { assignment, batchTasks, managedOperations } from "./route-tasks.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -54,25 +54,6 @@ const undo = {
   received: "Undo receipt",
   completed: "Reopen",
 };
-function assignment(directory, op) {
-  const person = personFor(directory, op);
-  const vendor =
-    op.source === "outside"
-      ? resolveEntry(directory.vendors, op.vendorId, op.vendor)
-      : null;
-  const missingVendor =
-    op.source === "outside" && (!op.vendor?.trim() || (op.vendorId && !vendor));
-  const blocked = !person
-    ? "Assign a person first."
-    : person.archived
-      ? "Restore or reassign this person."
-      : missingVendor
-        ? "Choose a vendor first."
-        : vendor?.archived && !op.progress
-          ? "Restore or change this vendor."
-          : "";
-  return { person, vendor, blocked };
-}
 function stepName(identity, ops, index) {
   const op = ops[index];
   if (!op) return "";
@@ -226,10 +207,15 @@ export async function updateTask(db, identity, body) {
       operationId,
       expectedRevision,
     ].every(uuid) ||
-    !["order", "receive", "complete", "undo"].includes(action)
+    !["order", "receive", "complete", "undo", "receiveAndComplete"].includes(
+      action,
+    )
   )
     fail(400, "Choose a task and a valid action.");
   const { admin, personId, userId, ownerId, directory } = identity;
+  const finishReceipt = action === "receiveAndComplete";
+  if (!admin && finishReceipt)
+    fail(403, "Only the owner can finish work from Manufacturing.");
   if (!admin && action === "undo") fail(403, "Only the owner can reopen work.");
   const input = {
     projectId,
@@ -286,13 +272,12 @@ export async function updateTask(db, identity, body) {
         409,
         admin ? blocked : "Contact the owner to update this assignment.",
       );
-    if (operationStatus(ops, op).action !== action)
+    const transition = finishReceipt ? "receive" : action;
+    if (operationStatus(ops, op).action !== transition)
       fail(409, "This step is not ready for that action. Refresh tasks.");
-    events.push({
-      stage: stages[action],
-      at: new Date().toISOString(),
-      by: displayName(identity),
-    });
+    const stamp = { at: new Date().toISOString(), by: displayName(identity) };
+    events.push({ stage: stages[transition], ...stamp });
+    if (finishReceipt) events.push({ stage: "completed", ...stamp });
     // Bind previously name-only plans to this person at the first recorded action.
     op.assigneeId = person.id;
   }
@@ -315,7 +300,10 @@ export async function updateTask(db, identity, body) {
       { project_id: projectId, id: itemId },
     );
     return {
-      next: action === "complete" ? stepName(identity, ops, index + 1) : "",
+      next:
+        action === "complete" || finishReceipt
+          ? stepName(identity, ops, index + 1)
+          : "",
       // Let the owner patch only the server-controlled fields in an open part.
       ...(admin && {
         assigneeId: op.assigneeId,

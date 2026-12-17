@@ -1,5 +1,4 @@
 import { node } from "../workshop-ui.js";
-import { beginActivity } from "../activity-feedback.js";
 import { action } from "./controls.js";
 import { icon } from "./icons.js";
 import { operationStatus } from "./workflow.js";
@@ -7,7 +6,6 @@ import { operationStatus } from "./workflow.js";
 const labels = {
   order: "Mark ordered",
   receive: "Mark received",
-  complete: "Complete operation",
 };
 const undoLabels = {
   ordered: "Undo order",
@@ -16,18 +14,15 @@ const undoLabels = {
 };
 
 export function operationHandoff({
-  ctx,
   draft,
   op,
   directory,
   entryDrafts,
-  render,
+  record,
+  routes,
 }) {
   const root = node("div", "", "mfg-handoff"),
-    info = node("div", "", "mfg-next"),
-    message = node("span", "", "mfg-handoff-error");
-  message.setAttribute("role", "status");
-  message.hidden = true;
+    info = node("div", "", "mfg-next");
 
   const person = (step) =>
     directory.current("people", step)?.name || step.assignee || "Unassigned";
@@ -62,41 +57,15 @@ export function operationHandoff({
     },
     { read: true },
   );
-  const undo = action("", () => record("undo"));
+  const undo = action("", () => {
+    if (canUndo()) record("undo");
+  });
   const advance = action("", () => {
     const { action } = operationStatus(draft.plan.operations, op);
-    if (action && !directory.blocker(op)) record(action);
+    if (labels[action] && !directory.blocker(op)) record(action);
   });
   advance.classList.add("mfg-advance");
-  root.append(info, message, show, undo, advance);
-
-  async function record(transition) {
-    if (
-      !root.isConnected ||
-      draft.busy ||
-      entryDrafts.size ||
-      (transition === "undo" && !canUndo())
-    )
-      return;
-    const section = root.closest("[data-section]");
-    const finish = beginActivity(root, "Recording progress…");
-    message.hidden = true;
-    try {
-      await draft.advance(op, transition);
-      render();
-      reveal(section, op)?.focus({ preventScroll: true });
-    } catch (error) {
-      if (error.status === 401) return ctx.signIn();
-      message.textContent =
-        error instanceof TypeError || error instanceof SyntaxError
-          ? "Could not verify progress. Try again or reload this part."
-          : error.message;
-      message.hidden = false;
-      if (!root.isConnected) ctx.notify(message.textContent);
-    } finally {
-      finish();
-    }
-  }
+  root.append(info, show, undo, advance);
 
   root.update = () => {
     const ops = draft.plan.operations;
@@ -133,10 +102,10 @@ export function operationHandoff({
     undo.hidden = !canUndo();
     if (!undo.hidden)
       undo.replaceChildren(icon("undo"), undoLabels[op.progress.stage]);
-    advance.hidden = !action || !!blocked;
+    advance.hidden = !labels[action] || !!blocked;
     if (!advance.hidden) advance.replaceChildren(icon("check"), labels[action]);
     undo.disabled = advance.disabled =
-      draft.busy || draft.dirty || !!entryDrafts.size;
+      draft.busy || draft.dirty || !!entryDrafts.size || !routes.ready;
     undo.title = advance.title = entryDrafts.size
       ? "Finish or cancel the open detail first."
       : "";
