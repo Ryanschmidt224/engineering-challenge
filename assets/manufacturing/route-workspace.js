@@ -292,10 +292,6 @@ export function routeWorkspace({
             operation,
             batch,
             direct: !batch,
-            isCurrent:
-              !!operation &&
-              operationStatus(draft.plan.operations, operation).bucket ===
-                "ready",
             plan: draft.plan,
             occurrence,
             defaultQuantity,
@@ -305,10 +301,6 @@ export function routeWorkspace({
       });
     };
     host.redraw();
-  }
-  function openBatch(linked) {
-    Object.assign(ui, { batchId: linked.id, start: null, tab: "Handoffs" });
-    showBatches();
   }
   function mountOperation(details, op, handoff, purchasing = false) {
     const host = node("div"),
@@ -403,7 +395,6 @@ export function routeWorkspace({
         loadedRevision === revision()
       );
     },
-    openBatch,
     activeBatch,
     locked,
     status,

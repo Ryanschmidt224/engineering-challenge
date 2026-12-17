@@ -245,7 +245,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           insert({
             id: crypto.randomUUID(),
             title,
-            source: "in-house",
+            source:
+              title.toLowerCase() === "order material" ? "outside" : "in-house",
             details: [],
           });
       },
@@ -327,9 +328,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   }
 
   function entries() {
-    return steps.map((op) => operationInfo(steps, op, routes, directory));
+    const next = steps.filter(
+      (op) => op.title.trim() && op.progress?.stage !== "completed",
+    )[1];
+    return steps.map((op) => operationInfo(steps, op, routes, directory, next));
   }
   function updateTasks() {
+    reflectBatches();
     if (view !== "operations") return;
     const data = entries();
     for (const entry of data) operationRoot(entry.op)?.update(entry);
@@ -421,7 +426,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const purchase =
       op.source === "outside" &&
       !routes.activeBatch(op) &&
-      (routes.status(op) || (!op.progress && !directory.blocker(op)));
+      (routes.status(op) ||
+        (!routes.ready && !!op.progress) ||
+        (!op.progress && !directory.blocker(op)));
     present(op, purchase ? "Purchase order" : op.setups?.[0]?.id || "General");
   }
   function present(op, page) {
@@ -505,7 +512,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       const fields = node("div", "", "mfg-measures");
       sheet.append(fields);
       let total;
-      for (const [key, name, element] of prices(op, () => total()))
+      for (const [, name, element] of prices(op, () => total()))
         fields.append(property(name, element));
       total = renderEstimate({
         content: sheet,

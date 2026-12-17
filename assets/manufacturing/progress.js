@@ -93,7 +93,7 @@ function timeline(batch, team, collapsed) {
   return box;
 }
 
-export function operationInfo(operations, op, routes, directory) {
+export function operationInfo(operations, op, routes, directory, next) {
   const phase = operationStatus(operations, op);
   const batch = routes.batchFor(op),
     step = batch?.steps[batch.index];
@@ -107,9 +107,6 @@ export function operationInfo(operations, op, routes, directory) {
         ?.name ||
       op.assignee ||
       "Unassigned";
-  const next = operations.find(
-    (op) => operationStatus(operations, op).bucket === "upcoming",
-  );
   const vendor =
     op.source === "outside"
       ? directory.current("vendors", op)?.name || op.vendor || "Unassigned"
@@ -144,7 +141,7 @@ export function operationInfo(operations, op, routes, directory) {
 }
 export function completedSteps(host, entries, team) {
   const list = node("details", "", "mfg-history");
-  list.append(node("summary", "Completed steps"));
+  list.append(node("summary", "Completed Steps"));
   for (const { op, owner, batch, complete } of entries) {
     const steps = batch?.steps.slice(0, batch.index);
     if (steps?.length)
