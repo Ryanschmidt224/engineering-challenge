@@ -253,7 +253,7 @@ export function normalizeManufacturing(value) {
       plan.previousRun,
       MAX_OPERATIONS,
       previousStep,
-      "previous steps",
+      "previous operations",
     );
   if (clean.workOrders && clean.operations.some((op) => op.progress))
     invalid("Record progress against a work order.");

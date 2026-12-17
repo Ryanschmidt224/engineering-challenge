@@ -59,6 +59,7 @@ test("simultaneous work orders can be completed from My tasks", async ({
       itemId,
       occurrenceId,
       quantity,
+      trackStock: quantity !== 6,
       projectRevision: setup.revision,
       expectedRevision: (await inventory()).revision,
     });
@@ -79,6 +80,7 @@ test("simultaneous work orders can be completed from My tasks", async ({
   await finish.click();
   const box = page.getByRole("dialog");
   await expect(box.getByLabel("Good quantity")).toHaveValue("11");
+  await expect(box).toContainText("adds the good quantity to stock");
   await box.getByLabel("Good quantity").fill("8");
   await box.getByRole("button", { name: "Complete" }).click();
   await expect(box).toHaveCount(0);
@@ -87,4 +89,16 @@ test("simultaneous work orders can be completed from My tasks", async ({
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("WO-1001");
   expect((await inventory()).items[0].onHand).toBe(8);
+  await finish.click();
+  await expect(rows.first()).toContainText("Inspect");
+  await finish.click();
+  await expect(box).toContainText("without updating stock");
+  await box.getByRole("button", { name: "Complete" }).click();
+  await expect(box).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
+  const result = await inventory();
+  expect(result.items[0].onHand).toBe(8);
+  expect(
+    result.workOrders.find((order) => order.number === "WO-1001").good,
+  ).toBe(6);
 });

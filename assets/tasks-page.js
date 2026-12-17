@@ -49,7 +49,9 @@ function completeProduction(task, save) {
       "p",
       "This closes " +
         task.workOrderNumber +
-        " and adds the good quantity to stock. Planned quantity is " +
+        (task.tracksStock
+          ? " and adds the good quantity to stock. Planned quantity is "
+          : " and records the good quantity without updating stock. Planned quantity is ") +
         task.quantity +
         ".",
     ),
@@ -106,7 +108,12 @@ function outcome(task, undo, next, receipt) {
   if (task.workOrderId && task.action === "complete") {
     if (receipt)
       return (
-        subject + " · " + receipt.good + " " + task.unit + " added to stock"
+        subject +
+        " · " +
+        receipt.good +
+        " " +
+        task.unit +
+        (task.tracksStock ? " added to stock" : " good recorded")
       );
     return subject + " · Next · " + (next || task.next);
   }

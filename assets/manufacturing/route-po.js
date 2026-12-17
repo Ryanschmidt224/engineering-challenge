@@ -802,7 +802,7 @@ export function renderRoutePO(container, context) {
     root.append(
       muted(
         draft.lines.some((line) => line.workOrderId)
-          ? "Work order materials and services add no finished stock. Completing the work order adds finished parts."
+          ? "Material and service receipts leave finished stock unchanged. Tracked parts enter stock when their work order is complete."
           : "Part receipts add stock. Service receipts leave stock unchanged.",
       ),
     );

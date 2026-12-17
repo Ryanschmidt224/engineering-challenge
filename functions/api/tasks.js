@@ -168,6 +168,7 @@ export async function listTasks(db, identity, inventory) {
             workOrderId: order.id,
             workOrderNumber: order.number,
             orderQuantity: order.quantity,
+            tracksStock: !!order.stockId,
             unit: order.unit,
             stepCount: ops.length,
           }),
