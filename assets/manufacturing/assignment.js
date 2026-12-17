@@ -126,9 +126,18 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
   group.append(node("span", label), fields);
   if (vendor) group.classList.add("mfg-vendor-row");
 
+  function removeEditor() {
+    // Removing the focused input can synchronously fire focusout.
+    group.removeEventListener("focusout", leaveEditor);
+    group.remove();
+  }
+  function leaveEditor(event) {
+    if (!directory.saving && !group.contains(event.relatedTarget))
+      removeEditor();
+  }
   function dismiss() {
     if (directory.saving) return;
-    group.remove();
+    removeEditor();
     restore();
   }
   async function submit() {
@@ -143,7 +152,7 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
     try {
       const entry = await directory.add(kind, input.value.trim());
       if (!group.isConnected) return;
-      group.remove();
+      removeEditor();
       commit(entry);
       directory.refresh();
       restore();
@@ -169,10 +178,7 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
   fields.addEventListener("mousedown", (event) => {
     if (event.target.closest("button")) event.preventDefault();
   });
-  group.addEventListener("focusout", (event) => {
-    if (!directory.saving && !group.contains(event.relatedTarget))
-      group.remove();
-  });
+  group.addEventListener("focusout", leaveEditor);
   panel.replaceChildren(group);
   input.focus();
 }

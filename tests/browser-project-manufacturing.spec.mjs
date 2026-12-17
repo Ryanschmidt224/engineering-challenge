@@ -454,6 +454,8 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   context,
   request,
 }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const f = await setup(page, context, request);
   const directory = async () => (await context.request.get("/api/team")).json();
   const change = async (action, data) => {
@@ -494,6 +496,7 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   const dialog = page.getByRole("group", { name: "Enter new name" });
   await expect(dialog.getByLabel("Person name")).toHaveValue("New person");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(input).toBeFocused();
   await expect(input).toHaveValue("Reese");
   expect((await directory()).people.map((entry) => entry.name)).not.toContain(
     "New person",
@@ -510,6 +513,7 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   });
   await expect(dialog).toHaveCount(0);
   await expect(input).toHaveValue("R");
+  expect(errors).toEqual([]);
   await change("rename", { id, name: "R. Smith" });
   await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
   await expect(
