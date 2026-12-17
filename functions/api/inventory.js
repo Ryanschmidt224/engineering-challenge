@@ -15,7 +15,16 @@ import {
   validateActiveBatches,
 } from "./route-batches.js";
 import { loadInventory, commitInventory } from "./inventory-store.js";
-import { inventorySource } from "./inventory-source.js";
+import {
+  inventorySource,
+  validateReorderSettings,
+  resolveProductionStock,
+} from "./inventory-source.js";
+import {
+  stockPosition,
+  buildStockTotals,
+} from "../../assets/work-order-stock.js";
+import { applyWorkOrder } from "./work-orders.js";
 
 const json = (data, status = 200) =>
   Response.json(data, {
@@ -45,8 +54,10 @@ function summary(state, identity, brief) {
             Math.round((line.quantity - line.received) * 10000),
         );
   }
+  const totals = buildStockTotals(state);
   const items = state.items.map((item) => ({
     ...item,
+    ...stockPosition(state, item, totals),
     onOrder: (open.get(item.id) ?? 0) / 10000,
   }));
   const { people, vendors, ownerPersonId } = identity.directory;
@@ -80,10 +91,10 @@ function blockedOrder(order, directory) {
 // orders enter a team member's task list.
 export async function orderTasks(db, identity, state) {
   const { directory, ownerId, personId, admin } = identity;
-  const { orders, revision } =
-    state ?? (await loadInventory(db, ownerId, "orders"));
+  const { orders, revision, workOrders } =
+    state ?? (await loadInventory(db, ownerId, "tasks"));
   const [waiting, progress] = await Promise.all([
-    waitingDrafts(db, identity, orders),
+    waitingDrafts(db, identity, orders, workOrders),
     orders.some((order) => ["ordered", "partial"].includes(order.status))
       ? vendorProgress(db, ownerId)
       : new Map(),
@@ -215,15 +226,27 @@ async function change(db, identity, body, fromTasks = false) {
         const reason = blockedOrder(order, team);
         if (reason) fail(409, reason);
       }
-      if (command.action === "saveItem" && !command.item?.id) {
-        const item = command.item;
-        if (item?.projectId || item?.itemId || item?.productId) {
-          const source = await inventorySource(db, identity.ownerId, item);
-          for (const key of ["projectId", "productId", "itemId", "unit"])
-            item[key] = source[key];
-        }
-      }
+      if (command.action === "saveItem")
+        await validateReorderSettings(
+          db,
+          identity.ownerId,
+          state,
+          command.item,
+        );
       switch (command.action) {
+        case "releaseWorkOrder":
+        case "editWorkOrder":
+        case "advanceWorkOrder":
+        case "cancelWorkOrder":
+          return applyWorkOrder(
+            db,
+            identity,
+            state,
+            command,
+            team,
+            now,
+            revisions,
+          );
         case "saveTemplate":
           return saveTemplate(state, command, team, now);
         case "startBatch":
@@ -333,6 +356,39 @@ export async function draftBatchesTask(db, identity, body) {
   return { revision: result.revision, next: "Draft created" };
 }
 
+export async function advanceWorkOrderTask(db, identity, body) {
+  const {
+    action,
+    workOrderId,
+    opId,
+    transition,
+    good,
+    operationId,
+    expectedRevision,
+  } = body;
+  if (action !== "advanceWorkOrder") fail(400, "Choose a work order step.");
+  const team = { ...identity.directory, actorName: memberName(identity) };
+  const result = await commitInventory(
+    db,
+    identity,
+    {
+      action,
+      workOrderId,
+      opId,
+      transition,
+      ...(good !== undefined ? { good } : {}),
+      operationId,
+      expectedRevision,
+    },
+    (state, command, now, revisions) =>
+      applyWorkOrder(db, identity, state, command, team, now, revisions),
+  );
+  return {
+    revision: result.revision,
+    workOrderId: result.workOrderId,
+    next: "",
+  };
+}
 export async function advanceRouteTask(db, identity, body) {
   const { batchIds, operationId, expectedRevision } = body;
   if (
@@ -410,6 +466,7 @@ export async function handleInventory(request, env) {
       ownerId,
       brief ? "stock" : workflow ? "workflow" : "all",
     );
+    if (!brief) await resolveProductionStock(db, ownerId, data, source);
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));
     return json({ ...result, ...summary(data, identity, brief), source });

@@ -109,6 +109,11 @@ function movement(item, delta, balance, reason, at, by, order) {
   };
 }
 
+const producing = (state, id) =>
+  state.workOrders?.some(
+    (job) => job.stockId === id && !job.completedAt && !job.cancelledAt,
+  );
+
 function saveItem(state, input, team, now) {
   const data = record(input);
   const prior =
@@ -135,6 +140,8 @@ function saveItem(state, input, team, now) {
   }
   if (!!source.projectId !== !!source.itemId)
     fail("Supply both project and part IDs.");
+  if (prior && unit !== prior.unit && producing(state, prior.id))
+    fail("Finish the open work orders before changing this unit.", 409);
   if (prior?.projectId && prior.unit !== unit)
     fail("Use the original unit for this project part.", 409);
   for (const existing of state.items) {
@@ -167,6 +174,23 @@ function saveItem(state, input, team, now) {
       409,
     );
 
+  const reorderQty =
+    units(
+      data.reorderQty === undefined
+        ? (prior?.reorderQty ?? 0)
+        : data.reorderQty,
+    ) / SCALE;
+  const committed =
+    units(
+      data.committed === undefined ? (prior?.committed ?? 0) : data.committed,
+    ) / SCALE;
+  if ((data.reorderQty || data.committed) && (!source.projectId || !data.made))
+    fail("Only an active made-in-house part can use production planning.");
+  if (
+    key(unit) === "pcs" &&
+    (!Number.isInteger(reorderQty) || !Number.isInteger(committed))
+  )
+    fail("Use whole pieces for the reorder quantity and committed demand.");
   const initial =
     units(data.initialQuantity === undefined ? 0 : data.initialQuantity) /
     SCALE;
@@ -179,6 +203,8 @@ function saveItem(state, input, team, now) {
     unit,
     location: text(data.location, "location", 180),
     minStock: units(data.minStock === undefined ? 0 : data.minStock) / SCALE,
+    reorderQty,
+    committed,
     onHand: prior?.onHand ?? initial,
     vendorId,
     unitCents: price(data.unitCents),
@@ -224,6 +250,11 @@ function archive(state, command) {
   if (item.archived === archived)
     fail("The item status has already changed.", 409);
   if (archived) {
+    if (producing(state, item.id))
+      fail(
+        "Finish or cancel open work orders before archiving this item.",
+        409,
+      );
     if (item.onHand) fail("Remove all stock before archiving.", 409);
     if (
       state.orders.some(

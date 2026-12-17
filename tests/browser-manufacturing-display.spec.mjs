@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 
-test("Manufacturing keeps a three-field overview and a fixed setup window with website display preferences", async ({
+test("Manufacturing keeps a reusable setup and a fixed setup window with website display preferences", async ({
   page,
   context,
   request,
@@ -64,10 +64,12 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
       }),
   );
   await summary.click();
-  await expect(summary).not.toContainText("Operations");
+  await expect(summary).not.toContainText("Manufacturing setup");
   for (const name of ["Display settings", "Show fields", "Batches"])
     await expect(button(view, name)).toBeHidden();
-  await expect(view.locator(".mfg-toolbar")).toContainText("Operations");
+  await expect(view.locator(".mfg-toolbar")).toContainText(
+    "Manufacturing setup",
+  );
   expect((await add.boundingBox()).y).toBeGreaterThan(
     (await summary.boundingBox()).y,
   );
@@ -78,7 +80,7 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
     two = await button(list, "Saw").boundingBox();
   expect(one.x).toBe(two.x);
   expect(two.y).toBeGreaterThan(one.y);
-  await button(view, "Operations").click();
+  await button(view, "Manufacturing setup").click();
   await expect(list).toHaveCount(0);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 320, height: 320 });
@@ -114,18 +116,12 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
   await expect(rows).toHaveCount(2);
   await expect(view.locator(".mfg-head > span")).toHaveText([
     "Operation",
-    "Assigned to",
-    "Status",
+    "Source / vendor",
   ]);
-  await expect(rows.first()).toHaveAttribute("aria-current", "step");
-  await expect(rows.locator(".mfg-owner")).toHaveText([
-    "Unassigned",
-    "Unassigned",
-  ]);
-  await expect(rows.locator(".mfg-state")).toHaveText([
-    "Not complete",
-    "Not complete",
-  ]);
+  await expect(rows.first()).not.toHaveAttribute("aria-current", "step");
+  await expect(rows.locator(".mfg-owner,.mfg-state")).toHaveCount(0);
+  await expect(rows.locator(".wo-source")).toHaveText(["In house", "In house"]);
+  await expect(button(view, "New work order")).toBeVisible();
   await expect(
     view.locator(".mfg-type:visible, .mfg-measures:visible, .route-po:visible"),
   ).toHaveCount(0);
@@ -150,10 +146,8 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
   await reveal.click();
   await expect(vendor).toBeVisible();
   await expect(setup).toBeHidden();
-  await expect(chain.locator(".mfg-chain-status")).toHaveText([
-    "Current",
-    "Next",
-  ]);
+  await expect(chain.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(chain).toHaveCount(2);
   const box = await sheet.boundingBox();
   const sequenceBox = await sheet.locator(".mfg-chain").boundingBox();
   const tabsBox = await sheet.locator(".mfg-strip").boundingBox();
@@ -169,14 +163,12 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
   await chain.last().click();
   await expect(sheet.locator(".mfg-type")).toHaveText("Inspect");
   expect(await sheet.boundingBox()).toEqual(box);
-  await expect(chain.locator(".mfg-chain-status")).toHaveText([
-    "Current",
-    "Next",
-  ]);
+  await expect(chain.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(chain).toHaveCount(2);
   await sheet.screenshot({ path: info.outputPath("operation-switch.png") });
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
-  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await expect(rows.first()).not.toHaveAttribute("aria-current", "step");
 
   for (const width of [1050, 390, 320]) {
     await size(width);
@@ -184,7 +176,7 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
     await reveal.click();
     await expect(close).toBeInViewport();
     await expect(chain.last()).toBeInViewport();
-    await expect(sheet.locator(".mfg-task")).toBeVisible();
+    await expect(sheet.locator(".mfg-task")).toHaveCount(0);
     await expect
       .poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeLessThanOrEqual(1);

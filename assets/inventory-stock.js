@@ -43,6 +43,19 @@ function empty(title, message) {
   return box;
 }
 
+function productionLink(item) {
+  const params = new URLSearchParams({
+    project: item.projectId,
+    item: item.itemId,
+  });
+  if (item.productionOccurrenceId)
+    params.set("occurrence", item.productionOccurrenceId);
+  if (item.needsReorder) params.set("reorder", item.id);
+  const link = node("a", item.needsReorder ? "Review work order" : "Open part");
+  link.href = "/project.html?" + params;
+  return link;
+}
+
 function actions(ctx, item, detail = false) {
   const controls = node("div", "", "stock-actions");
   const action = (text, onClick, variant = "") =>
@@ -54,7 +67,9 @@ function actions(ctx, item, detail = false) {
         () => adjustEditor(ctx, item),
         detail ? "primary" : "",
       ),
-      action("Reorder", () => ctx.reorder(item.id)),
+      item.made
+        ? productionLink(item)
+        : action("Reorder", () => ctx.reorder(item.id)),
     );
     if (detail)
       controls.append(action("Edit item", () => itemEditor(ctx, item)));
@@ -91,8 +106,13 @@ function stockList(host, ctx) {
     "All stock": active,
     "Low stock": active.filter(low),
     "On order": active.filter((item) => item.onOrder > 0),
+    ...(active.some((item) => item.made) && {
+      "To make": active.filter((item) => item.needsReorder),
+      "In production": active.filter((item) => item.inProduction > 0),
+    }),
     Archived: state.items.filter((item) => item.archived),
   };
+  if (!Object.hasOwn(views, filters.view)) filters.view = "All stock";
   for (const [label, items] of Object.entries(views)) {
     const tab = button(
       label,
@@ -164,6 +184,7 @@ function stockList(host, ctx) {
       results.replaceChildren(box);
       return;
     }
+    const production = rows.some((item) => item.made || item.inProduction > 0);
     const listing = table(
       "Stock items",
       [
@@ -172,7 +193,9 @@ function stockList(host, ctx) {
         "Vendor",
         "On hand",
         "On order",
-        "Minimum",
+        ...(production
+          ? ["In production", "Projected", "Reorder point"]
+          : ["Minimum"]),
         "Actions",
       ],
       "items",
@@ -190,12 +213,24 @@ function stockList(host, ctx) {
       title.append(name);
       if (item.sku) title.append(node("span", item.sku, "muted"));
       if (low(item)) title.append(node("span", "Low stock", "stock-low"));
+      if (item.needsReorder)
+        title.append(
+          node("span", "Make " + amount(item.reorderQty, item.unit)),
+        );
       listing.append(
         title,
         item.location || "—",
         vendorName(state, item) || "—",
         node("strong", amount(item.onHand, item.unit)),
         amount(item.onOrder, item.unit),
+        ...(production
+          ? [
+              item.made || item.inProduction > 0
+                ? amount(item.inProduction, item.unit)
+                : "—",
+              amount(item.projected, item.unit),
+            ]
+          : []),
         amount(item.minStock, item.unit),
         actions(ctx, item),
       );
@@ -307,12 +342,47 @@ function itemDetail(host, ctx, id) {
   }
   fact("On hand", amount(item.onHand, item.unit));
   fact("On order", amount(item.onOrder, item.unit));
-  fact("Minimum stock", amount(item.minStock, item.unit));
+  if (item.made || item.inProduction > 0) {
+    fact("In production", amount(item.inProduction, item.unit));
+    fact("Committed demand", amount(item.committed ?? 0, item.unit));
+    fact("Projected", amount(item.projected, item.unit));
+    fact("Reorder point", amount(item.minStock, item.unit));
+    fact(
+      "Reorder quantity",
+      item.reorderQty ? amount(item.reorderQty, item.unit) : "Off",
+    );
+  } else fact("Minimum stock", amount(item.minStock, item.unit));
   fact("Location", item.location);
   fact("SKU", item.sku);
   fact("Preferred vendor", vendorName(ctx.state, item));
   fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
   panel.append(heading, fields);
+  if (item.made && !item.archived) {
+    if (item.needsReorder)
+      panel.append(
+        node(
+          "p",
+          "Suggested work order · " + amount(item.reorderQty, item.unit),
+          "stock-preview",
+        ),
+      );
+    else if (!item.reorderQty)
+      panel.append(
+        node(
+          "p",
+          "Use Edit item to set a reorder quantity for production suggestions.",
+          "muted",
+        ),
+      );
+    else if (low(item))
+      panel.append(
+        node(
+          "p",
+          "Expected receipts and production cover the reorder point.",
+          "muted",
+        ),
+      );
+  }
   if (item.notes) panel.append(node("p", item.notes, "stock-notes"));
   const links = node("div", "", "stock-actions");
   if (item.productId) {
@@ -321,7 +391,7 @@ function itemDetail(host, ctx, id) {
       "/workshop.html?" + new URLSearchParams({ product: item.productId });
     links.append(product);
   }
-  if (item.projectId && item.itemId) {
+  if (item.projectId && item.itemId && (!item.made || item.archived)) {
     const project = node("a", "Open project part");
     project.href =
       "/project.html?" +

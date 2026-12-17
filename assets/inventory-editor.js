@@ -66,7 +66,8 @@ export function itemEditor(ctx, item, source) {
   const current = item || source || {};
   const used =
     item &&
-    (ctx.state.movements.some((row) => row.itemId === item.id) ||
+    (item.inProduction > 0 ||
+      ctx.state.movements.some((row) => row.itemId === item.id) ||
       ctx.state.orders.some((order) =>
         order.lines.some((line) => line.stockId === item.id),
       ));
@@ -96,8 +97,26 @@ export function itemEditor(ctx, item, source) {
     }),
     location = field("Location", current.location, { maxLength: 180 }),
     initial = adding && field("Opening quantity", 0, amount),
-    min = field("Minimum stock", current.minStock ?? 0, amount),
-    vendor = field("Preferred vendor", "", {}, "select");
+    min = field(
+      current.made ? "Reorder point" : "Minimum stock",
+      current.minStock ?? 0,
+      amount,
+    );
+  let reorderQty, committed;
+  if (current.made) {
+    const count =
+      unit.value.toLowerCase() === "pcs" ? { ...amount, step: 1 } : amount;
+    reorderQty = field("Reorder quantity", current.reorderQty ?? 0, count);
+    committed = field("Committed demand", current.committed ?? 0, count);
+    content.append(
+      node(
+        "p",
+        "Set reorder quantity to zero to turn off suggestions. Update committed demand as parts are reserved or issued.",
+        "muted",
+      ),
+    );
+  }
+  const vendor = field("Preferred vendor", "", {}, "select");
   vendor.append(new Option("None", ""));
   for (const entry of ctx.state.team.vendors) {
     if (!entry.archived || entry.id === current.vendorId)
@@ -151,6 +170,10 @@ export function itemEditor(ctx, item, source) {
       unit: unit.value.trim(),
       location: location.value.trim(),
       minStock: min.valueAsNumber,
+      ...(current.made && {
+        reorderQty: reorderQty.valueAsNumber,
+        committed: committed.valueAsNumber,
+      }),
       vendorId: vendor.value,
       unitCents:
         price.value === "" ? null : Math.round(price.valueAsNumber * 100),
@@ -235,6 +258,7 @@ export async function archiveItem(ctx, item) {
   if (
     !restoring &&
     (item.onHand ||
+      item.inProduction > 0 ||
       ctx.state.orders.some(
         (order) =>
           ["draft", "ordered", "partial"].includes(order.status) &&
@@ -244,7 +268,9 @@ export async function archiveItem(ctx, item) {
     await window.BSConfirmation.open({
       title: "Archive unavailable",
       message:
-        "Stock must be empty with no open purchase orders or drafts before archiving.",
+        item.inProduction > 0
+          ? "Finish or cancel open work orders before archiving this item."
+          : "Stock must be empty with no open purchase orders or drafts before archiving.",
       confirmLabel: "Close",
       notice: true,
     });

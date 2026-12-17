@@ -24,6 +24,16 @@ export function advanceTask(
   receipt,
   operationId = crypto.randomUUID(),
 ) {
+  if (task.workOrderId)
+    return request({
+      action: "advanceWorkOrder",
+      transition: action,
+      workOrderId: task.workOrderId,
+      opId: task.opId,
+      expectedRevision: task.revision,
+      operationId,
+      ...(receipt?.good !== undefined && { good: receipt.good }),
+    });
   if (task.batchId)
     return request({
       action,

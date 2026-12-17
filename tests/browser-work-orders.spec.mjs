@@ -1,0 +1,389 @@
+import { expect, test } from "@playwright/test";
+
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+
+async function fixture({ page, context, request, baseURL }, outside = false) {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const api = context.request;
+  const read = async (path) => {
+    const result = await api.get(path);
+    expect(result.ok(), await result.text()).toBe(true);
+    return result.json();
+  };
+  const write = async (path, expectedRevision, data, method = "POST") => {
+    const response = await api.fetch(path, {
+      method,
+      headers: { origin },
+      data: { ...data, operationId: crypto.randomUUID(), expectedRevision },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const team = await read("/api/team");
+  const { addedId: vendorId } = outside
+    ? await write("/api/team", team.revision, {
+        kind: "vendors",
+        action: "add",
+        name: "Foothill Metals",
+      })
+    : {};
+  const step = (title, person) => ({
+    id: crypto.randomUUID(),
+    title,
+    source: "in-house",
+    details: [],
+    assignee: person,
+    assigneeId: team.people.find((p) => p.name === person).id,
+  });
+  const operations = [
+    outside
+      ? {
+          ...step("Order material", "Ryan"),
+          source: "outside",
+          vendor: "Foothill Metals",
+          vendorId,
+          partCost: 12,
+        }
+      : step("Mill", "Ryan"),
+    step("Inspect", "Wes"),
+  ];
+  const project = crypto.randomUUID(),
+    base = "/api/project-engine/projects/" + project;
+  const created = await write(base, null, { name: "Parallel production" });
+  const { itemId, occurrenceId } = await write(
+    base + "/items",
+    created.revision,
+    {
+      details: { name: "Bearing mount", fields: { supply: "made" } },
+    },
+  );
+  const savePlan = async () =>
+    write(
+      base + "/items/" + itemId + "/manufacturing",
+      (await read(base + "/state")).project.revision,
+      {
+        occurrenceId,
+        plan: {
+          workOrders: true,
+          operations,
+          builds: [],
+          quantity: null,
+          rate: null,
+        },
+      },
+      "PATCH",
+    );
+  await savePlan();
+  const inventory = () => read("/api/inventory");
+  const ready = async () =>
+    (await read("/api/tasks")).tasks
+      .filter((task) => task.itemId === itemId && task.bucket === "ready")
+      .map((task) => task.title)
+      .sort();
+  const view = page.locator('[data-section="manufacturing"]');
+  const dialog = view.locator(".wo-dialog-host dialog");
+  const chain = dialog.locator(".mfg-chain-row");
+  const finish = button(dialog, "Complete");
+  const show = async () => {
+    await page.goto(
+      "/project.html?" +
+        new URLSearchParams({
+          project,
+          item: itemId,
+          occurrence: occurrenceId,
+        }),
+    );
+    await expect(view).toBeAttached();
+    if ((await view.getAttribute("open")) === null)
+      await view.locator(":scope > summary").click();
+    await expect(button(view, "New work order")).toBeVisible();
+  };
+  const release = async (number, quantity) => {
+    await button(view, "New work order").click();
+    await view
+      .getByLabel("Order quantity", { exact: true })
+      .fill(String(quantity));
+    await button(view, "Release work order").click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(number);
+    await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+  };
+  const close = async () => {
+    await button(dialog, "Close").click();
+    await expect(dialog).toBeHidden();
+  };
+  const open = async (number) => {
+    await button(view, "Open " + number).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(number);
+  };
+  await show();
+  return {
+    project,
+    itemId,
+    view,
+    dialog,
+    chain,
+    open,
+    close,
+    finish,
+    release,
+    show,
+    ready,
+    inventory,
+    operations,
+    savePlan,
+    errors,
+  };
+}
+
+test("Idle setup produces no work. Concurrent orders keep separate operations, assignments and finished stock", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}, info) => {
+  const f = await fixture({ page, context, request, baseURL });
+  const { view, dialog, chain, finish, ready, inventory } = f;
+  const setup = view.locator(".mfg-operation");
+  await expect(setup).toHaveCount(2);
+  await expect(setup.first()).toContainText("Mill");
+  await expect(
+    view.locator(
+      ".mfg-operation .mfg-state:visible, .mfg-operation .mfg-owner:visible",
+    ),
+  ).toHaveCount(0);
+  await button(view, "Details for Mill").click();
+  const plan = view.getByRole("dialog", { name: "Manufacturing setup" });
+  await expect(plan).toBeVisible();
+  await expect(plan.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(button(plan, "Complete")).toBeHidden();
+  await button(plan, "Close").click();
+  expect(await ready()).toEqual([]);
+  await f.release("WO-1001", 5);
+  await finish.click();
+  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.last()).toContainText("Inspect");
+  await f.close();
+
+  // A routing edit applies to future releases only.
+  f.operations[1].title = "Final inspection";
+  await f.savePlan();
+  await f.show();
+  await f.release("WO-1002", 3);
+  await expect(chain.last()).toContainText("Final inspection");
+  await dialog
+    .getByLabel("Assigned to", { exact: true })
+    .selectOption({ label: "Wyatt" });
+  await dialog.getByLabel("Actual minutes", { exact: true }).fill("12");
+  await button(dialog, "Save changes").click();
+  await expect(chain.first()).toContainText("Wyatt");
+  await f.close();
+  expect(await ready()).toEqual(["Inspect", "Mill"]);
+  const before = await inventory();
+  expect(before.items[0]).toMatchObject({
+    onHand: 0,
+    inProduction: 8,
+    projected: 8,
+  });
+  expect(before.workOrders).toHaveLength(2);
+  const operation = (number) =>
+    before.workOrders.find((row) => row.number === number).operations[0];
+  expect(operation("WO-1001").assignee).toBe("Ryan");
+  expect(operation("WO-1002")).toMatchObject({
+    assignee: "Wyatt",
+    minutes: 12,
+  });
+  const ids = before.workOrders.flatMap((job) =>
+    job.operations.map((op) => op.id),
+  );
+  expect(new Set(ids).size).toBe(4);
+  await view.screenshot({
+    path: info.outputPath("overlapping-work-orders.png"),
+  });
+
+  await f.open("WO-1001");
+  await expect(chain.last()).toContainText("Inspect");
+  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByLabel("Good quantity", { exact: true })).toHaveValue(
+    "5",
+  );
+  await finish.click();
+  await expect(dialog).toBeHidden();
+  await f.show();
+  expect(await ready()).toEqual(["Mill"]);
+  const after = await inventory();
+  expect(after.items[0]).toMatchObject({
+    onHand: 5,
+    inProduction: 3,
+    projected: 8,
+  });
+  expect(after.movements).toHaveLength(1);
+  const history = view
+    .locator("summary")
+    .filter({ hasText: "Production history" });
+  await expect(history).toBeVisible();
+  await expect(button(view, "Open WO-1001")).toBeHidden();
+  await history.click();
+  await f.open("WO-1001");
+  await expect(finish).toBeHidden();
+  await f.close();
+
+  await f.open("WO-1002");
+  await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+  await finish.click();
+  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByLabel("Good quantity", { exact: true }).fill("2");
+  await finish.click();
+  await expect(dialog).toBeHidden();
+  await f.show();
+  expect(await ready()).toEqual([]);
+  const done = await inventory();
+  expect(done.items[0]).toMatchObject({
+    onHand: 7,
+    inProduction: 0,
+    projected: 7,
+  });
+  expect(done.movements).toHaveLength(2);
+  expect(f.errors).toEqual([]);
+});
+
+test("Shared material PO receipts release only the selected work order and never add finished parts", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  const { dialog, finish, inventory } = f;
+  await f.release("WO-1001", 2);
+  await f.close();
+  await f.release("WO-1002", 4);
+  await button(dialog, "Purchase order").click();
+  const po = dialog.locator(".route-po");
+  await button(po, "Create PO").click();
+  await po.getByLabel(/Include .*WO-1001/).check();
+  await button(po, "Review PO").click();
+  await button(po, "Place order").click();
+  await expect(button(po, "Receive items")).toBeVisible();
+  await expect(finish).toBeDisabled();
+  for (const delivered of [1, 3]) {
+    await button(po, "Receive items").click();
+    await expect(po.getByLabel(/Receive .*WO-1001/)).toHaveValue("");
+    await po.getByLabel(/Receive .*WO-1002/).fill(String(delivered));
+    await button(po, "Record receipt").click();
+    await expect(button(po, "Record receipt")).toBeHidden();
+    if (delivered === 1) await expect(finish).toBeDisabled();
+  }
+  await expect(finish).toBeEnabled();
+  await finish.click();
+  await expect(f.chain.last()).toHaveAttribute("aria-pressed", "true");
+  await f.close();
+  await f.open("WO-1001");
+  await expect(f.chain.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(finish).toBeDisabled();
+  const state = await inventory();
+  expect(state.items[0]).toMatchObject({
+    onHand: 0,
+    inProduction: 6,
+    projected: 6,
+  });
+  expect(state.movements).toHaveLength(0);
+  const [order] = state.orders;
+  expect(order.status).toBe("partial");
+  expect(order.lines).toHaveLength(2);
+  for (const job of state.workOrders) {
+    const received = job.number === "WO-1002";
+    expect(
+      order.lines.find((line) => line.workOrderId === job.id).received,
+    ).toBe(received ? 4 : 0);
+    expect(job.operations[0].progress.stage).toBe(
+      received ? "completed" : "ordered",
+    );
+  }
+  expect(f.errors).toEqual([]);
+});
+
+test("Reorder point accounts for committed work and proposes a new order only when uncovered", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  const { inventory, view, dialog } = f;
+  await page.goto(
+    "/inventory.html?" +
+      new URLSearchParams({
+        project: f.project,
+        item: f.itemId,
+        unit: "pcs",
+      }),
+  );
+  const stock = page.getByRole("dialog", { name: "Add item" });
+  for (const [name, n] of [
+    ["Opening quantity", 12],
+    ["Committed demand", 2],
+    ["Reorder point", 10],
+    ["Reorder quantity", 25],
+  ])
+    await stock.getByLabel(name, { exact: true }).fill(String(n));
+  await button(stock, "Add item").click();
+  const review = page.getByRole("link", {
+    name: "Review work order",
+    exact: true,
+  });
+  await expect(review).toBeVisible();
+  await review.click();
+  await expect(view.getByLabel("Order quantity", { exact: true })).toHaveValue(
+    "25",
+  );
+  const proposed = await inventory();
+  expect(proposed.workOrders).toHaveLength(0);
+  expect(proposed.items[0]).toMatchObject({
+    onHand: 12,
+    projected: 10,
+    inProduction: 0,
+    needsReorder: true,
+  });
+  await button(view, "Release work order").click();
+  await expect(dialog).toContainText("WO-1001");
+  await f.close();
+  const released = await inventory();
+  expect(released.items[0]).toMatchObject({
+    onHand: 12,
+    inProduction: 25,
+    projected: 35,
+    needsReorder: false,
+  });
+  await f.show();
+  await expect(button(view, "Review work order")).toBeHidden();
+  await f.open("WO-1001");
+  await button(dialog, "Cancel work order").click();
+  await button(dialog, "Keep order").click();
+  await expect(f.finish).toBeEnabled();
+  await button(dialog, "Cancel work order").click();
+  await button(dialog, "Confirm cancellation").click();
+  await expect(dialog).toBeHidden();
+  await expect(button(view, "Review work order")).toBeVisible();
+  const cancelled = await inventory();
+  expect(cancelled.items[0]).toMatchObject({
+    onHand: 12,
+    inProduction: 0,
+    projected: 10,
+    needsReorder: true,
+  });
+  expect(cancelled.workOrders[0].cancelledAt).toBeTruthy();
+  expect(cancelled.movements).toEqual(proposed.movements);
+  expect(await f.ready()).toEqual([]);
+  expect(f.errors).toEqual([]);
+});

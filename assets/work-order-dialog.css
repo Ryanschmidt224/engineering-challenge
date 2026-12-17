@@ -1,0 +1,60 @@
+.wo-values .mfg-cell {
+  padding-block: 0.16rem;
+}
+.wo-values .mfg-cell select {
+  max-width: 22rem;
+}
+.wo-values .mfg-cell input {
+  max-width: 10rem;
+}
+.wo-values .mfg-read-cell {
+  white-space: pre-wrap;
+}
+.wo-purchase {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.wo-inline,
+.wo-output {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+.wo-inline {
+  justify-content: space-between;
+}
+.mfg-sheet > .wo-inline {
+  margin-block-start: 0.75rem;
+}
+.wo-subheading {
+  display: block;
+  margin: 0.7rem 0 0.4rem;
+  font-size: 0.9rem;
+}
+.wo-output {
+  justify-content: flex-end;
+  flex: 1 1 auto;
+}
+[data-section="manufacturing"] .wo-output input {
+  width: 6rem;
+}
+@container (max-width: 36rem) {
+  .mfg-footer:has(.wo-output, .wo-confirmation) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .mfg-footer > .wo-confirmation {
+    flex-basis: 100%;
+  }
+  .project-part-page.is-editing .mfg-footer:has(.wo-output) .mfg-hint {
+    display: none;
+  }
+  .wo-output {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}

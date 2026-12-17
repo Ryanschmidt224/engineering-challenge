@@ -5,9 +5,10 @@ import { action } from "./controls.js";
 import { icon } from "./icons.js";
 import { operationStatus } from "./workflow.js";
 
-export function setupWindow({ item, close, select }) {
+export function setupWindow({ item, close, select, setupOnly = false }) {
   const dialog = node("dialog", "", "mfg-workbook");
   dialog.setAttribute("aria-label", "Manufacturing setup");
+  if (setupOnly) dialog.classList.add("wo-setup");
   const heading = node("div", "", "mfg-caption"),
     count = node("span");
   const dismiss = action("", close, { read: true });
@@ -33,13 +34,9 @@ export function setupWindow({ item, close, select }) {
   });
   function sequence(operations, selected) {
     const labels = node("div", "", "mfg-ruler");
-    for (const caption of [
-      "#",
-      "Operation",
-      "Status",
-      "Assigned to",
-      "Source / vendor",
-    ])
+    for (const caption of setupOnly
+      ? ["#", "Operation", "Source / vendor"]
+      : ["#", "Operation", "Status", "Assigned to", "Source / vendor"])
       labels.append(node("span", caption));
     chain.replaceChildren(labels);
     const rows = operations.map((op, i) => {
@@ -57,12 +54,20 @@ export function setupWindow({ item, close, select }) {
         owner,
         source,
       );
+      if (setupOnly) {
+        status.remove();
+        owner.remove();
+      }
       if (op === selected) title.textContent = i + 1 + " · " + name;
       chain.append(row);
       return (entry) => {
         status.textContent = entry.label;
         owner.textContent = entry.owner;
         source.textContent = entry.vendor;
+        if (setupOnly) {
+          row.setAttribute("aria-label", "Operation " + (i + 1) + ", " + name);
+          return;
+        }
         row.dataset.bucket = entry.bucket;
         row.setAttribute(
           "aria-label",
@@ -76,6 +81,7 @@ export function setupWindow({ item, close, select }) {
         " of " +
         entries.length +
         " complete";
+      if (setupOnly) count.textContent = "Manufacturing setup";
       rows.forEach((update, i) => update(entries[i]));
     };
   }

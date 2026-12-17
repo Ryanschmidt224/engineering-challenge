@@ -6,8 +6,14 @@ export function linkedOrder(orders, source) {
   let received;
   const key = lineKey(source);
   for (const order of orders) {
-    if (!order.routeOrder || order.status === "cancelled") continue;
-    if (!order.lines.some((line) => lineKey(line) === key)) continue;
+    if (!order.routeOrder) continue;
+    const line = order.lines.find((entry) => lineKey(entry) === key);
+    if (!line) continue;
+    if (order.status === "cancelled") {
+      // A shared order can close after one job has been fully received.
+      if (line.workOrderId && line.received === line.quantity) received = order;
+      continue;
+    }
     if (order.status !== "received") return order;
     received = order;
   }
@@ -25,6 +31,7 @@ export function sameProjectDrafts(orders, source) {
         (line) =>
           line.projectId === source.projectId &&
           (line.itemId !== source.itemId ||
+            line.workOrderId !== source.workOrderId ||
             !line.opId ||
             !source.opId ||
             (line.batchId && source.batchId)),
@@ -65,6 +72,7 @@ export function newLine(candidate) {
     itemId,
     opId,
     ...(batchId ? { batchId } : {}),
+    ...(candidate.workOrderId && { workOrderId: candidate.workOrderId }),
     quantity,
     unitCents: unitCents ?? null,
     service:
@@ -110,6 +118,7 @@ export function savePayload(draft) {
           itemId,
           opId,
           batchId,
+          workOrderId,
           quantity,
           unitCents,
           service,
@@ -121,6 +130,7 @@ export function savePayload(draft) {
           itemId,
           opId,
           ...(batchId ? { batchId } : {}),
+          ...(workOrderId && { workOrderId }),
           quantity,
           unitCents,
           service,
@@ -148,19 +158,23 @@ export function lineChoices(candidates, draft, source) {
   // Sequential operations on a single part cannot be placed together.
   // Preserve a selected future operation, otherwise prefer the current
   // operation for each part. Independent lots keep their own order lines.
+  const sequence = (line) =>
+    line.workOrderId ? "wo/" + line.workOrderId : line.itemId;
   const selected = new Map(
-    draft.lines.filter((line) => line.opId).map((line) => [line.itemId, line]),
+    draft.lines
+      .filter((line) => line.opId)
+      .map((line) => [sequence(line), line]),
   );
   const preferred = new Map();
   for (const c of available) {
-    if (!c.opId || selected.has(c.itemId)) continue;
-    const current = preferred.get(c.itemId);
+    if (!c.opId || selected.has(sequence(c))) continue;
+    const current = preferred.get(sequence(c));
     if (!current || (current.upcoming && !c.upcoming))
-      preferred.set(c.itemId, c);
+      preferred.set(sequence(c), c);
   }
   const matches = available.filter((c) => {
     if (!c.opId) return true;
-    const chosen = selected.get(c.itemId) || preferred.get(c.itemId);
+    const chosen = selected.get(sequence(c)) || preferred.get(sequence(c));
     return (chosen.batchId && c.batchId) || lineKey(chosen) === lineKey(c);
   });
   const choices = new Map(matches.map((c) => [lineKey(c), c]));
