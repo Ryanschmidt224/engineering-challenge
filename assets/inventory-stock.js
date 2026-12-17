@@ -67,10 +67,10 @@ function actions(ctx, item, detail = false) {
         () => adjustEditor(ctx, item),
         detail ? "primary" : "",
       ),
-      item.made
-        ? productionLink(item)
-        : action("Reorder", () => ctx.reorder(item.id)),
     );
+    if (item.made) controls.append(productionLink(item));
+    else if (ctx.features.purchasing)
+      controls.append(action("Reorder", () => ctx.reorder(item.id)));
     if (detail)
       controls.append(action("Edit item", () => itemEditor(ctx, item)));
   }
@@ -87,6 +87,7 @@ function actions(ctx, item, detail = false) {
 
 function stockList(host, ctx) {
   const { state } = ctx;
+  const { purchasing } = ctx.features;
   const toolbar = node("div", "", "ui-directory-toolbar stock-toolbar");
   const search = node("input", "", "ui-control"),
     searchLabel = node("label", "", "ui-toolbar-search"),
@@ -94,7 +95,9 @@ function stockList(host, ctx) {
     results = node("div"),
     controls = node("div", "", "stock-filters");
   search.type = "search";
-  search.placeholder = "Name, SKU, location or vendor";
+  search.placeholder = purchasing
+    ? "Name, SKU, location or vendor"
+    : "Name, SKU or location";
   search.setAttribute("aria-label", "Search stock");
   search.value = filters.search;
   searchLabel.append(search);
@@ -105,7 +108,9 @@ function stockList(host, ctx) {
   const views = {
     "All stock": active,
     "Low stock": active.filter(low),
-    "On order": active.filter((item) => item.onOrder > 0),
+    ...(purchasing && {
+      "On order": active.filter((item) => item.onOrder > 0),
+    }),
     ...(active.some((item) => item.made) && {
       "To make": active.filter((item) => item.needsReorder),
       "In production": active.filter((item) => item.inProduction > 0),
@@ -149,7 +154,7 @@ function stockList(host, ctx) {
           item.name,
           item.sku,
           item.location,
-          vendorName(state, item),
+          purchasing ? vendorName(state, item) : "",
           item.notes,
         ]
           .join(" ")
@@ -190,9 +195,9 @@ function stockList(host, ctx) {
       [
         "Item",
         "Location",
-        "Vendor",
+        ...(purchasing ? ["Vendor"] : []),
         "On hand",
-        "On order",
+        ...(purchasing ? ["On order"] : []),
         ...(production
           ? ["In production", "Projected", "Reorder point"]
           : ["Minimum"]),
@@ -220,9 +225,9 @@ function stockList(host, ctx) {
       listing.append(
         title,
         item.location || "—",
-        vendorName(state, item) || "—",
+        ...(purchasing ? [vendorName(state, item) || "—"] : []),
         node("strong", amount(item.onHand, item.unit)),
-        amount(item.onOrder, item.unit),
+        ...(purchasing ? [amount(item.onOrder, item.unit)] : []),
         ...(production
           ? [
               item.made || item.inProduction > 0
@@ -259,8 +264,11 @@ function history(ctx, item) {
     "history",
   );
   for (const entry of rows) {
-    const reason = node("div", entry.reason);
-    if (entry.orderId)
+    const reason = node(
+      "div",
+      entry.orderId && !ctx.features.purchasing ? "Receipt" : entry.reason,
+    );
+    if (entry.orderId && ctx.features.purchasing)
       reason.append(
         " ",
         button(entry.orderNumber, () => ctx.openOrder(entry.orderId), {
@@ -341,7 +349,8 @@ function itemDetail(host, ctx, id) {
     fields.append(pair);
   }
   fact("On hand", amount(item.onHand, item.unit));
-  fact("On order", amount(item.onOrder, item.unit));
+  if (ctx.features.purchasing)
+    fact("On order", amount(item.onOrder, item.unit));
   if (item.made || item.inProduction > 0) {
     fact("In production", amount(item.inProduction, item.unit));
     fact("Committed demand", amount(item.committed ?? 0, item.unit));
@@ -354,8 +363,10 @@ function itemDetail(host, ctx, id) {
   } else fact("Minimum stock", amount(item.minStock, item.unit));
   fact("Location", item.location);
   fact("SKU", item.sku);
-  fact("Preferred vendor", vendorName(ctx.state, item));
-  fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
+  if (ctx.features.purchasing) {
+    fact("Preferred vendor", vendorName(ctx.state, item));
+    fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
+  }
   panel.append(heading, fields);
   if (item.made && !item.archived) {
     if (item.needsReorder)
@@ -376,11 +387,7 @@ function itemDetail(host, ctx, id) {
       );
     else if (low(item))
       panel.append(
-        node(
-          "p",
-          "Expected receipts and production cover the reorder point.",
-          "muted",
-        ),
+        node("p", "Projected stock covers the reorder point.", "muted"),
       );
   }
   if (item.notes) panel.append(node("p", item.notes, "stock-notes"));
@@ -400,7 +407,7 @@ function itemDetail(host, ctx, id) {
   }
   if (links.childElementCount) panel.append(links);
   host.append(panel);
-  const orders = relatedOrders(ctx, item);
+  const orders = ctx.features.purchasing && relatedOrders(ctx, item);
   if (orders) host.append(node("h3", "Purchase orders"), orders);
   host.append(node("h3", "Stock history"), history(ctx, item));
 }

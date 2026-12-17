@@ -1,4 +1,5 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
 import { beginActivity } from "../activity-feedback.js";
 import {
   loadWebsiteSettings,
@@ -133,8 +134,11 @@ function fieldRow(field, index, list, edit) {
   const flags = node("div", "", "of-flags");
   flags.append(
     checkbox("Required", field.required, (v) => edit.set(field, "required", v)),
-    checkbox("Share on PO", field.share, (v) => edit.set(field, "share", v)),
   );
+  if (featureVisibility().purchasing)
+    flags.append(
+      checkbox("Share on PO", field.share, (v) => edit.set(field, "share", v)),
+    );
   row.append(
     labeled("Name", name),
     labeled("Type", type),
@@ -194,16 +198,8 @@ export function initOperationFields(parent, initial) {
   });
   const refresh = button("Reload fields", () => commit(true));
   footer.append(save, discard, refresh, notice);
-  host.append(
-    toolbar,
-    node(
-      "p",
-      "Defaults apply when adding an operation. Shared fields appear on the PO and vendor portal. Leave Share on PO unchecked for internal details.",
-      "of-note",
-    ),
-    rows,
-    footer,
-  );
+  const explanation = node("p", "", "of-note");
+  host.append(toolbar, explanation, rows, footer);
   function status(changed, text = "") {
     dirty = changed;
     save.disabled = !dirty || conflict;
@@ -253,6 +249,11 @@ export function initOperationFields(parent, initial) {
     input.focus();
   }
   function draw() {
+    const { purchasing } = featureVisibility();
+    host.classList.toggle("of-no-sharing", !purchasing);
+    explanation.textContent = purchasing
+      ? "Defaults apply when adding an operation. Shared fields appear on the PO and vendor portal. Leave Share on PO unchecked for internal details."
+      : "Defaults apply when adding an operation.";
     const names = [...operationTypes];
     for (const item of draft)
       if (!names.some((name) => normalized(name) === normalized(item.title)))
@@ -313,8 +314,9 @@ export function initOperationFields(parent, initial) {
       return;
     }
     const headings = node("div", "", "of-head");
-    for (const text of ["Name", "Type", "Default", "Required", "Share on PO"])
+    for (const text of ["Name", "Type", "Default", "Required"])
       headings.append(node("span", text));
+    if (purchasing) headings.append(node("span", "Share on PO"));
     rows.append(headings);
     list.forEach((field, index) =>
       rows.append(fieldRow(field, index, list, edit)),
@@ -378,6 +380,7 @@ export function initOperationFields(parent, initial) {
     event.returnValue = "";
   });
   window.addEventListener("hashchange", locate);
+  window.addEventListener("feature-visibility-changed", draw);
   status(false);
   draw();
   locate();

@@ -97,7 +97,9 @@ function listing(root, ctx) {
           "span",
           orders.length
             ? "Try another search or status."
-            : "Create a draft for stock items or outside services.",
+            : ctx.features.inventory
+              ? "Create a draft for stock items or outside services."
+              : "Create a draft for items or outside services.",
         ),
       );
       results.replaceChildren(empty);
@@ -175,8 +177,8 @@ async function transition(ctx, order, action, caption) {
       order.buyer +
       " will track delivery in My tasks. Contact the vendor separately."
     : order.status === "draft"
-      ? "This draft will close without changing inventory."
-      : "The remaining quantities will close. Received quantities and stock stay unchanged. Contact the vendor separately.";
+      ? "This draft will close."
+      : "The remaining quantities will close. Received quantities stay unchanged. Contact the vendor separately.";
   if (
     !(await window.BSConfirmation.open({
       title: caption + "?",
@@ -285,7 +287,7 @@ function linesTable(order, ctx) {
   for (const line of order.lines) {
     const row = body.insertRow();
     const item = row.insertCell();
-    if (line.stockId) {
+    if (line.stockId && ctx.features.inventory) {
       const link = node("a", lineTitle(line));
       link.href =
         "/inventory.html?stock=" + encodeURIComponent(line.stockId) + "#stock";
@@ -296,11 +298,10 @@ function linesTable(order, ctx) {
         ctx.openStock(line.stockId);
       };
       item.append(link);
-    } else
-      item.append(
-        node("strong", line.description),
-        node("span", "Service", "muted"),
-      );
+    } else {
+      item.append(node("strong", lineTitle(line)));
+      if (line.service) item.append(node("span", "Service", "muted"));
+    }
     appendSpecifications(item, line);
     if (order.routeOrder) {
       const link = manufacturingLink(

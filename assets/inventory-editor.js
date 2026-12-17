@@ -116,6 +116,43 @@ export function itemEditor(ctx, item, source) {
       ),
     );
   }
+  const purchasingFields = ctx.features.purchasing
+    ? vendorFields(ctx, current, content, field)
+    : () => ({
+        vendorId: current.vendorId ?? "",
+        unitCents: current.unitCents ?? null,
+      });
+  const notes = field(
+    "Notes",
+    current.notes,
+    { maxLength: 2000, rows: 2 },
+    "textarea",
+  );
+  open(async () => {
+    const entry = {
+      name: name.value.trim(),
+      sku: sku.value.trim(),
+      unit: unit.value.trim(),
+      location: location.value.trim(),
+      minStock: min.valueAsNumber,
+      ...(current.made && {
+        reorderQty: reorderQty.valueAsNumber,
+        committed: committed.valueAsNumber,
+      }),
+      ...purchasingFields(),
+      notes: notes.value.trim(),
+      productId: current.productId || "",
+      projectId: current.projectId || "",
+      itemId: current.itemId || "",
+    };
+    if (adding) entry.initialQuantity = initial.valueAsNumber;
+    else entry.id = item.id;
+    await ctx.save({ action: "saveItem", item: entry });
+    ctx.notify(adding ? "Item added." : "Item saved.");
+  });
+}
+
+function vendorFields(ctx, current, content, field) {
   const vendor = field("Preferred vendor", "", {}, "select");
   vendor.append(new Option("None", ""));
   for (const entry of ctx.state.team.vendors) {
@@ -153,39 +190,14 @@ export function itemEditor(ctx, item, source) {
       .addEventListener("close", () => listeners.abort());
   }
   const price = field(
-      "Unit price (USD)",
-      current.unitCents == null ? "" : (current.unitCents / 100).toFixed(2),
-      { type: "number", min: 0, step: 0.01 },
-    ),
-    notes = field(
-      "Notes",
-      current.notes,
-      { maxLength: 2000, rows: 2 },
-      "textarea",
-    );
-  open(async () => {
-    const entry = {
-      name: name.value.trim(),
-      sku: sku.value.trim(),
-      unit: unit.value.trim(),
-      location: location.value.trim(),
-      minStock: min.valueAsNumber,
-      ...(current.made && {
-        reorderQty: reorderQty.valueAsNumber,
-        committed: committed.valueAsNumber,
-      }),
-      vendorId: vendor.value,
-      unitCents:
-        price.value === "" ? null : Math.round(price.valueAsNumber * 100),
-      notes: notes.value.trim(),
-      productId: current.productId || "",
-      projectId: current.projectId || "",
-      itemId: current.itemId || "",
-    };
-    if (adding) entry.initialQuantity = initial.valueAsNumber;
-    else entry.id = item.id;
-    await ctx.save({ action: "saveItem", item: entry });
-    ctx.notify(adding ? "Item added." : "Item saved.");
+    "Unit price (USD)",
+    current.unitCents == null ? "" : (current.unitCents / 100).toFixed(2),
+    { type: "number", min: 0, step: 0.01 },
+  );
+  return () => ({
+    vendorId: vendor.value,
+    unitCents:
+      price.value === "" ? null : Math.round(price.valueAsNumber * 100),
   });
 }
 
@@ -226,9 +238,11 @@ export function adjustEditor(ctx, item) {
         : "";
     hint.textContent = correction
       ? "Use the total from your physical count."
-      : action.value === "Receive"
+      : action.value === "Receive" && ctx.features.purchasing
         ? "For purchase orders, record the receipt on the order so the outstanding quantity is updated."
-        : "";
+        : action.value === "Receive" && item.onOrder
+          ? "An existing delivery is pending. Turn on purchasing in Website Settings to receive it there."
+          : "";
   }
   action.onchange = () => {
     quantity.value = "";
@@ -270,7 +284,11 @@ export async function archiveItem(ctx, item) {
       message:
         item.inProduction > 0
           ? "Finish or cancel open work orders before archiving this item."
-          : "Stock must be empty with no open purchase orders or drafts before archiving.",
+          : ctx.features.purchasing
+            ? "Stock must be empty with no open purchase orders or drafts before archiving."
+            : item.onHand
+              ? "Stock must be empty before archiving."
+              : "Turn on purchasing in Website Settings to close the linked order before archiving.",
       confirmLabel: "Close",
       notice: true,
     });
@@ -284,7 +302,9 @@ export async function archiveItem(ctx, item) {
         item.name +
         (restoring
           ? " will return to the stock list."
-          : " will move to Archived. Its stock history and order records will be kept."),
+          : ctx.features.purchasing
+            ? " will move to Archived. Its stock history and order records will be kept."
+            : " will move to Archived. Its history will be kept."),
       confirmLabel: action,
       danger: !restoring,
     }))

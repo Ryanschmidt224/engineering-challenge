@@ -1,4 +1,6 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { orderHelp } from "./visibility.js";
 import { action, edit, field } from "./controls.js";
 import { matchStock } from "../inventory-client.js";
 import { resolveEntry } from "./workflow.js";
@@ -20,6 +22,7 @@ function stepState(state, order, op) {
   });
   const line = po?.lines.find((row) => row.opId === op.id);
   if (line && line.received === line.quantity) return "Received";
+  if (po && !featureVisibility().purchasing) return "On hold";
   if (po?.status === "draft") return "Draft PO";
   if (line?.received) return "Partially received";
   if (op.progress?.stage === "received") return "Received";
@@ -133,10 +136,16 @@ export function workOrderSection({
     if (!ready()) return;
     const { plan } = draft;
     try {
-      if (plan.operations.some((op) => routes.locked(op)))
+      const blocked = plan.operations.find((op) => routes.locked(op));
+      if (blocked) {
+        if (routes.activeBatch(blocked))
+          throw Error("Finish the linked batch before switching.");
         throw Error(
-          "Resolve the open purchase order or batch before switching.",
+          featureVisibility().purchasing
+            ? "Resolve the open purchase order before switching."
+            : orderHelp,
         );
+      }
       const next = productionSetup(plan);
       if (
         !(await window.BSConfirmation.open({
@@ -190,7 +199,7 @@ export function workOrderSection({
     label.append(count, node("span", occurrence.unit));
     const track = node("input");
     track.type = "checkbox";
-    track.checked = true;
+    track.checked = featureVisibility().inventory;
     const option = node("label");
     option.append(track, "Track finished parts in inventory");
     const cancel = action("Cancel", () => {
@@ -202,7 +211,7 @@ export function workOrderSection({
     submit.type = "submit";
     submit.classList.add("mfg-advance");
     form.append(label);
-    if (!stock) form.append(option);
+    if (!stock && featureVisibility().inventory) form.append(option);
     form.append(cancel, submit);
     const incomplete = draft.plan.operations.filter(
       (op) =>
@@ -278,16 +287,18 @@ export function workOrderSection({
       past = rows
         .filter(closed)
         .sort((a, b) => closed(b).localeCompare(closed(a)));
-    const stock = matchStock(
-      state.items,
-      {
-        projectId,
-        itemId: item.id,
-        productId: selection?.product_id,
-        unit: occurrence.unit,
-      },
-      true,
-    );
+    const stock =
+      featureVisibility().inventory &&
+      matchStock(
+        state.items,
+        {
+          projectId,
+          itemId: item.id,
+          productId: selection?.product_id,
+          unit: occurrence.unit,
+        },
+        true,
+      );
     const needed = !!stock?.needsReorder;
     const bar = node("div", "", "wo-bar"),
       form = node("div");
@@ -364,6 +375,12 @@ export function workOrderSection({
             problem(
               Error("This work order is not available for the selected part."),
             );
+        } else if (!featureVisibility().inventory) {
+          problem(
+            Error(
+              "Turn on Show inventory in Website Settings to review reorders.",
+            ),
+          );
         } else if (needed && stock.id === initial.reorder) {
           releaseForm(state, stock, true, form);
           if (!section.root.closest(".is-editing"))

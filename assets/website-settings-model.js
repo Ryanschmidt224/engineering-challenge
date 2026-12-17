@@ -8,10 +8,12 @@ import {
 } from "./backup-reminder-model.js";
 import { projectOwners } from "./project-owners.js";
 // These settings save independently of the project owner and tag form.
-export const manufacturingSettingKeys = [
+export const independentSettingKeys = [
   "operationFields",
   "manufacturingDisplay",
   "manufacturingBatches",
+  "showInventory",
+  "showPurchasing",
 ];
 
 export const defaultWebsiteSettings = () => ({
@@ -22,6 +24,8 @@ export const defaultWebsiteSettings = () => ({
   operationFields: defaultOperationFields(),
   manufacturingDisplay: null,
   manufacturingBatches: false,
+  showInventory: true,
+  showPurchasing: true,
 });
 export function normalizeWebsiteSettings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -76,8 +80,19 @@ export function normalizeWebsiteSettings(value) {
   )
     throw Error("Choose whether to show Manufacturing batches.");
   result.manufacturingBatches = value.manufacturingBatches === true;
+  for (const key of ["showInventory", "showPurchasing"]) {
+    if (value[key] !== undefined && typeof value[key] !== "boolean")
+      throw Error("Choose whether to show inventory or purchasing.");
+    result[key] = value[key] !== false;
+  }
   return result;
 }
+
+// Only these two flags may be included in the task-only response.
+export const visibleFeatures = (settings) => ({
+  inventory: settings?.showInventory !== false,
+  purchasing: settings?.showPurchasing !== false,
+});
 
 function normalizeDisplay(value) {
   if (value == null) return null;

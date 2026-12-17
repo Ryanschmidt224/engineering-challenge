@@ -1,4 +1,6 @@
 import { beginActivity } from "../activity-feedback.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { orderAction, orderHelp } from "./visibility.js";
 import { fileLink } from "../project-information.js";
 import { node } from "../workshop-ui.js";
 import { action, cell, edit, field, select } from "./controls.js";
@@ -142,7 +144,11 @@ function generalPage({
       vendor?.name || op.vendor || "Unassigned",
     );
     const status = node("div", "", "wo-inline");
-    if (linked)
+    if (linked && !featureVisibility().purchasing)
+      status.append(
+        node("span", linked.label === "Received" ? phase.label : "On hold"),
+      );
+    else if (linked)
       status.append(read(linked.number + " · " + linked.label, linked.open));
     else {
       status.append(
@@ -367,6 +373,8 @@ export function openWorkOrder({
     const active = current(order);
     const closed = !!(order.completedAt || order.cancelledAt);
     const phase = operationStatus(ops, op);
+    const { inventory, purchasing } = featureVisibility();
+    if (!purchasing && page === purchase) page = general;
     const editable = !closed && phase.bucket !== "completed";
     const person = member(state.team, op),
       vendor = source(state.team, op);
@@ -436,7 +444,7 @@ export function openWorkOrder({
       pages.append(control);
     }
     tab(general);
-    if (outside) tab(purchase);
+    if (outside && purchasing) tab(purchase);
     for (const [i, setup] of (op.setups || []).entries())
       tab("Setup " + (i + 1), setup.id);
     function advance(transition) {
@@ -472,7 +480,7 @@ export function openWorkOrder({
           order.good +
           " " +
           order.unit +
-          (order.stockId ? " added to stock · " : " good · ") +
+          (inventory && order.stockId ? " added to stock · " : " good · ") +
           stamp(order.completedAt);
     } else if (op !== active) {
       hint.append(
@@ -491,13 +499,15 @@ export function openWorkOrder({
       if (!completable) {
         hint.textContent =
           blocked ||
-          (linked
-            ? linked.label === "Draft"
-              ? "Place the draft order first."
-              : "Receive the remaining items first."
-            : phase.action === "order"
-              ? "Create a PO or mark ordered in General."
-              : "Mark received in General.");
+          (linked && !purchasing
+            ? orderHelp
+            : linked
+              ? linked.label === "Draft"
+                ? "Place the draft order first."
+                : "Receive the remaining items first."
+              : phase.action === "order"
+                ? orderAction()
+                : "Mark received in General.");
         complete.title = hint.textContent;
       } else if (final) {
         const label = edit(node("label", "", "wo-output"));
@@ -557,7 +567,9 @@ export function openWorkOrder({
         "Cancel " +
           order.number +
           "?" +
-          (order.stockId ? " No finished parts will be added to stock." : ""),
+          (inventory && order.stockId
+            ? " No finished parts will be added to stock."
+            : ""),
         "mfg-hint wo-confirmation",
       );
       footer.replaceChildren(explanation, keep, confirm);

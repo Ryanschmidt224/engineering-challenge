@@ -184,7 +184,7 @@ function teamRow(entry, group, self, save, apply) {
             " will no longer appear in suggestions. " +
             (kind === "people"
               ? "Their unfinished tasks will pause until you reassign them or restore this person."
-              : "New orders with this vendor will pause until you change or restore the vendor.") +
+              : "New work with this vendor will pause until you change or restore the vendor.") +
             (access
               ? " This also ends their sign-in access and cancels any invitation."
               : ""),
@@ -226,7 +226,7 @@ function renderGroup(group, directory, save) {
       "p",
       people
         ? "People appear under Assigned to in Manufacturing. Invite each person to see their own work in My tasks."
-        : "Vendors handle outside work. Assign each order to someone on your team to track it in My tasks.",
+        : "Vendors handle outside work. Assign a team member to track it in My tasks.",
       "muted",
     ),
     status,

@@ -2,6 +2,7 @@ import { checkbox, node } from "./workshop-ui.js";
 import { lineTitle } from "./purchase-dialog.js";
 import { partLabel } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
+import { featureVisibility } from "./feature-visibility.js";
 
 const { button } = window.BSUI;
 export const partName = (task) =>
@@ -10,6 +11,14 @@ export const partName = (task) =>
 export const projectName = (task) =>
   [task.projectNumber, task.projectName].filter(Boolean).join(" - ") ||
   "Unnamed project";
+
+export function purchasingNotice(admin) {
+  if (!admin)
+    return node("span", "Ask the owner to show purchasing to continue.");
+  const settings = node("a", "Show purchasing in Website Settings");
+  settings.href = "/website-settings.html#inventory-purchasing";
+  return settings;
+}
 
 function workLink(task, text) {
   const link = node("a", text);
@@ -265,7 +274,9 @@ function taskRow(data, task, update) {
         workLink(task, purchase ? "Review order" : "Edit assignment"),
       );
   } else if (task.needsPO) {
-    if (data.admin) {
+    if (!featureVisibility().purchasing) {
+      actions.append(purchasingNotice(data.admin));
+    } else if (data.admin) {
       const link = workLink(task, "Create PO");
       link.className = "ui-button ui-button--primary";
       actions.append(link);

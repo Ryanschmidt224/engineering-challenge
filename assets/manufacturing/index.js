@@ -1,4 +1,5 @@
 import { workOrderSection } from "./work-orders.js";
+import { featureVisibility } from "../feature-visibility.js";
 import { setupWindow, handoffControls } from "./traveler.js";
 import { operationInfo, completedSteps, showTimeline } from "./progress.js";
 import { displayFields, showBatches } from "./display.js";
@@ -331,9 +332,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           i <= Math.max(index, to),
       )
     ) {
-      ctx.notify(
-        "Finish the linked batch or purchase order before moving this operation.",
-      );
+      ctx.notify("Finish the linked work before moving this operation.");
       return;
     }
     if (
@@ -466,6 +465,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     if (selected === op || !mayLeave()) return;
     const purchase =
       !setupOnly &&
+      featureVisibility().purchasing &&
       op.source === "outside" &&
       !routes.activeBatch(op) &&
       (routes.status(op) ||
@@ -478,9 +478,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     selected = op;
     menu = syncGeneral = undefined;
     const setup = op.setups?.find((s) => s.id === page);
-    const outside = op.source === "outside";
+    const canPurchase =
+      op.source === "outside" && !setupOnly && featureVisibility().purchasing;
     tab =
-      setup || page === "Time & cost" || (page === "Purchase order" && outside)
+      setup ||
+      page === "Time & cost" ||
+      (page === "Purchase order" && canPurchase)
         ? page
         : "General";
     delete notice.dataset.leaveGuard;
@@ -507,7 +510,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       return button;
     }
     pageButton("General");
-    if (outside && !setupOnly) pageButton("Purchase order");
+    if (canPurchase) pageButton("Purchase order");
     for (const [i, s] of (op.setups || []).entries())
       pageButton("Setup " + (i + 1), s.id).title = s.title;
     pageButton("Time & cost");
@@ -657,10 +660,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const assignee = assignmentCell(directory, op, "people", changeAssignment, {
       panel,
     });
-    assignee.dataset.label = outside ? "Buyer" : "Assigned to";
+    const { purchasing } = featureVisibility();
+    const buyer = outside && purchasing;
+    assignee.dataset.label = buyer ? "Buyer" : "Assigned to";
     assignee.classList.add("mfg-person");
     assignee.prepend(icon("person"));
-    if (outside) {
+    if (buyer) {
       const input = assignee.querySelector("input");
       input.placeholder = "Buyer name";
       input.setAttribute(
@@ -737,10 +742,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       [
         "assignee",
         setupOnly
-          ? outside
+          ? buyer
             ? "Default buyer"
             : "Default assignee"
-          : outside
+          : buyer
             ? "Buyer"
             : "Assigned to",
         assignee,
@@ -750,8 +755,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       ["location", "Location", location],
       ...prices(op),
     ]
-      .filter(
-        ([key]) => !setupOnly || !["task", "po", "location"].includes(key),
+      .filter(([key]) =>
+        key === "po"
+          ? purchasing && !setupOnly
+          : !setupOnly || !["task", "location"].includes(key),
       )
       .map(([key, name, element]) => [key, property(name, element)]);
     const shown = displayFields(Math.min(948, window.innerWidth - 24));
@@ -811,15 +818,16 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         op.title + " · " + entry.task + " · My tasks",
       );
       const link = entry.linked;
-      po.textContent = link?.number || "";
-      if (link?.orderId)
+      po.textContent = purchasing ? link?.number || "" : "";
+      if (purchasing && link?.orderId)
         po.href =
           "/inventory.html?order=" +
           encodeURIComponent(link.orderId) +
           "#orders";
       else po.removeAttribute("href");
       location.textContent = link?.place || "";
-      for (const el of [po, location]) el.parentNode.hidden = !el.textContent;
+      if (po.parentNode) po.parentNode.hidden = !po.textContent;
+      location.parentNode.hidden = !location.textContent;
       more.hidden = !more.querySelector(".mfg-property:not([hidden])");
       showTimeline(timeline, entry, routes.team, collapsed);
     };

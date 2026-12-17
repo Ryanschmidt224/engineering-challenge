@@ -1,6 +1,11 @@
 import {
+  featureVisibility,
+  applyFeatureVisibility,
+} from "./feature-visibility.js";
+import {
   defaultWebsiteSettings,
-  manufacturingSettingKeys,
+  visibleFeatures,
+  independentSettingKeys,
 } from "./website-settings-model.js";
 
 // Deduplicate only requests that are still running. A settled request must not
@@ -10,6 +15,19 @@ let pending = null;
 let generation = 0;
 const changeKey = "buildingschmidt:website-settings-changed";
 export const websiteSettings = () => settings;
+
+function acceptSettings(data) {
+  settings = data;
+  applyFeatureVisibility(visibleFeatures(settings));
+}
+
+export async function loadFeatureVisibility() {
+  // A failed refresh should not discard the last known navigation preferences.
+  try {
+    await loadWebsiteSettings();
+  } catch {}
+  return featureVisibility();
+}
 
 export function loadWebsiteSettings() {
   if (pending) return pending;
@@ -25,7 +43,7 @@ export function loadWebsiteSettings() {
         { status: response.status },
       );
     // A GET started before a successful local save cannot overwrite that save.
-    if (started === generation) settings = data;
+    if (started === generation) acceptSettings(data);
     return settings;
   });
   pending = request;
@@ -39,8 +57,8 @@ export function loadWebsiteSettings() {
 
 export function settingsSaved(value) {
   generation++;
-  settings = value;
   pending = null;
+  acceptSettings(value);
   // Storage carries only an invalidation marker, never the settings or secrets.
   // If unavailable, focus/visibility refresh and navigation still work.
   try {
@@ -53,6 +71,7 @@ export function ownerChoices(current = []) {
 }
 
 function refresh() {
+  if (!settings.revision) return;
   // Refresh the shared choices without rerendering or discarding editor drafts.
   void loadWebsiteSettings().catch(() => {});
 }
@@ -73,8 +92,8 @@ if (typeof window !== "undefined") {
 // Each editor owns a single section of the same revisioned settings row.
 // Preserve newer edits in other sections while refusing conflicting ones.
 export async function saveWebsiteSetting(key, value, baseline) {
-  if (!manufacturingSettingKeys.includes(key))
-    throw Error("Choose a Manufacturing setting.");
+  if (!independentSettingKeys.includes(key))
+    throw Error("Choose a valid website setting.");
   const current = await loadWebsiteSettings();
   const stored = JSON.stringify(current[key] ?? null);
   if (stored === JSON.stringify(value)) return current;

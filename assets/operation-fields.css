@@ -8,6 +8,9 @@
   font-size: var(--text-small);
   --of-columns: minmax(0, 1.35fr) 7.2rem minmax(0, 1fr) 4.25rem 5rem 8.25rem;
 }
+.of-host.of-no-sharing {
+  --of-columns: minmax(0, 1.35fr) 7.2rem minmax(0, 1fr) 4.25rem 8.25rem;
+}
 .of-host * {
   min-width: 0;
 }

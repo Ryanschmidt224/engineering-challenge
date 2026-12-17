@@ -2,6 +2,10 @@ import { node } from "./workshop-ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { initSiteHeader } from "./site-header.js";
 import {
+  applyFeatureVisibility,
+  featureVisibility,
+} from "./feature-visibility.js";
+import {
   getTasks,
   isOrder,
   advanceTask,
@@ -11,7 +15,12 @@ import {
 import { purchaseForm, qtyField } from "./purchase-dialog.js";
 import { receiveOrder } from "./purchase-receipt.js";
 import { teamHeader, signIn } from "./tasks-account.js";
-import { partName, projectName, taskList } from "./tasks-list.js";
+import {
+  partName,
+  projectName,
+  purchasingNotice,
+  taskList,
+} from "./tasks-list.js";
 
 const { button } = window.BSUI;
 const main = document.querySelector("main");
@@ -22,6 +31,30 @@ const buckets = {
   completed: "Completed",
 };
 const denied = (error) => error.status === 401 || error.status === 403;
+
+// Keep the original queue for notification history. Hidden orders must not
+// appear in searches, filter choices, counts or the displayed task rows.
+function visibleTasks(data) {
+  applyFeatureVisibility(data.visibility);
+  if (featureVisibility().purchasing) return data.tasks;
+  return data.tasks
+    .filter((task) => !isOrder(task))
+    .map((task) =>
+      task.batchId ? { ...task, orderNumber: "", paperwork: "" } : task,
+    );
+}
+
+function emptyHint(admin) {
+  const { purchasing, inventory } = featureVisibility();
+  if (!admin)
+    return purchasing
+      ? "Assigned manufacturing steps and purchase orders will appear here."
+      : "Assigned manufacturing steps will appear here.";
+  if (!purchasing) return "Release a work order in Manufacturing.";
+  return inventory
+    ? "Release a work order in Manufacturing or assign a purchase order in Inventory."
+    : "Release a work order in Manufacturing or assign a buyer in Purchase orders.";
+}
 
 function confirmation(task) {
   const subject = task.title + " for " + partName(task);
@@ -51,7 +84,9 @@ function completeProduction(task, save) {
         task.workOrderNumber +
         (task.tracksStock
           ? " and adds the good quantity to stock. Planned quantity is "
-          : " and records the good quantity without updating stock. Planned quantity is ") +
+          : featureVisibility().inventory
+            ? " and records the good quantity without updating stock. Planned quantity is "
+            : " and records the good quantity. Planned quantity is ") +
         task.quantity +
         ".",
     ),
@@ -139,8 +174,10 @@ function showBoard(initial) {
   const results = byId("results"),
     tabs = byId("buckets");
   const url = new URL(location.href);
+  const defaultPlaceholder = search.placeholder;
   let itemId = url.searchParams.get("item") || "";
   let data = initial,
+    tasks = visibleTasks(data),
     bucket = "ready",
     refreshing = false,
     saving = false,
@@ -154,6 +191,14 @@ function showBoard(initial) {
   }
 
   function setFilters(projectId, personId) {
+    const { purchasing } = featureVisibility();
+    search.placeholder = purchasing
+      ? defaultPlaceholder
+      : "Part, operation or vendor";
+    if (!purchasing && projectId === "purchasing") {
+      projectId = "";
+      writeScope(projectId);
+    }
     if (data.admin) {
       const names = data.people.map(
         (p) => new Option(p.name + (p.archived ? " (archived)" : ""), p.id),
@@ -167,11 +212,11 @@ function showBoard(initial) {
       if (person.selectedIndex === -1) person.value = "";
     }
     const projects = new Map(
-      data.tasks.map((task) => [task.projectId, projectName(task)]),
+      tasks.map((task) => [task.projectId, projectName(task)]),
     );
     const options = Array.from(projects, ([id, name]) => new Option(name, id));
     options.sort((a, b) => a.text.localeCompare(b.text));
-    const all = data.tasks.some(isOrder)
+    const all = tasks.some(isOrder)
       ? "All projects and orders"
       : "All projects";
     project.replaceChildren(new Option(all, ""), ...options);
@@ -179,10 +224,18 @@ function showBoard(initial) {
       project.add(new Option("Selected project", projectId));
     project.value = projectId;
     scope.replaceChildren();
-    if (itemId) {
-      const part = data.tasks.find(
-        (t) => matchesProject(t) && t.itemId === itemId,
+    // The server replaces a linked operation with its ordering task until
+    // delivery. Give its owner a way back even when the queue is empty.
+    if (
+      !purchasing &&
+      data.tasks.some((task) => task.routeOrder && task.bucket === "ready")
+    )
+      scope.append(
+        node("span", "Linked work is waiting on purchasing."),
+        purchasingNotice(data.admin),
       );
+    if (itemId) {
+      const part = tasks.find((t) => matchesProject(t) && t.itemId === itemId);
       const orders = projectId === "purchasing";
       scope.append(
         node(
@@ -200,12 +253,16 @@ function showBoard(initial) {
     }
   }
 
-  function changeScope(projectId) {
+  function writeScope(projectId) {
     itemId = "";
     if (projectId) url.searchParams.set("project", projectId);
     else url.searchParams.delete("project");
     url.searchParams.delete("item");
     history.replaceState(null, "", url);
+  }
+
+  function changeScope(projectId) {
+    writeScope(projectId);
     setFilters(projectId, person.value);
     render();
   }
@@ -259,14 +316,14 @@ function showBoard(initial) {
   }
 
   function render() {
-    const mine = data.tasks.filter(
+    const mine = tasks.filter(
       (task) => task.assigneeId === data.personId && isNewTask(data, task),
     ).length;
     document.title =
       (mine ? "(" + mine + ") " : "") + "My tasks — Building Schmidt";
     const query = search.value.trim().toLocaleLowerCase();
     const groups = { ready: [], upcoming: [], completed: [] };
-    for (const task of data.tasks) {
+    for (const task of tasks) {
       if (matches(task, query)) groups[task.bucket].push(task);
     }
     clear.hidden = !(person.value || project.value || itemId || search.value);
@@ -319,15 +376,8 @@ function showBoard(initial) {
         empty.append(
           node("span", "See Upcoming for work waiting on another step."),
         );
-      } else if (!data.tasks.length) {
-        empty.append(
-          node(
-            "span",
-            data.admin
-              ? "Release a work order in Manufacturing or assign a purchase order in Inventory."
-              : "Assigned manufacturing steps and purchase orders will appear here.",
-          ),
-        );
+      } else if (!tasks.length) {
+        empty.append(node("span", emptyHint(data.admin)));
       }
       results.replaceChildren(empty);
     }
@@ -376,6 +426,7 @@ function showBoard(initial) {
         if (!latest.admin && data.displayName !== latest.displayName)
           teamHeader(latest.displayName || "Team member");
         data = latest;
+        tasks = visibleTasks(data);
         setFilters(project.value, person.value);
         render();
       }
@@ -408,7 +459,7 @@ function showBoard(initial) {
           ? task
           : { number: task.partNumber, vendor: task.vendor, lines: task.lines },
         async (receipt) => {
-          const current = data.tasks.find(
+          const current = tasks.find(
             (row) =>
               row.opId === task.opId && row.workOrderId === task.workOrderId,
           );
@@ -458,11 +509,17 @@ function showBoard(initial) {
                 task.vendor +
                 (task.routeOrder
                   ? ". This updates linked manufacturing work without contacting the vendor."
-                  : ". This updates Inventory only."),
+                  : ". This records the order without contacting the vendor."),
               confirmLabel: task.actionLabel,
             },
       );
-      if (!ok || saving || stale) return;
+      if (
+        !ok ||
+        saving ||
+        stale ||
+        (isOrder(task) && !featureVisibility().purchasing)
+      )
+        return;
     }
     await save(task, undo);
   }
@@ -548,6 +605,9 @@ function showBoard(initial) {
     if (!document.hidden) reload();
   };
   window.addEventListener("focus", poll);
+  window.addEventListener("storage", (event) => {
+    if (event.key === "buildingschmidt:website-settings-changed") poll();
+  });
   document.addEventListener("visibilitychange", poll);
   // A page restored from history could belong to a different account.
   window.addEventListener("pagehide", (event) => {

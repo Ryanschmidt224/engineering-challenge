@@ -3,6 +3,7 @@ import {
   verificationWarning,
 } from "../po-specifications.js";
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
 import { lineAmount, orderAmount, usd } from "../purchase-cost.js";
 import { action, edit, field, labeled, select } from "./controls.js";
 import {
@@ -552,6 +553,7 @@ function orderView(
 // switching parts doesn't erase unsaved entries or expose another account.
 const sessions = new WeakMap();
 export function renderRoutePO(container, context) {
+  if (!featureVisibility().purchasing) return;
   const { state, ctx, projectId, itemId, operation, batch, change, direct } =
     context;
   const identity = {
@@ -799,13 +801,14 @@ export function renderRoutePO(container, context) {
     root.append(metadata(draft, state.team));
     if (mode === "review") review(root, draft, choices);
     else root.append(choiceTable(draft, choices, key, draw, warn));
-    root.append(
-      muted(
-        draft.lines.some((line) => line.workOrderId)
-          ? "Material and service receipts leave finished stock unchanged. Tracked parts enter stock when their work order is complete."
-          : "Part receipts add stock. Service receipts leave stock unchanged.",
-      ),
-    );
+    if (featureVisibility().inventory)
+      root.append(
+        muted(
+          draft.lines.some((line) => line.workOrderId)
+            ? "Material and service receipts leave finished stock unchanged. Tracked parts enter stock when their work order is complete."
+            : "Part receipts add stock. Service receipts leave stock unchanged.",
+        ),
+      );
     const actions = spread();
     if (mode === "review")
       actions.append(action("Edit parts", () => toggle("edit")));

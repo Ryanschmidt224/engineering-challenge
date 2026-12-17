@@ -1,4 +1,6 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { hiddenAction, routeRequirement, stepLabel } from "./visibility.js";
 import { action, edit } from "./controls.js";
 import { readControl } from "../part-page-mode.js";
 import { actionLabel, destination } from "./route-step.js";
@@ -42,17 +44,19 @@ function history(batch) {
     });
   for (const event of [...batch.events].reverse()) {
     const row = node("div");
+    const step = batch.steps.find((s) => s.id === event.stepId);
     row.append(
       bar(
-        node("strong", event.title),
+        node("strong", hiddenAction(step?.kind) ? "Hidden step" : event.title),
         node("span", event.actor + " · " + date(event.at)),
       ),
       node(
         "small",
         event.from === event.to ? event.from : event.from + " → " + event.to,
       ),
-      node("small", "Paperwork · " + event.paperwork),
     );
+    if (featureVisibility().purchasing)
+      row.append(node("small", "Paperwork · " + event.paperwork));
     root.append(row);
   }
   root.append(
@@ -137,7 +141,7 @@ function handoff(batch, context, editRoute) {
   const step = stepOf(batch);
   if (batch.completedAt) {
     root.append(node("strong", "Batch complete · " + batch.lot));
-    if (batch.stockId)
+    if (featureVisibility().inventory && batch.stockId)
       root.append(
         " · ",
         link(
@@ -145,6 +149,11 @@ function handoff(batch, context, editRoute) {
           "/inventory.html?stock=" + encodeURIComponent(batch.stockId),
         ),
       );
+    return root;
+  }
+  const requirement = routeRequirement([step]);
+  if (requirement) {
+    root.append(node("span", requirement));
     return root;
   }
   const owner = responsible(batch, step, state.team);
@@ -176,7 +185,9 @@ function handoff(batch, context, editRoute) {
   else if (step.kind === "paper")
     detail = "Parts stay at " + batch.location + ".";
   if (detail) text.append(node("p", detail));
-  const peers = relatedBatches(state.batches, batch);
+  const peers = featureVisibility().purchasing
+    ? relatedBatches(state.batches, batch)
+    : [];
   const chosen = new Set([batch, ...peers]);
   const total = node("span");
   const submit = primary(actionLabel(batch), async (event) => {
@@ -202,17 +213,18 @@ function handoff(batch, context, editRoute) {
       ? step.kind === "deliver"
         ? "Confirm delivery"
         : "Confirm return"
-      : next.label;
+      : stepLabel(next);
     root.append(node("small", "Next · " + who + " · " + task));
   }
   return root;
 }
 function batchHeader(b) {
   const summary = node("div", "", "route-summary");
+  summary.append(pair("Parts now", b.location));
+  if (featureVisibility().purchasing)
+    summary.append(pair("Paperwork", b.paperwork));
   summary.append(
-    pair("Parts now", b.location),
-    pair("Paperwork", b.paperwork),
-    b.steps.some((s) => s.kind === "stock")
+    featureVisibility().inventory && b.steps.some((s) => s.kind === "stock")
       ? pair(
           "Put away from this lot",
           (b.stockId ? b.quantity : 0) + " of " + qty(b),
@@ -226,7 +238,10 @@ function run(root, b, context, ui) {
   const { state, redraw, plan, purchase, change } = context;
   const operation = plan.operations.find((op) => op.id === b.opId);
   const label = [b.templateName, b.vendor].filter(Boolean).join(" · ");
-  const info = [b.lot, qty(b), b.orderNumber].filter(Boolean).join(" · ");
+  const { purchasing } = featureVisibility();
+  const info = [b.lot, qty(b), purchasing && b.orderNumber]
+    .filter(Boolean)
+    .join(" · ");
   root.append(bar(node("strong", label), node("span", info)), batchHeader(b));
   function editRoute() {
     ui.edit = structuredClone(b);
@@ -235,7 +250,7 @@ function run(root, b, context, ui) {
   }
   if (!ui.edit) root.append(handoff(b, context, editRoute));
   const buy = stepOf(b)?.kind === "buy";
-  if ((buy || b.orderId) && !ui.edit) {
+  if (purchasing && (buy || b.orderId) && !ui.edit) {
     const panel = node("div");
     root.append(panel);
     purchase(panel, operation, b);

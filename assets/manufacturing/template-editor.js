@@ -193,6 +193,9 @@ export function initTemplates(anchor) {
     if (!section.root.open && store?.dirty) void store.flush();
   };
   window.addEventListener("hashchange", locate);
+  window.addEventListener("feature-visibility-changed", () => {
+    if (store) draw();
+  });
   window.addEventListener("beforeunload", (event) => {
     if (store?.dirty) {
       event.preventDefault();
