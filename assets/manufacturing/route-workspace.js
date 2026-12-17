@@ -58,11 +58,11 @@ export function routeWorkspace({
       order = linkedOrder(state.orders, src);
     if (!order) return;
     const line = order.lines.find((l) => lineKey(l) === lineKey(src));
-    if (line.quantity > (line.received || 0)) return order;
+    if (line.quantity > (line.received || 0)) return { order, line };
   }
   function status(op) {
     const batch = activeBatch(op),
-      order = directOrder(op);
+      direct = directOrder(op);
     if (batch)
       return {
         bucket: "ready",
@@ -71,8 +71,35 @@ export function routeWorkspace({
         orderId: batch.orderId,
         place: batch.location,
       };
-    if (order)
+    if (direct) {
+      const { order, line } = direct;
+      const quantity = Number(
+        (line.quantity - (line.received || 0)).toFixed(4),
+      );
+      const snapshot = state;
       return {
+        receipt:
+          order.status === "draft"
+            ? null
+            : {
+                lineId: line.id,
+                quantity,
+                unit: line.unit,
+                partial: !!line.received,
+                finish(host) {
+                  if (snapshot.projectRevision !== revision())
+                    throw Error(
+                      "The project changed. Reload this part before receiving.",
+                    );
+                  return save(host, op, snapshot, {
+                    action: "receive",
+                    orderId: order.id,
+                    lines: [{ lineId: line.id, quantity }],
+                    completeOperation: true,
+                    projectRevision: snapshot.projectRevision,
+                  });
+                },
+              },
         bucket: "ready",
         number: order.number,
         orderId: order.id,
@@ -83,6 +110,7 @@ export function routeWorkspace({
               ? "Partial"
               : "Ordered",
       };
+    }
   }
   const locked = (op) => !!status(op);
   function startable(op) {
@@ -216,6 +244,7 @@ export function routeWorkspace({
         // The write already committed. Do not offer a second transition if its
         // new panel could not be loaded.
         failed = Error("Saved. Refresh to load the updated workflow.");
+        if (command.completeOperation) ctx.notify(failed.message);
         updateSlots();
         return result;
       }
@@ -228,7 +257,12 @@ export function routeWorkspace({
           projectId,
           itemId,
           state,
-          ...(op ? { operation: op.id } : { batch: ui.batchId }),
+          // Completing from the list returns to the list, not the old PO editor.
+          ...(command.completeOperation
+            ? {}
+            : op
+              ? { operation: op.id }
+              : { batch: ui.batchId }),
         };
         resumeAfterSave.set(client, pending);
         try {
@@ -244,6 +278,7 @@ export function routeWorkspace({
       saving = false;
       section.root.removeAttribute("aria-busy");
       section.root.inert = false;
+      if (section.root.isConnected) updateTasks();
       finish();
     }
   }
@@ -297,6 +332,10 @@ export function routeWorkspace({
       });
     };
     host.redraw();
+  }
+  function openBatch(linked) {
+    Object.assign(ui, { batchId: linked.id, start: null, tab: "Handoffs" });
+    showBatches();
   }
   function mountOperation(details, op, handoff) {
     const host = node("div"),
@@ -371,6 +410,16 @@ export function routeWorkspace({
     get unavailable() {
       return !!failed;
     },
+    get ready() {
+      return (
+        !!state &&
+        !failed &&
+        !requested &&
+        !saving &&
+        loadedRevision === revision()
+      );
+    },
+    openBatch,
     bindOperation,
     locked,
     status,

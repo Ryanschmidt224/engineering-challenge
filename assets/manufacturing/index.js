@@ -1,3 +1,4 @@
+import { bindTraveler } from "./traveler.js";
 import { manufacturingProgress } from "./progress.js";
 import { manufacturingDisplay, bindColumns } from "./display.js";
 import {
@@ -82,6 +83,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   section.body.append(nav, display.panel, status, content);
   const expanded = new Set(resume?.operation ? [resume.operation] : []),
     entryDrafts = new Map(),
+    receipts = new Map(),
     openSetups = new Set(),
     estimateState = {};
   let view = resume?.batch ? "batches" : "operations",
@@ -121,6 +123,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     render();
   }
   function refreshHandoffs() {
+    for (const row of content.querySelectorAll("[data-mfg-operation]"))
+      row.syncTraveler?.();
     for (const handoff of content.querySelectorAll(".mfg-handoff"))
       handoff.update();
   }
@@ -484,7 +488,22 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     options.classList.add("mfg-more");
     options.append(icon("more"));
     row.append(typeCell, source, assignee, task, measures, options);
-    root.append(reveal, row, panel);
+    const record = bindTraveler({
+      ctx,
+      root,
+      reveal,
+      op,
+      assignee,
+      source,
+      draft,
+      directory,
+      routes,
+      entryDrafts,
+      receipts,
+      defaultQuantity,
+      render,
+    });
+    root.append(row, panel);
     bindColumns(root, {
       line: row,
       title: typeCell,
@@ -525,7 +544,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       routes.mountOperation(
         details,
         op,
-        operationHandoff({ ctx, draft, op, directory, entryDrafts, render }),
+        operationHandoff({ draft, op, directory, entryDrafts, record, routes }),
       );
       root.append(details);
     }

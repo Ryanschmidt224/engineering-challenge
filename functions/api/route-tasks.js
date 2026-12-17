@@ -1,3 +1,4 @@
+import { resolveEntry } from "../../assets/manufacturing/workflow.js";
 import {
   actionLabel,
   destination,
@@ -23,6 +24,26 @@ export function managedOperations({ batches, orders }) {
   }
   return (project, part, operation) =>
     active.has(linkKey(project, part, operation));
+}
+
+export function assignment(directory, op) {
+  const person = resolveEntry(directory.people, op.assigneeId, op.assignee);
+  const vendor =
+    op.source === "outside"
+      ? resolveEntry(directory.vendors, op.vendorId, op.vendor)
+      : null;
+  const missingVendor =
+    op.source === "outside" && (!op.vendor?.trim() || (op.vendorId && !vendor));
+  const blocked = !person
+    ? "Assign a person first."
+    : person.archived
+      ? "Restore or reassign this person."
+      : missingVendor
+        ? "Choose a vendor first."
+        : vendor?.archived && !op.progress
+          ? "Restore or change this vendor."
+          : "";
+  return { person, vendor, blocked };
 }
 
 function blockedReason(person, step) {

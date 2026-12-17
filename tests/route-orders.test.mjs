@@ -320,3 +320,71 @@ test("A linked PO preserves only shared values and rejects stale or incomplete s
     /PRIVATE VERIFY|specState|Internal polish instructions|unverified/,
   );
 });
+
+test("Traveler posts one line's remaining stock and completes only its linked operation in the same commit", async (t) => {
+  const { api, body, read, write, order } = await setup(t);
+  const [a, b] = (await read()).candidates;
+  const { orderId } = await write(
+    order([
+      { ...a, service: false },
+      { ...b, service: true },
+    ]),
+  );
+  const placed = await write({ action: "place", orderId });
+  const [one, two] = placed.orders[0].lines;
+  const { projectRevision } = await read();
+  const complete = {
+    action: "receive",
+    orderId,
+    lines: [{ lineId: one.id, quantity: 4 }],
+    completeOperation: true,
+    projectRevision,
+  };
+  await write({ ...complete, projectRevision: id() }, 409);
+  await write({ ...complete, lines: [{ lineId: one.id, quantity: 2 }] }, 409);
+  await write(
+    {
+      ...complete,
+      lines: [...complete.lines, { lineId: two.id, quantity: 4 }],
+    },
+    409,
+  );
+  const unchanged = await read();
+  assert.equal(unchanged.projectRevision, projectRevision);
+  assert.equal(unchanged.revision, placed.revision);
+  assert.equal(unchanged.items[0].onHand, 0);
+
+  await write({
+    action: "receive",
+    orderId,
+    lines: [{ lineId: one.id, quantity: 1 }],
+  });
+  const submit = body({
+    ...complete,
+    lines: [{ lineId: one.id, quantity: 3 }],
+  });
+  const result = await api("inventory", submit);
+  const retry = await api("inventory", submit);
+  assert.equal(retry.revision, result.revision);
+  assert.equal(retry.items[0].onHand, 4);
+  assert.equal(retry.orders[0].status, "partial");
+  assert.equal(retry.orders[0].receipts.length, 2);
+  assert.equal(retry.orders[0].lines[1].received, 0);
+  const { tasks } = await api("tasks");
+  const first = tasks.find((task) => task.opId === one.opId);
+  assert.deepEqual(
+    first.events.map((event) => event.stage),
+    ["ordered", "received", "completed"],
+  );
+  assert.equal(first.bucket, "completed");
+  assert.equal(
+    tasks.find((task) => task.itemId === one.itemId && task.title === "Inspect")
+      .action,
+    "complete",
+  );
+  assert.equal(
+    tasks.find((task) => task.itemId === two.itemId && task.title === "Inspect")
+      .bucket,
+    "upcoming",
+  );
+});
