@@ -106,6 +106,7 @@ function renderBonding(rows, bond, metric) {
   add("Adhesive", adhesive);
   if (bond.caution) add("Check", bond.caution);
   add("Prep", bond.prep);
+  add("Primer", bond.primer);
   if (bond.mix) {
     const length = local(bond.discard);
     add(
@@ -120,6 +121,21 @@ function renderBonding(rows, bond, metric) {
   add("Join", bond.apply);
   add("Hold", bond.hold);
   add("Cure", bond.time);
+}
+
+function renderPipe(rows, pipe) {
+  rows.replaceChildren();
+  if (!pipe) return;
+  const primer = make("a", pipe.primer);
+  primer.href = pipe.product;
+  const guide = make("a", "Oatey pipe instructions");
+  guide.href = pipe.guide;
+  const steps = make("dl", undefined, "material-bonding");
+  steps.append(
+    fieldRow("dt", "Primer", primer),
+    ...pipe.steps.map(([label, text]) => fieldRow("dt", label, text)),
+  );
+  rows.append(steps, make("p", pipe.exception, "muted"), guide);
 }
 
 export function renderMaterialProperties(mount) {
@@ -186,10 +202,13 @@ export function renderMaterialProperties(mount) {
     ),
   );
   const bondPanel = section("Bonding", bonding);
+  const pipeRows = make("div");
+  const pipePanel = section("PVC pipe and fittings", pipeRows);
   mount.classList.add("material-properties");
   mount.append(
     section("Material setup", settings),
     bondPanel,
+    pipePanel,
     section("Mechanical properties", mechanics),
     section("Physical properties", physicalRows),
     section("Mass from volume", weightRows),
@@ -231,16 +250,19 @@ export function renderMaterialProperties(mount) {
       : "Part volume (in³)";
     designation.textContent = grade.designation + " · " + grade.family;
     basis.textContent = selected.basis ?? "Typical values at room temperature.";
-    physicalBasis.textContent = grade.physicalBasis ?? "";
-    physicalBasis.hidden = !grade.physicalBasis;
+    physicalBasis.textContent =
+      selected.physicalBasis ?? grade.physicalBasis ?? "";
+    physicalBasis.hidden = !physicalBasis.textContent;
 
     properties(mechanical, mechanicalFields, selected.mechanical, metric);
     properties(physical, physicalFields, physicalData(), metric);
     bondPanel.hidden = !grade.bond;
     if (grade.bond)
       bondPanel.querySelector("h3").textContent =
-        "Bonding " + grade.designation + " to itself";
+        grade.bond.title ?? "Bonding " + grade.designation + " to itself";
     renderBonding(bondRows, grade.bond, metric);
+    pipePanel.hidden = !grade.pipe;
+    renderPipe(pipeRows, grade.pipe);
     const steps = selected.treatment ?? grade.treatment ?? [];
     heatPanel.hidden = !steps.length;
     heat.replaceChildren(
@@ -254,9 +276,10 @@ export function renderMaterialProperties(mount) {
       guide.href = grade.bond.guide;
       source.append(" · ", guide);
     }
-    if (grade.heatSource && steps.length) {
+    const heatSource = selected.heatSource ?? grade.heatSource;
+    if (heatSource && steps.length) {
       const heatLink = make("a", "Heat treatment guide");
-      heatLink.href = grade.heatSource;
+      heatLink.href = heatSource;
       source.append(" · ", heatLink);
     }
     weight();

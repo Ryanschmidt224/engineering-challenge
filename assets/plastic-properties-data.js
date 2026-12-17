@@ -3,6 +3,7 @@
 const ta4610 = {
   product: "Permabond TA4610",
   type: "toughened acrylic",
+  primer: "None required.",
   sheet: "https://permabond.com/wp-content/uploads/2025/11/TA4610_TDS-1.pdf",
   apply: "Use a 1:1 static mixer. Lay a thin bead and join within 5 min.",
   hold: "Clamp until firm, typically 40–50 min.",
@@ -57,6 +58,7 @@ export const plastics = [
     bond: {
       product: "SCIGRIP SG42",
       type: "clear acrylic",
+      primer: "None required.",
       sheet:
         "https://www.curbellplastics.com/wp-content/uploads/2022/11/SCIGRIP-42-Data-Sheet.pdf",
       prep: "Wash with mild soap, rinse and dry. Alcohol and acetone can cause crazing.",
@@ -115,7 +117,8 @@ export const plastics = [
     bond: {
       product: "SCIGRIP 55",
       type: "clear polyurethane",
-      sheet: "https://scigripadhesives.com/TDS/55_0814_US_TDS-3.pdf",
+      primer: "None specified.",
+      sheet: "https://www.scigripadhesives.com/TDS/55_0814_US_TDS-3.pdf",
       prep: "Clean and dry both faces. Avoid acetone and forced fits to prevent cracking.",
       mix: "1:1",
       discard: ["1–2 in", "25–50 mm"],
@@ -142,6 +145,7 @@ export const plastics = [
     bond: {
       product: "Weld-On 2007",
       type: "solvent cement",
+      primer: "None specified for sheet.",
       sheet:
         "https://assemblyadhesives.com/wp-content/uploads/2020/documentation/vinyls-pvc-cpvc/ips_weld-on_2007_TDS_0120.pdf",
       prep: "Smooth and clean both faces. Dry-fit without forcing.",
@@ -149,9 +153,36 @@ export const plastics = [
         "Brush cement on both faces. Press together immediately while wet.",
       hold: "Clamp snug joints for at least 3 min. Difficult joints may need hours.",
       time: "About 80% strength in 24–48 h.",
-      caution: "Sheet only. Pressure pipe requires pipe-rated cement.",
+      title: "Bonding rigid PVC sheet to itself",
       guide:
         "https://assemblyadhesives.com/products/vinyls-pvc-cpvc/weld-on-2007/",
+    },
+    pipe: {
+      primer: "Oatey Purple Primer",
+      product:
+        "https://www.oatey.com/products/P_038753314839/oatey-purple-primer?upc=038753307589",
+      guide: "https://www.oatey.com/resources/project-guides/solvent-welding",
+      steps: [
+        ["Prep", "Deburr, chamfer, dry-fit and clean."],
+        [
+          "Prime",
+          "Prime the fitting socket, then the pipe end, then the socket again.",
+        ],
+        [
+          "Cement",
+          "While primer is wet, apply pipe-rated PVC cement to the pipe, socket, then pipe again.",
+        ],
+        [
+          "Join",
+          "Seat fully with a quarter turn. Hold 30 seconds or longer if needed.",
+        ],
+        [
+          "Cure",
+          "Follow the cement’s cure chart before pressure testing. Never test with compressed gas.",
+        ],
+      ],
+      exception:
+        "Skip primer only if the cement instructions and local code both allow it.",
     },
   },
 ];
