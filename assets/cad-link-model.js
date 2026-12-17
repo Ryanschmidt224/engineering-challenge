@@ -1,3 +1,4 @@
+import { localCadPath } from "./cad-local.js";
 // Shared browser/server rules. Links never fetch, copy or grant access to CAD.
 export function normalizeCadLinks(value = []) {
   if (!Array.isArray(value) || value.length > 20)
@@ -15,6 +16,7 @@ export function normalizeCadLinks(value = []) {
             "name",
             "kind",
             "url",
+            "localPath",
             "dropboxName",
             "partNumber",
             "fileType",
@@ -42,32 +44,40 @@ export function normalizeCadLinks(value = []) {
       throw Error("Enter a CAD link name of at most 240 characters.");
     if (!["file", "folder"].includes(link.kind))
       throw Error("Choose File or Folder.");
-    let url;
-    try {
+    const localPath =
+      link.localPath === undefined
+        ? undefined
+        : localCadPath(link.localPath, link.kind);
+    if (!localPath || link.url !== "") {
+      let url;
+      try {
+        if (
+          typeof link.url !== "string" ||
+          link.url.length > 4096 ||
+          /[\x00-\x20\x7f]/.test(link.url.trim())
+        )
+          throw Error();
+        url = new URL(link.url.trim());
+      } catch {
+        throw Error("Paste a shared HTTPS link copied from Dropbox.");
+      }
       if (
-        typeof link.url !== "string" ||
-        link.url.length > 4096 ||
-        /[\x00-\x20\x7f]/.test(link.url.trim())
+        url.protocol !== "https:" ||
+        !["dropbox.com", "www.dropbox.com"].includes(url.hostname) ||
+        url.username ||
+        url.password ||
+        url.port ||
+        !/^\/(scl\/(fi|fo)|s|sh)\/[^/]+/.test(url.pathname)
       )
-        throw Error();
-      url = new URL(link.url.trim());
-    } catch {
-      throw Error("Paste a shared HTTPS link copied from Dropbox.");
+        throw Error("Paste a shared HTTPS link copied from Dropbox.");
+      if (
+        (url.pathname.startsWith("/scl/fi/") && link.kind !== "file") ||
+        (url.pathname.startsWith("/scl/fo/") && link.kind !== "folder")
+      )
+        throw Error(
+          "Choose the type matching this Dropbox file or folder link.",
+        );
     }
-    if (
-      url.protocol !== "https:" ||
-      !["dropbox.com", "www.dropbox.com"].includes(url.hostname) ||
-      url.username ||
-      url.password ||
-      url.port ||
-      !/^\/(scl\/(fi|fo)|s|sh)\/[^/]+/.test(url.pathname)
-    )
-      throw Error("Paste a shared HTTPS link copied from Dropbox.");
-    if (
-      (url.pathname.startsWith("/scl/fi/") && link.kind !== "file") ||
-      (url.pathname.startsWith("/scl/fo/") && link.kind !== "folder")
-    )
-      throw Error("Choose the type matching this Dropbox file or folder link.");
     if (link.manual !== undefined && typeof link.manual !== "boolean")
       throw Error("Invalid CAD details mode.");
     if (
@@ -91,6 +101,7 @@ export function normalizeCadLinks(value = []) {
           .filter((key) => link[key] !== undefined)
           .map((key) => [key, link[key]]),
       ),
+      ...(localPath ? { localPath } : {}),
       id: link.id,
       name: link.name.trim(),
       kind: link.kind,
@@ -108,6 +119,7 @@ export const cadLinkSummary = (links) =>
         "): " +
         l.url +
         [
+          l.localPath,
           l.dropboxName,
           l.partNumber,
           l.fileType,
@@ -209,6 +221,7 @@ export function cadFileTypeLabel(link) {
   if (link.kind === "folder") return "Folder";
   const type = (link.fileType || "").toUpperCase();
   const names = {
+    MCAM: "Mastercam",
     SLDPRT: "SolidWorks part",
     SLDASM: "SolidWorks assembly",
     SLDDRW: "SolidWorks drawing",
@@ -224,4 +237,9 @@ export function cadFileTypeLabel(link) {
     : type
       ? type + " file"
       : "Not detected";
+}
+
+export function localCadDetails(link) {
+  const filename = (link.localPath || "").split(/[\\/]/).at(-1);
+  return cadDetails("https://www.dropbox.com/", filename, link.kind);
 }

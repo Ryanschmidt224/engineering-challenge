@@ -16,6 +16,7 @@ const root = process.cwd(),
   port = Number(process.env.PORT) || 4173;
 const mime = {
   ".html": "text/html",
+  ".zip": "application/zip",
   ".js": "application/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",

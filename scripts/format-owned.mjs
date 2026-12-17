@@ -3,6 +3,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/cad-helper-ui.js",
+  "assets/cad-local.js",
+  "tests/browser-cad-local.spec.mjs",
+  "tests/cad-local.test.mjs",
   "assets/feature-visibility.js",
   "assets/visibility-settings.js",
   "assets/manufacturing/visibility.js",

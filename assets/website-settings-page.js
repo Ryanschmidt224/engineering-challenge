@@ -1,3 +1,4 @@
+import { initCadHelperSettings } from "./cad-helper-ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { backupReminderSettings } from "./backup-reminder-settings.js";
 import { projectRestorePicker } from "./project-restore-controls.js";
@@ -129,6 +130,7 @@ async function read() {
     dirty = false;
     if (!teamMounted) {
       syncVisibility = initVisibilitySettings(root, draft);
+      initCadHelperSettings(root);
       initTeamSettings(root);
       initTemplates(root);
       const templates = document.getElementById("manufacturing-templates");
