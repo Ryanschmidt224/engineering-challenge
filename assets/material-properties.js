@@ -1,6 +1,13 @@
-import { materials } from "./material-properties-data.js";
+import { materials as steels } from "./material-properties-data.js";
+import { plastics } from "./plastic-properties-data.js";
+
+const materials = [...steels, ...plastics];
 
 const mechanicalFields = [
+  ["plasticYield", "Tensile yield strength", "MPa", "ksi", 1 / 6.894757, 1],
+  ["strength", "Tensile strength", "MPa", "ksi", 1 / 6.894757, 1],
+  ["rockwell", "Rockwell hardness", ""],
+  ["breakStrain", "Elongation at break", "%"],
   ["yield", "Tensile yield strength (0.2%)", "MPa", "ksi", 1 / 6.894757, 1],
   ["tensile", "Ultimate tensile strength", "MPa", "ksi", 1 / 6.894757, 1],
   ["hardnessC", "Rockwell C hardness", "HRC"],
@@ -20,6 +27,7 @@ const mechanicalFields = [
 ];
 const physicalFields = [
   ["density", "Density", "g/cm³", "lb/in³", 0.036127292, 4],
+  ["tensileModulus", "Tensile modulus", "GPa", "Msi", 0.145037738, 3],
   ["modulus", "Elastic modulus", "GPa", "Msi", 0.145037738, 2],
   ["shearModulus", "Shear modulus", "GPa", "Msi", 0.145037738, 2],
   [
@@ -84,6 +92,36 @@ function properties(list, fields, values, metric) {
   );
 }
 
+function renderBonding(rows, bond, metric) {
+  rows.replaceChildren();
+  if (!bond) return;
+  const product = make("a", bond.product);
+  product.href = bond.sheet;
+  const adhesive = make("span");
+  adhesive.append(product, " · " + bond.type);
+  const local = (detail) =>
+    Array.isArray(detail) ? detail[metric ? 1 : 0] : detail;
+  const add = (label, detail) =>
+    rows.append(fieldRow("dt", label, local(detail)));
+  add("Adhesive", adhesive);
+  if (bond.caution) add("Check", bond.caution);
+  add("Prep", bond.prep);
+  if (bond.mix) {
+    const length = local(bond.discard);
+    add(
+      "Mix",
+      "Purge both outlets. Fit a new " +
+        bond.mix +
+        " mixer. Discard the first " +
+        length +
+        " of mixed adhesive.",
+    );
+  }
+  add("Join", bond.apply);
+  add("Hold", bond.hold);
+  add("Cure", bond.time);
+}
+
 export function renderMaterialProperties(mount) {
   const material = make("select", undefined, "ui-control"),
     condition = make("select", undefined, "ui-control"),
@@ -105,15 +143,22 @@ export function renderMaterialProperties(mount) {
   volume.min = "0";
   volume.step = "any";
   mass.setAttribute("aria-live", "polite");
-  addOptions(
-    material,
-    materials.map((grade) => grade.name),
-  );
+  for (const [label, grades] of [
+    ["Steels", steels],
+    ["Plastics", plastics],
+  ]) {
+    const group = make("optgroup");
+    group.label = label;
+    for (const grade of grades)
+      group.append(new Option(grade.name, String(materials.indexOf(grade))));
+    material.append(group);
+  }
   addOptions(units, ["US customary", "Metric"]);
   const settings = make("div");
+  const conditionRow = fieldRow("label", "Condition", condition);
   settings.append(
     fieldRow("label", "Material", material),
-    fieldRow("label", "Condition", condition),
+    conditionRow,
     fieldRow("label", "Units", units),
   );
   const designation = make("p", undefined, "muted");
@@ -130,9 +175,21 @@ export function renderMaterialProperties(mount) {
   weightResult.append(fieldRow("dt", "Estimated mass", mass));
   weightRows.append(volumeRow, weightResult);
   const heatPanel = section("Heat treatment", heatRows);
+  const bondRows = make("dl", undefined, "material-bonding");
+  const bonding = make("div");
+  bonding.append(
+    bondRows,
+    make(
+      "p",
+      "Ventilate. Keep sparks and flames away. Wear goggles and gloves per the safety data sheet.",
+      "muted",
+    ),
+  );
+  const bondPanel = section("Bonding", bonding);
   mount.classList.add("material-properties");
   mount.append(
     section("Material setup", settings),
+    bondPanel,
     section("Mechanical properties", mechanics),
     section("Physical properties", physicalRows),
     section("Mass from volume", weightRows),
@@ -140,18 +197,19 @@ export function renderMaterialProperties(mount) {
     source,
   );
   let priorMetric = false;
-  const weight = () => {
+
+  const physicalData = () => {
     const grade = materials[Number(material.value)];
+    return grade.conditions[Number(condition.value)].physical ?? grade.physical;
+  };
+  const weight = () => {
     const metric = units.value === "1";
     const input = volume.valueAsNumber;
+    const { density } = physicalData();
     mass.value =
       Number.isFinite(input) && input > 0
-        ? format(
-            metric
-              ? input * grade.physical.density
-              : input * grade.physical.density * 0.036127292,
-            4,
-          ) + (metric ? " g" : " lb")
+        ? format(metric ? input * density : input * density * 0.036127292, 4) +
+          (metric ? " g" : " lb")
         : "—";
   };
   const render = () => {
@@ -172,10 +230,17 @@ export function renderMaterialProperties(mount) {
       ? "Part volume (cm³)"
       : "Part volume (in³)";
     designation.textContent = grade.designation + " · " + grade.family;
-    basis.textContent = selected.basis;
-    physicalBasis.textContent = grade.physicalBasis;
+    basis.textContent = selected.basis ?? "Typical values at room temperature.";
+    physicalBasis.textContent = grade.physicalBasis ?? "";
+    physicalBasis.hidden = !grade.physicalBasis;
+
     properties(mechanical, mechanicalFields, selected.mechanical, metric);
-    properties(physical, physicalFields, grade.physical, metric);
+    properties(physical, physicalFields, physicalData(), metric);
+    bondPanel.hidden = !grade.bond;
+    if (grade.bond)
+      bondPanel.querySelector("h3").textContent =
+        "Bonding " + grade.designation + " to itself";
+    renderBonding(bondRows, grade.bond, metric);
     const steps = selected.treatment ?? grade.treatment ?? [];
     heatPanel.hidden = !steps.length;
     heat.replaceChildren(
@@ -184,6 +249,11 @@ export function renderMaterialProperties(mount) {
     const link = make("a", grade.sourceName);
     link.href = grade.source;
     source.replaceChildren("Source ", link);
+    if (grade.bond) {
+      const guide = make("a", "Bonding guide");
+      guide.href = grade.bond.guide;
+      source.append(" · ", guide);
+    }
     if (grade.heatSource && steps.length) {
       const heatLink = make("a", "Heat treatment guide");
       heatLink.href = grade.heatSource;
@@ -192,9 +262,14 @@ export function renderMaterialProperties(mount) {
     weight();
   };
   const chooseGrade = () => {
+    const grade = materials[Number(material.value)];
+    conditionRow.hidden = grade.conditions.length === 1 && !!grade.bond;
+    conditionRow.querySelector("label").textContent = grade.bond
+      ? "Grade"
+      : "Condition";
     addOptions(
       condition,
-      materials[Number(material.value)].conditions.map((entry) => entry.name),
+      grade.conditions.map((entry) => entry.name),
     );
     render();
   };
