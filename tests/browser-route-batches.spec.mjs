@@ -23,6 +23,17 @@ async function fixture({ request, context, baseURL }) {
     expect(response.ok(), await response.text()).toBeTruthy();
     return response.json();
   };
+  const settingsUrl = "/api/project-engine/settings";
+  const settings = await read(settingsUrl);
+  expect(settings.manufacturingBatches).toBe(false);
+  await command(
+    settingsUrl,
+    {
+      expectedRevision: settings.revision,
+      value: { ...settings, manufacturingBatches: true },
+    },
+    "PATCH",
+  );
   const team = await command("/api/team", {
     expectedRevision: (await read("/api/team")).revision,
     action: "add",
@@ -114,6 +125,8 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await page.goto(url(a, { operation: op.id }));
   const view = page.locator('[data-section="manufacturing"]');
   const click = (name) => button(view, name).click();
+  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
+  await button(sheet, "General").click();
   await click("Start batch from template");
   await expect(view.getByLabel("Linked operation")).toHaveValue(op.id);
   await view.getByLabel("Batch quantity").fill("10");
@@ -129,42 +142,29 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await click("Save route");
   await expect(view.locator(".route-now")).toContainText("Wes");
   await click("Operations");
-  const header = view.locator(":scope > summary");
-  const progress = header.locator(".mfg-progress");
-  await expect(progress).toContainText("Operation 1 of 1");
-  await expect(progress).toContainText("Anodize");
-  await expect(progress).toContainText("Step 2 of 10");
-  await expect(progress).toContainText("0 of 1 complete");
-  await header.click();
-  await expect(progress).toBeVisible();
-  await expect(progress).toContainText("Clean & package");
-  await header.click();
-  const reveal = view.locator(".mfg-reveal");
-  if ((await reveal.getAttribute("aria-expanded")) === "true")
-    await reveal.click();
-  await expect(reveal).toHaveAttribute("aria-expanded", "false");
   const row = view.locator(".mfg-operation");
-  const overview = row.locator(".mfg-overview");
-  await expect(overview).toBeVisible();
-  for (const label of ["Anodize", "Clean & package", "Wes"])
-    await expect(overview).toContainText(label, { useInnerText: true });
-  await expect(row.locator(".mfg-task")).toHaveAttribute("href", /tasks\.html/);
-  const timeline = row.locator(".mfg-timeline");
+  await expect(row.locator(".mfg-owner")).toHaveText("Wes");
+  await expect(row.locator(".mfg-state")).toHaveText("Not complete");
+  await expect(row.locator(".mfg-timeline")).toHaveCount(0);
+  const open = async () => {
+    await button(view, "Details for Anodize").click();
+    await button(sheet, "General").click();
+  };
+  await open();
+  await expect(sheet.locator(".mfg-task")).toHaveAttribute(
+    "href",
+    /tasks\.html/,
+  );
+  const timeline = sheet.locator(".mfg-timeline");
   const current = timeline.locator('[aria-current="step"]');
   await expect(current).toContainText("Wes");
   await expect(current).toContainText("Clean & package");
   await expect(timeline.locator('[data-phase="done"]')).toHaveCount(1);
   await expect(timeline).toContainText("A1");
-  const hideSteps = view.getByLabel("Hide completed");
-  await hideSteps.check();
-  await expect(timeline.locator('[data-phase="done"]')).toBeHidden();
-  await expect(current).toBeVisible();
-  await hideSteps.uncheck();
   await click("Hide step list");
   await expect(current).toBeHidden();
-  await expect(overview).toContainText("Step 2 of 10");
   await click("Show step list");
-  await view.screenshot({ path: testInfo.outputPath("progress.png") });
+  await sheet.screenshot({ path: testInfo.outputPath("progress.png") });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 850 });
     await expect(current).toBeVisible();
@@ -180,7 +180,9 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
     ).toBeLessThanOrEqual(1);
   }
   await page.setViewportSize({ width: 1440, height: 1050 });
-  await click("Completed Steps");
+  await button(sheet, "Close").click();
+  await click("Production records");
+  await view.locator(".mfg-history > summary").click();
   await expect(view.locator(".mfg-finished")).toContainText("Mill & label");
   await click("Batches");
   await view.screenshot({ path: testInfo.outputPath("batch-steps.png") });
@@ -192,14 +194,14 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await click("Place order");
   await expect(view.locator(".route-group")).toContainText("Mounting plate");
   await click("Operations");
-  await click("Show fields");
-  const linked = view.locator(".mfg-operation-line");
+  await open();
   const order = (await inventory()).orders[0];
-  await expect(
-    linked.getByRole("link", { name: order.number }),
-  ).toHaveAttribute("href", "/inventory.html?order=" + order.id + "#orders");
-  await expect(linked).toContainText("B1 · Packed");
-  await click("Batches");
+  await expect(sheet.getByRole("link", { name: order.number })).toHaveAttribute(
+    "href",
+    "/inventory.html?order=" + order.id + "#orders",
+  );
+  await expect(timeline).toContainText("B1 · Packed");
+  await button(sheet, "Open batch").click();
   await click("Confirm on C1");
   await click("Start delivery");
   await click("Confirm delivery");
@@ -231,13 +233,13 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   );
   expect((await inventory()).items[0].onHand).toBe(10);
   await click("Operations");
-  await expect(view.locator(".mfg-task")).toHaveText("Completed");
-  await expect(progress).toContainText("1 of 1 complete");
-  await expect(progress).toContainText("All operations complete");
-  await view.getByLabel("Hide completed").check();
-  await expect(view.locator(".mfg-operation")).toBeHidden();
-  await view.getByLabel("Hide completed").uncheck();
-  await expect(view.locator(".mfg-operation")).toBeVisible();
+  await expect(row.locator(".mfg-state")).toHaveText("Complete");
+  await expect(row).not.toHaveAttribute("aria-current", "step");
+  await open();
+  await expect(sheet.locator(".mfg-task")).toHaveText("Completed");
+  await expect(timeline).toContainText("Batch complete");
+  await expect(timeline.locator('[data-phase="done"]')).toHaveCount(10);
+  await button(sheet, "Close").click();
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto(url(b, { batch: lot.batchId }));
   await expect(button(view, "Confirm pickup")).toBeVisible();

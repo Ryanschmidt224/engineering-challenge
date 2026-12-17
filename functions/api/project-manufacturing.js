@@ -42,16 +42,17 @@ async function validateAssignments(db, env, owner, item, operations) {
     throw Error(
       "Reopen started operations in My tasks before moving, removing or reassigning them.",
     );
-  // The first unfinished step can be committed to a draft or an active
-  // batch before it has progress. Link acquisition also changes the project
-  // revision, so a concurrent plan save cannot win after this check.
-  const current = previous.find((op) => op.title && !op.progress);
-  if (
-    current &&
-    identity.some((key) => ordered[locked.length]?.[key] !== current[key])
-  ) {
+  // A linked draft can reserve an upcoming operation. Keep its identity
+  // and sequence stable even while an earlier operation is still in work.
+  const changed = previous
+    .filter((op) => op.title)
+    .filter(
+      (op, i) =>
+        !op.progress && identity.some((key) => ordered[i]?.[key] !== op[key]),
+    );
+  if (changed.length) {
     const linked = managedOperations(await loadInventory(db, owner, "tasks"));
-    if (linked(item.project_id, item.id, current.id))
+    if (changed.some((op) => linked(item.project_id, item.id, op.id)))
       throw Error(
         "Finish the linked batch or release the purchase order before changing this operation.",
       );

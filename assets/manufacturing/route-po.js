@@ -74,7 +74,10 @@ function numeric(
 function lineName(candidate) {
   const wrap = node("span", "", "rpo-part");
   wrap.append(node("strong", partTitle(candidate)));
-  if (candidate.opTitle) wrap.append(muted(candidate.opTitle));
+  if (candidate.opTitle)
+    wrap.append(
+      muted(candidate.opTitle + (candidate.upcoming ? " · Upcoming" : "")),
+    );
   return wrap;
 }
 function total(lines) {
@@ -326,54 +329,168 @@ function review(root, draft, choices) {
   );
 }
 
-function orderView(root, order, receiving, toggle, post, warn, valid) {
-  const fields = [];
-  root.append(
-    spread(
-      group(
-        node("strong", order.buyer),
-        muted(order.expectedDate ? "Requested · " + order.expectedDate : ""),
-      ),
-      link(order, true),
-    ),
+// Keep the selected operation first, even when its PO has other parts.
+// The header is the order total. Received quantities are always per line.
+function orderSheet(root, source, order, receiving) {
+  const line =
+    order?.lines.find((l) => lineKey(l) === lineKey(source)) || source;
+  const multiple = order?.lines.length > 1;
+  const heading = group(
+    order ? link(order) : node("strong", "Purchase order"),
+    node("span", order ? labels[order.status] : "Not linked", "rpo-status"),
+    node("strong", usd(order ? orderAmount(order.lines) : lineAmount(line))),
   );
-  for (const line of order.lines) {
-    const row = lineSummary(line),
-      remaining = outstanding(line);
+  heading.classList.add("rpo-heading");
+  if (order?.status === "received") heading.dataset.received = "";
+  const box = node("div", "", "rpo-sheet");
+  const table = node("table");
+  table.setAttribute("aria-label", "Purchase order details");
+  const body = node("tbody");
+  function row(label, value) {
+    const tr = node("tr");
+    const th = node("th", label);
+    th.scope = "row";
+    const cell = node("td");
+    cell.append(value);
+    tr.append(th, cell);
+    body.append(tr);
+  }
+  row("Vendor", order?.vendor || source.vendor);
+  row("Buyer", order?.buyer || source.buyer || "Unassigned");
+  if (order?.expectedDate) row("Requested delivery", order.expectedDate);
+  if (order?.reference) row("Vendor reference", order.reference);
+  row(
+    (line.service ?? newLine(source).service) ? "Service" : "Item",
+    partTitle(line),
+  );
+  if (!receiving && line.specs?.length) {
+    const specs = node("div");
+    appendSpecifications(specs, line);
+    row("Specifications", specs);
+  }
+  row("Quantity", line.quantity + " " + line.unit);
+  if (!receiving) {
+    row("Unit price", usd(line.unitCents));
+    if (multiple) row("Line total", usd(lineAmount(line)));
+  }
+  if (order && order.status !== "draft")
+    row("Received", line.received + " of " + line.quantity + " " + line.unit);
+  if (!receiving && order?.notes) row("Order notes", order.notes);
+  table.append(body);
+  box.append(heading, table);
+  root.append(box);
+  return line;
+}
+
+function receiptHistory(order, line) {
+  const history = node("div", "", "rpo-history");
+  for (const receipt of order.receipts || []) {
+    const entry = receipt.lines.find((r) => r.lineId === line.id);
+    if (!entry) continue;
+    const row = node(
+      "div",
+      [entry.quantity + " " + line.unit, receipt.by, receipt.note]
+        .filter(Boolean)
+        .join(" · "),
+    );
+    if (receipt.at) row.title = new Date(receipt.at).toLocaleString();
+    history.append(row);
+  }
+  if (history.childElementCount)
+    history.prepend(
+      node(
+        "strong",
+        order.lines.length > 1 ? "Receipts for this operation" : "Receipts",
+      ),
+    );
+  return history;
+}
+
+function orderView(
+  root,
+  order,
+  receiving,
+  toggle,
+  post,
+  warn,
+  valid,
+  direct,
+  delivery,
+) {
+  const fields = [];
+  const focus = direct && orderSheet(root, direct, order, receiving);
+  if (!focus)
+    root.append(
+      spread(
+        group(
+          node("strong", order.buyer),
+          muted(order.expectedDate ? "Requested · " + order.expectedDate : ""),
+        ),
+        link(order, true),
+      ),
+    );
+  const rows = focus
+    ? [focus, ...order.lines.filter((l) => l !== focus)]
+    : order.lines;
+  for (const line of rows) {
+    const remaining = outstanding(line);
+    if (line === focus && !(receiving && remaining > 0)) continue;
+    const row =
+      line === focus ? node("div", "", "rpo-summary") : lineSummary(line);
     const details = spread(
       muted(
-        line.received + " of " + line.quantity + " " + line.unit + " received",
+        line === focus
+          ? remaining + " " + line.unit + " outstanding"
+          : line.received +
+              " of " +
+              line.quantity +
+              " " +
+              line.unit +
+              " received",
       ),
     );
     if (line.batchId)
       details.append(muted("Receipt follows the batch handoff."));
-    else if (receiving && remaining) {
-      const input = numeric("Receive " + partTitle(line), "", {
-        max: remaining,
-        whole: line.unit === "pcs" && Number.isInteger(remaining),
-      });
+    else if (receiving && remaining > 0) {
+      // A shared PO must never prefill quantities for another operation.
+      const fallback = focus && rows.length === 1 ? remaining : "";
+      const input = numeric(
+        "Receive " + partTitle(line),
+        delivery.quantities.get(line.id) ?? fallback,
+        {
+          max: remaining,
+          whole: line.unit === "pcs" && Number.isInteger(remaining),
+        },
+      );
       input.placeholder = "0";
+      input.oninput = () => delivery.quantities.set(line.id, input.value);
       details.append(labeled("Receive now", input));
       fields.push({ lineId: line.id, input });
     }
     row.append(details);
     root.append(row);
   }
-  if (order.notes) root.append(node("p", order.notes, "rpo-notes"));
-  root.append(total(order.lines));
+  if (!focus) {
+    if (order.notes) root.append(node("p", order.notes, "rpo-notes"));
+    root.append(total(order.lines));
+  }
   const actions = spread();
   if (receiving) {
-    const note = field("Receipt note", "", null, {
+    const note = field("Receipt note", delivery.note, null, {
       kind: "textarea",
       max: 2000,
     });
     note.rows = 2;
+    note.oninput = () => (delivery.note = note.value);
     root.append(labeled("Receipt note", note));
     actions.append(
       action("Cancel", () => toggle("order")),
       group(
         action("Fill remaining", () => {
-          for (const { input } of fields) input.value = input.max;
+          for (const { input } of fields) {
+            input.value = input.max;
+            input.oninput();
+          }
         }),
         primary("Record receipt", () => {
           if (!valid()) return;
@@ -398,20 +515,32 @@ function orderView(root, order, receiving, toggle, post, warn, valid) {
       ),
     );
   } else {
-    actions.append(
-      action("Close order", () => toggle("closed"), { read: true }),
-    );
+    if (focus) {
+      actions.append(link(order, true));
+      if (outstanding(focus) > 0)
+        actions.append(
+          muted(outstanding(focus) + " " + focus.unit + " outstanding"),
+        );
+    } else
+      actions.append(
+        action("Close order", () => toggle("closed"), { read: true }),
+      );
     if (order.lines.some((l) => !l.batchId && outstanding(l) > 0))
       actions.append(primary("Receive items", () => toggle("receive")));
   }
   root.append(actions);
+  if (focus) {
+    const history = receiptHistory(order, focus);
+    if (history.childElementCount) root.append(history);
+  }
 }
 
 // Store drafts per editor session so expanding another operation or
 // switching parts doesn't erase unsaved entries or expose another account.
 const sessions = new WeakMap();
 export function renderRoutePO(container, context) {
-  const { state, ctx, projectId, itemId, operation, batch, change } = context;
+  const { state, ctx, projectId, itemId, operation, batch, change, direct } =
+    context;
   const identity = {
     projectId,
     itemId,
@@ -433,6 +562,7 @@ export function renderRoutePO(container, context) {
   if (!cache.has(key)) cache.set(key, { mode: "closed" });
   const local = cache.get(key);
   const root = node("div", "", "route-po");
+  if (direct) root.classList.add("rpo-direct");
   const error = node("div", "", "rpo-error");
   error.setAttribute("role", "alert");
   const warn = (text) => {
@@ -447,8 +577,17 @@ export function renderRoutePO(container, context) {
     local.mode = mode;
     local.draft = null;
     local.target = null;
+    local.delivery = null;
+    local.dirty = false;
   }
   function toggle(mode) {
+    if (mode === "receive")
+      local.delivery = {
+        orderId: order.id,
+        revision: state.revision,
+        note: "",
+        quantities: new Map(),
+      };
     if (mode === "closed" || mode === "order") reset(mode);
     else local.mode = mode;
     error.textContent = "";
@@ -503,11 +642,12 @@ export function renderRoutePO(container, context) {
       if (latest?.root.isConnected) latest.draw();
     }
   }
-  function open(existing) {
+  function open(existing, mode = "edit") {
     local.draft = orderDraft(source, existing, state.team);
     local.target = existing;
     local.base = state.revision;
-    toggle("edit");
+    local.dirty = !existing || !existing.lines.some(matches);
+    toggle(mode);
   }
   function save(after, place = false) {
     if (!valid()) return;
@@ -526,6 +666,25 @@ export function renderRoutePO(container, context) {
     post(savePayload(local.draft), after, place);
   }
   function start() {
+    if (direct && order) {
+      orderSheet(root, source, order);
+      for (const line of order.lines)
+        if (!matches(line)) root.append(lineSummary(line));
+      root.append(
+        spread(
+          muted(
+            source.upcoming
+              ? "You can edit this draft before the operation becomes current."
+              : "",
+          ),
+          group(
+            action("Edit draft", () => open(order)),
+            primary("Review PO", () => open(order, "review")),
+          ),
+        ),
+      );
+      return;
+    }
     if (order) {
       const summary = spread(
         group(
@@ -547,26 +706,34 @@ export function renderRoutePO(container, context) {
       return;
     }
     const drafts = sameProjectDrafts(state.orders, source);
-    const create = drafts.length
-      ? action("Create separate PO", () => open())
-      : primary("Create PO", () => open());
-    root.append(
-      edit(
-        spread(
-          group(
-            node("strong", source.vendor),
-            muted(
-              source.quantity +
-                " " +
-                source.unit +
-                " · " +
-                usd(lineAmount(source)),
+    const create =
+      drafts.length && !direct
+        ? action("Create separate PO", () => open())
+        : primary("Create PO", () => open());
+    if (direct) {
+      orderSheet(root, source);
+      root.append(
+        edit(spread(muted("Start a draft with these details."), create)),
+      );
+      if (drafts.length) root.append(edit(node("strong", "Matching drafts")));
+    } else
+      root.append(
+        edit(
+          spread(
+            group(
+              node("strong", source.vendor),
+              muted(
+                source.quantity +
+                  " " +
+                  source.unit +
+                  " · " +
+                  usd(lineAmount(source)),
+              ),
             ),
+            create,
           ),
-          create,
         ),
-      ),
-    );
+      );
     for (const draft of drafts) {
       const summary = edit(
         spread(
@@ -576,7 +743,7 @@ export function renderRoutePO(container, context) {
             muted(quantities(draft.lines)),
             node("strong", usd(orderAmount(draft.lines))),
           ),
-          primary("Add to " + draft.number, () => {
+          primary((direct ? "Link " : "Add to ") + draft.number, () => {
             open(draft);
             save("closed");
           }),
@@ -627,17 +794,34 @@ export function renderRoutePO(container, context) {
       actions.append(action("Edit parts", () => toggle("edit")));
     else if (target)
       actions.append(action("Discard draft", () => toggle("cancel")));
+    const next =
+      mode === "review"
+        ? primary("Place order", () => save("order", true))
+        : primary("Review PO", () => {
+            if (valid()) toggle("review");
+          });
+    if (draft.lines.some((l) => choices.get(lineKey(l))?.upcoming)) {
+      root.append(
+        muted(
+          "Save the draft now. To place it, remove upcoming lines or wait until all operations are current.",
+        ),
+      );
+      if (mode === "review") next.disabled = true;
+    }
     actions.append(
       group(
         action("Save draft", () => save("closed")),
-        mode === "review"
-          ? primary("Place order", () => save("order", true))
-          : primary("Review PO", () => {
-              if (valid()) toggle("review");
-            }),
+        next,
       ),
     );
     root.append(actions);
+  }
+  root.addEventListener("input", markEdited, true);
+  root.addEventListener("change", markEdited, true);
+  function markEdited() {
+    if (!local.draft) return;
+    local.dirty = true;
+    root.dataset.unsavedPageEdit = "";
   }
   function draw() {
     root.replaceChildren();
@@ -646,13 +830,23 @@ export function renderRoutePO(container, context) {
     root.removeAttribute("data-unsaved-page-edit");
     if (local.draft && (!order || order.status === "draft")) {
       edit(root);
-      root.dataset.unsavedPageEdit = "";
+      if (local.dirty || !direct) root.dataset.unsavedPageEdit = "";
       compose();
     } else if (
       order &&
       order.status !== "draft" &&
-      ["order", "receive"].includes(local.mode)
+      (direct || ["order", "receive"].includes(local.mode))
     ) {
+      if (
+        local.delivery &&
+        (local.delivery.orderId !== order.id ||
+          local.delivery.revision !== state.revision)
+      ) {
+        reset("order");
+        if (!local.pending)
+          error.textContent =
+            "The order changed. Check the receipts and enter this delivery again.";
+      }
       const receiving =
         local.mode === "receive" &&
         order.lines.some((l) => !l.batchId && outstanding(l) > 0);
@@ -660,17 +854,31 @@ export function renderRoutePO(container, context) {
         edit(root);
         root.dataset.unsavedPageEdit = "";
       }
-      root.append(
-        group(
-          link(order),
-          node("strong", labels[order.status]),
-          muted(order.vendor),
-        ),
+      if (!direct)
+        root.append(
+          group(
+            link(order),
+            node("strong", labels[order.status]),
+            muted(order.vendor),
+          ),
+        );
+      orderView(
+        root,
+        order,
+        receiving,
+        toggle,
+        post,
+        warn,
+        valid,
+        direct && source,
+        local.delivery,
       );
-      orderView(root, order, receiving, toggle, post, warn, valid);
     } else start();
     root.append(error);
   }
+  // Reopening an untouched saved draft must show its latest values, including
+  // when the part page has switched back to read mode.
+  if (direct && local.draft && !local.pending && !local.dirty) reset("closed");
   draw();
   container.append(root);
 }

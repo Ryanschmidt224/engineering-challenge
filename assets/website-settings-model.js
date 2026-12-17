@@ -7,6 +7,13 @@ import {
   defaultBackupReminder,
 } from "./backup-reminder-model.js";
 import { projectOwners } from "./project-owners.js";
+// These settings save independently of the project owner and tag form.
+export const manufacturingSettingKeys = [
+  "operationFields",
+  "manufacturingDisplay",
+  "manufacturingBatches",
+];
+
 export const defaultWebsiteSettings = () => ({
   tags: ["Electronics", "PCB Design", "3D Printing", "Mechanical", "Software"],
   owners: [...projectOwners],
@@ -14,6 +21,7 @@ export const defaultWebsiteSettings = () => ({
   backupReminder: defaultBackupReminder(),
   operationFields: defaultOperationFields(),
   manufacturingDisplay: null,
+  manufacturingBatches: false,
 });
 export function normalizeWebsiteSettings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -62,6 +70,12 @@ export function normalizeWebsiteSettings(value) {
       ? defaultOperationFields()
       : normalizeOperationFields(value.operationFields);
   result.manufacturingDisplay = normalizeDisplay(value.manufacturingDisplay);
+  if (
+    value.manufacturingBatches !== undefined &&
+    typeof value.manufacturingBatches !== "boolean"
+  )
+    throw Error("Choose whether to show Manufacturing batches.");
+  result.manufacturingBatches = value.manufacturingBatches === true;
   return result;
 }
 

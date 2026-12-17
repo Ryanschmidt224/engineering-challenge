@@ -9,7 +9,6 @@ import {
 import { PROJECT_ENGINE_SCHEMA_VERSION } from "./project-engine-migrations.js";
 import { rows, statement } from "./project-state.js";
 import { validateRouteSources } from "./route-batches.js";
-import { assignment, managedOperations } from "./route-tasks.js";
 
 const conflict = () => {
   throw Object.assign(
@@ -89,6 +88,15 @@ function syncOperation(plan, change, identity, now) {
   const status = operationStatus(plan.operations, op);
   const batch = kind === "complete" || kind === "start";
   if (batch && status.bucket === "completed") return false; // repeat lot
+  // A future operation may reserve a draft, but no work or stock moves
+  // until the operation becomes current.
+  if (
+    kind === "hold" &&
+    status.bucket === "upcoming" &&
+    op.source === "outside" &&
+    !op.progress
+  )
+    return false;
   if (status.bucket !== "ready") conflict();
   if (batch) {
     if (op.progress) conflict();
@@ -117,12 +125,6 @@ function syncOperation(plan, change, identity, now) {
     events.push({ stage: "ordered", at: now, by: actor });
   } else if (kind === "receive") {
     events.push({ stage: "received", at: now, by: actor });
-    if (change.completeOperation) {
-      const { person, blocked } = assignment(identity.directory, op);
-      if (blocked) throw Object.assign(Error(blocked), { status: 409 });
-      op.assigneeId = person.id;
-      events.push({ stage: "completed", at: now, by: actor });
-    }
   } else {
     // Outside operations have a fixed three-event history in the project.
     // Source milestones from this batch's own line, not a later delivery of
@@ -172,26 +174,15 @@ export async function routeSync(
     }
   }
   const changes = transitions(state, command, snapshot);
-  // The traveler can finish only the specific line just fully received.
-  // Reject partial deliveries, unrelated stock, and stale projects before
-  // admitting either the stock movement or the operation history.
-  if (command.completeOperation === true) {
-    const [change] = changes;
-    if (
-      !identity.admin ||
-      command.action !== "receive" ||
-      changes.length !== 1 ||
-      change.kind !== "receive" ||
-      command.lines.length !== 1 ||
-      command.lines[0].lineId !== change.ref.id
-    )
-      conflict();
-    const { projectId, itemId, opId } = change.ref;
-    if (managedOperations(state)(projectId, itemId, opId)) conflict();
-    await validateRouteSources(db, identity.ownerId, [change.ref], validated);
-    if (validated.get(projectId) !== command.projectRevision) conflict();
-    change.completeOperation = true;
-  }
+  // A stale client must never post inventory and advance the job with one
+  // click. A receipt makes Complete available through the normal task API.
+  if (command.completeOperation === true)
+    throw Object.assign(
+      Error(
+        "Reload Manufacturing. Record the receipt before completing the operation.",
+      ),
+      { status: 409 },
+    );
   if (!changes.length && !validated.size)
     return { writes, revisions, guard: "1", values: [] };
   const refs = changes.map(({ ref }) => ({

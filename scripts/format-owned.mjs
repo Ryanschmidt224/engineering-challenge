@@ -3,6 +3,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/project-code-part.js",
+  "tests/route-po-selection.test.mjs",
+  "tests/browser-manufacturing-settings.spec.mjs",
+  "tests/browser-code-files.spec.mjs",
+  "assets/manufacturing/handoff.js",
+  "assets/manufacturing/traveler.js",
   "assets/manufacturing/display.js",
   "assets/manufacturing/progress.js",
   "assets/manufacturing/field-settings.js",

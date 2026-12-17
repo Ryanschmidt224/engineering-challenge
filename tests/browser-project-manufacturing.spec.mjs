@@ -1,5 +1,16 @@
 import { test, expect } from "@playwright/test";
 
+const button = (scope, name) =>
+  scope.getByRole("button", { name, exact: true });
+const workbook = (section) =>
+  section.getByRole("dialog", { name: "Manufacturing setup" });
+const saved = (section) =>
+  expect(section.locator(".mfg-content")).toHaveAttribute("aria-busy", "false");
+async function closeBook(section) {
+  await saved(section);
+  await button(workbook(section), "Close").click();
+  await expect(workbook(section)).toBeHidden();
+}
 const origin = "http://127.0.0.1:4173";
 async function setup(page, context, request) {
   const { cookie } = await (
@@ -83,14 +94,14 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await f.show(f.made);
   await view.locator(":scope > summary").click();
   const add = view.getByRole("button", { name: "Add operation", exact: true });
-  const rows = view.locator("[data-mfg-operation]");
+  const rows = view.locator(".mfg-operation[data-mfg-operation]");
   const fill = async (scope, label, value) => {
     const input = scope.getByLabel(label, { exact: true });
     await input.fill(value);
     await input.blur();
   };
   await add.click();
-  const mill = rows.first();
+  const mill = workbook(view);
   await pick(view, "Mill");
   await addName(page, mill, "Ryan");
   await expect(mill.locator(".mfg-task")).toHaveText("Ready");
@@ -98,6 +109,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
     "href",
     "/tasks.html?project=" + f.id + "&item=" + f.made.itemId,
   );
+  await button(mill, "Time & cost").click();
   await fill(mill, "Setup time", "69");
   await fill(mill, "Machine time", "33");
   await fill(mill, "Labor time", "212");
@@ -106,13 +118,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
     "textfield",
   );
   await expect(mill.getByLabel("Cost / part", { exact: true })).toHaveCount(0);
-  const millDetails = mill.getByRole("button", {
-    name: "Details for Mill",
-    exact: true,
-  });
-  const millCount = millDetails.locator(".mfg-child-count");
-  await expect(millCount).toBeHidden();
-  await millDetails.click();
+  await button(mill, "General").click();
   const more = (scope) =>
     scope.getByRole("button", { name: "Add detail", exact: true }).last();
   const choose = async (scope, kind) => {
@@ -137,8 +143,6 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await mill.getByLabel("Add to operation").selectOption("document");
   await fill(mill, "Linked Document", "https://example.test/mill-setup.pdf");
   await done(mill).click();
-  await expect(millCount).toHaveText("1");
-  await expect(millDetails).toHaveAccessibleDescription("1 entry");
   await expect(
     mill.getByRole("link", { name: "https://example.test/mill-setup.pdf" }),
   ).toHaveAttribute("href", "https://example.test/mill-setup.pdf");
@@ -189,13 +193,13 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await expect(
     mill.getByRole("img", { name: "Mill operation photo" }),
   ).toBeVisible();
-  await millDetails.click();
-  await expect(millDetails).toHaveAttribute("aria-expanded", "false");
-  await expect(millCount).toBeVisible();
-  await expect(millCount).toHaveText("6");
+  await closeBook(view);
+  await expect(rows.first().locator(".mfg-state")).toHaveText("Not complete");
+  expect((await f.plan()).operations[0].details).toHaveLength(6);
+  await expect(rows.first().locator(".mfg-entry")).toHaveCount(0);
 
   await add.click();
-  const outside = rows.nth(1);
+  const outside = workbook(view);
   await pick(view, "Heat treat");
   const buyer = outside.getByRole("combobox", {
     name: "Assigned to",
@@ -232,6 +236,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await expect(outside.getByLabel("Setup time", { exact: true })).toHaveCount(
     0,
   );
+  await button(outside, "Time & cost").click();
   await fill(outside, "Cost / part", "0");
   await expect(outside.getByLabel("Cost / batch", { exact: true })).toHaveCount(
     0,
@@ -239,31 +244,25 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await fill(outside, "Cost / part", "");
   await outside.getByRole("button", { name: "Per batch" }).click();
   await fill(outside, "Cost / batch", "200");
-  await outside
-    .getByRole("button", { name: "Details for Heat treat", exact: true })
-    .click();
+  await button(outside, "General").click();
   await choose(outside, "instructions");
   await outside
     .getByLabel("Instruction template", { exact: true })
     .selectOption({ label: "CNC mill setup" });
   await done(outside).click();
   await expect(outside).toContainText("Workholding: fixture or vise");
-  await outside
-    .getByRole("button", { name: "Details for Heat treat", exact: true })
-    .click();
-  await view
-    .getByRole("button", { name: "Cost estimate", exact: true })
-    .click();
+  await button(outside, "Time & cost").click();
+  const estimate = button(outside, "Cost estimate");
+  if ((await estimate.getAttribute("aria-expanded")) === "false")
+    await estimate.click();
   await fill(view, "Estimate quantity", "4");
   await expect(view).toContainText("$50.00 (outside cost only)");
   await expect(view).toContainText("15 h 17 min labor");
-  const handle = mill.getByRole("button", {
-    name: "Mill",
-    exact: true,
-  });
+  await closeBook(view);
+  const handle = button(rows.first(), "Details for Mill");
   await handle.scrollIntoViewIfNeeded();
   const from = await handle.boundingBox();
-  const to = await outside.locator(".mfg-operation-line").boundingBox();
+  const to = await rows.last().locator(".mfg-reveal").boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2, to.y + to.height - 3, {
@@ -271,12 +270,12 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   });
   await page.mouse.up();
   await expect(view.locator(".mfg-chooser")).toHaveCount(0);
-  await expect(rows.first().locator(".mfg-type")).toHaveText("Heat treat");
+  await expect(rows.first().locator(".mfg-reveal")).toContainText("Heat treat");
   await expect
     .poll(async () => (await f.plan())?.operations.map((row) => row.title))
     .toEqual(["Heat treat", "Mill"]);
-  await expect(rows.first().locator(".mfg-task")).toHaveText("Ready to order");
-  await expect(rows.nth(1).locator(".mfg-task")).toHaveText("Upcoming");
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await expect(rows.last()).not.toHaveAttribute("aria-current", "step");
   await view.screenshot({
     path: testInfo.outputPath("manufacturing-operations.png"),
   });
@@ -299,44 +298,36 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   await view.getByRole("button", { name: "Operations", exact: true }).click();
   for (const width of [1440, 1270, 1200, 390]) {
     await page.setViewportSize({ width, height: 850 });
-    const header = view
-      .locator(".mfg-head")
-      .getByText("Setup / batch", { exact: true });
-    const inlineLabel = await rows
-      .last()
-      .locator(".mfg-measure")
-      .first()
-      .evaluate((cell) => getComputedStyle(cell, "::before").content);
-    expect(
-      (await header.isVisible()) || inlineLabel.includes("Setup / batch"),
-    ).toBe(true);
+    await expect(rows.first().locator(".mfg-state")).toBeVisible();
+    await expect(rows.last().locator(".mfg-owner")).toHaveText("Ryan");
+    await expect(rows.last().locator(".mfg-owner")).toBeVisible();
+    await expect(rows.first().locator(".mfg-reveal")).toContainText(
+      "Heat treat",
+    );
+    await expect(rows.locator(".mfg-measure")).toHaveCount(0);
   }
   await page.reload();
   await view.locator(":scope > summary").click();
-  await expect(rows.first().locator(".mfg-overview")).toBeVisible();
-  await view.getByRole("button", { name: "Show fields", exact: true }).click();
+  await expect(rows.first().locator(".mfg-owner")).toHaveText("Ryan");
+  await button(view, "Details for Heat treat").click();
+  await button(outside, "General").click();
+  await expect(outside.getByLabel("Assigned to", { exact: true })).toHaveValue(
+    "Ryan",
+  );
+  await outside.locator("summary").filter({ hasText: "More fields" }).click();
+  await expect(outside.getByLabel("Vendor name", { exact: true })).toHaveValue(
+    "Phx heat treat",
+  );
   await expect(
-    rows.first().getByLabel("Assigned to", { exact: true }),
-  ).toHaveValue("Ryan");
-  await expect(
-    rows.first().getByLabel("Vendor name", { exact: true }),
-  ).toHaveValue("Phx heat treat");
-  await view.screenshot({
+    outside.getByLabel("Cost / batch", { exact: true }),
+  ).toBeVisible();
+  await expect(outside.getByLabel("Cost / batch", { exact: true })).toHaveValue(
+    "200",
+  );
+  await outside.screenshot({
     path: testInfo.outputPath("manufacturing-phone.png"),
   });
-  await expect(
-    rows.first().getByLabel("Cost / batch", { exact: true }),
-  ).toBeHidden();
-  await rows
-    .first()
-    .getByRole("button", { name: "Details for Heat treat" })
-    .click();
-  await expect(
-    rows.first().getByLabel("Cost / batch", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    rows.first().getByLabel("Cost / batch", { exact: true }),
-  ).toHaveValue("200");
+  await closeBook(view);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -374,10 +365,9 @@ test("manufacturing retries a lost save without duplicating an operation", async
     .click();
   await pick(view, "Turn");
   await expect(view).toContainText("Save unconfirmed");
-  await view.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(
-    view.getByRole("button", { name: "Retry", exact: true }),
-  ).toBeHidden();
+  await button(workbook(view), "Retry").click();
+  await saved(view);
+  await expect(button(workbook(view), "Retry")).toBeHidden();
   expect((await f.plan()).operations).toHaveLength(1);
 });
 
@@ -394,39 +384,30 @@ test("four mill setups retain independent entries and reopen after reload", asyn
     .getByRole("button", { name: "Add operation", exact: true })
     .click();
   await pick(view, "Mill");
-  const operation = view.getByRole("button", {
-    name: "Details for Mill",
-    exact: true,
-  });
-  await operation.click();
+  const sheet = workbook(view);
+  const operation = button(view, "Details for Mill");
   const names = [
     "First side",
     "Flip and finish",
     "Side holes",
     "Final machining",
   ];
-  const sections = view.locator(".mfg-setup");
   for (const [index, name] of names.entries()) {
-    await view.getByRole("button", { name: "Add setup", exact: true }).click();
-    await expect(operation.locator(".mfg-child-count")).toHaveText(
-      String(index + 1),
-    );
-    const section = sections.nth(index);
-    const control = section.getByLabel("Setup " + (index + 1) + " name");
+    await button(sheet, "Add setup").click();
+    const control = sheet.getByLabel("Setup " + (index + 1) + " name");
     await expect(control).toBeFocused();
     await control.fill(name);
     await control.blur();
-    await section
-      .getByRole("button", { name: "Add detail", exact: true })
-      .click();
-    await section.getByLabel("Add to operation").selectOption("note");
-    await section.getByLabel("Note", { exact: true }).fill("Notes for " + name);
-    await section.getByRole("button", { name: "Done", exact: true }).click();
-    await section.locator(":scope > summary").click();
+    await button(sheet, "Add detail").click();
+    await sheet.getByLabel("Add to operation").selectOption("note");
+    await sheet.getByLabel("Note", { exact: true }).fill("Notes for " + name);
+    await button(sheet, "Done").click();
     await expect(
-      section.locator(":scope > summary .mfg-child-count"),
-    ).toHaveText("1");
+      sheet.getByText("Notes for " + name, { exact: true }),
+    ).toBeVisible();
   }
+  await button(sheet, "General").click();
+  await expect(button(sheet, "Add setup")).toBeEnabled();
   await expect
     .poll(async () =>
       (await f.plan())?.operations[0]?.setups?.map(
@@ -437,25 +418,35 @@ test("four mill setups retain independent entries and reopen after reload", asyn
 
   await page.reload();
   await view.locator(":scope > summary").click();
-  await expect(operation).toHaveAccessibleDescription("4 setups");
-  await expect(operation.locator(".mfg-child-count")).toBeVisible();
   await operation.click();
-  await expect(sections).toHaveCount(4);
-  const third = sections.nth(2);
-  await third.locator(":scope > summary").click();
+  await expect(sheet.getByLabel("Setup 1 name")).toHaveValue(names[0]);
   await expect(
-    third.getByText("Notes for Side holes", { exact: true }),
+    sheet.getByRole("button", { name: /^Setup [1-4]$/ }),
+  ).toHaveCount(4);
+  await button(sheet, "Setup 3").click();
+  await expect(sheet.getByLabel("Setup 3 name")).toHaveValue(names[2]);
+  await expect(
+    sheet.getByText("Notes for Side holes", { exact: true }),
   ).toBeVisible();
   await expect(
-    sections.first().getByText("Notes for First side", { exact: true }),
+    sheet.getByText("Notes for First side", { exact: true }),
   ).toBeHidden();
-  await page.getByRole("button", { name: "Done editing", exact: true }).click();
-  await view.screenshot({
+  await closeBook(view);
+  await button(page, "Done editing").click();
+  await operation.click();
+  await button(sheet, "Setup 3").click();
+  await expect(button(sheet, "Remove note")).toBeHidden();
+  await sheet.screenshot({
     path: testInfo.outputPath("manufacturing-view.png"),
   });
-  await page.getByRole("button", { name: "Edit page", exact: true }).click();
-  await third.getByRole("button", { name: "Remove note", exact: true }).click();
-  await expect(third.locator(":scope > summary .mfg-child-count")).toBeHidden();
+  await button(sheet, "Edit to update").click();
+  await button(sheet, "Remove note").click();
+  await expect(
+    sheet.getByText("Notes for Side holes", { exact: true }),
+  ).toBeHidden();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].setups[2].details)
+    .toEqual([]);
 });
 
 test("typed suggestions preserve the existing assignment until chosen and track renamed people", async ({
@@ -463,6 +454,8 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   context,
   request,
 }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const f = await setup(page, context, request);
   const directory = async () => (await context.request.get("/api/team")).json();
   const change = async (action, data) => {
@@ -503,6 +496,7 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   const dialog = page.getByRole("group", { name: "Enter new name" });
   await expect(dialog.getByLabel("Person name")).toHaveValue("New person");
   await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(input).toBeFocused();
   await expect(input).toHaveValue("Reese");
   expect((await directory()).people.map((entry) => entry.name)).not.toContain(
     "New person",
@@ -519,6 +513,7 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   });
   await expect(dialog).toHaveCount(0);
   await expect(input).toHaveValue("R");
+  expect(errors).toEqual([]);
   await change("rename", { id, name: "R. Smith" });
   await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
   await expect(
@@ -589,16 +584,15 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
   await page.setViewportSize({ width: 1200, height: 900 });
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');
-  const rows = view.locator("[data-mfg-operation]");
-  const op = rows.first();
+  const rows = view.locator(".mfg-operation[data-mfg-operation]");
+  const op = workbook(view);
   const show = async () => {
     await view.locator(":scope > summary").click();
-    await view
-      .getByRole("button", { name: "Show fields", exact: true })
-      .click();
+    await button(rows.first(), "Details for Order material").click();
+    await button(op, "General").click();
   };
   await show();
-  await expect(op.locator(".mfg-overview")).toContainText("Needs assignee");
+  await expect(rows.first().locator(".mfg-owner")).toHaveText("Unassigned");
   await expect(op.getByLabel("Vendor name", { exact: true })).toHaveValue(
     "Phx heat treat",
   );
@@ -615,7 +609,7 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
     .toBe("Robin");
   await expect(op.locator(".mfg-task")).toHaveText("Ready to order");
   await page.mouse.move(0, 0);
-  await view.screenshot({
+  await op.screenshot({
     path: testInfo.outputPath("manufacturing-medium.png"),
   });
 
@@ -643,16 +637,18 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
   for (const name of ["Vendor name", "Assigned to"])
     await expect(op.getByLabel(name, { exact: true })).toBeDisabled();
   await expect(op.locator(".mfg-type")).toBeDisabled();
-  await rows
-    .nth(1)
-    .getByRole("button", { name: "Inspect", exact: true })
-    .press("Alt+ArrowUp");
-  await expect(op.locator(".mfg-type")).toHaveText("Order material");
-  await op.getByRole("button", { name: "Details for Order material" }).click();
+  await closeBook(view);
+  await rows.nth(1).locator(".mfg-reveal").press("Alt+ArrowUp");
+  await expect(rows.first().locator(".mfg-reveal")).toContainText(
+    "Order material",
+  );
+  await button(rows.first(), "Details for Order material").click();
+  await button(op, "General").click();
   await expect(op).toContainText("Undo progress before");
   await expect(
     op.getByRole("button", { name: "Remove operation" }),
   ).toHaveCount(0);
+  await button(op, "Time & cost").click();
   const cost = op.getByLabel("Cost / part", { exact: true });
   await cost.fill("17");
   await cost.blur();
@@ -666,17 +662,22 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
   // The buyer stays with the work. A price belongs to the originating vendor.
   await addName(page, op, "Valley Heat Treat", true);
   await expect(buyer).toHaveValue("Robin");
+  await button(op, "Time & cost").click();
   await expect(cost).toHaveValue("");
   await cost.fill("26");
   await cost.blur();
+  await button(op, "General").click();
   await op.getByLabel("Vendor name", { exact: true }).click();
   await op.getByRole("option", { name: "In house", exact: true }).click();
   await expect(cost).toHaveCount(0);
+  await button(op, "Time & cost").click();
   await expect(op.getByLabel("Setup time", { exact: true })).toBeVisible();
+  await button(op, "General").click();
   await op.getByLabel("Vendor name", { exact: true }).click();
   await op
     .getByRole("option", { name: "Valley Heat Treat", exact: true })
     .click();
+  await button(op, "Time & cost").click();
   await expect(cost).toHaveValue("");
   await expect
     .poll(async () => (await f.plan()).operations[0].partCost)
@@ -692,10 +693,14 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   await page.setViewportSize({ width: 1440, height: 1000 });
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]'),
-    rows = view.locator("[data-mfg-operation]");
+    rows = view.locator(".mfg-operation[data-mfg-operation]");
   await view.locator(":scope > summary").click();
-  const button = (scope, name) =>
-    scope.getByRole("button", { name, exact: true });
+  const sheet = workbook(view);
+  const chain = sheet.locator(".mfg-chain-row");
+  const stage = chain.locator(".mfg-chain-status");
+  const task = sheet.locator(".mfg-task");
+  const finish = button(sheet, "Complete");
+  const general = button(sheet, "General");
   for (const [i, title, person] of [
     [0, "Mill", "Ryan"],
     [1, "Heat treat", "Wes"],
@@ -703,68 +708,62 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   ]) {
     await button(view, "Add operation").click();
     await pick(view, title);
-    const step = rows.nth(i);
-    await step.getByLabel("Assigned to", { exact: true }).fill(person[0]);
-    await step.getByRole("option", { name: person, exact: true }).click();
-    if (i === 1) await addName(page, step, "Valley Heat Treat", true);
-    await expect(step.getByLabel("Assigned to", { exact: true })).toHaveValue(
+    await sheet.getByLabel("Assigned to", { exact: true }).fill(person[0]);
+    await sheet.getByRole("option", { name: person, exact: true }).click();
+    if (i === 1) await addName(page, sheet, "Valley Heat Treat", true);
+    await expect(sheet.getByLabel("Assigned to", { exact: true })).toHaveValue(
       person,
     );
+    await closeBook(view);
+    await expect(rows.nth(i).locator(".mfg-reveal")).toContainText(title);
+    await expect(rows.nth(i).locator(".mfg-owner")).toHaveText(person);
   }
-  const mill = rows.nth(0),
+  const mill = rows.first(),
     outside = rows.nth(1),
-    inspect = rows.nth(2);
-  const progress = view.locator(".mfg-progress");
-  const checkOverview = async (row, title, status, person) => {
-    const overview = row.locator(".mfg-overview");
-    await expect(overview).toBeVisible();
-    for (const label of [title, status])
-      await expect(overview).toContainText(label, { useInnerText: true });
-    const assignment = row.locator("select.mfg-quick-person:visible");
-    if (await assignment.count())
-      await expect(assignment.locator("option:checked")).toHaveText(person);
-    else await expect(overview).toContainText(person, { useInnerText: true });
-  };
-  await button(view, "Hide fields").click();
-  await expect(progress).toContainText("Operation 1 of 3");
-  await expect(mill.locator(".mfg-type")).toBeHidden();
-  await checkOverview(mill, "Mill", "Ready", "Ryan");
-  await checkOverview(outside, "Heat treat", "Next", "Wes");
-  await checkOverview(inspect, "Inspect", "Not started", "Wyatt");
-  const open = async (row) => row.locator(".mfg-reveal").click();
-  await open(mill);
-  await button(mill, "Add instructions").click();
-  await mill
+    inspect = rows.last();
+  await expect(rows.locator(".mfg-state")).toHaveText([
+    "Not complete",
+    "Not complete",
+    "Not complete",
+  ]);
+  await expect(mill).toHaveAttribute("aria-current", "step");
+  await mill.locator(".mfg-reveal").click();
+  await expect(stage).toHaveText(["Current", "Next", "Not started"]);
+  await button(sheet, "Add instructions").click();
+  await sheet
     .getByLabel("Manufacturing instructions", { exact: true })
     .fill("Machine both faces. Leave 0.010 in. for finish grinding.");
-  await expect(button(mill, "Complete")).toBeDisabled();
-  await button(mill, "Done").click();
-  await expect(mill.locator(".mfg-next")).toContainText("Heat treat");
-  await expect(mill.locator(".mfg-next")).toContainText("Wes");
-  await expect(button(mill, "Complete")).toBeEnabled();
+  await expect(finish).toBeDisabled();
+  await button(sheet, "Done").click();
+  await expect(sheet.locator(".mfg-next")).toContainText("Heat treat");
+  await expect(sheet.locator(".mfg-next")).toContainText("Wes");
+  await expect(finish).toBeEnabled();
   await page.mouse.move(0, 0);
-  await view.screenshot({
+  await sheet.screenshot({
     path: testInfo.outputPath("manufacturing-handoff.png"),
   });
-  await button(mill, "Complete").click();
-  await expect(outside.locator(".mfg-task")).toHaveText("Ready to order");
-  await expect(progress).toContainText("Operation 2 of 3");
-  await expect(progress).toContainText("1 of 3 complete");
-  await checkOverview(mill, "Mill", "Complete", "Ryan");
-  await checkOverview(outside, "Heat treat", "Ready to order", "Wes");
-  await checkOverview(inspect, "Inspect", "Next", "Wyatt");
-  await expect(mill.locator(".mfg-type")).toBeDisabled();
-  await open(outside);
-  await button(outside, "Mark ordered").click();
-  await expect(outside.locator(".mfg-task")).toHaveText("Ordered");
-  await expect(button(mill, "Reopen")).toBeHidden();
-  await button(outside, "Mark received").click();
-  await expect(outside.locator(".mfg-task")).toHaveText("Received");
-  await expect(inspect.locator(".mfg-task")).toHaveText("Upcoming");
-  await button(outside, "Complete").click();
-  await expect(inspect.locator(".mfg-task")).toHaveText("Ready");
-  await expect(progress).toContainText("Operation 3 of 3");
-  await checkOverview(inspect, "Inspect", "Ready", "Wyatt");
+  await finish.click();
+  await expect(stage).toHaveText(["Complete", "Current", "Next"]);
+  await expect(mill.locator(".mfg-state")).toHaveText("Complete");
+  await expect(outside).toHaveAttribute("aria-current", "step");
+  await general.click();
+  await expect(task).toHaveText("Ready to order");
+  await button(sheet, "Mark ordered").click();
+  await expect(task).toHaveText("Ordered");
+  await expect(finish).toBeDisabled();
+  await chain.first().click();
+  await expect(sheet.locator(".mfg-type")).toBeDisabled();
+  await expect(button(sheet, "Reopen")).toBeHidden();
+  await chain.nth(1).click();
+  await general.click();
+  await button(sheet, "Mark received").click();
+  await expect(task).toHaveText("Received");
+  await expect(stage).toHaveText(["Complete", "Current", "Next"]);
+  await finish.click();
+  await expect(task).toHaveText("Ready");
+  await expect(stage).toHaveText(["Complete", "Complete", "Current"]);
+  await expect(inspect).toHaveAttribute("aria-current", "step");
+  await expect(inspect.locator(".mfg-owner")).toHaveText("Wyatt");
   const tasks = async () =>
     (await (await context.request.get("/api/tasks")).json()).tasks;
   expect(
@@ -772,22 +771,27 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
       .filter((task) => task.bucket === "ready")
       .map((task) => task.opId),
   ).toEqual([(await f.plan()).operations[2].id]);
-  await button(outside, "Reopen").click();
-  await expect(outside.locator(".mfg-task")).toHaveText("Received");
-  await expect(inspect.locator(".mfg-task")).toHaveText("Upcoming");
-  await button(outside, "Undo receipt").click();
-  await button(outside, "Undo order").click();
-  await button(mill, "Reopen").click();
-  await expect(mill.locator(".mfg-task")).toHaveText("Ready");
-  await expect(progress).toContainText("Operation 1 of 3");
-  await mill.getByLabel("Setup time", { exact: true }).fill("12");
-  await mill.getByLabel("Setup time", { exact: true }).blur();
+  await chain.nth(1).click();
+  await general.click();
+  await button(sheet, "Reopen").click();
+  await expect(task).toHaveText("Received");
+  await expect(stage).toHaveText(["Complete", "Current", "Next"]);
+  await button(sheet, "Undo receipt").click();
+  await button(sheet, "Undo order").click();
+  await expect(task).toHaveText("Ready to order");
+  await chain.first().click();
+  await button(sheet, "Reopen").click();
+  await expect(task).toHaveText("Ready");
+  await expect(stage).toHaveText(["Current", "Next", "Not started"]);
+  await button(sheet, "Time & cost").click();
+  await sheet.getByLabel("Setup time", { exact: true }).fill("12");
+  await sheet.getByLabel("Setup time", { exact: true }).blur();
   await expect.poll(async () => (await f.plan()).operations[0].setup).toBe(12);
   await page.reload();
   await view.locator(":scope > summary").click();
-  await open(mill);
-  await expect(mill).toContainText("Machine both faces.");
-  await expect(mill.locator(".mfg-task")).toHaveText("Ready");
+  await mill.locator(".mfg-reveal").click();
+  await expect(sheet).toContainText("Machine both faces.");
+  await expect(task).toHaveText("Ready");
 });
 
 test("inline operations can be named, duplicated, moved by keyboard and removed without leaving blank rows", async ({
@@ -800,7 +804,7 @@ test("inline operations can be named, duplicated, moved by keyboard and removed 
   const f = await setup(page, context, request);
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]'),
-    rows = view.locator("[data-mfg-operation]");
+    rows = view.locator(".mfg-operation[data-mfg-operation]");
   const click = async (scope, name) =>
     scope.getByRole("button", { name, exact: true }).click();
   await view.locator(":scope > summary").click();
@@ -810,30 +814,33 @@ test("inline operations can be named, duplicated, moved by keyboard and removed 
   await click(view, "Add operation");
   await view.getByLabel("Operation name").fill("Spot face");
   await view.getByLabel("Operation name").press("Enter");
-  await click(rows.first(), "Spot face options");
-  await click(rows.first(), "Duplicate");
+  const sheet = workbook(view);
+  await click(sheet, "Spot face options");
+  await click(sheet, "Duplicate");
   await expect(rows).toHaveCount(2);
-  await rows.last().locator(".mfg-type").click();
-  await pick(view, "Inspect");
+  await sheet.locator(".mfg-type").click();
+  await pick(sheet, "Inspect");
+  await closeBook(view);
   await rows.last().locator(".mfg-reveal").press("Alt+ArrowUp");
-  await expect(rows.first().locator(".mfg-type")).toHaveText("Inspect");
+  await expect(rows.first().locator(".mfg-reveal")).toContainText("Inspect");
   await expect
     .poll(async () => (await f.plan()).operations.map((op) => op.title))
     .toEqual(["Inspect", "Spot face"]);
   await page.getByRole("button", { name: "Done editing", exact: true }).click();
   await rows.first().locator(".mfg-reveal").press("Alt+ArrowDown");
-  await expect(rows.first().locator(".mfg-title .mfg-read-cell")).toHaveText(
-    "Inspect",
-  );
-  await expect(view.locator(".mfg-more").first()).toBeHidden();
+  await expect(rows.first().locator(".mfg-reveal")).toContainText("Inspect");
+  await rows.first().locator(".mfg-reveal").click();
+  await expect(sheet.locator(".mfg-more")).toBeHidden();
+  await closeBook(view);
   await page.getByRole("button", { name: "Edit page", exact: true }).click();
   await expect(view.locator(".mfg-grip")).toHaveCount(0);
   await expect(view.getByText("⠿")).toHaveCount(0);
   for (const title of ["Inspect", "Spot face"]) {
     await rows.first().locator(".mfg-reveal").click();
-    await click(rows.first(), title + " options");
-    await click(rows.first(), "Remove operation");
-    await click(rows.first(), "Remove operation");
+    await click(sheet, title + " options");
+    await click(sheet, "Remove operation");
+    await click(sheet, "Remove operation");
+    await expect(sheet).toBeHidden();
   }
   await expect(rows).toHaveCount(0);
   await expect.poll(async () => (await f.plan()).operations).toHaveLength(0);

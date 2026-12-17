@@ -8,6 +8,7 @@ import { backupAllDataButton } from "./site-data-backup.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { initSiteHeader } from "./site-header.js";
 import { initTeamSettings } from "./team-settings.js";
+import { initManufacturingDisplay } from "./manufacturing/display.js";
 import { initOperationFields } from "./manufacturing/field-settings.js";
 import { initTemplates } from "./manufacturing/template-editor.js";
 import { settingsSaved } from "./website-settings-client.js";
@@ -19,6 +20,7 @@ const root = document.querySelector("[data-website-settings]"),
 const choicesKey = ({ tags, owners, defaultOwner }) =>
   JSON.stringify({ tags, owners, defaultOwner });
 let baselineChoices,
+  syncDisplay,
   teamMounted = false;
 let draft,
   revision,
@@ -129,12 +131,11 @@ async function read() {
     if (!teamMounted) {
       initTeamSettings(root);
       initTemplates(root);
-      initOperationFields(
-        document.getElementById("manufacturing-templates"),
-        draft.operationFields,
-      );
+      const templates = document.getElementById("manufacturing-templates");
+      syncDisplay = initManufacturingDisplay(templates, draft);
+      initOperationFields(templates, draft.operationFields);
       teamMounted = true;
-    }
+    } else syncDisplay(draft);
     render();
   } finally {
     finishActivity();

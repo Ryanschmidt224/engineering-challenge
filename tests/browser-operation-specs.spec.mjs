@@ -51,16 +51,20 @@ async function setup({ page, request, context, baseURL }) {
   async function choose(title) {
     await button(section.locator(".mfg-choices"), title).click();
   }
+  const setupDialog = section.getByRole("dialog", {
+    name: "Manufacturing setup",
+  });
   async function expand(title) {
-    const toggle = button(section, "Details for " + title).first();
-    if ((await toggle.getAttribute("aria-expanded")) === "false")
-      await toggle.click();
-    return section.locator(".mfg-specs").first();
+    await button(section, "Details for " + title)
+      .first()
+      .click();
+    return setupDialog.locator(".mfg-specs");
   }
   async function add(title) {
     await button(section, "Add operation").click();
     await choose(title);
-    return expand(title);
+    await expect(setupDialog).toBeVisible();
+    return setupDialog.locator(".mfg-specs");
   }
   async function drawing(name) {
     const doc = await context.newPage();
@@ -99,6 +103,7 @@ async function setup({ page, request, context, baseURL }) {
     add,
     choose,
     section,
+    setupDialog,
     expand,
     drawing,
     saved,
@@ -152,7 +157,9 @@ test("See Drawing keeps original values, verification belongs to one operation a
   await verify.check();
   await expect(panel.getByRole("status")).toContainText("Verified by Ryan");
   await f.saved();
+  await button(f.setupDialog, "Close").click();
   await button(page, "Done editing").click();
+  await f.expand("Anodize");
   await expect(verify).toBeHidden();
   await expect(
     panel.locator(".mfg-read-cell").getByText("See Drawing", { exact: true }),
@@ -160,6 +167,7 @@ test("See Drawing keeps original values, verification belongs to one operation a
   await expect(
     panel.getByRole("link", { name: "Download PDF" }),
   ).toHaveAttribute("href", new RegExp(first + "$"));
+  await button(f.setupDialog, "Close").click();
   await button(page, "Edit page").click();
   await f.open();
   await f.expand("Anodize");

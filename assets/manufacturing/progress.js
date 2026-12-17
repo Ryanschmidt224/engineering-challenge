@@ -1,5 +1,4 @@
 import { node } from "../workshop-ui.js";
-import { readControl } from "../part-page-mode.js";
 import { action } from "./controls.js";
 import { operationStatus, resolveEntry } from "./workflow.js";
 import { responsible } from "./route-forms.js";
@@ -94,17 +93,13 @@ function timeline(batch, team, collapsed) {
   return box;
 }
 
-function describe(operations, op, routes, directory) {
+export function operationInfo(operations, op, routes, directory, next) {
+  const phase = operationStatus(operations, op);
+  const batch = routes.batchFor(op),
+    step = batch?.steps[batch.index];
   const linked = routes.status(op);
-  const state = linked || operationStatus(operations, op);
-  const missing =
-    !linked && state.bucket === "ready" ? directory.blocker(op) : "";
-  const bucket = missing ? "blocked" : state.bucket;
-  const batch = routes.batchFor(op);
-  const step = batch?.steps[batch.index];
-  const number = step
-    ? "Step " + (batch.index + 1) + " of " + batch.steps.length
-    : "";
+  const current = phase.bucket === "ready",
+    complete = phase.bucket === "completed";
   const owner = step
     ? stepOwner(batch, step, routes.team)
     : directory.current("people", op)?.name ||
@@ -112,218 +107,66 @@ function describe(operations, op, routes, directory) {
         ?.name ||
       op.assignee ||
       "Unassigned";
-  let label = state.label;
-  if (missing) label = "Blocked · " + missing;
-  else if (step) label = handoff(batch, step);
-  else if (bucket === "completed") label = "Completed";
-  else if (bucket === "upcoming") label = "Not started";
-  else if (state.orderId && label === "Draft") label = "Draft PO";
-  else if (state.orderId && label === "Partial") label = "Partially received";
-  return { op, state, missing, bucket, batch, step, number, owner, label };
+  const vendor =
+    op.source === "outside"
+      ? directory.current("vendors", op)?.name || op.vendor || "Unassigned"
+      : "In house";
+  const label = complete
+    ? "Complete"
+    : current
+      ? "Current"
+      : phase.bucket === "draft"
+        ? "Draft"
+        : op === next
+          ? "Next"
+          : "Not started";
+  const task = step
+    ? handoff(batch, step)
+    : complete
+      ? "Completed"
+      : linked?.label || (current && directory.blocker(op)) || phase.label;
+  return {
+    op,
+    owner,
+    vendor,
+    batch,
+    step,
+    current,
+    complete,
+    task,
+    label,
+    linked,
+    bucket: phase.bucket,
+  };
 }
-
-function header(summary, data, unavailable) {
-  summary.replaceChildren();
-  summary.hidden = !data.length;
-  if (!data.length) return;
-  if (unavailable) {
-    summary.append(node("strong", "Workflow unavailable", "mfg-current"));
-    return;
-  }
-  const bar = node("span", "", "mfg-track"),
-    meter = node("span", "", "mfg-meter");
-  bar.setAttribute("aria-hidden", "true");
-  for (const { bucket } of data) {
-    const segment = node("i");
-    segment.dataset.bucket = bucket;
-    bar.append(segment);
-  }
-  const done = data.filter((x) => x.bucket === "completed").length;
-  meter.append(bar, node("span", done + " of " + data.length + " complete"));
-  summary.append(meter);
-  if (done === data.length) {
-    summary.append(node("strong", "All operations complete", "mfg-current"));
-    return;
-  }
-  // A second active lot or order must remain distinguishable from the
-  // sequential operation, even when Manufacturing is collapsed.
-  data.forEach(({ bucket, op, step, number, owner, label, state }, i) => {
-    if (!["ready", "blocked"].includes(bucket)) return;
-    const line = node("strong", "", "mfg-current");
-    line.dataset.bucket = bucket;
-    const flag =
-      bucket === "blocked"
-        ? "Blocked"
-        : step || state.orderId || op.progress
-          ? "Now"
-          : "Ready";
-    const detail = step
-      ? number + " · " + label
-      : label === "Ready"
-        ? "Assigned to " + owner
-        : label.replace(/^Blocked · /, "");
-    line.append(
-      node("span", flag, "mfg-flag"),
-      node(
-        "span",
-        "Operation " + (i + 1) + " of " + data.length + " · " + op.title,
-      ),
-      node("span", detail),
-    );
-    summary.append(line);
-  });
-}
-
-function showRow(row, entry, i, team, collapsed, unavailable) {
-  const { op, state, missing, bucket, batch, number, owner } = entry;
-  row.showReferences(state);
-  row.dataset.bucket = bucket;
-  const link = row.querySelector(".mfg-task");
-  link.textContent = entry.step ? entry.label : missing || state.label;
-  link.setAttribute(
-    "aria-label",
-    op.title + " · " + link.textContent + " · My tasks",
-  );
-  link.title = "View " + op.title + " in My tasks";
-  const reveal = row.querySelector(".mfg-reveal");
-  const mark = reveal.querySelector(".mfg-mark");
-  if (!mark) return;
-  mark.textContent = bucket === "completed" ? "✓" : String(i + 1);
-  const overview = reveal.querySelector(".mfg-overview");
-  const status =
-    unavailable && bucket !== "completed"
-      ? "Workflow unavailable"
-      : [entry.label, number].filter(Boolean).join(" · ");
-  const current = bucket === "ready" || bucket === "blocked";
-  const heading = node("strong", op.title);
-  const meta = node("span", "", "mfg-meta");
-  meta.append(
-    node("span", status, "mfg-state"),
-    node("span", owner, "mfg-owner"),
-  );
-  if (current && !entry.step && op.source === "outside") {
-    const detail = [state.number, op.vendor].filter(Boolean).join(" · ");
-    if (detail) meta.append(node("span", detail));
-  }
-  overview.replaceChildren(heading);
-  if (current) overview.append(node("span", "Current", "mfg-tag"));
-  overview.append(meta);
-  // Keep the disclosure's accessible description for its live entry and setup counts.
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", [op.title, status, owner].join(" · "));
-  row.querySelector(".mfg-timeline")?.remove();
-  const traveler = row.showTraveler(entry, unavailable);
-  if (
-    !unavailable &&
-    batch &&
-    (current || reveal.getAttribute("aria-expanded") === "true")
-  )
-    traveler.after(timeline(batch, team, collapsed));
-}
-
-export function manufacturingProgress(
-  section,
-  tabs,
-  content,
-  switchView,
-  directory,
-) {
-  const collapsed = new Set();
-  const summary = node("span", "", "mfg-progress");
-  section.title.after(summary);
-  const history = action("Completed Steps", () => switchView("completed"), {
-    read: true,
-  });
-  tabs.append(history);
-  const label = node("label", "", "mfg-filter"),
-    hide = readControl(node("input"));
-  hide.type = "checkbox";
-  label.append(hide, "Hide completed");
-  tabs.after(label);
-  const empty = node(
-    "p",
-    "All operations complete. Uncheck Hide completed to review them.",
-    "mfg-empty",
-  );
-  function filter() {
-    const rows = [...content.querySelectorAll(".mfg-operation")];
-    for (const row of rows)
-      row.hidden = hide.checked && row.dataset.bucket === "completed";
-    for (const step of content.querySelectorAll(
-      '.mfg-timeline [data-phase="done"]',
-    ))
-      step.hidden = hide.checked;
-    empty.hidden = !rows.length || rows.some((row) => !row.hidden);
-  }
-  hide.addEventListener("change", filter);
-  const update = (operations, routes, view, find) => {
-    const entries = operations.map((op) =>
-      describe(operations, op, routes, directory),
-    );
-    const data = entries.filter((x) => x.op.title.trim());
-    const firstUpcoming = data.find((x) => x.bucket === "upcoming");
-    if (firstUpcoming) firstUpcoming.label = "Next";
-    header(summary, data, routes.unavailable);
-    const done = data.some(
-      (x) => x.bucket === "completed" || x.batch?.index > 0,
-    );
-    history.hidden = !data.length;
-    history.setAttribute("aria-pressed", String(view === "completed"));
-    label.hidden = view !== "operations" || (!done && !hide.checked);
-    if (view === "completed") {
-      content.replaceChildren();
-      for (const { op, batch, state } of data) {
-        const steps = batch?.steps.slice(0, batch.index);
-        if (steps?.length) {
-          for (const step of steps)
-            content.append(
-              node(
-                "div",
-                "✓ " +
-                  op.title +
-                  " · " +
-                  batch.lot +
-                  " · " +
-                  step.label +
-                  " · " +
-                  stepOwner(batch, step, routes.team),
-                "mfg-finished",
-              ),
-            );
-        } else if (state.bucket === "completed")
-          content.append(
-            node(
-              "div",
-              "✓ " + op.title + (op.assignee ? " · " + op.assignee : ""),
-              "mfg-finished",
-            ),
-          );
-      }
-      if (!content.childElementCount)
-        content.append(
+export function completedSteps(host, entries, team) {
+  const list = node("details", "", "mfg-history");
+  list.append(node("summary", "Completed Steps"));
+  for (const { op, owner, batch, complete } of entries) {
+    const steps = batch?.steps.slice(0, batch.index);
+    if (steps?.length)
+      for (const step of steps)
+        list.append(
           node(
-            "p",
-            routes.unavailable
-              ? "Workflow unavailable."
-              : "No completed steps yet.",
-            "mfg-empty",
+            "div",
+            [
+              op.title,
+              batch.lot,
+              step.label,
+              stepOwner(batch, step, team),
+            ].join(" · "),
+            "mfg-finished",
           ),
         );
-      return;
-    }
-    if (view !== "operations") return;
-    for (const entry of entries) {
-      const row = find(entry.op);
-      if (!row) continue;
-      const i = data.indexOf(entry);
-      showRow(row, entry, i, routes.team, collapsed, routes.unavailable);
-    }
-    content.querySelector(".mfg-table")?.append(empty);
-    filter();
-  };
-  update.reveal = () => {
-    hide.checked = false;
-    filter();
-  };
-  return update;
+    else if (complete)
+      list.append(node("div", op.title + " · " + owner, "mfg-finished"));
+  }
+  if (list.childElementCount > 1) host.append(list);
+}
+
+export function showTimeline(panel, entry, team, collapsed) {
+  if (panel.batch === entry.batch) return;
+  panel.batch = entry.batch;
+  panel.replaceChildren();
+  if (entry.batch) panel.append(timeline(entry.batch, team, collapsed));
 }

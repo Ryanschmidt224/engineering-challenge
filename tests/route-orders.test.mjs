@@ -321,7 +321,17 @@ test("A linked PO preserves only shared values and rejects stale or incomplete s
   );
 });
 
-test("Traveler posts one line's remaining stock and completes only its linked operation in the same commit", async (t) => {
+const taskAction = (task, action) => ({
+  projectId: task.projectId,
+  itemId: task.itemId,
+  opId: task.opId,
+  occurrenceId: task.occurrenceId,
+  expectedRevision: task.revision,
+  operationId: id(),
+  action,
+});
+
+test("Direct receipts post stock once and require separate completion before handoff", async (t) => {
   const { api, body, read, write, order } = await setup(t);
   const [a, b] = (await read()).candidates;
   const { orderId } = await write(
@@ -340,6 +350,7 @@ test("Traveler posts one line's remaining stock and completes only its linked op
     completeOperation: true,
     projectRevision,
   };
+  await write(complete, 409);
   await write({ ...complete, projectRevision: id() }, 409);
   await write({ ...complete, lines: [{ lineId: one.id, quantity: 2 }] }, 409);
   await write(
@@ -359,8 +370,14 @@ test("Traveler posts one line's remaining stock and completes only its linked op
     orderId,
     lines: [{ lineId: one.id, quantity: 1 }],
   });
+  const earlyAction = (action) =>
+    taskAction({ ...one, revision: projectRevision }, action);
+  await api("tasks", earlyAction("complete"), 409);
+  await api("tasks", earlyAction("receiveAndComplete"), 409);
+  assert.equal((await read()).items[0].onHand, 1);
   const submit = body({
-    ...complete,
+    action: "receive",
+    orderId,
     lines: [{ lineId: one.id, quantity: 3 }],
   });
   const result = await api("inventory", submit);
@@ -370,6 +387,30 @@ test("Traveler posts one line's remaining stock and completes only its linked op
   assert.equal(retry.orders[0].status, "partial");
   assert.equal(retry.orders[0].receipts.length, 2);
   assert.equal(retry.orders[0].lines[1].received, 0);
+  await api(
+    "inventory",
+    { ...submit, expectedRevision: retry.revision, operationId: id() },
+    409,
+  );
+  const pending = (await api("tasks")).tasks;
+  const receipt = pending.find((t) => t.opId === one.opId);
+  assert.equal(receipt.action, "complete");
+  assert.equal(receipt.undoLabel, "");
+  assert.deepEqual(
+    receipt.events.map((e) => e.stage),
+    ["ordered", "received"],
+  );
+  assert.equal(
+    pending.find((t) => t.itemId === one.itemId && t.title === "Inspect")
+      .bucket,
+    "upcoming",
+  );
+  await api("tasks", taskAction(receipt, "undo"), 409);
+  await api("tasks", earlyAction("complete"), 409); // stale revision
+  const finish = taskAction(receipt, "complete");
+  const saved = await api("tasks", finish);
+  assert.deepEqual(await api("tasks", finish), saved);
+  assert.equal((await read()).items[0].onHand, 4);
   const { tasks } = await api("tasks");
   const first = tasks.find((task) => task.opId === one.opId);
   assert.deepEqual(
@@ -387,4 +428,129 @@ test("Traveler posts one line's remaining stock and completes only its linked op
       .bucket,
     "upcoming",
   );
+  const reopened = await api("tasks", taskAction(first, "undo"));
+  assert.equal(reopened.progress.stage, "received");
+  await api(
+    "tasks",
+    taskAction({ ...first, revision: reopened.revision }, "undo"),
+    409,
+  );
+  assert.equal((await read()).orders[0].receipts.length, 2);
+});
+
+test("An upcoming purchase can be linked to a draft but cannot be placed until every line is ready", async (t) => {
+  const { api, read, write, order, itemId, call, buyerId, vendorId } =
+    await setup(t);
+  const mill = {
+    id: id(),
+    title: "Mill",
+    source: "in-house",
+    assigneeId: buyerId,
+    assignee: "Ryan",
+    details: [],
+  };
+  const service = {
+    id: id(),
+    title: "Anodize",
+    source: "outside",
+    assigneeId: buyerId,
+    assignee: "Ryan",
+    vendorId,
+    vendor: "ABC Anodizing",
+    details: [],
+    partCost: 8,
+  };
+  const finish = { ...service, id: id(), title: "Laser mark" };
+  const savePlan = async (operations) =>
+    call(
+      "/items/" + itemId + "/manufacturing",
+      "PATCH",
+      {
+        plan: { ...emptyManufacturing(), operations },
+      },
+      { revision: (await read()).projectRevision },
+    );
+  assert.equal((await savePlan([mill, service, finish])).status, 200);
+  const { candidates } = await read();
+  const line = (op) => ({
+    ...candidates.find((c) => c.opId === op.id),
+    service: true,
+  });
+  const other = {
+    ...candidates.find((c) => c.itemId !== itemId),
+    service: true,
+  };
+  assert.equal(line(service).upcoming, true);
+  await write(order([line(service), line(finish)]), 409);
+  const { orderId } = await write(order([other]));
+  await write(
+    order([other, { ...line(service), upcoming: false }], { id: orderId }),
+  );
+  const locked = await read();
+  assert.equal(
+    locked.candidates.find((c) => c.opId === service.id).orderId,
+    orderId,
+  );
+  assert.equal((await savePlan([mill, finish])).status, 400);
+  assert.equal((await savePlan([service, mill, finish])).status, 400);
+  assert.equal(
+    (await savePlan([mill, { ...service, title: "Changed" }, finish])).status,
+    400,
+  );
+  const purchase = async () =>
+    (await api("tasks")).tasks.find((task) => task.opId === orderId);
+  const draft = await purchase();
+  assert.equal(draft.bucket, "upcoming");
+  assert.equal(draft.action, null);
+  assert.equal(draft.notificationId, "");
+  await api(
+    "tasks",
+    {
+      orderId,
+      operationId: id(),
+      expectedRevision: draft.revision,
+      action: "place",
+    },
+    409,
+  );
+  const place = { action: "place", orderId };
+  await write(place, 409);
+  assert.equal((await read()).orders[0].status, "draft");
+  // Editing a shared draft to remove waiting work frees the ready line.
+  await write(order([other], { id: orderId }));
+  assert.equal((await purchase()).action, "place");
+  await write(order([other, line(service)], { id: orderId }));
+  const later = await write(order([line(finish)]));
+  const laterTask = async () =>
+    (await api("tasks")).tasks.find((t) => t.opId === later.orderId);
+  assert.equal((await laterTask()).bucket, "upcoming");
+  const current = (await api("tasks")).tasks.find(
+    (task) => task.opId === mill.id,
+  );
+  assert.equal(current.action, "complete");
+  await api("tasks", taskAction(current, "complete"));
+  const ready = await purchase();
+  assert.equal(ready.action, "place");
+  assert.ok(ready.notificationId);
+  const placed = await write(place);
+  const serviceLine = placed.orders
+    .find((o) => o.id === orderId)
+    .lines.find((l) => l.opId === service.id);
+  await write({
+    action: "receive",
+    orderId,
+    lines: [{ lineId: serviceLine.id, quantity: serviceLine.quantity }],
+  });
+  assert.equal((await laterTask()).bucket, "upcoming");
+  const received = (await api("tasks")).tasks.find(
+    (t) => t.opId === service.id,
+  );
+  await api("tasks", taskAction(received, "complete"));
+  assert.equal((await laterTask()).action, "place");
+  const final = await write({ action: "place", orderId: later.orderId });
+  assert.equal(
+    final.orders.find((o) => o.id === later.orderId).status,
+    "ordered",
+  );
+  assert.equal(final.orders.find((o) => o.id === orderId).status, "partial");
 });

@@ -96,12 +96,21 @@ test("Invalid definitions, arbitrary dropdown choices and unknown display column
     phone: ["bogus"],
   };
   assert.throws(() => normalizeWebsiteSettings(value), /columns/);
+  assert.throws(
+    () =>
+      normalizeWebsiteSettings({
+        ...defaultWebsiteSettings(),
+        manufacturingBatches: "false",
+      }),
+    /batches/,
+  );
 });
 
 test("Manufacturing display and operation defaults persist across legacy settings edits, with conflicts guarded", async (t) => {
   const { db } = await fixture();
   t.after(() => db.close());
   const old = await websiteSettingsResponse(db);
+  assert.equal(old.manufacturingBatches, false);
   const profile = {
     desktop: ["task", "source", "machine"],
     tablet: ["task"],
@@ -111,7 +120,12 @@ test("Manufacturing display and operation defaults persist across legacy setting
   defs[0].fields[0].defaultValue = "Aluminum";
   const saved = await websiteSettingsResponse(db, {
     expectedRevision: old.revision,
-    value: { ...old, manufacturingDisplay: profile, operationFields: defs },
+    value: {
+      ...old,
+      manufacturingDisplay: profile,
+      manufacturingBatches: true,
+      operationFields: defs,
+    },
   });
   const request = new Request("https://example.test/settings", {
     method: "PATCH",
@@ -124,6 +138,7 @@ test("Manufacturing display and operation defaults persist across legacy setting
   const current = await websiteSettingsResponse(db);
   assert.deepEqual(current.operationFields, defs);
   assert.deepEqual(current.manufacturingDisplay, profile);
+  assert.equal(current.manufacturingBatches, true);
   assert.deepEqual(current.tags, ["Widget"]);
   await assert.rejects(
     websiteSettingsResponse(db, {

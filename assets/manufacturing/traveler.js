@@ -1,266 +1,261 @@
 import { node } from "../workshop-ui.js";
+import { partLabel } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
-import { action, edit, select } from "./controls.js";
+import { action } from "./controls.js";
 import { icon } from "./icons.js";
 import { operationStatus } from "./workflow.js";
 
-function shortcut(directory, op, cell, kind, empty) {
-  const person = kind === "people";
-  const choices = directory.choices(kind).filter((x) => x.id);
-  const current = directory.current(kind, op);
-  const options = [
-    ["", empty],
-    ...choices.map((x) => [x.id, x.name]),
-    ["new", "Enter new name…"],
-  ];
-  const field = select(
-    (person ? "Assign " : "Vendor for ") + op.title,
-    options,
-    current && !current.archived ? current.id : "",
-    (value) => {
-      const chosen = choices.find((x) => x.id === value);
-      field.value = current && !current.archived ? current.id : "";
-      cell.quickAssign(value === "new" ? "new" : chosen);
-    },
-  );
-  field.classList.add(person ? "mfg-quick-person" : "mfg-quick-vendor");
-  return field;
-}
-
-function receiptText(receipt) {
-  if (!receipt) return "Received";
-  const { quantity, unit, partial } = receipt;
-  const noun = unit === "pcs" ? (quantity === 1 ? "piece" : "pieces") : unit;
-  return ["Received", partial ? "remaining" : "", quantity, noun]
-    .filter(Boolean)
-    .join(" ");
-}
-
-// Keep progress actions outside the disclosure. A receipt is a local confirmation
-// until Complete submits one server command for the displayed line and balance.
-export function bindTraveler({
-  ctx,
-  root,
-  reveal,
-  op,
-  assignee,
-  source,
-  draft,
-  directory,
-  routes,
-  entryDrafts,
-  receipts,
-  defaultQuantity,
-  render,
-}) {
-  const bar = node("div", "", "mfg-traveler"),
-    tools = node("div", "", "mfg-quick"),
-    message = node("div", "", "mfg-handoff-error");
-  message.hidden = true;
-  message.setAttribute("role", "status");
-  bar.append(reveal, tools);
-  root.append(bar, message);
-  // The expanded PO editor can record a smaller quantity. Opening it cancels
-  // any staged full receipt and reserves the line until the editor closes.
-  if (
-    op.source === "outside" &&
-    reveal.getAttribute("aria-expanded") === "true"
-  ) {
-    new MutationObserver(() => root.syncTraveler?.()).observe(root, {
-      subtree: true,
-      attributeFilter: ["data-unsaved-page-edit"],
+export function setupWindow({ item, close, select }) {
+  const dialog = node("dialog", "", "mfg-workbook");
+  dialog.setAttribute("aria-label", "Manufacturing setup");
+  const heading = node("div", "", "mfg-caption"),
+    count = node("span");
+  const dismiss = action("", close, { read: true });
+  dismiss.setAttribute("aria-label", "Close setup");
+  dismiss.append(icon("close"));
+  heading.append(node("strong", partLabel(item)), count, dismiss);
+  const chain = node("div", "", "mfg-chain");
+  chain.setAttribute("role", "group");
+  chain.setAttribute("aria-label", "Operation sequence");
+  const strip = node("div", "", "mfg-strip");
+  const pages = node("nav", "", "mfg-pages");
+  pages.setAttribute("aria-label", "Setup pages");
+  const title = node("strong");
+  strip.append(title, pages);
+  const sheet = node("div", "", "mfg-sheet"),
+    footer = node("div", "", "mfg-footer");
+  const notice = node("div", "", "mfg-handoff-error");
+  notice.setAttribute("role", "status");
+  dialog.append(heading, chain, strip, notice, sheet, footer);
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  function sequence(operations, selected) {
+    const labels = node("div", "", "mfg-ruler");
+    for (const caption of [
+      "#",
+      "Operation",
+      "Status",
+      "Assigned to",
+      "Source / vendor",
+    ])
+      labels.append(node("span", caption));
+    chain.replaceChildren(labels);
+    const rows = operations.map((op, i) => {
+      const row = action("", () => select(op), { read: true });
+      row.classList.add("mfg-chain-row");
+      row.setAttribute("aria-pressed", String(selected === op));
+      const name = op.title || "Choose operation";
+      const status = node("span", "", "mfg-chain-status"),
+        owner = node("span"),
+        source = node("span");
+      row.append(
+        node("span", i + 1),
+        node("span", name),
+        status,
+        owner,
+        source,
+      );
+      if (op === selected) title.textContent = i + 1 + " · " + name;
+      chain.append(row);
+      return (entry) => {
+        status.textContent = entry.label;
+        owner.textContent = entry.owner;
+        source.textContent = entry.vendor;
+        row.dataset.bucket = entry.bucket;
+        row.setAttribute(
+          "aria-label",
+          "Operation " + (i + 1) + ", " + name + ", " + entry.label,
+        );
+      };
     });
+    return (entries) => {
+      count.textContent =
+        entries.filter((e) => e.complete).length +
+        " of " +
+        entries.length +
+        " complete";
+      rows.forEach((update, i) => update(entries[i]));
+    };
   }
+  function focusSelected() {
+    const selected = chain.querySelector('[aria-pressed="true"]');
+    selected?.focus({ preventScroll: true });
+    if (selected) {
+      const top = selected.offsetTop - chain.firstElementChild.offsetHeight;
+      chain.scrollTop = Math.max(top, 0);
+    }
+    pages
+      .querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  return {
+    dialog,
+    sequence,
+    focusSelected,
+    strip,
+    pages,
+    sheet,
+    footer,
+    notice,
+  };
+}
+
+// Buying, receiving and advancing the job are distinct transactions. The
+// footer submits only the displayed operation and only after its edits save.
+export function handoffControls({
+  book,
+  ctx,
+  draft,
+  op,
+  routes,
+  directory,
+  entryDrafts,
+  close,
+  select,
+  refresh,
+}) {
+  const { footer, notice, dialog } = book;
+  const hint = node("div", "", "mfg-hint");
+  const read = action(
+    "Edit to update",
+    () => dialog.closest(".project-part-page")?.bsEditPage(),
+    { read: true },
+  );
+  read.classList.add("mfg-enable-edit");
+  const finish = action("Complete", (event) => {
+    if (event.detail > 1) return;
+    sync();
+    if (!finish.disabled && !finish.hidden) record("complete");
+  });
+  finish.classList.add("mfg-complete");
+  const done = action("Close", close, { read: true });
+  done.classList.add("mfg-close");
+  footer.replaceChildren(hint, read, done, finish);
   let pending = false;
-  async function record(transition, receipt) {
+  function reason() {
+    if (routes.unavailable)
+      return "Workflow unavailable. Refresh to try again.";
+    if (dialog.querySelector(".route-po[data-unsaved-page-edit]"))
+      return "Finish or cancel the PO edit first.";
+    if (entryDrafts.size) return "Finish or cancel the open detail first.";
+    if (draft.error) return "Retry the failed save first.";
     if (
-      !root.isConnected ||
+      pending ||
+      draft.busy ||
+      draft.dirty ||
+      directory.saving ||
+      !routes.ready
+    )
+      return "Waiting for changes to save…";
+    if (routes.activeBatch(op)) return "Use the batch handoffs in General.";
+    const link = routes.status(op);
+    if (link && !link.received)
+      return link.label === "Draft"
+        ? "Place the draft order first."
+        : "Receive remaining items first.";
+    const blocker = directory.blocker(op);
+    if (blocker)
+      return blocker === "Needs vendor"
+        ? "Choose a vendor in General."
+        : "Assign a person in General.";
+    const phase = operationStatus(draft.plan.operations, op);
+    if (phase.action === "order")
+      return "Create a purchase order or mark ordered in General.";
+    if (phase.action === "receive") return "Mark received in General.";
+    return phase.action === "complete"
+      ? ""
+      : "Finish the current operation first.";
+  }
+  function sync() {
+    if (!op || !draft.plan.operations.includes(op)) return;
+    const steps = draft.plan.operations;
+    const current = steps.find(
+      (step) => step.title?.trim() && step.progress?.stage !== "completed",
+    );
+    if (
+      notice.hasAttribute("data-leave-guard") &&
+      !entryDrafts.size &&
+      !dialog.querySelector(".route-po[data-unsaved-page-edit]")
+    ) {
+      delete notice.dataset.leaveGuard;
+      notice.textContent = "";
+    }
+    const why = reason();
+    finish.hidden = current !== op || !!routes.activeBatch(op);
+    finish.disabled = !!why;
+    finish.title = why;
+    hint.replaceChildren();
+    if (current && current !== op) {
+      hint.append(
+        "Current operation ",
+        action(
+          steps.indexOf(current) + 1 + " · " + current.title,
+          () => select(current),
+          { read: true },
+        ),
+      );
+    } else if (!current)
+      hint.textContent = steps.every(
+        (step) => step.progress?.stage === "completed",
+      )
+        ? "All operations complete"
+        : "Choose an operation.";
+    else if (why) hint.textContent = why;
+    else {
+      const next = steps
+        .slice(steps.indexOf(op) + 1)
+        .find((o) => o.title?.trim() && o.progress?.stage !== "completed");
+      hint.textContent = next
+        ? "Next · " +
+          next.title +
+          " · " +
+          (directory.current("people", next)?.name ||
+            next.assignee ||
+            "Unassigned")
+        : "Last operation";
+    }
+  }
+  async function record(transition) {
+    if (
       pending ||
       draft.busy ||
       draft.dirty ||
       entryDrafts.size ||
       directory.saving ||
-      routes.busy
+      !routes.ready ||
+      dialog.querySelector(".route-po[data-unsaved-page-edit]")
     )
       return;
-    if (!routes.ready) {
-      ctx.notify("Wait for the workflow to load or refresh the part.");
-      return;
-    }
+    if (transition === "complete" && reason()) return;
     pending = true;
-    message.hidden = true;
-    const finish = beginActivity(bar, "Recording progress…");
+    delete notice.dataset.leaveGuard;
+    notice.textContent = "";
+    const end = beginActivity(footer, "Recording progress…");
     try {
-      if (receipt) {
-        await receipt.finish(bar);
-        receipts.delete(op.id);
-        return;
-      }
       await draft.advance(op, transition);
-      receipts.delete(op.id);
-      if (!root.isConnected) return;
-      const section = root.closest("[data-section]");
-      render();
-      const current = draft.plan.operations.find(
-        (step) => step.title && step.progress?.stage !== "completed",
-      );
-      const target =
-        op.progress?.stage === "completed" && current ? current : op;
-      const control = section.querySelector(
-        '[data-mfg-operation="' + target.id + '"] .mfg-reveal',
-      );
-      control?.focus({ preventScroll: true });
-      if (target !== op) control?.scrollIntoView({ block: "nearest" });
+      if (!dialog.isConnected) return;
+      if (transition === "complete") {
+        const next = draft.plan.operations.find(
+          (s) => s.title?.trim() && s.progress?.stage !== "completed",
+        );
+        if (next) select(next);
+        else close();
+      } else refresh();
     } catch (error) {
       if (error.status === 401) return ctx.signIn();
-      const text =
+      const message =
         error instanceof TypeError || error instanceof SyntaxError
-          ? "Could not verify progress. Try again or reload this part."
+          ? "Could not verify progress. Retry or reload this part."
           : error.message;
-      message.textContent = text;
-      message.hidden = false;
-      if (!root.isConnected) ctx.notify(text);
+      notice.textContent = message;
+      if (!dialog.isConnected) ctx.notify(message);
     } finally {
-      finish();
       pending = false;
-      root.syncTraveler?.();
+      end();
+      if (footer.contains(finish)) sync();
     }
   }
-  root.showTraveler = (entry, unavailable) => {
-    const { state, bucket, label, step, batch } = entry;
-    const current = bucket === "ready" || bucket === "blocked";
-    const next = bucket === "upcoming" && label === "Next";
-    const open = reveal.getAttribute("aria-expanded") === "true";
-    tools.replaceChildren();
-    root.syncTraveler = null;
-    if (current) root.setAttribute("aria-current", "step");
-    else root.removeAttribute("aria-current");
-    if (unavailable || (!current && !next)) return bar;
-    if (step) {
-      if (!open)
-        tools.append(
-          action("Open batch", () => routes.openBatch(batch), { read: true }),
-        );
-      return bar;
-    }
-    const outside = op.source === "outside";
-    if (current && !outside) {
-      const qty = draft.plan.quantity ?? defaultQuantity;
-      reveal
-        .querySelector(".mfg-meta")
-        .append(
-          node("span", "In-house · " + qty + (qty === 1 ? " pc" : " pcs")),
-        );
-    }
-    const missing = directory.blocker(op);
-    const manual = operationStatus(draft.plan.operations, op);
-    const linked = !!state.orderId;
-    const receipt = state.receipt;
-    const required = !!receipt || (!linked && manual.action === "receive");
-    if (
-      !open &&
-      !linked &&
-      !op.progress &&
-      (next || !outside || missing === "Needs assignee")
-    ) {
-      const empty = next
-        ? "Unassigned"
-        : outside
-          ? "Assign buyer"
-          : "Assign operator";
-      tools.append(shortcut(directory, op, assignee, "people", empty));
-    }
-    if (next) return bar;
-    const read = action(
-      "Edit to update",
-      () => root.closest(".project-part-page")?.bsEditPage(),
-      { read: true },
-    );
-    read.classList.add("mfg-enable-edit");
-    tools.append(read);
-    let check, order;
-    if (linked && !receipt) {
-      if (!open) tools.append(action("Review draft", () => reveal.click()));
-    } else if (required) {
-      const key = JSON.stringify([
-        state.orderId,
-        receipt?.lineId,
-        receipt?.quantity,
-        receipt?.unit,
-        op.progress?.events.at(-1)?.at,
-      ]);
-      if (receipts.get(op.id) !== key) receipts.delete(op.id);
-      const confirmation = edit(node("label", "", "mfg-received"));
-      check = node("input");
-      check.type = "checkbox";
-      check.checked = receipts.has(op.id);
-      check.addEventListener("change", () => {
-        if (check.checked) receipts.set(op.id, key);
-        else receipts.delete(op.id);
-        root.syncTraveler();
-      });
-      confirmation.append(check, node("span", receiptText(receipt)));
-      if (receipt)
-        confirmation.title =
-          "For a partial delivery, expand the operation and use View order.";
-      tools.append(confirmation);
-    } else if (!open && missing === "Needs vendor" && !op.progress) {
-      tools.append(shortcut(directory, op, source, "vendors", "Select vendor"));
-    } else if (!open && !missing && manual.action === "order") {
-      order = action("Mark ordered", () => record("order"));
-      tools.append(order);
-    }
-    const complete = action("Complete", () => {
-      root.syncTraveler();
-      if (!complete.disabled)
-        record(required ? "receiveAndComplete" : "complete", receipt);
-    });
-    complete.prepend(icon("check"));
-    complete.classList.add("mfg-complete");
-    tools.append(complete);
-    root.syncTraveler = () => {
-      const editingPO = !!root.querySelector(
-        ".route-po[data-unsaved-page-edit]",
-      );
-      if (editingPO && check) {
-        receipts.delete(op.id);
-        check.checked = false;
-      }
-      const busy =
-        editingPO ||
-        pending ||
-        draft.busy ||
-        draft.dirty ||
-        draft.error ||
-        directory.saving ||
-        entryDrafts.size ||
-        !routes.ready;
-      if (order) order.disabled = !!busy;
-      const reason = editingPO
-        ? "Finish or cancel the open purchase order edit first."
-        : entryDrafts.size
-          ? "Finish or cancel the open detail first."
-          : busy
-            ? "Wait for changes to finish saving."
-            : missing
-              ? missing
-              : linked && !receipt
-                ? "Place the draft order first."
-                : required && !check.checked
-                  ? "Confirm receipt first."
-                  : !required && manual.action !== "complete"
-                    ? "Mark this operation ordered first."
-                    : "";
-      complete.disabled = !!reason;
-      complete.title = reason;
-      if (check) {
-        check.disabled = pending || editingPO;
-        reveal.querySelector(".mfg-state").textContent =
-          check.checked && !missing ? "Ready" : label;
-      }
-    };
-    root.syncTraveler();
-    return bar;
-  };
-  return record;
+  return { sync, record };
 }
