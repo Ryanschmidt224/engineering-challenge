@@ -53,7 +53,7 @@ export const materials = [
     family: "Precipitation-hardening stainless steel",
     sourceName: "ATI 17-4 technical data sheet",
     source: ati174,
-    physical: { density: 7.75, modulus: 196, shearModulus: 77.2 },
+    physical: { density: 7.81, modulus: 196, shearModulus: 77.2 },
     physicalBasis: "ATI density and room-temperature elastic properties.",
     conditions: [
       {
@@ -72,6 +72,20 @@ export const materials = [
         basis:
           "ATI summary of AMS 5604 for this product. Strengths are minimums. Hardness is the specified range.",
         mechanical: { yield: 1170, tensile: 1310, hardnessCRange: "40–47 HRC" },
+      },
+      {
+        name: "Solution annealed · Condition A",
+        basis: "ATI typical values at room temperature. Elongation over 2 in.",
+        mechanical: { yield: 760, tensile: 1030, hardnessC: 33, elongation: 8 },
+        physical: { density: 7.75, modulus: 196, shearModulus: 77.2 },
+        treatment: [
+          ["Solution anneal", "1900–1950 °F (1040–1065 °C)."],
+          ["Cool", "Cool to room temperature."],
+          [
+            "Before service",
+            "Age to the specified condition. Condition A can fracture unpredictably.",
+          ],
+        ],
       },
     ],
     treatment: [
@@ -180,21 +194,40 @@ export const materials = [
     family: "Hot-work tool steel",
     sourceName: "Uddeholm Orvar Supreme technical brochure",
     source: orvar,
-    heatSource: orvarHeat,
     physical: { density: 7.8, modulus: 210, conductivity: 25 },
-    physicalBasis: "Uddeholm Orvar Supreme physical data at 20 °C.",
+    physicalBasis: "Orvar Supreme reference values at 20 °C and 45 ± 1 HRC.",
     conditions: [
       {
         name: "Hardened and tempered · 45 HRC",
+        heatSource: orvarHeat,
         basis:
           "Orvar Supreme (H13 ESR), approximate room-temperature mechanical properties.",
         mechanical: { yield: 1280, tensile: 1420, hardnessC: 45 },
       },
       {
         name: "Hardened and tempered · 52 HRC",
+        heatSource: orvarHeat,
         basis:
           "Orvar Supreme (H13 ESR), approximate room-temperature mechanical properties.",
         mechanical: { yield: 1520, tensile: 1820, hardnessC: 52 },
+      },
+      {
+        name: "Soft annealed · As supplied",
+        basis: "Orvar Supreme approximate delivery hardness.",
+        mechanical: { hardnessHB: 180 },
+        physical: { density: 7.8 },
+        physicalBasis: "Mass estimate uses Orvar Supreme density at 45 HRC.",
+        treatment: [
+          [
+            "Soft anneal",
+            "Protect against oxidation. Heat through to 1560 °F (850 °C).",
+          ],
+          [
+            "Furnace cool",
+            "Cool at about 18 °F/h (10 °C/h) to 1200 °F (650 °C).",
+          ],
+          ["Finish", "Air cool to room temperature."],
+        ],
       },
     ],
     treatment: [

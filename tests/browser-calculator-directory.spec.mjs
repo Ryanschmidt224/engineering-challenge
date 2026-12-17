@@ -301,11 +301,33 @@ test("Material properties connects condition-specific data and mass to the units
   await panel.getByLabel("Condition", { exact: true }).selectOption({ label: "H900 · AMS 5604 limits" });
   await expect(panel).toContainText("40–47 HRC");
   await panel.getByLabel("Part volume (in³)").fill("1");
-  await expect(panel.locator("output")).toHaveText("0.28 lb");
+  await expect(panel.locator("output")).toHaveText("0.2822 lb");
   await panel.getByLabel("Units", { exact: true }).selectOption({ label: "Metric" });
   await expect(panel).toContainText("1,170 MPa");
   await expect(panel.getByLabel("Part volume (cm³)")).toHaveValue("16.387064");
+  await expect(panel.locator("output")).toHaveText("127.983 g");
+  const condition = panel.getByLabel("Condition", { exact: true });
+  await condition.selectOption({ label: "Solution annealed · Condition A" });
+  await expect(panel).toContainText("33 HRC");
+  await expect(panel).toContainText("760 MPa");
+  await expect(panel).toContainText("1,030 MPa");
+  await expect(panel).toContainText("7.75 g/cm³");
   await expect(panel.locator("output")).toHaveText("126.9997 g");
+  await expect(panel).not.toContainText("Age harden");
+  await material.selectOption({ label: "H13 tool steel" });
+  await expect(panel).toContainText("45 HRC");
+  await condition.selectOption({ label: "Soft annealed · As supplied" });
+  await expect(panel).toContainText("180 HB");
+  await expect(panel).toContainText("Furnace cool");
+  await expect(panel).not.toContainText("Tensile yield");
+  await expect(panel).not.toContainText("Austenitize");
+  await expect(panel).not.toContainText("Elastic modulus");
+  await expect(panel.getByRole("link", { name: "Heat treatment guide" })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await condition.selectOption({ label: "Hardened and tempered · 52 HRC" });
+  await expect(panel).toContainText("Austenitize");
+  await expect(panel).toContainText("1,520 MPa");
+  await expect(panel.getByRole("link", { name: "Heat treatment guide" })).toBeVisible();
   await material.selectOption({ label: "A2 tool steel" });
   await expect(panel).toContainText("Compressive yield (0.2%)");
   await expect(panel.getByText("Tensile yield strength (0.2%)", { exact: true })).toHaveCount(0);
@@ -338,9 +360,21 @@ test("Plastics show grade data, mass and same-material bonding instructions", as
     await expect(bond).toBeVisible();
     await expect(panel.getByRole("link", { name: product })).toHaveAttribute("href", /^https:/);
     await expect(panel).toContainText(timing);
+    const bonding = panel.locator("section").filter({ has: page.getByRole("heading", { name: /^Bonding / }) });
+    await expect(bonding.getByText("Primer", { exact: true })).toBeVisible();
+    await expect(bonding).toContainText(
+      label === "PVC" ? "None specified for sheet." :
+      label === "Polycarbonate" ? "None specified." : "None required.",
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   }
+  const pipe = panel.getByRole("heading", { name: "PVC pipe and fittings" });
+  await expect(pipe).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Oatey Purple Primer" })).toHaveAttribute("href", /^https:\/\/www\.oatey\.com\//);
+  await expect(panel).toContainText("While primer is wet");
   await material.selectOption({ label: "Acetal" });
+  await expect(pipe).toBeHidden();
+  await expect(panel).not.toContainText("Oatey");
   await expect(panel).toContainText("65.5 MPa");
   await panel.getByLabel("Grade", { exact: true }).selectOption({ label: "Delrin homopolymer (POM-H)" });
   await expect(panel).toContainText("75.84 MPa");
