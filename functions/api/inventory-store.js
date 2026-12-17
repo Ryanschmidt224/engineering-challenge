@@ -21,7 +21,11 @@ const initial = "empty-v1";
 const routeSchema = `CREATE TABLE IF NOT EXISTS inventory_routes(
   owner_id TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('templates','batches')),
   id TEXT NOT NULL,payload TEXT NOT NULL CHECK(json_valid(payload)),PRIMARY KEY(owner_id,kind,id))`;
-const routeKinds = ["templates", "batches"];
+// A work order is a production run with its own routing snapshot. Store
+// these in the existing route ledger so old databases, the part-reference
+// guard, backups and the stock transaction share their existing boundaries.
+// Dispatch by record type before any legacy batch handler sees a row.
+const routeKinds = ["templates", "batches", "workOrders"];
 const kinds = ["items", "orders", "movements", ...routeKinds];
 const routesInstalled = async (db) =>
   !!(await db
@@ -51,6 +55,7 @@ export async function loadInventory(db, ownerId, view = "all") {
     movements: [],
     templates: [],
     batches: [],
+    workOrders: [],
   };
   if (!(await installed(db))) return data;
   const filter =
@@ -60,7 +65,8 @@ export async function loadInventory(db, ownerId, view = "all") {
         ? "AND kind!='movements'"
         : "";
   const withRoutes =
-    ["tasks", "workflow", "all"].includes(view) && (await routesInstalled(db));
+    ["tasks", "workflow", "all", "stock"].includes(view) &&
+    (await routesInstalled(db));
   const [head, records, routes] = await db.batch([
     statement(
       db,
@@ -79,7 +85,11 @@ export async function loadInventory(db, ownerId, view = "all") {
           statement(
             db,
             "SELECT kind,payload FROM inventory_routes WHERE owner_id=? " +
-              (view === "tasks" ? "AND kind='batches' " : "") +
+              (view === "stock"
+                ? "AND kind='batches' AND json_extract(payload,'$.recordType')='workOrder' AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
+                : view === "tasks"
+                  ? "AND kind='batches' "
+                  : "") +
               "ORDER BY rowid",
             ownerId,
           ),
@@ -93,8 +103,14 @@ export async function loadInventory(db, ownerId, view = "all") {
     for (const { kind, payload } of [
       ...records.results,
       ...(routes?.results || []),
-    ])
-      data[kind].push(JSON.parse(payload));
+    ]) {
+      const row = JSON.parse(payload);
+      const bucket =
+        kind === "batches" && row.recordType === "workOrder"
+          ? "workOrders"
+          : kind;
+      data[bucket].push(row);
+    }
   }
   return data;
 }
@@ -115,7 +131,9 @@ export async function commitInventory(db, identity, body, apply) {
     await db.batch(schema.map((sql) => db.prepare(sql)));
   }
   if (
-    ["saveTemplate", "startBatch"].includes(command.action) &&
+    ["saveTemplate", "startBatch", "releaseWorkOrder"].includes(
+      command.action,
+    ) &&
     !(await routesInstalled(db))
   )
     await db.prepare(routeSchema).run();
@@ -215,6 +233,7 @@ export async function commitInventory(db, identity, body, apply) {
   ];
   for (const kind of kinds)
     for (const entry of data[kind]) {
+      if (kind === "workOrders") entry.recordType = "workOrder";
       const payload = JSON.stringify(entry);
       if (snapshot.get(kind + entry.id) === payload) continue;
       const upsert =
@@ -232,7 +251,7 @@ export async function commitInventory(db, identity, body, apply) {
             gate +
             upsert,
           ownerId,
-          kind,
+          kind === "workOrders" ? "batches" : kind,
           entry.id,
           payload,
           ...gateValues,

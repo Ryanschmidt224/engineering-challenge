@@ -54,6 +54,8 @@ function lotLabel(state, command) {
 
 function selectOp(state, item, opId) {
   if (!opId) return null;
+  if (item.fields.manufacturing?.workOrders)
+    fail("Select a work order to run this operation.", 409);
   const operations = item.fields.manufacturing?.operations ?? [];
   const op = operations.find((row) => row.id === opId && row.title);
   if (!op) fail("Save the manufacturing operation first.", 409);

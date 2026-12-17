@@ -21,6 +21,9 @@ export function resumeWorkflow(ctx) {
   const uuid = (id) => /^[a-f0-9-]{36}$/i.test(id || "");
   const batch = query.get("batch"),
     operation = query.get("operation");
+  for (const key of ["workOrder", "reorder"])
+    if (uuid(query.get(key)) && query.get("item") === ctx.itemId)
+      return { [key]: query.get(key) };
   if (uuid(batch)) return { batch };
   if (uuid(operation)) return { operation };
   return null;
@@ -112,7 +115,7 @@ export function routeWorkspace({
   // The collapsed header also needs current handoffs. A project save invalidates
   // operation candidates, even if the inventory ledger did not change.
   function read() {
-    if (requested || saving) return;
+    if (requested || saving) return requested;
     const version = revision();
     loadedRevision = version;
     failed = null;
@@ -140,6 +143,7 @@ export function routeWorkspace({
           return read();
         updateSlots();
       });
+    return requested;
   }
   function update() {
     if (
@@ -184,7 +188,10 @@ export function routeWorkspace({
   }
   async function save(host, op, snapshot, command) {
     if (!host.isConnected || state !== snapshot || requested || saving)
-      throw Error("The workflow changed. Refresh before saving.");
+      throw Object.assign(
+        Error("The workflow changed. Refresh before saving."),
+        { status: 409 },
+      );
     if (
       draft.busy ||
       draft.dirty ||
@@ -368,6 +375,26 @@ export function routeWorkspace({
     mount(host, null, (context) => renderBatches(host, context, ui));
   }
   return {
+    get state() {
+      return state;
+    },
+    async refresh() {
+      await read();
+      if (failed) throw failed;
+      return state;
+    },
+    async changeJob(host, command, snapshot = state) {
+      if (
+        !state ||
+        snapshot?.revision !== state.revision ||
+        snapshot?.projectRevision !== state.projectRevision
+      )
+        throw Object.assign(
+          Error("Work orders changed. Refresh before saving."),
+          { status: 409 },
+        );
+      return save(host, null, state, command);
+    },
     batchFor(op) {
       return (
         activeBatch(op) ||

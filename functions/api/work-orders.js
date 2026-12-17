@@ -1,0 +1,347 @@
+// One released copy of the part's routing owns its own handoffs. The enclosing
+// inventory commit guards both the order and its final stock movement on retry.
+import { matchStock } from "../../assets/inventory-client.js";
+import { manufacturingReferences } from "../../assets/manufacturing/model.js";
+import {
+  operationStatus,
+  resolveEntry,
+} from "../../assets/manufacturing/workflow.js";
+import { projectNumber } from "../../assets/project-identity.js";
+import { stockPosition } from "../../assets/work-order-stock.js";
+import { applyInventory } from "./inventory-model.js";
+import { inventorySource } from "./inventory-source.js";
+import { itemContext, ownedProject, uuid } from "./project-state.js";
+import { validateRouteSources } from "./route-batches.js";
+import { assignment } from "./route-tasks.js";
+
+function fail(message, status = 400) {
+  throw Object.assign(Error(message), { status });
+}
+const key = (value) => value.normalize("NFKC").trim().toLowerCase();
+const open = (order) => !order.completedAt && !order.cancelledAt;
+const current = (order) =>
+  order.operations.find((op) => op.progress?.stage !== "completed");
+
+function quantity(value, unit, max = 1e9) {
+  if (
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > max ||
+    Math.round(value * 10000) / 10000 !== value
+  )
+    fail(
+      "Enter a quantity between 0 and " +
+        max +
+        " with up to four decimal places.",
+    );
+  if (key(unit) === "pcs" && !Number.isInteger(value))
+    fail("Enter a whole number of pieces.");
+  return value;
+}
+
+function stockForRelease(state, source, command, team, now) {
+  const stock = matchStock(state.items, source, true);
+  if (stock?.archived)
+    fail("Restore the stock item before releasing work.", 409);
+  if (command.stockId && stock?.id !== command.stockId)
+    fail("Choose the stock record for this part and unit.", 409);
+  if (
+    command.suggested &&
+    (!stock || !stockPosition(state, stock).needsReorder)
+  )
+    fail("The reorder point is already covered. Refresh inventory.", 409);
+  if (stock) return stock.id;
+  // A one-off build may deliberately skip inventory. Do not silently change
+  // that decision if a stock record is created after this order is released.
+  if (command.trackStock === false) return "";
+  // Match by part identity and unit. Duplicate SKU text never authorizes a link.
+  const sku =
+    source.sku.length <= 120 &&
+    !state.items.some((item) => key(item.sku) === key(source.sku))
+      ? source.sku
+      : "";
+  return applyInventory(
+    state,
+    {
+      action: "saveItem",
+      item: { ...source, sku, made: true },
+    },
+    team,
+    now,
+  ).itemId;
+}
+
+function operationsForRelease(plan, team) {
+  if (
+    plan?.workOrders !== true ||
+    !plan.operations.length ||
+    plan.operations.some((op) => !op.title)
+  )
+    fail(
+      "Save a manufacturing setup with named operations before releasing work.",
+      409,
+    );
+  return structuredClone(plan.operations).map((op) => {
+    op.sourceOpId = op.id;
+    op.id = crypto.randomUUID();
+    delete op.progress;
+    for (const [field, entries] of [
+      ["assignee", team.people],
+      ["vendor", team.vendors],
+    ]) {
+      const entry = resolveEntry(entries, op[field + "Id"], op[field]);
+      if (entry && !entry.archived) {
+        op[field + "Id"] = entry.id;
+        op[field] = entry.name;
+      }
+    }
+    return op;
+  });
+}
+
+async function release(db, identity, state, command, team, now, revisions) {
+  const { projectId, itemId, occurrenceId, projectRevision } = command;
+  if (![projectId, itemId, occurrenceId].every(uuid))
+    fail("Choose a saved, active part placement.");
+  const project = await ownedProject(db, projectId, identity.ownerId);
+  if (project.revision !== projectRevision)
+    fail(
+      "The project changed. Review the current setup before releasing work.",
+      409,
+    );
+  revisions.set(projectId, project.revision);
+  const { item, occurrence } = await itemContext(db, projectId, itemId, {
+    occurrenceId,
+  });
+  const { unit } = occurrence;
+  await validateRouteSources(
+    db,
+    identity.ownerId,
+    [{ projectId, itemId, occurrenceId, unit }],
+    revisions,
+  );
+  const source = await inventorySource(db, identity.ownerId, {
+    projectId,
+    itemId,
+    unit,
+  });
+  const qty = quantity(command.quantity, unit);
+  if (!qty) fail("Enter a quantity greater than zero.");
+  const plan = item.fields.manufacturing;
+  const operations = operationsForRelease(plan, team);
+  const refs = new Set(manufacturingReferences(plan, "instructions"));
+  const templates = (
+    JSON.parse(project.overview || "{}").manufacturingTemplates || []
+  ).filter((t) => refs.has(t.id));
+  if (templates.length !== refs.size)
+    fail("Review the missing setup instructions first.", 409);
+  const stockId = stockForRelease(state, source, command, team, now);
+  // Work orders, including cancellations, are retained in this owner's ledger.
+  const order = {
+    id: crypto.randomUUID(),
+    number: "WO-" + (1001 + state.workOrders.length),
+    projectId,
+    itemId,
+    occurrenceId,
+    sourceRevision: project.revision,
+    projectName: project.name,
+    projectNumber: projectNumber(project),
+    partName: item.name,
+    partNumber: item.part_number,
+    unit,
+    productId: source.productId,
+    stockId,
+    quantity: qty,
+    operations,
+    templates,
+    rate: plan.rate,
+    good: null,
+    createdAt: now,
+    createdBy: team.actorName,
+    updatedAt: now,
+    completedAt: "",
+    cancelledAt: "",
+  };
+  state.workOrders.push(order);
+  return { workOrderId: order.id };
+}
+
+// An operation may be on a shared PO. A completed line stays received even
+// when the rest of the PO is cancelled. An abandoned draft releases its lock.
+function linkedLine(state, order, op) {
+  for (const po of state.orders) {
+    const line = po.lines.find(
+      (l) => l.workOrderId === order.id && l.opId === op.id,
+    );
+    if (line && (po.status !== "cancelled" || line.received === line.quantity))
+      return line;
+  }
+}
+
+function edit(state, order, op, command, team) {
+  if (op.progress?.stage === "completed")
+    fail("Completed operations cannot be changed.", 409);
+  const locked = op.progress || linkedLine(state, order, op);
+  for (const [field, entries] of [
+    ["assignee", team.people],
+    ["vendor", team.vendors],
+  ]) {
+    const id = field + "Id",
+      value = command[id];
+    if (
+      value === undefined ||
+      (value === (op[id] || "") && (!op[field] || value))
+    )
+      continue;
+    if (locked)
+      fail(
+        "The assignment is locked after ordering or starting this operation.",
+        409,
+      );
+    if (field === "vendor" && op.source !== "outside")
+      fail("Only outside operations have vendors.");
+    const entry =
+      value === "" ? null : entries.find((e) => e.id === value && !e.archived);
+    if (value !== "" && !entry) fail("Choose an active " + field + ".");
+    op[field] = entry?.name || "";
+    if (entry) op[id] = entry.id;
+    else delete op[id];
+  }
+  for (const field of ["minutes", "actualCost"]) {
+    const value = command[field];
+    if (value === undefined) continue;
+    if (value !== null && (!Number.isFinite(value) || value < 0 || value > 1e9))
+      fail("Use a nonnegative time or cost up to 1,000,000,000.");
+    op[field] = value;
+  }
+  if (command.note !== undefined) {
+    if (
+      typeof command.note !== "string" ||
+      command.note.length > 2000 ||
+      command.note.includes("\0")
+    )
+      fail("Use up to 2,000 characters for the operation note.");
+    op.note = command.note.trim();
+  }
+}
+
+function advance(state, order, op, command, team, now) {
+  const { transition } = command;
+  const status = operationStatus(order.operations, op);
+  if (!status.action || status.action !== transition)
+    fail("Review the current operation before recording progress.", 409);
+  const { blocked } = assignment(team, op);
+  if (blocked) fail(blocked, 409);
+  const linked = linkedLine(state, order, op);
+  if (
+    linked &&
+    (transition !== "complete" || linked.received !== linked.quantity)
+  )
+    fail("Receive the outstanding items on the purchase order first.", 409);
+  const finish = transition === "complete" && op === order.operations.at(-1);
+  if (finish) {
+    const good = quantity(
+      command.good === undefined ? order.quantity : command.good,
+      order.unit,
+      order.quantity,
+    );
+    if (good && order.stockId)
+      applyInventory(
+        state,
+        {
+          action: "adjust",
+          itemId: order.stockId,
+          delta: good,
+          reason: "Production · " + order.number,
+        },
+        team,
+        now,
+      );
+    order.good = good;
+    order.completedAt = now;
+    order.completedBy = team.actorName;
+  }
+  const stage = {
+    order: "ordered",
+    receive: "received",
+    complete: "completed",
+  }[transition];
+  op.progress = {
+    stage,
+    events: [
+      ...(op.progress?.events || []),
+      { stage, at: now, by: team.actorName },
+    ],
+  };
+}
+
+export async function applyWorkOrder(
+  db,
+  identity,
+  state,
+  command,
+  team,
+  now,
+  revisions,
+) {
+  const { action, workOrderId, opId } = command;
+  if (!identity.admin && action !== "advanceWorkOrder")
+    fail("Only the owner can manage work orders.", 403);
+  if (action === "releaseWorkOrder")
+    return release(db, identity, state, command, team, now, revisions);
+
+  const order = state.workOrders.find((o) => o.id === workOrderId);
+  const op = order?.operations.find((o) => o.id === opId);
+  if (
+    !identity.admin &&
+    (!order ||
+      !open(order) ||
+      !identity.personId ||
+      !op ||
+      op !== current(order) ||
+      !team.people.some(
+        (person) =>
+          person.id === identity.personId &&
+          !person.archived &&
+          op.assigneeId === person.id,
+      ))
+  )
+    fail("Task unavailable.", 404);
+  if (!order || !open(order))
+    fail("This work order is closed or unavailable.", 409);
+  await validateRouteSources(db, identity.ownerId, [order], revisions);
+  if (order.stockId && matchStock(state.items, order)?.id !== order.stockId)
+    fail("Restore the stock item for this work order.", 409);
+  if (action === "cancelWorkOrder") {
+    if (
+      state.orders.some(
+        (po) =>
+          ["draft", "ordered", "partial"].includes(po.status) &&
+          po.lines.some(
+            (l) => l.workOrderId === workOrderId && l.received < l.quantity,
+          ),
+      )
+    )
+      fail(
+        "Resolve open purchase order lines before cancelling this work order.",
+        409,
+      );
+    order.cancelledAt = now;
+    order.cancelledBy = team.actorName;
+  } else {
+    if (!op) fail("Choose an operation from this work order.", 409);
+    if (action === "editWorkOrder") edit(state, order, op, command, team);
+    else if (action === "advanceWorkOrder")
+      advance(state, order, op, command, team, now);
+    else fail("Unknown work order action.");
+  }
+  order.updatedAt = now;
+  const next = open(order) && current(order);
+  return {
+    workOrderId,
+    next:
+      identity.admin && next
+        ? (next.assignee || "Unassigned") + " · " + next.title
+        : "",
+  };
+}

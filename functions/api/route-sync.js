@@ -173,7 +173,34 @@ export async function routeSync(
       await validateRouteSources(db, identity.ownerId, sources, validated);
     }
   }
-  const changes = transitions(state, command, snapshot);
+  // The inventory gate covers both the purchase order and each job.
+  // Never advance the shared setup or bump a project editor's revision for
+  // a change that belongs exclusively to a released work order.
+  const changes = [];
+  const jobSources = [];
+  for (const change of transitions(state, command, snapshot)) {
+    const { ref, kind } = change;
+    if (!ref.workOrderId) {
+      changes.push(change);
+      continue;
+    }
+    const job = state.workOrders?.find((w) => w.id === ref.workOrderId);
+    if (
+      !job ||
+      job.projectId !== ref.projectId ||
+      job.itemId !== ref.itemId ||
+      job.occurrenceId !== ref.occurrenceId ||
+      job.unit !== ref.unit ||
+      job.cancelledAt ||
+      job.completedAt ||
+      ref.stockId
+    )
+      conflict();
+    if (kind !== "cancel" && kind !== "order") jobSources.push(job);
+    if (syncOperation(job, change, identity, now)) job.updatedAt = now;
+  }
+  if (jobSources.length)
+    await validateRouteSources(db, identity.ownerId, jobSources, validated);
   // A stale client must never post inventory and advance the job with one
   // click. A receipt makes Complete available through the normal task API.
   if (command.completeOperation === true)

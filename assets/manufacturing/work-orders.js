@@ -1,0 +1,409 @@
+import { node } from "../workshop-ui.js";
+import { action, edit, field } from "./controls.js";
+import { matchStock } from "../inventory-client.js";
+import { resolveEntry } from "./workflow.js";
+import { productionSetup } from "./model.js";
+import { linkedOrder } from "./route-po-model.js";
+import { openWorkOrder } from "./work-order-dialog.js";
+
+const read = (label, fn) => action(label, fn, { read: true });
+const closed = (order) => order.completedAt || order.cancelledAt;
+const day = (value) => new Date(value).toLocaleDateString();
+const qty = (value, unit) => value + " " + unit;
+
+function stepState(state, order, op) {
+  const person = resolveEntry(state.team.people, op.assigneeId, op.assignee);
+  const po = linkedOrder(state.orders, {
+    projectId: order.projectId,
+    itemId: order.itemId,
+    opId: op.id,
+  });
+  const line = po?.lines.find((row) => row.opId === op.id);
+  if (line && line.received === line.quantity) return "Received";
+  if (po?.status === "draft") return "Draft PO";
+  if (line?.received) return "Partially received";
+  if (op.progress?.stage === "received") return "Received";
+  if (op.progress?.stage === "ordered") return "Awaiting vendor";
+  if (!person || person.archived) return "Needs assignee";
+  if (op.source === "outside")
+    return op.vendor ? "Ready to order" : "Needs vendor";
+  return op.minutes > 0 ? "In progress" : "Ready";
+}
+function orderList(rows, state, open, past) {
+  const list = node("div", "", "wo-rows");
+  const headings = past
+    ? ["Work order", "Qty", "Closed", "Good qty", "Status"]
+    : ["Work order", "Qty", "Current operation", "Assigned to", "Status"];
+  function fill(row, values) {
+    for (const [i, value] of values.entries()) {
+      const span = node("span", value);
+      span.dataset.label = headings[i];
+      row.append(span);
+    }
+    list.append(row);
+  }
+  fill(node("div", "", "wo-head"), headings);
+  for (const order of rows) {
+    const row = read("", () => open(order));
+    row.classList.add("wo-row");
+    row.setAttribute("aria-label", "Open " + order.number);
+    row.setAttribute("aria-haspopup", "dialog");
+    const values = [order.number, qty(order.quantity, order.unit)];
+    if (past)
+      values.push(
+        day(closed(order)),
+        order.good ?? "—",
+        order.cancelledAt ? "Cancelled" : "Complete",
+      );
+    else {
+      const op = order.operations.find(
+        (o) => o.progress?.stage !== "completed",
+      );
+      if (!op) continue;
+      const owner = resolveEntry(state.team.people, op.assigneeId, op.assignee);
+      values.push(
+        order.operations.indexOf(op) + 1 + ". " + op.title,
+        owner?.name || op.assignee || "Unassigned",
+        stepState(state, order, op),
+      );
+    }
+    row.setAttribute("aria-description", values.slice(1).join(", "));
+    fill(row, values);
+  }
+  return list;
+}
+
+export function workOrderSection({
+  ctx,
+  item,
+  occurrence,
+  selection,
+  section,
+  draft,
+  routes,
+  nav,
+  content,
+  defaultQuantity,
+  resume,
+}) {
+  const { projectId } = ctx;
+  const production = !!draft.plan.workOrders;
+  const top = node("div", "", "wo-top"),
+    host = node("div", "", "wo-dialog-host"),
+    archive = node("details", "", "wo-archive");
+  nav.before(top);
+  content.append(host, archive);
+  const error = node("div", "", "wo-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  top.after(error);
+  let rendered,
+    requested = resume,
+    editing = false,
+    releaseButton,
+    creating = false,
+    converted = false;
+  function ready() {
+    return (
+      routes.ready &&
+      !draft.busy &&
+      !draft.error &&
+      !draft.dirty &&
+      !creating &&
+      !ctx.client.hasPendingChanges
+    );
+  }
+  function problem(e) {
+    error.hidden = false;
+    error.textContent = e.message;
+    if (e.status === 409 || e.uncertain)
+      error.append(
+        " ",
+        read("Refresh", async () => {
+          try {
+            await routes.refresh();
+            error.hidden = true;
+          } catch (error) {
+            problem(error);
+          }
+        }),
+      );
+  }
+  async function convert() {
+    if (!ready()) return;
+    const { plan } = draft;
+    try {
+      if (plan.operations.some((op) => routes.locked(op)))
+        throw Error(
+          "Resolve the open purchase order or batch before switching.",
+        );
+      const next = productionSetup(plan);
+      if (
+        !(await window.BSConfirmation.open({
+          title: "Use work orders?",
+          message:
+            "Keep this setup and its history. New work will appear in My tasks only after you release a work order. This change is permanent for this part.",
+          confirmLabel: "Use work orders",
+        }))
+      )
+        return;
+      if (!ready()) throw Error("Wait for changes to save and try again.");
+      converted = true;
+      Object.assign(plan, next);
+      await draft.save();
+      if (!draft.error) await ctx.refresh();
+    } catch (e) {
+      problem(e);
+    }
+  }
+
+  function open(order) {
+    if (host.querySelector("dialog[open]")) return;
+    const state = routes.state;
+    const live = state?.workOrders.find((o) => o.id === order.id);
+    if (!live) return;
+    openWorkOrder({
+      ctx,
+      item,
+      occurrence,
+      host,
+      state,
+      order: live,
+      refresh: routes.refresh,
+      change: (command, snapshot) => routes.changeJob(host, command, snapshot),
+    });
+  }
+
+  function releaseForm(state, stock, suggested, target) {
+    editing = true;
+    const form = edit(node("form", "", "wo-release"));
+    const count = field(
+      "Order quantity",
+      stock?.reorderQty || draft.plan.quantity || defaultQuantity,
+      null,
+      { kind: "number", required: true },
+    );
+    const pieces = occurrence.unit.toLowerCase() === "pcs";
+    count.min = count.step = pieces ? "1" : "0.0001";
+    count.max = "1000000000";
+    const label = node("label", "Order quantity");
+    label.append(count, node("span", occurrence.unit));
+    const track = node("input");
+    track.type = "checkbox";
+    track.checked = true;
+    const option = node("label");
+    option.append(track, "Track finished parts in inventory");
+    const cancel = action("Cancel", () => {
+      editing = false;
+      target.replaceChildren();
+      target.previousElementSibling?.querySelector("button")?.focus();
+    });
+    const submit = action("Release work order");
+    submit.type = "submit";
+    submit.classList.add("mfg-advance");
+    form.append(label);
+    if (!stock) form.append(option);
+    form.append(cancel, submit);
+    const incomplete = draft.plan.operations.filter(
+      (op) =>
+        op.source === "outside" &&
+        op.specs?.fields.some(
+          (f) =>
+            (f.required && !f.value && !f.seeDrawing) ||
+            (f.seeDrawing && !op.specs.drawingId),
+        ),
+    );
+    if (incomplete.length)
+      form.append(
+        node(
+          "p",
+          "Before ordering, check required specifications and drawings for " +
+            incomplete.map((op) => op.title).join(", ") +
+            ". A released order keeps this setup.",
+          "mfg-secondary",
+        ),
+      );
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (creating) return;
+      if (!ready()) {
+        problem(Error("Wait for the current changes to save."));
+        return;
+      }
+      error.hidden = true;
+      creating = true;
+      submit.disabled = cancel.disabled = true;
+      try {
+        const latest = await routes.changeJob(
+          host,
+          {
+            action: "releaseWorkOrder",
+            projectId,
+            itemId: item.id,
+            occurrenceId: occurrence.id,
+            projectRevision: state.projectRevision,
+            quantity: count.valueAsNumber,
+            suggested,
+            trackStock: track.checked,
+            ...(stock ? { stockId: stock.id } : {}),
+          },
+          state,
+        );
+        const order = latest.workOrders?.find(
+          (o) => o.id === latest.workOrderId,
+        );
+        if (!order)
+          throw Error("Work order saved. Reload the part to view it.");
+        editing = false;
+        open(order);
+      } catch (e) {
+        problem(e);
+      } finally {
+        creating = false;
+        submit.disabled = cancel.disabled = false;
+        update("operations");
+      }
+    };
+    target.replaceChildren(form);
+    count.focus({ preventScroll: true });
+    count.select();
+  }
+  function paint(state) {
+    editing = false;
+    top.replaceChildren();
+    const rows = (state.workOrders || []).filter(
+      (o) => o.projectId === projectId && o.itemId === item.id,
+    );
+    const active = rows.filter((o) => !closed(o)),
+      past = rows
+        .filter(closed)
+        .sort((a, b) => closed(b).localeCompare(closed(a)));
+    const stock = matchStock(
+      state.items,
+      {
+        projectId,
+        itemId: item.id,
+        productId: selection?.product_id,
+        unit: occurrence.unit,
+      },
+      true,
+    );
+    const needed = !!stock?.needsReorder;
+    const bar = node("div", "", "wo-bar"),
+      form = node("div");
+    if (active.length) bar.append(node("strong", "Active work orders"));
+    if (needed)
+      bar.append(
+        node(
+          "span",
+          "Reorder " +
+            qty(stock.reorderQty, stock.unit) +
+            " · Projected " +
+            stock.projected +
+            " · Reorder point " +
+            stock.minStock,
+          "wo-suggestion",
+        ),
+      );
+    if (!production) {
+      releaseButton = action("Use work orders", convert);
+      bar.append(node("span", "Single build", "mfg-secondary"), releaseButton);
+      top.append(bar);
+      return;
+    }
+    releaseButton = action(
+      needed ? "Review work order" : "New work order",
+      () => {
+        if (!ready()) return;
+        if (editing) form.querySelector("input")?.focus();
+        else releaseForm(state, stock, needed, form);
+      },
+    );
+    releaseButton.classList.add("mfg-add");
+    bar.append(releaseButton);
+    top.append(bar, form);
+    if (active.length) top.append(orderList(active, state, open, false));
+    const prev = draft.plan.previousRun || [],
+      builds = draft.plan.builds;
+    archive.replaceChildren(node("summary", "Production history"));
+    archive.hidden = !past.length && !builds.length && !prev.length;
+    if (past.length) archive.append(orderList(past, state, open, true));
+    if (prev.length) {
+      archive.append(node("strong", "Previous build"));
+      for (const op of prev) {
+        const event = op.progress.events.at(-1);
+        archive.append(
+          node(
+            "div",
+            [op.title, op.vendor, op.assignee, day(event.at), event.by]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        );
+      }
+    }
+    for (const build of [...builds].reverse()) {
+      const old = node("details");
+      old.append(node("summary", build.date + " · " + build.good + " good"));
+      for (const line of build.entries)
+        old.append(
+          node("div", line.title + " · " + (line.minutes ?? "—") + " min"),
+        );
+      if (build.notes) old.append(node("div", build.notes));
+      archive.append(old);
+    }
+    if (requested?.workOrder || requested?.reorder) {
+      const initial = requested;
+      requested = null;
+      requestAnimationFrame(() => {
+        if (!host.isConnected) return;
+        if (initial.workOrder) {
+          const order = rows.find((o) => o.id === initial.workOrder);
+          if (order) open(order);
+          else
+            problem(
+              Error("This work order is not available for the selected part."),
+            );
+        } else if (needed && stock.id === initial.reorder) {
+          releaseForm(state, stock, true, form);
+          if (!section.root.closest(".is-editing"))
+            problem(
+              Error("Choose Edit page to review and release this work order."),
+            );
+        } else problem(Error("This item no longer needs a work order."));
+      });
+    }
+  }
+  function update(view) {
+    top.hidden = view !== "operations";
+    if (view !== "operations" || converted) return;
+    const state = routes.state;
+    if (routes.unavailable) {
+      error.hidden = false;
+      error.replaceChildren(
+        "Work orders could not be loaded. ",
+        read("Retry", async () => {
+          try {
+            await routes.refresh();
+            error.hidden = true;
+          } catch (e) {
+            problem(e);
+          }
+        }),
+      );
+    }
+    if (!state) return;
+    if (rendered !== state) {
+      rendered = state;
+      paint(state);
+    }
+    if (releaseButton) {
+      const named = draft.plan.operations.some((op) => op.title);
+      releaseButton.hidden = production && !named;
+      releaseButton.disabled = !ready();
+      if (production)
+        top.hidden = !named && !top.querySelector(".wo-rows,.wo-suggestion");
+    }
+  }
+  return { update };
+}

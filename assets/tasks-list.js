@@ -29,6 +29,7 @@ function workLink(task, text) {
   });
   if (task.occurrenceId) query.set("occurrence", task.occurrenceId);
   if (task.batchId) query.set("batch", task.batchId);
+  if (task.workOrderId) query.set("workOrder", task.workOrderId);
   link.href = "/project.html?" + query;
   return link;
 }
@@ -181,7 +182,9 @@ function taskRow(data, task, update) {
   row.dataset.taskId = task.opId;
   const part = node("div", "", "tasks-part");
   const purchase = isOrder(task);
-  const subject = purchase ? task.partNumber : partName(task);
+  const subject = purchase
+    ? task.partNumber
+    : [task.workOrderNumber, partName(task)].filter(Boolean).join(" · ");
   part.append(
     data.admin ? workLink(task, subject) : node("strong", subject),
     node("span", purchase ? task.vendor : projectName(task)),
@@ -233,7 +236,13 @@ function taskRow(data, task, update) {
     operation.append(
       node(
         "span",
-        ["Step " + task.position, task.quantity, source]
+        [
+          "Step " +
+            task.position +
+            (task.stepCount ? " of " + task.stepCount : ""),
+          task.quantity,
+          source,
+        ]
           .filter(Boolean)
           .join(" · "),
       ),

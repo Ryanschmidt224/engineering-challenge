@@ -4,7 +4,8 @@ import { emptyManufacturing, normalizeManufacturing } from "./model.js";
 
 const drafts = new WeakMap();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const savedPlan = (item) => item?.fields?.manufacturing ?? emptyManufacturing();
+const savedPlan = (item) =>
+  item?.fields?.manufacturing ?? { ...emptyManufacturing(), workOrders: true };
 const templatesFrom = (state) => {
   const overview = state.project.overview;
   return (

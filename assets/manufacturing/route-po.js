@@ -22,6 +22,7 @@ const labels = {
   ordered: "Ordered",
   partial: "Partially received",
   received: "Received",
+  cancelled: "Cancelled",
 };
 const group = (...nodes) => {
   const wrap = node("div", "", "rpo-group");
@@ -178,7 +179,10 @@ function choiceTable(draft, choices, focus, redraw, warn) {
     const price =
       entry.unitCents == null ? "" : (entry.unitCents / 100).toFixed(2);
     if (!line) {
-      cell("Purchase", entry.service ? "Service" : "Part");
+      cell(
+        "Purchase",
+        entry.service ? "Service" : c.workOrderId ? "Material" : "Part",
+      );
       cell("Qty", c.quantity + " " + c.unit);
       cell("USD / unit", price ? "$" + price : "—");
       cell("Amount", "—");
@@ -187,7 +191,7 @@ function choiceTable(draft, choices, focus, redraw, warn) {
       const mode = select(
         title + " purchase type",
         [
-          ["part", "Part"],
+          ["part", line.workOrderId ? "Material" : "Part"],
           ["service", "Service"],
         ],
         line.service ? "service" : "part",
@@ -271,7 +275,9 @@ function lineSummary(line, candidate = line) {
     spread(
       lineName(candidate),
       group(
-        muted(line.service ? "Service" : "Part"),
+        muted(
+          line.service ? "Service" : line.workOrderId ? "Material" : "Part",
+        ),
         node(
           "span",
           line.quantity + " " + candidate.unit + " × " + usd(line.unitCents),
@@ -360,7 +366,11 @@ function orderSheet(root, source, order, receiving) {
   if (order?.expectedDate) row("Requested delivery", order.expectedDate);
   if (order?.reference) row("Vendor reference", order.reference);
   row(
-    (line.service ?? newLine(source).service) ? "Service" : "Item",
+    (line.service ?? newLine(source).service)
+      ? "Service"
+      : line.workOrderId
+        ? "Material"
+        : "Item",
     partTitle(line),
   );
   if (!receiving && line.specs?.length) {
@@ -525,7 +535,10 @@ function orderView(
       actions.append(
         action("Close order", () => toggle("closed"), { read: true }),
       );
-    if (order.lines.some((l) => !l.batchId && outstanding(l) > 0))
+    if (
+      order.status !== "cancelled" &&
+      order.lines.some((l) => !l.batchId && outstanding(l) > 0)
+    )
       actions.append(primary("Receive items", () => toggle("receive")));
   }
   root.append(actions);
@@ -787,7 +800,11 @@ export function renderRoutePO(container, context) {
     if (mode === "review") review(root, draft, choices);
     else root.append(choiceTable(draft, choices, key, draw, warn));
     root.append(
-      muted("Part receipts add stock. Service receipts leave stock unchanged."),
+      muted(
+        draft.lines.some((line) => line.workOrderId)
+          ? "Material and service receipts leave finished stock unchanged. Tracked parts enter stock when their work order is complete."
+          : "Part receipts add stock. Service receipts leave stock unchanged.",
+      ),
     );
     const actions = spread();
     if (mode === "review")

@@ -1,3 +1,4 @@
+import { workOrderSection } from "./work-orders.js";
 import { setupWindow, handoffControls } from "./traveler.js";
 import { operationInfo, completedSteps, showTimeline } from "./progress.js";
 import { displayFields, showBatches } from "./display.js";
@@ -36,6 +37,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     return document.createDocumentFragment();
   const draft = manufacturingSession(ctx, item);
   const resume = resumeWorkflow(ctx);
+  const setupOnly = !!draft.plan.workOrders;
   const section = window.BSUI.section({
     title: "Manufacturing",
     role: "manufacturing",
@@ -55,9 +57,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   status.setAttribute("role", "status");
   status.append(message, retry);
-  const operations = action("Operations", () => switchView("operations"), {
-    read: true,
-  });
+  const operations = action(
+    setupOnly ? "Manufacturing setup" : "Operations",
+    () => switchView("operations"),
+    {
+      read: true,
+    },
+  );
   const batches = action("Batches", () => switchView("batches"), {
     read: true,
   });
@@ -71,10 +77,16 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   add.setAttribute("aria-expanded", "false");
   const nav = node("div", "", "mfg-toolbar");
 
-  tabs.append(operations, batches, builds);
+  tabs.append(operations, batches);
+  if (!setupOnly) tabs.append(builds);
   nav.append(tabs, add);
   const panel = node("div");
-  const book = setupWindow({ item, close: closeBook, select: chooseOperation });
+  const book = setupWindow({
+    item,
+    close: closeBook,
+    select: chooseOperation,
+    setupOnly,
+  });
   const { dialog, notice, pages, sheet, footer } = book;
   const entryDrafts = new Map(),
     estimateState = {},
@@ -120,6 +132,19 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       switchView("batches");
       section.root.scrollIntoView({ block: "start" });
     },
+  });
+  const production = workOrderSection({
+    ctx,
+    item,
+    occurrence,
+    selection,
+    section,
+    draft,
+    routes,
+    nav,
+    content,
+    defaultQuantity,
+    resume,
   });
   mountAttentionSummary(ctx, section, {
     prepare(key) {
@@ -335,6 +360,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   }
   function updateTasks() {
     reflectBatches();
+    production.update(view);
     if (view !== "operations") return;
     const data = entries();
     for (const entry of data) operationRoot(entry.op)?.update(entry);
@@ -348,11 +374,14 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   }
   function renderOperations() {
     const list = node("div", "", "mfg-table");
+    if (setupOnly) list.classList.add("wo-plan");
     if (!steps.length)
       list.append(node("p", "No manufacturing operations yet.", "mfg-empty"));
     else {
       const head = node("div", "", "mfg-head");
-      for (const title of ["Operation", "Assigned to", "Status"])
+      for (const title of setupOnly
+        ? ["Operation", "Source / vendor"]
+        : ["Operation", "Assigned to", "Status"])
         head.append(node("span", title));
       list.append(head);
       steps.forEach((op, index) => {
@@ -372,13 +401,25 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         );
         const owner = node("span", "", "mfg-owner"),
           state = node("span", "", "mfg-state");
-        reveal.append(title, owner, state);
+        if (setupOnly) reveal.append(title, node("span", "", "wo-source"));
+        else reveal.append(title, owner, state);
         root.append(reveal);
         if (!op.progress && steps.length > 1)
           operationGrip(reveal, root, list, (id, after) =>
             moveOperation(op, id, after),
           );
         root.update = (entry) => {
+          if (setupOnly) {
+            const source =
+              op.source === "outside"
+                ? directory.current("vendors", op)?.name ||
+                  op.vendor ||
+                  "Outside vendor"
+                : "In house";
+            reveal.lastElementChild.textContent = source;
+            reveal.setAttribute("aria-description", source);
+            return;
+          }
           root.dataset.bucket = entry.bucket;
           if (entry.current) root.setAttribute("aria-current", "step");
           else root.removeAttribute("aria-current");
@@ -424,6 +465,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   function chooseOperation(op) {
     if (selected === op || !mayLeave()) return;
     const purchase =
+      !setupOnly &&
       op.source === "outside" &&
       !routes.activeBatch(op) &&
       (routes.status(op) ||
@@ -465,7 +507,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       return button;
     }
     pageButton("General");
-    if (outside) pageButton("Purchase order");
+    if (outside && !setupOnly) pageButton("Purchase order");
     for (const [i, s] of (op.setups || []).entries())
       pageButton("Setup " + (i + 1), s.id).title = s.title;
     pageButton("Time & cost");
@@ -485,18 +527,31 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         pages.append(create);
       }
     }
-    controls = handoffControls({
-      book,
-      ctx,
-      draft,
-      op,
-      routes,
-      directory,
-      entryDrafts,
-      close: closeBook,
-      select: chooseOperation,
-      refresh: render,
-    });
+    if (setupOnly) {
+      const enable = action(
+        "Edit to update",
+        () => dialog.closest(".project-part-page")?.bsEditPage(),
+        { read: true },
+      );
+      enable.classList.add("mfg-enable-edit");
+      footer.replaceChildren(
+        node("span", "Changes apply to future orders.", "mfg-hint"),
+        enable,
+        action("Close", closeBook, { read: true }),
+      );
+    } else
+      controls = handoffControls({
+        book,
+        ctx,
+        draft,
+        op,
+        routes,
+        directory,
+        entryDrafts,
+        close: closeBook,
+        select: chooseOperation,
+        refresh: render,
+      });
     if (setup)
       sheet.append(
         setupPage(ctx, draft, op, setup, {
@@ -679,12 +734,26 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       location = node("span");
     const entries = [
       ["source", "Source", source],
-      ["assignee", outside ? "Buyer" : "Assigned to", assignee],
+      [
+        "assignee",
+        setupOnly
+          ? outside
+            ? "Default buyer"
+            : "Default assignee"
+          : outside
+            ? "Buyer"
+            : "Assigned to",
+        assignee,
+      ],
       ["task", "Task status", task],
       ["po", "PO number", po],
       ["location", "Location", location],
       ...prices(op),
-    ].map(([key, name, element]) => [key, property(name, element)]);
+    ]
+      .filter(
+        ([key]) => !setupOnly || !["task", "po", "location"].includes(key),
+      )
+      .map(([key, name, element]) => [key, property(name, element)]);
     const shown = displayFields(Math.min(948, window.innerWidth - 24));
     for (const [key, el] of entries)
       (shown.has(key) ? fields : more).append(el);
@@ -716,6 +785,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           ),
         ),
       );
+    if (setupOnly) {
+      sheet.append(details);
+      more.hidden = !more.querySelector(".mfg-property");
+      return;
+    }
     const timeline = node("div");
     sheet.append(details, timeline);
     routes.mountOperation(

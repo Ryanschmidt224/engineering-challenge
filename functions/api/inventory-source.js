@@ -106,3 +106,73 @@ export async function inventorySource(db, ownerId, source) {
     quantity: item ? item.quantity : 1,
   };
 }
+
+// Resolve supply from today's project parts. A saved stock record may
+// predate work orders, have a different source now or belong to an archived
+// assembly. Walk up from just the requested placements to active roots.
+const productionSources = `WITH RECURSIVE
+  requested(idx, project_id, item_id, unit, product_id) AS (
+    SELECT key, json_extract(value,'$[0]'), json_extract(value,'$[1]'),
+      json_extract(value,'$[2]'), json_extract(value,'$[3]') FROM json_each(?)
+  ),
+  parents(idx, project_id, placement, parent_id) AS (
+    SELECT r.idx, i.project_id, o.id, o.parent_id FROM requested r
+    JOIN engine_projects p ON p.id=r.project_id AND p.owner_id=? AND p.restore_job_id IS NULL
+    JOIN engine_items i ON i.project_id=p.id AND i.id=r.item_id
+    JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
+    LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
+    WHERE i.kind='part' AND i.is_assembly=0 AND o.removed_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
+      AND COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
+      AND COALESCE(s.product_id,'')=r.product_id
+    UNION
+    SELECT a.idx, a.project_id, a.placement, o.parent_id FROM parents a
+    JOIN engine_occurrences o ON o.project_id=a.project_id AND o.id=a.parent_id
+    WHERE o.removed_at IS NULL
+  )
+  SELECT idx, MIN(placement) AS placement FROM parents WHERE parent_id IS NULL GROUP BY idx`;
+
+export async function resolveProductionStock(db, ownerId, data, source) {
+  const linked = data.items.filter((item) => item.projectId && item.itemId);
+  if (source?.projectId) linked.push(source);
+  if (!linked.length) return;
+  for (const item of linked) {
+    item.made = false;
+    delete item.productionOccurrenceId;
+  }
+  if (!(await projectEngineSchemaReady(db))) return;
+  const refs = linked.map((item) => [
+    item.projectId,
+    item.itemId,
+    item.unit,
+    item.productId || "",
+  ]);
+  const { results } = await statement(
+    db,
+    productionSources,
+    JSON.stringify(refs),
+    ownerId,
+  ).all();
+  for (const { idx, placement } of results) {
+    linked[idx].made = true;
+    linked[idx].productionOccurrenceId = placement;
+  }
+}
+
+export async function validateReorderSettings(db, ownerId, state, item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return;
+  const prior = item.id && state.items.find((s) => s.id === item.id);
+  if (!item.id && (item.projectId || item.itemId || item.productId)) {
+    const source = await inventorySource(db, ownerId, item);
+    for (const key of ["projectId", "productId", "itemId", "unit"])
+      item[key] = source[key];
+  }
+  // Do not trust a supply flag sent by a stock editor. Existing archived
+  // links can still be relabeled or have planning turned off.
+  item.made = false;
+  if (item.reorderQty || item.committed) {
+    const ref = { ...(prior || item) };
+    await resolveProductionStock(db, ownerId, { items: [ref] });
+    item.made = ref.made === true;
+  }
+}

@@ -8,6 +8,7 @@ import { itemSupply } from "../../assets/project-sourcing.js";
 import {
   orderTasks,
   advanceOrderTask,
+  advanceWorkOrderTask,
   advanceRouteTask,
   draftBatchesTask,
 } from "./inventory.js";
@@ -72,8 +73,8 @@ function canUndo(ops, index, linked, posted) {
   );
 }
 
-// Walk active placements once, including quantities of parent assemblies. A
-// shared part has one plan and one queue, even if its BOM has several units.
+// Single builds use the combined BOM quantity. Released work orders use
+// their own quantity and the specific placement that authorized the run.
 const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit FROM engine_occurrences o
  JOIN engine_projects p ON p.id=o.project_id WHERE p.owner_id=? AND p.restore_job_id IS NULL
@@ -91,7 +92,9 @@ const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  GROUP_CONCAT(trim(printf('%.10g',quantity)||' '||unit), ' + ') AS quantity FROM totals GROUP BY project_id,item_id
 )
 SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
- i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,json_extract(i.fields,'$.manufacturing.operations') AS operations
+ i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,
+ CASE WHEN json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
+ THEN json_extract(i.fields,'$.manufacturing.operations') END AS operations
  FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
  JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
  LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
@@ -112,75 +115,110 @@ export async function listTasks(db, identity, inventory) {
       ? await loadInventory(db, ownerId, "tasks")
       : { batches: [], orders: [] });
   const { managed, received } = routeLinks(state);
-  const batchPlacements = JSON.stringify([
-    ...new Set(state.batches.map((b) => b.occurrenceId)),
-  ]);
-  for (const row of db ? await rows(db, query, ownerId, batchPlacements) : []) {
+  const placements = new Set(state.batches.map((b) => b.occurrenceId));
+  const ordersByPart = new Map();
+  for (const order of state.workOrders ?? []) {
+    if (order.cancelledAt) continue;
+    const key = order.projectId + "/" + order.itemId;
+    placements.add(order.occurrenceId);
+    if (!ordersByPart.has(key)) ordersByPart.set(key, []);
+    ordersByPart.get(key).push(order);
+  }
+  const scope = JSON.stringify([...placements]);
+  for (const row of db ? await rows(db, query, ownerId, scope) : []) {
+    const key = row.project_id + "/" + row.id;
     const linked = (op) => managed(row.project_id, row.id, op.id);
     if (row.batch_occurrences)
-      activeParts.set(row.project_id + "/" + row.id, {
+      activeParts.set(key, {
         name: row.project_name,
         number: projectNumber(row),
         partName: row.name,
         partNumber: row.part_number ?? "",
         placements: new Set(row.batch_occurrences.split(",")),
       });
-    const ops = (JSON.parse(row.operations) ?? []).filter((op) => op.title);
-    for (const [i, op] of ops.entries()) {
-      if (linked(op)) continue;
-      const { person, vendor, blocked } = assignment(directory, op);
-      if (!admin && (!person || person.id !== personId || person.archived))
-        continue;
-      const state = operationStatus(ops, op);
-      const events = op.progress?.events ?? [];
-      const problem = state.bucket === "completed" ? "" : blocked;
-      const action = problem ? null : state.action;
-      const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
-      tasks.push({
-        projectId: row.project_id,
-        projectName: row.project_name,
-        projectNumber: projectNumber(row),
-        itemId: row.id,
-        occurrenceId: row.occurrence_id,
-        partNumber: row.part_number ?? "",
-        partName: row.name,
-        opId: op.id,
-        title: op.title,
-        position: i + 1,
-        quantity: row.quantity === "1 pcs" ? "1 pc" : row.quantity,
-        source: op.source,
-        assignee: person?.name || op.assignee || "",
-        assigneeId: person?.id ?? null,
-        vendor: vendor?.name || op.vendor || "",
-        ...state,
-        label:
-          problem && state.bucket === "ready"
-            ? !person || person.archived
-              ? "Needs assignee"
-              : "Needs vendor"
-            : state.label,
-        action,
-        actionLabel: actions[action] || "",
-        blocked: admin
-          ? problem
-          : problem
-            ? "Contact the owner to update this assignment."
-            : "",
-        next: stepName(identity, ops, i + 1),
-        waitingFor: stepName(identity, ops, i - 1),
-        revision: row.revision,
-        notificationId:
-          state.bucket === "ready" && !problem
-            ? [row.project_id, row.id, op.id, person?.id, previous].join("/")
-            : "",
-        completedAt: state.bucket === "completed" ? events.at(-1).at : null,
-        events,
-        undoLabel:
-          admin &&
-          canUndo(ops, i, linked, received(row.project_id, row.id, op.id))
-            ? undo[op.progress.stage]
-            : "",
-      });
+    if (row.operations)
+      append(JSON.parse(row.operations).filter((op) => op.title));
+    for (const order of ordersByPart.get(key) ?? []) {
+      if (activeParts.get(key)?.placements.has(order.occurrenceId))
+        append(order.operations, order);
+    }
+
+    // The setup never feeds this queue. A released snapshot retains its
+    // original operations even after the part's setup has changed.
+    function append(ops, order) {
+      for (const [i, op] of ops.entries()) {
+        if (linked(op)) continue;
+        const { person, vendor, blocked } = assignment(directory, op);
+        if (!admin && (!person || person.id !== personId || person.archived))
+          continue;
+        const status = operationStatus(ops, op);
+        const history = op.progress?.events ?? [];
+        const events =
+          order && !admin
+            ? history.map(({ stage, at }) => ({ stage, at }))
+            : history;
+        const problem = status.bucket === "completed" ? "" : blocked;
+        const action = problem ? null : status.action;
+        const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
+        const quantity = order
+          ? order.quantity + " " + order.unit
+          : row.quantity;
+        tasks.push({
+          ...(order && {
+            workOrderId: order.id,
+            workOrderNumber: order.number,
+            orderQuantity: order.quantity,
+            tracksStock: !!order.stockId,
+            unit: order.unit,
+            stepCount: ops.length,
+          }),
+          projectId: row.project_id,
+          projectName: row.project_name,
+          projectNumber: projectNumber(row),
+          itemId: row.id,
+          occurrenceId: order?.occurrenceId ?? row.occurrence_id,
+          partNumber: row.part_number ?? "",
+          partName: row.name,
+          opId: op.id,
+          title: op.title,
+          position: i + 1,
+          quantity: quantity === "1 pcs" ? "1 pc" : quantity,
+          source: op.source,
+          assignee: person?.name || op.assignee || "",
+          assigneeId: person?.id ?? null,
+          vendor: vendor?.name || op.vendor || "",
+          ...status,
+          label:
+            problem && status.bucket === "ready"
+              ? !person || person.archived
+                ? "Needs assignee"
+                : "Needs vendor"
+              : status.label,
+          action,
+          actionLabel: actions[action] || "",
+          blocked: admin
+            ? problem
+            : problem
+              ? "Contact the owner to update this assignment."
+              : "",
+          next: stepName(identity, ops, i + 1),
+          waitingFor: stepName(identity, ops, i - 1),
+          revision: order ? state.revision : row.revision,
+          notificationId:
+            status.bucket === "ready" && !problem
+              ? [row.project_id, row.id, op.id, person?.id, previous].join("/")
+              : "",
+          completedAt:
+            status.bucket === "completed" ? (events.at(-1)?.at ?? null) : null,
+          events,
+          undoLabel:
+            !order &&
+            admin &&
+            canUndo(ops, i, linked, received(row.project_id, row.id, op.id))
+              ? undo[op.progress.stage]
+              : "",
+        });
+      }
     }
   }
   return {
@@ -250,6 +288,7 @@ export async function updateTask(db, identity, body) {
     op = ops[index];
   if (
     !op ||
+    item.fields.manufacturing?.workOrders === true ||
     item.kind !== "part" ||
     item.is_assembly ||
     itemSupply(item, selection) !== "made"
@@ -356,6 +395,35 @@ export async function handleTasks(request, env) {
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid task request" }, 400);
+    }
+    if (body?.action === "advanceWorkOrder") {
+      const {
+        action,
+        workOrderId,
+        opId,
+        transition,
+        operationId,
+        expectedRevision,
+        good,
+      } = body;
+      if (
+        ![workOrderId, opId, operationId, expectedRevision].every(uuid) ||
+        !["order", "receive", "complete"].includes(transition)
+      )
+        fail(400, "Choose a work order and a valid action.");
+      const result = await advanceWorkOrderTask(db, identity, {
+        action,
+        workOrderId,
+        opId,
+        transition,
+        operationId,
+        expectedRevision,
+        ...(good !== undefined && { good }),
+      });
+      return json({
+        revision: result.revision,
+        next: identity.admin ? (result.next ?? "") : "",
+      });
     }
     if (["advanceBatch", "draftBatches"].includes(body?.action)) {
       const { batchIds, operationId, expectedRevision, action } = body;

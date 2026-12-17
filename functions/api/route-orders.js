@@ -28,12 +28,13 @@ const partsQuery = `WITH RECURSIVE active(id,item_id,qty,unit) AS (
   JOIN engine_occurrences o ON o.parent_id=a.id AND o.project_id=?
   WHERE o.removed_at IS NULL
 ), totals AS (
-  SELECT item_id,MIN(id) AS occurrenceId,SUM(qty) AS quantity,unit
+  SELECT item_id,MIN(id) AS occurrenceId,GROUP_CONCAT(id) AS placements,SUM(qty) AS quantity,unit
   FROM active GROUP BY item_id,unit
 )
-SELECT i.id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,s.product_id,
+SELECT i.id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,t.placements,s.product_id,
  json_extract(i.fields,'$.cad_links') AS cad,
  json_extract(i.fields,'$.manufacturing.quantity') AS estimate,
+ json_extract(i.fields,'$.manufacturing.workOrders') AS production,
  json_extract(i.fields,'$.manufacturing.operations') AS operations
 FROM totals t
 JOIN engine_items i ON i.id=t.item_id AND i.project_id=?
@@ -128,6 +129,9 @@ export async function routeCandidates(db, identity, state, projectId) {
     (b) => b.projectId === projectId && !b.completedAt,
   );
   const managed = new Set(active.filter((b) => b.opId).map((b) => rowKey(b)));
+  const openJobs = (state.workOrders || []).filter(
+    (w) => w.projectId === projectId && !w.completedAt && !w.cancelledAt,
+  );
   const seen = new Set();
   for (const row of parts.results) {
     const common = {
@@ -140,44 +144,65 @@ export async function routeCandidates(db, identity, state, projectId) {
       productId: row.product_id || "",
     };
     const ops = JSON.parse(row.operations || "[]");
-    for (const op of ops) {
-      if (op.source !== "outside" || op.progress) continue;
-      const status = operationStatus(ops, op);
-      const upcoming = status.bucket === "upcoming";
-      if (!upcoming && status.action !== "order") continue;
-      const key = rowKey({ ...common, opId: op.id });
-      if (managed.has(key) || seen.has(key)) continue;
-      seen.add(key);
-      const vendor = resolveEntry(
-        identity.directory.vendors,
-        op.vendorId,
-        op.vendor,
-      );
-      if (!vendor || vendor.archived) continue;
-      const person = resolveEntry(
-        identity.directory.people,
-        op.assigneeId,
-        op.assignee,
-      );
-      const quantity = row.estimate || Math.round(row.quantity * 10000) / 10000;
-      const order = linked.get(key);
-      candidates.push({
-        ...common,
-        ...(upcoming && { upcoming: true }),
-        ...filesFor(row, drawings),
-        ...(await specifications(op, drawings.get(row.id))),
-        opId: op.id,
-        opTitle: op.title,
-        quantity,
-        unitCents: cents(op, quantity),
-        vendorId: vendor.id,
-        vendor: vendor.name,
-        buyerId: person?.archived ? "" : person?.id || "",
-        buyer: person?.archived ? "" : person?.name || "",
-        batchId: "",
-        orderId: order?.id || "",
-        lot: "",
-      });
+    // A released work order owns its copied operations and its quantity.
+    // The current setup supplies no tasks or PO lines of its own.
+    const placements = new Set(row.placements.split(","));
+    const jobs = openJobs.filter(
+      (w) =>
+        w.itemId === row.id &&
+        row.unit === w.unit &&
+        placements.has(w.occurrenceId),
+    );
+    if (!row.production) jobs.push({ operations: ops });
+    for (const job of jobs) {
+      for (const op of job.operations) {
+        if (op.source !== "outside" || op.progress) continue;
+        const status = operationStatus(job.operations, op);
+        const upcoming = status.bucket === "upcoming";
+        if (!upcoming && status.action !== "order") continue;
+        const key = rowKey({ ...common, opId: op.id });
+        if (managed.has(key) || seen.has(key)) continue;
+        seen.add(key);
+        const vendor = resolveEntry(
+          identity.directory.vendors,
+          op.vendorId,
+          op.vendor,
+        );
+        if (!vendor || vendor.archived) continue;
+        const person = resolveEntry(
+          identity.directory.people,
+          op.assigneeId,
+          op.assignee,
+        );
+        const quantity =
+          job.quantity ||
+          row.estimate ||
+          Math.round(row.quantity * 10000) / 10000;
+        const order = linked.get(key);
+        candidates.push({
+          ...common,
+          ...(upcoming && { upcoming: true }),
+          ...filesFor(row, drawings),
+          ...(await specifications(op, drawings.get(row.id))),
+          opId: op.id,
+          opTitle: op.title,
+          quantity,
+          unitCents: cents(op, quantity),
+          vendorId: vendor.id,
+          vendor: vendor.name,
+          buyerId: person?.archived ? "" : person?.id || "",
+          buyer: person?.archived ? "" : person?.name || "",
+          batchId: "",
+          orderId: order?.id || "",
+          lot: job.number || "",
+          ...(job.id && {
+            workOrderId: job.id,
+            occurrenceId: job.occurrenceId,
+            partNumber: job.partNumber,
+            partName: job.partName,
+          }),
+        });
+      }
     }
     for (const batch of active) {
       const step = batch.steps[batch.index];
@@ -307,6 +332,7 @@ export async function saveRouteOrder(
     if (
       !part ||
       (line.batchId || "") !== part.batchId ||
+      (line.workOrderId || "") !== (part.workOrderId || "") ||
       part.itemId !== line.itemId ||
       projectId !== line.projectId ||
       (line.opId || "") !== part.opId ||
@@ -325,6 +351,7 @@ export async function saveRouteOrder(
       refs.some(
         (ref) =>
           ref.itemId === part.itemId &&
+          ref.workOrderId === part.workOrderId &&
           ref.opId &&
           (!part.batchId || !ref.batchId),
       )
@@ -364,9 +391,12 @@ export async function saveRouteOrder(
       .filter(Boolean)
       .join(" · ")
       .slice(0, 240);
-    const stockId = service
-      ? ""
-      : await stockFor(db, identity, state, part, team, now);
+    // Material purchased for a job feeds production. Only completion
+    // of that job can post its output to the finished part's stock.
+    const stockId =
+      service || part.workOrderId
+        ? ""
+        : await stockFor(db, identity, state, part, team, now);
     lines.push({
       stockId,
       description,
@@ -385,6 +415,7 @@ export async function saveRouteOrder(
       occurrenceId,
     } = part;
     refs.push({
+      ...(part.workOrderId && { workOrderId: part.workOrderId }),
       projectId,
       itemId,
       opId,
@@ -429,8 +460,9 @@ export async function saveRouteOrder(
 
 // A draft may span several parts. Resolve the current step at read time
 // so finishing earlier work enables the buyer without rewriting the PO.
-export async function waitingDrafts(db, identity, orders) {
+export async function waitingDrafts(db, identity, orders, workOrders = []) {
   const waiting = new Set();
+  const jobs = new Map(workOrders.map((w) => [w.id, w]));
   const refs = orders
     .filter(
       (o) =>
@@ -440,7 +472,20 @@ export async function waitingDrafts(db, identity, orders) {
     )
     .flatMap((o) =>
       o.lines
-        .filter((l) => !l.batchId && l.opId)
+        .filter((l) => {
+          if (l.batchId || !l.opId) return false;
+          if (!l.workOrderId) return true;
+          const job = jobs.get(l.workOrderId);
+          const op = job?.operations.find((step) => step.id === l.opId);
+          if (
+            !op ||
+            job.completedAt ||
+            job.cancelledAt ||
+            operationStatus(job.operations, op).action !== "order"
+          )
+            waiting.add(o.id);
+          return false;
+        })
         .map((l) => [o.id, l.projectId, l.itemId, l.opId]),
     );
   if (!refs.length || !db) return waiting;
@@ -489,7 +534,12 @@ export async function validateRoutePlacement(
   const ready = new Map(candidates.map((c) => [rowKey(c), c]));
   for (const line of order.lines) {
     const part = ready.get(rowKey(line));
-    if (!part || line.specState?.revision !== part.specState?.revision)
+    if (
+      !part ||
+      line.workOrderId !== part.workOrderId ||
+      part.vendorId !== order.vendorId ||
+      line.specState?.revision !== part.specState?.revision
+    )
       fail(
         "The operation or specifications changed. Review and save the draft again in Manufacturing.",
         409,

@@ -43,6 +43,22 @@ async function setup(page, context, request) {
   const purchased = await write("/items", made.revision, {
     details: { name: "Stock bearing", fields: { supply: "purchased" } },
   });
+  // Preserve the one-off build workflow for projects saved before work orders.
+  async function singleBuild() {
+    const result = await context.request.patch(
+      base + "/items/" + made.itemId + "/manufacturing",
+      {
+        headers: { origin },
+        data: {
+          operationId: crypto.randomUUID(),
+          expectedRevision: purchased.revision,
+          occurrenceId: made.occurrenceId,
+          plan: { operations: [], builds: [], quantity: null, rate: null },
+        },
+      },
+    );
+    expect(result.ok(), await result.text()).toBe(true);
+  }
   const show = (part) =>
     page.goto(
       "/project.html?" +
@@ -56,7 +72,7 @@ async function setup(page, context, request) {
     (await (await context.request.get(base + "/state")).json()).items.find(
       (item) => item.id === made.itemId,
     ).fields.manufacturing;
-  return { show, made, purchased, plan, base, id };
+  return { show, made, purchased, plan, base, id, singleBuild };
 }
 const pick = (view, name) =>
   view
@@ -87,6 +103,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   const f = await setup(page, context, request);
+  await f.singleBuild();
   await f.show(f.purchased);
   await expect(page.locator(".project-part-title")).toHaveText("Stock bearing");
   const view = page.locator('[data-section="manufacturing"]');
@@ -457,6 +474,7 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const f = await setup(page, context, request);
+  await f.singleBuild();
   const directory = async () => (await context.request.get("/api/team")).json();
   const change = async (action, data) => {
     const result = await context.request.post("/api/team", {
@@ -690,6 +708,7 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   request,
 }, testInfo) => {
   const f = await setup(page, context, request);
+  await f.singleBuild();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]'),
@@ -845,4 +864,46 @@ test("inline operations can be named, duplicated, moved by keyboard and removed 
   await expect(rows).toHaveCount(0);
   await expect.poll(async () => (await f.plan()).operations).toHaveLength(0);
   expect(errors).toEqual([]);
+});
+
+test("A single build switches to a reusable setup without duplicating tasks or losing its completed steps", async ({
+  page,
+  request,
+  context,
+}) => {
+  const f = await setup(page, context, request);
+  await f.singleBuild();
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  const reveal = async () => {
+    if (!(await view.evaluate((e) => e.open)))
+      await view.locator(":scope > summary").click();
+  };
+  await reveal();
+  await button(view, "Add operation").click();
+  await pick(view, "Inspect");
+  const sheet = workbook(view);
+  const person = sheet.getByRole("combobox", { name: "Assigned to" });
+  await person.fill("R");
+  await sheet.getByRole("option", { name: "Ryan", exact: true }).click();
+  await saved(view);
+  await button(sheet, "Complete").click();
+  await expect(sheet).toBeHidden();
+  await button(view, "Use work orders").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Use work orders", exact: true })
+    .click();
+  await expect.poll(async () => (await f.plan()).workOrders).toBe(true);
+  await page.reload();
+  await reveal();
+  await expect(button(view, "New work order")).toBeVisible();
+  const history = view
+    .locator("summary")
+    .filter({ hasText: "Production history" });
+  await history.click();
+  await expect(view.locator(".wo-archive")).toContainText("Inspect");
+  const current = await f.plan();
+  expect(current.operations[0].progress).toBeUndefined();
+  expect(current.previousRun[0].progress.stage).toBe("completed");
 });

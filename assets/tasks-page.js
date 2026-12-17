@@ -8,6 +8,7 @@ import {
   isNewTask,
   markTasksRead,
 } from "./task-client.js";
+import { purchaseForm, qtyField } from "./purchase-dialog.js";
 import { receiveOrder } from "./purchase-receipt.js";
 import { teamHeader, signIn } from "./tasks-account.js";
 import { partName, projectName, taskList } from "./tasks-list.js";
@@ -40,7 +41,39 @@ function confirmation(task) {
   );
 }
 
-function outcome(task, undo, next) {
+function completeProduction(task, save) {
+  const body = node("div", "", "purchase-receipt");
+  body.append(
+    node("strong", partName(task) + " · " + task.title),
+    node(
+      "p",
+      "This closes " +
+        task.workOrderNumber +
+        (task.tracksStock
+          ? " and adds the good quantity to stock. Planned quantity is "
+          : " and records the good quantity without updating stock. Planned quantity is ") +
+        task.quantity +
+        ".",
+    ),
+  );
+  const good = qtyField(
+    body,
+    "Good quantity",
+    task.orderQuantity,
+    task.orderQuantity,
+  );
+  good.required = true;
+  if (task.unit.toLowerCase() === "pcs") good.step = "1";
+  return purchaseForm({
+    title: "Complete " + task.workOrderNumber + "?",
+    submitLabel: "Complete",
+    content: body,
+    collect: () => ({ good: good.valueAsNumber }),
+    save,
+  });
+}
+
+function outcome(task, undo, next, receipt) {
   if (task.action === "draftBatches")
     return (
       "Draft PO created for " +
@@ -69,7 +102,21 @@ function outcome(task, undo, next) {
     : { order: "Ordered", receive: "Received", complete: "Completed" }[
         task.action
       ];
-  const subject = summary + " · " + task.title + " · " + partName(task);
+  const subject = [summary, task.workOrderNumber, task.title, partName(task)]
+    .filter(Boolean)
+    .join(" · ");
+  if (task.workOrderId && task.action === "complete") {
+    if (receipt)
+      return (
+        subject +
+        " · " +
+        receipt.good +
+        " " +
+        task.unit +
+        (task.tracksStock ? " added to stock" : " good recorded")
+      );
+    return subject + " · Next · " + (next || task.next);
+  }
   if (undo) return subject;
   if (task.action === "order")
     return subject + " — Mark received when the delivery arrives.";
@@ -187,6 +234,7 @@ function showBoard(initial) {
         task.label,
         task.reference,
         task.orderNumber,
+        task.workOrderNumber,
         task.lot,
         task.location,
         task.destination,
@@ -276,7 +324,7 @@ function showBoard(initial) {
           node(
             "span",
             data.admin
-              ? "Assign manufacturing work in Projects or a purchase order in Inventory."
+              ? "Release a work order in Manufacturing or assign a purchase order in Inventory."
               : "Assigned manufacturing steps and purchase orders will appear here.",
           ),
         );
@@ -348,23 +396,33 @@ function showBoard(initial) {
 
   async function update(task, undo = false) {
     if (saving || stale) return;
-    if (isOrder(task) && task.action === "receive") {
+    const completing =
+      task.workOrderId &&
+      task.action === "complete" &&
+      task.position === task.stepCount;
+    if (completing || (isOrder(task) && task.action === "receive")) {
       let previous, operationId;
-      const saved = await receiveOrder(
-        { number: task.partNumber, vendor: task.vendor, lines: task.lines },
+      const dialog = completing ? completeProduction : receiveOrder;
+      const saved = await dialog(
+        completing
+          ? task
+          : { number: task.partNumber, vendor: task.vendor, lines: task.lines },
         async (receipt) => {
           const current = data.tasks.find(
-            (row) => isOrder(row) && row.opId === task.opId,
+            (row) =>
+              row.opId === task.opId && row.workOrderId === task.workOrderId,
           );
           if (
             saving ||
             stale ||
             !current ||
             current.revision !== task.revision ||
-            current.action !== "receive"
+            current.action !== task.action
           ) {
             throw Error(
-              "Cancel and refresh tasks to check the latest order before receiving.",
+              completing
+                ? "Cancel and refresh tasks to check the latest work order."
+                : "Cancel and refresh tasks to check the latest order before receiving.",
             );
           }
           // A retry of the same quantities must never add stock twice.
@@ -429,7 +487,7 @@ function showBoard(initial) {
         operationId,
       );
       if (!undo) markTasksRead(data, [task]);
-      announce(outcome(task, undo, result.next));
+      announce(outcome(task, undo, result.next, receipt));
     } catch (cause) {
       if (denied(cause)) return resetSession();
       failure =

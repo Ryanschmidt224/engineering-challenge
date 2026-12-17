@@ -138,7 +138,7 @@
 .stock-table[data-kind="history"] th:nth-child(4) {
   width: 35%;
 }
-.stock-table[data-kind="items"] :is(th, td):nth-child(n + 4):nth-child(-n + 6) {
+.stock-table[data-kind="items"] :is(th, td):nth-child(n + 4):not(:last-child) {
   text-align: end;
 }
 .stock-table tbody tr:hover {
@@ -230,6 +230,17 @@
   color: var(--color-accent);
   font-weight: var(--font-semibold);
 }
+@media (min-width: 1025px) and (max-width: 1360px) {
+  .stock-table[data-kind="items"] th:first-child {
+    width: 18%;
+  }
+  .stock-table[data-kind="items"] th:last-child {
+    width: 9.5rem;
+  }
+  .stock-table[data-kind="items"] :is(th, td) {
+    padding-inline: var(--space-1);
+  }
+}
 @media (max-width: 1024px) {
   .stock-table,
   .stock-table tbody {
@@ -263,7 +274,7 @@
     font-size: var(--text-caption);
     color: var(--color-text-muted);
   }
-  .stock-table[data-kind="items"] td:nth-child(n + 4):nth-child(-n + 6) {
+  .stock-table[data-kind="items"] td:nth-child(n + 4):not(:last-child) {
     text-align: start;
   }
   .stock-table[data-kind="items"] td:is(:first-child, :last-child)::before {

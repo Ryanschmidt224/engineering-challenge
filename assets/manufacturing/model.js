@@ -237,6 +237,7 @@ function build(value) {
 export function normalizeManufacturing(value) {
   const plan = object(value);
   const clean = {
+    ...(plan.workOrders === true && { workOrders: true }),
     operations: unique(
       plan.operations,
       MAX_OPERATIONS,
@@ -247,9 +248,50 @@ export function normalizeManufacturing(value) {
     quantity: pieces(plan.quantity, 1),
     rate: number(plan.rate, "Hourly labor rate"),
   };
+  if (clean.workOrders && plan.previousRun)
+    clean.previousRun = unique(
+      plan.previousRun,
+      MAX_OPERATIONS,
+      previousStep,
+      "previous operations",
+    );
+  if (clean.workOrders && clean.operations.some((op) => op.progress))
+    invalid("Record progress against a work order.");
   if (new TextEncoder().encode(JSON.stringify(clean)).length > 90000)
     invalid("This part's manufacturing plan exceeds 90 KB.");
   return clean;
+}
+function previousStep(value) {
+  const op = object(value);
+  if (
+    !["in-house", "outside"].includes(op.source) ||
+    op.progress?.stage !== "completed"
+  )
+    invalid("Only completed work belongs in production history.");
+  return {
+    id: id(op.id),
+    title: text(op.title, 80, "Operation", true),
+    source: op.source,
+    assignee: text(op.assignee ?? "", 120, "Assigned to"),
+    vendor: text(op.vendor ?? "", 180, "Vendor name"),
+    progress: progress(op.progress, op.source),
+  };
+}
+export function productionSetup(plan) {
+  const next = structuredClone(plan);
+  const finished = next.operations.filter((op) => op.progress);
+  if (finished.length) {
+    if (
+      next.operations.some(
+        (op) => op.title && op.progress?.stage !== "completed",
+      )
+    )
+      invalid("Finish the current build before switching to work orders.");
+    next.previousRun = finished.map(previousStep);
+  }
+  for (const op of next.operations) delete op.progress;
+  next.workOrders = true;
+  return normalizeManufacturing(next);
 }
 export const normalizeManufacturingTemplates = (value) =>
   unique(

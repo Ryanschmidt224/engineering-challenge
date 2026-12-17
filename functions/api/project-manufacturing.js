@@ -1,6 +1,7 @@
 import {
   manufacturingReferences,
   normalizeManufacturing,
+  productionSetup,
   normalizeManufacturingTemplates,
   supportedManufacturingPhoto,
 } from "../../assets/manufacturing/model.js";
@@ -105,7 +106,25 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const draft = normalizeManufacturing(data.plan);
-  await validateAssignments(db, env, input.actorId, item, draft.operations);
+  const prior = item.fields.manufacturing;
+  if (prior?.workOrders && !draft.workOrders)
+    throw Error("This setup uses work orders. Reload before making changes.");
+  if (draft.workOrders && prior && !prior.workOrders) {
+    const linked = managedOperations(
+      await loadInventory(db, input.actorId, "tasks"),
+    );
+    if (prior.operations.some((op) => linked(project.id, itemId, op.id)))
+      throw Error("Finish or cancel the linked batch or purchase order first.");
+    if (canonicalJSON(productionSetup(prior)) !== canonicalJSON(draft))
+      throw Error("Switch to work orders before editing the setup.");
+  } else {
+    if (
+      canonicalJSON(draft.previousRun ?? null) !==
+      canonicalJSON(prior?.previousRun ?? null)
+    )
+      throw Error("Previous production history cannot be changed.");
+    await validateAssignments(db, env, input.actorId, item, draft.operations);
+  }
   // The signed name and drawing version also count toward the plan size limit.
   const plan = draft.operations.some((op) => op.specs)
     ? normalizeManufacturing(draft)
