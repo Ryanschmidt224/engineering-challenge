@@ -39,7 +39,7 @@ async function openPart(page, context, request, baseURL) {
   );
 }
 
-test("workspace fills the monitor around the adjustable tree and stacks on narrower windows", async ({
+test("part photos and details stay full width and stacked as the tree and window resize", async ({
   page,
   context,
   request,
@@ -61,14 +61,26 @@ test("workspace fills the monitor around the adjustable tree and stacks on narro
       )
       .toBe(0);
 
+  const stacked = async () => {
+    const [area, above, below, next] = await Promise.all(
+      [main, photos, details, section].map((panel) => panel.boundingBox()),
+    );
+    for (const panel of [above, below, next]) {
+      expect(panel.x).toBe(area.x);
+      expect(panel.width).toBe(area.width);
+    }
+    expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+    expect(next.y).toBeGreaterThanOrEqual(below.y + below.height);
+  };
+
   const tree = await sidebar.boundingBox(),
     original = await main.boundingBox();
   expect(tree.x).toBe(20);
   expect(original.x).toBeGreaterThan(tree.x + tree.width);
   expect(original.x + original.width).toBe(1900);
   expect((await header.boundingBox()).height).toBeLessThan(100);
-  for (const row of [header, photos, details, section])
-    expect((await row.boundingBox()).width).toBe(original.width);
+  expect((await header.boundingBox()).width).toBe(original.width);
+  await stacked();
 
   await photos
     .getByLabel("Photo library files")
@@ -88,37 +100,36 @@ test("workspace fills the monitor around the adjustable tree and stacks on narro
   );
   await details.locator(":scope > summary").click();
   await expect(details).toHaveAttribute("open", "");
-  const sideBySide = async () => {
-    const left = await photos.boundingBox(),
-      right = await details.boundingBox();
-    expect(right.x).toBeGreaterThan(left.x + left.width);
-    expect(right.y).toBe(left.y);
-    expect((await section.boundingBox()).width).toBe(
-      (await main.boundingBox()).width,
-    );
-  };
-  await sideBySide();
+  await stacked();
   await page.screenshot({ path: info.outputPath("wide.png") });
+  const togglePhotos = photos.locator(":scope > summary");
+  const toggleDetails = details.locator(":scope > summary");
+  for (const toggle of [
+    togglePhotos,
+    toggleDetails,
+    togglePhotos,
+    toggleDetails,
+  ]) {
+    await toggle.click();
+    await stacked();
+  }
+  await expect(photos).toHaveAttribute("open", "");
+  await expect(details).toHaveAttribute("open", "");
   const divider = page.getByRole("separator", {
     name: "Resize feature tree column",
   });
   await divider.press("End");
   expect((await sidebar.boundingBox()).width).toBeGreaterThan(tree.width);
   expect((await main.boundingBox()).width).toBeLessThan(original.width);
-  await sideBySide();
+  await stacked();
   await size(1640);
-  await expect
-    .poll(async () => (await details.boundingBox()).y)
-    .toBeGreaterThan((await photos.boundingBox()).y);
+  await stacked();
   await divider.press("Home");
-  await sideBySide();
-  for (const width of [1366, 1024, 768, 641, 390]) {
+  await stacked();
+  for (const width of [2560, 1680, 1366, 1024, 768, 641, 390]) {
     await size(width);
     await noOverflow();
-    const above = await photos.boundingBox(),
-      below = await details.boundingBox();
-    expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
-    expect(below.width).toBe((await main.boundingBox()).width);
+    await stacked();
   }
   await expect(sidebar).toBeHidden();
   await expect(header.getByLabel("Quantity", { exact: true })).toBeVisible();
@@ -127,4 +138,10 @@ test("workspace fills the monitor around the adjustable tree and stacks on narro
   await expect(photos.locator(".part-photo-library")).toBeHidden();
   await expect(photos.locator(".part-photo-slot img")).toBeVisible();
   await noOverflow();
+  await size(1920);
+  if ((await details.getAttribute("open")) === null)
+    await toggleDetails.click();
+  await expect(photos).toHaveAttribute("open", "");
+  await expect(details).toHaveAttribute("open", "");
+  await stacked();
 });

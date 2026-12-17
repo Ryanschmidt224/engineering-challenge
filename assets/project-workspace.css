@@ -250,16 +250,9 @@
   font-size: var(--text-small);
   margin: 0;
 }
-/* Use the actual space beside the resizable tree. Keep collapsed panels
-   across the whole row so an open neighbor never leaves an empty column. */
+/* Photos and details each keep a full row in every open or closed state. */
 .project-part-panels {
   grid-template-columns: minmax(0, 1fr);
-}
-.project-part-panels:has(> [data-section="part-photo-section"][open]):has(
-    > .project-part-details[open]
-  ) {
-  grid-template-columns: repeat(auto-fit, minmax(min(38rem, 100%), 1fr));
-  align-items: start;
 }
 .project-build-controls {
   display: flex;
