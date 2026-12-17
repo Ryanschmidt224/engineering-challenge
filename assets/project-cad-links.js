@@ -12,7 +12,8 @@ import { normalizeOverview } from "./project-overview-model.js";
 import { field, node } from "./workshop-ui.js";
 import { editable, detailsFor } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
-import { cadLinkAnchor, cadLinkRows } from "./cad-link-view.js";
+import { localAccess } from "./cad-helper-ui.js";
+import { cadAccess, cadLinkAnchor, cadLinkRows } from "./cad-link-view.js";
 import {
   addDrawingButton,
   cadDrawings,
@@ -62,6 +63,7 @@ function partCadSources(state, filesByItem, drawingsByItem) {
 }
 
 function watchDropbox(section, link, update) {
+  if (!link.url) return;
   async function refresh() {
     if (!section.root.open) return;
     section.root.removeEventListener("toggle", refresh);
@@ -108,7 +110,9 @@ function projectCadTable(ctx, section, links, drawings, parts, linkActions) {
       const detail = resolvedLink(link);
       const anchor = cadLinkAnchor(detail);
       const cell = node("div");
-      cell.append(anchor, linkActions(link));
+      cell.append(anchor);
+      if (link.localPath) cell.append(localAccess(link));
+      cell.append(linkActions(link));
       const row = table.append(["Project", cell, cadFileTypeLabel(detail)]);
       flagField(
         ctx,
@@ -137,11 +141,7 @@ function projectCadTable(ctx, section, links, drawings, parts, linkActions) {
         );
       for (const link of links) {
         const detail = resolvedLink(link);
-        table.append([
-          source(),
-          cadLinkAnchor(detail),
-          cadFileTypeLabel(detail),
-        ]);
+        table.append([source(), cadAccess(detail), cadFileTypeLabel(detail)]);
       }
       for (const drawing of drawings)
         table.append([source(), drawingLink(ctx, drawing), "PDF drawing"]);
@@ -236,7 +236,7 @@ export function projectCadLinks(ctx, item = null) {
       ),
     countLabel: ["file or folder", "files and folders"],
   });
-  const edit = (link = null, remove = false) => {
+  const edit = (link = null, remove = false, local = false) => {
     const draft = link
       ? structuredClone(link)
       : {
@@ -246,6 +246,8 @@ export function projectCadLinks(ctx, item = null) {
           url: "",
         };
     const collect = () => {
+      if (!remove && !draft.url && !draft.localPath)
+        throw Error("Enter a Dropbox link or a local path.");
       const current = item
         ? ctx.client.state.items.find((row) => row.id === item.id)
         : null;
@@ -277,7 +279,9 @@ export function projectCadLinks(ctx, item = null) {
         ? "Remove CAD link?"
         : link
           ? "Edit Dropbox link"
-          : "Add Dropbox link",
+          : local
+            ? "Add local file"
+            : "Add Dropbox link",
       remove ? "Remove link" : "Save link",
       collect,
       saveCad,
@@ -290,7 +294,14 @@ export function projectCadLinks(ctx, item = null) {
           const text = node(
             "p",
             "Current saved CAD links: " +
-              (current || []).map((l) => l.name + " — " + l.url).join("; "),
+              (current || [])
+                .map(
+                  (l) =>
+                    l.name +
+                    " — " +
+                    [l.url, l.localPath].filter(Boolean).join(" · "),
+                )
+                .join("; "),
           );
           return text;
         },
@@ -315,11 +326,17 @@ export function projectCadLinks(ctx, item = null) {
   };
   const add = button("Add Dropbox link", () => edit());
   add.dataset.pageEdit = "";
+  const localAdd = button("Add local file", () => edit(null, false, true));
+  localAdd.dataset.pageEdit = "";
   const noteButton = button(note ? "Edit note" : "Add note", editNote);
   noteButton.dataset.pageEdit = "";
   window.BSUI.sectionActions(section.body, {
     primary: add,
-    secondary: [addDrawingButton(ctx, section, item?.id || null), noteButton],
+    secondary: [
+      localAdd,
+      addDrawingButton(ctx, section, item?.id || null),
+      noteButton,
+    ],
   });
   if (note) {
     const row = window.BSUI.fieldRow("Note", note);
@@ -397,7 +414,7 @@ export function projectCadLinks(ctx, item = null) {
   section.body.append(
     node(
       "p",
-      "Project backups include saved PDFs and Dropbox links. Linked files stay in Dropbox.",
+      "Project backups include saved PDFs, Dropbox links and relative paths. Linked files stay in Dropbox.",
       "muted",
     ),
   );

@@ -1,6 +1,11 @@
 import { beginActivity } from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
-import { cadDetails, applyCadDetails } from "./cad-link-model.js";
+import { localEditor } from "./cad-helper-ui.js";
+import {
+  cadDetails,
+  applyCadDetails,
+  localCadDetails,
+} from "./cad-link-model.js";
 import { fieldHelp } from "./project-item-fields.js";
 import { requestResult } from "./request-result.js";
 const button = (...args) => window.BSUI.button(...args);
@@ -14,7 +19,20 @@ export function cadLinkEditor(root, draft, name) {
   status.setAttribute("role", "status");
   let generation = 0,
     timer;
+  const local = localEditor(draft, () => {
+    if (!draft.url) {
+      detected = localCadDetails(draft);
+      delete draft.dropboxName;
+      Object.assign(draft, applyCadDetails(draft, detected));
+    }
+    paint();
+  });
   const paint = () => {
+    local.sync();
+    if (!draft.url)
+      status.textContent = draft.localPath
+        ? ""
+        : "Enter a Dropbox link or a local path.";
     details.replaceChildren();
     const type = field(
       "File type",
@@ -42,18 +60,23 @@ export function cadLinkEditor(root, draft, name) {
       placeholder: "Not detected",
     });
     filename.lastElementChild.readOnly = true;
-    details.append(filename, type, toggle);
+    if (draft.url || !draft.localPath) details.append(filename);
+    details.append(type, toggle);
     if (draft.manual)
       details.append(node("p", "Your edits are kept during refresh.", "muted"));
   };
-  let detected = cadDetails(draft.url);
+  const infer = () =>
+    draft.url ? cadDetails(draft.url) : localCadDetails(draft);
+  let detected = infer();
   if (draft.partNumber === undefined)
     Object.assign(draft, applyCadDetails(draft, detected));
   const refresh = async () => {
     const version = ++generation,
       url = draft.url;
     if (!url) {
-      status.textContent = "Paste a Dropbox link to detect details.";
+      status.textContent = draft.localPath
+        ? ""
+        : "Enter a Dropbox link or a local path.";
       return;
     }
     status.textContent = "";
@@ -92,14 +115,14 @@ export function cadLinkEditor(root, draft, name) {
       delete draft.dropboxName;
       generation++;
       clearTimeout(timer);
-      detected = cadDetails(draft.url);
+      detected = infer();
       Object.assign(draft, applyCadDetails(draft, detected), { checkedAt: "" });
       paint();
       timer = setTimeout(refresh, 500);
     },
     {
       type: "url",
-      required: true,
+      required: false,
       placeholder: "Paste the link copied from Dropbox",
     },
   );
@@ -112,6 +135,7 @@ export function cadLinkEditor(root, draft, name) {
     project,
     divider,
     url,
+    local.area,
     details,
     status,
     button("Refresh", refresh, { variant: "secondary" }),

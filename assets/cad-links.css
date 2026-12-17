@@ -60,3 +60,24 @@
     justify-content: end;
   }
 }
+
+.cad-local-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin-top: var(--space-1);
+}
+.cad-local-editor {
+  margin-block: var(--space-2);
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--color-border);
+}
+.cad-local-editor .field-row[hidden] {
+  display: none;
+}
+.cad-local-editor .muted {
+  font-size: var(--text-small);
+  margin: var(--space-1) 0 0;
+}

@@ -1,0 +1,23 @@
+name: Windows CAD helper
+on:
+  pull_request:
+    paths:
+      - "windows/CadHelper/**"
+      - "assets/BuildingSchmidtCAD-*.zip"
+      - ".github/workflows/cad-helper.yml"
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify packaged helper on Windows
+        shell: powershell
+        run: |
+          Expand-Archive -LiteralPath .\assets\BuildingSchmidtCAD-1.0.zip -DestinationPath "$env:RUNNER_TEMP\cad"
+          $app = Start-Process -FilePath "$env:RUNNER_TEMP\cad\BuildingSchmidtCAD.exe" -ArgumentList '--self-test' -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "CAD helper self-test failed with code $($app.ExitCode)" }
