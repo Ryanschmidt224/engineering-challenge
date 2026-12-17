@@ -10,6 +10,7 @@
   background: var(--color-surface);
   overflow: hidden;
 }
+.material-property-row[hidden],
 .material-property-panel[hidden] {
   display: none;
 }
@@ -65,4 +66,15 @@
   .material-property-row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   }
+}
+.material-bonding .material-property-row {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+}
+.material-bonding dd {
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+.material-bonding a {
+  font-weight: 600;
 }

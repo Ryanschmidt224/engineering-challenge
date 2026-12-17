@@ -295,7 +295,7 @@ test("Material properties connects condition-specific data and mass to the units
   await page.getByRole("button", { name: "Open Material properties", exact: true }).click();
   const panel = page.locator(".material-properties");
   const material = panel.getByLabel("Material", { exact: true });
-  await expect(material.locator("option")).toHaveCount(5);
+  await expect(material.locator('optgroup[label="Steels"] option')).toHaveCount(5);
   await material.selectOption({ label: "17-4 PH stainless steel" });
   await expect(panel).toContainText("43 HRC");
   await panel.getByLabel("Condition", { exact: true }).selectOption({ label: "H900 · AMS 5604 limits" });
@@ -311,6 +311,48 @@ test("Material properties connects condition-specific data and mass to the units
   await expect(panel.getByText("Tensile yield strength (0.2%)", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "Uddeholm Rigor technical brochure" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
+test("Plastics show grade data, mass and same-material bonding instructions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  await page.getByRole("searchbox", { name: "Search calculators and references" }).fill("glue");
+  await page.getByRole("button", { name: "Open Material properties" }).click();
+  const panel = page.locator(".material-properties");
+  const material = panel.getByLabel("Material", { exact: true });
+  const units = panel.getByLabel("Units", { exact: true });
+  const heat = panel.getByRole("heading", { name: "Heat treatment" });
+  const bond = panel.getByRole("heading", { name: /^Bonding / });
+  await units.selectOption({ label: "Metric" });
+  await panel.getByLabel("Part volume (cm³)").fill("100");
+  for (const [label, mass, product, timing] of [
+    ["Acetal", "141 g", "Permabond TA4610", "48 h at 23 °C"],
+    ["Acrylic", "119 g", "SCIGRIP SG42", "15–30 cm"],
+    ["PEEK", "131 g", "Permabond TA4610", "40–50 min"],
+    ["Polycarbonate", "120 g", "SCIGRIP 55", "25–50 mm"],
+    ["PVC", "142 g", "Weld-On 2007", "24–48 h"],
+  ]) {
+    await material.selectOption({ label });
+    await expect(panel.locator("output")).toHaveText(mass);
+    await expect(heat).toBeHidden();
+    await expect(bond).toBeVisible();
+    await expect(panel.getByRole("link", { name: product })).toHaveAttribute("href", /^https:/);
+    await expect(panel).toContainText(timing);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  }
+  await material.selectOption({ label: "Acetal" });
+  await expect(panel).toContainText("65.5 MPa");
+  await panel.getByLabel("Grade", { exact: true }).selectOption({ label: "Delrin homopolymer (POM-H)" });
+  await expect(panel).toContainText("75.84 MPa");
+  await expect(panel).toContainText("84.6 µm/(m·°C)");
+  await units.selectOption({ label: "US customary" });
+  await expect(panel).toContainText("11 ksi");
+  await expect(panel).toContainText("48 h at 73 °F");
+  await material.selectOption({ label: "420 stainless steel" });
+  await expect(heat).toBeVisible();
+  await expect(bond).toBeHidden();
+  await expect(panel).not.toContainText("TA4610");
+  await expect(panel.getByLabel("Condition", { exact: true })).toBeVisible();
 });
 
 test("Calc/Ref shows material-specific sheet metal gauges and converts thickness units", async ({ page }) => {
