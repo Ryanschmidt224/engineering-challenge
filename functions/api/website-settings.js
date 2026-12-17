@@ -1,4 +1,7 @@
-import { normalizeWebsiteSettings } from "../../assets/website-settings-model.js";
+import {
+  normalizeWebsiteSettings,
+  manufacturingSettingKeys,
+} from "../../assets/website-settings-model.js";
 export async function readWebsiteSettings(db) {
   const row = await db
     .prepare("SELECT revision,value FROM website_settings WHERE id='global'")
@@ -31,7 +34,7 @@ export async function websiteSettingsBody(request) {
     throw Error("Load website settings before saving.");
   const value = normalizeWebsiteSettings(body.value);
   // An older, still-open settings page submits only owners and tags.
-  for (const key of ["operationFields", "manufacturingDisplay"])
+  for (const key of manufacturingSettingKeys)
     if (!Object.hasOwn(body.value, key)) delete value[key];
   return { expectedRevision: body.expectedRevision, value };
 }

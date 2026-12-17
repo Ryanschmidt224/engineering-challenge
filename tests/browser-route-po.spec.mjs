@@ -79,7 +79,8 @@ async function setup({ page, request, context, baseURL }) {
     return { ...item, title, opId: op.id, op };
   }
   const section = page.locator('[data-section="manufacturing"]');
-  const panel = section.locator(".route-po");
+  const dialog = section.getByRole("dialog", { name: "Manufacturing setup" });
+  const panel = dialog.locator(".route-po");
   const show = async (item) => {
     await page.goto(
       "/project.html?" +
@@ -93,6 +94,8 @@ async function setup({ page, request, context, baseURL }) {
     if ((await section.getAttribute("open")) === null)
       await section.locator(":scope > summary").click();
     await button(section, "Details for " + item.title).click();
+    await expect(dialog).toBeVisible();
+    await expect(button(dialog, "Purchase order")).toBeVisible();
   };
 
   return {
@@ -103,6 +106,7 @@ async function setup({ page, request, context, baseURL }) {
     api,
     base,
     panel,
+    dialog,
     project,
     vendorId,
     assigneeId,
@@ -151,7 +155,7 @@ test("combine manufacturing parts from two operations, review files and receive 
   expect(draft.status).toBe("draft");
   expect(draft.lines).toHaveLength(2);
   await show(spacer);
-  await button(panel, "Add to " + draft.number).click();
+  await button(panel, "Link " + draft.number).click();
   await button(panel, "Edit draft").click();
   await expect(panel.locator(".rpo-total")).toContainText("44.00");
   await page.setViewportSize({ width: 390, height: 1350 });
@@ -175,7 +179,7 @@ test("combine manufacturing parts from two operations, review files and receive 
   await button(panel, "Receive items").click();
   await panel.getByLabel(/Receive .*Clamp arm/).fill("1");
   await button(panel, "Record receipt").click();
-  await expect(panel).toContainText("Partially received");
+  await expect(panel.locator(".rpo-status")).toHaveText("Partially received");
   expect(
     (await inventory()).items.find((i) => i.itemId === clamp.itemId).onHand,
   ).toBe(1);
@@ -187,29 +191,30 @@ test("combine manufacturing parts from two operations, review files and receive 
   ).toBeChecked();
   await expect(portal.getByLabel("Contact email")).toHaveValue("");
   await show(clamp);
-  await button(panel, "View order").click();
+  await expect(panel).toContainText(placed.number);
   await button(panel, "Receive items").click();
   await button(panel, "Fill remaining").click();
   await button(panel, "Record receipt").click();
-  await expect(panel).toContainText("Received");
+  await expect(panel.locator(".rpo-status")).toHaveText("Received");
   const final = await inventory();
   expect(final.orders[0].status).toBe("received");
   expect(final.items).toHaveLength(2);
   expect(final.items.map((i) => i.onHand)).toEqual([2, 2]);
 });
 
-test("the collapsed traveler receives only its order line and advances to the chosen machinist", async ({
+test("PO receipts apply only to the selected line and Complete advances to the assigned machinist", async ({
   page,
   request,
   context,
   baseURL,
 }, info) => {
-  const { make, write, show, panel, inventory, api, base } = await setup({
-    page,
-    request,
-    context,
-    baseURL,
-  });
+  const { make, write, show, dialog, panel, inventory, api, base } =
+    await setup({
+      page,
+      request,
+      context,
+      baseURL,
+    });
   const part = await make("Mount", "Order material", 25);
   const mill = {
     id: crypto.randomUUID(),
@@ -245,47 +250,68 @@ test("the collapsed traveler receives only its order line and advances to the ch
   const row = (id) => section.locator('[data-mfg-operation="' + id + '"]');
   const first = row(part.opId),
     next = row(mill.id);
-  const receipt = first.locator(".mfg-received input[type=checkbox]");
-  const finish = button(first, "Complete");
-  await receipt.check();
-  await expect(finish).toBeEnabled();
+  const finish = button(dialog, "Complete");
+  const chain = dialog.locator(".mfg-chain-row");
+  const stage = (index) => chain.nth(index).locator(".mfg-chain-status");
+  await expect(stage(0)).toHaveText("Current");
+  await expect(stage(1)).toHaveText("Next");
+  await expect(finish).toBeDisabled();
   await button(panel, "Receive items").click();
-  await panel.getByLabel(/Receive .*Mount/).fill("1");
-  await expect(receipt).not.toBeChecked();
-  await expect(receipt).toBeDisabled();
+  const quantity = panel.getByLabel(/Receive .*Mount/);
+  await quantity.fill("1");
   await expect(finish).toBeDisabled();
+  await chain.last().click();
+  await expect(quantity).toHaveValue("1");
+  await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    dialog.getByText("Save or cancel the purchase order edit first."),
+  ).toBeVisible();
   await button(panel, "Cancel").click();
-  await expect(receipt).toBeEnabled();
-  await expect(finish).toBeDisabled();
-  await button(first, "Details for Order material").click();
-  await expect(first.locator(".mfg-reveal")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
-  await next.locator("select.mfg-quick-person").selectOption({ label: "Wes" });
-  await expect.poll(async () => (await operations())[1].assignee).toBe("Wes");
-  await expect(first.locator(".mfg-received")).toContainText("2");
-  await expect(finish).toBeVisible();
-  await expect(finish).toBeDisabled();
-  await receipt.check();
-  await expect(finish).toBeEnabled();
-  await receipt.uncheck();
   await expect(finish).toBeDisabled();
   expect((await inventory()).orders[0].status).toBe("ordered");
-  await receipt.check();
-  await section.screenshot({ path: info.outputPath("traveler-receipt.png") });
-  await finish.click();
-  await expect(section.locator(".mfg-progress")).toContainText(
-    "1 of 2 complete",
-  );
-  await expect(next.locator(".mfg-reveal")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+
+  await chain.nth(1).click();
+  await expect(button(dialog, "Purchase order")).toHaveCount(0);
+  const operator = dialog.getByRole("combobox", {
+    name: "Assigned to",
+    exact: true,
+  });
+  await operator.fill("W");
+  await dialog.getByRole("option", { name: "Wes", exact: true }).click();
+  await expect.poll(async () => (await operations())[1].assignee).toBe("Wes");
+  await expect(stage(0)).toHaveText("Current");
+  await chain.first().click();
+  await button(panel, "Receive items").click();
+  await quantity.fill("1");
+  await panel
+    .getByLabel("Receipt note", { exact: true })
+    .fill("First delivery");
+  await button(panel, "Record receipt").click();
+  await expect(panel.locator(".rpo-status")).toHaveText("Partially received");
+  await expect(panel.locator(".rpo-history")).toContainText("First delivery");
   await expect(
-    next.locator("select.mfg-quick-person option:checked"),
-  ).toHaveText("Wes");
-  await expect(button(next, "Complete")).toBeEnabled();
+    panel.getByRole("table", { name: "Purchase order details" }),
+  ).toContainText("1 of 2");
+  await expect(finish).toBeDisabled();
+  await expect(stage(0)).toHaveText("Current");
+  expect((await operations())[0].progress.stage).toBe("ordered");
+  expect(
+    (await inventory()).items.find((item) => item.itemId === part.itemId)
+      .onHand,
+  ).toBe(1);
+  await dialog.screenshot({ path: info.outputPath("partial-receipt.png") });
+
+  await button(panel, "Receive items").click();
+  await quantity.fill("1");
+  await button(panel, "Record receipt").click();
+  await expect(finish).toBeEnabled();
+  await expect(stage(0)).toHaveText("Current");
+  expect((await operations())[0].progress.stage).toBe("received");
+  await finish.click();
+  await expect(stage(0)).toHaveText("Complete");
+  await expect(stage(1)).toHaveText("Current");
+  await expect(operator).toHaveValue("Wes");
+  await expect(finish).toBeEnabled();
   const { orders, items } = await inventory();
   expect(orders[0].status).toBe("partial");
   expect(orders[0].lines.find((l) => l.itemId === other.itemId).received).toBe(
@@ -298,16 +324,73 @@ test("the collapsed traveler receives only its order line and advances to the ch
     "completed",
   ]);
   await page.setViewportSize({ width: 390, height: 950 });
-  await expect(button(next, "Complete")).toBeVisible();
-  await section.screenshot({ path: info.outputPath("traveler-mill.png") });
-  await button(next, "Complete").click();
-  await expect(section.locator(".mfg-progress")).toContainText(
-    "2 of 2 complete",
-  );
+  await expect(finish).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("workbook-mill.png") });
+  await finish.click();
+  await expect(dialog).toBeHidden();
+  await expect(first.locator(".mfg-state")).toHaveText("Complete");
+  await expect(next.locator(".mfg-state")).toHaveText("Complete");
+  await expect(next.locator(".mfg-owner")).toHaveText("Wes");
   expect(
     (await inventory()).items.find((item) => item.itemId === part.itemId)
       .onHand,
   ).toBe(2);
+});
+
+test("an upcoming outside operation can be drafted, but only ordered after the current operation is complete", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const { make, write, show, dialog, panel, inventory, assigneeId } =
+    await setup({ page, request, context, baseURL });
+  const part = await make("Cover", "Anodize", 5);
+  const first = {
+    id: crypto.randomUUID(),
+    title: "Mill",
+    source: "in-house",
+    details: [],
+    assignee: "Ryan",
+    assigneeId,
+  };
+  await write(
+    "/items/" + part.itemId + "/manufacturing",
+    {
+      occurrenceId: part.occurrenceId,
+      plan: {
+        operations: [first, part.op],
+        builds: [],
+        quantity: 2,
+        rate: null,
+      },
+    },
+    "PATCH",
+  );
+  await show(part);
+  const chain = dialog.locator(".mfg-chain-row");
+  await expect(chain.locator(".mfg-chain-status")).toHaveText([
+    "Current",
+    "Next",
+  ]);
+  await expect(button(dialog, "Complete")).toBeHidden();
+  await button(panel, "Create PO").click();
+  await button(panel, "Review PO").click();
+  await expect(button(panel, "Place order")).toBeDisabled();
+  await button(panel, "Save draft").click();
+  await expect(button(panel, "Edit draft")).toBeVisible();
+  const draft = (await inventory()).orders[0];
+  expect(draft.status).toBe("draft");
+  await chain.first().click();
+  await button(dialog, "Complete").click();
+  await expect(chain.locator(".mfg-chain-status")).toHaveText([
+    "Complete",
+    "Current",
+  ]);
+  await expect(panel.locator(".rpo-sheet")).toContainText(draft.number);
+  await button(panel, "Review PO").click();
+  await expect(button(panel, "Place order")).toBeEnabled();
+  expect((await inventory()).orders).toHaveLength(1);
 });
 
 test("place a new mixed PO from a direct operation and reserve batch receipts for handoffs", async ({
@@ -381,7 +464,7 @@ test("place a new mixed PO from a direct operation and reserve batch receipts fo
   await expect(panel.getByLabel(/Receive .*Rotor/)).toHaveCount(0);
   await button(panel, "Fill remaining").click();
   await button(panel, "Record receipt").click();
-  await expect(panel).toContainText("Partially received");
+  await expect(panel.locator(".rpo-status")).toHaveText("Partially received");
   await expect(button(panel, "Receive items")).toHaveCount(0);
   const result = await inventory();
   expect(result.orders).toHaveLength(1);

@@ -206,34 +206,9 @@ a.mfg-note-text:hover {
   font-size: 0.85rem;
 }
 
-.mfg-setups:not(:empty) {
-  margin-top: 0.35rem;
-  border-inline-start: 1px solid var(--color-border);
-  padding-inline-start: 0.65rem;
-}
-
 .mfg-setup {
   padding: 0.25rem 0;
   overflow-wrap: anywhere;
-}
-
-.mfg-setup + .mfg-setup {
-  border-top: 1px solid var(--color-border);
-}
-
-.mfg-setup > summary {
-  cursor: pointer;
-  padding: 0.25rem 0;
-}
-
-.mfg-setup .mfg-child-count {
-  margin-inline-start: 0.5rem;
-}
-
-.mfg-setup-number {
-  color: var(--color-text-muted);
-  font-size: 0.85rem;
-  margin-right: 0.6rem;
 }
 
 .mfg-setup > .mfg-details {

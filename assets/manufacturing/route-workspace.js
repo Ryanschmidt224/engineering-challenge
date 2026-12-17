@@ -5,6 +5,7 @@ import { action } from "./controls.js";
 import { operationStatus } from "./workflow.js";
 import { linkedOrder, lineKey } from "./route-po-model.js";
 import { renderRoutePO } from "./route-po.js";
+import { showBatches as enabledBatches } from "./display.js";
 import { renderBatches } from "./route-batches.js";
 
 // A PO can change the project's operation sequence. Reopen just the affected
@@ -32,6 +33,7 @@ export function routeWorkspace({
   occurrence,
   section,
   content,
+  batchHost,
   entryDrafts,
   defaultQuantity,
   resume,
@@ -58,7 +60,7 @@ export function routeWorkspace({
       order = linkedOrder(state.orders, src);
     if (!order) return;
     const line = order.lines.find((l) => lineKey(l) === lineKey(src));
-    if (line.quantity > (line.received || 0)) return { order, line };
+    return { order, line };
   }
   function status(op) {
     const batch = activeBatch(op),
@@ -73,46 +75,26 @@ export function routeWorkspace({
       };
     if (direct) {
       const { order, line } = direct;
-      const quantity = Number(
-        (line.quantity - (line.received || 0)).toFixed(4),
-      );
-      const snapshot = state;
+      const received = (line.received || 0) >= line.quantity;
       return {
-        receipt:
-          order.status === "draft"
-            ? null
-            : {
-                lineId: line.id,
-                quantity,
-                unit: line.unit,
-                partial: !!line.received,
-                finish(host) {
-                  if (snapshot.projectRevision !== revision())
-                    throw Error(
-                      "The project changed. Reload this part before receiving.",
-                    );
-                  return save(host, op, snapshot, {
-                    action: "receive",
-                    orderId: order.id,
-                    lines: [{ lineId: line.id, quantity }],
-                    completeOperation: true,
-                    projectRevision: snapshot.projectRevision,
-                  });
-                },
-              },
-        bucket: "ready",
+        received,
+        bucket: operationStatus(draft.plan.operations, op).bucket,
         number: order.number,
         orderId: order.id,
-        label:
-          order.status === "draft"
+        label: received
+          ? "Received"
+          : order.status === "draft"
             ? "Draft"
-            : order.status === "partial"
-              ? "Partial"
+            : line.received
+              ? "Partially received"
               : "Ordered",
       };
     }
   }
-  const locked = (op) => !!status(op);
+  const locked = (op) => {
+    const link = status(op);
+    return !!link && !link.received;
+  };
   function startable(op) {
     const phase = operationStatus(draft.plan.operations, op).bucket;
     return (
@@ -120,20 +102,9 @@ export function routeWorkspace({
       (phase === "completed" || (phase === "ready" && !op.progress))
     );
   }
-  function bindOperation(row, op) {
-    const controls = [
-      ...row.querySelectorAll(".mfg-type,.mfg-more,.mfg-name"),
-    ].filter((c) => !c.disabled);
-    row.syncLink = () => {
-      const busy = locked(op);
-      for (const control of controls) control.disabled = busy;
-    };
-    row.syncLink();
-  }
-
   function updateSlots() {
     if (!content.isConnected) return;
-    for (const row of content.querySelectorAll("[data-mfg-operation]"))
+    for (const row of content.querySelectorAll(".mfg-operation-line"))
       row.syncLink?.();
     for (const slot of content.querySelectorAll(".route-host")) slot.redraw();
     updateTasks();
@@ -225,7 +196,7 @@ export function routeWorkspace({
         "Finish saving project changes before recording this handoff.",
       );
     saving = true;
-    section.root.inert = true;
+    draft.update();
     section.root.setAttribute("aria-busy", "true");
     const finish = beginActivity(section.root, "Saving workflow…");
     try {
@@ -244,7 +215,7 @@ export function routeWorkspace({
         // The write already committed. Do not offer a second transition if its
         // new panel could not be loaded.
         failed = Error("Saved. Refresh to load the updated workflow.");
-        if (command.completeOperation) ctx.notify(failed.message);
+        ctx.notify(failed.message);
         updateSlots();
         return result;
       }
@@ -257,12 +228,9 @@ export function routeWorkspace({
           projectId,
           itemId,
           state,
-          // Completing from the list returns to the list, not the old PO editor.
-          ...(command.completeOperation
-            ? {}
-            : op
-              ? { operation: op.id }
-              : { batch: ui.batchId }),
+          ...(op
+            ? { operation: op.id, purchase: true }
+            : { batch: ui.batchId }),
         };
         resumeAfterSave.set(client, pending);
         try {
@@ -277,7 +245,7 @@ export function routeWorkspace({
     } finally {
       saving = false;
       section.root.removeAttribute("aria-busy");
-      section.root.inert = false;
+      draft.update();
       if (section.root.isConnected) updateTasks();
       finish();
     }
@@ -323,6 +291,11 @@ export function routeWorkspace({
             projectId,
             operation,
             batch,
+            direct: !batch,
+            isCurrent:
+              !!operation &&
+              operationStatus(draft.plan.operations, operation).bucket ===
+                "ready",
             plan: draft.plan,
             occurrence,
             defaultQuantity,
@@ -337,10 +310,10 @@ export function routeWorkspace({
     Object.assign(ui, { batchId: linked.id, start: null, tab: "Handoffs" });
     showBatches();
   }
-  function mountOperation(details, op, handoff) {
+  function mountOperation(details, op, handoff, purchasing = false) {
     const host = node("div"),
       legacy = node("div");
-    legacy.append(handoff);
+    if (handoff) legacy.append(handoff);
     details.append(host, legacy);
     mount(host, op, ({ purchase }) => {
       const linked = activeBatch(op);
@@ -371,12 +344,23 @@ export function routeWorkspace({
         host.append(box);
         return;
       }
-      if (op.source === "outside") {
+      if (purchasing) {
         const panel = node("div");
         host.append(panel);
         purchase(panel, op, undefined);
+        if (!panel.childElementCount)
+          panel.append(
+            node(
+              "p",
+              op.progress
+                ? "This operation has no linked purchase order. See General for its progress."
+                : "Choose a vendor and buyer in General, then check that the operation has been saved.",
+              "mfg-secondary",
+            ),
+          );
+        return;
       }
-      if (startable(op)) {
+      if (enabledBatches() && startable(op)) {
         host.append(
           action("Start batch from template", () => {
             ui.start = { opId: op.id };
@@ -388,7 +372,7 @@ export function routeWorkspace({
   }
   function mountBatches() {
     const host = node("div", "", "route-batches");
-    content.append(host);
+    batchHost.append(host);
     mount(host, null, (context) => renderBatches(host, context, ui));
   }
   return {
@@ -420,7 +404,7 @@ export function routeWorkspace({
       );
     },
     openBatch,
-    bindOperation,
+    activeBatch,
     locked,
     status,
     mountOperation,

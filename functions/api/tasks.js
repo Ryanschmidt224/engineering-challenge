@@ -12,7 +12,7 @@ import {
   draftBatchesTask,
 } from "./inventory.js";
 import { loadInventory } from "./inventory-store.js";
-import { assignment, batchTasks, managedOperations } from "./route-tasks.js";
+import { assignment, batchTasks, routeLinks } from "./route-tasks.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -64,9 +64,10 @@ function stepName(identity, ops, index) {
     op.title
   );
 }
-function canUndo(ops, index, linked) {
+function canUndo(ops, index, linked, posted) {
   return (
     !!ops[index].progress &&
+    !(posted && ops[index].progress.stage === "received") &&
     !ops.slice(index + 1).some((next) => next.progress || linked(next))
   );
 }
@@ -110,7 +111,7 @@ export async function listTasks(db, identity, inventory) {
     (db
       ? await loadInventory(db, ownerId, "tasks")
       : { batches: [], orders: [] });
-  const managed = managedOperations(state);
+  const { managed, received } = routeLinks(state);
   const batchPlacements = JSON.stringify([
     ...new Set(state.batches.map((b) => b.occurrenceId)),
   ]);
@@ -175,7 +176,10 @@ export async function listTasks(db, identity, inventory) {
         completedAt: state.bucket === "completed" ? events.at(-1).at : null,
         events,
         undoLabel:
-          admin && canUndo(ops, i, linked) ? undo[op.progress.stage] : "",
+          admin &&
+          canUndo(ops, i, linked, received(row.project_id, row.id, op.id))
+            ? undo[op.progress.stage]
+            : "",
       });
     }
   }
@@ -257,14 +261,22 @@ export async function updateTask(db, identity, body) {
   const previous = await replayProjectCommand(db, input);
   if (previous) return previous.result;
   expectedProject(project, input);
-  const managed = managedOperations(await loadInventory(db, ownerId, "tasks"));
+  const { managed, received } = routeLinks(
+    await loadInventory(db, ownerId, "tasks"),
+  );
   const linked = (step) => managed(projectId, itemId, step.id);
   if (linked(op))
     fail(409, "Use the linked batch or purchase order to record progress.");
   const events = [...(op.progress?.events ?? [])];
   if (action === "undo") {
-    if (!canUndo(ops, index, linked))
-      fail(409, "Undo the later operation first.");
+    const posted = received(projectId, itemId, opId);
+    if (!canUndo(ops, index, linked, posted))
+      fail(
+        409,
+        posted && op.progress?.stage === "received"
+          ? "A posted purchase order receipt cannot be undone here."
+          : "Undo the later operation first.",
+      );
     events.pop();
   } else {
     if (blocked)

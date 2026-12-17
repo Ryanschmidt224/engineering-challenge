@@ -10,20 +10,35 @@ const linkKey = (project, part, operation) =>
 
 // A linked batch replaces the plan's manual task. A direct purchase replaces
 // ordering/receiving only. After delivery a person can complete the operation.
-export function managedOperations({ batches, orders }) {
-  const active = new Set();
+export function managedOperations(state) {
+  return routeLinks(state).managed;
+}
+
+export function routeLinks({ batches, orders }) {
+  const active = new Set(),
+    posted = new Set();
   function add(link) {
     if (link.opId) active.add(linkKey(link.projectId, link.itemId, link.opId));
   }
   for (const batch of batches)
     if (!batch.completedAt && batch.index < batch.steps.length) add(batch);
   for (const order of orders) {
-    if (!order.routeOrder || order.status === "cancelled") continue;
-    for (const line of order.lines)
-      if (!line.batchId && line.received < line.quantity) add(line);
+    if (!order.routeOrder) continue;
+    for (const line of order.lines) {
+      if (line.batchId || !line.opId) continue;
+      // A receipt remains posted if the rest of a multi-line PO is cancelled.
+      if (line.quantity > 0 && line.received === line.quantity)
+        posted.add(linkKey(line.projectId, line.itemId, line.opId));
+      else if (order.status !== "cancelled" && line.received < line.quantity)
+        add(line);
+    }
   }
-  return (project, part, operation) =>
-    active.has(linkKey(project, part, operation));
+  return {
+    managed: (project, part, operation) =>
+      active.has(linkKey(project, part, operation)),
+    received: (project, part, operation) =>
+      posted.has(linkKey(project, part, operation)),
+  };
 }
 
 export function assignment(directory, op) {

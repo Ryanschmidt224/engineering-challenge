@@ -1,6 +1,6 @@
-import { bindTraveler } from "./traveler.js";
-import { manufacturingProgress } from "./progress.js";
-import { manufacturingDisplay, bindColumns } from "./display.js";
+import { setupWindow, handoffControls } from "./traveler.js";
+import { operationInfo, completedSteps, showTimeline } from "./progress.js";
+import { displayFields, showBatches } from "./display.js";
 import {
   operationSpecs,
   setOperationSpecs,
@@ -10,12 +10,12 @@ import { assignmentCell, assignmentDirectory } from "./assignment.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { flagField, mountAttentionSummary } from "../project-attention.js";
-import { action, childCount, edit } from "./controls.js";
+import { action, edit } from "./controls.js";
 import { MAX_OPERATIONS } from "./model.js";
 import { manufacturingSession } from "./session.js";
 import { operationGrip } from "./drag.js";
 import { operationDetails } from "./details.js";
-import { operationSetups } from "./setups.js";
+import { setupPage, addSetupControl } from "./setups.js";
 import { renderBuilds } from "./builds.js";
 import { icon } from "./icons.js";
 import { operationHandoff } from "./handoff.js";
@@ -70,26 +70,35 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   add.append(icon("down"));
   add.setAttribute("aria-expanded", "false");
   const nav = node("div", "", "mfg-toolbar");
-  const display = manufacturingDisplay(section.root, content);
+
   tabs.append(operations, batches, builds);
-  nav.append(tabs, display.fields, display.button, add);
-  const progress = manufacturingProgress(
-    section,
-    tabs,
-    content,
-    switchView,
-    directory,
-  );
-  section.body.append(nav, display.panel, status, content);
-  const expanded = new Set(resume?.operation ? [resume.operation] : []),
-    entryDrafts = new Map(),
-    receipts = new Map(),
-    openSetups = new Set(),
-    estimateState = {};
-  let view = resume?.batch ? "batches" : "operations",
-    updateTotals,
+  nav.append(tabs, add);
+  const panel = node("div");
+  const book = setupWindow({ item, close: closeBook, select: chooseOperation });
+  const { dialog, notice, pages, sheet, footer } = book;
+  const entryDrafts = new Map(),
+    estimateState = {},
+    collapsed = new Set();
+  const steps = draft.plan.operations;
+  let selected,
+    tab,
     choosing,
-    menu;
+    menu,
+    syncChain,
+    controls,
+    syncGeneral,
+    view = resume?.batch ? "batches" : "operations";
+  section.body.append(nav, status, content);
+  content.append(panel, dialog);
+  function reflectBatches() {
+    batches.hidden = !showBatches() && view !== "batches";
+  }
+  section.root.addEventListener("toggle", reflectBatches);
+  new MutationObserver(() => controls?.sync()).observe(sheet, {
+    subtree: true,
+    attributeFilter: ["data-unsaved-page-edit"],
+    childList: true,
+  });
   const defaultQuantity = Math.max(
     1,
     Math.min(100000, Math.ceil(Number(occurrence.quantity) || 1)),
@@ -101,20 +110,22 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     occurrence,
     section,
     content,
+    batchHost: panel,
     entryDrafts,
     defaultQuantity,
     resume,
     updateTasks,
     showBatches() {
+      if (selected && !closeBook()) return;
       switchView("batches");
       section.root.scrollIntoView({ block: "start" });
     },
   });
   mountAttentionSummary(ctx, section, {
-    prepare() {
+    prepare(key) {
       if (view !== "operations") switchView("operations");
-      progress.reveal();
-      display.showFields();
+      const op = steps.find((step) => "op:" + step.id === key);
+      if (op && mayLeave()) present(op, "General");
     },
   });
   function switchView(next) {
@@ -122,14 +133,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     view = next;
     render();
   }
-  function refreshHandoffs() {
-    for (const row of content.querySelectorAll("[data-mfg-operation]"))
-      row.syncTraveler?.();
-    for (const handoff of content.querySelectorAll(".mfg-handoff"))
-      handoff.update();
-  }
   draft.update = () => {
-    section.root.inert = !!(draft.advancing || directory.saving || routes.busy);
+    dialog.inert = section.root.inert = !!(
+      draft.advancing ||
+      directory.saving ||
+      routes.busy
+    );
     section.root.toggleAttribute("data-unsaved-page-edit", !!entryDrafts.size);
     content.setAttribute(
       "aria-busy",
@@ -140,34 +149,49 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     retry.disabled = draft.busy;
     for (const panel of content.querySelectorAll(".mfg-specs"))
       panel.update?.();
-    refreshHandoffs();
     routes.update();
+    updateTasks();
   };
+
   function render() {
     closeChoice();
     menu = undefined;
-    display.show(view === "operations");
-    const showBuilds = view === "records";
-    operations.setAttribute("aria-pressed", String(view === "operations"));
-    batches.setAttribute("aria-pressed", String(view === "batches"));
-    builds.setAttribute("aria-pressed", String(showBuilds));
-    add.hidden =
-      view !== "operations" || draft.plan.operations.length >= MAX_OPERATIONS;
-    content.replaceChildren();
-    content.classList.toggle("mfg-records", showBuilds);
-    if (showBuilds) renderBuilds(content, draft, render);
-    else if (view === "batches") routes.mountBatches();
-    else if (view === "operations") renderOperations();
-    if (view !== "operations") updateTasks();
+    reflectBatches();
+    for (const [button, key] of [
+      [operations, "operations"],
+      [batches, "batches"],
+      [builds, "records"],
+    ])
+      button.setAttribute("aria-pressed", String(view === key));
+    add.hidden = view !== "operations" || steps.length >= MAX_OPERATIONS;
+    panel.replaceChildren();
+    panel.classList.toggle("mfg-records", view === "records");
+    if (view === "records") {
+      renderBuilds(panel, draft, render);
+      completedSteps(panel, entries(), routes.team);
+    } else if (view === "batches") routes.mountBatches();
+    else {
+      renderOperations();
+      if (selected) present(selected, tab);
+    }
     draft.update();
   }
+
   function operationRoot(op) {
-    return content.querySelector('[data-mfg-operation="' + op.id + '"]');
+    return panel.querySelector('[data-mfg-operation="' + op.id + '"]');
   }
   function focus(op, selector = ".mfg-type") {
-    let control = op ? operationRoot(op)?.querySelector(selector) : add;
-    if (op && control && !control.getClientRects().length)
-      control = operationRoot(op)?.querySelector(".mfg-reveal");
+    let control = op
+      ? selected === op
+        ? sheet.querySelector(selector)
+        : operationRoot(op)?.querySelector(".mfg-reveal")
+      : add;
+    if (
+      control &&
+      !control.getClientRects().length &&
+      control.closest("details.mfg-other")
+    )
+      control.closest("details.mfg-other").open = true;
     control?.focus({ preventScroll: true });
     control?.scrollIntoView({ block: "nearest" });
   }
@@ -190,7 +214,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     }
     closeChoice();
     if (menu) render();
-    const trigger = op ? operationRoot(op).querySelector(".mfg-type") : add;
+    const trigger = op ? sheet.querySelector(".mfg-type") : add;
     const chooser = operationChooser(
       draft.plan.operations,
       op?.title || "",
@@ -242,8 +266,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       )
         closeChoice();
     });
-    if (op)
-      operationRoot(op).querySelector(".mfg-operation-line").after(chooser);
+    if (op) sheet.querySelector(".mfg-operation-line").after(chooser);
     else nav.append(chooser);
     chooser.querySelector("input").focus({ preventScroll: true });
     chooser.querySelector("input").select();
@@ -260,7 +283,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       : list.length;
     setOperationSpecs(op, undefined, ctx, item);
     list.splice(position, 0, op);
-    display.showFields();
+    selected = op;
+    tab = "General";
     draft.save();
     render();
     focus(op, ".mfg-person input");
@@ -301,70 +325,234 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     render();
     focus(op);
   }
+
+  function entries() {
+    return steps.map((op) => operationInfo(steps, op, routes, directory));
+  }
   function updateTasks() {
-    progress(draft.plan.operations, routes, view, operationRoot);
     if (view !== "operations") return;
-    display.apply();
-    refreshHandoffs();
+    const data = entries();
+    for (const entry of data) operationRoot(entry.op)?.update(entry);
+    if (!selected) return;
+    syncChain?.(data);
+    const entry = data.find((e) => e.op === selected);
+    if (entry) syncGeneral?.(entry);
+    controls?.sync();
+    for (const handoff of sheet.querySelectorAll(".mfg-handoff"))
+      handoff.update();
   }
   function renderOperations() {
     const list = node("div", "", "mfg-table");
-    if (draft.plan.operations.length) {
-      const head = node("div", "", "mfg-grid mfg-head");
-      list.append(head);
-      for (const op of draft.plan.operations)
-        list.append(operationRow(op, list));
-    } else
+    if (!steps.length)
       list.append(node("p", "No manufacturing operations yet.", "mfg-empty"));
-    content.append(list);
-    updateTasks();
-    if (draft.plan.operations.length)
-      updateTotals = renderEstimate({
-        content,
+    else {
+      const head = node("div", "", "mfg-head");
+      for (const title of ["Operation", "Assigned to", "Status"])
+        head.append(node("span", title));
+      list.append(head);
+      steps.forEach((op, index) => {
+        const root = node("div", "", "mfg-operation");
+        root.dataset.mfgOperation = op.id;
+        const reveal = action("", () => chooseOperation(op), { read: true });
+        reveal.classList.add("mfg-reveal");
+        reveal.setAttribute(
+          "aria-label",
+          "Details for " + (op.title || "operation"),
+        );
+        reveal.setAttribute("aria-haspopup", "dialog");
+        const title = node("span", "", "mfg-overview");
+        title.append(
+          node("span", index + 1 + "."),
+          node("span", op.title || "Choose operation"),
+        );
+        const owner = node("span", "", "mfg-owner"),
+          state = node("span", "", "mfg-state");
+        reveal.append(title, owner, state);
+        root.append(reveal);
+        if (!op.progress && steps.length > 1)
+          operationGrip(reveal, root, list, (id, after) =>
+            moveOperation(op, id, after),
+          );
+        root.update = (entry) => {
+          root.dataset.bucket = entry.bucket;
+          if (entry.current) root.setAttribute("aria-current", "step");
+          else root.removeAttribute("aria-current");
+          state.textContent = entry.complete ? "Complete" : "Not complete";
+          owner.textContent = entry.owner;
+          reveal.setAttribute(
+            "aria-description",
+            [entry.label, entry.owner, state.textContent].join(", "),
+          );
+        };
+        list.append(root);
+      });
+    }
+    panel.append(list);
+  }
+
+  function mayLeave() {
+    if (routes.busy || draft.advancing || directory.saving) return false;
+    const po = sheet.querySelector(".route-po[data-unsaved-page-edit]");
+    if (!entryDrafts.size && !po) return true;
+    notice.dataset.leaveGuard = "";
+    notice.textContent = po
+      ? "Save or cancel the purchase order edit first."
+      : "Finish or cancel the open detail first.";
+    return false;
+  }
+  function closeBook() {
+    if (!mayLeave()) return false;
+    const previous = selected;
+    closeChoice();
+    if (dialog.open) dialog.close();
+    selected = controls = syncGeneral = syncChain = undefined;
+    sheet.replaceChildren();
+    pages.replaceChildren();
+    footer.replaceChildren();
+    section.body.insertBefore(status, content);
+    if (previous)
+      operationRoot(previous)
+        ?.querySelector(".mfg-reveal")
+        ?.focus({ preventScroll: true });
+    return true;
+  }
+  function chooseOperation(op) {
+    if (selected === op || !mayLeave()) return;
+    const purchase =
+      op.source === "outside" &&
+      !routes.activeBatch(op) &&
+      (routes.status(op) || (!op.progress && !directory.blocker(op)));
+    present(op, purchase ? "Purchase order" : op.setups?.[0]?.id || "General");
+  }
+  function present(op, page) {
+    closeChoice();
+    selected = op;
+    menu = syncGeneral = undefined;
+    const setup = op.setups?.find((s) => s.id === page);
+    const outside = op.source === "outside";
+    tab =
+      setup || page === "Time & cost" || (page === "Purchase order" && outside)
+        ? page
+        : "General";
+    delete notice.dataset.leaveGuard;
+    notice.textContent = "";
+    dialog.insertBefore(status, notice);
+    syncChain = book.sequence(steps, op);
+    pages.replaceChildren();
+    sheet.replaceChildren();
+    sheet.scrollTop = 0;
+    function pageButton(name, key = name) {
+      const button = action(
+        name,
+        () => {
+          if (tab === key || !mayLeave()) return;
+          present(op, key);
+          pages
+            .querySelector('[aria-pressed="true"]')
+            ?.focus({ preventScroll: true });
+        },
+        { read: true },
+      );
+      button.setAttribute("aria-pressed", String(tab === key));
+      pages.append(button);
+      return button;
+    }
+    pageButton("General");
+    if (outside) pageButton("Purchase order");
+    for (const [i, s] of (op.setups || []).entries())
+      pageButton("Setup " + (i + 1), s.id).title = s.title;
+    pageButton("Time & cost");
+    if (op.title.toLowerCase() === "mill" || op.setups?.length) {
+      const create = addSetupControl(draft, op, (id) => {
+        present(op, id);
+        sheet.querySelector(".mfg-setup input")?.focus();
+      });
+      if (create) {
+        create.addEventListener(
+          "click",
+          (event) => {
+            if (!mayLeave()) event.stopImmediatePropagation();
+          },
+          true,
+        );
+        pages.append(create);
+      }
+    }
+    controls = handoffControls({
+      book,
+      ctx,
+      draft,
+      op,
+      routes,
+      directory,
+      entryDrafts,
+      close: closeBook,
+      select: chooseOperation,
+      refresh: render,
+    });
+    if (setup)
+      sheet.append(
+        setupPage(ctx, draft, op, setup, {
+          entryDrafts,
+          refresh: render,
+          onDetailsChange: updateTasks,
+          remove: () => present(op, "General"),
+        }),
+      );
+    else if (tab === "Purchase order")
+      routes.mountOperation(sheet, op, null, true);
+    else if (tab === "Time & cost") {
+      const fields = node("div", "", "mfg-measures");
+      sheet.append(fields);
+      let total;
+      for (const [key, name, element] of prices(op, () => total()))
+        fields.append(property(name, element));
+      total = renderEstimate({
+        content: sheet,
         draft,
         defaultQuantity,
         state: estimateState,
       });
+    } else general(op);
+    updateTasks();
+    function open() {
+      if (!selected || !dialog.isConnected) return;
+      if (!dialog.open) dialog.showModal();
+      book.focusSelected();
+    }
+    if (dialog.isConnected) open();
+    else requestAnimationFrame(open);
   }
-  function operationRow(op, list) {
-    const root = node("div", "", "mfg-operation"),
-      row = node("div", "", "mfg-grid mfg-operation-line"),
+  function property(name, control) {
+    const row = node("div", "", "mfg-property");
+    row.append(node("span", name), control);
+    return row;
+  }
+  function prices(op, updateTotals = () => {}) {
+    const fields = operationMeasures({
+      op,
+      draft,
+      state: estimateState,
+      updateTotals,
+    });
+    const labels =
+      op.source === "outside"
+        ? [["cost", "Vendor cost"]]
+        : [
+            ["setup", "Setup / batch"],
+            ["machine", "Machine / part"],
+            ["labor", "Labor / part"],
+          ];
+    return Array.from(fields.children, (el, i) => [...labels[i], el]);
+  }
+  function general(op) {
+    const row = node("div", "", "mfg-operation-line"),
       panel = edit(node("div", "", "mfg-picker")),
       outside = op.source === "outside",
       locked = !!op.progress,
-      steps = draft.plan.operations,
       priorDraft =
         !op.title &&
         steps.slice(steps.indexOf(op) + 1).some((step) => step.progress);
-    root.dataset.mfgOperation = op.id;
-    const reveal = action(
-      "",
-      () => {
-        if (expanded.has(op.id)) expanded.delete(op.id);
-        else expanded.add(op.id);
-        render();
-        focus(op, ".mfg-reveal");
-      },
-      { read: true },
-    );
-    reveal.classList.add("mfg-reveal");
-    reveal.setAttribute(
-      "aria-label",
-      "Details for " + (op.title || "operation"),
-    );
-    reveal.setAttribute("aria-expanded", String(expanded.has(op.id)));
-    if (op.title.trim()) {
-      const mark = node("span", "", "mfg-mark");
-      mark.setAttribute("aria-hidden", "true");
-      reveal.append(mark);
-    }
-    const overview = node("span", "", "mfg-overview");
-    overview.append(node("strong", op.title || "Choose operation"));
-    reveal.append(overview);
-    const count = childCount(reveal);
-    const updateCount = () => count(op.details.length, op.setups?.length ?? 0);
-    updateCount();
-    reveal.append(icon(expanded.has(op.id) ? "down" : "right"));
     const name = op.title || "Choose operation";
     const typeCell = node("div", "", "mfg-title project-field-with-flag");
     const type = action("", () => openChoice(op));
@@ -375,12 +563,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     type.append(node("span", name));
     if (!type.disabled) type.append(icon("down"));
     typeCell.append(type, node("strong", name, "mfg-read-cell"));
-    flagField(ctx, "manufacturing", "op:" + op.id, name, root, typeCell);
+    flagField(ctx, "manufacturing", "op:" + op.id, name, row, typeCell);
     const move = (id, after) => moveOperation(op, id, after);
-    if (!locked && steps.length > 1) {
-      operationGrip(reveal, root, list, move);
-      if (!type.disabled) operationGrip(type, root, list, move);
-    }
     const oldVendor = op.vendorId || op.vendor;
     function changeAssignment() {
       const switchedVendor =
@@ -432,15 +616,6 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         );
       }
     });
-    const measures = node("div", "", "mfg-measures");
-    measures.append(
-      operationMeasures({
-        op,
-        draft,
-        state: estimateState,
-        updateTotals: () => updateTotals(),
-      }),
-    );
     const options = action("", () => {
       if (menu === op) {
         render();
@@ -449,18 +624,17 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       }
       render();
       menu = op;
-      operationRoot(op)
-        .querySelector(".mfg-more")
-        .setAttribute("aria-expanded", "true");
+      sheet.querySelector(".mfg-more").setAttribute("aria-expanded", "true");
       const toolbar = operationActions({
         op,
         operations: steps,
         move,
-        duplicate: () => insert(copyOperation(op, directory), op),
+        duplicate: () => {
+          if (mayLeave()) insert(copyOperation(op, directory), op);
+        },
         remove: () => {
           if (hasDraft()) return;
-          for (const setup of op.setups || []) openSetups.delete(setup.id);
-          expanded.delete(op.id);
+          if (!closeBook()) return;
           const index = steps.indexOf(op);
           steps.splice(index, 1);
           draft.save();
@@ -473,7 +647,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         },
         hasDraft: hasDraft(),
       });
-      operationRoot(op).querySelector(".mfg-operation-line").after(toolbar);
+      sheet.querySelector(".mfg-operation-line").after(toolbar);
+      toolbar.lastElementChild.setAttribute("aria-label", "Close options");
       toolbar.querySelector("button")?.focus();
     });
     function hasDraft() {
@@ -487,76 +662,98 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     options.setAttribute("aria-expanded", "false");
     options.classList.add("mfg-more");
     options.append(icon("more"));
-    row.append(typeCell, source, assignee, task, measures, options);
-    const record = bindTraveler({
-      ctx,
-      root,
-      reveal,
-      op,
-      assignee,
-      source,
-      draft,
-      directory,
-      routes,
+
+    row.append(typeCell, options);
+    sheet.append(row);
+    const fields = node("div", "", "mfg-fields");
+    const more = node("details", "", "mfg-other");
+    more.append(node("summary", "More fields"));
+    const po = node("a"),
+      location = node("span");
+    const entries = [
+      ["source", "Source", source],
+      ["assignee", outside ? "Buyer" : "Assigned to", assignee],
+      ["task", "Task status", task],
+      ["po", "PO number", po],
+      ["location", "Location", location],
+      ...prices(op),
+    ].map(([key, name, element]) => [key, property(name, element)]);
+    const shown = displayFields(Math.min(948, window.innerWidth - 24));
+    for (const [key, el] of entries)
+      (shown.has(key) ? fields : more).append(el);
+    sheet.append(fields, panel, more);
+
+    // Refresh locks in place when the inventory snapshot arrives.
+    const initialDisabled = type.disabled;
+    row.syncLink = () => {
+      const locked = routes.locked(op);
+      type.disabled = initialDisabled || locked;
+      options.disabled = locked;
+      for (const input of [assignee, source])
+        input.querySelector(".mfg-name").disabled = locked || !!op.progress;
+    };
+    row.syncLink();
+    const details = operationDetails(ctx, draft, op, {
+      onDetailsChange: updateTasks,
       entryDrafts,
-      receipts,
-      defaultQuantity,
-      render,
+      refresh: render,
     });
-    root.append(row, panel);
-    bindColumns(root, {
-      line: row,
-      title: typeCell,
-      source,
-      assignee,
-      task,
-      measures,
-      options,
-    });
-    routes.bindOperation(root, op);
-    if (expanded.has(op.id)) {
-      const details = operationDetails(ctx, draft, op, {
-        onDetailsChange: updateCount,
-        entryDrafts,
-        refresh: render,
-      });
-      details.prepend(operationSpecs({ ctx, item, draft, op }));
-      if (op.title.toLowerCase() === "mill" || op.setups?.length)
-        details.append(
-          operationSetups(ctx, draft, op, {
-            entryDrafts,
-            openSetups,
-            onSetupsChange: updateCount,
-            refresh: render,
-            setupActions: details.querySelector(".mfg-setup-actions"),
-          }),
-        );
-      if (locked)
-        details.append(
-          edit(
-            node(
-              "p",
-              "Undo progress before changing this operation, its assignment or its position.",
-              "mfg-secondary",
-            ),
+    details.prepend(operationSpecs({ ctx, item, draft, op }));
+    if (locked)
+      details.append(
+        edit(
+          node(
+            "p",
+            "Undo progress before changing this operation, its assignment or its position.",
+            "mfg-secondary",
           ),
-        );
-      routes.mountOperation(
-        details,
-        op,
-        operationHandoff({ draft, op, directory, entryDrafts, record, routes }),
+        ),
       );
-      root.append(details);
-    }
-    return root;
+    const timeline = node("div");
+    sheet.append(details, timeline);
+    routes.mountOperation(
+      sheet,
+      op,
+      operationHandoff({
+        draft,
+        op,
+        directory,
+        entryDrafts,
+        record: controls.record,
+        routes,
+      }),
+    );
+    syncGeneral = (entry) => {
+      task.textContent = entry.task;
+      task.setAttribute(
+        "aria-label",
+        op.title + " · " + entry.task + " · My tasks",
+      );
+      const link = entry.linked;
+      po.textContent = link?.number || "";
+      if (link?.orderId)
+        po.href =
+          "/inventory.html?order=" +
+          encodeURIComponent(link.orderId) +
+          "#orders";
+      else po.removeAttribute("href");
+      location.textContent = link?.place || "";
+      for (const el of [po, location]) el.parentNode.hidden = !el.textContent;
+      more.hidden = !more.querySelector(".mfg-property:not([hidden])");
+      showTimeline(timeline, entry, routes.team, collapsed);
+    };
   }
   render();
-  if (resume)
+  if (resume) {
+    const op = steps.find((step) => step.id === resume.operation);
+    if (op) {
+      if (resume.purchase) present(op, "Purchase order");
+      else chooseOperation(op);
+    }
     requestAnimationFrame(() => {
       section.root.open = true;
-      (operationRoot({ id: resume.operation }) || section.root).scrollIntoView({
-        block: "start",
-      });
+      if (!op) section.root.scrollIntoView({ block: "start" });
     });
+  }
   return section.root;
 }

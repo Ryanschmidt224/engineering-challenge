@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 
-test("Manufacturing keeps tabs below its header, adds operations by dropdown and remembers columns by panel width", async ({
+test("Manufacturing keeps a three-field overview and a fixed setup window with website display preferences", async ({
   page,
   context,
   request,
@@ -34,10 +34,15 @@ test("Manufacturing keeps tabs below its header, adds operations by dropdown and
   const view = page.locator('[data-section="manufacturing"]');
   const summary = view.locator(":scope > summary");
   const add = button(view, "Add operation");
-  const display = button(view, "Display settings");
-  const matrix = view.getByRole("table", {
-    name: "Operation columns by available width",
-  });
+  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
+  const chain = sheet.locator(".mfg-chain-row");
+  const close = button(sheet, "Close");
+  const setup = sheet.getByLabel("Setup time", { exact: true });
+  const vendor = sheet.getByLabel("Vendor name", { exact: true });
+  const reveal = button(view, "Details for Mill");
+  const rows = view.locator(".mfg-operation");
+  const saved = () =>
+    expect(view.locator(".mfg-content")).toHaveAttribute("aria-busy", "false");
   const visible = () =>
     expect
       .poll(() =>
@@ -56,6 +61,8 @@ test("Manufacturing keeps tabs below its header, adds operations by dropdown and
   );
   await summary.click();
   await expect(summary).not.toContainText("Operations");
+  for (const name of ["Display settings", "Show fields", "Batches"])
+    await expect(button(view, name)).toBeHidden();
   await expect(view.locator(".mfg-toolbar")).toContainText("Operations");
   expect((await add.boundingBox()).y).toBeGreaterThan(
     (await summary.boundingBox()).y,
@@ -85,74 +92,116 @@ test("Manufacturing keeps tabs below its header, adds operations by dropdown and
   await view.getByLabel("Operation name").fill("mil");
   await view.getByLabel("Operation name").press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(add).toHaveAttribute("aria-expanded", "false");
-  const row = view.locator("[data-mfg-operation]");
-  await expect(row.locator(".mfg-type")).toHaveText("Mill");
-  const setup = row.getByLabel("Setup time", { exact: true });
-  const labor = row.getByLabel("Labor time", { exact: true });
-  const vendor = row.getByLabel("Vendor name", { exact: true });
-  const reveal = button(row, "Details for Mill");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator(".mfg-type")).toHaveText("Mill");
+  await expect(button(sheet, "Start batch from template")).toBeHidden();
+  await expect(button(sheet, "Purchase order")).toHaveCount(0);
+  await button(sheet, "Time & cost").click();
   await setup.fill("14");
   await setup.blur();
-  await expect(view.locator(".mfg-content")).toHaveAttribute(
-    "aria-busy",
-    "false",
-  );
-  await display.click();
-  await expect(matrix).toBeVisible();
-  await expect(matrix.locator('input[type="checkbox"]')).toHaveCount(27);
-  const desktop = matrix.getByLabel("Setup time on desktop");
-  await desktop.uncheck();
-  const saved = view.locator(".mfg-display [role=status]");
-  await expect(saved).toHaveText("Saved");
-  await expect(setup).toBeHidden();
-  await expect(labor).toBeVisible();
-  await visible();
-  await button(view, "Done").click();
-  await reveal.click();
-  await expect(setup).toBeVisible();
-  await expect(setup).toHaveValue("14");
-  await reveal.click();
+  await saved();
+  await close.click();
 
-  await size(1050);
-  await expect(labor).toBeHidden();
-  await expect(vendor).toBeVisible();
-  await visible();
-  await size(390);
-  await expect(vendor).toBeHidden();
-  await expect(row.locator(".mfg-task")).toBeVisible();
-  await display.click();
-  await visible();
-  await matrix.getByLabel("Vendor on phone").check();
-  await expect(saved).toHaveText("Saved");
-  await expect(vendor).toBeVisible();
-  await view.screenshot({ path: info.outputPath("phone-column-settings.png") });
-  await button(view, "Done").click();
+  await expect(add).toHaveAttribute("aria-expanded", "false");
+  await add.click();
+  await button(list, "Inspect").click();
+  await saved();
+  await close.click();
+  await expect(rows).toHaveCount(2);
+  await expect(view.locator(".mfg-head > span")).toHaveText([
+    "Operation",
+    "Assigned to",
+    "Status",
+  ]);
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await expect(rows.locator(".mfg-owner")).toHaveText([
+    "Unassigned",
+    "Unassigned",
+  ]);
+  await expect(rows.locator(".mfg-state")).toHaveText([
+    "Not complete",
+    "Not complete",
+  ]);
+  await expect(
+    view.locator(".mfg-type:visible, .mfg-measures:visible, .route-po:visible"),
+  ).toHaveCount(0);
+  await view.screenshot({ path: info.outputPath("operations.png") });
+
+  // A change saved in Website Settings affects General, never the overview.
+  const url = "/api/project-engine/settings";
+  const prefs = await (await context.request.get(url)).json();
+  expect(prefs.manufacturingBatches).toBe(false);
+  prefs.manufacturingDisplay = {
+    desktop: ["source", "assignee", "task", "labor"],
+    tablet: ["source", "assignee", "task"],
+    phone: ["assignee", "task"],
+  };
+  const update = await context.request.patch(url, {
+    headers: { origin },
+    data: { expectedRevision: prefs.revision, value: prefs },
+  });
+  expect(update.ok(), await update.text()).toBe(true);
   await page.reload();
   await summary.click();
-  await expect(row.locator(".mfg-overview")).toContainText("Mill");
-  await expect(vendor).toBeHidden();
-  await button(view, "Show fields").click();
+  await reveal.click();
   await expect(vendor).toBeVisible();
   await expect(setup).toBeHidden();
-  await reveal.click();
+  await expect(chain.locator(".mfg-chain-status")).toHaveText([
+    "Current",
+    "Next",
+  ]);
+  const box = await sheet.boundingBox();
+  const sequenceBox = await sheet.locator(".mfg-chain").boundingBox();
+  const tabsBox = await sheet.locator(".mfg-strip").boundingBox();
+  expect(tabsBox.y).toBeGreaterThan(sequenceBox.y + sequenceBox.height);
+  const more = sheet.locator("summary").filter({ hasText: "More fields" });
+  await more.click();
+  await expect(setup).toBeVisible();
+  await expect(setup).toHaveValue("14");
+  await button(sheet, "Time & cost").click();
   await expect(setup).toHaveValue("14");
   await expect(setup).toBeVisible();
-  await visible();
-  await reveal.click();
+  expect(await sheet.boundingBox()).toEqual(box);
+  await chain.last().click();
+  await expect(sheet.locator(".mfg-type")).toHaveText("Inspect");
+  expect(await sheet.boundingBox()).toEqual(box);
+  await expect(chain.locator(".mfg-chain-status")).toHaveText([
+    "Current",
+    "Next",
+  ]);
+  await sheet.screenshot({ path: info.outputPath("operation-switch.png") });
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+
+  for (const width of [1050, 390, 320]) {
+    await size(width);
+    await visible();
+    await reveal.click();
+    await expect(close).toBeInViewport();
+    await expect(chain.last()).toBeInViewport();
+    await expect(sheet.locator(".mfg-task")).toBeVisible();
+    await expect
+      .poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    if (width <= 390) {
+      await expect(vendor).toBeHidden();
+      await more.click();
+      await expect(vendor).toBeVisible();
+    }
+    await visible();
+    await close.click();
+  }
   await size(1920);
-  await expect(labor).toBeVisible();
-  await expect(setup).toBeHidden();
   await button(page, "Done editing").click();
   await expect(add).toBeHidden();
-  await display.click();
-  await expect(desktop).not.toBeChecked();
-  await button(view, "Restore defaults").click();
-  await expect(saved).toHaveText("Saved");
-  await expect(desktop).toBeChecked();
+  await reveal.click();
+  await expect(button(sheet, "Complete")).toBeHidden();
+  await expect(button(sheet, "Edit to update")).toBeVisible();
+  await button(sheet, "Time & cost").click();
   await expect(setup).toBeHidden();
-  await expect(row.locator(".mfg-measures .mfg-value").first()).toHaveText(
+  await expect(sheet.locator(".mfg-measures .mfg-value").first()).toHaveText(
     "14",
   );
-  await expect(row.locator(".mfg-measures .mfg-value").first()).toBeVisible();
+  await expect(sheet.locator(".mfg-measures .mfg-value").first()).toBeVisible();
 });

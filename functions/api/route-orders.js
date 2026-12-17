@@ -13,7 +13,7 @@ import { canonicalJSON, sha256 } from "./project-command.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
 import { inventorySource } from "./inventory-source.js";
-import { ownedProject, statement, uuid } from "./project-state.js";
+import { ownedProject, rows, statement, uuid } from "./project-state.js";
 import { finishBuy } from "./route-batches.js";
 
 function fail(message, status = 400) {
@@ -141,11 +141,10 @@ export async function routeCandidates(db, identity, state, projectId) {
     };
     const ops = JSON.parse(row.operations || "[]");
     for (const op of ops) {
-      if (
-        op.source !== "outside" ||
-        operationStatus(ops, op).action !== "order"
-      )
-        continue;
+      if (op.source !== "outside" || op.progress) continue;
+      const status = operationStatus(ops, op);
+      const upcoming = status.bucket === "upcoming";
+      if (!upcoming && status.action !== "order") continue;
       const key = rowKey({ ...common, opId: op.id });
       if (managed.has(key) || seen.has(key)) continue;
       seen.add(key);
@@ -164,6 +163,7 @@ export async function routeCandidates(db, identity, state, projectId) {
       const order = linked.get(key);
       candidates.push({
         ...common,
+        ...(upcoming && { upcoming: true }),
         ...filesFor(row, drawings),
         ...(await specifications(op, drawings.get(row.id))),
         opId: op.id,
@@ -276,7 +276,7 @@ export async function saveRouteOrder(
     !input.lines.length ||
     input.lines.length > 40
   )
-    fail("Select between 1 and 40 ready parts.");
+    fail("Select between 1 and 40 parts.");
   const prior = input.id ? state.orders.find((o) => o.id === input.id) : null;
   if (input.id && (!prior?.routeOrder || prior.status !== "draft"))
     fail("Choose a manufacturing draft.", 409);
@@ -314,10 +314,25 @@ export async function saveRouteOrder(
       (part.orderId && part.orderId !== prior?.id)
     )
       fail(
-        "Choose ready parts for the same vendor that are not already on another PO.",
+        "Choose parts for the same vendor that are not already on another PO.",
         409,
       );
     ready.delete(rowKey(line));
+    // A later operation cannot become current if its predecessor must
+    // wait for this same PO. Multiple lots of a single batch job are fine.
+    if (
+      part.opId &&
+      refs.some(
+        (ref) =>
+          ref.itemId === part.itemId &&
+          ref.opId &&
+          (!part.batchId || !ref.batchId),
+      )
+    )
+      fail(
+        "Use separate orders for sequential operations on the same part.",
+        409,
+      );
     if (part.batchId && line.quantity !== part.quantity)
       fail("Use the full batch quantity for this outside service.");
     if (part.unit === "pcs" && !Number.isInteger(line.quantity))
@@ -412,6 +427,46 @@ export async function saveRouteOrder(
   return result;
 }
 
+// A draft may span several parts. Resolve the current step at read time
+// so finishing earlier work enables the buyer without rewriting the PO.
+export async function waitingDrafts(db, identity, orders) {
+  const waiting = new Set();
+  const refs = orders
+    .filter(
+      (o) =>
+        o.routeOrder &&
+        o.status === "draft" &&
+        (identity.admin || identity.personId === o.buyerId),
+    )
+    .flatMap((o) =>
+      o.lines
+        .filter((l) => !l.batchId && l.opId)
+        .map((l) => [o.id, l.projectId, l.itemId, l.opId]),
+    );
+  if (!refs.length || !db) return waiting;
+  const results = await rows(
+    db,
+    `
+    SELECT json_extract(r.value, '$[0]') AS order_id,
+      json_extract(r.value, '$[3]') AS op_id,
+      json_extract(i.fields,'$.manufacturing.operations') AS operations
+    FROM json_each(?) r
+      JOIN engine_projects p ON p.id=json_extract(r.value, '$[1]')
+      JOIN engine_items i ON i.project_id=p.id AND i.id=json_extract(r.value, '$[2]')
+    WHERE p.owner_id=? AND p.restore_job_id IS NULL
+      AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`,
+    JSON.stringify(refs),
+    identity.ownerId,
+  );
+  for (const row of results) {
+    const ops = JSON.parse(row.operations) || [];
+    const op = ops.find((o) => o.id === row.op_id);
+    if (op && operationStatus(ops, op).bucket === "upcoming")
+      waiting.add(row.order_id);
+  }
+  return waiting;
+}
+
 // A draft opened from My tasks or Inventory must agree with what the buyer
 // reviewed. The inventory admission gate rechecks this same project revision.
 export async function validateRoutePlacement(
@@ -437,6 +492,11 @@ export async function validateRoutePlacement(
     if (!part || line.specState?.revision !== part.specState?.revision)
       fail(
         "The operation or specifications changed. Review and save the draft again in Manufacturing.",
+        409,
+      );
+    if (part.upcoming)
+      fail(
+        "Finish the earlier manufacturing operations before placing this order.",
         409,
       );
     if (part.specState?.issues.length)

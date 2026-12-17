@@ -1,4 +1,7 @@
-import { defaultWebsiteSettings } from "./website-settings-model.js";
+import {
+  defaultWebsiteSettings,
+  manufacturingSettingKeys,
+} from "./website-settings-model.js";
 
 // Deduplicate only requests that are still running. A settled request must not
 // become a page-lifetime cache of the owner/tag choices.
@@ -70,7 +73,7 @@ if (typeof window !== "undefined") {
 // Each editor owns a single section of the same revisioned settings row.
 // Preserve newer edits in other sections while refusing conflicting ones.
 export async function saveWebsiteSetting(key, value, baseline) {
-  if (!["operationFields", "manufacturingDisplay"].includes(key))
+  if (!manufacturingSettingKeys.includes(key))
     throw Error("Choose a Manufacturing setting.");
   const current = await loadWebsiteSettings();
   const stored = JSON.stringify(current[key] ?? null);

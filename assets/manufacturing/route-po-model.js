@@ -21,7 +21,14 @@ export function sameProjectDrafts(orders, source) {
       order.status === "draft" &&
       order.vendorId === source.vendorId &&
       order.lines.length < 40 &&
-      order.lines.every((line) => line.projectId === source.projectId),
+      order.lines.every(
+        (line) =>
+          line.projectId === source.projectId &&
+          (line.itemId !== source.itemId ||
+            !line.opId ||
+            !source.opId ||
+            (line.batchId && source.batchId)),
+      ),
   );
 }
 
@@ -132,12 +139,30 @@ export function savePayload(draft) {
 // Avoid clobbering saved draft contents if the ready list or its sort
 // order changes. Keep newly available choices separate from saved fields.
 export function lineChoices(candidates, draft, source) {
-  const matches = candidates.filter(
+  const available = candidates.filter(
     (c) =>
       c.projectId === source.projectId &&
       c.vendorId === draft.vendorId &&
       (!c.orderId || c.orderId === draft.id),
   );
+  // Sequential operations on a single part cannot be placed together.
+  // Preserve a selected future operation, otherwise prefer the current
+  // operation for each part. Independent lots keep their own order lines.
+  const selected = new Map(
+    draft.lines.filter((line) => line.opId).map((line) => [line.itemId, line]),
+  );
+  const preferred = new Map();
+  for (const c of available) {
+    if (!c.opId || selected.has(c.itemId)) continue;
+    const current = preferred.get(c.itemId);
+    if (!current || (current.upcoming && !c.upcoming))
+      preferred.set(c.itemId, c);
+  }
+  const matches = available.filter((c) => {
+    if (!c.opId) return true;
+    const chosen = selected.get(c.itemId) || preferred.get(c.itemId);
+    return (chosen.batchId && c.batchId) || lineKey(chosen) === lineKey(c);
+  });
   const choices = new Map(matches.map((c) => [lineKey(c), c]));
   for (const line of draft.lines) {
     const latest = choices.get(lineKey(line));

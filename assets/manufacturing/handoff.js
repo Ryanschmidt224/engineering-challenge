@@ -43,20 +43,6 @@ export function operationHandoff({
       assigned,
     );
   };
-  const reveal = (section, step) =>
-    section.querySelector('[data-mfg-operation="' + step.id + '"] .mfg-reveal');
-  const show = action(
-    "Show current operation",
-    () => {
-      const section = root.closest("[data-section]"),
-        step = current();
-      if (!step) return;
-      const toggle = reveal(section, step);
-      if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
-      reveal(section, step)?.focus();
-    },
-    { read: true },
-  );
   const undo = action("", () => {
     if (canUndo()) record("undo");
   });
@@ -65,7 +51,7 @@ export function operationHandoff({
     if (labels[action] && !directory.blocker(op)) record(action);
   });
   advance.classList.add("mfg-advance");
-  root.append(info, show, undo, advance);
+  root.append(info, undo, advance);
 
   root.update = () => {
     const ops = draft.plan.operations;
@@ -98,8 +84,9 @@ export function operationHandoff({
     else if (next) handoff("Next", next);
     else info.replaceChildren(icon("layers"), "Last operation");
 
-    show.hidden = bucket !== "upcoming";
-    undo.hidden = !canUndo();
+    undo.hidden =
+      !canUndo() ||
+      (op.progress?.stage === "received" && routes.status(op)?.received);
     if (!undo.hidden)
       undo.replaceChildren(icon("undo"), undoLabels[op.progress.stage]);
     advance.hidden = !labels[action] || !!blocked;

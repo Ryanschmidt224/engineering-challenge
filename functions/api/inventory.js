@@ -3,6 +3,7 @@ import { taskIdentity } from "./team.js";
 import { saveTemplate } from "./route-templates.js";
 import {
   routeCandidates,
+  waitingDrafts,
   saveRouteOrder,
   validateRoutePlacement,
   changeOrder,
@@ -81,11 +82,12 @@ export async function orderTasks(db, identity, state) {
   const { directory, ownerId, personId, admin } = identity;
   const { orders, revision } =
     state ?? (await loadInventory(db, ownerId, "orders"));
-  const progress = orders.some((order) =>
-    ["ordered", "partial"].includes(order.status),
-  )
-    ? await vendorProgress(db, ownerId)
-    : new Map();
+  const [waiting, progress] = await Promise.all([
+    waitingDrafts(db, identity, orders),
+    orders.some((order) => ["ordered", "partial"].includes(order.status))
+      ? vendorProgress(db, ownerId)
+      : new Map(),
+  ]);
   return orders
     .filter(
       (order) =>
@@ -98,7 +100,12 @@ export async function orderTasks(db, identity, state) {
     .map((order) => {
       const done = order.status === "received",
         draft = order.status === "draft";
-      const blocked = done ? "" : blockedOrder(order, directory);
+      const upcoming = waiting.has(order.id);
+      const blocked = done
+        ? ""
+        : upcoming
+          ? "Waiting for earlier manufacturing operations."
+          : blockedOrder(order, directory);
       const person = directory.people.find(
         (entry) => entry.id === order.buyerId,
       );
@@ -142,7 +149,7 @@ export async function orderTasks(db, identity, state) {
               line.specState?.unverified ||
               (!line.specState && line.drawings?.length),
           ) && { unverified: true }),
-        bucket: done ? "completed" : "ready",
+        bucket: done ? "completed" : upcoming ? "upcoming" : "ready",
         label: {
           draft: "Draft",
           ordered: "Ordered",
@@ -186,7 +193,7 @@ export async function orderTasks(db, identity, state) {
         events: [],
         undoLabel: "",
         next: "",
-        waitingFor: "",
+        waitingFor: upcoming ? "Earlier manufacturing operations" : "",
       };
     });
 }

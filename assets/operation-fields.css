@@ -154,3 +154,54 @@
     justify-content: start;
   }
 }
+
+[data-section="manufacturing-display"] {
+  scroll-margin-top: calc(var(--site-header-height, 5rem) + var(--space-3));
+}
+.of-display {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-width: 38rem;
+  font-size: var(--text-small);
+}
+.of-display > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+}
+.of-display input[type="checkbox"] {
+  width: 1.08rem;
+  height: 1.08rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--color-info);
+  cursor: pointer;
+}
+.of-display table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  font-size: inherit;
+}
+.of-display :is(th, td) {
+  padding: var(--space-1) 0.12rem;
+  text-align: center;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.of-display th:first-child {
+  text-align: start;
+  width: 32%;
+}
+.of-display thead th {
+  font-size: var(--text-caption);
+  font-weight: var(--font-semibold);
+  background: var(--color-surface-muted);
+}
+.of-display tbody th {
+  font-weight: 400;
+}

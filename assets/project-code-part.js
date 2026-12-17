@@ -86,28 +86,43 @@ function setupEditor(ctx, item, mount) {
   return editor;
 }
 
-function addSource(ctx, item) {
-  const draft = { name: "", url: "", role: codeSourceRoles[0] },
+function sourceEditor(ctx, item, original, index = -1, attached = false) {
+  const draft = { name: "", url: "", role: codeSourceRoles[0], ...original },
     input = node("input"),
     fileLabel = node("label", "", "field-row"),
-    caption = node("span", "File");
+    caption = node("span", original ? "Replace file" : "File");
   input.type = "file";
-  input.setAttribute("aria-label", "File");
+  input.setAttribute("aria-label", caption.textContent);
   fileLabel.append(caption, input);
   let upload;
   const editor = editable(
     ctx,
-    "Add file or link",
-    "Add source",
+    original ? "Edit file or link" : "Add file or link",
+    original ? "Save changes" : "Add source",
     () => {
       const file = input.files[0];
-      if (Boolean(file) === Boolean(draft.url.trim()))
+      if (!original?.fileId && Boolean(file) === Boolean(draft.url.trim()))
         throw Error("Choose one file or enter one link.");
       if (file?.size > 20 * 1024 * 1024)
         throw Error("Choose a file of at most 20 MB.");
       const details = currentDetails(ctx, item);
+      const sources = [...(details.fields.code?.sources || [])];
+      // A reviewed newer project can contain unrelated edits. Never replace
+      // another source if this row moved or changed during the edit.
+      if (
+        original &&
+        (index >= 0
+          ? ["name", "role", "fileId", "url"].some(
+              (key) => sources[index]?.[key] !== original[key],
+            )
+          : sources.some((source) => source.fileId === original.fileId))
+      )
+        throw Error(
+          "This source has changed. Reload the part and edit it again.",
+        );
       let name = draft.name.trim() || file?.name;
       if (!name) {
+        if (original?.fileId) throw Error("Enter a source name.");
         try {
           name = new URL(draft.url).hostname;
         } catch {
@@ -117,17 +132,18 @@ function addSource(ctx, item) {
       const source = {
         name,
         role: draft.role,
-        ...(!file && { url: draft.url }),
+        ...(original?.fileId
+          ? { fileId: original.fileId }
+          : !file && { url: draft.url }),
       };
-      const code = {
-        ...details.fields.code,
-        sources: [...(details.fields.code?.sources || []), source],
-      };
+      if (index >= 0) sources[index] = source;
+      else sources.push(source);
+      const code = { ...details.fields.code, sources };
       if (code.sources.length > maxCodeSources)
         throw Error("Use at most " + maxCodeSources + " code files and links.");
-      return { details, file, code: file ? code : normalizeCodeDetails(code) };
+      return { details, file, code, source };
     },
-    async ({ details, file, code }, revision) => {
+    async ({ details, file, code, source }, revision) => {
       if (file) {
         if (upload?.file !== file) {
           const result = await ctx.client.upload(ctx.projectId, file, {
@@ -136,7 +152,7 @@ function addSource(ctx, item) {
           upload = { file, from: revision, result };
         }
         if (revision === upload.from) revision = upload.result.revision;
-        code.sources.at(-1).fileId = upload.result.fileId;
+        source.fileId = upload.result.fileId;
       }
       await writeDetails(
         ctx,
@@ -151,17 +167,36 @@ function addSource(ctx, item) {
       );
     },
   );
-  const name = field("Name", "", (value) => (draft.name = value));
+  const name = field("Name", draft.name, (value) => (draft.name = value));
   name.lastElementChild.maxLength = 240;
-  const link = field("Link", "", (value) => (draft.url = value), {
-    type: "url",
-    placeholder: "GitHub or Dropbox URL",
-  });
-  link.lastElementChild.maxLength = 2048;
+  editor.fields.append(name);
+  if (original?.fileId) {
+    const file = ctx.client.state.files.find(
+      (row) => row.id === original.fileId,
+    );
+    editor.fields.append(
+      node("p", "Current file · " + (file?.name || original.name), "muted"),
+    );
+    // Older engineering/media uploads also have their own active attachment.
+    // Keep their file identity and store the editable name and role here.
+    if (!attached) {
+      input.addEventListener("change", () => {
+        if (file && draft.name === file.name && input.files[0])
+          name.lastElementChild.value = draft.name = input.files[0].name;
+      });
+      editor.fields.append(fileLabel);
+    }
+  } else {
+    if (!original) editor.fields.append(fileLabel);
+    const link = field("Link", draft.url, (value) => (draft.url = value), {
+      type: "url",
+      placeholder: "GitHub or Dropbox URL",
+      required: !!original,
+    });
+    link.lastElementChild.maxLength = 2048;
+    editor.fields.append(link);
+  }
   editor.fields.append(
-    name,
-    fileLabel,
-    link,
     field("Role", draft.role, (value) => (draft.role = value), {
       options: codeSourceRoles.map((role) => ({ value: role, label: role })),
     }),
@@ -238,7 +273,7 @@ function codeFiles(ctx, item) {
     countLabel: ["source", "sources"],
     open: true,
   });
-  const add = button("Add file or link", () => addSource(ctx, item), {
+  const add = button("Add file or link", () => sourceEditor(ctx, item), {
     small: true,
   });
   add.dataset.pageEdit = "";
@@ -260,7 +295,7 @@ function codeFiles(ctx, item) {
   const head = node("thead");
   head.append(heading);
   table.append(head, body);
-  for (const source of sources) {
+  for (const [position, source] of sources.entries()) {
     const row = node("tr"),
       action = node("td");
     row.append(node("td", source.name), node("td", source.role), action);
@@ -296,6 +331,17 @@ function codeFiles(ctx, item) {
         action.append(download);
       } else action.append(node("span", "File unavailable", "muted"));
     }
+    const index =
+      position < (item.fields.code?.sources?.length || 0) ? position : -1;
+    const attached = extras.some((row) => row.file_id === source.fileId);
+    const edit = button(
+      "Edit",
+      () => sourceEditor(ctx, item, source, index, attached),
+      { small: true },
+    );
+    edit.dataset.pageEdit = "";
+    edit.setAttribute("aria-label", "Edit " + source.name);
+    action.append(" ", edit);
     body.append(row);
   }
   section.body.append(table);
