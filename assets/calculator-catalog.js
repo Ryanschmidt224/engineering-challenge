@@ -141,7 +141,6 @@ export const calculators = [
       "POM",
       "Delrin",
       "acrylic",
-      "PMMA",
       "polycarbonate",
       "PC",
       "PEEK",
