@@ -39,7 +39,7 @@ export function stockQuantities(required, { onHand = 0, onOrder = 0 } = {}) {
 
 // Keep one snapshot per open BOM. Updating just the stock cells preserves
 // scroll, column resizing, expanded locations and photo loading.
-export function bomInventory(projectId) {
+export function bomInventory(projectId, { purchasing }) {
   const note = node("div", "", "project-bom-stock"),
     status = node("span", "", "muted"),
     refresh = window.BSUI.button("Refresh", load, {
@@ -56,7 +56,12 @@ export function bomInventory(projectId) {
 
   function fill(row, cells) {
     const item = lookup?.(row);
-    const values = lookup && stockQuantities(row.quantity, item);
+    const values =
+      lookup &&
+      stockQuantities(
+        row.quantity,
+        purchasing ? item : { onHand: item?.onHand },
+      );
     for (const [label, cell] of Object.entries(cells)) {
       const value = values?.[label];
       const text = String(value ?? (failed ? "—" : "…"));
@@ -80,7 +85,9 @@ export function bomInventory(projectId) {
       : !lookup
         ? "Loading inventory…"
         : (columns.includes("Shortage")
-            ? "Row shortage = required − on hand − on order (minimum 0). "
+            ? purchasing
+              ? "Row shortage = required − on hand − on order (minimum 0). "
+              : "Row shortage = required − on hand (minimum 0). "
             : "Stock is shown per row and unit. ") + "No stock is reserved.";
     refresh.textContent = failed ? "Retry" : "Refresh";
     refresh.setAttribute("aria-label", refresh.textContent + " inventory");

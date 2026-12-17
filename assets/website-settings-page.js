@@ -11,7 +11,11 @@ import { initTeamSettings } from "./team-settings.js";
 import { initManufacturingDisplay } from "./manufacturing/display.js";
 import { initOperationFields } from "./manufacturing/field-settings.js";
 import { initTemplates } from "./manufacturing/template-editor.js";
-import { settingsSaved } from "./website-settings-client.js";
+import { initVisibilitySettings } from "./visibility-settings.js";
+import {
+  loadWebsiteSettings,
+  settingsSaved,
+} from "./website-settings-client.js";
 import { normalizeWebsiteSettings } from "./website-settings-model.js";
 initSiteHeader();
 const root = document.querySelector("[data-website-settings]"),
@@ -21,6 +25,7 @@ const choicesKey = ({ tags, owners, defaultOwner }) =>
   JSON.stringify({ tags, owners, defaultOwner });
 let baselineChoices,
   syncDisplay,
+  syncVisibility,
   teamMounted = false;
 let draft,
   revision,
@@ -117,25 +122,23 @@ backup.root.after(restore.root);
 async function read() {
   const finishActivity = beginActivity(root.parentElement, "Loading settings…");
   try {
-    const response = await fetch("/api/project-engine/settings", {
-        credentials: "same-origin",
-        cache: "no-store",
-      }),
-      data = await response.json();
-    if (!response.ok)
-      throw Error(data.error || "Settings could not be loaded.");
+    const data = await loadWebsiteSettings();
     draft = normalizeWebsiteSettings(data);
     revision = data.revision;
     baselineChoices = choicesKey(data);
     dirty = false;
     if (!teamMounted) {
+      syncVisibility = initVisibilitySettings(root, draft);
       initTeamSettings(root);
       initTemplates(root);
       const templates = document.getElementById("manufacturing-templates");
       syncDisplay = initManufacturingDisplay(templates, draft);
       initOperationFields(templates, draft.operationFields);
       teamMounted = true;
-    } else syncDisplay(draft);
+    } else {
+      syncVisibility(draft);
+      syncDisplay(draft);
+    }
     render();
   } finally {
     finishActivity();

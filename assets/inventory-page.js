@@ -1,4 +1,6 @@
 import { initSiteHeader } from "./site-header.js";
+import { featureVisibility } from "./feature-visibility.js";
+import { loadFeatureVisibility } from "./website-settings-client.js";
 import { initProjectSignin } from "./project-signin.js";
 import { beginActivity } from "./activity-feedback.js";
 import { getTeam } from "./team-client.js";
@@ -19,7 +21,8 @@ const byId = (id) => document.getElementById(id),
   refreshButton = byId("inventory-refresh"),
   error = byId("inventory-error"),
   notice = byId("inventory-notice");
-let state,
+let features,
+  state,
   saving = false,
   reading = false,
   timer;
@@ -45,16 +48,22 @@ function showError(reason) {
 
 function selection() {
   const url = new URL(location.href);
-  const orderId = url.searchParams.get("order");
-  const stockId = url.searchParams.get("stock");
+  const orderId = features.purchasing && url.searchParams.get("order");
+  const stockId = features.inventory && url.searchParams.get("stock");
   return {
-    tab: orderId || url.hash === "#orders" ? "orders" : "stock",
+    tab:
+      !features.inventory ||
+      orderId ||
+      (features.purchasing && url.hash === "#orders")
+        ? "orders"
+        : "stock",
     orderId,
     stockId,
   };
 }
 
 function render(extra = {}) {
+  if (!features?.inventory && !features?.purchasing) return;
   const { tab, orderId, stockId } = selection();
   for (const button of tabs) {
     const selected = button.getAttribute("aria-controls") === tab;
@@ -68,6 +77,7 @@ function render(extra = {}) {
   const snapshot = state;
   const context = {
     state,
+    features,
     notify,
     refresh,
     showError,
@@ -114,15 +124,65 @@ for (const tab of tabs) {
 }
 window.addEventListener("popstate", () => render());
 
+function syncVisibility() {
+  const next = featureVisibility();
+  if (
+    reading ||
+    saving ||
+    (features?.inventory === next.inventory &&
+      features.purchasing === next.purchasing)
+  )
+    return;
+  // Keep unsaved drafts intact if another tab changes Website Settings.
+  const editor = document.querySelector("dialog[open]");
+  if (editor) {
+    editor.addEventListener("close", syncVisibility, { once: true });
+    return;
+  }
+  if (document.querySelector("#order-vendor-panel:not([hidden])")) {
+    notify("Website Settings changed. Finish editing and refresh this page.");
+    return;
+  }
+  features = next;
+  const { inventory, purchasing } = features;
+  const enabled = inventory || purchasing;
+  const heading = inventory
+    ? "Inventory"
+    : purchasing
+      ? "Purchase orders"
+      : "Inventory and purchasing are hidden";
+  byId("inventory-title").textContent = heading;
+  document.title = heading + " — Building Schmidt";
+  document.querySelector(".inventory-tabs").hidden = !(inventory && purchasing);
+  for (const panel of [stock, orders])
+    panel.setAttribute("role", inventory && purchasing ? "tabpanel" : "region");
+  refreshButton.hidden = !enabled;
+  byId("inventory-hidden").hidden = enabled;
+  if (!inventory) stock.replaceChildren();
+  if (!purchasing) orders.replaceChildren();
+  notice.textContent = "";
+  error.replaceChildren();
+  if (!enabled) {
+    state = null;
+    stock.hidden = orders.hidden = true;
+    return;
+  }
+  render();
+  if (!state) void refresh();
+}
+
 async function refresh() {
   if (saving || reading) return state;
   refreshButton.disabled = reading = true;
   error.replaceChildren();
-  const finish = beginActivity(refreshButton, "Loading inventory…");
+  const finish = beginActivity(
+    refreshButton,
+    features.inventory ? "Loading inventory…" : "Loading orders…",
+  );
   try {
-    state = await getInventory();
+    state = await getInventory({ includeSource: features.inventory });
     const { source } = state;
-    if (source) {
+    if (features.inventory && source) {
       const existing = matchStock(state.items, source, true);
       navigate("stock", existing?.id, existing ? {} : { source }, true);
     } else render();
@@ -132,6 +192,7 @@ async function refresh() {
   } finally {
     refreshButton.disabled = reading = false;
     finish();
+    syncVisibility();
   }
 }
 
@@ -139,14 +200,12 @@ async function save(snapshot, command) {
   if (saving || reading)
     throw Error("Please wait for the current update to finish.");
   if (snapshot.revision !== state?.revision)
-    throw Error(
-      "Inventory changed. Review the latest quantities and try again.",
-    );
+    throw Error("Records changed. Review the latest quantities and try again.");
   refreshButton.disabled = saving = true;
   error.replaceChildren();
   const finish = beginActivity(
     document.querySelector("dialog[open]") || refreshButton,
-    "Saving inventory…",
+    features.inventory ? "Saving inventory…" : "Saving order…",
   );
   try {
     const updated = await changeInventory(snapshot, command);
@@ -163,14 +222,16 @@ async function save(snapshot, command) {
     return updated;
   } catch (reason) {
     if (reason.status === 409 || reason.uncertain)
-      error.textContent =
-        "Refresh inventory to check the latest quantities and orders.";
+      error.textContent = "Refresh this page to check the latest quantities.";
     throw reason;
   } finally {
     refreshButton.disabled = saving = false;
     finish();
+    syncVisibility();
   }
 }
 refreshButton.onclick = refresh;
-render();
-void refresh();
+void loadFeatureVisibility().then(() => {
+  window.addEventListener("feature-visibility-changed", syncVisibility);
+  syncVisibility();
+});

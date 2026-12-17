@@ -22,10 +22,15 @@
   <body>
     <header class="ui-site-header" data-site-header="inventory"></header>
     <main class="ui-page inventory-page">
-      <noscript>Enable JavaScript to manage inventory.</noscript>
+      <noscript>Enable JavaScript to use this page.</noscript>
       <div class="inventory-heading">
-        <h1>Inventory</h1>
-        <div class="inventory-tabs" role="tablist" aria-label="Inventory">
+        <h1 id="inventory-title"></h1>
+        <div
+          class="inventory-tabs"
+          role="tablist"
+          aria-label="Inventory"
+          hidden
+        >
           <button
             type="button"
             class="ui-button"
@@ -48,10 +53,16 @@
             Purchase orders
           </button>
         </div>
-        <button type="button" class="ui-button" id="inventory-refresh">
+        <button type="button" class="ui-button" id="inventory-refresh" hidden>
           Refresh
         </button>
       </div>
+      <p id="inventory-hidden" hidden>
+        You can turn either feature back on in
+        <a href="/website-settings.html#inventory-purchasing"
+          >Website Settings</a
+        >. Your records are saved.
+      </p>
       <div class="inventory-notices">
         <p id="inventory-error" role="alert"></p>
         <p id="inventory-notice" role="status"></p>

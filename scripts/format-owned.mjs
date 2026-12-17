@@ -3,6 +3,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/feature-visibility.js",
+  "assets/visibility-settings.js",
+  "assets/manufacturing/visibility.js",
+  "tests/browser-visibility.spec.mjs",
+  "tests/feature-visibility.test.mjs",
   "assets/manufacturing/work-order-dialog.js",
   "assets/manufacturing/work-orders.js",
   "assets/work-order-stock.js",

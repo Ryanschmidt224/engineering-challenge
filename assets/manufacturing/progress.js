@@ -1,4 +1,6 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { stepLabel } from "./visibility.js";
 import { action } from "./controls.js";
 import { operationStatus, resolveEntry } from "./workflow.js";
 import { responsible } from "./route-forms.js";
@@ -7,7 +9,7 @@ import { actionLabel } from "./route-step.js";
 function handoff(batch, step) {
   if (step.kind === "ready") return "At vendor";
   if (step.kind === "pickup" && !batch.transit) return "Ready for pickup";
-  return batch.transit ? actionLabel(batch) : step.label;
+  return batch.transit ? actionLabel(batch) : stepLabel(step);
 }
 
 // The vendor has the parts, but the internal owner still handles follow-up.
@@ -34,9 +36,13 @@ function timeline(batch, team, collapsed) {
       " · " +
       (step.kind === "deliver" ? "Confirm delivery" : "Confirm return")
     : next
-      ? owner(next) + " · " + next.label
+      ? owner(next) + " · " + stepLabel(next)
       : "";
-  const place = [batch.location || "Not recorded", batch.lot, batch.orderNumber]
+  const place = [
+    batch.location || "Not recorded",
+    batch.lot,
+    featureVisibility().purchasing && batch.orderNumber,
+  ]
     .filter(Boolean)
     .join(" · ");
   info.append(
@@ -60,7 +66,7 @@ function timeline(batch, team, collapsed) {
       desc = node("span", "", "mfg-step-text");
     li.dataset.phase = i < index ? "done" : i === index ? "now" : "later";
     if (i === index) li.setAttribute("aria-current", "step");
-    const title = i === index ? handoff(batch, s) : s.label;
+    const title = i === index ? handoff(batch, s) : stepLabel(s);
     desc.append(node("span", title), node("small", owner(s)));
     const label =
       i < index
@@ -124,7 +130,9 @@ export function operationInfo(operations, op, routes, directory, next) {
     ? handoff(batch, step)
     : complete
       ? "Completed"
-      : linked?.label || (current && directory.blocker(op)) || phase.label;
+      : linked && !linked.received && !featureVisibility().purchasing
+        ? "On hold"
+        : linked?.label || (current && directory.blocker(op)) || phase.label;
   return {
     op,
     owner,
@@ -152,7 +160,7 @@ export function completedSteps(host, entries, team) {
             [
               op.title,
               batch.lot,
-              step.label,
+              stepLabel(step),
               stepOwner(batch, step, team),
             ].join(" · "),
             "mfg-finished",

@@ -96,19 +96,24 @@ function stockChoices(items) {
   };
 }
 
-function orderLines(body, items, existing) {
-  const choices = stockChoices(items);
+function orderLines(body, items, existing, inventory) {
+  const choices = inventory ? stockChoices(items) : null;
   const rows = node("div", "", "purchase-lines");
   const title = node("h3", "Order lines");
   const total = node("strong");
   const actions = node("div", "", "purchase-actions");
   const addItem = button("Add item", () => add(false));
-  const addService = button("Add service", () => add(true));
-  actions.append(addItem, addService, total);
-  body.append(title, choices.list, rows, actions);
+  const addService = button(inventory ? "Add service" : "Add item", () =>
+    add(true),
+  );
+  if (inventory) actions.append(addItem);
+  actions.append(addService, total);
+  body.append(title);
+  if (inventory) body.append(choices.list);
+  body.append(rows, actions);
   const entries = [];
   function refresh() {
-    addItem.disabled = entries.length >= 40 || !items.length;
+    addItem.disabled = !inventory || entries.length >= 40 || !items.length;
     addService.disabled = entries.length >= 40;
     const values = entries.map((entry, index) => {
       entry.root.setAttribute("aria-label", "Line " + (index + 1));
@@ -123,15 +128,20 @@ function orderLines(body, items, existing) {
     root.setAttribute("role", "group");
     const description = field(
       root,
-      service ? "Service description" : "Inventory item",
+      !inventory
+        ? "Description"
+        : service
+          ? "Service description"
+          : "Inventory item",
       node("input"),
       service
         ? line?.description
-        : choices.display(line?.stockId) || (line ? lineTitle(line) : ""),
+        : choices?.display(line?.stockId) || (line ? lineTitle(line) : ""),
     );
     description.required = true;
     description.autocomplete = "off";
     if (service) description.maxLength = 240;
+    else if (!inventory) description.readOnly = true;
     else {
       description.setAttribute("list", choices.list.id);
       description.placeholder = "Find by SKU or name";
@@ -160,8 +170,14 @@ function orderLines(body, items, existing) {
     price.inputMode = "decimal";
     price.placeholder = "Optional";
     const amount = node("strong");
-    let stock = service ? null : choices.resolve(description.value);
-    if (!service) {
+    // A draft may have stock links from before inventory was hidden. Lock
+    // the description and retain its exact ID even for a duplicate name.
+    let stock = service
+      ? null
+      : inventory
+        ? choices.resolve(description.value)
+        : { id: line.stockId, name: line.description };
+    if (!service && inventory) {
       description.oninput = () => {
         const chosen = choices.resolve(description.value);
         if (chosen?.id !== stock?.id) {
@@ -195,7 +211,7 @@ function orderLines(body, items, existing) {
         }
         if (!description.value.trim() || !unit.value.trim()) {
           (!description.value.trim() ? description : unit).focus();
-          throw Error("Enter a description and unit for the service.");
+          throw Error("Enter a description and unit for the line.");
         }
       },
     };
@@ -220,7 +236,7 @@ function orderLines(body, items, existing) {
   }
   if (existing?.length) {
     for (const line of existing) add(!line.stockId, line);
-  } else add(!items.length);
+  } else add(!inventory || !items.length);
   return () => {
     if (!entries.length) throw Error("Add at least one order line.");
     for (const entry of entries) entry.validate();
@@ -274,7 +290,7 @@ export function editOrder(ctx, order, stock) {
     : 0;
   const lines = orderLines(
     body,
-    available(items),
+    ctx.features.inventory ? available(items) : [],
     order?.lines ||
       (stock
         ? [
@@ -286,6 +302,7 @@ export function editOrder(ctx, order, stock) {
             },
           ]
         : null),
+    ctx.features.inventory,
   );
   const notes = field(body, "Order notes", node("textarea"), order?.notes);
   notes.maxLength = 2000;
@@ -294,7 +311,9 @@ export function editOrder(ctx, order, stock) {
   body.append(
     node(
       "p",
-      "Saving assigns this draft to the buyer in My tasks. Service lines do not change stock.",
+      ctx.features.inventory
+        ? "Saving assigns this draft to the buyer in My tasks. Service lines do not change stock."
+        : "Saving assigns this draft to the buyer in My tasks.",
       "muted",
     ),
   );

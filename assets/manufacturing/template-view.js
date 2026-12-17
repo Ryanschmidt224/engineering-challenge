@@ -1,4 +1,6 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { hiddenAction, routeRequirement } from "./visibility.js";
 import {
   routeActions,
   routeLimit,
@@ -47,6 +49,9 @@ function textStepCount(t) {
       : "Steps · " + t.steps.length;
 }
 
+const showStarter = () =>
+  featureVisibility().inventory && featureVisibility().purchasing;
+
 function sidebar(templates, t) {
   const names = node("nav", "", "tpl-names");
   names.setAttribute("aria-label", "Templates");
@@ -77,6 +82,7 @@ function sidebar(templates, t) {
   const newButton = action("New template", "new", "");
   const nav = group("tpl-library", choose, newButton, names);
   if (
+    showStarter() &&
     !templates.some(
       (item) => item.name.toLowerCase().trim() === "anodize" && !item.archived,
     )
@@ -132,7 +138,8 @@ function details(t, s, i, place) {
   const type = node("select", "", "ui-control");
   type.dataset.key = "kind";
   for (const [key, label] of Object.entries(routeActions))
-    type.append(new Option(label, key, false, s.kind === key));
+    if (!hiddenAction(key))
+      type.append(new Option(label, key, false, s.kind === key));
   const destination = hasDestination(s.kind)
     ? control(
         "place",
@@ -198,15 +205,22 @@ function preview(t, i, flow) {
     "tpl-readings",
     read("Parts now", f.from),
     read("After completion", f.location),
-    read(
-      s.kind === "ready" ? "Follow-up by" : f.stock ? "Inventory" : "Paperwork",
-      s.kind === "ready"
-        ? s.owner || "Assign on job"
-        : f.stock
-          ? "10 pcs available"
-          : f.papers,
-    ),
   );
+  if (s.kind === "ready" || f.stock || featureVisibility().purchasing)
+    rows.append(
+      read(
+        s.kind === "ready"
+          ? "Follow-up by"
+          : f.stock
+            ? "Inventory"
+            : "Paperwork",
+        s.kind === "ready"
+          ? s.owner || "Assign on job"
+          : f.stock
+            ? "10 pcs available"
+            : f.papers,
+      ),
+    );
   return group(
     "tpl-preview",
     group(
@@ -321,7 +335,20 @@ export function drawTemplates(root, store, t, ed) {
       group(
         "tpl-row tpl-empty",
         action("New template", "new", "primary"),
-        action("Use anodize starter", "starter", ""),
+        ...(showStarter()
+          ? [action("Use anodize starter", "starter", "")]
+          : []),
+      ),
+    );
+    return;
+  }
+  const requirement = routeRequirement(t.steps);
+  if (requirement) {
+    root.replaceChildren(
+      group(
+        "tpl-layout",
+        sidebar(store.templates, t),
+        group("tpl-main", node("p", requirement)),
       ),
     );
     return;

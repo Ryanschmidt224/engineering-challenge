@@ -1,6 +1,6 @@
 import {
   normalizeWebsiteSettings,
-  manufacturingSettingKeys,
+  independentSettingKeys,
 } from "../../assets/website-settings-model.js";
 export async function readWebsiteSettings(db) {
   const row = await db
@@ -34,7 +34,7 @@ export async function websiteSettingsBody(request) {
     throw Error("Load website settings before saving.");
   const value = normalizeWebsiteSettings(body.value);
   // An older, still-open settings page submits only owners and tags.
-  for (const key of manufacturingSettingKeys)
+  for (const key of independentSettingKeys)
     if (!Object.hasOwn(body.value, key)) delete value[key];
   return { expectedRevision: body.expectedRevision, value };
 }

@@ -14,6 +14,8 @@ import {
 } from "./inventory.js";
 import { loadInventory } from "./inventory-store.js";
 import { assignment, batchTasks, routeLinks } from "./route-tasks.js";
+import { visibleFeatures } from "../../assets/website-settings-model.js";
+import { readWebsiteSettings } from "./website-settings.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -381,10 +383,12 @@ export async function handleTasks(request, env) {
         projectEngineSchemaReady(db),
         loadInventory(db, identity.ownerId, "tasks"),
       ]);
-      const [data, purchases] = await Promise.all([
+      const [data, purchases, settings] = await Promise.all([
         listTasks(schemaReady ? db : null, identity, state),
         orderTasks(db, identity, state),
+        schemaReady ? readWebsiteSettings(db) : null,
       ]);
+      data.visibility = visibleFeatures(settings);
       data.tasks.push(...purchases);
       return json(data);
     }

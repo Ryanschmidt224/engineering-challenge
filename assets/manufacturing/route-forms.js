@@ -2,6 +2,7 @@ import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
 import { hasDestination } from "./template-model.js";
 import { destination } from "./route-step.js";
+import { hiddenAction, routeRequirement, stepLabel } from "./visibility.js";
 
 const options = (entries) =>
   entries.filter((e) => !e.archived).map((e) => [e.id, e.name]);
@@ -57,8 +58,8 @@ export function routeList(batch, team, editing = false) {
   batch.steps.forEach((step, i) => {
     const past = i < batch.index;
     const current = !past && i === batch.index && !batch.completedAt;
-    const canChange = editing && !past;
-    const label = step.label;
+    const canChange = editing && !past && !hiddenAction(step.kind);
+    const label = stepLabel(step);
     let person = node("span", responsible(batch, step, team));
     if (
       canChange &&
@@ -124,7 +125,8 @@ export function startForm(context, ui, cancel) {
   const { state, plan, startable, itemId, projectId, occurrence, change } =
     context;
   const root = edit(node("form", "", "route-start"));
-  const templates = state.templates.filter((t) => !t.draft && !t.archived);
+  const active = state.templates.filter((t) => !t.draft && !t.archived);
+  const templates = active.filter((t) => !routeRequirement(t.steps));
   const ops = plan.operations.filter(startable);
   const pending = ui.start;
   const team = state.team;
@@ -133,7 +135,9 @@ export function startForm(context, ui, cancel) {
     root.append(
       node(
         "p",
-        "No active templates yet. Open Manage templates to create one, then refresh.",
+        active.length
+          ? "No templates match your Website Settings. Choose Manage templates to review them."
+          : "No active templates yet. Open Manage templates to create one, then refresh.",
         "mfg-secondary",
       ),
     );

@@ -1,4 +1,5 @@
 import { beginActivity } from "./activity-feedback.js";
+import { featureVisibility } from "./feature-visibility.js";
 import { guardAction } from "./action-guard.js";
 import { focusCreatedInstruction } from "./project-instruction-state.js";
 import {
@@ -416,7 +417,10 @@ export function editItem(
   source
     .querySelector('option[value="purchased"]')
     ?.setAttribute("disabled", "");
-  const purchase = editorGroup("Purchasing", purchaseFields(details.fields));
+  const purchase = editorGroup(
+    featureVisibility().purchasing ? "Purchasing" : "Supplier and cost",
+    purchaseFields(details.fields),
+  );
   const importWorkshop =
     !original && !details.is_assembly
       ? button("Import from Workshop", () =>

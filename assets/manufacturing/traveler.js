@@ -1,4 +1,6 @@
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { orderAction, orderHelp } from "./visibility.js";
 import { partLabel } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
 import { action } from "./controls.js";
@@ -158,17 +160,18 @@ export function handoffControls({
     if (routes.activeBatch(op)) return "Use the batch handoffs in General.";
     const link = routes.status(op);
     if (link && !link.received)
-      return link.label === "Draft"
-        ? "Place the draft order first."
-        : "Receive remaining items first.";
+      return !featureVisibility().purchasing
+        ? orderHelp
+        : link.label === "Draft"
+          ? "Place the draft order first."
+          : "Receive remaining items first.";
     const blocker = directory.blocker(op);
     if (blocker)
       return blocker === "Needs vendor"
         ? "Choose a vendor in General."
         : "Assign a person in General.";
     const phase = operationStatus(draft.plan.operations, op);
-    if (phase.action === "order")
-      return "Create a purchase order or mark ordered in General.";
+    if (phase.action === "order") return orderAction();
     if (phase.action === "receive") return "Mark received in General.";
     return phase.action === "complete"
       ? ""

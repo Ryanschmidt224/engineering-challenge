@@ -9,6 +9,7 @@ import { orderBOMColumns, setupBOMColumns } from "./project-bom-columns.js";
 import { bomInventory, inventoryLink } from "./project-bom-inventory.js";
 import { bomPhotos } from "./project-bom-photos.js";
 import { partsToolbar, reservedNumbers } from "./project-parts-view.js";
+import { featureVisibility } from "./feature-visibility.js";
 
 const button = (...args) => window.BSUI.button(...args);
 function groupsFor(rows, grouping) {
@@ -52,7 +53,7 @@ function editUsage(ctx, item, placement) {
   );
 }
 
-function usages(ctx, row) {
+function usages(ctx, row, inventory) {
   const box = node("div", "", "project-bom-usages");
   for (const use of row.uses) {
     const { placement, location, multiplier, total } = use,
@@ -83,7 +84,7 @@ function usages(ctx, row) {
     line.append(actions);
     box.append(line);
   }
-  if (row.material) box.append(inventoryLink(ctx.projectId, row));
+  if (inventory && row.material) box.append(inventoryLink(ctx.projectId, row));
   return box;
 }
 function specifications(text) {
@@ -95,7 +96,7 @@ function specifications(text) {
 }
 function addRow(ctx, table, labels, row, expanded, photo, inventory) {
   const item = row.item,
-    stock = inventory.cells(row),
+    stock = inventory?.cells(row),
     key = item.id + "\0" + row.unit;
   const number = button(item.part_number, toggle, {
       variant: "quiet",
@@ -108,9 +109,10 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
       { variant: "quiet", small: true, className: "project-bom-name" },
     );
   number.setAttribute("aria-label", "Show usage for " + item.part_number);
-  number.title = row.material
-    ? "Show locations, quantities, inventory and editing controls"
-    : "Show locations and editing controls";
+  number.title =
+    inventory && row.material
+      ? "Show locations, quantities, inventory and editing controls"
+      : "Show locations and editing controls";
   name.setAttribute("aria-label", "Open " + item.name);
   let detail;
   function toggle() {
@@ -122,7 +124,7 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
       detail = node("tr", "", "project-bom-detail");
       const cell = detail.insertCell();
       cell.colSpan = labels.length;
-      cell.append(usages(ctx, row));
+      cell.append(usages(ctx, row, inventory));
       line.after(detail);
       expanded.add(key);
     }
@@ -178,7 +180,7 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
           row.uses.length === 1
             ? editUsage(ctx, item, row.uses[0].placement)
             : button("Locations", toggle, { small: true });
-        if (!row.material) return action;
+        if (!inventory || !row.material) return action;
         const actions = node("div", "", "project-bom-extra");
         actions.append(action, inventoryLink(ctx.projectId, row));
         return actions;
@@ -201,14 +203,18 @@ export function renderProjectBOM(ctx, main, scope, session) {
     }),
     expanded = (session.expanded ??= new Set()),
     materialCount = rows.filter((row) => row.material).length,
-    toolbar = partsToolbar(section.body, session, render),
-    inventory = bomInventory(ctx.projectId),
+    features = featureVisibility(),
+    toolbar = partsToolbar(section.body, session, render, features),
+    inventory = features.inventory
+      ? bomInventory(ctx.projectId, features)
+      : null,
     area = node("div", "", "project-bom-grid");
   if (scope)
     section.aside.textContent = tree
       .path(tree.placements.get(scope))
       .at(-1).name;
-  section.body.append(inventory.note, area);
+  if (inventory) section.body.append(inventory.note);
+  section.body.append(area);
   main.append(section.root, reservedNumbers(state, tree));
   function render(selected, filters) {
     const labels = orderBOMColumns(selected),
@@ -221,7 +227,7 @@ export function renderProjectBOM(ctx, main, scope, session) {
           )
         : null,
       table = dataTable("Bill of materials", labels, { striped: true });
-    inventory.configure(labels, filtered);
+    inventory?.configure(labels, filtered);
     const element = table.body.closest("table");
     for (const th of element.tHead.rows[0].cells)
       th.dataset.column = labels[th.cellIndex];

@@ -1,4 +1,6 @@
 import { beginActivity } from "./activity-feedback.js";
+import { featureVisibility } from "./feature-visibility.js";
+import { loadFeatureVisibility } from "./website-settings-client.js";
 import { catalogUnusedDeleteControl } from "./catalog-unused-delete.js";
 import { workshopReferences } from "./workshop-references.js";
 import { renderFamilyEditor } from "./workshop-template-editor.js";
@@ -642,7 +644,12 @@ function renderDetail() {
     ),
   );
   const controls = heading.querySelector(".actions");
-  if (product && !product.archived && !selected.archived) {
+  if (
+    featureVisibility().inventory &&
+    product &&
+    !product.archived &&
+    !selected.archived
+  ) {
     const inventory = node("a", "Inventory", "button");
     inventory.href =
       "/inventory.html?" + new URLSearchParams({ product: product.id });
@@ -1064,7 +1071,7 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 try {
-  await loadCatalog();
+  await Promise.all([loadCatalog(), loadFeatureVisibility()]);
   selectedFamily = params.get("family") || "";
   selectedProduct = params.get("product") || "";
   const product = data.products.find(

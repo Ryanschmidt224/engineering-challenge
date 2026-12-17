@@ -1,5 +1,7 @@
 import { initBackupReminder } from "./backup-reminder-banner.js";
 import { initProjectSignin } from "./project-signin.js";
+import { featureVisibility } from "./feature-visibility.js";
+import { loadFeatureVisibility } from "./website-settings-client.js";
 import { contextMenu } from "./context-menu.js";
 // Shared top-level navigation.
 export function initSiteHeader() {
@@ -89,6 +91,26 @@ export function initSiteHeader() {
     if (item.dataset.page === header.dataset.siteHeader)
       item.setAttribute("aria-current", "page");
   }
+  const inventoryLink = nav.querySelector('[data-page="inventory"]'),
+    afterTasks = nav.querySelector('[data-page="tasks"]');
+  function updateNavigation() {
+    const { inventory, purchasing } = featureVisibility();
+    if (!inventory && !purchasing) {
+      inventoryLink.remove();
+      return;
+    }
+    inventoryLink.textContent = inventory ? "Inventory" : "Purchase orders";
+    if (!nav.contains(inventoryLink)) afterTasks.after(inventoryLink);
+  }
+  window.addEventListener("feature-visibility-changed", updateNavigation);
+  updateNavigation();
+  // These pages already fetch settings or receive their flags with My tasks.
+  if (
+    !["home", "tasks", "inventory", "settings", "commonparts"].includes(
+      header.dataset.siteHeader,
+    )
+  )
+    void loadFeatureVisibility();
   initProjectSignin();
   initBackupReminder(header);
 }

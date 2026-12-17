@@ -40,7 +40,7 @@ const categories = [
   ["code", "Code"],
 ];
 
-export function partsToolbar(body, session, render) {
+export function partsToolbar(body, session, render, { inventory, purchasing }) {
   const { button } = window.BSUI;
   const bar = node("div", "", "project-bom-toolbar"),
     scope = node("select", "", "ui-control"),
@@ -63,6 +63,10 @@ export function partsToolbar(body, session, render) {
       ? saved.columns.filter((label) => optional.includes(label))
       : [],
   );
+  // Keep saved stock columns when editing unrelated preferences while hidden.
+  const available = (label) =>
+    !stockColumns.includes(label) ||
+    (inventory && (label !== "On order" || purchasing));
   let photos = saved?.photos === true;
   const names = () => [
     "Part number",
@@ -70,7 +74,7 @@ export function partsToolbar(body, session, render) {
     "Name",
     "Total quantity",
     "Unit",
-    ...selected,
+    ...[...selected].filter(available),
   ];
   const refresh = () => render(names(), { ...options, scope: session.scope });
   const photoToggle = button(
@@ -136,7 +140,7 @@ export function partsToolbar(body, session, render) {
     return actions;
   }
   const choices = node("div", "", "project-bom-choices");
-  for (const label of optional)
+  for (const label of optional.filter(available))
     choices.append(
       checkbox(label, selected.has(label), (checked) => {
         if (checked) selected.add(label);
@@ -152,7 +156,8 @@ export function partsToolbar(body, session, render) {
       "muted",
     ),
     foot(columnsButton, "Restore defaults", () => {
-      selected.clear();
+      for (const label of selected)
+        if (available(label)) selected.delete(label);
       for (const input of choices.querySelectorAll("input"))
         input.checked = false;
       resetBOMColumns();

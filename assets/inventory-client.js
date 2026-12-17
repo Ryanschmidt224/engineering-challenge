@@ -67,10 +67,11 @@ export function getWorkflow(projectId) {
   if (projectId) query.set("project", projectId);
   return request("?" + query);
 }
-export function getInventory() {
+export function getInventory({ includeSource = true } = {}) {
   const url = new URL(location.href),
     query = new URLSearchParams();
   if (/^\/inventory(?:\.html|\/)?$/.test(url.pathname)) {
+    if (!includeSource) return request("");
     for (const key of ["project", "item", "product", "unit"])
       if (url.searchParams.get(key)) query.set(key, url.searchParams.get(key));
   } else query.set("view", "stock");

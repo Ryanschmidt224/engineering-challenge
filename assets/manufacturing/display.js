@@ -3,6 +3,7 @@ import {
   saveWebsiteSetting,
 } from "../website-settings-client.js";
 import { node } from "../workshop-ui.js";
+import { featureVisibility } from "../feature-visibility.js";
 
 const profiles = ["desktop", "tablet", "phone"];
 const captions = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
@@ -76,6 +77,13 @@ export function initManufacturingDisplay(anchor, initial) {
     const label = node("th", name);
     label.scope = "row";
     row.append(label);
+    if (key === "po") {
+      const update = () => {
+        row.hidden = !featureVisibility().purchasing;
+      };
+      window.addEventListener("feature-visibility-changed", update);
+      update();
+    }
     for (const size of profiles) {
       const input = node("input");
       input.type = "checkbox";
