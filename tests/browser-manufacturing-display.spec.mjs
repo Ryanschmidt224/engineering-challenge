@@ -46,9 +46,13 @@ test("Manufacturing keeps a three-field overview and a fixed setup window with w
   const visible = () =>
     expect
       .poll(() =>
-        page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
       )
-      .toBe(0);
+      .toBeLessThanOrEqual(0);
 
   await size(1920);
   await page.goto(
