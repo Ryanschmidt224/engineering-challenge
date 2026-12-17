@@ -60,6 +60,17 @@ export function bindTraveler({
   message.setAttribute("role", "status");
   bar.append(reveal, tools);
   root.append(bar, message);
+  // The expanded PO editor can record a smaller quantity. Opening it cancels
+  // any staged full receipt and reserves the line until the editor closes.
+  if (
+    op.source === "outside" &&
+    reveal.getAttribute("aria-expanded") === "true"
+  ) {
+    new MutationObserver(() => root.syncTraveler?.()).observe(root, {
+      subtree: true,
+      attributeFilter: ["data-unsaved-page-edit"],
+    });
+  }
   let pending = false;
   async function record(transition, receipt) {
     if (
@@ -208,7 +219,15 @@ export function bindTraveler({
     complete.classList.add("mfg-complete");
     tools.append(complete);
     root.syncTraveler = () => {
+      const editingPO = !!root.querySelector(
+        ".route-po[data-unsaved-page-edit]",
+      );
+      if (editingPO && check) {
+        receipts.delete(op.id);
+        check.checked = false;
+      }
       const busy =
+        editingPO ||
         pending ||
         draft.busy ||
         draft.dirty ||
@@ -217,23 +236,25 @@ export function bindTraveler({
         entryDrafts.size ||
         !routes.ready;
       if (order) order.disabled = !!busy;
-      const reason = entryDrafts.size
-        ? "Finish or cancel the open detail first."
-        : busy
-          ? "Wait for changes to finish saving."
-          : missing
-            ? missing
-            : linked && !receipt
-              ? "Place the draft order first."
-              : required && !check.checked
-                ? "Confirm receipt first."
-                : !required && manual.action !== "complete"
-                  ? "Mark this operation ordered first."
-                  : "";
+      const reason = editingPO
+        ? "Finish or cancel the open purchase order edit first."
+        : entryDrafts.size
+          ? "Finish or cancel the open detail first."
+          : busy
+            ? "Wait for changes to finish saving."
+            : missing
+              ? missing
+              : linked && !receipt
+                ? "Place the draft order first."
+                : required && !check.checked
+                  ? "Confirm receipt first."
+                  : !required && manual.action !== "complete"
+                    ? "Mark this operation ordered first."
+                    : "";
       complete.disabled = !!reason;
       complete.title = reason;
       if (check) {
-        check.disabled = !!pending;
+        check.disabled = pending || editingPO;
         reveal.querySelector(".mfg-state").textContent =
           check.checked && !missing ? "Ready" : label;
       }

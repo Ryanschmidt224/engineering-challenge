@@ -245,6 +245,18 @@ test("the collapsed traveler receives only its order line and advances to the ch
   const row = (id) => section.locator('[data-mfg-operation="' + id + '"]');
   const first = row(part.opId),
     next = row(mill.id);
+  const receipt = first.locator(".mfg-received input[type=checkbox]");
+  const finish = button(first, "Complete");
+  await receipt.check();
+  await expect(finish).toBeEnabled();
+  await button(panel, "Receive items").click();
+  await panel.getByLabel(/Receive .*Mount/).fill("1");
+  await expect(receipt).not.toBeChecked();
+  await expect(receipt).toBeDisabled();
+  await expect(finish).toBeDisabled();
+  await button(panel, "Cancel").click();
+  await expect(receipt).toBeEnabled();
+  await expect(finish).toBeDisabled();
   await button(first, "Details for Order material").click();
   await expect(first.locator(".mfg-reveal")).toHaveAttribute(
     "aria-expanded",
@@ -252,8 +264,6 @@ test("the collapsed traveler receives only its order line and advances to the ch
   );
   await next.locator("select.mfg-quick-person").selectOption({ label: "Wes" });
   await expect.poll(async () => (await operations())[1].assignee).toBe("Wes");
-  const receipt = first.locator(".mfg-received input[type=checkbox]");
-  const finish = button(first, "Complete");
   await expect(first.locator(".mfg-received")).toContainText("2");
   await expect(finish).toBeVisible();
   await expect(finish).toBeDisabled();
