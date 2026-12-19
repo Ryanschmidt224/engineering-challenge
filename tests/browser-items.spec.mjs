@@ -73,7 +73,8 @@ test("An item can start outside any project and show its exact project placement
   const usage = page.getByRole("combobox", { name: "Project", exact: true });
   await usage.selectOption("unused");
   const title = page.getByRole("link", {
-    name: item.part_number + " - Steel drive pin",
+    name: "Steel drive pin",
+    exact: true,
   });
   await expect(title).toBeVisible();
   await page.setViewportSize({ width: 390, height: 850 });
@@ -103,9 +104,11 @@ test("An item can start outside any project and show its exact project placement
   await search.fill("lift arm");
   await expect(title).toBeVisible();
   await search.fill(item.part_number.toLowerCase());
-  await page.getByText("Where used (1)").click();
+  await page.getByText("Lift arm", { exact: true }).click();
   const used = page.getByRole("link", { name: /Lift arm/ });
-  await expect(page.getByText(/3 ea/)).toBeVisible();
+  await expect(
+    page.getByRole("cell", { name: "3 ea", exact: true }),
+  ).toBeVisible();
   await expect(used).toHaveAttribute(
     "href",
     new URL(destination).pathname + new URL(destination).search,
@@ -161,4 +164,106 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   expect(items).toHaveLength(2);
   expect(new Set(items.map((item) => item.part_number)).size).toBe(2);
   expect(new Set(items.map((item) => item.itemId)).size).toBe(2);
+});
+
+test("the item table sorts all data columns and updates the quantity with the selected project", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const { read, project } = await fixture({ request, context, baseURL });
+  const a = await project("Roller Drive"),
+    b = await project("Brake");
+  async function add(id, path, data) {
+    const state = await read(projects + "/" + id + "/state");
+    const response = await context.request.post(projects + "/" + id + path, {
+      headers: { origin: new URL(baseURL).origin },
+      data: {
+        ...data,
+        operationId: crypto.randomUUID(),
+        expectedRevision: state.project.revision,
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  }
+  const part = await add(a, "/items", {
+    assignNumber: false,
+    details: { name: "Shaft", part_number: "AP2" },
+    build: { quantity: 2 },
+  });
+  await add(a, "/items", {
+    assignNumber: false,
+    details: { name: "Caliper", part_number: "AP10", is_tool: true },
+    build: { quantity: 10 },
+  });
+  await add(b, "/library-items", {
+    sourceProjectId: a,
+    sourceItemId: part.itemId,
+    sourceOccurrenceId: part.occurrenceId,
+    build: { quantity: 3 },
+  });
+  await add(a, "/items", {
+    assignNumber: false,
+    details: { name: "Guide", part_number: "AP20", kind: "document" },
+  });
+  await page.goto("/items.html");
+  const table = page.getByRole("table", { name: "Items" });
+  const numbers = table.locator("tbody tr td:first-child a");
+  const header = (name) =>
+    table.getByRole("columnheader", { name, exact: true });
+  const order = (label) => header(label).getByRole("button").click();
+  await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Item number",
+    "Name",
+    "Type",
+    "Latest rev",
+    "Qty",
+    "Where used",
+  ]);
+  await expect(
+    table.getByRole("link", { name: /^(Open item|CAD files)$/ }),
+  ).toHaveCount(0);
+  const shaft = table.getByRole("row").nth(1);
+  await expect(shaft.getByRole("cell")).toHaveCount(6);
+  await expect(
+    button(shaft.getByRole("cell").last(), "Add to project"),
+  ).toBeVisible();
+  const sourceURL = await shaft
+    .getByRole("link", { name: "AP2" })
+    .getAttribute("href");
+  await expect(shaft.getByRole("link", { name: "Shaft" })).toHaveAttribute(
+    "href",
+    sourceURL,
+  );
+  await expect(
+    table.getByRole("row").nth(1).getByRole("cell").nth(4),
+  ).toHaveText("5");
+  await order("Item number");
+  await expect(numbers).toHaveText(["AP20", "AP10", "AP2"]);
+  await order("Name");
+  await expect(numbers).toHaveText(["AP10", "AP20", "AP2"]);
+  await order("Type");
+  await expect(numbers).toHaveText(["AP20", "AP2", "AP10"]);
+  await order("Latest rev");
+  await expect(header("Latest rev")).toHaveAttribute("aria-sort", "ascending");
+  await order("Where used");
+  await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  await order("Qty");
+  await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  await order("Qty");
+  await expect(numbers).toHaveText(["AP10", "AP2", "AP20"]);
+  const usage = page.getByRole("combobox", { name: "Project" });
+  await usage.selectOption(a);
+  await expect(
+    table.getByRole("row").nth(2).getByRole("cell").nth(4),
+  ).toHaveText("2");
+  await usage.selectOption("multiple");
+  await expect(numbers).toHaveText(["AP2"]);
+  await page.reload();
+  await expect(numbers).toHaveText(["AP2"]);
+  await expect(header("Qty")).toHaveAttribute("aria-sort", "descending");
+  await expect(usage).toHaveValue("multiple");
 });

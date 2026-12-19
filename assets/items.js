@@ -1,18 +1,19 @@
 import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
-import { itemNameKey, projectLabel } from "./project-identity.js";
+import { projectLabel } from "./project-identity.js";
 import { genericPartNameLimit } from "./project-item-model.js";
 import {
   libraryPlacement,
   placementSummary,
   projectLibraryChoice,
 } from "./project-library-choice.js";
-import { partLabel, revisionLetter } from "./project-presentation.js";
+import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
 import { requestResult } from "./request-result.js";
 import { initSiteHeader } from "./site-header.js";
-import { itemTypeLabel } from "./system-labels.js";
+import { directoryRows } from "./item-directory.js";
+import { createItemTable } from "./item-table.js";
 import { node, field, checkbox } from "./workshop-ui.js";
 
 initSiteHeader();
@@ -47,84 +48,36 @@ function workspace({ projectId, itemId, occurrenceId }) {
   if (occurrenceId) params.set("occurrence", occurrenceId);
   return "/project.html?" + params;
 }
-function revision(item) {
-  const letter = revisionLetter(item.revision_level);
-  return letter ? "Rev " + letter : "";
-}
 function projectName(use) {
   return projectLabel(projects.get(use.projectId)) || use.projectName;
 }
-function whereUsed(item, open) {
-  if (!item.uses.length) return node("span", "No project", "muted item-unused");
-  const details = node("details"),
-    uses = node("ul"),
-    total = item.uses.length;
-  details.open = open;
-  details.append(node("summary", "Where used (" + total + ")"), uses);
-  for (const use of item.uses) {
-    const row = node("li"),
-      link = node("a", projectName(use));
-    link.href = workspace(use);
-    const info = [use.quantity + " " + use.unit, revision(use)].filter(Boolean);
-    row.append(link, node("div", info.join(" · "), "muted"));
-    uses.append(row);
-  }
-  return details;
-}
-function itemRow(item, open) {
-  const row = node("li"),
-    info = node("div"),
-    link = node("a", partLabel(item, item.name), "item-title"),
-    metadata = [itemTypeLabel(item), revision(item)];
-  if (item.short_name && item.short_name !== item.name)
-    metadata.push(item.short_name);
-  if (item.archived) metadata.push("Archived original");
-  if ((item.numberConflict || item.archived) && item.sourceProjectName)
-    metadata.push(
-      projectLabel(projects.get(item.projectId)) || item.sourceProjectName,
-    );
-  link.href = workspace(item);
-  info.append(link, node("div", metadata.filter(Boolean).join(" · "), "muted"));
-  if (item.numberConflict)
-    info.append(
-      node("div", "Another item has this part number.", "item-number-warning"),
-    );
-  row.append(info, whereUsed(item, open));
-  if (projects.size)
-    row.append(
-      button("Add to project", () => addToProject(item), { small: true }),
-    );
-  return row;
-}
+
+const initial = new URLSearchParams(location.search);
+const table = createItemTable(document.querySelector("#items-head"), list, {
+  column: initial.get("sort") || "number",
+  descending: initial.get("dir") === "desc",
+  onSort(column, descending) {
+    const url = new URL(location.href);
+    url.searchParams.set("sort", column);
+    url.searchParams.set("dir", descending ? "desc" : "asc");
+    history.replaceState(null, "", url);
+    render();
+  },
+});
 
 function render() {
-  const params = new URLSearchParams(location.search),
-    selected = params.get("item"),
-    match = (item) =>
-      item.itemId === selected && item.projectId === params.get("project"),
-    terms = itemNameKey(search.value).split(" "),
-    visible = items.filter((item) => {
-      if (selected) return match(item) || item.uses.some(match);
-      if (usage.value === "unused" && item.uses.length) return false;
-      if (
-        usage.value &&
-        usage.value !== "unused" &&
-        !item.uses.some((use) => use.projectId === usage.value)
-      )
-        return false;
-      if (!terms[0]) return true;
-      const text = itemNameKey(
-        [
-          item.part_number,
-          item.name,
-          item.short_name,
-          itemTypeLabel(item),
-          item.sourceProjectName,
-          ...item.uses.map(projectName),
-        ].join(" "),
-      );
-      return terms.every((term) => text.includes(term));
-    });
+  const params = new URLSearchParams(location.search);
+  const selected = params.get("item") && {
+    itemId: params.get("item"),
+    projectId: params.get("project"),
+  };
+  const visible = directoryRows(items, {
+    projectId: projects.has(usage.value) ? usage.value : "",
+    filter: usage.value,
+    search: search.value,
+    selected,
+    projectName,
+  });
   count.textContent =
     visible.length + (visible.length === 1 ? " item" : " items");
   if (selected)
@@ -139,27 +92,12 @@ function render() {
       ),
       " ",
     );
-  list.replaceChildren();
-  function more(start) {
-    const slice = visible.slice(start, start + 100);
-    list.append(...slice.map((item) => itemRow(item, !!selected)));
-    const next = start + slice.length;
-    if (next >= visible.length) return;
-    const row = node("li");
-    row.append(
-      button(
-        "Show more items",
-        () => {
-          row.remove();
-          more(next);
-          list.children[next].querySelector("a").focus();
-        },
-        { small: true },
-      ),
-    );
-    list.append(row);
-  }
-  more(0);
+  table(visible, {
+    projectName,
+    expanded: !!selected,
+    href: workspace,
+    add: projects.size ? addToProject : null,
+  });
   empty.hidden = visible.length > 0;
   empty.textContent = selected
     ? "This item is no longer available."
@@ -174,7 +112,8 @@ function render() {
   }
 }
 function filter() {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams(location.search);
+  for (const key of ["q", "usage", "item", "project"]) params.delete(key);
   if (search.value) params.set("q", search.value);
   if (usage.value) params.set("usage", usage.value);
   history.replaceState(
@@ -206,9 +145,10 @@ async function load() {
     projects = new Map(
       result.projects.filter((p) => !p.deletion_state).map((p) => [p.id, p]),
     );
-    usage.options.length = 2;
+    const group = document.querySelector("#items-projects");
+    group.replaceChildren();
     for (const project of projects.values())
-      usage.add(new Option(projectLabel(project), project.id));
+      group.append(new Option(projectLabel(project), project.id));
     const params = new URLSearchParams(location.search);
     usage.value = params.get("usage") || "";
     if (usage.selectedIndex < 0) usage.value = "";

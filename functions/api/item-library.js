@@ -1,4 +1,5 @@
 import { projectNumberKey } from "../../assets/project-item-model.js";
+import { projectTree } from "../../assets/project-tree-model.js";
 import {
   commitProjectCommand,
   replayProjectCommand,
@@ -21,6 +22,17 @@ export async function libraryRevision(db, ownerId) {
   return revisionOf((await statement(db, projectsSQL, ownerId).all()).results);
 }
 
+// Restored projects can reuse local placement IDs. Resolve each parent in its
+// own tree, using the same archive and quantity rules as the project BOM.
+function libraryTrees(definitions, locations) {
+  const group = (rows) => Map.groupBy(rows, (row) => row.projectId);
+  const byProject = group(definitions),
+    trees = new Map();
+  for (const [id, placements] of group(locations))
+    trees.set(id, projectTree(byProject.get(id), placements));
+  return trees;
+}
+
 // Project snapshots hold engineering data at the revision used. Group all
 // placements by source identity, never by name, number or a project-local ID.
 export async function libraryDirectory(db, ownerId, projectId = null) {
@@ -28,7 +40,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     statement(db, projectsSQL, ownerId),
     statement(
       db,
-      `SELECT i.project_id AS projectId,i.id AS itemId,i.part_number,
+      `SELECT i.project_id AS projectId,i.id,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       l.source_project_id,l.source_item_id,l.source_revision
       FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
@@ -38,8 +50,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     ),
     statement(
       db,
-      `SELECT o.project_id AS projectId,o.item_id AS itemId,
-      o.id AS occurrenceId,o.quantity,o.unit,o.removed_at
+      `SELECT o.project_id AS projectId,o.item_id,o.id,o.parent_id,
+      o.quantity,o.unit,o.removed_at,o.sort_order
       FROM engine_occurrences o JOIN engine_projects p ON p.id=o.project_id
       WHERE ${visible} ORDER BY o.removed_at IS NOT NULL,o.sort_order,o.id`,
       ownerId,
@@ -50,16 +62,15 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     links = [],
     numbers = new Map();
   const key = (p, i) => p + "/" + i;
-  const all = new Map();
+  const trees = libraryTrees(definitions.results, locations.results);
   for (const row of definitions.results) {
-    const { source_project_id, source_item_id, source_revision, ...item } = row;
-    const id = key(item.projectId, item.itemId);
-    all.set(id, row);
+    const { id, source_project_id, source_item_id, source_revision, ...item } =
+      row;
     if (source_item_id) {
       if (item.projectId === projectId)
         links.push({
           project_id: projectId,
-          item_id: item.itemId,
+          item_id: id,
           source_project_id,
           source_item_id,
           source_revision,
@@ -69,8 +80,9 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     const origin = projects.get(item.projectId);
     const number = projectNumberKey(item.part_number);
     numbers.set(number, (numbers.get(number) || 0) + 1);
-    items.set(id, {
+    items.set(key(item.projectId, id), {
       ...item,
+      itemId: id,
       is_tool: !!item.is_tool,
       is_assembly: !!item.is_assembly,
       standalone: !!origin.space,
@@ -81,22 +93,39 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       uses: [],
     });
   }
-  for (const { removed_at, ...use } of locations.results) {
-    const id = key(use.projectId, use.itemId),
-      row = all.get(id);
-    if (!row) continue;
+  for (const placement of locations.results) {
+    const {
+        projectId,
+        item_id: itemId,
+        id: occurrenceId,
+        quantity,
+        unit,
+      } = placement,
+      tree = trees.get(projectId),
+      row = tree.definitions.get(itemId);
     const item = items.get(
-      row.source_item_id ? key(row.source_project_id, row.source_item_id) : id,
+      row.source_item_id
+        ? key(row.source_project_id, row.source_item_id)
+        : key(projectId, itemId),
     );
     if (!item) continue;
-    if (!row.source_item_id && !item.occurrenceId) {
-      item.occurrenceId = use.occurrenceId;
-      item.archived = removed_at !== null;
+    const active = tree.active(placement);
+    if (
+      !row.source_item_id &&
+      (!item.occurrenceId || (item.archived && active))
+    ) {
+      item.occurrenceId = occurrenceId;
+      item.archived = !active;
     }
-    const project = projects.get(use.projectId);
-    if (removed_at === null && !project.space)
+    const project = projects.get(projectId);
+    if (active && !project.space)
       item.uses.push({
-        ...use,
+        projectId,
+        itemId,
+        occurrenceId,
+        quantity,
+        effectiveQuantity: tree.total(placement),
+        unit,
         projectName: project.name,
         revision_level: row.revision_level,
       });
