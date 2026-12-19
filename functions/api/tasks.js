@@ -80,6 +80,7 @@ function canUndo(ops, index, linked, posted) {
 const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit FROM engine_occurrences o
  JOIN engine_projects p ON p.id=o.project_id WHERE p.owner_id=? AND p.restore_job_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id)
  AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
  AND o.parent_id IS NULL AND o.removed_at IS NULL
  UNION ALL

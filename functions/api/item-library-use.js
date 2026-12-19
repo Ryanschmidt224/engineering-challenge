@@ -1,0 +1,332 @@
+import {
+  normalizeOccurrence,
+  projectNumberKey,
+} from "../../assets/project-item-model.js";
+import { projectTree } from "../../assets/project-tree-model.js";
+import {
+  canonicalJSON,
+  CommandConflict,
+  commitProjectCommand,
+} from "./project-command.js";
+import { localPartNumberReservations } from "./project-part-numbers.js";
+import {
+  loadProjectTree,
+  parentPlacement,
+  placeExisting,
+} from "./project-placements.js";
+import {
+  configurationPlan,
+  decode,
+  itemDetails,
+  ownedProject,
+  ownedProjectFilter,
+  ProjectNotFound,
+  statement,
+  storedBuild,
+  storedItem,
+  uuid,
+} from "./project-state.js";
+
+function placement(tree, itemId, occurrenceId) {
+  if (!tree.definitions.has(itemId)) throw new ProjectNotFound();
+  if (occurrenceId != null) {
+    const row = tree.placements.get(occurrenceId);
+    if (row?.item_id !== itemId) throw new ProjectNotFound();
+    return row;
+  }
+  const choices = [...tree.placements.values()]
+    .filter((row) => row.item_id === itemId)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id));
+  return choices.find(tree.active) || choices[0];
+}
+
+function composition(tree, itemId, root) {
+  if (!root) return [{ id: crypto.randomUUID(), item_id: itemId }];
+  if (tree.active(root)) return tree.subtree(root.id);
+  // Reconstruct only the members archived together. An earlier, separate
+  // archive below this assembly must stay out of the new build.
+  const rows = [...tree.placements.values()].map((row) => {
+    if (row.id === root.id)
+      return { ...row, parent_id: null, removed_at: null };
+    if (root.archive_group_id && row.archive_group_id === root.archive_group_id)
+      return { ...row, removed_at: null };
+    return row;
+  });
+  return projectTree([...tree.definitions.values()], rows).subtree(root.id);
+}
+
+function placementsForBuild(tree, originals, data, itemIds) {
+  const parent = parentPlacement(tree, data.parentId);
+  const ids = new Map(originals.map((row) => [row.id, crypto.randomUUID()]));
+  return originals.map((row, index) => ({
+    id: ids.get(row.id),
+    item_id: itemIds ? itemIds.get(row.item_id) : row.item_id,
+    parent_id: index ? ids.get(row.parent_id) : parent,
+    sort_order: index ? row.sort_order : tree.placements.size,
+    ...storedBuild(
+      normalizeOccurrence(
+        index
+          ? { quantity: row.quantity, unit: row.unit, hidden: !!row.hidden }
+          : data.build,
+      ),
+    ),
+  }));
+}
+
+function writePlacements(w, projectId, rows) {
+  for (const row of rows)
+    w.insert("engine_occurrences", { ...row, project_id: projectId });
+  return {
+    itemId: rows[0].item_id,
+    occurrenceId: rows[0].id,
+    placed: rows.length,
+  };
+}
+
+// Engineering details and Workshop facts travel with the pin. Uploads,
+// manufacturing, instructions and history remain owned by the original.
+function pinnedDetails(item) {
+  const details = itemDetails(item);
+  if (details.fields.code?.sources) {
+    details.fields.code.sources = details.fields.code.sources.filter(
+      (row) => !row.fileId,
+    );
+    return itemDetails(details);
+  }
+  return details;
+}
+
+function pinnedSelection(row, projectId, id) {
+  const selection = decode(row);
+  const { snapshot } = selection;
+  if (snapshot.documents)
+    snapshot.documents = snapshot.documents.filter((doc) => !doc.file_id);
+  for (const field of snapshot.fields || [])
+    if (field.evidence?.document) delete field.evidence.document.fileId;
+  return { ...selection, project_id: projectId, id };
+}
+
+async function pinComposition(
+  db,
+  input,
+  project,
+  source,
+  from,
+  to,
+  originals,
+  links,
+  data,
+) {
+  const sourceIds = [...new Set(originals.map((row) => row.item_id))];
+  const existing = sourceIds
+    .filter((id) => links.has(id))
+    .map((id) => links.get(id).item_id);
+  const [reserved, selections, localSelections, configurations] =
+    await db.batch([
+      localPartNumberReservations(db, project.id),
+      statement(
+        db,
+        "SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",
+        source.id,
+        JSON.stringify(sourceIds),
+      ),
+      statement(
+        db,
+        "SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",
+        project.id,
+        JSON.stringify(existing),
+      ),
+      statement(
+        db,
+        "SELECT id,item_id,fingerprint FROM engine_configurations WHERE project_id=? AND item_id IN(SELECT value FROM json_each(?))",
+        project.id,
+        JSON.stringify(existing),
+      ),
+    ]);
+  const used = new Set(
+    reserved.results.map((row) => projectNumberKey(row.part_number.trim())),
+  );
+  const sourceSelections = new Map(
+    selections.results.map((row) => [row.id, row]),
+  );
+  const selected = new Map(
+    localSelections.results.map((row) => [row.id, decode(row)]),
+  );
+  const ids = new Map(),
+    pins = [];
+  for (const sourceId of sourceIds) {
+    const original = from.definitions.get(sourceId);
+    const link = links.get(sourceId);
+    const id = link?.item_id || crypto.randomUUID();
+    ids.set(sourceId, id);
+    const details = pinnedDetails(original);
+    const selection = sourceSelections.has(sourceId)
+      ? pinnedSelection(sourceSelections.get(sourceId), project.id, id)
+      : null;
+    if (link) {
+      const local = to.definitions.get(id);
+      // Ordinary edits may change engineering fields without a revision bump.
+      if (
+        !local ||
+        link.source_revision !== original.revision_level ||
+        canonicalJSON(itemDetails(local)) !== canonicalJSON(details) ||
+        canonicalJSON(selected.get(id) || null) !== canonicalJSON(selection)
+      )
+        throw new CommandConflict(
+          "This project already uses a different version of " +
+            original.part_number +
+            ". Review its original before adding the assembly.",
+        );
+      continue;
+    }
+    const key = projectNumberKey(details.part_number);
+    if (used.has(key))
+      throw new CommandConflict(
+        "Part number " +
+          details.part_number +
+          " is already reserved in this project. Use the existing item or choose another project.",
+      );
+    used.add(key);
+    if (selection) selected.set(id, selection);
+    pins.push({ id, original, details, selection });
+  }
+  const rows = placementsForBuild(to, originals, data, ids);
+  const tree = projectTree(
+    [
+      ...to.definitions.values(),
+      ...pins.map(({ id, details }) => ({ id, ...details })),
+    ],
+    [...to.placements.values(), ...rows],
+  );
+  // Plan the entire configuration against the proposed tree, including
+  // repeated children, before admitting a single atomic project command.
+  const cache = {
+    tree,
+    plans: new Map(),
+    selections: selected,
+    files: new Map(),
+    configurations: new Map(
+      configurations.results.map((row) => [
+        row.item_id + ":" + row.fingerprint,
+        row,
+      ]),
+    ),
+  };
+  const configuration = await configurationPlan(
+    db,
+    project,
+    tree.definitions.get(rows[0].item_id),
+    rows[0],
+    null,
+    { cache },
+  );
+  return commitProjectCommand(db, input, (w) => {
+    w.require(
+      `EXISTS(SELECT 1 FROM engine_projects p WHERE ${ownedProjectFilter} AND p.revision=?)`,
+      source.id,
+      input.actorId,
+      source.revision,
+    );
+    for (const { id, original, details, selection } of pins) {
+      w.insert("engine_items", {
+        id,
+        project_id: project.id,
+        ...storedItem(details),
+        revision_level: original.revision_level,
+        created_at: w.createdAt,
+      });
+      w.insert("engine_item_links", {
+        project_id: project.id,
+        item_id: id,
+        source_project_id: source.id,
+        source_item_id: original.id,
+        source_revision: original.revision_level,
+      });
+      if (selection)
+        w.insert("engine_selections", {
+          ...selection,
+          snapshot: JSON.stringify(selection.snapshot),
+          requirements: JSON.stringify(selection.requirements),
+        });
+    }
+    const result = writePlacements(w, project.id, rows);
+    configuration.write(w);
+    return { ...result, configurationId: configuration.id };
+  });
+}
+
+export async function useLibraryItem(db, input, project, data) {
+  const { sourceProjectId, sourceItemId, sourceOccurrenceId } = data;
+  if (
+    project.id !== input.projectId ||
+    project.owner_id !== input.actorId ||
+    !uuid(sourceItemId)
+  )
+    throw new ProjectNotFound();
+  const sameProject = project.id === sourceProjectId;
+  const source = sameProject
+    ? project
+    : await ownedProject(db, sourceProjectId, input.actorId);
+  const [space, references, localLinks] = await db.batch([
+    statement(
+      db,
+      "SELECT 1 FROM engine_library_spaces WHERE project_id=?",
+      project.id,
+    ),
+    statement(
+      db,
+      "SELECT item_id FROM engine_item_links WHERE project_id=?",
+      source.id,
+    ),
+    statement(
+      db,
+      "SELECT * FROM engine_item_links WHERE project_id=? AND source_project_id=?",
+      project.id,
+      source.id,
+    ),
+  ]);
+  if (!sameProject && space.results.length)
+    throw Error("Choose a project to place this item in.");
+  const linked = new Set(references.results.map((row) => row.item_id));
+  if (linked.has(sourceItemId))
+    throw Error("Choose the original item from the library.");
+  const from = await loadProjectTree(db, source.id);
+  const sourceRow = placement(from, sourceItemId, sourceOccurrenceId);
+  const to = sameProject ? from : await loadProjectTree(db, project.id);
+  const links = new Map(
+    localLinks.results.map((row) => [row.source_item_id, row]),
+  );
+  const localId = sameProject ? sourceItemId : links.get(sourceItemId)?.item_id;
+  if (localId) {
+    const local = sameProject ? sourceRow : placement(to, localId);
+    if (local && to.active(local))
+      return placeExisting(db, input, project, localId, {
+        ...data,
+        sourceOccurrenceId: local.id,
+      });
+    const rows = placementsForBuild(to, composition(to, localId, local), data);
+    projectTree(
+      [...to.definitions.values()],
+      [...to.placements.values(), ...rows],
+    );
+    return commitProjectCommand(db, input, (w) =>
+      writePlacements(w, project.id, rows),
+    );
+  }
+  const originals = composition(from, sourceItemId, sourceRow);
+  if (originals.some((row) => linked.has(row.item_id)))
+    throw Error(
+      "This assembly contains a linked item. Add its original separately from the library.",
+    );
+  return pinComposition(
+    db,
+    input,
+    project,
+    source,
+    from,
+    to,
+    originals,
+    links,
+    data,
+  );
+}

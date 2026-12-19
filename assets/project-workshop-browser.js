@@ -10,6 +10,7 @@ import {
 } from "./workshop-ui.js";
 import { editable, parentPicker } from "./project-editors.js";
 import { present } from "./family-model.js";
+import { reviewItemName } from "./project-library-choice.js";
 const button = (...args) => window.BSUI.button(...args);
 
 export function addWorkshopPart(
@@ -55,8 +56,14 @@ export function addWorkshopPart(
       return structuredClone(draft);
     },
     (data, token) =>
-      ctx.client.write(ctx.projectId, "/workshop-items", "POST", data, token),
-    { onCancel },
+      ctx.client.write(
+        ctx.projectId,
+        data.sourceProjectId ? "/library-items" : "/workshop-items",
+        "POST",
+        data,
+        token,
+      ),
+    { onCancel, beforeSave: (data) => reviewItemName(ctx, data) },
   );
   ctx.dialog.classList.add("workshop-import-dialog");
   const searchRow = field(

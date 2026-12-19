@@ -12,6 +12,8 @@ import {
 import { projectNumber } from "./project-identity.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
 import { workshopPartEditor } from "./project-workshop-editor.js";
+import { libraryPicker } from "./project-library-picker.js";
+import { reviewItemName } from "./project-library-choice.js";
 import {
   customFields,
   purchaseFields,
@@ -20,7 +22,11 @@ import {
 } from "./project-item-fields.js";
 import { identityNameLink } from "./project-identity-link.js";
 import { projectDeletionSection } from "./project-delete.js";
-import { containerName, recordLabels } from "./project-presentation.js";
+import {
+  containerName,
+  partLabel,
+  recordLabels,
+} from "./project-presentation.js";
 import { itemTypeLabel } from "./system-labels.js";
 import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
@@ -178,14 +184,18 @@ export function editable(
     error.textContent = "";
     let finishActivity = () => {};
     try {
-      const data = collect();
+      let data = collect();
       busy = true;
+      if (beforeSave) {
+        const reviewed = await beforeSave(data);
+        if (!reviewed) return;
+        if (reviewed !== true) data = reviewed;
+      }
       saveButton.disabled = true;
       saveButton.textContent = danger ? "Deleting…" : "Saving…";
       form.setAttribute("aria-busy", "true");
       finishActivity = beginActivity(scroll, danger ? "Deleting…" : "Saving…");
       cancel.disabled = true;
-      if (beforeSave && !(await beforeSave(data))) return;
       await save(data, revision);
       if ((await ctx.refresh()) === false)
         throw Error(
@@ -273,6 +283,50 @@ function changeRows(changes) {
     );
   return area;
 }
+function placementFields(build) {
+  const display = editorGroup("Display options");
+  const attentionNote = field(
+    "Attention note",
+    build.attention_note,
+    (value) => (build.attention_note = value),
+    { type: "textarea" },
+  );
+  attentionNote.hidden = !build.attention;
+  const hidden = checkbox(
+    "Hide from feature tree?",
+    build.hidden,
+    (value) => (build.hidden = value),
+  );
+  fieldHelp(
+    hidden,
+    "Hide from feature tree",
+    "Hides this item from the normal feature tree without deleting it. Show hidden items to find it again.",
+  );
+  const quantity = field(
+      "Quantity",
+      build.quantity,
+      (value) => (build.quantity = value),
+      { type: "number" },
+    ),
+    unit = field("Unit", build.unit, (value) => (build.unit = value));
+  display.append(
+    quantity,
+    unit,
+    field(
+      "Status",
+      build.build_status,
+      (value) => (build.build_status = value),
+      { options: statusChoices },
+    ),
+    attentionCheckbox(build.attention, (value) => {
+      build.attention = value;
+      attentionNote.hidden = !value;
+    }),
+    attentionNote,
+    hidden,
+  );
+  return display;
+}
 export function duplicatePart(ctx, item, occurrence) {
   editItem(ctx, null, occurrence, {
     copyFrom: item,
@@ -286,6 +340,35 @@ export function editItem(
   occurrence = null,
   { assembly = false, parentId = null, copyFrom = null } = {},
 ) {
+  if (
+    item &&
+    ctx.client.state.libraryLinks?.some((link) => link.item_id === item.id)
+  ) {
+    const build = buildFor(occurrence);
+    const editor = editable(
+      ctx,
+      "Edit placement",
+      "Save",
+      () => ({ build: normalizeOccurrence(build) }),
+      (data, token) =>
+        ctx.client.write(
+          ctx.projectId,
+          "/occurrences/" + occurrence.id,
+          "PATCH",
+          data,
+          token,
+        ),
+    );
+    editor.fields.append(
+      node(
+        "p",
+        partLabel(item, item.name) +
+          ". Edit the original item to change its engineering details.",
+      ),
+      placementFields(build),
+    );
+    return;
+  }
   const original = item || copyFrom,
     before = original ? detailsFor(original) : null,
     details = before
@@ -347,19 +430,22 @@ export function editItem(
     async (data, token) => {
       await ctx.client.write(
         ctx.projectId,
-        item
-          ? "/items/" + item.id
-          : copyFrom
-            ? "/items/" +
-              copyFrom.id +
-              (reuseNumber ? "/placements" : "/duplicate")
-            : "/items",
+        data.sourceProjectId
+          ? "/library-items"
+          : item
+            ? "/items/" + item.id
+            : copyFrom
+              ? "/items/" +
+                copyFrom.id +
+                (reuseNumber ? "/placements" : "/duplicate")
+              : "/items",
         item ? "PATCH" : "POST",
         data,
         token,
       );
     },
     {
+      beforeSave: (data) => reviewItemName(ctx, data, item),
       review: (state) => {
         if (!original)
           return node("p", "Review the new part fields before saving.");
@@ -380,7 +466,7 @@ export function editItem(
     : "Save this new part to the project.";
   const container = editorGroup("Part identity"),
     part = editorGroup("Part details"),
-    display = editorGroup("Display options");
+    display = placementFields(build);
   if (!item)
     container.append(
       parentPicker(ctx, parentId, (value) => (parentId = value)),
@@ -421,40 +507,44 @@ export function editItem(
     featureVisibility().purchasing ? "Purchasing" : "Supplier and cost",
     purchaseFields(details.fields),
   );
-  const importWorkshop =
-    !original && !details.is_assembly
-      ? button("Import from Workshop", () =>
-          (() => {
-            const children = [...ctx.dialog.childNodes],
-              cancel = ctx.dialog.oncancel;
-            workshopPartEditor(ctx, {
-              parentId,
-              initial: {
-                name: details.name || details.short_name,
-                purpose: details.fields.purpose || "",
-                build: structuredClone(build),
-              },
-              onCancel: () => {
-                ctx.dialog.classList.remove("workshop-import-dialog");
-                ctx.dialog.replaceChildren(...children);
-                ctx.dialog.setAttribute("aria-label", "New part");
-                ctx.dialog.oncancel = cancel;
-                importWorkshop.focus();
-              },
-            });
-          })(),
-        )
-      : null;
-  const importRow = importWorkshop ? node("div", "", "field-row") : null;
-  if (importRow) {
-    importWorkshop.title =
-      "Copy a Workshop part or tool into this project. Its source may be Purchased or Made in house; later catalog changes do not change the project copy.";
-    importRow.append(node("span"), actions(importWorkshop));
+  const importRow = node("div", "", "field-row");
+  const importAction = (label, open) => {
+    const trigger = button(label, () => {
+      const children = [...ctx.dialog.childNodes],
+        cancel = ctx.dialog.oncancel,
+        title = ctx.dialog.getAttribute("aria-label");
+      open(ctx, {
+        parentId,
+        assembly,
+        initial: {
+          name: details.name || details.short_name,
+          purpose: details.fields.purpose || "",
+          build: structuredClone(build),
+        },
+        onCancel: () => {
+          ctx.dialog.classList.remove("workshop-import-dialog");
+          ctx.dialog.replaceChildren(...children);
+          ctx.dialog.setAttribute("aria-label", title);
+          ctx.dialog.oncancel = cancel;
+          trigger.focus();
+        },
+      });
+    });
+    return trigger;
+  };
+  const fromWorkshop = importAction("Import from Workshop", workshopPartEditor);
+  if (!original) {
+    fromWorkshop.title =
+      "Copy a Workshop part or tool into this project. Later catalog changes do not change the project copy.";
+    importRow.append(
+      node("span"),
+      actions(importAction("Use existing item", libraryPicker), fromWorkshop),
+    );
   }
   const updateSource = () => {
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
-    if (importRow) importRow.hidden = !physical;
+    fromWorkshop.hidden = !physical;
     purchase.hidden =
       reuseNumber ||
       !physical ||
@@ -484,8 +574,9 @@ export function editItem(
       },
     );
     type.querySelector("select").disabled = !!copyFrom;
-    identityFields.append(type, source, ...(importRow ? [importRow] : []));
+    identityFields.append(type, source);
   }
+  if (!original) identityFields.append(importRow);
   const generic = containerField(details, update);
   identityFields.append(
     generic,
@@ -523,7 +614,7 @@ export function editItem(
     fieldHelp(
       auto,
       "Auto assign part number",
-      "Assigns the next available project part number. Uncheck to enter your own unused number.",
+      "Assign the next available number with this project’s prefix. Numbers in other projects, archived items and former numbers stay reserved. Uncheck to enter your own unused number.",
     );
     numberFields.append(auto);
   }
@@ -564,46 +655,6 @@ export function editItem(
     detailFields.append(row);
   }
   detailFields.append(customFields(details.fields.specs));
-  const attentionNote = field(
-    "Attention note",
-    build.attention_note,
-    (value) => (build.attention_note = value),
-    { type: "textarea" },
-  );
-  attentionNote.hidden = !build.attention;
-  const hidden = checkbox(
-    "Hide from feature tree?",
-    build.hidden,
-    (value) => (build.hidden = value),
-  );
-  fieldHelp(
-    hidden,
-    "Hide from feature tree",
-    "Hides this item from the normal feature tree without deleting it. Show hidden items to find it again.",
-  );
-  const quantity = field(
-      "Quantity",
-      build.quantity,
-      (value) => (build.quantity = value),
-      { type: "number" },
-    ),
-    unit = field("Unit", build.unit, (value) => (build.unit = value));
-  display.append(
-    quantity,
-    unit,
-    field(
-      "Status",
-      build.build_status,
-      (value) => (build.build_status = value),
-      { options: statusChoices },
-    ),
-    attentionCheckbox(build.attention, (value) => {
-      build.attention = value;
-      attentionNote.hidden = !value;
-    }),
-    attentionNote,
-    hidden,
-  );
   if (copyFrom) {
     const sharedField = (title, value) => {
       const { root, body } = window.BSUI.fieldRow(title, value);
@@ -681,10 +732,11 @@ export function editItem(
   } else updateSource();
   editor.fields.append(container, part, purchase, display);
   if (item) {
-    const revision = button("Save as revision", () => {
+    const revision = button("Save as revision", async () => {
       try {
         if (!editor.form.reportValidity()) return;
-        const changes = collect();
+        const changes = await reviewItemName(ctx, collect(), item);
+        if (!changes) return;
         partHistoryPrompt(ctx, item, revision, {
           changes,
           expectedRevision: editor.revision,
@@ -1043,6 +1095,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
           (item) => item.part_number,
         ),
     updatePreview = () => {
+      if (create) return;
       try {
         preview.textContent =
           "Next subassembly: " +
@@ -1094,7 +1147,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     node("p", "Project names can contain up to 180 characters.", "muted"),
     prefix,
     digits,
-    preview,
+    ...(!create ? [preview] : []),
   );
   updatePreview();
   prefix.before(
@@ -1211,66 +1264,39 @@ export function placementEditor(
   ctx,
   { occurrence = null, parentId = null } = {},
 ) {
+  if (!occurrence) return libraryPicker(ctx, { parentId });
   const state = ctx.client.state,
     tree = projectTree(state.items, state.occurrences),
-    candidates = [...tree.placements.values()].filter(tree.active),
     draft = {
-      sourceOccurrenceId: candidates[0]?.id || "",
-      parentId: occurrence?.parent_id || parentId,
-      build: occurrence ? buildFor(occurrence) : normalizeOccurrence({}),
+      parentId: occurrence.parent_id || parentId,
+      build: buildFor(occurrence),
     };
   const editor = editable(
     ctx,
-    occurrence ? "Move placement" : "Add existing part placement",
-    occurrence ? "Save location" : "Add placement",
+    "Move placement",
+    "Save location",
     () => draft,
-    async (data, token) => {
-      const source = tree.placements.get(data.sourceOccurrenceId);
-      if (!occurrence && !source) throw Error("Choose an existing placement.");
-      await ctx.client.write(
+    (data, token) =>
+      ctx.client.write(
         ctx.projectId,
-        occurrence
-          ? "/occurrences/" + occurrence.id
-          : "/items/" + source.item_id + "/placements",
-        occurrence ? "PATCH" : "POST",
+        "/occurrences/" + occurrence.id,
+        "PATCH",
         data,
         token,
-      );
-    },
+      ),
   );
   editor.fields.append(
     node(
       "p",
-      "Engineering details are shared by placements of the same part. Quantity, location and build status belong to each placement. Adding a subassembly also adds its active child placements.",
+      "Placements of the same part share engineering details. Each placement has its own quantity, location and build status.",
     ),
-  );
-  if (!occurrence)
-    editor.fields.append(
-      field(
-        "Existing part placement",
-        draft.sourceOccurrenceId,
-        (value) => (draft.sourceOccurrenceId = value),
-        {
-          options: candidates.map((row) => ({
-            value: row.id,
-            label: tree
-              .path(row)
-              .map((part) => part.name)
-              .join(" / "),
-          })),
-        },
-      ),
-    );
-  editor.fields.append(
     parentPicker(
       ctx,
       draft.parentId,
       (value) => (draft.parentId = value),
-      occurrence
-        ? tree
-            .subtree(occurrence.id, { includeRemoved: true })
-            .map((row) => row.id)
-        : [],
+      tree
+        .subtree(occurrence.id, { includeRemoved: true })
+        .map((row) => row.id),
     ),
     field(
       "Quantity",

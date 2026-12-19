@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 const pages = [
   "index",
   "project",
+  "items",
   "project-signin",
   "website-settings",
   "tasks",

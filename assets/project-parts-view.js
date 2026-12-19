@@ -1,5 +1,6 @@
 // Parts Management controls shared by the project and subassembly BOMs.
 import { partLabel } from "./project-presentation.js";
+import { projectLabel } from "./project-identity.js";
 import {
   projectStatusChoices,
   projectNumberKey,
@@ -247,7 +248,7 @@ export function reservedNumbers(state, tree) {
   reserved.body.append(
     node(
       "p",
-      "Archived items and former part numbers stay reserved for the same part. Search treats different zero padding as the same number.",
+      "Search all your projects. Archived items and former numbers stay reserved for the same part. Capitalization and leading zeros in the final digits do not affect the search.",
     ),
     field(
       "Find reserved number",
@@ -271,21 +272,36 @@ export function reservedNumbers(state, tree) {
       : match.length
         ? match
             .map((reservation) => {
-              const item = state.items.find(
-                (item) => item.id === reservation.id,
-              );
-              return (
-                partLabel(reservation, item.name) +
-                " · " +
-                (reservation.part_number !== item.part_number
-                  ? "Former number; now " + item.part_number + "; "
-                  : "") +
-                (state.occurrences.some(
-                  (row) => row.item_id === item.id && tree.active(row),
-                )
-                  ? "Active"
-                  : "Archived; number reserved")
-              );
+              const local =
+                !reservation.project_id ||
+                reservation.project_id === state.project.id;
+              const item = local
+                ? state.items.find((item) => item.id === reservation.id)
+                : null;
+              const number = item?.part_number ?? reservation.current_number;
+              const active = item
+                ? state.occurrences.some(
+                    (row) => row.item_id === item.id && tree.active(row),
+                  )
+                : reservation.active;
+              return [
+                partLabel(reservation, item?.name ?? reservation.name),
+                reservation.part_number !== number &&
+                  "Former number; now " + number,
+                active ? "Active" : "Archived; number reserved",
+                reservation.library_space
+                  ? "Items"
+                  : projectLabel(
+                      local
+                        ? state.project
+                        : {
+                            name: reservation.project_name,
+                            project_number: reservation.project_number,
+                          },
+                    ),
+              ]
+                .filter(Boolean)
+                .join(" · ");
             })
             .join("\n")
         : "This number is not reserved.";

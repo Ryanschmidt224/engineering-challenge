@@ -35,7 +35,14 @@ export function createProjectClient({ fetcher = fetch } = {}) {
       result = await request(
         "/" + projectId + "/state",
         cached
-          ? { headers: { "x-loaded-project-revision": loadedRevision } }
+          ? {
+              headers: {
+                "x-loaded-project-revision": loadedRevision,
+                ...(cached.libraryRevision
+                  ? { "x-loaded-library-revision": cached.libraryRevision }
+                  : {}),
+              },
+            }
           : {},
         (value) =>
           (cached && value?.unchanged === true) ||

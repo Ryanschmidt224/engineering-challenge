@@ -80,6 +80,12 @@ async function plan(db, project, row) {
   if (contents) {
     conditions.push(
       {
+        sql: "NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=? AND source_item_id=?)",
+        values: [project.id, row.item_id],
+        reason:
+          "Another project uses this item. Remove its linked placements before deleting the last placement here.",
+      },
+      {
         sql: "NOT EXISTS(SELECT 1 FROM engine_occurrences WHERE project_id=? AND id<>? AND archive_group_id IN(SELECT value FROM json_each(?)))",
         values: [project.id, row.id, JSON.stringify(contents.archive_groups)],
         reason: "Another placement uses this archive group.",

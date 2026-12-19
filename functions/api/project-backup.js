@@ -2,6 +2,7 @@ import {codeSourceFileIds,normalizeCodeDetails} from "../../assets/project-code-
 import {manufacturingReferences,normalizeManufacturing,supportedManufacturingPhoto} from "../../assets/manufacturing/model.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {projectNumberKey} from "../../assets/project-item-model.js";
+import {numberPlan} from "./project-part-numbers.js";
 import {projectOwner} from "../../assets/project-owners.js";
 import {projectTree} from "../../assets/project-tree-model.js";
 import {instructionTree,recordTree} from "../../assets/project-instruction-model.js";
@@ -18,7 +19,7 @@ import {assertStorageKeyWritable} from "./project-storage-fence.js";
 // Explicit export schema: receipts and concurrency tokens are operational, not
 // engineering history. Restore issues a new token and a new import receipt.
 export async function projectManifest(db,project){
- const names=Object.keys(columns),result=await db.batch([statement(db,"SELECT p.id,p.owner_id,p.owner_name,p.overview,p.name,p.revision,p.prefix,p.digits,p.created_at,n.project_number FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE p.id=? AND p.restore_job_id IS NULL",project.id),...names.map(name=>statement(db,`SELECT * FROM engine_${name} WHERE project_id=? ORDER BY id`,project.id))]);
+ const names=Object.keys(columns),result=await db.batch([statement(db,"SELECT p.id,p.owner_id,p.owner_name,p.overview,p.name,p.revision,p.prefix,p.digits,p.created_at,n.project_number,(SELECT count(*) FROM engine_item_links WHERE project_id=p.id) AS linked_item_count FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE p.id=? AND p.restore_job_id IS NULL",project.id),...names.map(name=>statement(db,`SELECT * FROM engine_${name} WHERE project_id=? ORDER BY id`,project.id))]);
  return {format:"building-schmidt-project",version:1,project:result[0].results[0],tables:Object.fromEntries(names.map((name,index)=>[name,result[index+1].results]))};
 }
 function base64(bytes){let text="";for(let start=0;start<bytes.length;start+=8192)text+=String.fromCharCode(...bytes.subarray(start,start+8192));return btoa(text);}
@@ -61,6 +62,7 @@ export function validateManifest(manifest,projectId){
   if(typeof item.part_number!=="string"||!item.part_number.trim()||item.part_number.length>80||numbers.has(projectNumberKey(item.part_number)))throw Error("Backup contains an invalid or reused part number.");numbers.add(projectNumberKey(item.part_number));
   if(item.revision_level!==undefined&&(!Number.isSafeInteger(item.revision_level)||item.revision_level<1))throw Error("Invalid part revision level in backup.");
  }
+ if(project.linked_item_count!==undefined&&(!Number.isSafeInteger(project.linked_item_count)||project.linked_item_count<0||project.linked_item_count>manifest.tables.items.length))throw Error("Invalid linked item count in backup.");
  const tree=projectTree(manifest.tables.items,manifest.tables.occurrences);
  for(const item of manifest.tables.items)if(item.is_assembly!==undefined&&![0,1].includes(item.is_assembly)||item.is_assembly&&(item.kind!=="part"||item.is_tool))throw Error("Invalid subassembly definition in backup.");
  for(const selection of manifest.tables.selections)if(!tree.definitions.has(selection.id)||tree.definitions.get(selection.id).is_assembly)throw Error("Invalid Workshop selection owner in backup.");
@@ -146,12 +148,19 @@ export async function restoreProject(request,env,owner,projectId,{asCopy=false}=
  if(!finished)throw Error("Backup is incomplete: no completion marker.");
  const fingerprint=await staging.seal(input.payload);
  const p=manifest.project,materialized=await materializeRestore(db,staging,projectId,owner.id,operationId,fingerprint,{name:asCopy?copyName:p.name,owner_name:projectOwner(p.owner_name),overview:typeof p.overview==="string"?p.overview:JSON.stringify(p.overview||{}),prefix:p.prefix,digits:p.digits,created_at:asCopy?new Date().toISOString():p.created_at});input.restoreJobId=materialized.id;
+ // A project archive recovers independent local rows, never authority to
+ // establish cross-project links. Keep the original numbers and history and
+ // disclose collisions against the library at the time of publication.
+ const numbers=await numberPlan(db,{id:projectId,owner_id:owner.id});
+ const reserved=new Set(numbers.existing.map(row=>projectNumberKey(row.part_number.trim())));
+ const duplicatePartNumbers=manifest.tables.items.filter(row=>reserved.has(projectNumberKey(row.part_number.trim()))).length;
  // Every file and materialized row must match before the publication transaction.
  // Interrupted loading leaves a hidden copy that the exact operation can resume.
  const result=await commitProjectCommand(env.WORKSHOP_DB,input,w=>{
+  numbers.guard(w);
   w.require("EXISTS(SELECT 1 FROM engine_restore_jobs WHERE id=? AND project_id=? AND actor_id=? AND fingerprint=? AND state='ready' AND row_count=?)",materialized.id,projectId,owner.id,fingerprint,staging.rowCount);
   w.require("(SELECT COUNT(*) FROM engine_restore_rows WHERE job_id=?)=?",materialized.id,staging.rowCount);w.completeRestore(materialized.id);
-  return {projectId,restored:true,...(asCopy?{asCopy:true,sourceProjectId:manifest.project.id}:{}),counts:staging.counts,verifiedFiles:complete.size,recovery:{stagingBatches:staging.batches,materializationBatches:materialized.batches,publicationStatements:3}};
+  return {projectId,restored:true,...(asCopy?{asCopy:true,sourceProjectId:manifest.project.id}:{}),counts:staging.counts,verifiedFiles:complete.size,recovery:{stagingBatches:staging.batches,materializationBatches:materialized.batches,publicationStatements:3,duplicatePartNumbers,detachedItems:p.linked_item_count||0}};
  });
  await tryCompletedRestoreCleanup(db,cleanup);return result;
  }catch(error){

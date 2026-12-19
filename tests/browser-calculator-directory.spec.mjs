@@ -44,7 +44,7 @@ test("Workshop and Knowledge return to current Projects",async({page})=>{
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Projects","My tasks","Inventory","Lessons Learned","Calc/Ref","The Workshop"]);
+ await expect(nav.getByRole("link")).toHaveText(["Projects","Items","My tasks","Inventory","Lessons Learned","Calc/Ref","The Workshop"]);
  await expect(page.getByRole("heading",{name:"Lessons Learned",exact:true})).toBeVisible();
  await expect(page.locator("#resource-calculators")).toHaveCount(0);
  await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();

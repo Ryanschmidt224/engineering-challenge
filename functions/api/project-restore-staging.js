@@ -15,7 +15,15 @@ export async function restoreStaging(db,projectId,actorId,operationId,storageKey
  // too, so upgrading a retry does not create an extra unreferenced metadata copy.
  const prior=await statement(db,"SELECT j.id FROM engine_restore_jobs j WHERE j.project_id=? AND j.actor_id=? AND j.operation_id=? AND (j.state='complete' OR j.state='ready' AND EXISTS(SELECT 1 FROM engine_projects p WHERE p.id=j.project_id AND p.owner_id=j.actor_id AND p.restore_job_id=j.id)) ORDER BY CASE j.state WHEN 'complete' THEN 0 ELSE 1 END,j.id LIMIT 1",projectId,actorId,operationId).first();
  const hash=await sha256(canonicalJSON({projectId,actorId,operationId,requestKey})),id=prior?.id||hash.slice(0,8)+"-"+hash.slice(8,12)+"-4"+hash.slice(13,16)+"-8"+hash.slice(17,20)+"-"+hash.slice(20,32),counts=Object.fromEntries(Object.keys(backupColumns).map(name=>[name,0])),scope={id,projectId,actorId,operationId};let buffer=[],bytes=0,total=0,batches=0,lastTouch=Date.now();
- const openedAt=new Date().toISOString();await statement(db,`INSERT INTO engine_restore_jobs(id,project_id,actor_id,operation_id,state,row_count,created_at,last_activity_at) SELECT ?,?,?,?,'staging',0,?,? WHERE ${CURRENT_ENGINE_SCHEMA_SQL} AND NOT EXISTS(SELECT 1 FROM engine_restore_jobs WHERE project_id=? AND actor_id=? AND operation_id=? AND cleanup_token IS NOT NULL) ON CONFLICT(id) DO NOTHING`,id,projectId,actorId,operationId,openedAt,openedAt,projectId,actorId,operationId).run();
+ // Staged rows are deletion blockers. Check for an existing project (including
+ // the private library) atomically, while allowing exact retries of old jobs.
+ const openedAt=new Date().toISOString();
+ const opened=await statement(db,`INSERT INTO engine_restore_jobs(id,project_id,actor_id,operation_id,state,row_count,created_at,last_activity_at)
+  SELECT ?,?,?,?,'staging',0,?,? WHERE ${CURRENT_ENGINE_SCHEMA_SQL}
+  AND NOT EXISTS(SELECT 1 FROM engine_projects WHERE id=?)
+  AND NOT EXISTS(SELECT 1 FROM engine_restore_jobs WHERE project_id=? AND actor_id=? AND operation_id=? AND cleanup_token IS NOT NULL)
+  ON CONFLICT(id) DO NOTHING`,id,projectId,actorId,operationId,openedAt,openedAt,projectId,projectId,actorId,operationId).run();
+ if(!opened.meta.changes&&!prior&&await statement(db,"SELECT 1 AS present FROM engine_projects WHERE id=? AND NOT EXISTS(SELECT 1 FROM engine_restore_jobs WHERE id=?)",projectId,id).first())throw new CommandConflict("This project already exists. Retry the original recovery or choose a new copy.");
  await touchRestoreActivity(db,scope);
  async function touch({force=false}={}){if(force||Date.now()-lastTouch>=30000){await touchRestoreActivity(db,scope);lastTouch=Date.now();}}
  async function flush(){

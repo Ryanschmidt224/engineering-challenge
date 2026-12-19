@@ -7,7 +7,7 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const source=path=>readFileSync(resolve(root,path),"utf8");
 
 test("current entry pages reference existing local scripts and stylesheets",()=>{
- for(const page of ["project.html","project-signin.html","website-settings.html","tasks.html","inventory.html","vendor.html","workshop.html","knowledge.html","calculators.html"]){
+ for(const page of ["project.html","items.html","project-signin.html","website-settings.html","tasks.html","inventory.html","vendor.html","workshop.html","knowledge.html","calculators.html"]){
   const html=source(page),paths=[...html.matchAll(/(?:src|href)=["']((?:\/)?assets\/[^"']+\.(?:js|css)(?:\?[^"']*)?)["']/g)].map(m=>m[1].split("?")[0].replace(/^\//,""));
   assert.ok(paths.length>3);for(const path of paths)assert.ok(existsSync(resolve(root,path)),page+": "+path);
  }
@@ -33,7 +33,7 @@ test("retired browser application is absent from the deployed source",()=>{
 
 test('every shipped JavaScript module belongs to a current browser entry or the Worker',async()=>{
  const {build}=await import('esbuild'),{readdirSync}=await import('node:fs'),entries=['worker.js'];
- for(const page of ['project.html','project-signin.html','website-settings.html','tasks.html','inventory.html','vendor.html','workshop.html','knowledge.html','calculators.html']){
+ for(const page of ['project.html','items.html','project-signin.html','website-settings.html','tasks.html','inventory.html','vendor.html','workshop.html','knowledge.html','calculators.html']){
   const html=source(page);
   for(const match of html.matchAll(/<script[^>]*src="([^"]+)"/g))entries.push(match[1].replace(/^\//,'').split('?')[0]);
   for(const match of html.matchAll(/(?:from\s*|import\s*)["'](\.?\/?assets\/[^"']+)["']/g))entries.push(match[1].replace(/^\.\//,'').replace(/^\//,'').split('?')[0]);

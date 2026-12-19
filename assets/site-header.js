@@ -3,6 +3,19 @@ import { initProjectSignin } from "./project-signin.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { contextMenu } from "./context-menu.js";
+
+// Standalone items use the project editor and keep Items active in the menu.
+export function markItemsActive(active) {
+  const current = active ? "items" : "home";
+  for (const link of document.querySelectorAll(
+    "[data-site-header] .ui-site-nav__item",
+  )) {
+    if (link.dataset.page === current)
+      link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
 // Shared top-level navigation.
 export function initSiteHeader() {
   const header = document.querySelector("[data-site-header]");
@@ -23,6 +36,7 @@ export function initSiteHeader() {
   nav.setAttribute("aria-label", "Main navigation");
   for (const [id, label, href] of [
     ["home", "Projects", projectHref],
+    ["items", "Items", "/items.html"],
     ["tasks", "My tasks", "/tasks.html"],
     ["inventory", "Inventory", "/inventory.html"],
     ["knowledge", "Lessons Learned", "knowledge.html"],

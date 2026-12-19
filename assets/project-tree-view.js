@@ -58,7 +58,7 @@ function addWithHint(ctx, run) {
   );
   ctx.dialog.querySelector("form")?.prepend(hint);
 }
-async function archivePlacement(ctx, item, trigger) {
+export async function archivePlacement(ctx, item, trigger) {
   trigger.disabled = true;
   try {
     const preview = await ctx.client.request(
@@ -80,7 +80,7 @@ async function archivePlacement(ctx, item, trigger) {
           preview.members.length +
           " placement" +
           (preview.members.length === 1 ? "" : "s") +
-          ". Preview limit: " +
+          ". The item stays in Items for future use. Preview limit: " +
           MAX_SUBTREE +
           " placements per Archive action. Earlier archived children stay archived when this group is restored. No part revision is created.",
       ),
@@ -616,12 +616,14 @@ export function renderProjectTree(
           ...addActions(item.is_assembly ? occurrence.id : parentId),
           ...(item.is_assembly
             ? [sortAction(occurrence.id), assemblyBOM(occurrence)]
-            : [
-                {
-                  label: "Duplicate part",
-                  run: () => duplicatePart(local, item, occurrence),
-                },
-              ]),
+            : state.libraryLinks?.some((link) => link.item_id === item.id)
+              ? []
+              : [
+                  {
+                    label: "Duplicate part",
+                    run: () => duplicatePart(local, item, occurrence),
+                  },
+                ]),
           {
             label: selectedIds.has(occurrence.id) ? "Deselect" : "Select",
             run: () => {

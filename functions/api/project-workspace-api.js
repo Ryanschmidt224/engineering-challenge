@@ -1,3 +1,5 @@
+import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
+import {useLibraryItem} from "./item-library-use.js";
 import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
 import {placementDeletePreview,deleteUnusedPlacement} from "./project-placement-delete.js";
@@ -32,11 +34,12 @@ export async function commandBody(request,max=256000){
 // A replay is resolved before domain reads (including number allocation). The
 // route and target are fingerprinted so another action cannot reuse a receipt.
 export async function handleProjectWorkspace(request,env,owner,ctx){
- const url=new URL(request.url),base="/api/project-engine/projects",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
- if(!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
+ const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
+ if(!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  let body;
  try{
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
+  if(library&&!["GET","POST"].includes(method))return engineJSON({error:"Method not allowed"},405);
   if(reminder?!["GET","POST"].includes(method):settings? !["GET","PATCH"].includes(method):maintenance?method!=="GET":!["GET","POST","PATCH","PUT"].includes(method))return engineJSON({error:"Method not allowed"},405);
   if(maintenance)validateOrphanInventory(url.searchParams);
   if(settings&&method==="PATCH")body=await websiteSettingsBody(request);
@@ -45,10 +48,11 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   // Reading a file never creates or migrates a project. Authorize and find it in one query.
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db);
+  if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
   if(settings)return engineJSON(await websiteSettingsResponse(db,body));
   if(maintenance)return engineJSON(await inventoryProjectOrphans(db,env.PHOTOS,owner.id,url.searchParams));
-  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await rows(db,"SELECT p.id,p.owner_id,p.owner_name,p.name,n.project_number,p.revision,p.prefix,p.digits,p.created_at,json_extract(p.overview,'$.shortSummary') AS short_summary,json_extract(p.overview,'$.description') AS description,(SELECT m.file_id FROM engine_media m WHERE m.project_id=p.id AND m.item_id IS NULL AND m.role='photo' AND m.active=1 ORDER BY m.sort_order,m.id LIMIT 1) AS cover_file_id,d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id LEFT JOIN engine_project_deletions d ON d.project_id=p.id AND d.actor_id=p.owner_id WHERE p.owner_id=? AND p.restore_job_id IS NULL ORDER BY p.name,p.id",owner.id)});}
+  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await rows(db,"SELECT p.id,p.owner_id,p.owner_name,p.name,n.project_number,p.revision,p.prefix,p.digits,p.created_at,json_extract(p.overview,'$.shortSummary') AS short_summary,json_extract(p.overview,'$.description') AS description,(SELECT m.file_id FROM engine_media m WHERE m.project_id=p.id AND m.item_id IS NULL AND m.role='photo' AND m.active=1 ORDER BY m.sort_order,m.id LIMIT 1) AS cover_file_id,d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id LEFT JOIN engine_project_deletions d ON d.project_id=p.id AND d.actor_id=p.owner_id WHERE p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id) ORDER BY p.name,p.id",owner.id)});}
   const projectId=path[0];
   if(importing){if(await deletionJob(db,projectId))throw new ProjectNotFound("This project ID was permanently deleted. Restore a backup as a new project instead.");return engineJSON(await restoreProject(request,env,owner,projectId,{asCopy:path[1]==="import-copy"}));}
   let input;
@@ -76,8 +80,10 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(area==="automatic-backups"&&path.length===2)return await automaticBackupsResponse(env,project,url.searchParams.get("id"));
    if(path.length===2&&area==="state"){
     // Only compare after checking current ownership and deletion status.
-    if(request.headers.get("x-loaded-project-revision")===project.revision)return engineJSON({unchanged:true});
-    return engineJSON(await workspaceState(db,project));
+    const cached=request.headers.get("x-loaded-library-revision");
+    if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id)))return engineJSON({unchanged:true});
+    const [state,directory]=await Promise.all([workspaceState(db,project),libraryDirectory(db,owner.id,project.id)]);
+    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,librarySpace:directory.librarySpace,libraryRevision:directory.libraryRevision});
    }
    if(area==="history"&&path.length===2)return engineJSON(await historyPage(db,projectId,url.searchParams));
    if(area==="history"&&path.length===3)return engineJSON(await eventDetail(db,projectId,id));
@@ -88,6 +94,9 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   }else{
    if(area==="history"&&path.length===3&&method==="PATCH")return engineJSON(await editRevisionEntry(db,input,project,id,body));
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
+   const engineeringTarget=area==="items"&&action==="selection"?id:area==="files"&&action==="admit"&&body.role==="engineering"?body.itemId:null;
+   if(engineeringTarget&&uuid(engineeringTarget)&&await statement(db,"SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?",projectId,engineeringTarget).first())return engineJSON({error:"Open the original item to update engineering files or change the Workshop selection."},409);
+   if(area==="library-items"&&path.length===2&&method==="POST")return engineJSON(await useLibraryItem(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){
     if(path.length===3&&method==="POST"&&id==="move")return engineJSON(await movePlacements(db,input,project,body));
@@ -137,6 +146,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   }
   return engineJSON({error:"Not found"},404);
  }catch(error){
+  if(/SHARED_PART_NUMBER/.test(error.message))return engineJSON({error:"A shared part must keep its number while it is linked to other projects."},409);
   if(/PROJECT_DELETING/.test(error.message))return engineJSON({error:"This project is being permanently deleted. Return to Projects to continue its deletion."},409);
   if(/INSTRUCTION_FILE_DELETED/.test(error.message))return engineJSON({error:"This file was permanently deleted with an instruction. Choose a new upload."},409);
   if(error.status)return engineJSON({error:error.message},error.status);

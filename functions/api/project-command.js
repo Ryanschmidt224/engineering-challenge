@@ -3,7 +3,7 @@
 import {backupColumns} from "./project-backup-schema.js";
 import {PROJECT_ENGINE_SCHEMA_VERSION} from "./project-engine-migrations.js";
 import {openRestoreOperation} from "./project-restore-guards.js";
-const insertable=new Set(["engine_projects","engine_items","engine_occurrences","engine_configurations","engine_events","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_archive_groups","engine_snapshot_values","engine_media","engine_project_deletions","engine_instruction_deletions"]);
+const insertable=new Set(["engine_library_spaces","engine_item_links","engine_projects","engine_items","engine_occurrences","engine_configurations","engine_events","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_archive_groups","engine_snapshot_values","engine_media","engine_project_deletions","engine_instruction_deletions"]);
 const mutable=new Set(["engine_projects","engine_items","engine_occurrences","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_media"]);
 const key=value=>{if(!/^[a-z_][a-z0-9_]*$/.test(value))throw Error("Invalid SQL identifier");return value;};
 const uuid=value=>typeof value==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
@@ -23,7 +23,9 @@ function commandIdentity(input){
  if(restoreJobId!==null&&(!uuid(restoreJobId)||expectedRevision!==null))throw Error("Invalid recovery admission.");
  return {projectId,actorId,operationId,expectedRevision,payload,restoreJobId};
 }
-const commandHash=({projectId,actorId,expectedRevision,payload})=>sha256(canonicalJSON({projectId,actorId,expectedRevision,payload}));
+// Standalone creation has no client project token. Its server-selected storage
+// revision still gates admission, but must not alter the hash of a retry.
+const commandHash=({projectId,actorId,expectedRevision,payload})=>sha256(canonicalJSON({projectId,actorId,expectedRevision:payload?.path==="/api/project-engine/library"?null:expectedRevision,payload}));
 export async function replayProjectCommand(db,input){
  const identity=commandIdentity(input),{projectId,actorId,operationId}=identity;
  const existing=await db.prepare("SELECT request_hash,result FROM engine_operations WHERE project_id=? AND actor_id=? AND operation_id=?").bind(projectId,actorId,operationId).first();
