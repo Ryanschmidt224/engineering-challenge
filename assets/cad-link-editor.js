@@ -9,7 +9,13 @@ import {
 import { fieldHelp } from "./project-item-fields.js";
 import { requestResult } from "./request-result.js";
 const button = (...args) => window.BSUI.button(...args);
-export function cadLinkEditor(root, draft, name) {
+export function cadLinkEditor(root, draft, name, mode = "edit") {
+  const prompt =
+    mode === "local"
+      ? "Enter a path inside your Dropbox."
+      : mode === "live"
+        ? "Paste a Dropbox share link."
+        : "Enter a Dropbox link or a local path.";
   root.classList.add("cad-link-editor");
   const project = field("Project Name", name, () => {});
   project.lastElementChild.readOnly = true;
@@ -29,10 +35,7 @@ export function cadLinkEditor(root, draft, name) {
   });
   const paint = () => {
     local.sync();
-    if (!draft.url)
-      status.textContent = draft.localPath
-        ? ""
-        : "Enter a Dropbox link or a local path.";
+    if (!draft.url) status.textContent = draft.localPath ? "" : prompt;
     details.replaceChildren();
     const type = field(
       "File type",
@@ -60,7 +63,8 @@ export function cadLinkEditor(root, draft, name) {
       placeholder: "Not detected",
     });
     filename.lastElementChild.readOnly = true;
-    if (draft.url || !draft.localPath) details.append(filename);
+    if (mode !== "local" && (draft.url || !draft.localPath))
+      details.append(filename);
     details.append(type, toggle);
     if (draft.manual)
       details.append(node("p", "Your edits are kept during refresh.", "muted"));
@@ -74,9 +78,7 @@ export function cadLinkEditor(root, draft, name) {
     const version = ++generation,
       url = draft.url;
     if (!url) {
-      status.textContent = draft.localPath
-        ? ""
-        : "Enter a Dropbox link or a local path.";
+      status.textContent = draft.localPath ? "" : prompt;
       return;
     }
     status.textContent = "";
@@ -131,14 +133,26 @@ export function cadLinkEditor(root, draft, name) {
     "Dropbox link",
     "In Dropbox, find the CAD file or folder and choose Share → Copy link. Paste the copied link here, then click Save link. Access follows the link’s sharing settings in Dropbox.",
   );
+  function descriptor(label, key) {
+    const row = field(label, draft[key] || "", (value) => {
+      if (value.trim()) draft[key] = value.trim();
+      else delete draft[key];
+    });
+    row.querySelector("input").maxLength = 120;
+    return row;
+  }
   root.append(
     project,
+    descriptor(mode === "local" ? "Label" : "Description", "description"),
+    ...(mode === "local" ? [] : [descriptor("Revision", "revision")]),
     divider,
-    url,
-    local.area,
+    ...(mode === "local" ? [] : [url]),
+    ...(mode === "live" ? [] : [local.area]),
     details,
     status,
-    button("Refresh", refresh, { variant: "secondary" }),
+    ...(mode === "local"
+      ? []
+      : [button("Refresh", refresh, { variant: "secondary" })]),
   );
   paint();
   root.closest("form")?.addEventListener(

@@ -2,6 +2,8 @@ import {
   operationStatus,
   resolveEntry,
 } from "../../assets/manufacturing/workflow.js";
+import { routedTo, queued } from "../../assets/manufacturing/departments.js";
+import { availableQueue, changeAssignment } from "./task-routing.js";
 import { normalizeManufacturing } from "../../assets/manufacturing/model.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
@@ -61,11 +63,7 @@ function stepName(identity, ops, index) {
   const op = ops[index];
   if (!op) return "";
   if (!identity.admin) return "Step " + (index + 1);
-  return (
-    (personFor(identity.directory, op)?.name || op.assignee || "Unassigned") +
-    " · " +
-    op.title
-  );
+  return routedTo(op, personFor(identity.directory, op)) + " · " + op.title;
 }
 function canUndo(ops, index, linked, posted) {
   return (
@@ -109,7 +107,12 @@ export async function listTasks(db, identity, inventory) {
   const { ownerId, personId, admin, directory, userId } = identity;
   const people = directory.people
     .filter((person) => admin || person.id === personId)
-    .map(({ id, name, archived }) => ({ id, name, archived }));
+    .map(({ id, name, archived, departments }) => ({
+      id,
+      name,
+      archived,
+      ...(departments?.length && { departments }),
+    }));
   const tasks = [],
     activeParts = new Map();
   const state =
@@ -152,16 +155,26 @@ export async function listTasks(db, identity, inventory) {
       for (const [i, op] of ops.entries()) {
         if (linked(op)) continue;
         const { person, vendor, blocked } = assignment(directory, op);
-        if (!admin && (!person || person.id !== personId || person.archived))
-          continue;
         const status = operationStatus(ops, op);
+        const canClaim = availableQueue(
+          identity,
+          op,
+          status.bucket === "ready",
+        );
+        if (
+          !admin &&
+          !canClaim &&
+          (!person || person.id !== personId || person.archived)
+        )
+          continue;
         const history = op.progress?.events ?? [];
         const events =
           order && !admin
             ? history.map(({ stage, at }) => ({ stage, at }))
             : history;
-        const problem = status.bucket === "completed" ? "" : blocked;
-        const action = problem ? null : status.action;
+        const problem =
+          status.bucket === "completed" || queued(op) ? "" : blocked;
+        const action = problem || queued(op) ? null : status.action;
         const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
         const quantity = order
           ? order.quantity + " " + order.unit
@@ -187,16 +200,21 @@ export async function listTasks(db, identity, inventory) {
           position: i + 1,
           quantity: quantity === "1 pcs" ? "1 pc" : quantity,
           source: op.source,
+          ...(op.department && { department: op.department }),
+          ...(canClaim && { canClaim: true }),
+          ...(admin && !op.progress && { canAssign: true }),
           assignee: person?.name || op.assignee || "",
           assigneeId: person?.id ?? null,
           vendor: vendor?.name || op.vendor || "",
           ...status,
           label:
-            problem && status.bucket === "ready"
-              ? !person || person.archived
-                ? "Needs assignee"
-                : "Needs vendor"
-              : status.label,
+            queued(op) && status.bucket === "ready"
+              ? "In queue"
+              : problem && status.bucket === "ready"
+                ? !person || person.archived
+                  ? "Needs assignee"
+                  : "Needs vendor"
+                : status.label,
           action,
           actionLabel: actions[action] || "",
           blocked: admin
@@ -209,7 +227,13 @@ export async function listTasks(db, identity, inventory) {
           revision: order ? state.revision : row.revision,
           notificationId:
             status.bucket === "ready" && !problem
-              ? [row.project_id, row.id, op.id, person?.id, previous].join("/")
+              ? [
+                  row.project_id,
+                  row.id,
+                  op.id,
+                  person?.id || op.department,
+                  previous,
+                ].join("/")
               : "",
           completedAt:
             status.bucket === "completed" ? (events.at(-1)?.at ?? null) : null,
@@ -252,13 +276,31 @@ export async function updateTask(db, identity, body) {
       operationId,
       expectedRevision,
     ].every(uuid) ||
-    !["order", "receive", "complete", "undo", "receiveAndComplete"].includes(
-      action,
-    )
+    ![
+      "order",
+      "receive",
+      "complete",
+      "undo",
+      "receiveAndComplete",
+      "assign",
+      "claim",
+    ].includes(action)
   )
     fail(400, "Choose a task and a valid action.");
   const { admin, personId, userId, ownerId, directory } = identity;
   const finishReceipt = action === "receiveAndComplete";
+  if (action === "assign" && !admin)
+    fail(403, "Only the owner can assign tasks.");
+  const route =
+    action === "assign"
+      ? { department: body.department, assigneeId: body.assigneeId }
+      : {};
+  if (
+    action === "assign" &&
+    (typeof route.department !== "string" ||
+      typeof route.assigneeId !== "string")
+  )
+    fail(400, "Choose a department or a person.");
   if (!admin && finishReceipt)
     fail(403, "Only the owner can finish work from Manufacturing.");
   if (!admin && action === "undo") fail(403, "Only the owner can reopen work.");
@@ -269,6 +311,7 @@ export async function updateTask(db, identity, body) {
     actorId: ownerId,
     payload: {
       path: "/api/tasks",
+      ...route,
       userId,
       personId,
       itemId,
@@ -298,7 +341,14 @@ export async function updateTask(db, identity, body) {
   )
     fail(404, "Task unavailable.");
   const { person, blocked } = assignment(directory, op);
-  if (!admin && (!person || person.id !== personId || person.archived))
+  if (
+    !admin &&
+    !(
+      action === "claim" &&
+      availableQueue(identity, op, operationStatus(ops, op).bucket === "ready")
+    ) &&
+    (!person || person.id !== personId || person.archived)
+  )
     fail(404, "Task unavailable.");
   const previous = await replayProjectCommand(db, input);
   if (previous) return previous.result;
@@ -310,7 +360,14 @@ export async function updateTask(db, identity, body) {
   if (linked(op))
     fail(409, "Use the linked batch or purchase order to record progress.");
   const events = [...(op.progress?.events ?? [])];
-  if (action === "undo") {
+  if (action === "assign" || action === "claim") {
+    changeAssignment(
+      identity,
+      op,
+      { action, ...route },
+      operationStatus(ops, op).bucket === "ready",
+    );
+  } else if (action === "undo") {
     const posted = received(projectId, itemId, opId);
     if (!canUndo(ops, index, linked, posted))
       fail(
@@ -400,6 +457,33 @@ export async function handleTasks(request, env) {
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid task request" }, 400);
+    }
+    if (body?.workOrderId && ["claim", "assign"].includes(body.action)) {
+      const {
+        action,
+        workOrderId,
+        opId,
+        operationId,
+        expectedRevision,
+        department,
+        assigneeId,
+      } = body;
+      if (
+        ![workOrderId, opId, operationId, expectedRevision].every(uuid) ||
+        (action === "assign" &&
+          (typeof department !== "string" || typeof assigneeId !== "string"))
+      )
+        fail(400, "Choose a work order operation.");
+      const result = await advanceWorkOrderTask(db, identity, {
+        action,
+        workOrderId,
+        opId,
+        operationId,
+        expectedRevision,
+        department,
+        assigneeId,
+      });
+      return json({ revision: result.revision });
     }
     if (body?.action === "advanceWorkOrder") {
       const {

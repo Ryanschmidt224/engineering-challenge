@@ -42,6 +42,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       db,
       `SELECT i.project_id AS projectId,i.id,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
+      json_extract(i.fields,'$.variant') AS variant_json,
       l.source_project_id,l.source_item_id,l.source_revision
       FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
       LEFT JOIN engine_item_links l ON l.project_id=i.project_id AND l.item_id=i.id
@@ -64,8 +65,14 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   const key = (p, i) => p + "/" + i;
   const trees = libraryTrees(definitions.results, locations.results);
   for (const row of definitions.results) {
-    const { id, source_project_id, source_item_id, source_revision, ...item } =
-      row;
+    const {
+      id,
+      source_project_id,
+      source_item_id,
+      source_revision,
+      variant_json,
+      ...item
+    } = row;
     if (source_item_id) {
       if (item.projectId === projectId)
         links.push({
@@ -83,6 +90,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     items.set(key(item.projectId, id), {
       ...item,
       itemId: id,
+      ...(variant_json ? { variant: JSON.parse(variant_json) } : {}),
       is_tool: !!item.is_tool,
       is_assembly: !!item.is_assembly,
       standalone: !!origin.space,
@@ -143,7 +151,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
 
 // A private storage namespace keeps native files, drawings, revisions, and
 // backups available even when the part has never belonged to a project.
-async function standaloneSpace(db, ownerId) {
+export async function standaloneSpace(db, ownerId) {
   const lookup = () =>
     statement(
       db,

@@ -1,4 +1,5 @@
 import { libraryReference, savedItemPanel } from "./project-library-panel.js";
+import { partVariants } from "./part-variants.js";
 import {
   attentionEntryControl,
   attentionSummary,
@@ -24,6 +25,7 @@ import { containerName, revisionLetter } from "./project-presentation.js";
 import { initSiteHeader, markItemsActive } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
+import { projectSettings } from "./project-settings-editor.js";
 import { initSplitPanes } from "./split-panes.js";
 import {
   detailsFor,
@@ -31,7 +33,6 @@ import {
   editItem,
   duplicatePart,
   editRecord,
-  projectSettings,
   confirmAction,
 } from "./project-editors.js";
 import { workInstructions as instructionView } from "./instructions/index.js";
@@ -96,10 +97,7 @@ export function initProjectWorkspace(root = document) {
     renderSequence = 0,
     mountedState = null,
     bomSession = null,
-    disposePanes = null,
-    showHidden = false,
-    showDocuments = true,
-    showWorkshop = true;
+    disposePanes = null;
   const notify = (text, extra = null) => {
     notice.replaceChildren(...(text ? [node("span", text)] : []));
     if (extra) notice.append(extra);
@@ -393,7 +391,8 @@ export function initProjectWorkspace(root = document) {
       read.append(
         node(
           "p",
-          systemLabel(occ.build_status) + " · " + occ.quantity + " " + occ.unit,
+          systemLabel(occ.build_status) +
+            (item.kind === "code" ? "" : " · " + occ.quantity + " " + occ.unit),
         ),
       );
       buildControls.append(read);
@@ -598,6 +597,7 @@ export function initProjectWorkspace(root = document) {
         },
       ),
     );
+    if (!summary) partVariants(context, item, details, reference);
     panels.append(details.root);
     const source = workshopSourceView(context, item);
 
@@ -713,22 +713,6 @@ export function initProjectWorkspace(root = document) {
   }
   function workspaceTree(view) {
     return renderProjectTree(ctx(), {
-      showHidden,
-      onShowHidden: (value) => {
-        showHidden = value;
-        replaceTree();
-      },
-      showDocuments,
-      onShowDocuments: (value) => {
-        showDocuments = value;
-        replaceTree();
-      },
-      showWorkshop,
-      onShowWorkshop: (value) => {
-        showWorkshop = value;
-        replaceTree();
-      },
-      onShowAssembly: replaceTree,
       selectedOccurrence: occurrenceId,
       summarySelected: !itemId && view === "part",
       collapsed: collapsedTree,

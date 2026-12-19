@@ -65,17 +65,30 @@ function invitation(dialog, url, email) {
   );
 }
 
-function editName(kind, entry, invite, save, fallback) {
+function editName(
+  kind,
+  entry,
+  invite,
+  save,
+  fallback,
+  assignDepartments = false,
+) {
   const dialog = node("dialog"),
     form = node("form"),
     content = node("div"),
     actions = node("div"),
-    title = invite
-      ? entry.access
-        ? "Reset access"
-        : "Invite person"
-      : (entry ? "Rename " : "Add ") + noun(kind),
-    field = node("label", invite ? "Email" : "Name", "bs-confirmation-field"),
+    title = assignDepartments
+      ? "Departments · " + entry.name
+      : invite
+        ? entry.access
+          ? "Reset access"
+          : "Invite person"
+        : (entry ? "Rename " : "Add ") + noun(kind),
+    field = node(
+      "label",
+      assignDepartments ? "Departments" : invite ? "Email" : "Name",
+      "bs-confirmation-field",
+    ),
     input = node("input", "", "ui-control"),
     error = node("p", "", "team-error"),
     cancel = button("Cancel", () => dialog.close()),
@@ -100,6 +113,18 @@ function editName(kind, entry, invite, save, fallback) {
   input.autocomplete = "off";
   input.required = true;
   input.value = (invite ? entry.email : entry?.name) || "";
+  if (assignDepartments) {
+    input.required = false;
+    input.maxLength = 2500;
+    input.placeholder = "Mill, Lathe, Shipping";
+    input.value = (entry.departments || []).join(", ");
+    content.append(
+      node(
+        "p",
+        "Separate names with commas. This person can see and claim unassigned work in these departments. Leave blank for personal assignments only.",
+      ),
+    );
+  }
   field.append(input);
   error.setAttribute("role", "alert");
   content.append(field, error);
@@ -118,7 +143,7 @@ function editName(kind, entry, invite, save, fallback) {
     event.preventDefault();
     if (submit.disabled) return;
     const value = input.value.trim();
-    if (!value) {
+    if (!value && !assignDepartments) {
       error.textContent = invite ? "Enter an email address." : "Enter a name.";
       input.focus();
       return;
@@ -127,9 +152,18 @@ function editName(kind, entry, invite, save, fallback) {
     const finish = beginActivity(dialog, "Saving…");
     try {
       const url = await save(
-        invite
-          ? { action: "invite", id: entry.id, email: value }
-          : { action: entry ? "rename" : "add", id: entry?.id, name: value },
+        assignDepartments
+          ? {
+              action: "departments",
+              id: entry.id,
+              departments: value
+                .split(",")
+                .map((v) => v.trim())
+                .filter(Boolean),
+            }
+          : invite
+            ? { action: "invite", id: entry.id, email: value }
+            : { action: entry ? "rename" : "add", id: entry?.id, name: value },
       );
       if (invite) invitation(dialog, url, value);
       else dialog.close();
@@ -196,6 +230,13 @@ function teamRow(entry, group, self, save, apply) {
   }
   if (kind === "people") {
     const note = personStatus(entry, self);
+    if (entry.departments?.length)
+      detail.append(node("span", entry.departments.join(", "), "muted"));
+    item.append(
+      action("Departments", () =>
+        editName(kind, entry, false, save, header, true),
+      ),
+    );
     if (note) detail.append(node("span", note, "muted"));
     if (!self) {
       item.append(

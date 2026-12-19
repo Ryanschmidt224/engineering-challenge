@@ -1,3 +1,4 @@
+import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
 import { projectLabel } from "./project-identity.js";
@@ -198,17 +199,24 @@ function edit(title, label, controls, save) {
 }
 
 function newItem() {
-  let name = "",
+  let type = "part",
+    name = "",
     generic = "",
     number = "",
     source = "made",
     assignNumber = true;
-  const specific = field(
-      "Part Name (Specific)",
-      name,
-      (value) => (name = value),
-      { required: true },
+  const kind = field(
+      "Item type",
+      type,
+      (value) => {
+        type = value;
+        supply.hidden = type === "code" || type === "document";
+      },
+      { options: itemTypeChoices },
     ),
+    specific = field("Part Name (Specific)", name, (value) => (name = value), {
+      required: true,
+    }),
     category = field(
       "Part Name (Generic)",
       generic,
@@ -233,18 +241,21 @@ function newItem() {
   edit(
     "New item",
     "Create item",
-    [specific, category, supply, automatic, manual],
+    [kind, specific, category, supply, automatic, manual],
     async () => {
       const details = {
         name: name.trim(),
         short_name: generic.trim(),
         ...(assignNumber ? {} : { part_number: number.trim() }),
-        kind: "part",
+        kind: type === "tool" ? "part" : type,
+        is_tool: type === "tool",
         source: "custom",
         fields:
-          source === "made"
-            ? { supply: "made" }
-            : { supply: "purchased", purchase_type: source },
+          type === "code" || type === "document"
+            ? {}
+            : source === "made"
+              ? { supply: "made" }
+              : { supply: "purchased", purchase_type: source },
       };
       if (!details.name) throw Error("Part Name (Specific) is required.");
       const key = JSON.stringify(details);
@@ -330,8 +341,7 @@ function addToProject(item) {
       node("legend", partLabel(item, item.name)),
       project,
       note,
-      amount,
-      unitField,
+      ...(item.kind === "code" ? [] : [amount, unitField]),
     ],
     async () => {
       const destination = projects.get(projectId);

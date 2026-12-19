@@ -1,3 +1,4 @@
+import { routedTo } from "./departments.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { orderAction, orderHelp } from "./visibility.js";
@@ -220,9 +221,7 @@ export function handoffControls({
         ? "Next · " +
           next.title +
           " · " +
-          (directory.current("people", next)?.name ||
-            next.assignee ||
-            "Unassigned")
+          routedTo(next, directory.current("people", next))
         : "Last operation";
     }
   }

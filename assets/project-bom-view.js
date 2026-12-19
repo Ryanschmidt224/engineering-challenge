@@ -1,10 +1,15 @@
+import { revisionLetter } from "./project-presentation.js";
 import { dataTable } from "./data-table.js";
 import { node } from "./workshop-ui.js";
 import { systemLabel, itemTypeLabel } from "./system-labels.js";
 import { attentionNoteButton } from "./project-attention.js";
 import { attentionFlag } from "./attention-ui.js";
 import { editItem } from "./project-editors.js";
-import { bomModel, filterBOM } from "./project-bom-model.js";
+import {
+  bomModel,
+  filterBOM,
+  modificationInputs,
+} from "./project-bom-model.js";
 import { orderBOMColumns, setupBOMColumns } from "./project-bom-columns.js";
 import { bomInventory, inventoryLink } from "./project-bom-inventory.js";
 import { bomPhotos } from "./project-bom-photos.js";
@@ -63,7 +68,10 @@ function usages(ctx, row, inventory) {
         () => ctx.navigate(ctx.projectId, row.item.id, "part", placement.id),
         { small: true, variant: "quiet" },
       ),
-      qty = placement.quantity + " " + placement.unit;
+      qty =
+        row.item.kind === "code"
+          ? ""
+          : placement.quantity + " " + placement.unit;
     line.dataset.bomUsage = placement.id;
     link.title = "Open " + row.item.part_number + " in " + location;
     line.append(
@@ -77,8 +85,6 @@ function usages(ctx, row, inventory) {
       node("span", systemLabel(placement.build_status)),
     );
     const actions = node("div", "", "project-bom-usage-actions");
-    if (placement.hidden)
-      actions.append(node("small", "Hidden in tree", "muted"));
     if (placement.attention) actions.append(attention(ctx, [use]));
     actions.append(editUsage(ctx, row.item, placement));
     line.append(actions);
@@ -169,12 +175,6 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
         return row.mpn || "—";
       case "Needs attention":
         return attention(ctx, row.uses);
-      case "Hidden in tree":
-        return !row.hidden
-          ? "No"
-          : row.uses.every((use) => use.placement.hidden)
-            ? "Yes"
-            : "Mixed";
       case "Actions": {
         const action =
           row.uses.length === 1
@@ -243,6 +243,32 @@ export function renderProjectBOM(ctx, main, scope, session) {
     }
     const scroll = area.firstElementChild?.scrollLeft || 0;
     area.replaceChildren(table.root);
+    const inputs = modificationInputs(filtered);
+    if (inputs.length) {
+      const note = node("div", "", "ui-section__actions");
+      note.append(node("strong", "Modification inputs"));
+      for (const { original, quantity, unit } of inputs)
+        note.append(
+          node(
+            "span",
+            original.part_number +
+              " Rev " +
+              revisionLetter(original.revision_level) +
+              " × " +
+              Number(quantity.toPrecision(12)) +
+              " " +
+              unit,
+          ),
+        );
+      note.append(
+        node(
+          "span",
+          "For work orders only. Excluded from assembly totals.",
+          "muted",
+        ),
+      );
+      area.append(note);
+    }
     setupBOMColumns(element, { onReorder: toolbar.refresh });
     table.root.scrollLeft = scroll;
     if (!filtered.length)

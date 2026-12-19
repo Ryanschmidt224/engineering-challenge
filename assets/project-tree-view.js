@@ -1,14 +1,11 @@
 import { projectAttention } from "./project-attention.js";
 import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
-import { systemLabel } from "./system-labels.js";
+import { itemIcon } from "./item-icon.js";
+import { itemTypeLabel, systemLabel } from "./system-labels.js";
 import { projectLabel } from "./project-identity.js";
 import { partNumberSeparator, partLabel } from "./project-presentation.js";
-import {
-  summaryAssembly,
-  showAssemblyRow,
-  setShowAssemblyRow,
-} from "./project-root-view.js";
+import { summaryAssembly } from "./project-root-view.js";
 import { projectTreeSearch } from "./project-tree-search.js";
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
@@ -114,18 +111,7 @@ export async function archivePlacement(ctx, item, trigger) {
 }
 export function renderProjectTree(
   ctx,
-  {
-    showHidden,
-    onShowHidden,
-    showDocuments = true,
-    onShowDocuments = () => {},
-    showWorkshop = true,
-    onShowWorkshop = () => {},
-    onShowAssembly = ctx.refresh,
-    selectedOccurrence,
-    summarySelected = false,
-    collapsed = new Set(),
-  },
+  { selectedOccurrence, summarySelected = false, collapsed = new Set() },
 ) {
   const state = ctx.client.state,
     tree = projectTree(state.items, state.occurrences),
@@ -134,9 +120,6 @@ export function renderProjectTree(
   nav.setAttribute("aria-label", "Feature tree");
   nav.dataset.projectId = ctx.projectId;
   const assembly = summaryAssembly(tree),
-    showTopAssembly = showAssemblyRow(ctx.projectId),
-    combined = assembly && !showTopAssembly,
-    rootParent = combined ? assembly.occurrence.id : null,
     newPartParent = assembly?.occurrence.id ?? null;
   const addActions = (parentId) => [
     {
@@ -367,41 +350,10 @@ export function renderProjectTree(
     contextMenu(add, event, rootActions());
   };
 
-  // Keep view-only actions on the project, including access to legacy document rows.
-  const workshopIds = new Set(state.selections.map((entry) => entry.id));
-  const viewActions = () => {
-    const options = [];
-    const active = state.occurrences.filter(tree.active);
-    function toggle(label, shown, change) {
-      options.push({
-        label: (shown ? "Hide " : "Show ") + label,
-        run: () => change(!shown),
-      });
-    }
-    if (assembly)
-      toggle("top assembly", showTopAssembly, (value) => {
-        setShowAssemblyRow(ctx.projectId, value);
-        onShowAssembly();
-      });
-    if (active.some((row) => row.hidden))
-      options.push({
-        label: showHidden ? "Hide marked parts" : "Show hidden parts",
-        run: () => onShowHidden(!showHidden),
-      });
-    if (
-      active.some(
-        (row) => tree.definitions.get(row.item_id).kind === "document",
-      )
-    )
-      toggle("documents", showDocuments, onShowDocuments);
-    if (active.some((row) => workshopIds.has(row.item_id)))
-      toggle("Workshop items", showWorkshop, onShowWorkshop);
-    return options;
-  };
   const rootActions = () => [
-    ...addActions(rootParent),
-    sortAction(rootParent),
-    ...(combined
+    ...addActions(null),
+    sortAction(null),
+    ...(assembly
       ? [
           {
             label: "Open assembly details",
@@ -414,16 +366,8 @@ export function renderProjectTree(
               ),
           },
           assemblyBOM(assembly.occurrence),
-          {
-            label: "Add another top-level assembly",
-            run: () =>
-              addWithHint(ctx, () =>
-                editItem(ctx, null, null, { assembly: true, parentId: null }),
-              ),
-          },
         ]
       : []),
-    ...viewActions(),
   ];
   const root = listCard("", () => ctx.navigate(ctx.projectId)),
     rootMore = button("⋯", () => contextMenu(rootMore, null, rootActions()), {
@@ -438,10 +382,7 @@ export function renderProjectTree(
     selectedOccurrence = id;
     anchor = id;
     if (selectedIds.size) clearSelection();
-    root.setAttribute(
-      "aria-current",
-      String(projectSelected || !!(combined && id === assembly.occurrence.id)),
-    );
+    root.setAttribute("aria-current", String(projectSelected));
     rows.get(id)?.setAttribute("aria-current", "true");
   }
   nav.bsSelectCurrent = selectCurrent;
@@ -451,11 +392,11 @@ export function renderProjectTree(
   );
   rootMore.setAttribute("aria-label", "Project tree actions");
   const rootRow = node("div", "", "project-tree-row");
-  const rootFlag = attention.projectFlag(combined ? assembly : null);
+  const rootFlag = attention.projectFlag(null);
   if (rootFlag) rootRow.append(rootFlag);
   rootRow.append(root, rootMore);
   nav.append(rootRow);
-  dropTarget(root, rootParent, true);
+  dropTarget(root, null, true);
   root.oncontextmenu = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -507,7 +448,6 @@ export function renderProjectTree(
     }
   }
   function sortAction(parentId) {
-    // The reorder command requires all active siblings, including hidden rows.
     const children = (tree.children.get(parentId) || []).filter(tree.active);
     const previous = children.map((row) => row.id);
     const ids = children
@@ -543,14 +483,8 @@ export function renderProjectTree(
   function children(parentId, host) {
     const list = node("ul", "", "project-tree-children");
     for (const occurrence of tree.children.get(parentId) || []) {
-      if (!tree.active(occurrence) || (occurrence.hidden && !showHidden))
-        continue;
-      const definition = tree.definitions.get(occurrence.item_id);
-      if (
-        (!showDocuments && definition.kind === "document") ||
-        (!showWorkshop && workshopIds.has(definition.id))
-      )
-        continue;
+      // Old backups may retain a hidden flag. Only archived placements leave the tree.
+      if (!tree.active(occurrence)) continue;
       const item = tree.definitions.get(occurrence.item_id),
         local = { ...ctx, itemId: item.id, occurrenceId: occurrence.id },
         holder = node("li"),
@@ -569,13 +503,24 @@ export function renderProjectTree(
         mark = node("span", "", "ui-status-mark");
       updateTreeStatusMark(mark, occurrence.build_status);
       if (!flag) title.append(mark);
+      if (item.is_tool || item.kind === "document" || item.kind === "code") {
+        const icon = itemIcon(item.is_tool ? "tool" : item.kind);
+        icon.classList.add("project-tree-icon");
+        icon.removeAttribute("aria-hidden");
+        icon.setAttribute("role", "img");
+        icon.setAttribute("aria-label", itemTypeLabel(item));
+        title.append(icon);
+        row.title = itemTypeLabel(item) + " · " + item.name;
+      }
       title.append(
         node("span", item.part_number, "project-tree-number"),
         document.createTextNode(partNumberSeparator),
         node(
           "span",
           (item.short_name || item.name) +
-            (occurrence.quantity > 1 ? " (" + occurrence.quantity + ")" : ""),
+            (item.kind !== "code" && occurrence.quantity > 1
+              ? " (" + occurrence.quantity + ")"
+              : ""),
           "project-tree-name",
         ),
       );
@@ -743,7 +688,7 @@ export function renderProjectTree(
     host.append(list);
     return list;
   }
-  children(rootParent, nav);
+  children(null, nav);
   const search = projectTreeSearch(tree, rows, (occurrence) => {
     for (const { id } of tree.path(occurrence).slice(0, -1)) {
       if (collapsed.has(id)) expanders.get(id)?.click();

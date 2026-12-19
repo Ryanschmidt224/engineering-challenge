@@ -1,3 +1,4 @@
+import { queued, routedTo } from "./departments.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { stepLabel } from "./visibility.js";
@@ -108,11 +109,11 @@ export function operationInfo(operations, op, routes, directory, next) {
     complete = phase.bucket === "completed";
   const owner = step
     ? stepOwner(batch, step, routes.team)
-    : directory.current("people", op)?.name ||
-      resolveEntry(routes.team?.people || [], op.assigneeId, op.assignee)
-        ?.name ||
-      op.assignee ||
-      "Unassigned";
+    : routedTo(
+        op,
+        directory.current("people", op) ||
+          resolveEntry(routes.team?.people || [], op.assigneeId, op.assignee),
+      );
   const vendor =
     op.source === "outside"
       ? directory.current("vendors", op)?.name || op.vendor || "Unassigned"
@@ -132,7 +133,9 @@ export function operationInfo(operations, op, routes, directory, next) {
       ? "Completed"
       : linked && !linked.received && !featureVisibility().purchasing
         ? "On hold"
-        : linked?.label || (current && directory.blocker(op)) || phase.label;
+        : linked?.label ||
+          (current && (queued(op) ? "In queue" : directory.blocker(op))) ||
+          phase.label;
   return {
     op,
     owner,

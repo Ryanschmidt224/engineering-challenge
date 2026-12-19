@@ -1,3 +1,4 @@
+import { normalizeVariant, variantSummary } from "./part-variant-model.js";
 import { normalizeCost, costRows } from "./cost-model.js";
 import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
 import { codeSetupFields, normalizeCodeDetails } from "./project-code-model.js";
@@ -82,7 +83,7 @@ export function normalizeCustomItem(input) {
   const kind = input.kind === undefined ? "part" : input.kind,
     source = input.source === undefined ? "custom" : input.source;
   if (!["part", "document", "code"].includes(kind) || source !== "custom")
-    throw Error("Choose a custom part, document or code item.");
+    throw Error("Choose a custom part, document or software item.");
   const fields =
     input.fields === undefined ? {} : plain(input.fields, "Engineering fields");
   only(
@@ -92,6 +93,7 @@ export function normalizeCustomItem(input) {
       "purchase_type",
       "cost",
       "cad_links",
+      "variant",
       "code",
       "specs",
       "name_linked",
@@ -105,6 +107,11 @@ export function normalizeCustomItem(input) {
   const normalized = {};
   if (owns(fields, "cost") && fields.cost !== null)
     normalized.cost = normalizeCost(fields.cost);
+  if (owns(fields, "variant")) {
+    if (kind !== "part" || input.is_assembly || input.is_tool)
+      throw Error("Choose a physical part for this configuration.");
+    normalized.variant = normalizeVariant(fields.variant);
+  }
   if (owns(fields, "cad_links"))
     normalized.cad_links = normalizeCadLinks(fields.cad_links);
   if (owns(fields, "code")) {
@@ -319,6 +326,16 @@ export function diffCustomItems(beforeInput, afterInput) {
     ["is_assembly", "Is a subassembly"],
   ])
     add(key, label, side(before, key), side(after, key));
+  const variant = (fields) => ({
+    present: !!fields.variant,
+    value: variantSummary(fields.variant),
+  });
+  add(
+    "fields.variant",
+    "Configuration",
+    variant(before.fields),
+    variant(after.fields),
+  );
   const supply = (fields) => ({
     present: owns(fields, "supply"),
     value: partSourceLabel(fields),
@@ -403,7 +420,7 @@ export function diffCustomItems(beforeInput, afterInput) {
   if (JSON.stringify(oldCode.sources) !== JSON.stringify(newCode.sources))
     changes.push({
       key: "fields.code.sources",
-      label: "Code files",
+      label: "Software files",
       before: sources(oldCode),
       after: sources(newCode),
     });

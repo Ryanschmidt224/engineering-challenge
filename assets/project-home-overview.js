@@ -103,6 +103,7 @@ export function projectHomeOverview(ctx) {
   const identity = node("dl");
   for (const [label, value] of [
     ["Project owner", state.project.owner_name],
+    ["Category", overview.category],
     ["Project number", projectNumber(state.project)],
   ])
     if (value) identity.append(window.BSUI.fieldRow(label, value).root);

@@ -1,3 +1,4 @@
+import { routedTo } from "./departments.js";
 import { node } from "../workshop-ui.js";
 import { action } from "./controls.js";
 import { icon } from "./icons.js";
@@ -24,8 +25,7 @@ export function operationHandoff({
   const root = node("div", "", "mfg-handoff"),
     info = node("div", "", "mfg-next");
 
-  const person = (step) =>
-    directory.current("people", step)?.name || step.assignee || "Unassigned";
+  const person = (step) => routedTo(step, directory.current("people", step));
   const current = () =>
     draft.plan.operations.find(
       (step) => step.title && step.progress?.stage !== "completed",

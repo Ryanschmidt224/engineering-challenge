@@ -14,14 +14,13 @@ const byNumber = (a, b) =>
 const byName = (a, b) =>
   order.compare(a.item.name, b.item.name) || byNumber(a, b);
 
-// All items also shows tools, documents and code. They can have placements
-// and units for editing, but never contribute to the bill of materials.
+// Non-BOM items may still have placements. Never split software by legacy units.
 function extraRows(tree, placements) {
   const grouped = new Map();
   for (const placement of placements) {
     const item = tree.definitions.get(placement.item_id);
     if (!item.is_tool && item.kind === "part") continue;
-    const { unit } = placement,
+    const unit = item.kind === "code" ? "" : placement.unit,
       key = item.id + "\0" + unit;
     if (!grouped.has(key))
       grouped.set(key, { item, unit, quantity: null, placements: [] });
@@ -87,7 +86,6 @@ function describe(row, tree, selection) {
       )
       .join("; "),
     attention: uses.some(({ placement }) => placement.attention),
-    hidden: uses.some(({ placement }) => placement.hidden),
     usedIn: parentLabel(tree, uses),
     uses,
   };
@@ -151,4 +149,23 @@ export function filterBOM(
         (!terms.length || matches(row, terms)),
     )
     .sort(sort === "name" ? byName : byNumber);
+}
+
+// Stock used to make a modification is not an additional assembly position.
+export function modificationInputs(rows) {
+  const groups = new Map();
+  for (const { item, quantity, unit } of rows) {
+    const original = item.fields?.variant?.original;
+    if (!original || !quantity) continue;
+    const key = JSON.stringify([
+      original.projectId,
+      original.itemId,
+      original.part_number,
+      original.revision_level,
+      unit,
+    ]);
+    if (!groups.has(key)) groups.set(key, { original, unit, quantity: 0 });
+    groups.get(key).quantity += quantity;
+  }
+  return [...groups.values()];
 }

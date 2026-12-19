@@ -13,8 +13,6 @@ export const itemColumns = [
 const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const compare = names.compare;
 const format = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
-const typeName = (item) =>
-  item.kind === "code" ? "Software" : itemTypeLabel(item);
 
 // BOM quantities are per placement multiplied by parent quantities. Do not
 // combine dissimilar units, or count a library record as demand for one part.
@@ -83,8 +81,10 @@ export function directoryRows(
             item.part_number,
             item.name,
             item.short_name,
-            typeName(item),
+            itemTypeLabel(item),
             item.kind,
+            item.variant?.label,
+            item.variant?.original?.part_number,
             item.sourceProjectName,
             ...item.uses.map(projectName),
           ].join(" "),
@@ -102,7 +102,7 @@ export function directoryRows(
       uses,
       number: item.part_number,
       name: item.name,
-      type: typeName(item),
+      type: itemTypeLabel(item),
       revision: item.revision_level || 1,
       where: labels.join(", ") || "No project",
       ...quantities(item, uses),

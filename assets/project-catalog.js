@@ -1,116 +1,516 @@
 import { projectPhotoUrl } from "./project-photo-urls.js";
-import { projectLabel } from "./project-identity.js";
+import { projectLabel, projectNumber } from "./project-identity.js";
 import { node } from "./workshop-ui.js";
-import { initDirectory } from "./project-directory.js";
+import { viewMode } from "./view-mode.js";
 import { ownerChoices } from "./website-settings-client.js";
 import { showProjectDeletion } from "./project-delete.js";
+import { projectCategories } from "./project-overview-model.js";
+
+const columns = [
+  ["name", "Project", "name_asc", "name_desc"],
+  ["category", "Category", "category_asc", "category_desc"],
+  ["modified_at", "Date modified", "modified_asc", "modified_desc"],
+  ["created_at", "Date created", "oldest", "newest"],
+  ["size_bytes", "Size", "size_asc", "size_desc"],
+  ["part_qty", "Part qty", "qty_asc", "qty_desc"],
+];
+const hints = {
+  size_bytes: "Uploaded files, excluding external links",
+  part_qty:
+    "Pieces including nested parts, excluding assemblies, tools and non-piece units",
+};
+const preferenceKey = "bs-engine-project-search";
+const fallback = "Uncategorized";
+const date = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+});
+const fullDate = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const qty = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 12 });
+const names = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+const category = (p) => p.category || fallback;
+const title = (p) => (p.deletion_state ? "Deleting — " : "") + projectLabel(p);
+const bytes = (size) => {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (size >= 1024 && i < units.length - 1) {
+    size /= 1024;
+    i++;
+  }
+  return Number(size.toFixed(1)) + " " + units[i];
+};
+const headerSort = (sort) =>
+  columns.find(([, , up, down]) => [up, down].includes(sort));
+function sorted(rows, sort) {
+  const [key, , , down] = headerSort(sort),
+    direction = sort === down ? -1 : 1;
+  const value = key === "category" ? category : (p) => p[key];
+  return rows.sort((a, b) => {
+    const x = value(a),
+      y = value(b);
+    return (
+      direction * (typeof x === "number" ? x - y : names.compare(x, y)) ||
+      names.compare(a.name, b.name) ||
+      a.id.localeCompare(b.id)
+    );
+  });
+}
+function select(label, entries, selected) {
+  const control = node("select", "", "ui-control");
+  control.setAttribute("aria-label", label);
+  for (const [value, text] of entries) control.append(new Option(text, value));
+  if ([...control.options].some((o) => o.value === selected))
+    control.value = selected;
+  return control;
+}
+function toggle(label, checked) {
+  const outer = node("label", "", "project-catalog-toggle");
+  const input = node("input");
+  input.type = "checkbox";
+  input.checked = checked;
+  outer.append(input, label);
+  return { outer, input };
+}
+function photo(project, preview = false) {
+  const box = node(
+    "span",
+    preview ? "No project photo" : project.name.trim().charAt(0).toUpperCase(),
+    preview ? "project-preview-photo" : "project-row-photo",
+  );
+  if (project.cover_file_id && !project.deletion_state) {
+    const image = node("img");
+    image.alt = "";
+    image.loading = preview ? "eager" : "lazy";
+    image.src = projectPhotoUrl(
+      project.id,
+      project.cover_file_id,
+      preview ? "preview" : "thumb",
+    );
+    image.onload = () => box.replaceChildren(image);
+    image.onerror = () => image.remove();
+    box.append(image);
+  }
+  return box;
+}
+function description(project, key, full = false) {
+  if (key === "part_qty")
+    return (
+      qty.format(project.part_qty) +
+      (full ? " total · " + project.unique_parts + " unique" : "")
+    );
+  if (key === "size_bytes") return bytes(project.size_bytes);
+  if (key === "category") return category(project);
+  const when = Date.parse(project[key]);
+  return Number.isFinite(when) ? (full ? fullDate : date).format(when) : "—";
+}
+function metadata(p) {
+  const dl = node("dl");
+  dl.append(node("dt", "Owner"), node("dd", p.owner_name));
+  for (const [key, label] of columns.slice(2)) {
+    const term = node("dt", label);
+    if (hints[key]) term.title = hints[key];
+    dl.append(term, node("dd", description(p, key, true)));
+  }
+  return dl;
+}
 
 export function projectCatalog(ctx, projects, create = null) {
-  const projectOwners = ownerChoices(
-    projects.map((project) => project.owner_name),
-  );
-  const root = node("div", "", "project-stack"),
+  const { button } = window.BSUI;
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(preferenceKey));
+  } catch {}
+  const root = node("section", "", "project-catalog"),
     toolbar = node("div", "", "ui-directory-toolbar"),
-    searchLabel = node("label", "", "ui-toolbar-search"),
     search = node("input", "", "ui-control"),
-    sortLabel = node("label", "Sort by", "ui-toolbar-field"),
-    sort = node("select", "", "ui-control"),
-    status = node("span", "", "muted ui-toolbar-count"),
-    grid = node("div"),
-    empty = node("p", "", "muted");
+    owners = ownerChoices(projects.map((p) => p.owner_name)),
+    owner = select(
+      "Filter projects by owner",
+      [["", "All owners"], ...owners.map((v) => [v, v])],
+      saved?.owner,
+    ),
+    filter = select(
+      "Filter projects by category",
+      [
+        ["", "All categories"],
+        ...[...projectCategories, fallback].map((v) => [v, v]),
+      ],
+      saved?.category,
+    ),
+    sort = select(
+      "Project sort order",
+      columns.flatMap(([key, label, asc, desc]) => {
+        const text =
+          key === "name"
+            ? "Name"
+            : key === "modified_at"
+              ? "Modified"
+              : key === "created_at"
+                ? "Created"
+                : label;
+        return [
+          [asc, text + " ↑"],
+          [desc, text + " ↓"],
+        ];
+      }),
+      saved?.sort || "modified_desc",
+    ),
+    mode = viewMode({
+      label: "Project view",
+      storageKey: "bs-engine-project-view",
+      onChange: () => render(),
+    }),
+    thumbs = toggle("Thumbnails", saved?.thumbnails !== false),
+    grouped = toggle("Group by category", !!saved?.grouped),
+    pane = button("Preview pane", togglePreview),
+    shell = node("div", "", "project-catalog-body"),
+    list = node("div", "", "project-catalog-list"),
+    preview = node("aside", "", "project-preview"),
+    handle = node("div", "", "project-catalog-handle"),
+    status = node("span", "", "muted"),
+    footer = node("div", "", "project-catalog-footer"),
+    collapsed = new Set();
+  let showPreview =
+      typeof saved?.preview === "boolean"
+        ? saved.preview
+        : matchMedia("(min-width: 1050px)").matches,
+    width = saved?.width,
+    selected = saved?.selected,
+    cards = new Map();
   root.dataset.projectCatalog = "";
   search.type = "search";
   search.placeholder = "Search projects…";
   search.setAttribute("aria-label", "Search projects");
-  searchLabel.append(search);
-  sort.setAttribute("aria-label", "Project sort order");
-  const ownerLabel = node("label", "Owner", "ui-toolbar-field"),
-    owner = node("select", "", "ui-control");
-  owner.setAttribute("aria-label", "Filter projects by owner");
-  for (const value of ["", ...projectOwners]) {
-    const option = node("option", value || "All owners");
-    option.value = value;
-    owner.append(option);
-  }
-  ownerLabel.append(owner);
-  for (const [value, label] of [
-    ["name_asc", "Name A–Z"],
-    ["name_desc", "Name Z–A"],
-    ["newest", "Newest"],
-    ["oldest", "Oldest"],
-  ]) {
-    const option = node("option", label);
-    option.value = value;
-    sort.append(option);
-  }
-  sortLabel.append(sort);
+  if (typeof saved?.q === "string") search.value = saved.q;
+  sort.title = "Sort by";
+  preview.setAttribute("aria-label", "Project preview");
   status.setAttribute("aria-live", "polite");
   toolbar.append(
     ...(create ? [create] : []),
-    searchLabel,
-    ownerLabel,
-    sortLabel,
-    status,
+    search,
+    filter,
+    owner,
+    sort,
+    mode.root,
+    grouped.outer,
+    thumbs.outer,
+    pane,
   );
-  root.append(toolbar, grid, empty);
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem("bs-engine-project-search") || "{}",
-    );
-    if (typeof saved?.q === "string") search.value = saved.q;
-    if ([...sort.options].some((option) => option.value === saved?.sort))
-      sort.value = saved.sort;
-    if (projectOwners.includes(saved?.owner)) owner.value = saved.owner;
-  } catch {}
-  const items = projects.map((project) => ({
-      ...project,
-      shortSummary: project.short_summary || "",
-      description: project.description || "",
-      displayName:
-        (project.deletion_state ? "Deleting — " : "") + projectLabel(project),
-      createdAt: project.created_at,
-      tags: [project.owner_name || "Ryan"],
-    })),
-    directory = initDirectory({
-      grid,
-      toolbar,
-      projects: () => items,
-      tags: () => (owner.value ? [owner.value.toLowerCase()] : []),
-      search,
-      sort,
-      status,
-      empty,
-      viewLabel: "Project view",
-      storageKey: "bs-engine-project-view",
-      coverUrl: (project) =>
-        project.cover_file_id
-          ? projectPhotoUrl(project.id, project.cover_file_id, "thumb")
-          : null,
-      onOpen: (project) => {
-        const original = projects.find((row) => row.id === project.id);
-        return original.deletion_state
-          ? showProjectDeletion(ctx, original)
-          : ctx.navigate(project.id);
-      },
-    }),
-    remember = () => {
-      try {
-        localStorage.setItem(
-          "bs-engine-project-search",
-          JSON.stringify({
-            q: search.value,
-            sort: sort.value,
-            owner: owner.value,
-          }),
-        );
-      } catch {}
-    };
-  search.addEventListener("input", remember);
-  sort.addEventListener("change", remember);
-  owner.addEventListener("change", () => {
+  shell.append(list, handle, preview);
+  const clear = button(
+    "Show all projects",
+    () => {
+      search.value = owner.value = filter.value = "";
+      changed();
+      search.focus();
+    },
+    { variant: "quiet", small: true },
+  );
+  footer.append(status, clear);
+  root.append(toolbar, shell, footer);
+
+  function remember() {
+    try {
+      localStorage.setItem(
+        preferenceKey,
+        JSON.stringify({
+          q: search.value,
+          owner: owner.value,
+          category: filter.value,
+          sort: sort.value,
+          thumbnails: thumbs.input.checked,
+          grouped: grouped.input.checked,
+          preview: showPreview,
+          width,
+          selected,
+        }),
+      );
+    } catch {}
+  }
+  function resize(value) {
+    width = Math.min(45, Math.max(23, Math.round(value)));
+    shell.style.setProperty("--catalog-preview-width", width + "%");
+    handle.setAttribute("aria-valuenow", String(width));
+    handle.setAttribute("aria-valuetext", width + "%");
+  }
+  handle.tabIndex = 0;
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.setAttribute("aria-label", "Preview width");
+  handle.setAttribute("aria-valuemin", "23");
+  handle.setAttribute("aria-valuemax", "45");
+  resize(Number.isFinite(width) ? width : 28);
+  handle.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    handle.focus();
+    handle.setPointerCapture(event.pointerId);
+  };
+  handle.onpointermove = (event) => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    const rect = shell.getBoundingClientRect();
+    resize((100 * (rect.right - event.clientX)) / rect.width);
+  };
+  handle.onlostpointercapture = remember;
+  handle.onkeydown = (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    resize(width + (event.key === "ArrowLeft" ? 2 : -2));
     remember();
-    directory.render();
-  });
-  directory.render();
+  };
+  function togglePreview() {
+    showPreview = !showPreview;
+    updatePreview();
+    remember();
+    pane.focus();
+  }
+  function open(project) {
+    if (project.deletion_state) return showProjectDeletion(ctx, project);
+    return ctx.navigate(project.id);
+  }
+  function updatePreview() {
+    pane.setAttribute("aria-pressed", String(showPreview));
+    const project = cards.get(selected)?.project;
+    const show = showPreview && !!project;
+    shell.classList.toggle("project-catalog-split", show);
+    handle.hidden = preview.hidden = !show;
+    preview.replaceChildren();
+    preview.scrollTop = 0;
+    if (!show) return;
+    const header = node("div", "", "project-preview-heading"),
+      close = button("×", togglePreview, { variant: "quiet", small: true }),
+      details = node("div", "", "project-preview-details");
+    close.setAttribute("aria-label", "Close preview");
+    header.append("Preview", close);
+    details.append(
+      node("h2", project.name),
+      node("span", projectNumber(project) + " · " + category(project), "muted"),
+      metadata(project),
+    );
+    const summary = project.description || project.short_summary;
+    if (summary) details.append(node("p", summary));
+    details.append(
+      button(
+        project.deletion_state ? "Review deletion" : "Open project",
+        () => open(project),
+        { variant: "primary" },
+      ),
+    );
+    preview.append(header, photo(project, true), details);
+  }
+  function choose(id, focus = false) {
+    const next = cards.get(id);
+    if (!next) return;
+    if (selected !== id) {
+      cards.get(selected)?.card.classList.remove("project-catalog-selected");
+      selected = id;
+      next.card.classList.add("project-catalog-selected");
+      updatePreview();
+      remember();
+    }
+    if (focus) next.link.focus();
+  }
+  function addCard(project, container, tile) {
+    const card = node(tile ? "article" : "tr", "", "ui-project-card"),
+      main = node("div", "", "project-catalog-project"),
+      info = node("div"),
+      link = button(project.name, () => open(project), { variant: "quiet" });
+    card.dataset.catalogId = project.id;
+    link.setAttribute("aria-label", "Open " + title(project));
+    link.classList.add("project-catalog-name");
+    if (thumbs.input.checked) main.append(photo(project));
+    info.append(
+      link,
+      node(
+        "div",
+        [projectNumber(project), project.owner_name].join(" · "),
+        "muted",
+      ),
+    );
+    if (project.deletion_state) info.prepend(node("strong", "Deleting — "));
+    main.append(info);
+    if (tile)
+      card.append(
+        main,
+        node("span", category(project), "muted"),
+        metadata(project),
+      );
+    else {
+      card.insertCell().append(main);
+      for (const [key] of columns.slice(1)) {
+        const td = card.insertCell();
+        td.textContent = description(project, key);
+        if (key.endsWith("_at")) td.title = description(project, key, true);
+      }
+    }
+    card.onclick = (e) => {
+      if (!e.target.closest("button")) choose(project.id, true);
+    };
+    card.ondblclick = (e) => {
+      if (!e.target.closest("button")) open(project);
+    };
+    link.onfocus = () => choose(project.id);
+    link.onkeydown = (e) => {
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      const ids = [...cards.keys()];
+      const i =
+        e.key === "Home"
+          ? 0
+          : e.key === "End"
+            ? ids.length - 1
+            : ids.indexOf(project.id) + (e.key === "ArrowUp" ? -1 : 1);
+      choose(ids[i], true);
+    };
+    container.append(card);
+    cards.set(project.id, { card, project, link });
+  }
+  function createTable() {
+    const table = node("table"),
+      head = table.createTHead().insertRow();
+    table.setAttribute("aria-label", "Projects");
+    for (const [key, label, up, down] of columns) {
+      const th = node("th"),
+        current = [up, down].includes(sort.value);
+      th.scope = "col";
+      if (current)
+        th.setAttribute(
+          "aria-sort",
+          sort.value === up ? "ascending" : "descending",
+        );
+      const action = button(
+        label,
+        () => {
+          sort.value = current
+            ? sort.value === up
+              ? down
+              : up
+            : ["name", "category"].includes(key)
+              ? up
+              : down;
+          const left = list.scrollLeft;
+          render();
+          list.scrollLeft = left;
+          list
+            .querySelector("th[aria-sort] button")
+            .focus({ preventScroll: true });
+        },
+        { variant: "quiet" },
+      );
+      if (hints[key]) action.title = hints[key];
+      th.append(action);
+      head.append(th);
+    }
+    list.append(table);
+    return table.createTBody();
+  }
+  function render() {
+    const terms = search.value
+        .trim()
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+      results = sorted(
+        projects.filter((p) => {
+          if (owner.value && owner.value !== p.owner_name) return false;
+          if (filter.value && filter.value !== category(p)) return false;
+          const text = [
+            projectLabel(p),
+            category(p),
+            p.owner_name,
+            p.short_summary,
+            p.description,
+          ]
+            .join(" ")
+            .toLowerCase();
+          return terms.every((term) => text.includes(term));
+        }),
+        sort.value,
+      ),
+      tiles = mode.select.value === "tiles";
+    cards = new Map();
+    list.dataset.view = mode.select.value;
+    list.replaceChildren();
+    clear.hidden = !(terms.length || owner.value || filter.value);
+    const count = (rows) =>
+      qty.format(rows.reduce((n, p) => n + p.part_qty, 0)) + " parts";
+    status.textContent = [
+      results.length + " of " + projects.length + " projects",
+      count(results),
+      bytes(results.reduce((n, p) => n + p.size_bytes, 0)),
+    ].join(" · ");
+    if (!results.length)
+      list.append(
+        node(
+          "p",
+          projects.length
+            ? "No projects match your search or filters."
+            : "No projects yet.",
+          "muted",
+        ),
+      );
+    else {
+      const content = tiles ? list : createTable();
+      const groups = grouped.input.checked
+        ? Map.groupBy(results, category)
+        : new Map([["", results]]);
+      const ordered = [...groups.keys()];
+      if (headerSort(sort.value)[0] !== "category") ordered.sort(names.compare);
+      for (const name of ordered) {
+        const rows = groups.get(name);
+        if (name) {
+          const heading = tiles ? node("div") : node("th");
+          if (tiles) content.append(heading);
+          else {
+            heading.colSpan = columns.length;
+            content.insertRow().append(heading);
+          }
+          const fold = button(
+            name +
+              " · " +
+              rows.length +
+              (rows.length === 1 ? " project · " : " projects · ") +
+              count(rows),
+            () => {
+              if (collapsed.has(name)) collapsed.delete(name);
+              else collapsed.add(name);
+              const last = list.scrollTop;
+              render();
+              list.scrollTop = last;
+              [...list.querySelectorAll(".project-catalog-group")]
+                .find((b) => b.dataset.group === name)
+                ?.focus();
+            },
+            { variant: "quiet" },
+          );
+          fold.dataset.group = name;
+          fold.classList.add("project-catalog-group");
+          fold.setAttribute("aria-expanded", String(!collapsed.has(name)));
+          heading.append(fold);
+        }
+        if (!collapsed.has(name))
+          for (const p of rows) addCard(p, content, tiles);
+      }
+    }
+    if (!cards.has(selected)) selected = cards.keys().next().value;
+    cards.get(selected)?.card.classList.add("project-catalog-selected");
+    updatePreview();
+    remember();
+  }
+  function changed() {
+    collapsed.clear();
+    render();
+  }
+  search.oninput = changed;
+  owner.onchange = filter.onchange = grouped.input.onchange = changed;
+  sort.onchange = thumbs.input.onchange = render;
+  render();
   return root;
 }

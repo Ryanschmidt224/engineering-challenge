@@ -61,7 +61,12 @@ function summary(state, identity, brief) {
     onOrder: (open.get(item.id) ?? 0) / 10000,
   }));
   const { people, vendors, ownerPersonId } = identity.directory;
-  const entry = ({ id, name, archived }) => ({ id, name, archived });
+  const entry = ({ id, name, archived, departments }) => ({
+    id,
+    name,
+    archived,
+    ...(departments?.length && { departments }),
+  });
   if (brief)
     return { revision: state.revision, items, orders: [], movements: [] };
   return {
@@ -366,7 +371,10 @@ export async function advanceWorkOrderTask(db, identity, body) {
     operationId,
     expectedRevision,
   } = body;
-  if (action !== "advanceWorkOrder") fail(400, "Choose a work order step.");
+  if (!["advanceWorkOrder", "claim", "assign"].includes(action))
+    fail(400, "Choose a work order step.");
+  if (action === "assign" && !identity.admin)
+    fail(403, "Only the owner can assign tasks.");
   const team = { ...identity.directory, actorName: memberName(identity) };
   const result = await commitInventory(
     db,
@@ -375,8 +383,11 @@ export async function advanceWorkOrderTask(db, identity, body) {
       action,
       workOrderId,
       opId,
-      transition,
-      ...(good !== undefined ? { good } : {}),
+      ...(action === "assign"
+        ? { department: body.department, assigneeId: body.assigneeId }
+        : action === "advanceWorkOrder"
+          ? { transition, ...(good !== undefined && { good }) }
+          : {}),
       operationId,
       expectedRevision,
     },

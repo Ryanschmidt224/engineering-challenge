@@ -108,7 +108,8 @@ test("a buyer can place a purchase order and receive partial shipments without i
   await expect(
     blocked.getByRole("link", { name: "Review order" }),
   ).toHaveAttribute("href", "/inventory.html?order=" + blockedId + "#orders");
-  await page.getByLabel("Assigned to").selectOption(buyerId);
+  await page.getByRole("combobox", { name: "Person" }).fill("Wes");
+  await page.getByRole("option", { name: "Wes", exact: true }).click();
   await page
     .getByLabel("Project", { exact: true })
     .selectOption({ label: "Purchase orders" });
@@ -210,7 +211,8 @@ test("receipt retries preserve quantities and prevent duplicate stock after a lo
   const { buyerId, orderId, write, inventory } = await setup(context, request);
   await write("/api/inventory", { action: "place", orderId });
   await page.goto("/tasks.html");
-  await page.getByLabel("Assigned to").selectOption(buyerId);
+  await page.getByRole("combobox", { name: "Person" }).fill("Wes");
+  await page.getByRole("option", { name: "Wes", exact: true }).click();
   const row = page.locator('[data-task-id="' + orderId + '"]');
   await button(row, "Receive").click();
   const dialog = page.getByRole("dialog");

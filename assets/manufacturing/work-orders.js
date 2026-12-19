@@ -1,3 +1,5 @@
+import { queued, routedTo } from "./departments.js";
+import { revisionLetter } from "../project-presentation.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { orderHelp } from "./visibility.js";
@@ -27,6 +29,7 @@ function stepState(state, order, op) {
   if (line?.received) return "Partially received";
   if (op.progress?.stage === "received") return "Received";
   if (op.progress?.stage === "ordered") return "Awaiting vendor";
+  if (queued(op)) return "In queue";
   if (!person || person.archived) return "Needs assignee";
   if (op.source === "outside")
     return op.vendor ? "Ready to order" : "Needs vendor";
@@ -66,7 +69,7 @@ function orderList(rows, state, open, past) {
       const owner = resolveEntry(state.team.people, op.assigneeId, op.assignee);
       values.push(
         order.operations.indexOf(op) + 1 + ". " + op.title,
-        owner?.name || op.assignee || "Unassigned",
+        routedTo(op, owner),
         stepState(state, order, op),
       );
     }
@@ -211,6 +214,24 @@ export function workOrderSection({
     submit.type = "submit";
     submit.classList.add("mfg-advance");
     form.append(label);
+    const inputPart = item.fields?.variant?.original;
+    if (inputPart) {
+      const hint = node("span", "", "mfg-secondary");
+      const describe = () => {
+        hint.textContent =
+          "Starting part · " +
+          inputPart.part_number +
+          " Rev " +
+          revisionLetter(inputPart.revision_level) +
+          " × " +
+          (count.value || "—") +
+          " " +
+          occurrence.unit;
+      };
+      count.addEventListener("input", describe);
+      describe();
+      form.append(hint);
+    }
     if (!stock && featureVisibility().inventory) form.append(option);
     form.append(cancel, submit);
     const incomplete = draft.plan.operations.filter(
@@ -346,7 +367,14 @@ export function workOrderSection({
         archive.append(
           node(
             "div",
-            [op.title, op.vendor, op.assignee, day(event.at), event.by]
+            [
+              op.title,
+              op.vendor,
+              op.department,
+              op.assignee,
+              day(event.at),
+              event.by,
+            ]
               .filter(Boolean)
               .join(" · "),
           ),

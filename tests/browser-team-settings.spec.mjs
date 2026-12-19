@@ -154,3 +154,22 @@ test("a second tab refreshing people never replaces a rename draft or overwrites
   await page.reload();
   await expect(row(page.locator("#people"), "Wesley")).toBeVisible();
 });
+
+test("Department memberships are opt in and can be cleared", async ({
+  page,
+}) => {
+  const person = row(page.locator("#people"), "Wes");
+  const dialog = page.getByRole("dialog");
+  await button(person, "Departments").click();
+  await dialog
+    .getByLabel("Departments", { exact: true })
+    .fill("mill, Shipping, MILL");
+  await button(dialog, "Save").click();
+  await expect(person).toContainText("Mill, Shipping");
+  await page.reload();
+  await button(person, "Departments").click();
+  await dialog.getByLabel("Departments", { exact: true }).clear();
+  await button(dialog, "Save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(person).not.toContainText("Shipping");
+});

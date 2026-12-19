@@ -1,3 +1,7 @@
+import {
+  departmentKey,
+  departmentName,
+} from "../../assets/manufacturing/departments.js";
 import { accountSession, accountUser } from "./accounts.js";
 import { activate, issueInvite } from "./team-invitations.js";
 import {
@@ -156,6 +160,25 @@ async function editDirectory(data, body, env, origin) {
   if (entry.archived && action !== "restore")
     throw new TeamError(409, "Restore this entry before editing it.");
   switch (action) {
+    case "departments": {
+      if (
+        kind !== "people" ||
+        !Array.isArray(body.departments) ||
+        body.departments.length > 30
+      )
+        throw new TeamError(400, "Choose up to 30 departments for a person.");
+      const names = new Map();
+      try {
+        for (const value of body.departments) {
+          const name = departmentName(value);
+          if (name) names.set(departmentKey(name), name);
+        }
+      } catch (e) {
+        throw new TeamError(400, e.message);
+      }
+      entry.departments = [...names.values()];
+      break;
+    }
     case "rename": {
       const name = newName(entries, body.name, kind, id);
       entry.aliases = [...entry.aliases, entry.name].filter(

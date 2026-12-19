@@ -27,13 +27,26 @@
         <button type="button" class="ui-button" id="refresh">Refresh</button>
       </div>
       <div class="tasks-filters">
-        <label
-          >Assigned to<select
+        <div class="tasks-combo">
+          <label for="department">Department</label>
+          <input
+            type="search"
+            autocomplete="off"
+            class="ui-control"
+            id="department"
+            placeholder="All departments"
+          />
+        </div>
+        <div class="tasks-combo">
+          <label for="person">Person</label>
+          <input
+            type="search"
+            autocomplete="off"
             class="ui-control"
             id="person"
-            aria-label="Assigned to"
-          ></select
-        ></label>
+            placeholder="All people"
+          />
+        </div>
         <label
           >Project<select
             class="ui-control"

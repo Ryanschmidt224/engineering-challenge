@@ -26,7 +26,7 @@ const writeDetails = (ctx, item, data, revision) =>
 function currentDetails(ctx, item) {
   const current = ctx.client.state.items.find((row) => row.id === item.id);
   if (current?.kind !== "code")
-    throw Error("This item is no longer a Code part.");
+    throw Error("This item is no longer a software item.");
   return detailsFor(current);
 }
 
@@ -39,7 +39,7 @@ function setupEditor(ctx, item, mount) {
   const editor = editable(
     ctx,
     "",
-    "Save code details",
+    "Save software details",
     () => {
       const details = currentDetails(ctx, item);
       details.name = draft.name;
@@ -140,7 +140,9 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
       else sources.push(source);
       const code = { ...details.fields.code, sources };
       if (code.sources.length > maxCodeSources)
-        throw Error("Use at most " + maxCodeSources + " code files and links.");
+        throw Error(
+          "Use at most " + maxCodeSources + " software files and links.",
+        );
       return { details, file, code, source };
     },
     async ({ details, file, code, source }, revision) => {
@@ -267,7 +269,7 @@ function codeFiles(ctx, item) {
       sources.push({ fileId: file_id, name: file.name, role: "Source" });
   }
   const section = window.BSUI.section({
-    title: "Code files",
+    title: "Software files",
     role: "code-files",
     count: sources.length,
     countLabel: ["source", "sources"],
@@ -280,13 +282,13 @@ function codeFiles(ctx, item) {
   add.addEventListener("click", (event) => event.stopPropagation());
   section.aside.append(add);
   if (!sources.length) {
-    section.body.append(node("p", "No code files or links yet.", "muted"));
+    section.body.append(node("p", "No software files or links yet.", "muted"));
     return section.root;
   }
   const table = node("table", "", "project-code-files"),
     heading = node("tr"),
     body = node("tbody");
-  table.setAttribute("aria-label", "Code files and links");
+  table.setAttribute("aria-label", "Software files and links");
   for (const label of ["Name", "Role", "Action"]) {
     const cell = node("th", label);
     cell.scope = "col";
@@ -368,7 +370,7 @@ export function codePartSections(ctx, item, buildControls) {
     node(
       "p",
       item.part_number +
-        " · Code · Revision " +
+        " · Software · Revision " +
         revisionLetter(item.revision_level || 1) +
         " (working draft)",
       "muted",

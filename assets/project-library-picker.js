@@ -44,20 +44,16 @@ export function libraryPicker(
     });
   count.setAttribute("role", "status");
   pane.append(count, results);
+  const amount = field(
+    "Quantity",
+    draft.build.quantity ?? 1,
+    (value) => (draft.build.quantity = value),
+    { type: "number", required: true },
+  );
   details.append(
     title,
     note,
     parentPicker(ctx, parentId, (value) => (draft.parentId = value)),
-    field(
-      "Quantity",
-      draft.build.quantity ?? 1,
-      (value) => (draft.build.quantity = value),
-      {
-        type: "number",
-        required: true,
-      },
-    ),
-    unit,
   );
   editor.fields.append(searchRow, pane, details);
   function select(item) {
@@ -69,7 +65,11 @@ export function libraryPicker(
     if (item) {
       title.textContent = partLabel(item, item.name);
       note.textContent = placementSummary(item, ctx.projectId);
-      if (!keepUnit) {
+      if (item.kind === "code") {
+        amount.remove();
+        unit.remove();
+      } else details.append(amount, unit);
+      if (!keepUnit && item.kind !== "code") {
         const uses = item.uses;
         draft.build.unit =
           uses.find((use) => use.projectId === ctx.projectId)?.unit ||

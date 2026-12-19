@@ -90,6 +90,14 @@ async function plan(db, project, row) {
         values: [project.id, row.id, JSON.stringify(contents.archive_groups)],
         reason: "Another placement uses this archive group.",
       },
+      {
+        sql: `NOT EXISTS(SELECT 1 FROM engine_items d JOIN engine_projects p ON p.id=d.project_id
+         WHERE p.owner_id=? AND json_extract(d.fields,'$.variant.original.projectId')=?
+         AND json_extract(d.fields,'$.variant.original.itemId')=?)`,
+        values: [project.owner_id, project.id, row.item_id],
+        reason:
+          "A modification uses this original part. Archive it to keep the relationship.",
+      },
       ...contentReferenceConditions(project.id, contents, targets, {
         projectOnly: true,
       }),

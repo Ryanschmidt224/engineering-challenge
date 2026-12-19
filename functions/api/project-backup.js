@@ -7,6 +7,7 @@ import {projectOwner} from "../../assets/project-owners.js";
 import {projectTree} from "../../assets/project-tree-model.js";
 import {instructionTree,recordTree} from "../../assets/project-instruction-model.js";
 import {commitProjectCommand,replayProjectCommand,CommandConflict,canonicalJSON,sha256} from "./project-command.js";
+import {normalizeVariant} from "../../assets/part-variant-model.js";
 import {statement,uuid,text} from "./project-state.js";
 import {bytesHash,MAX_ENGINE_FILE} from "./project-engine-files.js";
 import {validateSnapshotReferences,verifySnapshotValues} from "./project-snapshot-values.js";
@@ -72,6 +73,10 @@ export function validateManifest(manifest,projectId){
  const templates=new Set(overview.manufacturingTemplates?.map(template=>template.id));
  for(const item of manifest.tables.items){
   const fields=JSON.parse(item.fields||"{}");
+  if(fields.variant!==undefined){
+   if(item.kind!=="part"||item.is_assembly||item.is_tool)throw Error("Invalid configured part in backup.");
+   normalizeVariant(fields.variant);
+  }
   if(fields.code!==undefined&&codeSourceFileIds(normalizeCodeDetails(fields.code)).some(id=>!readyIds.has(id)))throw Error("A code source file is missing from the backup.");
   const raw=fields.manufacturing;
   if(raw===undefined)continue;

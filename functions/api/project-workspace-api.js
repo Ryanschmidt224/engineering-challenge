@@ -1,4 +1,7 @@
+import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
+import {changeVariant} from "./part-variants.js";
+import {switchPart} from "./switch-part.js";
 import {useLibraryItem} from "./item-library-use.js";
 import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
@@ -15,7 +18,7 @@ import {prepareFile,uploadFile,admitFile,downloadFile} from "./project-engine-fi
 import {initializeProjectEngine} from "./project-engine-migrations.js";
 import {inventoryProjectOrphans,validateOrphanInventory} from "./project-orphan-cleanup.js";
 import {replayProjectCommand} from "./project-command.js";
-import {uuid,rows,statement,decode,ownedProject,expectedProject,itemContext,workspaceState,ProjectNotFound} from "./project-state.js";
+import {uuid,statement,decode,ownedProject,expectedProject,itemContext,workspaceState,ProjectNotFound} from "./project-state.js";
 import * as commands from "./project-workspace-commands.js";
 import {historyPage,eventDetail,editRevisionEntry} from "./project-history.js";
 import {placeExisting,editPlacement,lifePreview,changePlacementLife,reorderPlacements,movePlacements,undoPlacementMove} from "./project-placements.js";
@@ -24,6 +27,7 @@ import {addMedia,editMedia,removeMedia,reorderMedia,selectMainPicture} from "./p
 import {projectBOM} from "../../assets/project-tree-model.js";
 import {deleteProjectStep} from "./project-delete.js";
 import {deletionJob} from "./project-delete-status.js";
+import {recordCadSend} from "./project-cad-sends.js";
 export const engineJSON=(data,status=200)=>Response.json(data,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 export async function commandBody(request,max=256000){
  const raw=await request.text();if(raw.length>max)throw Object.assign(Error("Request is too large."),{status:413});
@@ -52,7 +56,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
   if(settings)return engineJSON(await websiteSettingsResponse(db,body));
   if(maintenance)return engineJSON(await inventoryProjectOrphans(db,env.PHOTOS,owner.id,url.searchParams));
-  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await rows(db,"SELECT p.id,p.owner_id,p.owner_name,p.name,n.project_number,p.revision,p.prefix,p.digits,p.created_at,json_extract(p.overview,'$.shortSummary') AS short_summary,json_extract(p.overview,'$.description') AS description,(SELECT m.file_id FROM engine_media m WHERE m.project_id=p.id AND m.item_id IS NULL AND m.role='photo' AND m.active=1 ORDER BY m.sort_order,m.id LIMIT 1) AS cover_file_id,d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id LEFT JOIN engine_project_deletions d ON d.project_id=p.id AND d.actor_id=p.owner_id WHERE p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id) ORDER BY p.name,p.id",owner.id)});}
+  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await projectDirectory(db,owner.id)});}
   const projectId=path[0];
   if(importing){if(await deletionJob(db,projectId))throw new ProjectNotFound("This project ID was permanently deleted. Restore a backup as a new project instead.");return engineJSON(await restoreProject(request,env,owner,projectId,{asCopy:path[1]==="import-copy"}));}
   let input;
@@ -96,6 +100,8 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
    const engineeringTarget=area==="items"&&action==="selection"?id:area==="files"&&action==="admit"&&body.role==="engineering"?body.itemId:null;
    if(engineeringTarget&&uuid(engineeringTarget)&&await statement(db,"SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?",projectId,engineeringTarget).first())return engineJSON({error:"Open the original item to update engineering files or change the Workshop selection."},409);
+   if(area==="switch-part"&&path.length===2&&method==="POST")return engineJSON(await switchPart(db,input,project,body));
+   if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body));
    if(area==="library-items"&&path.length===2&&method==="POST")return engineJSON(await useLibraryItem(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){
@@ -123,6 +129,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
      if(["archive","restore"].includes(action))return engineJSON(await commands.changeItemLife(db,input,project,id,action==="restore",body));
      if(action==="instruction-order")return engineJSON(await orderInstructions(db,input,project,id,body));
      if(action==="steps")return engineJSON(await commands.createStep(db,input,project,id,body));
+     if(action==="cad-sends")return engineJSON(await recordCadSend(db,input,project,id,body));
      if(action==="records")return engineJSON(await commands.createRecord(db,input,project,id,body));
     }
     if(path.length===5&&method==="POST"&&action==="steps"&&path[4]==="reorder")return engineJSON(await commands.reorderSteps(db,input,project,id,body));
