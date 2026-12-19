@@ -566,7 +566,7 @@ export function projectCadLinks(ctx, item = null) {
   }
   let rendered = false;
   function render() {
-    if (!section.root.open || rendered) return;
+    if (rendered || (!section.root.open && !files.length)) return;
     rendered = true;
     section.root.removeEventListener("toggle", render);
     section.body.append(vendorHistory(ctx, sources, sends, filesById, !item));
@@ -603,6 +603,9 @@ export function projectCadLinks(ctx, item = null) {
     }
   }
   mountAttentionSummary(ctx, section, { prepare: render });
-  section.root.addEventListener("toggle", render);
+  // Existing engineering uploads must be reachable after restore even before
+  // the section is expanded. Dropbox metadata still waits for the first open.
+  if (files.length || section.root.open) render();
+  else section.root.addEventListener("toggle", render);
   return section.root;
 }
