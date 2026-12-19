@@ -16,43 +16,88 @@
   <body>
     <header class="ui-site-header" data-site-header="items"></header>
     <main class="ui-page items-page">
-      <h1>Items</h1>
-      <noscript>Enable JavaScript to use this page.</noscript>
-      <div class="ui-directory-toolbar">
+      <div class="items-heading">
+        <h1>Items</h1>
         <button
           class="ui-button ui-button--primary"
           type="button"
           id="new-item"
           disabled
         >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M12 4v16M4 12h16" />
+          </svg>
           New item
         </button>
-        <label class="ui-toolbar-search">
-          <input
+      </div>
+      <noscript>Enable JavaScript to use this page.</noscript>
+      <section class="items-panel" aria-label="Item directory">
+        <div class="ui-directory-toolbar">
+          <label class="ui-toolbar-search">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15.2 15.2 6.3 6.3" />
+            </svg>
+            <input
+              class="ui-control"
+              id="items-search"
+              disabled
+              type="search"
+              aria-label="Search items"
+              placeholder="Name or item number…"
+            />
+          </label>
+          <select
+            id="items-usage"
+            aria-label="Project"
             class="ui-control"
-            id="items-search"
             disabled
-            type="search"
-            aria-label="Search items"
-            placeholder="Number, name or project…"
-          />
-        </label>
-        <label class="ui-toolbar-field">
-          Project
-          <select id="items-usage" class="ui-control" disabled>
+          >
             <option value="">All items</option>
             <option value="unused">No project</option>
+            <option value="one">One project</option>
+            <option value="multiple">Multiple projects</option>
+            <option value="repeated">Repeated names</option>
+            <optgroup id="items-projects" label="Projects"></optgroup>
           </select>
-        </label>
-        <span
-          class="muted ui-toolbar-count"
-          id="items-count"
-          role="status"
-        ></span>
-      </div>
-      <p id="items-error" role="alert"></p>
-      <p id="items-empty" class="muted" hidden></p>
-      <ul id="items-list" aria-label="Items"></ul>
+          <span
+            class="muted ui-toolbar-count"
+            id="items-count"
+            role="status"
+          ></span>
+        </div>
+        <p id="items-error" role="alert"></p>
+        <div
+          class="items-scroll"
+          role="region"
+          aria-label="Item columns"
+          tabindex="0"
+        >
+          <table id="items-table" aria-label="Items">
+            <thead>
+              <tr id="items-head"></tr>
+            </thead>
+            <tbody id="items-list"></tbody>
+          </table>
+        </div>
+        <p id="items-empty" class="muted" hidden></p>
+      </section>
     </main>
     <dialog class="dialog" id="item-editor" aria-labelledby="item-heading">
       <h2 id="item-heading"></h2>
