@@ -58,6 +58,20 @@ export function configurationView(
           ]
         : [["Is a tool?", item.is_tool ? "Yes" : "No", "tool"]]),
       ["Part Name (Specific)", item.name, "specific-name"],
+      ["Configuration", fields.variant?.label],
+      ["Dimensions", fields.variant?.dimensions],
+      ["Material", fields.variant?.material],
+      ["Finish", fields.variant?.finish],
+      ...(fields.variant?.original
+        ? [
+            [
+              "Modified from",
+              fields.variant.original.part_number +
+                " · Rev " +
+                revisionLetter(fields.variant.original.revision_level),
+            ],
+          ]
+        : []),
       ["Description", fields.description, "description"],
       ...(includeContainer ? [["Purpose", fields.purpose]] : []),
 
@@ -90,7 +104,7 @@ export function configurationView(
         source.role,
         source.name + (source.url ? " · " + source.url : ""),
       ]);
-    body.append(information("Saved code details", rows));
+    body.append(information("Saved software details", rows));
   }
   if (includeCadLinks && (fields.cad_links?.length || fields.cad_note)) {
     const cad = window.BSUI.informationPanel("CAD files");
@@ -123,7 +137,9 @@ export function configurationView(
         [
           [
             "Quantity",
-            snapshot.occurrence.quantity + " " + snapshot.occurrence.unit,
+            item.kind === "code"
+              ? undefined
+              : snapshot.occurrence.quantity + " " + snapshot.occurrence.unit,
           ],
           ["Status", systemLabel(snapshot.occurrence.build_status)],
           ["Original project", snapshot.occurrence.root?.name],
@@ -149,7 +165,7 @@ export function configurationView(
       title: partLabel(design.item, design.item.name),
       role: "saved-composition",
     });
-    if (child.quantity !== undefined)
+    if (child.quantity !== undefined && design.item.kind !== "code")
       section.body.append(
         information("Component use", [
           ["Quantity", child.quantity + " " + child.unit],
@@ -173,7 +189,17 @@ export function fileLink(ctx, file) {
 export function buildContextView(
   context,
   title = "Build context when recorded",
+  snapshot = null,
 ) {
+  // Legacy placement evidence stores quantity for every kind. Use its matching
+  // design snapshot so historical software never displays a physical count.
+  const software = new Set();
+  function collect(design) {
+    if (design?.item?.kind === "code") software.add(design.item.id);
+    for (const child of design?.composition || [])
+      collect(child.design || child.snapshot);
+  }
+  collect(snapshot);
   const build = context.occurrence || {},
     body = node("div", "", "project-stack");
   body.append(
@@ -181,7 +207,7 @@ export function buildContextView(
       ["Part revision", revisionLetter(context.part?.revision_level)],
       [
         "Quantity",
-        build.quantity === undefined
+        snapshot?.item?.kind === "code" || build.quantity === undefined
           ? undefined
           : [build.quantity, build.unit]
               .filter((value) => value !== undefined)
@@ -197,14 +223,6 @@ export function buildContextView(
           : undefined,
       ],
       ["Attention note", build.attention_note],
-      [
-        "Hidden in tree",
-        typeof build.hidden === "boolean"
-          ? build.hidden
-            ? "Yes"
-            : "No"
-          : undefined,
-      ],
       ["Project when recorded", context.project?.name],
     ]),
   );
@@ -213,10 +231,14 @@ export function buildContextView(
       information(child.item?.name || "Saved component", [
         ["Part number", child.item?.part_number],
         ["Part revision", revisionLetter(child.item?.revision_level)],
-        ["Quantity", child.quantity + " " + child.unit],
+        [
+          "Quantity",
+          software.has(child.item?.id)
+            ? undefined
+            : child.quantity + " " + child.unit,
+        ],
         ["Status", systemLabel(child.build_status)],
         ["Needs attention", child.attention ? attentionFlag() : "No"],
-        ["Hidden in tree", child.hidden ? "Yes" : "No"],
       ]),
     );
   return body;
@@ -389,6 +411,7 @@ function appendSavedRecords(ctx, body, snapshot) {
             context.legacy
               ? "Build context from legacy snapshot"
               : "Build context when recorded",
+            config?.snapshot,
           ),
         );
       if (config) {

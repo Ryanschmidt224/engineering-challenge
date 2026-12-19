@@ -33,6 +33,7 @@ export const eventLabels = {
   part_renumbered: "Part number changed",
   revision: "Revision",
   archived: "Archived",
+  cad_sent: "Vendor history",
   file_replaced: "File change",
   removed: "Removed",
   restored: "Restored",
@@ -131,6 +132,19 @@ export async function showEvent(ctx, id, container) {
         ),
       );
   }
+  if (event.type === "cad_sent") {
+    const packet = event.payload;
+    body.append(
+      information("Vendor history", [
+        ["Date sent", packet.sent],
+        ["Vendor", packet.vendor],
+        ["PO number", packet.po],
+        ["Revision", packet.revision],
+        ["Sent by", packet.sender],
+        ["Notes", packet.notes],
+      ]),
+    );
+  }
   if (event.payload.record_edit) {
     const edit = event.payload.record_edit;
     body.append(
@@ -155,6 +169,9 @@ export async function showEvent(ctx, id, container) {
       ]),
     );
   }
+  const savedDesign = (id) =>
+    configurations.find((config) => config.id === id)?.snapshot ||
+    event.payload.snapshot;
   if (recordContext)
     body.append(
       buildContextView(
@@ -162,16 +179,31 @@ export async function showEvent(ctx, id, container) {
         recordContext.legacy
           ? "Build context from legacy snapshot"
           : "Build context when recorded",
+        savedDesign(record?.configuration_id || event.payload.configuration_id),
       ),
     );
   const build = event.payload.build_context;
   if (build?.before && build?.after) {
     if (JSON.stringify(build.before) === JSON.stringify(build.after))
-      body.append(buildContextView(build.after, "Build context at change"));
+      body.append(
+        buildContextView(
+          build.after,
+          "Build context at change",
+          savedDesign(event.payload.after),
+        ),
+      );
     else
       body.append(
-        buildContextView(build.before, "Build context before revision"),
-        buildContextView(build.after, "Build context after revision"),
+        buildContextView(
+          build.before,
+          "Build context before revision",
+          savedDesign(event.payload.before),
+        ),
+        buildContextView(
+          build.after,
+          "Build context after revision",
+          savedDesign(event.payload.after),
+        ),
       );
   }
   if (event.type === "revision") {
@@ -200,11 +232,19 @@ export async function showEvent(ctx, id, container) {
     if (file)
       body.append(information("CAD files", [["File", fileLink(ctx, file)]]));
   }
-  if (event.payload.changes?.length)
+  const visibleChanges = event.payload.changes?.filter(
+    (change) =>
+      change.key !== "build.hidden" &&
+      !(
+        savedDesign(event.payload.after)?.item?.kind === "code" &&
+        ["build.quantity", "build.unit"].includes(change.key)
+      ),
+  );
+  if (visibleChanges?.length)
     body.append(
       information(
         "What changed",
-        event.payload.changes.map((change) => [
+        visibleChanges.map((change) => [
           change.label,
           formatRevisionValue(change.before) +
             " → " +

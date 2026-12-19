@@ -340,3 +340,39 @@ test("A setup change during final completion rolls back the stock receipt and or
   assert.equal(after.movements.length, 1);
   assert.equal(after.workOrders[0].operations[0].title, "Mill");
 });
+
+test("Work-order claims cannot take another team's task or affect a parallel order", async (t) => {
+  const { read, write, release, plan, save, identity, team } = await shop(t);
+  Object.assign(plan.operations[0], { department: "Lathe", assignee: "" });
+  await save();
+  await release();
+  await release();
+  const [first, second] = (await read()).workOrders;
+  const wes = team.people.find((p) => p.name === "Wes");
+  const member = { ...identity, admin: false, userId: "wes", personId: wes.id };
+  const claim = { ...step(first), action: "claim" };
+  await assert.rejects(write(claim, member), { status: 404 });
+  wes.departments = ["Lathe"];
+  await assert.rejects(
+    write({ ...claim, opId: first.operations[1].id }, member),
+    { status: 404 },
+  );
+  await assert.rejects(
+    write({ ...claim, action: "assign", assigneeId: wes.id }, member),
+    { status: 403 },
+  );
+  await write(
+    { ...claim, assigneeId: identity.personId, department: "Mill" },
+    member,
+  );
+  const [claimed, unclaimed] = (await read()).workOrders;
+  assert.equal(claimed.operations[0].department, "Lathe");
+  assert.equal(claimed.operations[0].assigneeId, wes.id);
+  assert.deepEqual(unclaimed, second);
+  await assert.rejects(write(claim, member), { status: 404 });
+  await write(step(first), member);
+  await assert.rejects(
+    write({ ...claim, action: "assign", department: "Shipping" }),
+    { status: 409 },
+  );
+});

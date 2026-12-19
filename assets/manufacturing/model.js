@@ -1,3 +1,4 @@
+import { departmentName } from "./departments.js";
 import { normalizeSpecs } from "./spec-model.js";
 export const operationTypes = [
   "Order material",
@@ -199,6 +200,10 @@ function operation(value) {
     if (row.partCost !== null && row.batchCost !== null)
       invalid("Enter either cost per part or cost per batch.");
   } else invalid("Choose In house or Outside vendor.");
+  if (op.department !== undefined) {
+    const department = departmentName(op.department);
+    if (department) row.department = department;
+  }
   if (op.assigneeId) row.assigneeId = id(op.assigneeId);
   if (op.progress !== undefined)
     row.progress = progress(op.progress, op.source);
@@ -272,6 +277,7 @@ function previousStep(value) {
     id: id(op.id),
     title: text(op.title, 80, "Operation", true),
     source: op.source,
+    ...(op.department && { department: departmentName(op.department) }),
     assignee: text(op.assignee ?? "", 120, "Assigned to"),
     vendor: text(op.vendor ?? "", 180, "Vendor name"),
     progress: progress(op.progress, op.source),

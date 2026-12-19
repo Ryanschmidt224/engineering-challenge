@@ -1,3 +1,4 @@
+import { vendorCopyType } from "./cad-vendor-model.js";
 import { requestResult } from "./request-result.js";
 // One preview API client. A transport retry keeps the exact operation and token;
 // edited content receives a new operation. Conflicts never retry automatically.
@@ -124,6 +125,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     {
       itemId = null,
       occurrenceId = null,
+      vendorCopy = false,
       expectedRevision = state?.project.revision ?? null,
     } = {},
   ) {
@@ -132,6 +134,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
       itemId,
       occurrenceId,
       expectedRevision,
+      vendorCopy,
     ]);
     let jobs = uploads.get(file);
     if (!jobs) {
@@ -152,7 +155,9 @@ export function createProjectClient({ fetcher = fetch } = {}) {
         "POST",
         {
           name: file.name,
-          content_type: file.type || "application/octet-stream",
+          content_type: vendorCopy
+            ? vendorCopyType
+            : file.type || "application/octet-stream",
         },
         expectedRevision,
       );

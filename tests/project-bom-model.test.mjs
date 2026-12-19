@@ -79,7 +79,7 @@ test("BOM rows keep existing totals, parent multipliers and separate units, incl
   assert.equal(screw.quantity, 30);
   assert.equal(screw.status, "mixed");
   assert.equal(screw.attention, true);
-  assert.equal(screw.hidden, true);
+  assert.equal(Object.hasOwn(screw, "hidden"), false);
   assert.deepEqual(
     screw.uses.map(({ placement, location, multiplier, total }) => [
       placement.id,
@@ -124,7 +124,6 @@ test("All items groups extras, excludes archived branches and honors the chosen 
   );
   assert.equal(scoped[1].quantity, 24);
   assert.equal(scoped[1].status, "complete");
-  assert.equal(scoped[1].hidden, false);
   assert.deepEqual(bomModel(state, "archived").rows, []);
 });
 
@@ -190,4 +189,16 @@ test("shortages respect each row, fractional quantities and excess stock", () =>
     stockQuantities(1000000000, { onHand: 999999999.9999 }).Shortage,
     0.0001,
   );
+});
+
+test("legacy software quantities and units never split the software item", () => {
+  const state = fixture();
+  state.occurrences.push(use("copy", "MF22", "frame", 4, { unit: "each" }));
+  const software = bomModel(state).rows.filter(
+    (row) => row.category === "code",
+  );
+  assert.equal(software.length, 1);
+  assert.equal(software[0].unit, "");
+  assert.equal(software[0].quantity, null);
+  assert.deepEqual(software[0].placements, ["code", "copy"]);
 });

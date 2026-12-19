@@ -12,7 +12,8 @@ import { assignmentCell, assignmentDirectory } from "./assignment.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { flagField, mountAttentionSummary } from "../project-attention.js";
-import { action, edit } from "./controls.js";
+import { departmentInput } from "./department-input.js";
+import { action, cell, edit } from "./controls.js";
 import { MAX_OPERATIONS } from "./model.js";
 import { manufacturingSession } from "./session.js";
 import { operationGrip } from "./drag.js";
@@ -737,8 +738,31 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     more.append(node("summary", "More fields"));
     const po = node("a"),
       location = node("span");
+    const department = departmentInput(
+      sheet,
+      op.department,
+      directory.choices("people"),
+      steps,
+      (value) => {
+        if (value) op.department = value;
+        else delete op.department;
+        departmentCell.lastElementChild.textContent =
+          value || "Direct to person";
+        changeAssignment();
+      },
+    );
+    const departmentCell = cell(
+      "Department",
+      department,
+      op.department || "Direct to person",
+    );
     const entries = [
       ["source", "Source", source],
+      [
+        "assignee",
+        setupOnly ? "Default department" : "Department",
+        departmentCell,
+      ],
       [
         "assignee",
         setupOnly
@@ -772,6 +796,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       const locked = routes.locked(op);
       type.disabled = initialDisabled || locked;
       options.disabled = locked;
+      department.disabled = locked || !!op.progress;
       for (const input of [assignee, source])
         input.querySelector(".mfg-name").disabled = locked || !!op.progress;
     };

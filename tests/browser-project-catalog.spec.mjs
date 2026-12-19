@@ -1,0 +1,115 @@
+import { openProjectNavigation } from "./helpers/browser-project-navigation.mjs";
+import { expect, test } from "@playwright/test";
+
+test("project directory previews, groups and filters saved categories while keeping project names directly accessible", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (await request.post("/__test__/reset")).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const base = "/api/project-engine/projects";
+  async function create(project, category, quantity) {
+    const target = base + "/" + crypto.randomUUID();
+    const post = async (path, expectedRevision, data) => {
+      const result = await context.request.post(target + path, {
+        headers: { origin },
+        data: { operationId: crypto.randomUUID(), expectedRevision, ...data },
+      });
+      expect(result.ok(), await result.text()).toBe(true);
+      return result.json();
+    };
+    const saved = await post("", null, { name: project, category });
+    if (quantity)
+      await post("/items", saved.revision, {
+        details: { name: project + " leg" },
+        build: { quantity },
+      });
+  }
+  await create("Bench frame", "Major Projects", 8);
+  await create("Controller", "Software / Apps", 0);
+  await create("Test rig", "Simple Stuff", 2);
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto("/project.html");
+  const panel = page.locator("[data-project-catalog]");
+  const table = panel.getByRole("table", { name: "Projects" });
+  const preview = panel.getByLabel("Project preview");
+  const filter = panel.getByLabel("Filter projects by category");
+  const thumbnails = panel.getByLabel("Thumbnails");
+  const rows = table.locator("tbody tr.ui-project-card");
+  const byTitle = (title) =>
+    panel.getByRole("button", { name: title, exact: true });
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Project",
+    "Category",
+    "Date modified",
+    "Date created",
+    "Size",
+    "Part qty",
+  ]);
+  await byTitle("Part qty").click();
+  await expect(rows.first()).toContainText("Bench frame");
+  await rows.first().getByRole("cell").nth(1).click();
+  await expect(preview.getByRole("heading")).toHaveText("Bench frame");
+  await expect(preview).toContainText("8 total · 1 unique");
+  const separator = panel.getByRole("separator", { name: "Preview width" });
+  await separator.press("ArrowLeft");
+  await expect(separator).toHaveAttribute("aria-valuenow", "30");
+  await rows.first().getByRole("button").press("ArrowDown");
+  await expect(preview.getByRole("heading")).toHaveText("Test rig");
+  await byTitle("Close preview").click();
+  await expect(preview).toBeHidden();
+  await expect(table.locator(".project-row-photo")).toHaveCount(3);
+  await thumbnails.uncheck();
+  await byTitle("Category").click();
+  await expect(rows.nth(1)).toContainText("Test rig");
+  await byTitle("Category").click();
+  await expect(rows.first()).toContainText("Controller");
+  await filter.selectOption("Simple Stuff");
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Test rig");
+  await expect(filter).toHaveValue("Simple Stuff");
+  await expect(thumbnails).not.toBeChecked();
+  await expect(table.locator(".project-row-photo")).toHaveCount(0);
+  await expect(preview).toBeHidden();
+  await byTitle("Show all projects").click();
+  await panel.getByLabel("Group by category").check();
+  const group = byTitle("Simple Stuff · 1 project · 2 parts");
+  await group.click();
+  await expect(rows).toHaveCount(2);
+  await group.click();
+  await expect(rows).toHaveCount(3);
+  await page.setViewportSize({ width: 390, height: 860 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await panel.getByRole("button", { name: /^Open P\d+ — Test rig$/ }).click();
+  await openProjectNavigation(page);
+  await page
+    .getByRole("button", { name: "Project settings", exact: true })
+    .click();
+  await page
+    .getByLabel("Project category", { exact: true })
+    .selectOption("Major Projects");
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      response.url().includes(base + "/"),
+  );
+  await page
+    .getByRole("button", { name: "Save settings", exact: true })
+    .click();
+  expect((await saved).ok()).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Save settings", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "All projects", exact: true }).click();
+  await filter.selectOption("Major Projects");
+  await expect(rows).toHaveCount(2);
+});

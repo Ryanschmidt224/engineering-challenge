@@ -19,6 +19,7 @@
   font-weight: var(--font-semibold);
 }
 .cad-link-actions {
+  flex-wrap: wrap;
   display: flex;
   align-items: start;
   gap: var(--space-1);
@@ -80,4 +81,13 @@
 .cad-local-editor .muted {
   font-size: var(--text-small);
   margin: var(--space-1) 0 0;
+}
+.cad-copy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
 }

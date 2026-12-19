@@ -353,3 +353,44 @@ test("The traveler confirms an ordered outside step and releases the next task e
   });
   assert.equal((await act(command(done, "undo"))).progress.stage, "received");
 });
+
+test("Only explicitly authorized members may claim their ready department queue", async (t) => {
+  const { save, get, act, member, wes } = await setup(t);
+  const mill = op("Part A", "", { department: "mill" });
+  const inspect = op("Inspect", "", { department: "Shipping" });
+  assert.equal((await save([mill, inspect])).status, 200);
+  const [first, second] = await get();
+  assert.equal(first.department, "Mill");
+  assert.equal(first.action, null);
+  assert.equal(first.label, "In queue");
+  assert.deepEqual(await get(member), []);
+  await assert.rejects(act(command(first, "claim"), member), { status: 404 });
+  wes.departments = ["Mill", "Shipping"];
+  const [ready] = await get(member);
+  assert.equal(ready.canClaim, true);
+  assert.equal((await get(member)).length, 1);
+  await assert.rejects(act(command(second, "claim"), member), { status: 404 });
+  await assert.rejects(
+    act(
+      { ...command(first, "assign"), department: "", assigneeId: wes.id },
+      member,
+    ),
+    { status: 403 },
+  );
+  const request = command(first, "claim");
+  const claimed = await act(request, member);
+  assert.deepEqual(await act(request, member), claimed);
+  const [assigned] = await get(member);
+  assert.equal(assigned.assigneeId, wes.id);
+  assert.equal(assigned.department, "Mill");
+  assert.equal(assigned.action, "complete");
+  await act(command(assigned), member);
+  const [done, next] = await get();
+  assert.equal(next.label, "In queue");
+  await assert.rejects(
+    act({ ...command(done, "assign"), department: "", assigneeId: wes.id }),
+    { status: 409 },
+  );
+  await act({ ...command(next, "assign"), department: "", assigneeId: wes.id });
+  assert.equal((await get())[1].department, undefined);
+});

@@ -5,7 +5,7 @@ const labels = Object.freeze({
   tool: "Tool",
   material: "Material",
   document: "Document",
-  code: "Code",
+  code: "Software",
   assembly: "Subassembly",
   text: "Text",
   number: "Number",
@@ -25,6 +25,12 @@ const labels = Object.freeze({
 export const systemLabel = (value) =>
   Object.hasOwn(labels, value) ? labels[value] : value;
 export const itemTypeLabel = (item) =>
-  systemLabel(
-    item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind,
-  );
+  item.fields?.variant?.original || item.variant?.original
+    ? "Modification"
+    : systemLabel(
+        item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind,
+      );
+
+export const itemTypeChoices = ["part", "tool", "document", "code"].map(
+  (value) => ({ value, label: systemLabel(value) }),
+);

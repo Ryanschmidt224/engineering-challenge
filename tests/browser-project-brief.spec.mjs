@@ -60,19 +60,14 @@ test("Copy to Workshop opens a reviewed product draft and leaves the project unt
  await page.getByLabel("This is an off-the-shelf product",{exact:true}).check();await page.getByRole("button",{name:"Review product copy",exact:true}).click();await expect(page.getByLabel("Product name",{exact:true})).toHaveValue("AC12");await expect(page.getByLabel("Notes",{exact:true})).toHaveValue(/Voltage: 12 V/);await expect(page.getByLabel("Notes",{exact:true})).not.toHaveValue(/Private purpose/);
  await page.getByRole("button",{name:"Save product",exact:true}).click();await expect(page.getByLabel("Product name",{exact:true})).not.toBeVisible();expect(await f.state()).toEqual(before);await page.getByRole("link",{name:"Back to project",exact:true}).click();expect(new URL(page.url()).searchParams.get("item")).toBe(f.part.itemId);
 });
-test("tree visibility filters and BOM grouping do not change saved membership",async({page,request,context})=>{
+test("all active tree rows stay visible while BOM grouping preserves membership",async({page,request,context})=>{
  const f=await start(page,request,context),familyId=await family(context);await f.write("/items",{details:{name:"Drawing notes",kind:"document"}});await f.write("/workshop-items",{name:"Workshop controller",selection:{familyId,productId:null,expectedFamilyRevision:1,expectedProductRevision:null},requirements:{}});await f.write("/items",{details:{name:"Controller frame",is_assembly:true}});await f.open();const before=await f.state(),tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
- const toggle=async(name)=>{
-  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
-  await page.getByRole("menuitem",{name,exact:true}).click();
- };
  await expect(tree).toContainText("Drawing notes");
- await toggle("Hide documents");
- await expect(tree).not.toContainText("Drawing notes");
- await toggle("Hide Workshop items");
- await expect(tree).not.toContainText("Workshop controller");
- await toggle("Show documents");
- await expect(tree).toContainText("Drawing notes");
+ await expect(tree).toContainText("Workshop controller");
+ await expect(tree.getByRole("img",{name:"Document",exact:true})).toBeVisible();
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
+ await expect(page.getByRole("menuitem",{name:/^(Show|Hide) (documents|Workshop items)$/})).toHaveCount(0);
+ await page.keyboard.press("Escape");
  await page.getByRole("button",{name:"Open BOM",exact:true}).click();
  await page.getByRole("button",{name:"Filters",exact:true}).click();
  await page.getByLabel("BOM grouping",{exact:true}).selectOption("type");

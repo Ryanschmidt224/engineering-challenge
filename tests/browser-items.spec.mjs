@@ -267,3 +267,68 @@ test("the item table sorts all data columns and updates the quantity with the se
   await expect(header("Qty")).toHaveAttribute("aria-sort", "descending");
   await expect(usage).toHaveValue("multiple");
 });
+
+test("Standalone software can be placed and moved without a quantity or unit", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const { read, project } = await fixture({ request, context, baseURL });
+  const id = await project("Electronics");
+  await page.goto("/items.html");
+  const editor = await draft(page, "Motor driver");
+  const type = editor.getByLabel("Item type", { exact: true });
+  await type.selectOption({ label: "Software" });
+  await expect(editor.getByLabel("Part source", { exact: true })).toBeHidden();
+  await button(editor, "Create item").click();
+  await expect(
+    page.getByRole("heading", { name: "Software files", exact: true }),
+  ).toBeVisible();
+  const item = (await read(library)).items[0];
+  expect(item).toMatchObject({
+    kind: "code",
+    name: "Motor driver",
+    standalone: true,
+  });
+  await page.goto("/items.html");
+  await expect(
+    page.getByRole("cell", { name: "Software", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#items-list td").nth(4)).toHaveText("—");
+  await button(page, "Add to project").click();
+  const dialog = page.getByRole("dialog");
+  const noAmount = async () => {
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(/^(Quantity|Unit)$/)).toHaveCount(0);
+  };
+  await noAmount();
+  await button(dialog, "Add to project").click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("project") === id);
+  const tree = page.getByRole("navigation", { name: "Feature tree" });
+  await expect(
+    tree.getByRole("img", { name: "Software", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Software details", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".project-build-read")).not.toContainText("pcs");
+  await button(tree, "Actions for Motor driver").click();
+  await page
+    .getByRole("menuitem", { name: "Move placement", exact: true })
+    .click();
+  await noAmount();
+  await button(dialog, "Cancel").click();
+  await button(tree, "New part").click();
+  await button(dialog, "Use existing item").click();
+  await dialog.getByRole("button", { name: /Motor driver/ }).click();
+  await noAmount();
+  await button(dialog, "Cancel").click();
+  await button(dialog, "Cancel").click();
+  await button(page, "Open BOM").click();
+  await page.getByLabel("Items to show", { exact: true }).selectOption("all");
+  await button(page, "Show usage for " + item.part_number).click();
+  await expect(page.locator(".project-bom-usage")).not.toContainText("pcs");
+  await button(page.locator(".project-bom-usage"), "Edit").click();
+  await noAmount();
+});

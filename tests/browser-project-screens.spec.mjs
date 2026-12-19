@@ -493,14 +493,16 @@ for(const width of [390,1440])test("project root opens summary and a single asse
  await expect(page.locator('[data-section="summary-assembly"] [data-section="engineering-file"]')).toHaveCount(0);
  await openProjectNavigation(page);
  await tree.getByRole("button",{name:"New part",exact:true}).click();await expect(page.getByLabel("Parent subassembly",{exact:true})).toHaveValue(f.assembly.occurrenceId);await page.getByRole("button",{name:"Cancel",exact:true}).click();
- await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Hide top assembly",exact:true}).click();await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await page.reload();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toHaveCount(0);await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
+ await page.evaluate(id=>localStorage.setItem("bs-show-top-assembly:"+id,"0"),f.id);
+ await page.reload();await openProjectNavigation(page);
+ await expect(row(f.assembly.occurrenceId)).toBeVisible();await expect(row(f.part.occurrenceId)).toBeVisible();expect((await f.state()).occurrences).toEqual(saved.occurrences);await page.screenshot({path:testInfo.outputPath("project-summary-root.png"),fullPage:true});
  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
  await page.getByRole("menuitem",{name:"Open subassembly BOM",exact:true}).click();
  await expect(page.getByRole("heading",{name:"Subassembly BOM",exact:true})).toBeVisible();
  expect(new URL(page.url()).searchParams.get("occurrence")).toBe(f.assembly.occurrenceId);
  await page.getByRole("button",{name:"Back to build",exact:true}).click();
  await openProjectNavigation(page);
- await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add another top-level assembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
+ await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();await page.getByRole("menuitem",{name:"Add subassembly",exact:true}).click();await page.getByLabel("Part Name (Generic)",{exact:true}).fill("Second build");await page.getByRole("button",{name:"Add subassembly",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();await openProjectNavigation(page);await expect(row(f.assembly.occurrenceId)).toBeVisible();expect((await f.state()).occurrences.filter(row=>!row.parent_id&&row.removed_at===null)).toHaveLength(2);await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
  await expect(page.getByRole("menuitem",{name:/^(Show|Hide) top assembly$/})).toHaveCount(0);
  await page.keyboard.press("Escape");
 });
@@ -514,7 +516,7 @@ for(const width of [390,1440])test("project root opens summary and a single asse
 // These workflows exercise the existing working page, now named Details.
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem("bs-project-home-view", "details")); });
 
-test("Code page saves setup and multiple source types without losing existing records", async ({ page,request,context }) => {
+test("Software page saves setup and multiple source types without losing existing records", async ({ page,request,context }) => {
  const f = await setup(page,request,context,{empty:true});
  const { itemId, occurrenceId } = await f.write("/items", {
   details:{name:"Stepper Code",kind:"code",fields:{purpose:"Run the slip ring test"}}, build:{quantity:3},
@@ -526,12 +528,14 @@ test("Code page saves setup and multiple source types without losing existing re
  await page.reload();
  const code = page.locator('[data-section="code-files"]'), setupSection = page.locator('[data-section="code-setup"]');
  await expect(page.getByRole("heading",{name:"Stepper Code",exact:true})).toBeVisible();
- await expect(page.getByRole("heading",{name:"Code files",exact:true})).toBeVisible();
+ await expect(page.getByRole("heading",{name:"Software files",exact:true})).toBeVisible();
  await expect(page.getByRole("heading",{name:"Setup & run",exact:true})).toBeVisible();
  const status=page.getByRole("combobox",{name:"Status",exact:true});
  await expect(status).toHaveValue("not_started");
  await status.selectOption("in_progress");
  const treeRow=page.locator('[data-occurrence-id="'+occurrenceId+'"]');
+ await expect(treeRow.getByRole("img",{name:"Software",exact:true})).toBeVisible();
+ await expect(treeRow).not.toContainText("(3)");
  await expect(treeRow.locator(".ui-status-mark")).toHaveAttribute("aria-label","In progress");
  await expect(page.getByRole("button",{name:"Edit page",exact:true})).toBeVisible();
  const attention=page.locator(".project-code-identity").getByRole("button",{name:"Flag Build status for attention",exact:true});
@@ -554,7 +558,7 @@ test("Code page saves setup and multiple source types without losing existing re
  await notes.fill("Verify on the bench.");
  await page.getByRole("button",{name:"Save note",exact:true}).click();
  await expect(page.getByRole("button",{name:"Save note",exact:true})).toBeHidden();
- await setupSection.getByRole("button",{name:"Save code details",exact:true}).click();
+ await setupSection.getByRole("button",{name:"Save software details",exact:true}).click();
  await expect.poll(async()=> (await f.state()).items[0].fields.code?.target).toBe("Arduino Uno R3");
  const dialog=page.getByRole("dialog",{name:"Add file or link",exact:true});
  await code.getByRole("button",{name:"Add file or link",exact:true}).click();
@@ -617,6 +621,7 @@ test("switching parts keeps the tree and scroll, revalidates the snapshot and pi
  const tree=page.getByRole("navigation",{name:"Feature tree",exact:true});
  const row=id=>tree.locator('[data-occurrence-id="'+id+'"]');
  const hidden=await f.write("/items",{details:{name:"Hidden bearing"},build:{hidden:true}});
+ await expect(tree.getByRole("img",{name:"Tool",exact:true})).toHaveCount(2);
  for(let n=0;n<18;n++)await f.write("/items/"+f.part.itemId+"/placements",{parentId:f.assembly.occurrenceId});
  await page.reload();
  await expect(row(f.part.occurrenceId)).toBeVisible();
@@ -640,9 +645,10 @@ test("switching parts keeps the tree and scroll, revalidates the snapshot and pi
  await expect(prior).toHaveAttribute("aria-current","true");
  expect(await firstTree.evaluate(el=>el.isConnected)).toBe(true);
  expect(await tree.evaluate(el=>el.scrollTop)).toBe(position);
- await expect(row(hidden.occurrenceId)).toHaveCount(0);
+ await expect(row(hidden.occurrenceId)).toBeVisible();
  await tree.getByRole("button",{name:"Project tree actions",exact:true}).click();
- await page.getByRole("menuitem",{name:"Show hidden parts",exact:true}).click();
+ await expect(page.getByRole("menuitem",{name:/^(Show hidden|Hide marked) parts$/})).toHaveCount(0);
+ await page.keyboard.press("Escape");
  await expect(row(hidden.occurrenceId)).toBeVisible();
  expect(calls).toEqual([f.base+"/state",f.base+"/state"]);
  const external=await f.write("/items",{details:{name:"External update"}});

@@ -19,7 +19,6 @@ const optional = [
   "Mfr. part number",
   ...stockColumns,
   "Needs attention",
-  "Hidden in tree",
   "Actions",
 ];
 const preferences = "bs-project-bom-columns-v1";
@@ -38,7 +37,7 @@ const categories = [
   ["part", "Parts"],
   ["tool", "Tools"],
   ["document", "Documents"],
-  ["code", "Code"],
+  ["code", "Software"],
 ];
 
 export function partsToolbar(body, session, render, { inventory, purchasing }) {

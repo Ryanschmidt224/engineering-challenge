@@ -3,11 +3,14 @@ import {ownedProject,expectedProject,statement,rows,ProjectNotFound} from "./pro
 import {deletionJob,projectDeletionPrefixes} from "./project-delete-status.js";
 
 const outsideLibrary = "NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=?)";
-const noLinkedItems = "NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=?)";
+const noLinkedItems = `NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=?)
+ AND NOT EXISTS(SELECT 1 FROM engine_items d JOIN engine_projects p ON p.id=d.project_id
+ WHERE d.project_id<>? AND p.owner_id=(SELECT owner_id FROM engine_projects WHERE id=?)
+ AND json_extract(d.fields,'$.variant.original.projectId')=?)`;
 async function checkLibraryUse(db, projectId) {
- const usage = await statement(db, `SELECT ${outsideLibrary} AS ordinary, ${noLinkedItems} AS unused`, projectId, projectId).first();
+ const usage = await statement(db, `SELECT ${outsideLibrary} AS ordinary, ${noLinkedItems} AS unused`, projectId, projectId, projectId, projectId, projectId).first();
  if (!usage.ordinary) throw new CommandConflict("The parts library cannot be deleted as a project.");
- if (!usage.unused) throw new CommandConflict("Other projects use items from this project. Remove their linked placements before deleting the project.");
+ if (!usage.unused) throw new CommandConflict("Other projects use items from this project. Check linked placements and modified parts before deleting the project.");
 }
 
 // Only explicitly admitted projects may enter this path. No generic orphan or
@@ -34,7 +37,7 @@ export async function deleteProjectStep(env,owner,input,data){
   await commitProjectCommand(db,input,w=>{
    // A link created in another project need not change this project's revision.
    w.require(outsideLibrary,projectId);
-   w.require(noLinkedItems,projectId);
+   w.require(noLinkedItems,projectId,projectId,projectId,projectId);
    w.insert("engine_project_deletions",{id:operationId,project_id:projectId,actor_id:owner.id,expected_revision:expectedRevision,request_hash,state:"deleting",created_at:w.createdAt});
    return {projectId,deletionStarted:true};
   });

@@ -14,6 +14,11 @@ const text = (v, max, label) => {
     throw Error(label + " must be text of at most " + max + " characters.");
   return v.trim();
 };
+export const projectCategories = Object.freeze([
+  "Software / Apps",
+  "Simple Stuff",
+  "Major Projects",
+]);
 export const emptyOverview = () => ({
   version: 1,
   shortSummary: "",
@@ -163,6 +168,11 @@ export function normalizeOverview(raw = {}) {
   const result = Object.fromEntries(
     Object.keys(emptyOverview()).map((k) => [k, out[k]]),
   );
+  if (out.category !== undefined && out.category !== "") {
+    if (!projectCategories.includes(out.category))
+      throw Error("Choose a valid project category.");
+    result.category = out.category;
+  }
   if (out.cadLinks !== undefined) result.cadLinks = out.cadLinks;
   if (out.cadNote !== undefined) {
     const note = text(out.cadNote, 4000, "CAD note");

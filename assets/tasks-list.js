@@ -1,3 +1,4 @@
+import { editAssignment } from "./task-routing.js";
 import { checkbox, node } from "./workshop-ui.js";
 import { lineTitle } from "./purchase-dialog.js";
 import { partLabel } from "./project-presentation.js";
@@ -259,19 +260,54 @@ function taskRow(data, task, update) {
   }
   row.append(part, operation);
   if (data.admin) {
+    const department = node("div", "", "tasks-person");
+    department.append(
+      node("span", "Department · "),
+      task.department || "Direct",
+    );
+    row.append(department);
     const person = node("div", "", "tasks-person");
     if (task.assignee) person.append(node("span", "Assigned to "));
     person.append(task.assignee || "Unassigned");
     if (task.assignee && !task.assigneeId) person.append(" (unlinked)");
     row.append(person);
-  }
+  } else if (task.department)
+    operation.append(
+      node("span", task.department + (task.canClaim ? " queue" : "")),
+    );
   row.append(progress(task));
   const actions = node("div", "", "tasks-actions");
+  if (task.canAssign) {
+    actions.append(
+      button(
+        task.assignee ? "Edit assignment" : "Assign person",
+        () => editAssignment(data, task, row, update),
+        { small: true, variant: "quiet" },
+      ),
+    );
+  }
+  if (task.canClaim) {
+    actions.append(
+      button("Assign to me", () => update({ ...task, action: "claim" }), {
+        variant: "primary",
+      }),
+    );
+  }
   if (task.blocked) {
     actions.append(node("span", task.blocked));
-    if (data.admin)
+    if (
+      data.admin &&
+      (!task.canAssign || task.blocked.toLowerCase().includes("vendor"))
+    )
       actions.append(
-        workLink(task, purchase ? "Review order" : "Edit assignment"),
+        workLink(
+          task,
+          purchase
+            ? "Review order"
+            : task.canAssign
+              ? "Review vendor"
+              : "Edit assignment",
+        ),
       );
   } else if (task.needsPO) {
     if (!featureVisibility().purchasing) {
@@ -312,11 +348,13 @@ export function taskList(data, visible, title, update) {
   const labels = visible.some(isOrder)
     ? [visible.every(isOrder) ? "Order / vendor" : "Part / order", "Task"]
     : ["Part / project", "Operation"];
-  if (data.admin) labels.push("Assigned to");
+  if (data.admin) labels.push("Department", "Person");
   labels.push("Status", "Action");
   if (
     !visible.some(
       (task) =>
+        task.canAssign ||
+        task.canClaim ||
         task.blocked ||
         task.action ||
         task.needsPO ||

@@ -13,6 +13,8 @@ export function normalizeCadLinks(value = []) {
         (key) =>
           ![
             "id",
+            "description",
+            "revision",
             "name",
             "kind",
             "url",
@@ -87,7 +89,13 @@ export function normalizeCadLinks(value = []) {
         /[\x00-\x1f\x7f]/.test(link.dropboxName))
     )
       throw Error("Invalid Dropbox name.");
-    for (const key of ["partNumber", "fileType", "checkedAt"])
+    for (const key of [
+      "partNumber",
+      "fileType",
+      "checkedAt",
+      "description",
+      "revision",
+    ])
       if (
         link[key] !== undefined &&
         (typeof link[key] !== "string" ||
@@ -97,7 +105,15 @@ export function normalizeCadLinks(value = []) {
         throw Error("Invalid CAD details.");
     return {
       ...Object.fromEntries(
-        ["dropboxName", "partNumber", "fileType", "manual", "checkedAt"]
+        [
+          "dropboxName",
+          "partNumber",
+          "fileType",
+          "manual",
+          "checkedAt",
+          "description",
+          "revision",
+        ]
           .filter((key) => link[key] !== undefined)
           .map((key) => [key, link[key]]),
       ),
@@ -119,6 +135,8 @@ export const cadLinkSummary = (links) =>
         "): " +
         l.url +
         [
+          l.description,
+          l.revision && "Rev " + l.revision,
           l.localPath,
           l.dropboxName,
           l.partNumber,

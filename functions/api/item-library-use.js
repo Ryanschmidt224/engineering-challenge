@@ -106,16 +106,14 @@ function pinnedSelection(row, projectId, id) {
   return { ...selection, project_id: projectId, id };
 }
 
-async function pinComposition(
+export async function pinComposition(
   db,
   input,
   project,
-  source,
-  from,
-  to,
+  { source, from, to, links },
   originals,
-  links,
   data,
+  write = writePlacements,
 ) {
   const sourceIds = [...new Set(originals.map((row) => row.item_id))];
   const existing = sourceIds
@@ -249,13 +247,13 @@ async function pinComposition(
           requirements: JSON.stringify(selection.requirements),
         });
     }
-    const result = writePlacements(w, project.id, rows);
+    const result = write(w, project.id, rows);
     configuration.write(w);
     return { ...result, configurationId: configuration.id };
   });
 }
 
-export async function useLibraryItem(db, input, project, data) {
+export async function librarySource(db, input, project, data) {
   const { sourceProjectId, sourceItemId, sourceOccurrenceId } = data;
   if (
     project.id !== input.projectId ||
@@ -297,6 +295,22 @@ export async function useLibraryItem(db, input, project, data) {
     localLinks.results.map((row) => [row.source_item_id, row]),
   );
   const localId = sameProject ? sourceItemId : links.get(sourceItemId)?.item_id;
+  return {
+    source,
+    from,
+    to,
+    links,
+    linked,
+    localId,
+    sourceRow,
+    librarySpace: !!space.results.length,
+  };
+}
+
+export async function useLibraryItem(db, input, project, data) {
+  const context = await librarySource(db, input, project, data);
+  const { source, from, to, linked, localId, sourceRow } = context;
+  const sameProject = project.id === source.id;
   if (localId) {
     const local = sameProject ? sourceRow : placement(to, localId);
     if (local && to.active(local))
@@ -313,20 +327,10 @@ export async function useLibraryItem(db, input, project, data) {
       writePlacements(w, project.id, rows),
     );
   }
-  const originals = composition(from, sourceItemId, sourceRow);
+  const originals = composition(from, data.sourceItemId, sourceRow);
   if (originals.some((row) => linked.has(row.item_id)))
     throw Error(
       "This assembly contains a linked item. Add its original separately from the library.",
     );
-  return pinComposition(
-    db,
-    input,
-    project,
-    source,
-    from,
-    to,
-    originals,
-    links,
-    data,
-  );
+  return pinComposition(db, input, project, context, originals, data);
 }

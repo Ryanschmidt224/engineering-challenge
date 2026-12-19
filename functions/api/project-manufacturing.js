@@ -30,6 +30,7 @@ async function validateAssignments(db, env, owner, item, operations) {
     "id",
     "title",
     "source",
+    "department",
     "assigneeId",
     "assignee",
     "vendorId",

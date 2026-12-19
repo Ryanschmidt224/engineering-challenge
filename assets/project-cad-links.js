@@ -4,16 +4,19 @@ import {
   cadDetails,
   cadFileTypeLabel,
   normalizeCadLinks,
+  localCadDetails,
 } from "./cad-link-model.js";
 import { cadLinkEditor } from "./cad-link-editor.js";
-import { partLabel } from "./project-presentation.js";
+import { partLabel, revisionLetter } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { field, node } from "./workshop-ui.js";
 import { editable, detailsFor } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
 import { localAccess } from "./cad-helper-ui.js";
-import { cadAccess, cadLinkAnchor, cadLinkRows } from "./cad-link-view.js";
+import { cadLinkAnchor } from "./cad-link-view.js";
+import { readControl } from "./part-page-mode.js";
+import { vendorHistory } from "./cad-vendor-history.js";
 import {
   addDrawingButton,
   cadDrawings,
@@ -52,8 +55,7 @@ function partCadSources(state, filesByItem, drawingsByItem) {
     const links = normalizeCadLinks(item.fields.cad_links || []);
     const files = filesByItem.get(item.id) || [];
     const drawings = drawingsByItem.get(item.id) || [];
-    if (links.length || files.length || drawings.length)
-      sources.set(item.id, { item, placement, links, files, drawings });
+    sources.set(item.id, { item, placement, links, files, drawings });
   }
   return [...sources.values()].sort((a, b) =>
     partLabel(a.item).localeCompare(partLabel(b.item), undefined, {
@@ -85,78 +87,238 @@ function watchDropbox(section, link, update) {
   else section.root.addEventListener("toggle", refresh);
 }
 
-function projectCadTable(ctx, section, links, drawings, parts, linkActions) {
-  let rendered = false;
-  function render() {
-    if (!section.root.open || rendered) return;
-    rendered = true;
-    section.root.removeEventListener("toggle", render);
-    if (!links.length && !drawings.length && !parts.length) {
-      section.body.append(
-        node("p", "No CAD files or folders recorded.", "muted"),
+function cadPanel(title, entries, add, label) {
+  const panel = window.BSUI.section({
+    title,
+    open: true,
+    quiet: true,
+    count: entries.length,
+    countLabel: [label, label + "s"],
+  });
+  panel.aside.append(add);
+  return panel;
+}
+
+function sourceLink(ctx, source) {
+  return source
+    ? readControl(
+        button(
+          partLabel(source.item),
+          () =>
+            ctx.navigate(
+              ctx.projectId,
+              source.item.id,
+              "part",
+              source.placement.id,
+            ),
+          { variant: "quiet", small: true },
+        ),
+      )
+    : "Project";
+}
+
+function downloadLink(link) {
+  const url = new URL(link.url);
+  url.searchParams.delete("raw");
+  url.searchParams.set("dl", "1");
+  const anchor = node("a", "Download", "ui-button ui-button--small");
+  anchor.href = url.href;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  anchor.title = "Download the current Dropbox file";
+  return anchor;
+}
+
+function renderLinkTables(
+  ctx,
+  section,
+  sources,
+  { project, add, localAdd, linkActions },
+) {
+  const entries = sources.flatMap((source, index) =>
+    source.links.map((link) => ({ source, link, own: index === 0 })),
+  );
+  const data = entries.filter((row) => row.link.url),
+    shortcuts = entries.filter((row) => row.link.localPath);
+  const live = cadPanel("Live Dropbox downloads", data, add, "link"),
+    local = cadPanel(
+      "Local Dropbox shortcuts",
+      shortcuts,
+      localAdd,
+      "shortcut",
+    );
+  if (!data.length)
+    live.body.append(node("p", "No Dropbox links saved.", "muted"));
+  if (!shortcuts.length)
+    local.body.append(
+      node(
+        "p",
+        "No shortcuts saved. Choose a file or folder inside your synced Dropbox.",
+        "muted",
+      ),
+    );
+  if (shortcuts.length) {
+    const setup = node("a", "Windows setup");
+    setup.href = "/website-settings.html#dropbox";
+    setup.target = "_blank";
+    setup.rel = "noopener";
+    local.aside.prepend(setup);
+  }
+  function rowActions(target, link, command, isLocal, own) {
+    const actions = own
+      ? linkActions(link, isLocal)
+      : node("div", "", "cad-link-actions");
+    if (command) actions.prepend(command);
+    if (own && (!isLocal || !link.url))
+      flagField(
+        ctx,
+        section.root.dataset.section,
+        "cad:" + link.id,
+        link.description || link.dropboxName || link.localPath || link.name,
+        target,
+        actions,
       );
-      return;
-    }
+    return actions;
+  }
+  if (data.length) {
     const table = dataTable(
-      "Project CAD files",
-      ["Source", "File or folder", "Type"],
+      project ? "Project CAD files" : "Live Dropbox downloads",
+      project
+        ? ["Source", "File or folder", "Type"]
+        : ["File or folder", "Description", "Rev", "Action"],
       { striped: true },
     );
     table.root.classList.add("project-cad-table");
     table.root.tabIndex = 0;
     table.root.setAttribute("role", "region");
     table.root.setAttribute("aria-label", "CAD file list");
-    for (const link of links) {
-      const detail = resolvedLink(link);
-      const anchor = cadLinkAnchor(detail);
+    const outOfDate = new Set();
+    const placements =
+      !project &&
+      ctx.client.state.libraryItems?.find(
+        (row) =>
+          row.projectId === ctx.projectId && row.itemId === sources[0].item?.id,
+      )?.uses;
+    for (const { source, link, own } of data) {
+      const detail = resolvedLink(link),
+        anchor = cadLinkAnchor(detail);
       const cell = node("div");
       cell.append(anchor);
-      if (link.localPath) cell.append(localAccess(link));
-      cell.append(linkActions(link));
-      const row = table.append(["Project", cell, cadFileTypeLabel(detail)]);
-      flagField(
-        ctx,
-        "summary-cad-files",
-        "cad:" + link.id,
-        anchor.textContent,
-        row,
-        cell,
+      if (project) {
+        const label = [
+          link.description,
+          link.revision && "Rev " + link.revision,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        if (label) cell.append(node("div", label, "muted"));
+      }
+      const row = table.append(
+        project
+          ? [
+              sourceLink(ctx, own ? null : source),
+              cell,
+              cadFileTypeLabel(detail),
+            ]
+          : [
+              cell,
+              link.description || cadFileTypeLabel(detail),
+              link.revision || "—",
+              "",
+            ],
       );
-      watchDropbox(section, link, (updated) => {
-        anchor.textContent = updated.dropboxName || updated.name;
-        row.cells[2].textContent = cadFileTypeLabel(updated);
-      });
+      const actions = rowActions(
+        row,
+        link,
+        link.kind === "file" ? downloadLink(link) : null,
+        false,
+        own,
+      );
+      (project ? cell : row.cells[3]).append(actions);
+      const version =
+        source.item && revisionLetter(source.item.revision_level || 1);
+      if (version && link.revision && version !== link.revision.toUpperCase())
+        outOfDate.add(partLabel(source.item) + " uses Rev " + version + ".");
+      if (placements)
+        for (const use of placements) {
+          const current = revisionLetter(use.revision_level || 1);
+          if (
+            use.projectId !== ctx.projectId &&
+            current !== (link.revision?.toUpperCase() || version)
+          )
+            outOfDate.add(use.projectName + " uses Rev " + current + ".");
+        }
+      if (own)
+        watchDropbox(section, link, (updated) => {
+          anchor.textContent = updated.dropboxName || updated.name;
+          if (project || !link.description)
+            row.cells[project ? 2 : 1].textContent = cadFileTypeLabel(updated);
+        });
     }
-    for (const drawing of drawings) {
-      const cell = drawingLink(ctx, drawing);
-      const row = table.append(["Project", cell, "PDF drawing"]);
-      cell.append(drawingActions(ctx, section, row, drawing));
-    }
-    for (const { item, placement, links, files, drawings } of parts) {
-      const source = () =>
-        button(
-          partLabel(item),
-          () => ctx.navigate(ctx.projectId, item.id, "part", placement.id),
-          { variant: "quiet", small: true },
-        );
-      for (const link of links) {
-        const detail = resolvedLink(link);
-        table.append([source(), cadAccess(detail), cadFileTypeLabel(detail)]);
-      }
-      for (const drawing of drawings)
-        table.append([source(), drawingLink(ctx, drawing), "PDF drawing"]);
-      for (const file of files) {
-        const extension = file.name.match(/\.([a-z0-9_]{1,12})$/i)?.[1];
-        const type = extension
-          ? cadFileTypeLabel({ fileType: extension }) + " · existing upload"
-          : "Existing upload";
-        table.append([source(), fileLink(ctx, file), type]);
-      }
-    }
-    section.body.append(table.root);
+    if (outOfDate.size)
+      live.body.append(
+        node(
+          "p",
+          [...outOfDate].join(" ") +
+            " Check the revision before using a live file.",
+          "muted",
+        ),
+      );
+    live.body.append(table.root);
   }
-  mountAttentionSummary(ctx, section, { prepare: render });
-  section.root.addEventListener("toggle", render);
+  if (shortcuts.length) {
+    const table = dataTable(
+      "Local Dropbox shortcuts",
+      [...(project ? ["Source"] : []), "Label", "File or folder", "Action"],
+      { striped: true },
+    );
+    for (const { source, link, own } of shortcuts) {
+      const access = localAccess({ ...link, url: "" });
+      const name = node("div", link.localPath.split("/").at(-1));
+      name.title = link.localPath;
+      const row = table.append([
+        ...(project ? [sourceLink(ctx, own ? null : source)] : []),
+        link.description || cadFileTypeLabel(localCadDetails(link)),
+        name,
+        access,
+      ]);
+      row.cells[row.cells.length - 1].append(
+        rowActions(row, link, null, true, own),
+      );
+    }
+    local.body.append(table.root);
+  }
+  section.body.append(live.root, local.root);
+  return data.length;
+}
+
+function projectUploads(ctx, section, sources, hasLinks) {
+  const entries = sources.filter(
+    (source) => source.drawings.length || source.files.length,
+  );
+  if (!entries.length) return;
+  const table = dataTable(
+    hasLinks ? "Saved CAD copies" : "Project CAD files",
+    ["Source", "File", "Type"],
+    { striped: true },
+  );
+  table.root.classList.add("project-cad-table");
+  for (const source of entries) {
+    const from = () => sourceLink(ctx, source.item ? source : null);
+    for (const drawing of source.drawings) {
+      const cell = drawingLink(ctx, drawing);
+      const row = table.append([from(), cell, "PDF drawing"]);
+      if (!source.item) cell.append(drawingActions(ctx, section, row, drawing));
+    }
+    for (const file of source.files) {
+      const extension = file.name.match(/\.([a-z0-9_]{1,12})$/i)?.[1];
+      const type = extension
+        ? cadFileTypeLabel({ fileType: extension }) + " · existing upload"
+        : "Existing upload";
+      table.append([from(), fileLink(ctx, file), type]);
+    }
+  }
+  section.body.append(node("h3", "Saved drawings and uploads"), table.root);
 }
 
 export function projectCadLinks(ctx, item = null) {
@@ -222,6 +384,13 @@ export function projectCadLinks(ctx, item = null) {
   const drawingsByItem = cadDrawings(state, filesById);
   const drawings = drawingsByItem.get(item?.id || null) || [];
   const parts = item ? [] : partCadSources(state, filesByItem, drawingsByItem);
+  const sources = [
+    { item, placement: { id: ctx.occurrenceId }, links, drawings, files },
+    ...parts,
+  ];
+  const sends = (state.cad_sends || []).filter(
+    (row) => !item || row.item_id === item.id,
+  );
   const section = window.BSUI.section({
     title: "CAD files",
     role: item ? "engineering-file" : "summary-cad-files",
@@ -229,6 +398,7 @@ export function projectCadLinks(ctx, item = null) {
       links.length +
       drawings.length +
       files.length +
+      sends.reduce((sum, row) => sum + row.payload.fileIds.length, 0) +
       parts.reduce(
         (total, part) =>
           total + part.links.length + part.files.length + part.drawings.length,
@@ -243,11 +413,20 @@ export function projectCadLinks(ctx, item = null) {
           id: crypto.randomUUID(),
           name: item ? partLabel(item) : projectLabel(ctx.client.state.project),
           kind: "file",
+          ...(item && !local
+            ? { revision: revisionLetter(item.revision_level || 1) }
+            : {}),
           url: "",
         };
     const collect = () => {
       if (!remove && !draft.url && !draft.localPath)
-        throw Error("Enter a Dropbox link or a local path.");
+        throw Error(
+          link
+            ? "Enter a Dropbox link or a local path."
+            : local
+              ? "Enter a path inside your Dropbox."
+              : "Paste a Dropbox share link.",
+        );
       const current = item
         ? ctx.client.state.items.find((row) => row.id === item.id)
         : null;
@@ -258,8 +437,24 @@ export function projectCadLinks(ctx, item = null) {
           : normalizeOverview(ctx.client.state.project.overview || {})
               .cadLinks || [],
       );
-      if (remove) next = next.filter((row) => row.id !== draft.id);
-      else {
+      if (remove) {
+        next = next.flatMap((row) => {
+          if (row.id !== draft.id) return [row];
+          if (!row.localPath || !row.url) return [];
+          const remaining = { ...row };
+          if (local) delete remaining.localPath;
+          else {
+            remaining.url = "";
+            delete remaining.dropboxName;
+            delete remaining.checkedAt;
+            Object.assign(
+              remaining,
+              applyCadDetails(remaining, localCadDetails(remaining)),
+            );
+          }
+          return [remaining];
+        });
+      } else {
         draft.name = item
           ? partLabel(current)
           : projectLabel(ctx.client.state.project);
@@ -312,8 +507,13 @@ export function projectCadLinks(ctx, item = null) {
         node(
           "p",
           "Remove “" +
-            draft.name +
-            "” from this page? The Dropbox file or folder is kept.",
+            (local ? draft.localPath : draft.dropboxName || draft.name) +
+            "” from this page? The Dropbox file or folder is kept." +
+            (draft.localPath && draft.url
+              ? local
+                ? " The web link remains."
+                : " The local shortcut remains."
+              : ""),
         ),
       );
     else {
@@ -321,22 +521,21 @@ export function projectCadLinks(ctx, item = null) {
         editor.fields,
         draft,
         item ? partLabel(item) : projectLabel(ctx.client.state.project),
+        link ? "edit" : local ? "local" : "live",
       );
     }
   };
-  const add = button("Add Dropbox link", () => edit());
+  const add = button("Add Dropbox link", () => edit(), { small: true });
   add.dataset.pageEdit = "";
-  const localAdd = button("Add local file", () => edit(null, false, true));
+  const localAdd = button("Add local file", () => edit(null, false, true), {
+    small: true,
+  });
   localAdd.dataset.pageEdit = "";
   const noteButton = button(note ? "Edit note" : "Add note", editNote);
   noteButton.dataset.pageEdit = "";
   window.BSUI.sectionActions(section.body, {
-    primary: add,
-    secondary: [
-      localAdd,
-      addDrawingButton(ctx, section, item?.id || null),
-      noteButton,
-    ],
+    primary: addDrawingButton(ctx, section, item?.id || null),
+    secondary: [noteButton],
   });
   if (note) {
     const row = window.BSUI.fieldRow("Note", note);
@@ -351,11 +550,11 @@ export function projectCadLinks(ctx, item = null) {
     );
     section.body.append(row.root);
   }
-  function linkActions(link) {
+  function linkActions(link, isLocal) {
     const actions = node("div", "", "cad-link-actions");
     for (const control of [
       button("Edit", () => edit(link), { variant: "quiet", small: true }),
-      button("Remove link", () => edit(link, true), {
+      button("Remove link", () => edit(link, true, isLocal), {
         variant: "quiet",
         small: true,
       }),
@@ -365,58 +564,48 @@ export function projectCadLinks(ctx, item = null) {
     }
     return actions;
   }
-  if (!item) {
-    projectCadTable(ctx, section, links, drawings, parts, linkActions);
-    return section.root;
-  }
-  mountAttentionSummary(ctx, section);
-  for (const link of links) {
-    const rows = cadLinkRows([resolvedLink(link)]);
-    const actions = linkActions(link);
-    rows.firstElementChild.append(actions);
-    const detail = resolvedLink(link);
-    flagField(
-      ctx,
-      "engineering-file",
-      "cad:" + link.id,
-      detail.dropboxName || detail.name,
-      rows.firstElementChild,
-      actions,
-    );
-    section.body.append(rows);
-    watchDropbox(section, link, (detail) => {
-      const updated = cadLinkRows([detail]);
-      rows
-        .querySelector(".cad-link-details")
-        .replaceWith(updated.querySelector(".cad-link-details"));
+  let rendered = false;
+  function render() {
+    if (rendered || (!section.root.open && !files.length)) return;
+    rendered = true;
+    section.root.removeEventListener("toggle", render);
+    section.body.append(vendorHistory(ctx, sources, sends, filesById, !item));
+    const hasLinks = renderLinkTables(ctx, section, sources, {
+      project: !item,
+      add,
+      localAdd,
+      linkActions,
     });
+    if (!item) {
+      projectUploads(ctx, section, sources, hasLinks);
+      return;
+    }
+    if (drawings.length) section.body.append(node("h3", "Saved PDF drawings"));
+    for (const drawing of drawings)
+      section.body.append(drawingRow(ctx, drawing, section));
+    if (files.length) {
+      const previous = node("details");
+      previous.append(
+        node("summary", "Previously uploaded files (" + files.length + ")"),
+        ...files.map((file) => {
+          const row = node("div", "", "project-field-with-flag");
+          row.append(fileLink(ctx, file));
+          return flagField(
+            ctx,
+            "engineering-file",
+            "upload:" + file.id,
+            file.name,
+            row,
+          );
+        }),
+      );
+      section.body.append(previous);
+    }
   }
-  for (const drawing of drawings)
-    section.body.append(drawingRow(ctx, drawing, section));
-  if (files.length) {
-    const previous = node("details");
-    previous.append(
-      node("summary", "Previously uploaded files (" + files.length + ")"),
-      ...files.map((file) => {
-        const row = node("div", "", "project-field-with-flag");
-        row.append(fileLink(ctx, file));
-        return flagField(
-          ctx,
-          "engineering-file",
-          "upload:" + file.id,
-          file.name,
-          row,
-        );
-      }),
-    );
-    section.body.append(previous);
-  }
-  section.body.append(
-    node(
-      "p",
-      "Project backups include saved PDFs, Dropbox links and relative paths. Linked files stay in Dropbox.",
-      "muted",
-    ),
-  );
+  mountAttentionSummary(ctx, section, { prepare: render });
+  // Existing engineering uploads must be reachable after restore even before
+  // the section is expanded. Dropbox metadata still waits for the first open.
+  if (files.length || section.root.open) render();
+  else section.root.addEventListener("toggle", render);
   return section.root;
 }

@@ -387,3 +387,71 @@ test("Reorder point accounts for committed work and proposes a new order only wh
   expect(await f.ready()).toEqual([]);
   expect(f.errors).toEqual([]);
 });
+
+test("Department queues and direct assignments stay independent across work orders and task filters", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}, info) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await f.release("WO-1001", 4);
+  await f.dialog.getByLabel("Department", { exact: true }).fill("Mill");
+  await f.dialog.getByLabel("Assigned to", { exact: true }).selectOption("");
+  await button(f.dialog, "Save changes").click();
+  await expect(f.chain.first()).toContainText("Mill queue");
+  await f.close();
+  await f.release("WO-1002", 3);
+  await f.close();
+  await page.goto("/tasks.html");
+  const rows = page.locator("li.tasks-row");
+  const department = page.getByRole("combobox", {
+    name: "Department",
+    exact: true,
+  });
+  const person = page.getByRole("combobox", { name: "Person", exact: true });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("In queue");
+  await department.fill("mi");
+  await department.press("ArrowDown");
+  await department.press("Enter");
+  await expect(department).toHaveValue("Mill");
+  await expect(rows).toHaveCount(1);
+  await person.fill("Ryan");
+  await expect(rows).toHaveCount(0);
+  await person.fill("Unassigned");
+  await person.press("Enter");
+  await expect(rows).toHaveCount(1);
+  await button(page, "Clear filters").click();
+  await button(rows.first(), "Assign person").click();
+  const route = page.getByRole("form", { name: "Assign Mill" });
+  await expect(button(route, "Through department")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await route.getByLabel("Assignment person").selectOption({ label: "Wyatt" });
+  await button(route, "Save assignment").click();
+  await expect(rows.first()).toContainText("Wyatt");
+  await expect(rows.last()).toContainText("Ryan");
+  await person.fill("wya");
+  await expect(rows).toHaveCount(1);
+  await person.press("Enter");
+  await department.fill("Mill");
+  await department.press("Enter");
+  await page.screenshot({ path: info.outputPath("task-department.png") });
+  await expect(rows.first()).toContainText("WO-1001");
+  await button(rows.first(), "Edit assignment").click();
+  await button(route, "Direct to person").click();
+  await button(route, "Save assignment").click();
+  await expect(rows).toHaveCount(0);
+  await department.clear();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Direct");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await button(rows.first(), "Edit assignment").click();
+  await button(route, "Through department").click();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  expect(f.errors).toEqual([]);
+});

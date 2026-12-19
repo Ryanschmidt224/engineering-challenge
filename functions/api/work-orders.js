@@ -1,5 +1,10 @@
 // One released copy of the part's routing owns its own handoffs. The enclosing
 // inventory commit guards both the order and its final stock movement on retry.
+import {
+  routedTo,
+  departmentName,
+} from "../../assets/manufacturing/departments.js";
+import { availableQueue, changeAssignment } from "./task-routing.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { manufacturingReferences } from "../../assets/manufacturing/model.js";
 import {
@@ -148,6 +153,14 @@ async function release(db, identity, state, command, team, now, revisions) {
     projectNumber: projectNumber(project),
     partName: item.name,
     partNumber: item.part_number,
+    ...(item.fields.variant?.original
+      ? {
+          originalPart: {
+            partNumber: item.fields.variant.original.part_number,
+            revision: item.fields.variant.original.revision_level,
+          },
+        }
+      : {}),
     unit,
     productId: source.productId,
     stockId,
@@ -182,6 +195,19 @@ function edit(state, order, op, command, team) {
   if (op.progress?.stage === "completed")
     fail("Completed operations cannot be changed.", 409);
   const locked = op.progress || linkedLine(state, order, op);
+  if (
+    command.department !== undefined &&
+    command.department !== (op.department || "")
+  ) {
+    if (locked)
+      fail(
+        "The assignment is locked after ordering or starting this operation.",
+        409,
+      );
+    const department = departmentName(command.department);
+    if (department) op.department = department;
+    else delete op.department;
+  }
   for (const [field, entries] of [
     ["assignee", team.people],
     ["vendor", team.vendors],
@@ -285,7 +311,7 @@ export async function applyWorkOrder(
   revisions,
 ) {
   const { action, workOrderId, opId } = command;
-  if (!identity.admin && action !== "advanceWorkOrder")
+  if (!identity.admin && !["advanceWorkOrder", "claim"].includes(action))
     fail("Only the owner can manage work orders.", 403);
   if (action === "releaseWorkOrder")
     return release(db, identity, state, command, team, now, revisions);
@@ -299,12 +325,14 @@ export async function applyWorkOrder(
       !identity.personId ||
       !op ||
       op !== current(order) ||
-      !team.people.some(
-        (person) =>
-          person.id === identity.personId &&
-          !person.archived &&
-          op.assigneeId === person.id,
-      ))
+      (action === "claim"
+        ? !availableQueue(identity, op, true)
+        : !team.people.some(
+            (person) =>
+              person.id === identity.personId &&
+              !person.archived &&
+              op.assigneeId === person.id,
+          )))
   )
     fail("Task unavailable.", 404);
   if (!order || !open(order))
@@ -330,7 +358,12 @@ export async function applyWorkOrder(
     order.cancelledBy = team.actorName;
   } else {
     if (!op) fail("Choose an operation from this work order.", 409);
-    if (action === "editWorkOrder") edit(state, order, op, command, team);
+    if (action === "claim" || action === "assign") {
+      if (linkedLine(state, order, op))
+        fail(409, "The operation is already linked to a purchase order.");
+      changeAssignment(identity, op, command, op === current(order));
+    } else if (action === "editWorkOrder")
+      edit(state, order, op, command, team);
     else if (action === "advanceWorkOrder")
       advance(state, order, op, command, team, now);
     else fail("Unknown work order action.");
@@ -339,9 +372,6 @@ export async function applyWorkOrder(
   const next = open(order) && current(order);
   return {
     workOrderId,
-    next:
-      identity.admin && next
-        ? (next.assignee || "Unassigned") + " · " + next.title
-        : "",
+    next: identity.admin && next ? routedTo(next) + " · " + next.title : "",
   };
 }

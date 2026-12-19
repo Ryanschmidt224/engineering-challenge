@@ -1,3 +1,5 @@
+import { departmentNames, departmentKey } from "./manufacturing/departments.js";
+import { taskFilter } from "./task-routing.js";
 import { node } from "./workshop-ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { initSiteHeader } from "./site-header.js";
@@ -109,6 +111,10 @@ function completeProduction(task, save) {
 }
 
 function outcome(task, undo, next, receipt) {
+  if (task.action === "claim")
+    return "Assigned to you · " + task.title + " · " + partName(task);
+  if (task.action === "assign")
+    return "Assignment saved · " + task.title + " · " + partName(task);
   if (task.action === "draftBatches")
     return (
       "Draft PO created for " +
@@ -162,7 +168,8 @@ function outcome(task, undo, next, receipt) {
 
 function showBoard(initial) {
   main.replaceChildren(byId("task-board").content.cloneNode(true));
-  const person = byId("person"),
+  const person = taskFilter(byId("person"), render),
+    department = taskFilter(byId("department"), render),
     project = byId("project"),
     search = byId("search");
   const error = byId("error"),
@@ -186,7 +193,7 @@ function showBoard(initial) {
     feedbackTimer;
   if (data.admin) initSiteHeader();
   else {
-    person.parentElement.remove();
+    byId("person").parentElement.remove();
     teamHeader(data.displayName || "Team member");
   }
 
@@ -200,17 +207,19 @@ function showBoard(initial) {
       writeScope(projectId);
     }
     if (data.admin) {
-      const names = data.people.map(
-        (p) => new Option(p.name + (p.archived ? " (archived)" : ""), p.id),
-      );
-      person.replaceChildren(
-        new Option("Everyone", ""),
-        new Option("Unassigned", "unassigned"),
-        ...names,
-      );
-      person.value = personId;
-      if (person.selectedIndex === -1) person.value = "";
+      const names = data.people.map((p) => [
+        p.id,
+        p.name + (p.archived ? " (archived)" : ""),
+      ]);
+      person.set([["unassigned", "Unassigned"], ...names], personId);
     }
+    department.set([
+      ["-", "No department"],
+      ...departmentNames(data.people, tasks).map((name) => [
+        "d:" + departmentKey(name),
+        name,
+      ]),
+    ]);
     const projects = new Map(
       tasks.map((task) => [task.projectId, projectName(task)]),
     );
@@ -263,7 +272,7 @@ function showBoard(initial) {
 
   function changeScope(projectId) {
     writeScope(projectId);
-    setFilters(projectId, person.value);
+    setFilters(projectId);
     render();
   }
 
@@ -274,10 +283,12 @@ function showBoard(initial) {
   function matches(task, text) {
     if (!matchesProject(task) || (itemId && task.itemId !== itemId))
       return false;
+    if (data.admin && !person.matches(task.assigneeId || "unassigned"))
+      return false;
     if (
-      data.admin &&
-      person.value &&
-      person.value !== (task.assigneeId || "unassigned")
+      !department.matches(
+        task.department ? "d:" + departmentKey(task.department) : "-",
+      )
     )
       return false;
     return (
@@ -288,6 +299,7 @@ function showBoard(initial) {
         task.vendor,
         task.title,
         task.assignee,
+        task.department,
         task.label,
         task.reference,
         task.orderNumber,
@@ -326,7 +338,13 @@ function showBoard(initial) {
     for (const task of tasks) {
       if (matches(task, query)) groups[task.bucket].push(task);
     }
-    clear.hidden = !(person.value || project.value || itemId || search.value);
+    clear.hidden = !(
+      person.active ||
+      department.active ||
+      project.value ||
+      itemId ||
+      search.value
+    );
     const fresh = groups.ready.filter((task) => isNewTask(data, task));
     for (const tab of tabs.children) {
       const key = tab.dataset.bucket;
@@ -406,7 +424,11 @@ function showBoard(initial) {
 
   // A background read that started before a write must never replace its result.
   async function reload(manual = false) {
-    if (refreshing || (saving && !manual)) return;
+    if (
+      refreshing ||
+      (!manual && (saving || results.querySelector(".tasks-assign")))
+    )
+      return;
     const current = ++generation;
     refreshing = true;
     refresh.disabled = true;
@@ -427,7 +449,7 @@ function showBoard(initial) {
           teamHeader(latest.displayName || "Team member");
         data = latest;
         tasks = visibleTasks(data);
-        setFilters(project.value, person.value);
+        setFilters(project.value);
         render();
       }
     } catch (cause) {
@@ -591,11 +613,18 @@ function showBoard(initial) {
   }
 
   const projectId = url.searchParams.get("project") || "";
-  setFilters(projectId, projectId || itemId ? "" : data.personId || "");
-  person.onchange = search.oninput = render;
+  setFilters(
+    projectId,
+    projectId || itemId || tasks.some((task) => task.department)
+      ? ""
+      : data.personId || "",
+  );
+  search.oninput = render;
   project.onchange = () => changeScope(project.value);
   clear.onclick = () => {
-    search.value = person.value = "";
+    search.value = "";
+    department.clear();
+    person.clear();
     changeScope("");
     search.focus();
   };

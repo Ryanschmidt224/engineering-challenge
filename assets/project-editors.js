@@ -9,11 +9,9 @@ import {
   partSourceChoices,
   partSourceLabel,
 } from "./project-sourcing.js";
-import { projectNumber } from "./project-identity.js";
-import { projectNameConfirmation } from "./project-name-confirmation.js";
 import { workshopPartEditor } from "./project-workshop-editor.js";
 import { libraryPicker } from "./project-library-picker.js";
-import { reviewItemName } from "./project-library-choice.js";
+import { placementBuild, reviewItemName } from "./project-library-choice.js";
 import {
   customFields,
   purchaseFields,
@@ -21,13 +19,12 @@ import {
   statusChoices,
 } from "./project-item-fields.js";
 import { identityNameLink } from "./project-identity-link.js";
-import { projectDeletionSection } from "./project-delete.js";
 import {
   containerName,
   partLabel,
   recordLabels,
 } from "./project-presentation.js";
-import { itemTypeLabel } from "./system-labels.js";
+import { itemTypeChoices, itemTypeLabel } from "./system-labels.js";
 import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
@@ -53,8 +50,6 @@ import {
   recordParentAllowed,
 } from "./project-instruction-model.js";
 import { recordAttachments } from "./project-record-attachments.js";
-import { automaticBackupSection } from "./project-backup-settings.js";
-import { websiteSettings, ownerChoices } from "./website-settings-client.js";
 export const detailsFor = (item) =>
   normalizeCustomItem({
     name: item.name,
@@ -283,7 +278,7 @@ function changeRows(changes) {
     );
   return area;
 }
-function placementFields(build) {
+function placementFields(build, item) {
   const display = editorGroup("Display options");
   const attentionNote = field(
     "Attention note",
@@ -292,16 +287,6 @@ function placementFields(build) {
     { type: "textarea" },
   );
   attentionNote.hidden = !build.attention;
-  const hidden = checkbox(
-    "Hide from feature tree?",
-    build.hidden,
-    (value) => (build.hidden = value),
-  );
-  fieldHelp(
-    hidden,
-    "Hide from feature tree",
-    "Hides this item from the normal feature tree without deleting it. Show hidden items to find it again.",
-  );
   const quantity = field(
       "Quantity",
       build.quantity,
@@ -323,9 +308,17 @@ function placementFields(build) {
       attentionNote.hidden = !value;
     }),
     attentionNote,
-    hidden,
   );
-  return display;
+  const update = () => {
+    if (item.kind === "code") {
+      quantity.remove();
+      unit.remove();
+    } else if (!quantity.parentElement) {
+      display.querySelector("legend").after(quantity, unit);
+    }
+  };
+  update();
+  return { display, update };
 }
 export function duplicatePart(ctx, item, occurrence) {
   editItem(ctx, null, occurrence, {
@@ -365,7 +358,7 @@ export function editItem(
         partLabel(item, item.name) +
           ". Edit the original item to change its engineering details.",
       ),
-      placementFields(build),
+      placementFields(build, item).display,
     );
     return;
   }
@@ -395,7 +388,7 @@ export function editItem(
   details.fields.specs ||= [];
   if (copyFrom) details.part_number = "";
   else if (!item && !assembly) details.fields.supply = "made";
-  const placement = () => ({ parentId, build: normalizeOccurrence(build) });
+  const placement = () => ({ parentId, build: placementBuild(details, build) });
   const collect = () =>
     reuseNumber
       ? {
@@ -418,7 +411,10 @@ export function editItem(
               : details,
           ),
           ...(item
-            ? { build: normalizeOccurrence(build), occurrenceId: occurrence.id }
+            ? {
+                build: placementBuild(details, build, occurrence),
+                occurrenceId: occurrence.id,
+              }
             : { ...placement(), assignNumber }),
         };
   const submitLabel = () => (reuseNumber ? "Add placement" : "Add part");
@@ -466,7 +462,7 @@ export function editItem(
     : "Save this new part to the project.";
   const container = editorGroup("Part identity"),
     part = editorGroup("Part details"),
-    display = placementFields(build);
+    { display, update: updatePlacement } = placementFields(build, details);
   if (!item)
     container.append(
       parentPicker(ctx, parentId, (value) => (parentId = value)),
@@ -542,6 +538,7 @@ export function editItem(
     );
   }
   const updateSource = () => {
+    updatePlacement();
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
     fromWorkshop.hidden = !physical;
@@ -565,12 +562,7 @@ export function editItem(
         updateSource();
       },
       {
-        options: [
-          { value: "part", label: "Part" },
-          { value: "tool", label: "Tool" },
-          { value: "document", label: "Document" },
-          { value: "code", label: "Code" },
-        ],
+        options: itemTypeChoices,
       },
     );
     type.querySelector("select").disabled = !!copyFrom;
@@ -1029,146 +1021,6 @@ export function retireInstruction(ctx, step) {
     }),
   );
 }
-const settingsDrafts = new WeakMap();
-export function projectSettings(ctx, { create = false, mount = null } = {}) {
-  const newProjectId = create ? crypto.randomUUID() : null;
-  const project = create
-      ? {
-          name: "",
-          prefix: "NR",
-          digits: 3,
-          owner_name: websiteSettings().defaultOwner,
-        }
-      : ctx.client.state.project,
-    draft = {
-      name: project.name,
-      prefix: project.prefix,
-      digits: project.digits,
-      owner_name: project.owner_name || "Ryan",
-    };
-  let saved = settingsDrafts.get(ctx.client);
-  if (mount && saved?.projectId === ctx.projectId)
-    Object.assign(draft, saved.draft);
-  else saved = { projectId: ctx.projectId, draft, revision: project.revision };
-  if (mount) settingsDrafts.set(ctx.client, { ...saved, draft });
-  const editor = editable(
-    ctx,
-    create ? "New project" : "Project settings",
-    create ? "Create project" : "Save settings",
-    () => draft,
-    async (data, token) => {
-      if (create) {
-        const projectId = newProjectId;
-        await ctx.client.write(projectId, "", "POST", data, null);
-        await ctx.navigate(projectId);
-      } else {
-        await ctx.client.write(ctx.projectId, "", "PATCH", data, token);
-        settingsDrafts.delete(ctx.client);
-      }
-    },
-    {
-      mount,
-      beforeSave: projectNameConfirmation(
-        ctx,
-        newProjectId || ctx.projectId,
-        () => name.querySelector("input"),
-        create ? null : project.name,
-      ),
-      initialRevision: mount
-        ? saved.revision
-        : (ctx.client.state?.project.revision ?? null),
-    },
-  );
-  if (mount)
-    editor.form.querySelectorAll("button").forEach((control) => {
-      if (control.textContent === "Cancel")
-        control.addEventListener(
-          "click",
-          () => settingsDrafts.delete(ctx.client),
-          { capture: true },
-        );
-    });
-  const preview = node("p", "", "muted"),
-    reserved = create
-      ? []
-      : (ctx.client.state.part_numbers || ctx.client.state.items).map(
-          (item) => item.part_number,
-        ),
-    updatePreview = () => {
-      if (create) return;
-      try {
-        preview.textContent =
-          "Next subassembly: " +
-          allocatePartNumber(draft, reserved, true) +
-          " · Next part: " +
-          allocatePartNumber(draft, reserved) +
-          ". Existing numbers stay unchanged.";
-      } catch (error) {
-        preview.textContent = error.message;
-      }
-    };
-  preview.dataset.numberPreview = "";
-  preview.setAttribute("aria-live", "polite");
-  editor.fields.append(
-    node(
-      "p",
-      create
-        ? "Project number is assigned automatically when saved."
-        : "Project number: " + projectNumber(project),
-      "muted",
-    ),
-  );
-  const name = field(
-      "Project name",
-      draft.name,
-      (value) => (draft.name = value),
-      { required: true },
-    ),
-    prefix = field("Number prefix", draft.prefix, (value) => {
-      draft.prefix = value;
-      updatePreview();
-    }),
-    digits = field(
-      "Minimum digits",
-      draft.digits,
-      (value) => {
-        draft.digits = value;
-        updatePreview();
-      },
-      { type: "number" },
-    );
-  name.querySelector("input").maxLength = 180;
-  prefix.querySelector("input").maxLength = 10;
-  digits.querySelector("input").min = 1;
-  digits.querySelector("input").max = 8;
-  digits.querySelector("input").step = 1;
-  editor.fields.append(
-    name,
-    node("p", "Project names can contain up to 180 characters.", "muted"),
-    prefix,
-    digits,
-    ...(!create ? [preview] : []),
-  );
-  updatePreview();
-  prefix.before(
-    field(
-      "Project owner",
-      draft.owner_name,
-      (value) => (draft.owner_name = value),
-      {
-        options: ownerChoices([draft.owner_name]).map((value) => ({
-          value,
-          label: value,
-        })),
-      },
-    ),
-  );
-  if (!create)
-    editor.fields.append(
-      automaticBackupSection(ctx),
-      projectDeletionSection(ctx, project),
-    );
-}
 export function confirmAction(ctx, title, message, label, save) {
   const editor = editable(
     ctx,
@@ -1271,6 +1123,7 @@ export function placementEditor(
       parentId: occurrence.parent_id || parentId,
       build: buildFor(occurrence),
     };
+  const software = tree.definitions.get(occurrence.item_id).kind === "code";
   const editor = editable(
     ctx,
     "Move placement",
@@ -1288,7 +1141,9 @@ export function placementEditor(
   editor.fields.append(
     node(
       "p",
-      "Placements of the same part share engineering details. Each placement has its own quantity, location and build status.",
+      software
+        ? "Each placement has its own location and build status."
+        : "Placements of the same part share engineering details. Each placement has its own quantity, location and build status.",
     ),
     parentPicker(
       ctx,
@@ -1298,11 +1153,14 @@ export function placementEditor(
         .subtree(occurrence.id, { includeRemoved: true })
         .map((row) => row.id),
     ),
-    field(
-      "Quantity",
-      draft.build.quantity,
-      (value) => (draft.build.quantity = value),
-      { type: "number" },
-    ),
   );
+  if (!software)
+    editor.fields.append(
+      field(
+        "Quantity",
+        draft.build.quantity,
+        (value) => (draft.build.quantity = value),
+        { type: "number" },
+      ),
+    );
 }

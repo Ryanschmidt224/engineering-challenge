@@ -91,6 +91,7 @@ export function publicDirectory({ revision, ownerPersonId, people, vendors }) {
     ownerPersonId,
     people: people.map((person) => {
       const entry = publicEntry(person);
+      if (person.departments?.length) entry.departments = person.departments;
       if (person.credentials) {
         entry.email = person.credentials.email;
         entry.access = "active";

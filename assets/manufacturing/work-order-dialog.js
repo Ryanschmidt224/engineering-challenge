@@ -1,3 +1,6 @@
+import { routedTo } from "./departments.js";
+import { departmentInput } from "./department-input.js";
+import { revisionLetter } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { orderAction, orderHelp } from "./visibility.js";
@@ -107,6 +110,18 @@ function generalPage({
   const person = member(state.team, op);
   const vendor = outside && source(state.team, op);
   const table = node("div", "", "wo-values");
+  if (order.originalPart)
+    property(
+      table,
+      "Starting part",
+      order.originalPart.partNumber +
+        " Rev " +
+        revisionLetter(order.originalPart.revision) +
+        " × " +
+        order.quantity +
+        " " +
+        order.unit,
+    );
   function add(label, key, control, value) {
     if (!control) return property(table, label, value);
     const initial = control.value;
@@ -129,6 +144,18 @@ function generalPage({
     property(table, label, cell(label, control, value || "—"));
   }
   const name = person?.name || op.assignee || "Unassigned";
+  add(
+    "Department",
+    "department",
+    !locked &&
+      departmentInput(
+        sheet,
+        op.department,
+        state.team.people,
+        order.operations,
+      ),
+    op.department || "Direct to person",
+  );
   add(
     "Assigned to",
     "assigneeId",
@@ -413,7 +440,7 @@ export function openWorkOrder({
       const complete = row.progress?.stage === "completed";
       return {
         complete,
-        owner: member(state.team, row)?.name || row.assignee || "Unassigned",
+        owner: routedTo(row, member(state.team, row)),
         vendor:
           row.source === "outside"
             ? source(state.team, row)?.name || row.vendor || "Unassigned"

@@ -142,13 +142,22 @@ export async function projectLibraryChoice(
   });
 }
 
+// Internal placements need numeric defaults. Preserve legacy software values on
+// edits; don't copy the physical item's draft quantity into a software placement.
+export function placementBuild(item, build, saved = null) {
+  return normalizeOccurrence(
+    item.kind === "code"
+      ? { ...build, quantity: saved?.quantity, unit: saved?.unit }
+      : build,
+  );
+}
 export function libraryPlacement(source, { parentId, build }) {
   return {
     sourceProjectId: source.projectId,
     sourceItemId: source.itemId,
     sourceOccurrenceId: source.occurrenceId,
     parentId,
-    build: normalizeOccurrence(build),
+    build: placementBuild(source, build),
   };
 }
 

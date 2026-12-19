@@ -1,0 +1,82 @@
+.part-variants {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-variants [role="alert"]:empty {
+  display: none;
+}
+.part-variant-actions,
+.part-variant-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.part-variant-position {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+  font-size: var(--text-small);
+}
+.part-variant-position select {
+  max-width: min(30rem, 100%);
+}
+.part-variant-tabs {
+  border-bottom: 1px solid var(--color-border);
+  margin-top: 0;
+  margin-bottom: var(--space-3);
+}
+.part-variant-tabs .ui-button {
+  border-radius: 0;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+}
+.part-variant-tabs .ui-button[aria-pressed="true"] {
+  border-bottom-color: var(--color-info);
+  color: var(--color-info);
+}
+.part-variant-table {
+  min-width: 36rem;
+  font-size: var(--text-small);
+}
+.part-variant-table th {
+  background: var(--color-header);
+}
+.part-variant-table .ui-button {
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+  padding-inline-start: 0;
+}
+.part-variant-table td:first-child {
+  width: 24%;
+}
+.part-variant-table tr.part-variant-selected td {
+  background: var(--color-selected);
+}
+.part-variant-table .part-variant-selected td:first-child {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+.part-variant-table td:nth-last-child(-n + 2) {
+  white-space: nowrap;
+}
+.part-variant-editor {
+  max-width: 45rem;
+}
+.part-variant-editor .muted {
+  font-size: var(--text-small);
+  margin-block: var(--space-2);
+}
+.part-variant-editor .field-row[hidden] {
+  display: none;
+}
+
+.project-main [data-section="details"] .part-variant-away {
+  display: none;
+}
+.part-variants .ui-table-scroll {
+  margin-block: var(--space-2);
+}

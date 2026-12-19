@@ -119,9 +119,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await expect(user).toHaveURL(/\/tasks\.html$/);
     await expect(user.getByText(/Base plate$/)).toBeVisible();
     await expect(user.getByRole("navigation")).toHaveCount(0);
-    await expect(
-      user.getByRole("combobox", { name: "Assigned to" }),
-    ).toHaveCount(0);
+    await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
     for (const path of [
       "/api/team",
       part.base + "/state",
@@ -166,11 +164,9 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     const row = user.locator('[data-task-id="' + coat.id + '"]');
     await expect(row).toContainText("Waiting for");
     await page.goto("/tasks.html");
-    await expect(
-      page
-        .getByRole("combobox", { name: "Assigned to" })
-        .locator("option:checked"),
-    ).toHaveText("Ryan");
+    await expect(page.getByRole("combobox", { name: "Person" })).toHaveValue(
+      "Ryan",
+    );
     await button(page, "Complete").click();
     await expect(page.locator("#feedback")).toContainText("Wes · Anodize");
     await button(user, "Refresh").click();
@@ -198,9 +194,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await expect(
       page.locator('[data-task-id="' + inspect.id + '"]'),
     ).toContainText("New");
-    await page
-      .getByRole("combobox", { name: "Assigned to" })
-      .selectOption({ label: "Everyone" });
+    await page.getByRole("combobox", { name: "Person" }).clear();
     await button(page, "Completed").click();
     const done = page.locator('[data-task-id="' + coat.id + '"]');
     await expect(done).toContainText("Wes");

@@ -1,7 +1,7 @@
 import { partLabel } from "./project-presentation.js";
 import { listCard, node } from "./workshop-ui.js";
 
-// Rendered rows already respect the visibility settings and follow tree order.
+// All active rows follow tree order, including older placements marked hidden.
 // They include the descendants of collapsed assemblies, each in its own place.
 function searchEntries(tree, rows) {
   return Array.from(rows.keys(), (id) => {

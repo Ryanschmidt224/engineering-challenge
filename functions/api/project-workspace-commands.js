@@ -1,3 +1,4 @@
+import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {configuredOwner} from "./website-settings.js";
 import {numberPlan} from "./project-part-numbers.js";
 import {legacyRecordContext} from "../../assets/project-record-context.js";
@@ -18,19 +19,29 @@ export async function unchanged(db,project,input){
 }
 const linkedDefinition="EXISTS(SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?)";
 const sharedSource="EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=? AND source_item_id=?)";
+// Keep the category with the backed-up overview. A settings save from an
+// older client must leave the existing category and other overview fields alone.
+function withCategory(raw,category){
+ if(category===undefined)return raw;
+ const saved=normalizeOverview(raw);
+ if(category===(saved.category||""))return raw;
+ return JSON.stringify(normalizeOverview({...saved,category}));
+}
 export async function createProject(db,input,data){
  const name=text(data.name,180,"Project name",true),prefix=text(data.prefix===undefined?"NR":data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  if(input.expectedRevision!==null)throw Error("A new project requires expectedRevision: null.");
- return commitProjectCommand(db,input,w=>{w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,revision:w.revision,created_at:w.createdAt});return {projectId:input.projectId};});
+ const overview=withCategory("{}",data.category);
+ return commitProjectCommand(db,input,w=>{w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});return {projectId:input.projectId};});
 }
 export async function editProject(db,input,project,data){
  const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner_name=await configuredOwner(db,data.owner_name===undefined?project.owner_name:data.owner_name,project.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
- if(name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
- return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
+ const overview=withCategory(project.overview,data.category);
+ if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
+ return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
-export async function createItem(db,input,project,data,{from=null,selectionPlan=null}={}){
+export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project}={}){
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
@@ -42,9 +53,13 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
   ...draft,
   ...(original?{kind:original.kind,source:original.source,is_tool:original.is_tool,is_assembly:false}:{}),
   part_number:automatic
-   ?allocatePartNumber(project,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
+   ?allocatePartNumber(numbering,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
    :draft?.part_number,
  });
+ if(details.fields.variant&&!variantGuard){
+  if(!from)throw Error("Use the original part to create a configuration or modification.");
+  delete details.fields.variant;
+ }
  const build=normalizeOccurrence(data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
  numbers.checkNumber(details.part_number);
  if(!from&&!selectionPlan&&data.confirmDuplicateName!==true)numbers.checkName(details.name);
@@ -53,7 +68,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  const selection=selectionPlan?.selection||copiedSelection;
  const configuration=await configurationPlan(db,project,item,occurrence,file,{selection:selection?{...selection,id:itemId,project_id:project.id}:null});
  return commitProjectCommand(db,input,w=>{
-  numbers.guard(w);
+  numbers.guard(w);variantGuard?.(w);
   w.insert("engine_items",{id:itemId,project_id:project.id,...storedItem(details),created_at:w.createdAt});
   w.insert("engine_occurrences",{id:occurrenceId,project_id:project.id,item_id:itemId,...storedBuild(build),parent_id,sort_order:tree.placements.size});
   if(file)addFileLinks(w,project.id,{item_id:itemId},[file],"engineering");
@@ -61,9 +76,16 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
   configuration.write(w);if(selectionPlan)addFileLinks(w,project.id,{configuration_id:configuration.id},selectionPlan.files);return {itemId,occurrenceId,configurationId:configuration.id};
  });
 }
-export async function editItem(db,input,project,itemId,data,{revision=false}={}){
+export async function editItem(db,input,project,itemId,data,{revision=false,variantGuard=null}={}){
  const context=await itemContext(db,project.id,itemId,{occurrenceId:data.occurrenceId,requireOccurrence:true}),before=itemDetails(context.item),oldBuild=buildDetails(context.occurrence);
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);
+ if(!variantGuard){
+  if(after.fields.variant&&!same(before.fields.variant||null,after.fields.variant))throw new CommandConflict("Use the configuration editor to change the part relationship.");
+  if(before.fields.variant){
+   if(after.is_tool||after.kind!=="part")throw Error("Keep this configuration as a part.");
+   after.fields.variant=before.fields.variant;
+  }
+ }
  const changes=diffProjectItems(before,after,oldBuild,build);
  if(!!after.is_assembly!==!!before.is_assembly)throw Error("Part and subassembly identities cannot be converted after creation.");
  const renumbered=after.part_number!==before.part_number;
@@ -84,6 +106,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false}={})
  let next=await configurationPlan(db,project,{...context.item,...after,...(revision?{revision_level:level+1}:{})},{...context.occurrence,...build},file,{cache:prior.cache});
  if(same(prior.snapshot,next.snapshot))next=prior;
  return commitProjectCommand(db,input,w=>{
+  variantGuard?.(w);
   if(editDefinition)w.require("NOT "+linkedDefinition,project.id,itemId);
   if(renumbered){w.require("NOT "+sharedSource,project.id,itemId);numbers.guard(w);}
   if(capture)capture.write(w);

@@ -19,7 +19,7 @@ function codeText(value, max, label) {
 
 export function normalizeCodeDetails(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
-    throw Error("Invalid code details.");
+    throw Error("Invalid software details.");
   const details = {};
   for (const [key, label, max] of codeSetupFields) {
     const text = codeText(value[key] ?? "", max, label);
@@ -27,11 +27,11 @@ export function normalizeCodeDetails(value) {
   }
   const sources = value.sources ?? [];
   if (!Array.isArray(sources) || sources.length > maxCodeSources)
-    throw Error("Use at most " + maxCodeSources + " code files and links.");
+    throw Error("Use at most " + maxCodeSources + " software files and links.");
   if (sources.length)
     details.sources = sources.map((source) => {
       if (!source || typeof source !== "object" || Array.isArray(source))
-        throw Error("Invalid code source.");
+        throw Error("Invalid software source.");
       const name = codeText(source.name, 240, "Source name");
       if (!name || !codeSourceRoles.includes(source.role))
         throw Error("Enter a source name and choose its role.");

@@ -2,6 +2,7 @@ import { node } from "./workshop-ui.js";
 import { configurationView } from "./project-information.js";
 import { revisionLetter } from "./project-presentation.js";
 import { readControl } from "./part-page-mode.js";
+import { partVariants } from "./part-variants.js";
 
 export function libraryReference(ctx, item) {
   const state = ctx.client.state;
@@ -14,7 +15,12 @@ export function libraryReference(ctx, item) {
   const params = new URLSearchParams({ project: projectId, item: itemId });
   const usage = node("a", "Where used");
   usage.href = "/items.html?" + params;
-  const original = node("a", "Open original", "ui-button");
+  const original = node(
+    "a",
+    item.fields.variant?.original ? "Open modified item" : "Open original",
+    "ui-button",
+  );
+  if (source?.variant) params.set("show", "details");
   if (source?.occurrenceId) params.set("occurrence", source.occurrenceId);
   original.href = "/project.html?" + params;
   return { pin, source, usage, original };
@@ -26,6 +32,9 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
   const identity = node("div", "", "project-part-identity");
   const version = revisionLetter(item.revision_level || 1);
   const source = ref.source;
+  const linkedName = item.fields.variant?.original
+    ? "modified item"
+    : "original";
   const current = source && revisionLetter(source.revision_level || 1);
   const actions = node("div", "", "ui-actions");
   identity.append(
@@ -36,9 +45,11 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
         ? "This project uses revision " +
             version +
             (current && current !== version
-              ? ". The original is now at revision " + current
+              ? ". The " + linkedName + " is now at revision " + current
               : "") +
-            ". Open the original for files, instructions and engineering changes."
+            ". Open the " +
+            linkedName +
+            " for files, instructions and engineering changes."
         : "Archived placement · Revision " +
             version +
             ". You can reuse this item from Items or restore its placement from History.",
@@ -56,7 +67,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
   if (controls) header.append(controls);
   panel.append(header);
   const details = window.BSUI.section({
-    title: "Part details",
+    title: item.kind === "code" ? "Software details" : "Part details",
     role: "details",
     open: true,
   });
@@ -65,5 +76,6 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
       includeBuild: false,
     }),
   );
+  if (controls) partVariants(ctx, item, details, ref);
   return [panel, details.root];
 }

@@ -8,9 +8,14 @@ for(const width of [390,1440])test('approved New part workflow persists tool, so
  await openProjectNavigation(page);
  await page.getByRole("button",{name:"New part",exact:true}).click();
  const editor=page.getByRole('dialog',{name:'New part',exact:true});await expect(editor).toBeVisible();
- await editor.getByLabel('Item type',{exact:true}).selectOption('code');await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
+ await expect(editor.getByLabel('Hide from feature tree?')).toHaveCount(0);
+ await editor.getByLabel('Item type',{exact:true}).selectOption({label:'Software'});
+ await expect(editor.getByLabel('Quantity',{exact:true})).toHaveCount(0);
+ await expect(editor.getByLabel('Unit',{exact:true})).toHaveCount(0);await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
  await editor.getByLabel('Item type',{exact:true}).selectOption('document');await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
  await editor.getByLabel('Item type',{exact:true}).selectOption('tool');
+ await expect(editor.getByLabel('Quantity',{exact:true})).toBeVisible();
+ await expect(editor.getByLabel('Unit',{exact:true})).toBeVisible();
  const source=editor.getByLabel('Part source',{exact:true});
  await expect(source.locator('option')).toHaveText(['Made in house','Made to order by vendor','Purchased off the shelf']);
  const purchaseType=width===390?'made_to_order':'off_the_shelf';
