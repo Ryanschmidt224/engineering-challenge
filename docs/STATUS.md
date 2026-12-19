@@ -6,7 +6,9 @@ Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 
-The Workshop control beside an item name adds, removes or restores its listing. Unlisting preserves specifications, suppliers, files, stock and saved project placements. Projects default to reusing the numbered item and offer a separate copy when needed. Earlier copies stay independent. Sign-in and permissions are unchanged.
+The **+** under **Where used** offers **Add to project** and **Add to Workshop**. For a listed product, choose **Edit Workshop listing** to change its visibility. Choosing **Add to Workshop** preselects the checkbox and waits for **Save**. Unlisting preserves specifications, suppliers, files, stock and saved project placements. Projects default to reusing the numbered item and offer a separate copy when needed. Earlier copies stay independent. Sign-in and permissions are unchanged.
+
+Add to project can place an item at the top level or inside an active subassembly. When the same physical item is already there, choose whether to increase one existing quantity or create a separate placement. The quantity is per parent. Inventory stays unchanged. The directory refreshes in place with an Open project link to the saved placement.
 
 The November 29 maintenance checkpoint was #191 (`0846106c7f3fbcc94e980e539b3210e21e51b431`), completing instruction deletion with exclusively owned contents. All 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. The release PR owns exact source, checks and production deployment evidence.
 

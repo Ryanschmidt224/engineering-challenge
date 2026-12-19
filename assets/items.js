@@ -3,11 +3,8 @@ import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
 import { projectLabel } from "./project-identity.js";
 import { genericPartNameLimit } from "./project-item-model.js";
-import {
-  libraryPlacement,
-  placementSummary,
-  projectLibraryChoice,
-} from "./project-library-choice.js";
+import { projectLibraryChoice } from "./project-library-choice.js";
+import { placementEditor } from "./item-placement.js";
 import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
@@ -33,6 +30,7 @@ const { button } = window.BSUI,
   count = document.querySelector("#items-count"),
   empty = document.querySelector("#items-empty"),
   error = document.querySelector("#items-error"),
+  success = document.querySelector("#items-success"),
   create = document.querySelector("#new-item"),
   dialog = document.querySelector("#item-editor"),
   form = dialog.querySelector("form"),
@@ -84,7 +82,7 @@ function setupTable(params) {
   });
 }
 
-function render() {
+function render(pageSize = 100) {
   const params = new URLSearchParams(location.search);
   const selected = params.get("item") && {
     itemId: params.get("item"),
@@ -115,6 +113,7 @@ function render() {
   table(visible, {
     projectName,
     expanded: !!selected,
+    pageSize,
     href: workspace,
     workshop,
     add: projects.size ? addToProject : null,
@@ -155,6 +154,11 @@ function showError(region, problem) {
 async function load() {
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
+  // Keep the existing page of a long directory visible after a placement.
+  const pageSize = Math.max(
+    100,
+    list.querySelectorAll("tr > td:first-child:not([colspan])").length,
+  );
   const controls = [search, usage, typeFilter, create];
   for (const control of controls) control.disabled = true;
   try {
@@ -183,9 +187,11 @@ async function load() {
     usage.value = params.get("usage") || "";
     if (usage.selectedIndex < 0) usage.value = "";
     search.value = params.get("q") || "";
-    render();
+    render(pageSize);
     for (const control of controls) control.disabled = false;
     openRequestedEditor(params);
+    list.inert = false;
+    return true;
   } catch (problem) {
     showError(error, problem);
     error.append(button("Retry", load));
@@ -226,6 +232,7 @@ function edit(
   controls,
   save,
   done = (url) => location.assign(url),
+  review = null,
 ) {
   dialog.querySelector("h2").textContent = title;
   submit.textContent = label;
@@ -247,7 +254,10 @@ function edit(
       showError(feedback, problem);
       // Keep the form open. A newer project token or duplicate-name warning
       // must be reviewed on a deliberate subsequent submission.
-      if (problem.status === 409) await load();
+      if (problem.status === 409 && (await load()) && review) {
+        const message = review({ items, projects });
+        feedback.textContent = message;
+      }
     } finally {
       finish();
       fields.disabled = cancel.disabled = submit.disabled = false;
@@ -375,8 +385,8 @@ function newItem(include = false, familyId = "") {
   );
 }
 
-function editMembership(item) {
-  const membership = membershipForm({ item }),
+function editMembership(item, checked = item.workshopListed) {
+  const membership = membershipForm({ item, checked }),
     pending = new Map();
   edit(
     "Workshop listing",
@@ -425,104 +435,33 @@ function editMembership(item) {
 }
 
 function addToProject(item) {
-  const destinations = [...projects.values()],
-    fromWorkshop = catalogOnly(item);
-  let projectId = projects.has(usage.value)
-      ? usage.value
-      : destinations.length === 1
-        ? destinations[0].id
-        : "",
-    quantity = 1,
-    unit = "",
-    keepUnit = false;
-  const note = node("p", "", "muted"),
-    project = field("Project", projectId, select, {
-      required: true,
-      options: [
-        { value: "", label: "Choose a project" },
-        ...destinations.map((p) => ({ label: projectLabel(p), value: p.id })),
-      ],
-    });
-  const amount = field("Quantity", quantity, (value) => (quantity = value), {
-      type: "number",
-      required: true,
-    }),
-    unitField = field("Unit", unit, (value) => {
-      unit = value;
-      keepUnit = true;
-    });
-  function select(value) {
-    projectId = value;
-    note.textContent = fromWorkshop
-      ? "Assigns a new item number and copies the current Workshop specifications."
-      : value
-        ? placementSummary(item, value)
-        : "";
-    if (!keepUnit) {
-      unit =
-        item.uses.find((use) => use.projectId === value)?.unit ||
-        item.uses.find((use) => use.occurrenceId === item.occurrenceId)?.unit ||
-        (item.stock?.length === 1 && item.stock[0].unit) ||
-        "pcs";
-      unitField.querySelector("input").value = unit;
-    }
-  }
-  note.setAttribute("aria-live", "polite");
-  select(projectId);
-  amount.querySelector("input").min = "0";
-  unitField.querySelector("input").maxLength = 32;
-  edit(
-    "Add to project",
-    "Add to project",
-    [
-      node(
-        "legend",
-        fromWorkshop
-          ? [item.name, item.manufacturer, item.mpn && "MPN " + item.mpn]
-              .filter(Boolean)
-              .join(" · ")
-          : partLabel(item, item.name),
-      ),
-      project,
-      note,
-      ...(item.kind === "code" ? [] : [amount, unitField]),
-    ],
-    async () => {
-      const destination = projects.get(projectId);
-      if (!destination) throw Error("Choose an available project.");
-      // Reuse an existing numbered item even if it originated in Workshop.
-      // Only the first placement of a catalog-only product needs a snapshot.
-      let source = item;
-      if (fromWorkshop) {
-        const choice = await projectLibraryChoice(
-          items.filter((row) => !catalogOnly(row)),
-          item.name,
-          { projectId },
-        );
-        if (!choice) return null;
-        if (typeof choice === "object") source = choice;
-      }
-      const placement = { parentId: null, build: { quantity, unit } };
-      const result = await client.write(
-        projectId,
-        catalogOnly(source) ? "/workshop-items" : "/library-items",
-        "POST",
-        catalogOnly(source)
-          ? {
-              ...placement,
-              selection: {
-                familyId: source.familyId,
-                productId: source.productId,
-                expectedFamilyRevision: source.expectedFamilyRevision,
-                expectedProductRevision: source.expectedProductRevision,
-              },
-            }
-          : libraryPlacement(source, placement),
-        destination.revision,
-      );
-      return workspace({ ...result, projectId });
-    },
-  );
+  success.replaceChildren();
+  placementEditor(item, {
+    items,
+    projects,
+    projectFilter: usage.value,
+    client,
+    edit,
+    onPlaced,
+  });
+}
+
+async function onPlaced(result) {
+  // Show a confirmed write independently of the refresh. If the refresh
+  // fails, Retry only reads the directory and never adds the item twice.
+  const open = node("a", "Open project");
+  open.href = workspace(result);
+  const dismiss = button("Dismiss", () => success.replaceChildren(), {
+    small: true,
+  });
+  const summary = node("span", result.message);
+  summary.title = result.message;
+  success.replaceChildren(summary, open, dismiss);
+  const scroll = list.closest(".items-scroll");
+  const left = scroll.scrollLeft;
+  list.inert = true;
+  if (await load()) client.acknowledge(result.projectId);
+  scroll.scrollLeft = left;
 }
 
 create.onclick = () => newItem();
