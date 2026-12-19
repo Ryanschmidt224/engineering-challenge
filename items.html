@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Items — Building Schmidt</title>
+    <title>Parts — Building Schmidt</title>
     <link rel="stylesheet" href="assets/base.css" />
     <link rel="stylesheet" href="assets/theme.css" />
     <link rel="stylesheet" href="assets/ui-kit.css" />
@@ -17,7 +17,10 @@
     <header class="ui-site-header" data-site-header="items"></header>
     <main class="ui-page items-page">
       <div class="items-heading">
-        <h1>Items</h1>
+        <h1>Parts</h1>
+        <a class="ui-button ui-button--quiet" href="/workshop.html?new=product"
+          >New Workshop product</a
+        >
         <button
           class="ui-button ui-button--primary"
           type="button"
@@ -60,9 +63,23 @@
               disabled
               type="search"
               aria-label="Search items"
-              placeholder="Name or item number…"
+              placeholder="Name, number or MPN…"
             />
           </label>
+          <select
+            id="items-type"
+            aria-label="Item type"
+            class="ui-control"
+            disabled
+          >
+            <option value="">All types</option>
+            <option>Part</option>
+            <option>Modification</option>
+            <option>Subassembly</option>
+            <option>Tool</option>
+            <option>Document</option>
+            <option>Software</option>
+          </select>
           <select
             id="items-usage"
             aria-label="Project"
@@ -70,6 +87,7 @@
             disabled
           >
             <option value="">All items</option>
+            <option value="workshop">Workshop products</option>
             <option value="unused">No project</option>
             <option value="one">One project</option>
             <option value="multiple">Multiple projects</option>
@@ -81,6 +99,9 @@
             id="items-count"
             role="status"
           ></span>
+          <span class="muted" id="items-qty-note" hidden
+            >Qty shows inventory on hand</span
+          >
         </div>
         <p id="items-error" role="alert"></p>
         <div

@@ -13,7 +13,7 @@ import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
 import { requestResult } from "./request-result.js";
 import { initSiteHeader } from "./site-header.js";
-import { directoryRows } from "./item-directory.js";
+import { catalogOnly, directoryRows } from "./item-directory.js";
 import { createItemTable } from "./item-table.js";
 import { node, field, checkbox } from "./workshop-ui.js";
 
@@ -24,6 +24,7 @@ const { button } = window.BSUI,
   list = document.querySelector("#items-list"),
   search = document.querySelector("#items-search"),
   usage = document.querySelector("#items-usage"),
+  typeFilter = document.querySelector("#items-type"),
   count = document.querySelector("#items-count"),
   empty = document.querySelector("#items-empty"),
   error = document.querySelector("#items-error"),
@@ -41,10 +42,20 @@ const { button } = window.BSUI,
     },
   });
 
-let items = [],
+let table,
+  inventoryVisible,
+  items = [],
   projects = new Map();
 
-function workspace({ projectId, itemId, occurrenceId }) {
+function workshop({ familyId, productId }) {
+  return (
+    "/workshop.html?" +
+    new URLSearchParams({ family: familyId, product: productId })
+  );
+}
+function workspace(item) {
+  if (catalogOnly(item)) return workshop(item);
+  const { projectId, itemId, occurrenceId } = item;
   const params = new URLSearchParams({ project: projectId, item: itemId });
   if (occurrenceId) params.set("occurrence", occurrenceId);
   return "/project.html?" + params;
@@ -53,18 +64,20 @@ function projectName(use) {
   return projectLabel(projects.get(use.projectId)) || use.projectName;
 }
 
-const initial = new URLSearchParams(location.search);
-const table = createItemTable(document.querySelector("#items-head"), list, {
-  column: initial.get("sort") || "number",
-  descending: initial.get("dir") === "desc",
-  onSort(column, descending) {
-    const url = new URL(location.href);
-    url.searchParams.set("sort", column);
-    url.searchParams.set("dir", descending ? "desc" : "asc");
-    history.replaceState(null, "", url);
-    render();
-  },
-});
+function setupTable(params) {
+  table = createItemTable(document.querySelector("#items-head"), list, {
+    inventoryVisible,
+    column: params.get("sort") || "number",
+    descending: params.get("dir") === "desc",
+    onSort(column, descending) {
+      const url = new URL(location.href);
+      url.searchParams.set("sort", column);
+      url.searchParams.set("dir", descending ? "desc" : "asc");
+      history.replaceState(null, "", url);
+      render();
+    },
+  });
+}
 
 function render() {
   const params = new URLSearchParams(location.search);
@@ -75,6 +88,7 @@ function render() {
   const visible = directoryRows(items, {
     projectId: projects.has(usage.value) ? usage.value : "",
     filter: usage.value,
+    type: typeFilter.value,
     search: search.value,
     selected,
     projectName,
@@ -86,7 +100,7 @@ function render() {
       button(
         "All items",
         () => {
-          search.value = usage.value = "";
+          search.value = usage.value = typeFilter.value = "";
           filter();
         },
         { small: true },
@@ -97,6 +111,7 @@ function render() {
     projectName,
     expanded: !!selected,
     href: workspace,
+    workshop,
     add: projects.size ? addToProject : null,
   });
   empty.hidden = visible.length > 0;
@@ -114,8 +129,10 @@ function render() {
 }
 function filter() {
   const params = new URLSearchParams(location.search);
-  for (const key of ["q", "usage", "item", "project"]) params.delete(key);
+  for (const key of ["q", "usage", "type", "item", "project"])
+    params.delete(key);
   if (search.value) params.set("q", search.value);
+  if (typeFilter.value) params.set("type", typeFilter.value);
   if (usage.value) params.set("usage", usage.value);
   history.replaceState(
     null,
@@ -132,7 +149,8 @@ function showError(region, problem) {
 async function load() {
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
-  search.disabled = usage.disabled = create.disabled = true;
+  const controls = [search, usage, typeFilter, create];
+  for (const control of controls) control.disabled = true;
   try {
     const result = await requestResult(
       endpoint,
@@ -151,11 +169,16 @@ async function load() {
     for (const project of projects.values())
       group.append(new Option(projectLabel(project), project.id));
     const params = new URLSearchParams(location.search);
+    inventoryVisible = result.inventoryVisible !== false;
+    document.querySelector("#items-qty-note").hidden = !inventoryVisible;
+    setupTable(params);
+    typeFilter.value = params.get("type") || "";
+    if (typeFilter.selectedIndex < 0) typeFilter.value = "";
     usage.value = params.get("usage") || "";
     if (usage.selectedIndex < 0) usage.value = "";
     search.value = params.get("q") || "";
     render();
-    search.disabled = usage.disabled = create.disabled = false;
+    for (const control of controls) control.disabled = false;
   } catch (problem) {
     showError(error, problem);
     error.append(button("Retry", load));
@@ -294,7 +317,8 @@ function newItem() {
 }
 
 function addToProject(item) {
-  const destinations = [...projects.values()];
+  const destinations = [...projects.values()],
+    fromWorkshop = catalogOnly(item);
   let projectId = projects.has(usage.value)
       ? usage.value
       : destinations.length === 1
@@ -321,11 +345,16 @@ function addToProject(item) {
     });
   function select(value) {
     projectId = value;
-    note.textContent = value ? placementSummary(item, value) : "";
+    note.textContent = fromWorkshop
+      ? "Assigns a new item number and copies the current Workshop specifications."
+      : value
+        ? placementSummary(item, value)
+        : "";
     if (!keepUnit) {
       unit =
         item.uses.find((use) => use.projectId === value)?.unit ||
         item.uses.find((use) => use.occurrenceId === item.occurrenceId)?.unit ||
+        (item.stock?.length === 1 && item.stock[0].unit) ||
         "pcs";
       unitField.querySelector("input").value = unit;
     }
@@ -338,7 +367,14 @@ function addToProject(item) {
     "Add to project",
     "Add to project",
     [
-      node("legend", partLabel(item, item.name)),
+      node(
+        "legend",
+        fromWorkshop
+          ? [item.name, item.manufacturer, item.mpn && "MPN " + item.mpn]
+              .filter(Boolean)
+              .join(" · ")
+          : partLabel(item, item.name),
+      ),
       project,
       note,
       ...(item.kind === "code" ? [] : [amount, unitField]),
@@ -346,14 +382,34 @@ function addToProject(item) {
     async () => {
       const destination = projects.get(projectId);
       if (!destination) throw Error("Choose an available project.");
+      // Reuse an existing numbered item even if it originated in Workshop.
+      // Only the first placement of a catalog-only product needs a snapshot.
+      let source = item;
+      if (fromWorkshop) {
+        const choice = await projectLibraryChoice(
+          items.filter((row) => !catalogOnly(row)),
+          item.name,
+          { projectId },
+        );
+        if (!choice) return null;
+        if (typeof choice === "object") source = choice;
+      }
+      const placement = { parentId: null, build: { quantity, unit } };
       const result = await client.write(
         projectId,
-        "/library-items",
+        catalogOnly(source) ? "/workshop-items" : "/library-items",
         "POST",
-        libraryPlacement(item, {
-          parentId: null,
-          build: { quantity, unit },
-        }),
+        catalogOnly(source)
+          ? {
+              ...placement,
+              selection: {
+                familyId: source.familyId,
+                productId: source.productId,
+                expectedFamilyRevision: source.expectedFamilyRevision,
+                expectedProductRevision: source.expectedProductRevision,
+              },
+            }
+          : libraryPlacement(source, placement),
         destination.revision,
       );
       return { ...result, projectId };
@@ -362,7 +418,10 @@ function addToProject(item) {
 }
 
 create.onclick = newItem;
-search.oninput = usage.onchange = filter;
+search.oninput = usage.onchange = typeFilter.onchange = filter;
+window.addEventListener("feature-visibility-changed", ({ detail }) => {
+  if (table && detail.inventory !== inventoryVisible) void load();
+});
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) void load();
 });

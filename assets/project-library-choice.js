@@ -87,7 +87,16 @@ export async function projectLibraryChoice(
       ),
     );
     const describe = (item) =>
-      partLabel(item, item.name) + " · " + libraryItemSummary(item);
+      item.projectId === null && item.productId
+        ? [
+            "Workshop",
+            item.name,
+            item.manufacturer,
+            item.mpn && "MPN " + item.mpn,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : partLabel(item, item.name) + " · " + libraryItemSummary(item);
     if (renaming) {
       summary.textContent = matches.slice(0, 5).map(describe).join("\n");
       if (matches.length > 5)
@@ -112,7 +121,7 @@ export async function projectLibraryChoice(
             {
               options: matches.map((item, index) => ({
                 value: String(index),
-                label: item.part_number + " · " + libraryItemSummary(item),
+                label: describe(item),
               })),
             },
           ),

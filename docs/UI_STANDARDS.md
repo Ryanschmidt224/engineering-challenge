@@ -2,6 +2,15 @@
 
 Shared rules belong to a component or token owner and apply across Projects, Workshop, Lessons Learned and settings. Avoid a page-specific override when the shared component is responsible.
 
+## Navigation
+
+- The main links are Parts, Projects, Tasks and Knowledge. Account holds Website settings. Projects remains the landing page. When a standalone item opens in the project editor, Parts stays selected. Invited task-only accounts retain their restricted board.
+- Parts contains All items, Inventory, Workshop and Purchase orders. Honor the independent Website settings for inventory and purchasing. Show Qty only when inventory is enabled. A zero means a tracked balance of zero, while an em dash means untracked or inapplicable. Project requirements and revisions belong under Where used.
+- Workshop retains its categories, product families, templates, suppliers, files, photos and archive controls. Use the live Workshop link for a catalog edit and the numbered item link for its saved project copy.
+- Knowledge combines search across lessons, part references, documents, Workshop products and calculators. Its other links are Lessons learned, Reference and Calculators. Use unique part numbers to link mentions. Keep ambiguous matches as text.
+
+## Shared components
+
 - `theme.css` owns semantic colors, spacing, type, control dimensions and breakpoints. Use those tokens rather than literal fallback colors.
 - `ui-kit.css` and `BSUI` own framed buttons, quiet actions, paired label/value fields, disclosure sections, section-header edits and status feedback. `.button` and `.ui-button` share the same definition; they are not separate visual systems.
 - Projects and Lessons Learned editors share `.ui-editor-group` section bands and `.ui-editor-fields` compact field rows, using the same bordered `.field` controls. Labels sit beside bounded inputs on wide screens and stack on phones. Keep related controls close, with usable touch targets. Do not use percentage-wide empty label columns.

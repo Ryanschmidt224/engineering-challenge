@@ -89,7 +89,7 @@ for (const path of [
           "Outside the heat model's range",
         );
         await root
-          .getByRole("button", { name: "Back to Calc/Ref", exact: true })
+          .getByRole("button", { name: "Back to Calculators", exact: true })
           .click();
         await root
           .getByRole("button", { name: "Open Wire resistance", exact: true })

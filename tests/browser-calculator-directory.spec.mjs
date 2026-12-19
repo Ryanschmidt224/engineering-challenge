@@ -6,25 +6,25 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  const loaded=[];page.on("request",request=>loaded.push(new URL(request.url()).pathname));
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators and references",exact:true});
- await expect(grid.locator(".ui-project-card")).toHaveCount(8);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(grid.locator(".ui-project-card")).toHaveCount(10);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
  await expect(view).toHaveValue(width>1024?"list":"details");
- await expect(grid.locator("img")).toHaveCount(8);
- expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(8).fill(210));
+ await expect(grid.locator("img")).toHaveCount(10);
+ expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(10).fill(210));
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
- await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Surface speed / SFM","Sheet metal","Ohm's law","Material properties","DC wire power","Bolts, taps & clearance holes"]);
+ await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Total machining time","Surface speed / SFM","Sheet metal","Ohm's law","Material properties","Inches and millimeters","DC wire power","Bolts, taps & clearance holes"]);
  await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No entries match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
  await root.locator(".project-filter-menu > summary").click();
  const filters=await root.locator(".ui-toolbar-menu__panel").boundingBox();
  expect(filters.x).toBeGreaterThanOrEqual(0);expect(filters.x+filters.width).toBeLessThanOrEqual(width);
  await root.getByRole("button",{name:"Machining 1",exact:true}).click();await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);
  await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("no topic");await expect(root.getByRole("button",{name:"Machining 1",exact:true})).toBeVisible();await root.getByRole("button",{name:"Clear selected",exact:true}).click();await root.getByRole("searchbox",{name:"Search descriptor tiles"}).fill("");await root.locator(".project-filter-menu > summary").click();
- await search.fill("spindle");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("ft/min");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("m/s");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("Ω");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law"]);await search.fill("mm");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("voltage");
+ await search.fill("spindle");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("ft/min");await expect(grid.locator(".ui-project-name")).toHaveText(["Surface speed / SFM"]);await search.fill("m/s");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed"]);await search.fill("Ω");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law"]);await search.fill("mm");await expect(grid.locator(".ui-project-name")).toHaveText(["Wheel surface speed","Inches and millimeters"]);await search.fill("voltage");
  await view.selectOption("tiles");await root.getByRole("button",{name:"Open Ohm's law",exact:true}).focus();await page.keyboard.press("Enter");await expect(root.locator(".calculator-detail")).toBeVisible();await expect(root.locator(".ui-section__header")).toBeFocused();
  await page.getByLabel("Voltage (V)",{exact:true}).fill("24");await page.getByLabel("Resistance (Ω)",{exact:true}).fill("12");await expect(root.locator(".calculator-output")).toHaveText("Current 2 A · Power 48 W");await page.screenshot({path:testInfo.outputPath("calculator-form.png"),fullPage:true});
- await root.getByRole("button",{name:"Back to Calc/Ref",exact:true}).click();await expect(search).toHaveValue("voltage");await expect(view).toHaveValue("tiles");await expect(root.getByRole("button",{name:"Open Ohm's law",exact:true})).toBeFocused();await root.getByRole("button",{name:"Open Ohm's law",exact:true}).click();await expect(page.getByLabel("Voltage (V)",{exact:true})).toHaveValue("24");
- await root.getByRole("button",{name:"Back to Calc/Ref",exact:true}).click();await search.fill("spindle");await root.getByRole("button",{name:"Open Surface speed / SFM",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed: 523.5988 ft/min");await page.getByLabel("SFM",{exact:true}).fill("600");await expect(root.locator(".calculator-output")).toHaveText("Required spindle speed: 4,583.6624 RPM");
- await root.getByRole("button",{name:"Back to Calc/Ref",exact:true}).click();await search.fill("wheel");await root.getByRole("button",{name:"Open Wheel surface speed",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed 26.1799 m/s");
- await page.reload();await expect(view).toHaveValue("tiles");if(path!=="/index.html#calculators"){expect(loaded.filter(path=>["/assets/site.js","/assets/site-assembly.js","/assets/resources.js","/assets/site.css","/assets/site-polish.css","/api/workspace","/api/wires","/api/accounts"].includes(path))).toEqual([]);await expect(page.locator(".ui-site-nav__item[aria-current=page]")).toHaveText("Calc/Ref");}await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Projects",exact:true}).click();await expect(page).toHaveURL(/\/project\.html$/);await expect(page.locator("[data-page-title]")).toHaveText("Projects");
+ await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await expect(search).toHaveValue("voltage");await expect(view).toHaveValue("tiles");await expect(root.getByRole("button",{name:"Open Ohm's law",exact:true})).toBeFocused();await root.getByRole("button",{name:"Open Ohm's law",exact:true}).click();await expect(page.getByLabel("Voltage (V)",{exact:true})).toHaveValue("24");
+ await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await search.fill("spindle");await root.getByRole("button",{name:"Open Surface speed / SFM",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed: 523.5988 ft/min");await page.getByLabel("SFM",{exact:true}).fill("600");await expect(root.locator(".calculator-output")).toHaveText("Required spindle speed: 4,583.6624 RPM");
+ await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await search.fill("wheel");await root.getByRole("button",{name:"Open Wheel surface speed",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed 26.1799 m/s");
+ await page.reload();await expect(view).toHaveValue("tiles");if(path!=="/index.html#calculators"){expect(loaded.filter(path=>["/assets/site.js","/assets/site-assembly.js","/assets/resources.js","/assets/site.css","/assets/site-polish.css","/api/workspace","/api/wires","/api/accounts"].includes(path))).toEqual([]);await expect(page.locator(".ui-site-nav__item[aria-current=page]")).toHaveText("Knowledge");}await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Projects",exact:true}).click();await expect(page).toHaveURL(/\/project\.html$/);await expect(page.locator("[data-page-title]")).toHaveText("Projects");
 });
 
 test("Workshop and Knowledge return to current Projects",async({page})=>{
@@ -44,14 +44,18 @@ test("Workshop and Knowledge return to current Projects",async({page})=>{
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Projects","Items","My tasks","Inventory","Lessons Learned","Calc/Ref","The Workshop"]);
- await expect(page.getByRole("heading",{name:"Lessons Learned",exact:true})).toBeVisible();
+ await expect(nav.getByRole("link")).toHaveText(["Parts","Projects","Tasks","Knowledge"]);
+ await expect(page.getByRole("heading",{name:"Knowledge",exact:true})).toBeVisible();
+ const sections=page.getByRole("navigation",{name:"Knowledge",exact:true});
+ await expect(sections.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference","Calculators"]);
+ await sections.getByRole("link",{name:"Lessons learned"}).click();
+ await expect(sections.getByRole("link",{name:"Lessons learned"})).toHaveAttribute("aria-current","page");
  await expect(page.locator("#resource-calculators")).toHaveCount(0);
  await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();
  await page.goto("/knowledge.html#calculators");
  await expect(page).toHaveURL(/\/calculators\.html$/);
- await expect(nav.getByRole("link",{name:"Calc/Ref",exact:true})).toHaveAttribute("aria-current","page");
- await expect(page.getByRole("heading",{name:"Calc/Ref",exact:true})).toBeVisible();
+ await expect(nav.getByRole("link",{name:"Knowledge",exact:true})).toHaveAttribute("aria-current","page");
+ await expect(sections.getByRole("link",{name:"Calculators",exact:true})).toHaveAttribute("aria-current","page");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
 
@@ -281,11 +285,11 @@ for (const width of [390, 1440]) test("Materials groups both reference pages at 
   await page.screenshot({ path: info.outputPath("materials.png"), fullPage: true });
   await page.getByRole("button", { name: "Open Sheet metal", exact: true }).click();
   await expect(page.getByLabel("Thickness units")).toBeVisible();
-  await page.getByRole("button", { name: "Back to Calc/Ref" }).click();
+  await page.getByRole("button", { name: "Back to Calculators" }).click();
   await expect(materials).toHaveAttribute("aria-pressed", "true");
   await expect(names).toHaveText(["Material properties", "Sheet metal"]);
   await categories.getByRole("button", { name: "All", exact: true }).click();
-  await expect(names).toHaveCount(8);
+  await expect(names).toHaveCount(10);
 });
 
 test("Material properties connects condition-specific data and mass to the units selection", async ({ page }) => {
@@ -437,11 +441,11 @@ test("Calc/Ref loads tools on demand and Back can interrupt a slow module", asyn
   expect(tools).toEqual([]);
   await openSheet.click();
   await expect(page.locator(".calculator-detail [role=status]")).toHaveText("Loading…");
-  await page.getByRole("button", {name:"Back to Calc/Ref"}).click();
+  await page.getByRole("button", {name:"Back to Calculators"}).click();
   await page.getByRole("button", {name:"Open Ohm's law"}).click();
   await expect(page.getByLabel("Voltage (V)", {exact:true})).toBeVisible();
   release();
-  await page.getByRole("button", {name:"Back to Calc/Ref"}).click();
+  await page.getByRole("button", {name:"Back to Calculators"}).click();
   await openSheet.click();
   await expect(page.getByRole("table", {name:/Sheet metal gauge thickness/})).toBeVisible();
   expect(tools).toEqual(["sheet-metal-reference", "basic-calculators"]);
@@ -450,7 +454,7 @@ test("Calc/Ref loads tools on demand and Back can interrupt a slow module", asyn
 test("a failed calculator import leaves the directory accessible and can recover on reload", async ({page}) => {
   await page.route(/\/bolts-threads(?:-[A-Z0-9]+)?\.js$/, route => route.abort(), {times:1});
   await page.goto(path + "#bolts-threads");
-  await expect(page.getByRole("button", {name:"Back to Calc/Ref"})).toBeVisible();
+  await expect(page.getByRole("button", {name:"Back to Calculators"})).toBeVisible();
   await page.getByRole("button", {name:"Reload page"}).click();
   await expect(page.getByRole("button", {name:"Taps",exact:true})).toBeVisible();
 });

@@ -26,7 +26,7 @@ const png = Buffer.from(
 test("write an lesson with steps, a photo, a link and a rated resolution", async ({
   page,
 }, testInfo) => {
-  await page.goto("/knowledge.html");
+  await page.goto("/knowledge.html?view=lessons");
   const main = page.locator(".ib-main");
   await page.getByRole("button", { name: "+ Add lesson" }).click();
   await page
@@ -138,7 +138,7 @@ test("write an lesson with steps, a photo, a link and a rated resolution", async
 test("an untouched new lesson is dropped, and delete archives", async ({
   page,
 }) => {
-  await page.goto("/knowledge.html");
+  await page.goto("/knowledge.html?view=lessons");
   const main = page.locator(".ib-main");
   await page.getByRole("button", { name: "+ Add lesson" }).click();
   await main.getByRole("button", { name: "Done" }).click();
@@ -161,7 +161,7 @@ test("phone width: list stacks above the lesson and nothing scrolls sideways", a
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/knowledge.html");
+  await page.goto("/knowledge.html?view=lessons");
   await page.getByRole("button", { name: "+ Add lesson" }).click();
   const overflow = await page.evaluate(
     () =>
@@ -172,7 +172,7 @@ test("phone width: list stacks above the lesson and nothing scrolls sideways", a
 });
 
 test('autosave keeps typing and selecting the current lesson safe, then archive restores',async({page,context},testInfo)=>{
- await page.goto('/knowledge.html');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();const input=page.getByLabel('What happened?',{exact:true});await input.fill('Autosaved lesson');
+ await page.goto('/knowledge.html?view=lessons');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();const input=page.getByLabel('What happened?',{exact:true});await input.fill('Autosaved lesson');
  await expect.poll(async()=>(await(await context.request.get('/api/lessons-learned')).json()).bits[0]?.happened).toBe('Autosaved lesson');await expect(input).toBeFocused();
  await page.getByLabel('What did you test or learn?',{exact:true}).fill('The draft stays while typing.');await page.locator('.ib-list__items').getByRole('button',{name:'Autosaved lesson',exact:true}).click();await expect(input).toHaveValue('Autosaved lesson');await expect(page.getByLabel('What did you test or learn?',{exact:true})).toHaveValue('The draft stays while typing.');
  await expect.poll(async()=>(await(await context.request.get('/api/lessons-learned')).json()).bits[0]?.steps[0].result).toBe('The draft stays while typing.');await page.reload();await expect(page.locator('.ib-step__result')).toContainText('The draft stays while typing.');
@@ -181,14 +181,14 @@ test('autosave keeps typing and selecting the current lesson safe, then archive 
 });
 
 test('an interrupted save replays once and a genuine conflict preserves a recoverable draft',async({page,context})=>{
- await page.goto('/knowledge.html');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();let dropped=false;await page.route('**/api/lessons-learned',async route=>{if(route.request().method()==='POST'&&!dropped){dropped=true;await route.fetch();await route.abort('failed');}else await route.continue();});
+ await page.goto('/knowledge.html?view=lessons');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();let dropped=false;await page.route('**/api/lessons-learned',async route=>{if(route.request().method()==='POST'&&!dropped){dropped=true;await route.fetch();await route.abort('failed');}else await route.continue();});
  await page.getByLabel('What happened?',{exact:true}).fill('Reply was lost');await expect.poll(async()=>(await(await context.request.get('/api/lessons-learned')).json()).bits[0]?.happened).toBe('Reply was lost');await expect(page.locator('.ib-status')).toBeHidden();let snapshot=await(await context.request.get('/api/lessons-learned')).json();expect(snapshot.bits).toHaveLength(1);expect(snapshot.bits[0].revision).toBe(1);
  const record=snapshot.bits[0];const newer=await context.request.post('/api/lessons-learned',{headers:{origin:'http://127.0.0.1:4173'},data:{record:{...record,happened:'Newer saved version'},expectedRevision:record.revision,operationId:crypto.randomUUID()}});expect(newer.ok()).toBe(true);
  await page.getByLabel('What happened?',{exact:true}).fill('My conflicting draft');await expect(page.getByRole('button',{name:'Load saved lesson',exact:true})).toBeVisible();await expect(page.getByLabel('What happened?',{exact:true})).toHaveValue('My conflicting draft');page.once('dialog',d=>d.accept());await page.reload();await expect(page.getByLabel('What happened?',{exact:true})).toHaveValue('My conflicting draft');await page.getByRole('button',{name:'Load saved lesson',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Load saved lesson',exact:true}).click();await expect(page.locator('.ib-view__title')).toHaveText('Newer saved version');
 });
 
 for(const width of [390,1440])test('lesson introduction belongs to the form and only pending saves show status at '+width,async({page,context},testInfo)=>{
- await page.setViewportSize({width,height:1000});await page.goto('/knowledge.html');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
+ await page.setViewportSize({width,height:1000});await page.goto('/knowledge.html?view=lessons');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
  const introduction=page.getByRole('region',{name:'Lesson introduction',exact:true}),step=page.getByRole('region',{name:'Step 1',exact:true}),status=page.locator('.ib-status');
  await expect(status).toBeHidden();await expect(introduction.getByLabel('What happened?',{exact:true})).toBeVisible();
  const form=page.locator('.ib-form');await expect(form.getByRole('heading',{name:'New lesson',exact:true})).toBeVisible();expect(await form.evaluate(el=>getComputedStyle(el).borderTopStyle)).toBe('solid');const frame=await form.boundingBox(),footer=await form.locator('.ib-form__footer').boundingBox();expect(footer.x).toBeGreaterThan(frame.x);expect(footer.x+footer.width).toBeLessThan(frame.x+frame.width);
@@ -208,7 +208,7 @@ for(const width of [390,1440])test('lesson introduction belongs to the form and 
 });
 
 test('lesson photo bytes and retry ID survive repeated lost responses; failed response never claims saved',async({page,request})=>{
- await page.goto('/knowledge.html');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
+ await page.goto('/knowledge.html?view=lessons');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
  await page.getByLabel('What happened?',{exact:true}).fill('Upload recovery fixture');
  await expect(page.locator('.ib-status')).toBeHidden();
  let failing=true;const ids=[];
@@ -231,7 +231,7 @@ test('lesson photo bytes and retry ID survive repeated lost responses; failed re
 });
 
 test('partial lesson photo batches retain remaining files and retry final saves without uploading twice',async({page})=>{
- await page.goto('/knowledge.html');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
+ await page.goto('/knowledge.html?view=lessons');await page.getByRole('button',{name:'+ Add lesson',exact:true}).click();
  await page.getByLabel('What happened?',{exact:true}).fill('Partial upload fixture');await expect(page.locator('.ib-status')).toBeHidden();
  let rejectSecond=true,loseSave=false;const names=[];
  await page.route('**/api/lessons-learned/photo?bit=*',async route=>{
@@ -275,7 +275,7 @@ test("Lessons defers archive reads, retries without losing the active view and r
   await create("Current lesson\nRefer to [[Earlier test]].");
   let archives = 0;
   await page.route("**/api/lessons-learned?archived=1", route => ++archives === 1 ? route.abort() : route.continue());
-  await page.goto("/knowledge.html");
+  await page.goto("/knowledge.html?view=lessons");
   const title = page.locator(".ib-view__title");
   await expect(title).toHaveText("Current lesson");
   expect(archives).toBe(0);

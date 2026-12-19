@@ -1,4 +1,4 @@
-import { initSiteHeader } from "./site-header.js";
+import { initSiteHeader, setPartsSection } from "./site-header.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { initProjectSignin } from "./project-signin.js";
@@ -15,7 +15,6 @@ import { renderOrders } from "./purchase-orders.js";
 initSiteHeader();
 
 const byId = (id) => document.getElementById(id),
-  tabs = [...document.querySelectorAll(".inventory-tabs [role=tab]")],
   stock = byId("stock"),
   orders = byId("orders"),
   refreshButton = byId("inventory-refresh"),
@@ -53,8 +52,8 @@ function selection() {
   return {
     tab:
       !features.inventory ||
-      orderId ||
-      (features.purchasing && url.hash === "#orders")
+      (features.purchasing &&
+        (url.hash === "#orders" || (orderId && url.hash !== "#stock")))
         ? "orders"
         : "stock",
     orderId,
@@ -65,11 +64,10 @@ function selection() {
 function render(extra = {}) {
   if (!features?.inventory && !features?.purchasing) return;
   const { tab, orderId, stockId } = selection();
-  for (const button of tabs) {
-    const selected = button.getAttribute("aria-controls") === tab;
-    button.setAttribute("aria-selected", String(selected));
-    button.tabIndex = selected ? 0 : -1;
-  }
+  setPartsSection(tab === "orders" ? "orders" : "inventory");
+  document.title =
+    (tab === "orders" ? "Purchase orders" : "Inventory") +
+    " · Parts — Building Schmidt";
   orders.hidden = tab !== "orders";
   stock.hidden = tab !== "stock";
   if (!state) return;
@@ -107,21 +105,26 @@ function navigate(tab, id, extra = {}, replace = false) {
   render(extra);
   window.scrollTo(0, 0);
 }
-for (const tab of tabs) {
-  tab.onclick = () => navigate(tab.getAttribute("aria-controls"));
-  tab.onkeydown = (event) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const next =
-      event.key === "Home"
-        ? tabs[0]
-        : event.key === "End"
-          ? tabs.at(-1)
-          : tabs.find((button) => button !== tab);
-    next.click();
-    next.focus();
-  };
-}
+// Use the Parts links as ordinary links for new windows and as local
+// navigation for a plain click. Clear any previous item, order or portal
+// selection when returning to the list, including from a saved deep link.
+document.addEventListener("click", (event) => {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  const link = event.target.closest(
+    '[data-section-nav] a[data-section="inventory"], [data-section-nav] a[data-section="orders"]',
+  );
+  if (!link || link.target || link.hasAttribute("download")) return;
+  event.preventDefault();
+  navigate(link.dataset.section === "inventory" ? "stock" : "orders");
+});
 window.addEventListener("popstate", () => render());
 
 function syncVisibility() {
@@ -139,23 +142,17 @@ function syncVisibility() {
     editor.addEventListener("close", syncVisibility, { once: true });
     return;
   }
-  if (document.querySelector("#order-vendor-panel:not([hidden])")) {
+  if (
+    document.querySelector(
+      "#orders:not([hidden]) #order-vendor-panel:not([hidden])",
+    )
+  ) {
     notify("Website Settings changed. Finish editing and refresh this page.");
     return;
   }
   features = next;
   const { inventory, purchasing } = features;
   const enabled = inventory || purchasing;
-  const heading = inventory
-    ? "Inventory"
-    : purchasing
-      ? "Purchase orders"
-      : "Inventory and purchasing are hidden";
-  byId("inventory-title").textContent = heading;
-  document.title = heading + " — Building Schmidt";
-  document.querySelector(".inventory-tabs").hidden = !(inventory && purchasing);
-  for (const panel of [stock, orders])
-    panel.setAttribute("role", inventory && purchasing ? "tabpanel" : "region");
   refreshButton.hidden = !enabled;
   byId("inventory-hidden").hidden = enabled;
   if (!inventory) stock.replaceChildren();
@@ -163,6 +160,7 @@ function syncVisibility() {
   notice.textContent = "";
   error.replaceChildren();
   if (!enabled) {
+    document.title = "Parts — Building Schmidt";
     state = null;
     stock.hidden = orders.hidden = true;
     return;
@@ -177,12 +175,14 @@ async function refresh() {
   error.replaceChildren();
   const finish = beginActivity(
     refreshButton,
-    features.inventory ? "Loading inventory…" : "Loading orders…",
+    selection().tab === "stock" ? "Loading inventory…" : "Loading orders…",
   );
   try {
-    state = await getInventory({ includeSource: features.inventory });
+    const requested = location.href;
+    state = await getInventory({ includeSource: selection().tab === "stock" });
     const { source } = state;
-    if (features.inventory && source) {
+    // A slow stock lookup must not steal focus after the user switches pages.
+    if (source && requested === location.href && selection().tab === "stock") {
       const existing = matchStock(state.items, source, true);
       navigate("stock", existing?.id, existing ? {} : { source }, true);
     } else render();

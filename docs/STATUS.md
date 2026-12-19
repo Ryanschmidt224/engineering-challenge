@@ -1,6 +1,10 @@
 # BuildingSchmidt — current status
 
-November 29, 2026. One private owner application on Cloudflare Workers, D1 and R2. The latest application change is #191 (`0846106c7f3fbcc94e980e539b3210e21e51b431`), completing instruction deletion with exclusively owned contents. All 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. The release PR owns exact source, checks and production deployment evidence.
+December 19, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+
+Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. A Workshop product appears before its first project placement with its manufacturer number, if available. The first import allocates a project item number. Saved project copies and previous links are preserved. Knowledge combines lessons, references and calculators. Sign-in, permissions and storage formats are unchanged.
+
+The November 29 maintenance checkpoint was #191 (`0846106c7f3fbcc94e980e539b3210e21e51b431`), completing instruction deletion with exclusively owned contents. All 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. The release PR owns exact source, checks and production deployment evidence.
 
 The approved Checklist/Detailed workspace, matching selected-step shade, date-based instruction history and separate Development log remain live. Shared asset identity/cache cleanup, Workshop extraction and the CAD Dropbox filename/type layout are released. [MAINTENANCE.md](MAINTENANCE.md) owns the remaining work and completion evidence.
 

@@ -26,9 +26,10 @@ test.beforeEach(async ({ page, context, request }) => {
     throw error;
   });
   await page.goto("/inventory.html");
-  await expect(page.getByRole("tab", { name: "Stock" })).toHaveAttribute(
-    "aria-selected",
-    "true",
+  const nav = page.getByRole("navigation", { name: "Parts", exact: true });
+  await expect(nav.getByRole("link", { name: "Inventory" })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
   await expect(page.getByText("No stock items yet")).toBeVisible();
 });

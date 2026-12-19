@@ -5,10 +5,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-4);
-  padding-block: var(--space-6);
+  padding-block: var(--space-4);
 }
 .workshop-heading h1 {
-  margin-bottom: var(--space-2);
+  margin: 0;
 }
 .workshop-heading p {
   margin-bottom: 0;

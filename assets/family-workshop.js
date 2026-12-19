@@ -48,6 +48,12 @@ const $ = (selector) => document.querySelector(selector),
   detail = $("#workshop-detail"),
   dialog = $("#workshop-dialog");
 const params = new URLSearchParams(location.search);
+// A product belongs to exactly one family. A launch from Items should not
+// silently pick a template or save an empty product.
+let choosingProductFamily =
+  params.get("new") === "product" &&
+  !params.get("product") &&
+  !(params.get("copyEngineProject") && params.get("copyPart"));
 const phone = window.matchMedia("(max-width: 640px)");
 // Keep the phone tab order in sync with the visible search-first layout.
 function placeSearch() {
@@ -166,6 +172,7 @@ async function refresh() {
 function updateLocation() {
   const url = new URL(location.href);
   url.searchParams.delete("edit");
+  if (!choosingProductFamily) url.searchParams.delete("new");
   for (const [key, value] of [
     ["family", selectedFamily],
     ["product", selectedProduct],
@@ -187,6 +194,10 @@ async function changeSelection({
   editing = false;
   dirty = false;
   showUseFields = false;
+  if (choosingProductFamily && familyId) {
+    if (family() && !family().archived) return startProduct();
+    choosingProductFamily = false;
+  }
   updateLocation();
   renderNavigation();
   renderDetail();
@@ -356,8 +367,76 @@ async function newFamily() {
     fields: [],
   });
 }
+function startProduct() {
+  choosingProductFamily = false;
+  selectedProduct = "";
+  updateLocation();
+  renderNavigation();
+  status("");
+  return newProduct();
+}
+function chooseProductFamily() {
+  const section = panel("New Workshop product");
+  const families = data.families
+    .filter((record) => !record.archived)
+    .sort((left, right) => left.name.localeCompare(right.name));
+  let selected = "";
+  const next = button(
+    "Add product",
+    () => changeSelection({ familyId: selected }),
+    "button--primary",
+  );
+  next.disabled = true;
+  if (families.length)
+    section.append(
+      field(
+        "Workshop family",
+        "",
+        (value) => {
+          selected = value;
+          next.disabled = !selected;
+        },
+        {
+          options: [
+            { value: "", label: "Choose a family" },
+            ...families.map((record) => ({
+              value: record.id,
+              label: record.name,
+            })),
+          ],
+        },
+      ),
+    );
+  else
+    section.append(
+      node(
+        "p",
+        "Create a family first. You can enter the product after saving the family.",
+        "muted",
+      ),
+    );
+  section.append(
+    actions(
+      ...(families.length ? [next] : []),
+      button(
+        "Create family",
+        newFamily,
+        families.length ? "" : "button--primary",
+      ),
+      button(
+        "Cancel",
+        () => {
+          choosingProductFamily = false;
+          void changeSelection();
+        },
+        "button--quiet",
+      ),
+    ),
+  );
+  detail.append(section);
+}
 function newProduct() {
-  begin("product", {
+  return begin("product", {
     id: crypto.randomUUID(),
     family_id: selectedFamily,
     name: "",
@@ -383,6 +462,8 @@ async function finishDraft(entity, result) {
   if (entity === "family") {
     selectedFamily = result.record.id;
     selectedProduct = "";
+    if (choosingProductFamily && family() && !family().archived)
+      return startProduct();
   } else selectedProduct = result.record.id;
   updateLocation();
   renderNavigation();
@@ -615,7 +696,19 @@ function appendRead(host, label, value, options) {
 function renderDetail() {
   detail.replaceChildren();
   if (editing && draft) {
-    editor(draft.entity, editLabel(draft.entity), draft.record);
+    const title =
+      choosingProductFamily && draft.entity === "family"
+        ? "New family for this product"
+        : draft.entity === "product" &&
+            draft.expectedRevision === null &&
+            family()
+          ? "New product · " + family().name
+          : editLabel(draft.entity);
+    editor(draft.entity, title, draft.record);
+    return;
+  }
+  if (choosingProductFamily) {
+    chooseProductFamily();
     return;
   }
   const selected = family();
@@ -1080,8 +1173,13 @@ try {
   if (product) selectedFamily = product.family_id;
   if (family() && !$("#catalog-search").value)
     familiesToggle.ariaExpanded = "false";
-  renderNavigation();
-  renderDetail();
+  if (choosingProductFamily && family() && !family().archived)
+    await startProduct();
+  else {
+    renderNavigation();
+    renderDetail();
+    if (choosingProductFamily) showSelection();
+  }
   if (product && phone.matches) detail.scrollIntoView({ block: "start" });
   await initProjectProductCopy({
     params,

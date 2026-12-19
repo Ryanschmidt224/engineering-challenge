@@ -1,3 +1,4 @@
+import { initKnowledgeDirectory } from "./knowledge-directory.js";
 import { referenceHash } from "./calculator-catalog.js";
 import { initDirectory } from "./project-directory.js";
 import { createDirectoryFilters } from "./directory-filters.js";
@@ -10,6 +11,11 @@ const element = (tag, className, text) => {
 export function initCalculatorDirectory({ root, calculators }) {
   if (!root) return;
   root.className = "";
+  const referenceOnly =
+    new URLSearchParams(location.search).get("view") === "reference";
+  if (referenceOnly) {
+    document.title = "Reference — Building Schmidt";
+  }
   const items = calculators.map((item) => ({
     ...item,
     shortSummary: item.subtitle,
@@ -73,13 +79,16 @@ export function initCalculatorDirectory({ root, calculators }) {
     location.hash === referenceHash ||
     location.hash.startsWith(referenceHash + "/");
   const close = (button) => {
-    if (active === "bolts-threads" && isReference())
+    if (isReference() || location.hash === "#" + active)
       history.replaceState(null, "", location.pathname + location.search);
     active = null;
     detail.hidden = true;
     directory.hidden = false;
     document.documentElement.classList.remove("calculator-reference-print");
-    (button?.isConnected ? button : search).focus();
+    (button?.isConnected
+      ? button
+      : directory.querySelector("input[type=search]")
+    ).focus();
   };
   const open = async (item, button) => {
     if (item.id === "bolts-threads" && !isReference())
@@ -93,7 +102,10 @@ export function initCalculatorDirectory({ root, calculators }) {
         open: true,
       });
     active = item.id;
-    const back = window.BSUI.button("Back to Calc/Ref", () => close(button));
+    const back = window.BSUI.button(
+      referenceOnly ? "Back to Reference" : "Back to Calculators",
+      () => close(button),
+    );
     detail.replaceChildren(back, panel.root);
     detail.hidden = false;
     directory.hidden = true;
@@ -128,42 +140,48 @@ export function initCalculatorDirectory({ root, calculators }) {
     }
     panel.route?.();
   };
-  ({ render } = initDirectory({
-    grid,
-    toolbar,
-    projects: () =>
-      category === "All"
-        ? items
-        : items.filter((item) => item.category === category),
-    tags: () => filters.active,
-    search,
-    sort,
-    status,
-    empty,
-    noun: "entries",
-    viewLabel: "Calculator view",
-    storageKey: "bs-calculator-view",
-    initialView: window.matchMedia("(min-width: 1025px)").matches
-      ? "list"
-      : "details",
-    coverUrl: (item) => "assets/calculator-drawings/" + item.id + ".svg",
-    onOpen: open,
-  }));
-  root.replaceChildren(directory, detail);
-  filters.render();
-  render();
-  function openReferenceFromUrl() {
-    if (isReference()) {
-      if (active !== "bolts-threads")
-        open(items.find((item) => item.id === "bolts-threads"));
-    } else if (active === "bolts-threads") close();
+  if (referenceOnly) initKnowledgeDirectory(directory, { referenceOnly: true });
+  else {
+    ({ render } = initDirectory({
+      grid,
+      toolbar,
+      projects: () =>
+        category === "All"
+          ? items
+          : items.filter((item) => item.category === category),
+      tags: () => filters.active,
+      search,
+      sort,
+      status,
+      empty,
+      noun: "entries",
+      viewLabel: "Calculator view",
+      storageKey: "bs-calculator-view",
+      initialView: window.matchMedia("(min-width: 1025px)").matches
+        ? "list"
+        : "details",
+      coverUrl: (item) => "assets/calculator-drawings/" + item.id + ".svg",
+      onOpen: open,
+    }));
+    filters.render();
+    render();
   }
-  window.addEventListener("hashchange", openReferenceFromUrl);
-  openReferenceFromUrl();
+  root.replaceChildren(directory, detail);
+  function openToolFromUrl() {
+    const id = isReference() ? "bolts-threads" : location.hash.slice(1);
+    const requested = items.find((item) => item.id === id);
+    if (requested && active !== id) void open(requested);
+    else if (!requested && active) close();
+  }
+  window.addEventListener("hashchange", openToolFromUrl);
+  openToolFromUrl();
 }
 
 async function calculatorRenderer(id) {
   switch (id) {
+    case "units":
+    case "time":
+      return (await import("./calculator-shop.js")).renderShopCalculator;
     case "bolts-threads":
       return (await import("./bolts-threads.js")).renderBoltsThreads;
     case "material-properties":

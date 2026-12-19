@@ -4,6 +4,9 @@ const paths = {
   document: "M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h4",
   code: "M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18",
   assembly: "M8 2h8v6H8zM2 16h7v6H2zM15 16h7v6h-7zM12 8v4m-7 4v-4h14v4",
+  folder: "M2 19V5h8l2 3h10v11z M2 10h20",
+  tasks: "M5 3h14v18H5zM8 8l1.5 1.5 3-3M15 8h1M8 15l1.5 1.5 3-3M15 15h1",
+  book: "M12 6C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2ZM12 6v15",
   add: "M5 12h14M12 5v14",
 };
 export function itemIcon(kind) {
