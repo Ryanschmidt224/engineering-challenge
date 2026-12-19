@@ -190,6 +190,7 @@ summary.ui-button::-webkit-details-marker {
 .ui-site-nav,
 .ui-section-nav {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
 }
 .ui-site-nav {
@@ -302,7 +303,15 @@ summary.ui-button::-webkit-details-marker {
   }
   .ui-section-nav > a {
     font-size: var(--text-caption);
+    flex-basis: min-content;
     min-width: min-content;
+  }
+}
+
+/* The four longer section names need two columns on the smallest phones. */
+@media (max-width: 360px) {
+  .ui-section-nav > a {
+    flex-basis: 50%;
   }
 }
 
