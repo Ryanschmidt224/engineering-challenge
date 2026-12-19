@@ -36,6 +36,28 @@ function libraryTrees(definitions, locations) {
   return trees;
 }
 
+// Walk active placements in feature tree order. A pinned assembly's label,
+// identity and parent belong to its destination project, even after a rename.
+function assemblyDestinations(tree) {
+  const assemblies = [];
+  function visit(parentId) {
+    for (const row of tree.children.get(parentId) || []) {
+      const item = tree.definitions.get(row.item_id);
+      if (!item.is_assembly || !tree.active(row)) continue;
+      assemblies.push({
+        id: row.id,
+        parentId,
+        itemId: item.id,
+        part_number: item.part_number,
+        name: item.name,
+      });
+      visit(row.id);
+    }
+  }
+  if (tree) visit(null);
+  return assemblies;
+}
+
 // Project snapshots hold engineering data at the revision used. Group all
 // placements by source identity, never by name, number or a project-local ID.
 export async function libraryDirectory(db, ownerId, projectId = null) {
@@ -102,6 +124,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     numbers = new Map();
   const key = (p, i) => p + "/" + i;
   const trees = libraryTrees(definitions.results, locations.results);
+  const destinations = headers.results.filter((p) => !p.space);
+  if (sources)
+    for (const project of destinations)
+      project.assemblies = assemblyDestinations(trees.get(project.id));
   for (const row of definitions.results) {
     const {
       id,
@@ -189,6 +215,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         projectId,
         itemId,
         occurrenceId,
+        ...(sources && {
+          parentId: placement.parent_id,
+          sortOrder: placement.sort_order,
+        }),
         quantity,
         effectiveQuantity: tree.total(placement),
         unit,
@@ -213,7 +243,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   return {
     ...(sources && { inventoryVisible: sources.inventoryVisible }),
     items: [...items.values()],
-    projects: headers.results.filter((p) => !p.space),
+    projects: destinations,
     libraryLinks: links,
     librarySpace: !!projects.get(projectId)?.space,
     libraryRevision: await revisionOf(headers.results),

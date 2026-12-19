@@ -1,3 +1,4 @@
+import {increasedQuantity} from "../../assets/placement-quantity.js";
 import {projectTree,MAX_PROJECT_PLACEMENTS,batchMovePositions,validatePlacementPositions} from "../../assets/project-tree-model.js";
 import {normalizeOccurrence} from "../../assets/project-item-model.js";
 import {commitProjectCommand,CommandConflict} from "./project-command.js";
@@ -14,8 +15,37 @@ export async function placeExisting(db,input,project,itemId,data){
  projectTree([...tree.definitions.values()],[...tree.placements.values(),...next]);
  return commitProjectCommand(db,input,w=>{for(const row of next)w.insert("engine_occurrences",{...row,sort_order:row.id===mapping.get(source.id)?tree.placements.size:row.sort_order});return {itemId,occurrenceId:mapping.get(source.id),placed:next.length};});
 }
+// Increasing one placement from Items must preserve its build status, notes
+// and position. The selected quantity is per parent, never the rolled-up BOM.
+function increasePlacement(db, input, tree, old, data) {
+  const { itemId, parentId, unit, increaseBy } = data;
+  if (Object.keys(data).some(key => !["itemId", "parentId", "unit", "increaseBy"].includes(key)))
+    throw Error("Only the quantity can change when increasing a placement.");
+  if (old.item_id !== itemId || old.parent_id !== parentId || old.unit !== unit)
+    throw new CommandConflict("The item, subassembly or unit changed. Review the placement before adding more.");
+  if (tree.definitions.get(itemId).kind !== "part")
+    throw Error("Choose a physical item to increase its quantity.");
+  const quantity = increasedQuantity(old.quantity, increaseBy);
+  // Updating an assembly also changes the effective quantities below it.
+  function checkTotal(id, total) {
+    if (!Number.isFinite(total)) throw Error("Nested quantity total is too large.");
+    for (const child of tree.children.get(id) || [])
+      if (child.removed_at === null) checkTotal(child.id, total * child.quantity);
+  }
+  const parent = tree.placements.get(parentId);
+  checkTotal(old.id, quantity * (parent ? tree.total(parent) : 1));
+
+  return commitProjectCommand(db, input, (writer) => {
+    writer.update("engine_occurrences", { quantity }, {
+      project_id: input.projectId, id: old.id, item_id: itemId,
+      parent_id: parentId, unit, quantity: old.quantity, removed_at: null,
+    });
+    return { itemId, occurrenceId: old.id, quantity };
+  });
+}
 export async function editPlacement(db,input,project,id,data){
  const tree=await loadProjectTree(db,project.id),old=tree.placements.get(id);if(!old||!tree.active(old))throw Error("Choose an active placement.");
+ if(Object.hasOwn(data,"increaseBy"))return increasePlacement(db,input,tree,old,data);
  const build=normalizeOccurrence(data.build===undefined?buildDetails(old):data.build),parent_id=data.parentId===undefined?old.parent_id:parentPlacement(tree,data.parentId);
  let order=old.sort_order;if(data.sortOrder!==undefined){if(!Number.isSafeInteger(data.sortOrder)||data.sortOrder<0)throw Error("Choose a valid placement order.");order=data.sortOrder;}
  const patch={...storedBuild(build),parent_id:parent_id||null,sort_order:order};

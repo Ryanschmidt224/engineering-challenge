@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
+const menuItem = (page, name) =>
+  page.getByRole("menuitem", { name, exact: true });
+async function chooseDestination(page, row, name) {
+  await button(row, "Add to").click();
+  await menuItem(page, name).click();
+}
 const library = "/api/project-engine/library";
 const projects = "/api/project-engine/projects";
 
@@ -16,8 +22,22 @@ async function fixture({ request, context, baseURL }) {
     expect(response.ok(), await response.text()).toBe(true);
     return response.json();
   };
+  async function add(id, path, data) {
+    const state = await read(projects + "/" + id + "/state");
+    const response = await context.request.post(projects + "/" + id + path, {
+      headers: { origin },
+      data: {
+        ...data,
+        operationId: crypto.randomUUID(),
+        expectedRevision: state.project.revision,
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  }
   return {
     read,
+    add,
     async project(name) {
       const id = crypto.randomUUID();
       const response = await context.request.post(projects + "/" + id, {
@@ -32,6 +52,29 @@ async function fixture({ request, context, baseURL }) {
       return id;
     },
   };
+}
+
+// Wait for the refreshed directory as well as the confirmation. The successful
+// placement can take the row out of the current filter (for example, unused).
+async function savePlacement(page, dialog, projectId) {
+  const before = page.url();
+  await button(dialog, "Add to project").click();
+  await expect(dialog).toBeHidden();
+  const status = page.locator("#items-success");
+  await expect(status).toHaveAttribute("role", "status");
+  const link = status.getByRole("link", { name: "Open project", exact: true });
+  await expect(link).toBeVisible();
+  await expect(button(page, "New item")).toBeEnabled();
+  await expect(page).toHaveURL(before);
+  const destination = new URL(await link.getAttribute("href"), before);
+  expect(destination.pathname).toBe("/project.html");
+  expect(destination.searchParams.get("project")).toBe(projectId);
+  return destination;
+}
+
+function expectDestination(destination, use) {
+  expect(destination.searchParams.get("item")).toBe(use.itemId);
+  expect(destination.searchParams.get("occurrence")).toBe(use.occurrenceId);
 }
 
 async function draft(page, name) {
@@ -90,24 +133,23 @@ test("An item can start outside any project and show its exact project placement
   });
   await expect(title).toBeVisible();
   await page.setViewportSize({ width: 390, height: 850 });
-  await button(page, "Add to project").click();
+  await chooseDestination(
+    page,
+    page.locator("#items-list tr"),
+    "Add to project",
+  );
   const placement = page.getByRole("dialog", { name: "Add to project" });
   await placement.getByLabel("Project", { exact: true }).selectOption(id);
   await placement.getByLabel("Quantity").fill("3");
   await placement.getByLabel("Unit").fill("ea");
-  await button(placement, "Add to project").click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("project") === id);
+  const destination = await savePlacement(page, placement, id);
+  await expect(usage).toHaveValue("unused");
   const [placed] = (await read(library)).items;
   expect(placed.itemId).toBe(item.itemId);
   expect(placed.uses).toHaveLength(1);
   const [use] = placed.uses;
   expect(use).toMatchObject({ projectId: id, quantity: 3, unit: "ea" });
-  const destination = page.url();
-  expect(new URL(destination).searchParams.get("occurrence")).toBe(
-    use.occurrenceId,
-  );
-  await items.click();
-  await usage.selectOption("unused");
+  expectDestination(destination, use);
   await expect(page.getByText("No items match this search.")).toBeVisible();
   await usage.selectOption(id);
   const search = page.getByRole("searchbox", { name: "Search items" });
@@ -116,13 +158,15 @@ test("An item can start outside any project and show its exact project placement
   await search.fill("lift arm");
   await expect(title).toBeVisible();
   await search.fill(item.part_number.toLowerCase());
-  await page.getByText("Lift arm", { exact: true }).click();
-  const used = page.getByRole("link", { name: /Lift arm/ });
+  await page.locator("#items-list summary").click();
+  const used = page
+    .locator("#items-list")
+    .getByRole("link", { name: /Lift arm/ });
   await expect(page.locator("#items-list td").nth(4)).toHaveText("—");
   await expect(page.locator(".item-location")).toContainText("Requires 3 ea");
   await expect(used).toHaveAttribute(
     "href",
-    new URL(destination).pathname + new URL(destination).search,
+    destination.pathname + destination.search,
   );
   expect(
     await page.evaluate(
@@ -135,6 +179,208 @@ test("An item can start outside any project and show its exact project placement
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("item") === item.itemId,
   );
+});
+
+test("An existing quantity or a new placement applies only to the chosen subassembly", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const drive = await project("Drive"),
+    brake = await project("Brake");
+  const assembly = (id, name, parentId = null, quantity = 1) =>
+    add(id, "/items", {
+      details: { name, is_assembly: true },
+      parentId,
+      build: { quantity },
+    });
+  const carrier = await assembly(drive, "Carrier");
+  const nested = await assembly(
+    drive,
+    "Clamping head",
+    carrier.occurrenceId,
+    4,
+  );
+  const other = await assembly(brake, "Housing");
+  const pin = await add(brake, "/items", {
+    details: { name: "Socket pin" },
+    build: { quantity: 8 },
+  });
+  const uses = async () =>
+    (await read(library)).items.find((item) => item.itemId === pin.itemId).uses;
+  const url = "/items.html?q=socket&type=Part&sort=name&dir=desc";
+  await page.goto(url);
+  const row = page.locator("#items-list tr");
+  const dialog = page.getByRole("dialog", { name: "Add to project" });
+  const control = (name) => dialog.getByLabel(name, { exact: true });
+  const projectSelect = control("Project"),
+    parent = control("Parent subassembly"),
+    action = control("Action");
+  const open = async () => {
+    await chooseDestination(page, row, "Add to project");
+    await projectSelect.selectOption(drive);
+    await parent.selectOption(nested.occurrenceId);
+  };
+
+  // Project selection must discard a stale parent, including previously rendered matches.
+  await open();
+  await expect(parent.locator("option:checked")).toContainText("Clamping head");
+  await projectSelect.selectOption(brake);
+  await expect(parent).toHaveValue("");
+  await expect(parent.locator("option")).toHaveCount(2);
+  await expect(action).toHaveValue("");
+  await parent.selectOption(other.occurrenceId);
+  await expect(action).toBeHidden();
+  await projectSelect.selectOption(drive);
+  await expect(parent).toHaveValue("");
+  await parent.selectOption(nested.occurrenceId);
+  await expect(action).toBeHidden();
+  await control("Quantity").fill("2");
+  const first = await savePlacement(page, dialog, drive);
+  await expect(row).toContainText("Drive");
+  const original = (await uses()).find((use) => use.projectId === drive);
+  expect(original).toMatchObject({
+    parentId: nested.occurrenceId,
+    quantity: 2,
+    effectiveQuantity: 8,
+  });
+  expectDestination(first, original);
+
+  // Changing parents or cancelling a draft must leave the existing amount untouched.
+  await open();
+  await expect(action).toHaveValue("");
+  await action.selectOption({ label: "Increase quantity" });
+  await control("Increase by").fill("1");
+  await expect(dialog).toContainText("3 pcs");
+  await parent.selectOption(carrier.occurrenceId);
+  await expect(action).toBeHidden();
+  await expect(control("Increase by")).toBeHidden();
+  await parent.selectOption(nested.occurrenceId);
+  await expect(action).toHaveValue("");
+  await action.selectOption({ label: "Increase quantity" });
+  await button(dialog, "Cancel").click();
+  expect((await uses()).find((use) => use.projectId === drive)).toEqual(
+    original,
+  );
+
+  await open();
+  await action.selectOption({ label: "Increase quantity" });
+  await control("Increase by").fill("1");
+  const increased = await savePlacement(page, dialog, drive);
+  expectDestination(increased, original);
+  const after = await uses();
+  expect(after).toHaveLength(2);
+  expect(after.find((use) => use.projectId === drive)).toMatchObject({
+    ...original,
+    quantity: 3,
+    effectiveQuantity: 12,
+  });
+  expect(after.find((use) => use.projectId === brake)).toMatchObject({
+    quantity: 8,
+    parentId: null,
+  });
+
+  await open();
+  await action.selectOption({ label: "Add another placement" });
+  await control("Quantity").fill("5");
+  await control("Unit").fill("ea");
+  const added = await savePlacement(page, dialog, drive);
+  const second = (await uses()).find(
+    (use) =>
+      use.projectId === drive && use.occurrenceId !== original.occurrenceId,
+  );
+  expect(second).toMatchObject({
+    itemId: original.itemId,
+    parentId: nested.occurrenceId,
+    unit: "ea",
+    quantity: 5,
+    effectiveQuantity: 20,
+  });
+  expectDestination(added, second);
+
+  // Multiple placements must not be silently combined or switched between units.
+  await open();
+  await action.selectOption({ label: "Increase quantity" });
+  await expect(control("Placement")).toHaveValue("");
+  await control("Placement").selectOption(second.occurrenceId);
+  await control("Increase by").fill("2");
+  await expect(dialog).toContainText("7 ea");
+  const final = await savePlacement(page, dialog, drive);
+  expectDestination(final, second);
+  const current = await uses();
+  expect(current).toHaveLength(3);
+  expect(
+    current.find((use) => use.occurrenceId === second.occurrenceId),
+  ).toMatchObject({ ...second, quantity: 7, effectiveQuantity: 28 });
+  expect(
+    current.find((use) => use.occurrenceId === original.occurrenceId),
+  ).toMatchObject({ quantity: 3, unit: "pcs" });
+  await expect(page).toHaveURL(url);
+  await expect(row.getByRole("cell").nth(4)).toHaveText("—");
+});
+
+test("The row Add to menu supports keyboard choice and cancellation before listing a tool", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { project, read } = await fixture({ request, context, baseURL });
+  await project("Fixture build");
+  await page.goto("/items.html");
+  const editor = await draft(page, "Shop caliper");
+  await editor.getByLabel("Item type", { exact: true }).selectOption("tool");
+  await button(editor, "Create item").click();
+  await expect(page).toHaveURL(/project\.html\?project=/);
+  await page.goto("/items.html");
+  const row = page.getByRole("row").filter({ hasText: "Shop caliper" });
+  const add = button(row, "Add to");
+  await expect(add).toHaveAttribute("aria-haspopup", "menu");
+  await expect(row.getByRole("button")).toHaveCount(1);
+  await add.press("Enter");
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Add to project",
+    "Add to Workshop",
+  ]);
+  await expect(menuItem(page, "Add to project")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menuItem(page, "Add to Workshop")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(add).toBeFocused();
+  await add.click();
+  await page.getByRole("heading", { name: "Parts", exact: true }).click();
+  await expect(menu).toBeHidden();
+
+  const listing = page.getByRole("dialog", { name: "Workshop listing" });
+  await chooseDestination(page, row, "Add to Workshop");
+  await expect(listing.getByLabel("Include in Workshop")).toBeChecked();
+  await listing.getByLabel("Workshop family").selectOption("f-calipers");
+  await button(listing, "Cancel").click();
+  await expect(listing).toBeHidden();
+  await expect(add).toBeFocused();
+  expect((await read("/api/workshop")).products).toHaveLength(0);
+  await chooseDestination(page, row, "Add to Workshop");
+  await listing.getByLabel("Workshop family").selectOption("f-calipers");
+  await button(listing, "Save").click();
+  await expect(
+    row.getByRole("link", { name: "Workshop", exact: true }),
+  ).toBeVisible();
+  await add.click();
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Add to project",
+    "Edit Workshop listing",
+  ]);
+  const { items } = await read(library);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    workshopListed: true,
+    uses: [],
+    is_tool: true,
+  });
 });
 
 test("Standalone specific-name matches allow cancel, reuse or a separately numbered item", async ({
@@ -183,22 +429,9 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   context,
   baseURL,
 }) => {
-  const { read, project } = await fixture({ request, context, baseURL });
+  const { read, project, add } = await fixture({ request, context, baseURL });
   const a = await project("Roller Drive"),
     b = await project("Brake");
-  async function add(id, path, data) {
-    const state = await read(projects + "/" + id + "/state");
-    const response = await context.request.post(projects + "/" + id + path, {
-      headers: { origin: new URL(baseURL).origin },
-      data: {
-        ...data,
-        operationId: crypto.randomUUID(),
-        expectedRevision: state.project.revision,
-      },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-    return response.json();
-  }
   const part = await add(a, "/items", {
     assignNumber: false,
     details: { name: "Shaft", part_number: "AP2" },
@@ -259,8 +492,10 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   ).toHaveCount(0);
   const shaft = table.getByRole("row").nth(1);
   await expect(shaft.getByRole("cell")).toHaveCount(6);
+  await expect(button(shaft.getByRole("cell").last(), "Add to")).toBeVisible();
+  await expect(shaft.getByRole("button")).toHaveCount(1);
   await expect(
-    button(shaft.getByRole("cell").last(), "Add to project"),
+    button(table.getByRole("row").nth(3), "Add to project"),
   ).toBeVisible();
   const sourceURL = await shaft
     .getByRole("link", { name: "AP2" })
@@ -372,8 +607,12 @@ test("Standalone software can be placed and moved without a quantity or unit", a
     await expect(dialog.getByLabel(/^(Quantity|Unit)$/)).toHaveCount(0);
   };
   await noAmount();
-  await button(dialog, "Add to project").click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("project") === id);
+  const destination = await savePlacement(page, dialog, id);
+  await page
+    .locator("#items-success")
+    .getByRole("link", { name: "Open project", exact: true })
+    .click();
+  await expect(page).toHaveURL(destination.href);
   const tree = page.getByRole("navigation", { name: "Feature tree" });
   await expect(
     tree.getByRole("img", { name: "Software", exact: true }),
@@ -408,7 +647,7 @@ test("Workshop stock has one directory row before and after project placement", 
   baseURL,
   page,
 }) => {
-  const { read, project } = await fixture({ request, context, baseURL });
+  const { read, project, add } = await fixture({ request, context, baseURL });
   const post = async (path, data) => {
     const response = await context.request.post(path, {
       headers: { origin: new URL(baseURL).origin },
@@ -445,7 +684,9 @@ test("Workshop stock has one directory row before and after project placement", 
   });
   const workshop =
     "/workshop.html?family=" + familyId + "&product=" + productId;
-  const rows = page.locator("#items-list tr");
+  const rows = page
+    .locator("#items-list tr")
+    .filter({ hasText: "Axial bearing" });
   const title = rows.getByRole("link", { name: "Axial bearing", exact: true });
   const qty = rows.getByRole("cell").nth(4);
   await page.goto("/items.html");
@@ -481,19 +722,36 @@ test("Workshop stock has one directory row before and after project placement", 
   await expect(rows).toContainText("Not in Workshop");
   await expect(qty).toHaveText("7");
   await expect(title).toHaveAttribute("href", workshop);
-  await button(rows, "Add to Workshop").click();
-  await edit.getByLabel("Include in Workshop").check();
+  await button(rows, "Add to").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Add to Workshop"]);
+  await menuItem(page, "Add to Workshop").click();
+  await expect(edit.getByLabel("Include in Workshop")).toBeChecked();
   await button(edit, "Save").click();
-  await expect(button(rows, "Edit Workshop listing")).toBeVisible();
+  await expect(rows).not.toContainText("Not in Workshop");
   const id = await project("Roller Drive");
+  const housing = await add(id, "/items", {
+    details: { name: "Spindle housing", is_assembly: true },
+    build: { quantity: 3 },
+  });
   await page.reload();
-  await button(rows, "Add to project").click();
+  await chooseDestination(page, rows, "Add to project");
   const placement = page.getByRole("dialog", { name: "Add to project" });
   await expect(placement).toContainText("Assigns a new item number");
+  await placement
+    .getByLabel("Parent subassembly", { exact: true })
+    .selectOption(housing.occurrenceId);
   await placement.getByLabel("Quantity").fill("2");
-  await button(placement, "Add to project").click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("project") === id);
-  const [placed] = (await read(library)).items;
+  const destination = await savePlacement(page, placement, id);
+  const products = async () =>
+    (await read(library)).items.filter((item) => item.productId === productId);
+  const [placed] = await products();
+  expect(placed.uses).toHaveLength(1);
+  expect(placed.uses[0]).toMatchObject({
+    parentId: housing.occurrenceId,
+    quantity: 2,
+    effectiveQuantity: 6,
+  });
+  expectDestination(destination, placed.uses[0]);
   expect(placed.part_number).not.toBe("AB-23");
   const second = await project("Idler");
 
@@ -512,19 +770,29 @@ test("Workshop stock has one directory row before and after project placement", 
   await expect(rows.getByRole("cell").first()).toHaveText(placed.part_number);
   await expect(qty).toHaveText("7");
   await rows.locator("summary").click();
-  await expect(rows.locator(".item-location")).toContainText("Requires 2 pcs");
-  // Subsequent placements use the numbered item, not another catalog import.
-  await button(rows, "Add to project").click();
-  await placement.getByLabel("Project", { exact: true }).selectOption(second);
-  await button(placement, "Add to project").click();
-  await expect(page).toHaveURL(
-    (url) => url.searchParams.get("project") === second,
+  await expect(rows.locator(".item-location")).toContainText(
+    "Requires 6 pcs (2 per parent)",
   );
-  const current = (await read(library)).items;
+  // Subsequent placements use the numbered item, not another catalog import.
+  await chooseDestination(page, rows, "Add to project");
+  await placement.getByLabel("Project", { exact: true }).selectOption(second);
+  await expect(
+    placement.getByLabel("Parent subassembly", { exact: true }),
+  ).toBeHidden();
+  const next = await savePlacement(page, placement, second);
+  const current = await products();
   expect(current).toHaveLength(1);
   expect(current[0].itemId).toBe(placed.itemId);
   expect(current[0].uses).toHaveLength(2);
-  await page.goto("/items.html");
+  expectDestination(
+    next,
+    current[0].uses.find((use) => use.projectId === second),
+  );
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Idler");
+  await expect(
+    page.getByRole("searchbox", { name: "Search items" }),
+  ).toHaveValue("Acme AB-23");
   await expect(qty).toHaveText("7");
   await parts.getByRole("link", { name: "Inventory", exact: true }).click();
   await expect(page.locator("#stock")).toContainText("7 pcs");
@@ -656,7 +924,9 @@ test("A numbered item can join and leave Workshop without losing its identity or
   await editor.getByLabel("Manufacturer", { exact: true }).fill("Beam");
   await button(editor, "Save").click();
   const rows = page.locator("#items-list tr");
-  await expect(button(rows, "Edit Workshop listing")).toBeVisible();
+  await expect(
+    rows.getByRole("link", { name: "Workshop", exact: true }),
+  ).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname + url.search === filters);
   const [listed] = (await read(library)).items;
   expect(listed).toMatchObject({
@@ -666,7 +936,7 @@ test("A numbered item can join and leave Workshop without losing its identity or
   });
   const filter = page.getByRole("combobox", { name: "Project" });
   await filter.selectOption("workshop");
-  await button(rows, "Edit Workshop listing").click();
+  await chooseDestination(page, rows, "Edit Workshop listing");
   await expect(include).toBeChecked();
   await expect(editor).toContainText("all uses");
   await include.uncheck();
@@ -675,11 +945,113 @@ test("A numbered item can join and leave Workshop without losing its identity or
   await expect(filter).toHaveValue("workshop");
   await filter.selectOption("");
   await expect(rows).toContainText("Beam gauge");
-  await expect(button(rows, "Add to Workshop")).toBeVisible();
+  await button(rows, "Add to").click();
+  await expect(menuItem(page, "Add to Workshop")).toBeVisible();
   const [after] = (await read(library)).items;
   expect(after).toMatchObject({
     itemId: original.itemId,
     productId: listed.productId,
     workshopListed: false,
   });
+});
+
+test("Review a stale quantity before retrying, and never double an increment on a lost response", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, add, project } = await fixture({ request, context, baseURL });
+  const id = await project("Bench");
+  const item = await add(id, "/items", {
+    details: { name: "Shim" },
+    build: { quantity: 2, unit: "mm" },
+  });
+  await page.goto("/items.html?q=shim");
+  const row = page.locator("#items-list tr");
+  await chooseDestination(page, row, "Add to project");
+  const dialog = page.getByRole("dialog", { name: "Add to project" });
+  const action = dialog.getByLabel("Action", { exact: true });
+  await action.selectOption({ label: "Increase quantity" });
+  const delta = dialog.getByLabel("Increase by", { exact: true });
+  await delta.fill("0.1");
+  await expect(dialog.getByLabel("Unit", { exact: true })).toHaveJSProperty(
+    "readOnly",
+    true,
+  );
+  const endpoint = projects + "/" + id + "/occurrences/" + item.occurrenceId;
+  const changed = await context.request.patch(endpoint, {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      operationId: crypto.randomUUID(),
+      expectedRevision: item.revision,
+      build: { quantity: 3, unit: "mm" },
+    },
+  });
+  expect(changed.ok(), await changed.text()).toBe(true);
+  await button(dialog, "Add to project").click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Choose the project again",
+  );
+  await dialog.getByLabel("Project", { exact: true }).selectOption(id);
+  await expect(action).toHaveValue("");
+  await action.selectOption({ label: "Increase quantity" });
+  await expect(delta).toHaveValue("0.1");
+  await expect(dialog).toContainText("3.1 mm");
+
+  const ids = [];
+  await page.route("**" + endpoint, async (route) => {
+    ids.push(route.request().postDataJSON().operationId);
+    if (ids.length > 1) return route.continue();
+    const saved = await route.fetch();
+    expect(saved.ok(), await saved.text()).toBe(true);
+    return route.fulfill({ status: 503, json: { error: "Response lost" } });
+  });
+  await button(dialog, "Add to project").click();
+  await expect(dialog.getByRole("alert")).toContainText("Response lost");
+  await savePlacement(page, dialog, id);
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).toBe(ids[1]);
+  expect((await read(library)).items[0].uses).toMatchObject([
+    { quantity: 3.1, unit: "mm", occurrenceId: item.occurrenceId },
+  ]);
+});
+
+test("A failed directory refresh keeps the saved link and retries only the read", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, add, project } = await fixture({ request, context, baseURL });
+  const id = await project("Receiver");
+  await add(await project("Original"), "/items", {
+    details: { name: "Roller" },
+  });
+  await page.goto("/items.html");
+  await chooseDestination(
+    page,
+    page.locator("#items-list tr"),
+    "Add to project",
+  );
+  const dialog = page.getByRole("dialog", { name: "Add to project" });
+  await dialog.getByLabel("Project", { exact: true }).selectOption(id);
+  await page.route(
+    "**" + library,
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "Refresh interrupted" } }),
+    { times: 1 },
+  );
+  await button(dialog, "Add to project").click();
+  await expect(page.locator("#items-error")).toContainText(
+    "Refresh interrupted",
+  );
+  await expect(
+    page.locator("#items-success").getByRole("link", { name: "Open project" }),
+  ).toBeVisible();
+  await button(page.locator("#items-error"), "Retry").click();
+  await expect(page.locator("#items-list tr")).toContainText("Receiver");
+  expect(
+    (await read(library)).items[0].uses.filter((use) => use.projectId === id),
+  ).toHaveLength(1);
 });

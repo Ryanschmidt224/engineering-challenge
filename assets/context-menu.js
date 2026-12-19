@@ -4,7 +4,7 @@ export function contextMenu(
   trigger,
   event,
   items,
-  { onClose = () => {}, label = null } = {},
+  { onClose = () => {}, label = null, alignEnd = false } = {},
 ) {
   active?.();
   const menu = document.createElement("div");
@@ -79,10 +79,15 @@ export function contextMenu(
     menu.append(control);
   }
   document.body.append(menu);
-  menu.style.left =
-    Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + "px";
-  menu.style.top =
-    Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + "px";
+  const width = menu.offsetWidth,
+    height = menu.offsetHeight;
+  const left = alignEnd ? box.right - width : x;
+  const top =
+    alignEnd && box.bottom + height > innerHeight && box.top >= height
+      ? box.top - height
+      : y;
+  menu.style.left = Math.max(0, Math.min(left, innerWidth - width)) + "px";
+  menu.style.top = Math.max(0, Math.min(top, innerHeight - height)) + "px";
   active = close;
   document.addEventListener("pointerdown", outside, true);
   document.addEventListener("keydown", keys, true);

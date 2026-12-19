@@ -1,3 +1,4 @@
+import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import {
   catalogOnly,
@@ -44,6 +45,59 @@ function locations(row, ctx) {
   }
   return panel;
 }
+
+function addButton(item, ctx) {
+  const project = ctx.add && (!catalogOnly(item) || workshopListed(item));
+  if (!project && !item.membershipRevision) return null;
+  const add = el("button", "", "item-add");
+  add.type = "button";
+  add.title = item.membershipRevision ? "Add to" : "Add to project";
+  add.setAttribute("aria-label", add.title);
+  add.append(itemIcon("add"));
+  // Software, documents and other project-only rows keep the one-click action.
+  if (!item.membershipRevision) {
+    add.onclick = () => ctx.add(item);
+    return add;
+  }
+  add.setAttribute("aria-haspopup", "menu");
+  add.setAttribute("aria-expanded", "false");
+  let closeMenu = null;
+  // Return keyboard focus to this row when a destination dialog is cancelled.
+  function openDialog(action, ...args) {
+    add.focus({ preventScroll: true });
+    action(item, ...args);
+  }
+  add.onclick = () => {
+    if (closeMenu) return closeMenu();
+    const actions = [];
+    if (project)
+      actions.push({
+        label: "Add to project",
+        run: () => openDialog(ctx.add),
+      });
+    actions.push({
+      label: workshopListed(item) ? "Edit Workshop listing" : "Add to Workshop",
+      run: () => openDialog(ctx.membership, true),
+    });
+    add.setAttribute("aria-expanded", "true");
+    closeMenu = contextMenu(add, null, actions, {
+      label: "Add to",
+      alignEnd: true,
+      onClose() {
+        closeMenu = null;
+        add.setAttribute("aria-expanded", "false");
+      },
+    });
+  };
+  add.onkeydown = (event) => {
+    if (event.key === "ArrowDown" && !closeMenu) {
+      event.preventDefault();
+      add.click();
+    }
+  };
+  return add;
+}
+
 function renderRow(row, ctx, inventoryVisible) {
   const { item } = row;
   const tr = el("tr");
@@ -61,20 +115,7 @@ function renderRow(row, ctx, inventoryVisible) {
   const title = link(row.name, href);
   if (item.short_name && item.short_name !== row.name)
     title.title = item.short_name;
-  const identity = el("div", "", "item-title");
-  identity.append(title);
-  if (item.membershipRevision) {
-    const manage = el("button", "", "item-add item-membership");
-    manage.type = "button";
-    manage.title = workshopListed(item)
-      ? "Edit Workshop listing"
-      : "Add to Workshop";
-    manage.setAttribute("aria-label", manage.title);
-    manage.append(itemIcon("workshop"));
-    manage.onclick = () => ctx.membership(item);
-    identity.append(manage);
-  }
-  name.append(identity);
+  name.append(title);
   if (item.productId) {
     const info = el("div", "", "item-product muted");
     const label = workshopListed(item) ? "Workshop" : "Not in Workshop";
@@ -115,15 +156,8 @@ function renderRow(row, ctx, inventoryVisible) {
   }
   const usage = el("div", "", "item-usage");
   usage.append(locations(row, ctx));
-  if (ctx.add && (!product || workshopListed(item))) {
-    const add = el("button", "", "item-add");
-    add.type = "button";
-    add.title = "Add to project";
-    add.setAttribute("aria-label", add.title);
-    add.append(itemIcon("add"));
-    add.onclick = () => ctx.add(item);
-    usage.append(add);
-  }
+  const add = addButton(item, ctx);
+  if (add) usage.append(add);
   where.append(usage);
   return tr;
 }
@@ -164,7 +198,7 @@ export function createItemTable(
     if (active) sortDirectory(rows, active, reverse);
     body.replaceChildren();
     function more(start) {
-      const slice = rows.slice(start, start + 100);
+      const slice = rows.slice(start, start + (start ? 100 : ctx.pageSize));
       body.append(...slice.map((row) => renderRow(row, ctx, inventoryVisible)));
       const next = start + slice.length;
       if (next >= rows.length) return;
