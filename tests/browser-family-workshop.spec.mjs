@@ -18,7 +18,13 @@ const productRecord=()=>({id:crypto.randomUUID(),family_id:"f-resistor",name:"Ex
 test("family and name-only product work without templates, stock or a manufacturer number",async({page},testInfo)=>{
  await page.goto("/workshop.html");await expect(page.locator("#family-list .family-card")).toHaveCount(60);
  await page.getByRole("button",{name:"Add family",exact:true}).click();await page.getByLabel("Family name",{exact:true}).fill("Bench fixture");await save(page,"family");
- await page.getByRole("button",{name:"Add product",exact:true}).click();await page.getByLabel("Product name",{exact:true}).fill("Fixture prototype");await save(page,"product");
+ await page.getByRole("link",{name:"New item",exact:true}).click();
+ const editor=page.getByRole("dialog",{name:"New item",exact:true});
+ await expect(editor.getByLabel("Include in Workshop")).toBeChecked();
+ await expect(editor.getByLabel("Workshop family")).toHaveValue((await snapshot(page)).families.find(row=>row.name==="Bench fixture").id);
+ await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Fixture prototype");
+ await editor.getByRole("button",{name:"Create item",exact:true}).click();
+ await expect(detail(page).getByRole("button",{name:"Edit product",exact:true})).toBeVisible();
  await expect(detail(page)).not.toContainText(/In stock|Master template|Product Builder/);
  await expect(detail(page).getByRole("link",{name:"Inventory",exact:true})).toHaveAttribute("href","/inventory.html?product="+(await snapshot(page)).products[0].id);
  const data=await snapshot(page);expect(data.products).toHaveLength(1);expect(data.products[0].mpn).toBe("");expect(data.uses).toHaveLength(0);await page.screenshot({path:testInfo.outputPath("workshop-desktop.png"),fullPage:true});
@@ -190,7 +196,7 @@ test("product photo retry after a committed lost response does not duplicate byt
 test("product photo paste and drop work; a failed refresh retries only the list",async({page})=>{
  const product=await post(page,"product",productRecord());await page.goto("/workshop.html?product="+product.id);const photos=page.getByRole("region",{name:"Product photos",exact:true});let uploads=0,failRefresh=false;
  await page.route("**/api/workshop/file?owner=product&*",async route=>{uploads++;await route.continue();});
- await page.route("**/api/workshop",route=>route.request().method()==="GET"&&failRefresh?(failRefresh=false,route.fulfill({status:503,json:{error:"Temporary refresh failure"}})):route.continue());
+ await page.route(/\/api\/workshop(?:\?.*)?$/,route=>route.request().method()==="GET"&&failRefresh?(failRefresh=false,route.fulfill({status:503,json:{error:"Temporary refresh failure"}})):route.continue());
  for(const [event,name] of [["drop","dropped.webp"],["paste","pasted.webp"]]){
   await photos.getByRole("button",{name:"+ Add photo",exact:true}).click();failRefresh=event==="drop";
   await photos.getByRole("textbox",{name:"Paste a copied photo",exact:true}).evaluate((box,{event,name,bytes})=>{const transfer=new DataTransfer();transfer.items.add(new File([new Uint8Array(bytes)],name,{type:"image/webp"}));box.dispatchEvent(event==="drop"?new DragEvent("drop",{bubbles:true,cancelable:true,dataTransfer:transfer}):new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:transfer}));},{event,name,bytes:[...workshopPhoto.buffer]});
@@ -223,7 +229,7 @@ test('confirmed Workshop save with a failed refresh keeps fields and retries onl
  const product=await post(page,'product',productRecord());await page.goto('/workshop.html?product='+product.id);
  await page.getByRole('button',{name:'Edit product',exact:true}).click();await page.getByLabel('Product name',{exact:true}).fill('Confirmed saved name');
  let writes=0,failRefresh=false;
- await page.route('**/api/workshop',async route=>{
+ await page.route(/\/api\/workshop(?:\?.*)?$/,async route=>{
   if(route.request().method()==='POST'){writes++;failRefresh=true;await route.continue();}
   else if(failRefresh){failRefresh=false;await route.fulfill({status:503,json:{error:'Fixture refresh unavailable'}});}
   else await route.continue();

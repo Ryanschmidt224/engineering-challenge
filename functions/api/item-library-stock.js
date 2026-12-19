@@ -29,16 +29,20 @@ export function attachLibraryStock(definitions, items, key, balances) {
     if (row.source_item_id || row.kind !== "part") continue;
     const id = key(row.projectId, row.id);
     const item = items.get(id);
-    if (!row.product_id) native.set(id, item);
-    else {
-      if (!products.has(row.product_id)) products.set(row.product_id, []);
-      products.get(row.product_id).push(item);
+    const productId = row.library_product_id || row.product_id;
+    if (productId) {
+      if (!products.has(productId)) products.set(productId, []);
+      products.get(productId).push(item);
     }
+    // Listing a native part adds a Workshop alias. Keep the existing native
+    // and pin keys valid, sharing each balance with the same product group.
+    if (!row.product_id || row.library_product_id)
+      native.set(id, productId ? products.get(productId) : [item]);
   }
   for (const row of definitions) {
     if (!row.source_item_id || row.product_id || row.kind !== "part") continue;
-    const item = native.get(key(row.source_project_id, row.source_item_id));
-    if (item) native.set(key(row.projectId, row.id), item);
+    const group = native.get(key(row.source_project_id, row.source_item_id));
+    if (group) native.set(key(row.projectId, row.id), group);
   }
 
   // Each owner stock record occurs once in the query, independent of how
@@ -61,8 +65,8 @@ export function attachLibraryStock(definitions, items, key, balances) {
     if (row.productId) {
       for (const item of products.get(row.productId) || []) add(item, row);
     } else if (row.projectId && row.itemId) {
-      const item = native.get(key(row.projectId, row.itemId));
-      if (item) add(item, row);
+      const group = native.get(key(row.projectId, row.itemId));
+      for (const item of group || []) add(item, row);
     }
   }
   for (const [item, units] of totals)

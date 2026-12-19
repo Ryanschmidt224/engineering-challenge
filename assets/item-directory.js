@@ -43,6 +43,18 @@ function onHand(item) {
 export const catalogOnly = (item) =>
   item.projectId === null && !!item.productId;
 
+export const workshopListed = (item) =>
+  !!item.productId && item.workshopListed !== false;
+
+export function membershipTarget(items, id, projectId) {
+  if (!projectId)
+    return items.find(
+      (item) => item.productId === id && item.membershipRevision,
+    );
+  const matches = (row) => row.itemId === id && row.projectId === projectId;
+  return items.find((item) => matches(item) || item.uses.some(matches));
+}
+
 export function directoryRows(
   items,
   {
@@ -75,7 +87,7 @@ export function directoryRows(
     if (!selected) {
       if (projectId && !projects.has(projectId)) continue;
       if (type && type !== itemTypeLabel(item)) continue;
-      if (filter === "workshop" && !item.productId) continue;
+      if (filter === "workshop" && !workshopListed(item)) continue;
       if (filter === "unused" && projects.size !== 0) continue;
       if (filter === "one" && projects.size !== 1) continue;
       if (filter === "multiple" && projects.size < 2) continue;
@@ -87,7 +99,7 @@ export function directoryRows(
             item.part_number,
             item.name,
             item.short_name,
-            item.productId && "Workshop",
+            workshopListed(item) ? "Workshop" : "",
             item.productName,
             item.familyName,
             item.manufacturer,

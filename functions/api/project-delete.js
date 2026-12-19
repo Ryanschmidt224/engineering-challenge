@@ -27,6 +27,10 @@ export async function deleteProjectStep(env,owner,input,data){
   const project=await ownedProject(db,projectId,owner.id);expectedProject(project,input);
   if(data.name!==project.name)throw Error("Type the project name exactly to permanently delete it.");
   await checkLibraryUse(db,projectId);
+  const links=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='workshop_membership_receipts'").first();
+  const free=links?"NOT EXISTS(SELECT 1 FROM workshop_products WHERE library_project_id=?)":"NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)";
+  const target=links?projectId:"workshop_membership_receipts";
+  if(!(await statement(db,"SELECT "+free+" AS available",target).first()).available)throw new CommandConflict("Workshop stores products for items from this project. Review those products before deleting the project.");
   const prefixes=projectDeletionPrefixes(projectId).filter(prefix=>prefix.startsWith("project-engine/")),foreign=await statement(db,"SELECT r2_key FROM engine_files WHERE project_id=? AND "+prefixes.map(()=>"substr(r2_key,1,?)<>?").join(" AND ")+" LIMIT 1",projectId,...prefixes.flatMap(prefix=>[prefix.length,prefix])).first();
   if(foreign)throw new CommandConflict("This project has an unexpected storage reference. Deletion needs review; nothing has been deleted.");
   // Legacy Workshop uses are a separate storage model. Do not silently erase
@@ -36,6 +40,7 @@ export async function deleteProjectStep(env,owner,input,data){
   if(uses)throw new CommandConflict("This project has legacy Workshop uses. Review those references before permanently deleting it.");
   await commitProjectCommand(db,input,w=>{
    // A link created in another project need not change this project's revision.
+   w.require(free,target);
    w.require(outsideLibrary,projectId);
    w.require(noLinkedItems,projectId,projectId,projectId,projectId);
    w.insert("engine_project_deletions",{id:operationId,project_id:projectId,actor_id:owner.id,expected_revision:expectedRevision,request_hash,state:"deleting",created_at:w.createdAt});

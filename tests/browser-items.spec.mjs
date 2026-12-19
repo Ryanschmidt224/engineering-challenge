@@ -60,7 +60,12 @@ test("An item can start outside any project and show its exact project placement
   await expect(
     page.getByRole("link", { name: "All items", exact: true }),
   ).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("link", { name: "New Workshop product" }),
+  ).toHaveCount(0);
   const editor = await draft(page, "Steel drive pin");
+  await expect(editor.getByLabel("Include in Workshop")).not.toBeChecked();
+  await expect(editor.getByLabel("Workshop family")).toBeHidden();
   await editor.getByLabel("Part Name (Generic)").fill("Fastener");
   await button(editor, "Create item").click();
   await expect(page).toHaveURL(/project\.html\?project=.*&item=.*&occurrence=/);
@@ -336,7 +341,14 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   await page.goto("/items.html");
   const editor = await draft(page, "Motor driver");
   const type = editor.getByLabel("Item type", { exact: true });
-  await type.selectOption({ label: "Software" });
+  await type.selectOption({ label: "Tool" });
+  await editor.getByLabel("Include in Workshop").check();
+  await expect(editor.getByLabel("Workshop family")).toBeVisible();
+  for (const label of ["Document", "Software"]) {
+    await type.selectOption({ label });
+    await expect(editor.getByLabel("Include in Workshop")).toBeHidden();
+    await expect(editor.getByLabel("Workshop family")).toBeHidden();
+  }
   await expect(editor.getByLabel("Part source", { exact: true })).toBeHidden();
   await button(editor, "Create item").click();
   await expect(
@@ -461,13 +473,20 @@ test("Workshop stock has one directory row before and after project placement", 
   await expect(
     button(page.locator("#workshop-detail"), "Edit product"),
   ).toBeVisible();
-  await all.click();
-  await page.getByRole("link", { name: "New Workshop product" }).click();
-  await expect(
-    page.getByLabel("Workshop family", { exact: true }),
-  ).toBeVisible();
+  // Legacy catalog products have no assigned number or project id.
+  await page.goto("/items.html?membership=" + productId);
+  const edit = page.getByRole("dialog", { name: "Workshop listing" });
+  await edit.getByLabel("Include in Workshop").uncheck();
+  await button(edit, "Save").click();
+  await expect(rows).toContainText("Not in Workshop");
+  await expect(qty).toHaveText("7");
+  await expect(title).toHaveAttribute("href", workshop);
+  await button(rows, "Add to Workshop").click();
+  await edit.getByLabel("Include in Workshop").check();
+  await button(edit, "Save").click();
+  await expect(button(rows, "Edit Workshop listing")).toBeVisible();
   const id = await project("Roller Drive");
-  await all.click();
+  await page.reload();
   await button(rows, "Add to project").click();
   const placement = page.getByRole("dialog", { name: "Add to project" });
   await expect(placement).toContainText("Assigns a new item number");
@@ -509,4 +528,158 @@ test("Workshop stock has one directory row before and after project placement", 
   await expect(qty).toHaveText("7");
   await parts.getByRole("link", { name: "Inventory", exact: true }).click();
   await expect(page.locator("#stock")).toContainText("7 pcs");
+});
+
+test("Family setup and refresh keep the New item draft and explicit type", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  await fixture({ request, context, baseURL });
+  await page.route(
+    "**/api/workshop",
+    (route) => route.fulfill({ json: { families: [], fields: [] } }),
+    { times: 1 },
+  );
+  await page.goto("/items.html?new=workshop&q=roller");
+  const dialog = page.getByRole("dialog", { name: "New item", exact: true });
+  const picker = dialog.getByLabel("Workshop family");
+  const type = dialog.getByLabel("Item type");
+  await expect(dialog.getByLabel("Include in Workshop")).toBeChecked();
+  await expect(dialog.getByLabel("Part source")).toHaveValue("purchased");
+  await expect(dialog).toContainText("Create a family");
+  await dialog.getByLabel("Part Name (Specific)").fill("Roller gauge");
+  const popup = context.waitForEvent("page");
+  await dialog.getByRole("link", { name: /New family/ }).click();
+  const tab = await popup;
+  await expect(tab.getByLabel("Family name", { exact: true })).toBeVisible();
+  await tab.close();
+  await button(dialog, "Refresh families").click();
+  await picker.selectOption("f-calipers");
+  await expect(type).toHaveValue("tool");
+  await expect(dialog.getByLabel("Part Name (Specific)")).toHaveValue(
+    "Roller gauge",
+  );
+  await type.selectOption("part");
+  await picker.selectOption("f-multimeter");
+  await expect(type).toHaveValue("part");
+  await button(dialog, "Cancel").click();
+  await expect(page).toHaveURL(/items\.html\?q=roller$/);
+  await page.reload();
+  await expect(button(page, "New item")).toBeEnabled();
+  await expect(dialog).toBeHidden();
+});
+
+test("Workshop creation replays one save with the selected family, identity and specifications", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read } = await fixture({ request, context, baseURL });
+  const saves = [];
+  await page.route("**" + library, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    saves.push(route.request().postDataJSON());
+    if (saves.length === 1) {
+      const result = await route.fetch();
+      expect(result.ok(), await result.text()).toBe(true);
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.goto("/items.html?new=workshop&family=f-resistor");
+  const dialog = page.getByRole("dialog", { name: "New item", exact: true });
+  const picker = dialog.getByLabel("Workshop family");
+  await expect(picker).toHaveValue("f-resistor");
+  await dialog.getByLabel("Part Name (Specific)").fill("Precision resistor");
+  await dialog.getByLabel("Manufacturer", { exact: true }).fill("Acme");
+  await dialog.getByLabel("Manufacturer part number").fill("AX-10");
+  const show = dialog.getByLabel("Show fields usually filled in for a project");
+  if (await show.isVisible()) await show.check();
+  const resistance = dialog.locator(
+    '[data-field-id="f-resistor-resistance"] input',
+  );
+  await resistance.fill("220");
+  await picker.selectOption("f-capacitor");
+  await picker.selectOption("f-resistor");
+  await expect(resistance).toHaveValue("220");
+  await button(dialog, "Create item").click();
+  await expect(dialog.getByRole("alert")).toContainText("Save unconfirmed");
+  await button(dialog, "Create item").click();
+  await expect(
+    button(page.locator("#workshop-detail"), "Edit product"),
+  ).toBeVisible();
+  expect(saves).toHaveLength(2);
+  expect(saves[1]).toEqual(saves[0]);
+  expect(saves[0].workshop).toMatchObject({
+    familyId: "f-resistor",
+    manufacturer: "Acme",
+    mpn: "AX-10",
+    fieldValues: { "f-resistor-resistance": 220 },
+  });
+  const { items } = await read(library);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    workshopListed: true,
+    familyId: "f-resistor",
+    productId: new URL(page.url()).searchParams.get("product"),
+  });
+  expect(items[0].part_number).not.toBe("AX-10");
+  expect((await read("/api/workshop")).products).toHaveLength(1);
+});
+
+test("A numbered item can join and leave Workshop without losing its identity or directory filters", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read } = await fixture({ request, context, baseURL });
+  await page.goto("/items.html");
+  await button(await draft(page, "Beam gauge"), "Create item").click();
+  await expect(page).toHaveURL(/project\.html\?project=/);
+  const [original] = (await read(library)).items;
+  const filters = "/items.html?q=beam&type=Part&sort=name";
+  await page.goto(
+    filters +
+      "&membership=" +
+      original.itemId +
+      "&project=" +
+      original.projectId,
+  );
+  const editor = page.getByRole("dialog", { name: "Workshop listing" });
+  const include = editor.getByLabel("Include in Workshop");
+  await include.check();
+  await editor.getByLabel("Workshop family").selectOption("f-calipers");
+  await editor.getByLabel("Manufacturer", { exact: true }).fill("Beam");
+  await button(editor, "Save").click();
+  const rows = page.locator("#items-list tr");
+  await expect(button(rows, "Edit Workshop listing")).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname + url.search === filters);
+  const [listed] = (await read(library)).items;
+  expect(listed).toMatchObject({
+    itemId: original.itemId,
+    part_number: original.part_number,
+    workshopListed: true,
+  });
+  const filter = page.getByRole("combobox", { name: "Project" });
+  await filter.selectOption("workshop");
+  await button(rows, "Edit Workshop listing").click();
+  await expect(include).toBeChecked();
+  await expect(editor).toContainText("all uses");
+  await include.uncheck();
+  await button(editor, "Save").click();
+  await expect(rows).toHaveCount(0);
+  await expect(filter).toHaveValue("workshop");
+  await filter.selectOption("");
+  await expect(rows).toContainText("Beam gauge");
+  await expect(button(rows, "Add to Workshop")).toBeVisible();
+  const [after] = (await read(library)).items;
+  expect(after).toMatchObject({
+    itemId: original.itemId,
+    productId: listed.productId,
+    workshopListed: false,
+  });
 });

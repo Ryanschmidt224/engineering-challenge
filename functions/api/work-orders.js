@@ -45,7 +45,7 @@ function quantity(value, unit, max = 1e9) {
 }
 
 function stockForRelease(state, source, command, team, now) {
-  const stock = matchStock(state.items, source, true);
+  const stock = matchStock(state, source, true);
   if (stock?.archived)
     fail("Restore the stock item before releasing work.", 409);
   if (command.stockId && stock?.id !== command.stockId)
@@ -338,7 +338,7 @@ export async function applyWorkOrder(
   if (!order || !open(order))
     fail("This work order is closed or unavailable.", 409);
   await validateRouteSources(db, identity.ownerId, [order], revisions);
-  if (order.stockId && matchStock(state.items, order)?.id !== order.stockId)
+  if (order.stockId && matchStock(state, order)?.id !== order.stockId)
     fail("Restore the stock item for this work order.", 409);
   if (action === "cancelWorkOrder") {
     if (

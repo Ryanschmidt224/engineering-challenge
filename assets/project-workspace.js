@@ -537,6 +537,7 @@ export function initProjectWorkspace(root = document) {
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
     copy.dataset.pageEdit = "";
+    copy.title = "Create an independent Workshop product from this part.";
     copy.href =
       "workshop.html?" +
       new URLSearchParams({
@@ -564,6 +565,7 @@ export function initProjectWorkspace(root = document) {
             : item.kind === "part" && !item.is_assembly
               ? [copy]
               : []),
+          ...(reference.membership ? [reference.membership] : []),
         ],
       });
     details.body.append(

@@ -1,7 +1,7 @@
 // Filter the same in-memory snapshot used by Workshop. No writes or network calls.
 export function workshopCatalog(
   snapshot,
-  { category = "", family = "", q = "", product = "" } = {},
+  { category = "", family = "", q = "", product = "", libraryItems = [] } = {},
 ) {
   const categories = snapshot.categories.filter((row) => !row.archived),
     scope = new Set(category ? [category] : []);
@@ -10,13 +10,38 @@ export function workshopCatalog(
     for (const row of categories)
       if (scope.has(row.parent_id)) scope.add(row.id);
   }
+  // Match by both source IDs. Project copies and restores can have the same
+  // item ID. Names and manufacturer codes are not unique.
+  const originals = new Map(
+    libraryItems
+      .filter(
+        (item) =>
+          item.kind === "part" &&
+          !item.is_assembly &&
+          !item.archived &&
+          item.occurrenceId,
+      )
+      .map((item) => [item.projectId + "/" + item.itemId, item]),
+  );
   const query = q.trim().toLowerCase(),
-    activeProducts = snapshot.products.filter((row) => !row.archived);
+    activeProducts = snapshot.products
+      .filter(
+        (row) => !row.archived && row.listed !== 0 && row.listed !== false,
+      )
+      .map((row) => {
+        if (!row.library_project_id || !row.library_item_id) return row;
+        const original = originals.get(
+          row.library_project_id + "/" + row.library_item_id,
+        );
+        return { ...row, original };
+      });
   const matches = (row, f) =>
     [
       f.name,
       f.description,
       row.name,
+      row.original?.part_number,
+      row.original?.name,
       row.manufacturer,
       row.mpn,
       ...Object.values(row.field_values || {}),

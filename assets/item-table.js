@@ -1,5 +1,10 @@
 import { itemIcon } from "./item-icon.js";
-import { catalogOnly, itemColumns, sortDirectory } from "./item-directory.js";
+import {
+  catalogOnly,
+  itemColumns,
+  sortDirectory,
+  workshopListed,
+} from "./item-directory.js";
 import { revisionLetter } from "./project-presentation.js";
 
 const el = (tag, text = "", className = "") => {
@@ -56,11 +61,25 @@ function renderRow(row, ctx, inventoryVisible) {
   const title = link(row.name, href);
   if (item.short_name && item.short_name !== row.name)
     title.title = item.short_name;
-  name.append(title);
+  const identity = el("div", "", "item-title");
+  identity.append(title);
+  if (item.membershipRevision) {
+    const manage = el("button", "", "item-add item-membership");
+    manage.type = "button";
+    manage.title = workshopListed(item)
+      ? "Edit Workshop listing"
+      : "Add to Workshop";
+    manage.setAttribute("aria-label", manage.title);
+    manage.append(itemIcon("workshop"));
+    manage.onclick = () => ctx.membership(item);
+    identity.append(manage);
+  }
+  name.append(identity);
   if (item.productId) {
     const info = el("div", "", "item-product muted");
-    if (product) info.append("Workshop");
-    else info.append(link("Workshop", ctx.workshop(item)));
+    const label = workshopListed(item) ? "Workshop" : "Not in Workshop";
+    if (product) info.append(label);
+    else info.append(link(label, ctx.workshop(item)));
     if (item.manufacturer) info.append(" · " + item.manufacturer);
     if (!product && item.mpn) info.append(" · MPN " + item.mpn);
     name.append(info);
@@ -96,7 +115,7 @@ function renderRow(row, ctx, inventoryVisible) {
   }
   const usage = el("div", "", "item-usage");
   usage.append(locations(row, ctx));
-  if (ctx.add) {
+  if (ctx.add && (!product || workshopListed(item))) {
     const add = el("button", "", "item-add");
     add.type = "button";
     add.title = "Add to project";

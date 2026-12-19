@@ -68,7 +68,13 @@ function summary(state, identity, brief) {
     ...(departments?.length && { departments }),
   });
   if (brief)
-    return { revision: state.revision, items, orders: [], movements: [] };
+    return {
+      revision: state.revision,
+      items,
+      orders: [],
+      movements: [],
+      stockAliases: state.stockAliases,
+    };
   return {
     ...state,
     items,

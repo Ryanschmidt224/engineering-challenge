@@ -6,6 +6,7 @@ Shared rules belong to a component or token owner and apply across Projects, Wor
 
 - The main links are Parts, Projects, Tasks and Knowledge. Account holds Website settings. Projects remains the landing page. When a standalone item opens in the project editor, Parts stays selected. Invited task-only accounts retain their restricted board.
 - Parts contains All items, Inventory, Workshop and Purchase orders. Honor the independent Website settings for inventory and purchasing. Show Qty only when inventory is enabled. A zero means a tracked balance of zero, while an em dash means untracked or inapplicable. Project requirements and revisions belong under Where used.
+- Use one **New item** button. Show **Include in Workshop** for parts and tools. Leave it clear in All items and preselect it in Workshop. Reveal family, manufacturer, manufacturer part number and specifications only when checked. Keep draft values while changing families. Use the Workshop control beside an item name to change its listing later.
 - Workshop retains its categories, product families, templates, suppliers, files, photos and archive controls. Use the live Workshop link for a catalog edit and the numbered item link for its saved project copy.
 - Knowledge combines search across lessons, part references, documents, Workshop products and calculators. Its other links are Lessons learned, Reference and Calculators. Use unique part numbers to link mentions. Keep ambiguous matches as text.
 

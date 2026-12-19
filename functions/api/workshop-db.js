@@ -418,7 +418,17 @@ export async function handleFamilyWorkshop(request, env) {
       }
     }
     const snapshot = await workshopSnapshot(env.WORKSHOP_DB);
-    snapshot.project_uses = await projectSelectionUses(request, env);
+    // Unlisted products keep all data. A direct item link can open exactly
+    // that product, while export and restore retain the whole catalog.
+    const direct = url.searchParams.get("product");
+    snapshot.products = snapshot.products.filter(
+      (row) => row.listed || row.id === direct,
+    );
+    snapshot.project_uses = await projectSelectionUses(
+      request,
+      env,
+      snapshot.products,
+    );
     return json(snapshot);
   }
   if (!["POST", "PATCH"].includes(request.method))

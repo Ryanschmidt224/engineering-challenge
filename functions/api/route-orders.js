@@ -260,7 +260,7 @@ function detach(state, order) {
   }
 }
 async function stockFor(db, identity, state, part, team, now) {
-  const prior = matchStock(state.items, part, true);
+  const prior = matchStock(state, part, true);
   if (prior?.archived)
     fail("Restore the archived stock item before ordering.", 409);
   if (prior) return prior.id;

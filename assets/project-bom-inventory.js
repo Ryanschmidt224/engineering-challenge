@@ -1,4 +1,4 @@
-import { getInventory, matchStock } from "./inventory-client.js";
+import { getInventory, stockForDisplay } from "./inventory-client.js";
 import { node } from "./workshop-ui.js";
 
 export const stockColumns = ["On hand", "On order", "Shortage"];
@@ -100,13 +100,13 @@ export function bomInventory(projectId, { purchasing }) {
     failed = false;
     update();
     try {
-      const { items } = await getInventory();
+      const state = await getInventory();
       const matches = new Map();
       lookup = (row) => {
         if (!matches.has(row))
           matches.set(
             row,
-            matchStock(items, {
+            stockForDisplay(state, {
               projectId,
               itemId: row.item.id,
               productId: row.productId,

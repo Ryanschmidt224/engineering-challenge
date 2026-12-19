@@ -1,11 +1,44 @@
 import { test, expect } from "@playwright/test";
 test.describe.configure({ mode: "serial" });
-test.beforeEach(async ({ request, context, page }, testInfo) => {
+// The advanced editor still supports reviewed project copies. Start with
+// that unsaved draft so these tests enforce zero Workshop writes until Save.
+async function openProductDraft(page, familyId) {
+  const project = crypto.randomUUID(),
+    origin = "http://127.0.0.1:4173";
+  const root = "/api/project-engine/projects/" + project;
+  async function post(path, expectedRevision, body) {
+    const response = await page.request.post(root + path, {
+      headers: { origin },
+      data: { ...body, expectedRevision, operationId: crypto.randomUUID() },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  }
+  const created = await post("", null, { name: "Sourcing " + familyId });
+  const part = await post("/items", created.revision, {
+    details: {
+      name: "Test component " + project,
+      fields: { supply: "purchased" },
+    },
+  });
+  const options = new URLSearchParams({
+    copyEngineProject: project,
+    copyPart: part.itemId,
+  });
+  await page.goto("/workshop.html?" + options);
+  await page
+    .getByLabel("Workshop family", { exact: true })
+    .selectOption(familyId);
+  await page
+    .getByLabel("This is an off-the-shelf product", { exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Review product copy", exact: true })
+    .click();
+}
+test.beforeEach(async ({ request, context, page }) => {
   const { cookie } = await (
-      await request.post(
-        "/__test__/reset" +
-          (testInfo.title.startsWith("forgetting") ? "?engine=1" : ""),
-      )
+      await request.post("/__test__/reset?engine=1")
     ).json(),
     at = cookie.indexOf("=");
   await context.addCookies([
@@ -17,8 +50,7 @@ test.beforeEach(async ({ request, context, page }, testInfo) => {
       sameSite: "Strict",
     },
   ]);
-  await page.goto("/workshop.html?family=f-resistor");
-  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await openProductDraft(page, "f-resistor");
   await page
     .getByLabel("Show fields usually filled in for a project", { exact: true })
     .check();
@@ -260,8 +292,7 @@ test("MOSFET template keeps source units and test conditions with conditional ra
   page,
 }) => {
   page.once("dialog", (dialog) => dialog.accept());
-  await page.goto("/workshop.html?family=f-n-channel-mosfet");
-  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await openProductDraft(page, "f-n-channel-mosfet");
   await page.getByLabel("Product name", { exact: true }).fill("2N7000");
   await page
     .getByLabel("Manufacturer part number", { exact: true })
@@ -541,8 +572,7 @@ test("lookup can fill all template terms even when empty project-use fields are 
   });
   expect(created.ok(), await created.text()).toBe(true);
   page.once("dialog", (dialog) => dialog.accept());
-  await page.goto("/workshop.html?family=" + familyId);
-  await page.getByRole("button", { name: "Add product", exact: true }).click();
+  await openProductDraft(page, familyId);
   await page.getByLabel("Product name", { exact: true }).fill("Resistor");
   await page
     .getByLabel("Manufacturer part number", { exact: true })

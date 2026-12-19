@@ -77,7 +77,7 @@ export async function outsideProjectConditions(
   const tables = (
     await db
       .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('inventory_records','inventory_routes','knowledge_links')",
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('inventory_records','inventory_routes','knowledge_links','workshop_membership_receipts')",
       )
       .all()
   ).results.map((r) => r.name);
@@ -113,6 +113,17 @@ export async function outsideProjectConditions(
         }
       : missing("knowledge_links"),
   ];
+  if (eraseDefinition)
+    conditions.push(
+      tables.includes("workshop_membership_receipts")
+        ? {
+            sql: "NOT EXISTS(SELECT 1 FROM workshop_products WHERE library_project_id=? AND library_item_id=?)",
+            values: [project.id, row.item_id],
+            reason:
+              "Workshop stores a product for this part. Archive the part to keep the link, or delete the unused product first.",
+          }
+        : missing("workshop_membership_receipts"),
+    );
   if (!tables.includes("inventory_records")) {
     conditions.push(missing("inventory_records"));
     return conditions;

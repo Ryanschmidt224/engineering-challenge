@@ -97,6 +97,7 @@ async function plan(db, kind, id) {
   // Missing project tables are guarded too, so first-use initialization cannot
   // race admission and turn a checked-unused source into a referenced deletion.
   const optional = {
+    ...(kind === "product" ? { inventory_records: [] } : {}),
     engine_selections: ["snapshot", "requirements"],
     engine_configurations: ["snapshot"],
     engine_snapshot_values: ["snapshot"],
@@ -125,6 +126,13 @@ async function plan(db, kind, id) {
       conditions.push(
         condition(
           `NOT EXISTS(SELECT 1 FROM ${name} WHERE ${column} IS NOT NULL AND (NOT json_valid(${column}) OR instr(${column},?)>0))`,
+          id,
+        ),
+      );
+    if (name === "inventory_records")
+      conditions.push(
+        condition(
+          "NOT EXISTS(SELECT 1 FROM inventory_records WHERE kind='items' AND json_extract(payload,'$.productId')=?)",
           id,
         ),
       );

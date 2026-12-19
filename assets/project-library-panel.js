@@ -23,7 +23,21 @@ export function libraryReference(ctx, item) {
   if (source?.variant) params.set("show", "details");
   if (source?.occurrenceId) params.set("occurrence", source.occurrenceId);
   original.href = "/project.html?" + params;
-  return { pin, source, usage, original };
+  const selection = state.selections?.find((row) => row.id === item.id);
+  const eligible =
+    source?.kind === "part" &&
+    !source.is_assembly &&
+    !source.archived &&
+    source.occurrenceId &&
+    (!selection || selection.product_id);
+  const membership = eligible ? node("a", "Workshop membership") : null;
+  if (membership) {
+    membership.href =
+      "/items.html?" +
+      new URLSearchParams({ membership: itemId, project: projectId });
+    membership.title = "Manage the original item's Workshop listing.";
+  }
+  return { pin, source, usage, original, membership };
 }
 
 export function savedItemPanel(ctx, item, ref, controls = null) {
@@ -62,6 +76,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
       readControl(window.BSUI.button("View archive", ctx.openArchive)),
     );
   actions.append(ref.usage);
+  if (ref.membership && controls) actions.append(ref.membership);
   identity.append(actions);
   header.append(identity);
   if (controls) header.append(controls);

@@ -4,24 +4,77 @@ const unitKey = (unit) =>
     .normalize("NFKC")
     .trim()
     .toLowerCase();
-export function matchStock(
-  items,
-  { productId, projectId, itemId, unit },
-  includeArchived = false,
-) {
-  return items.find(
+export const stockProduct = (row, aliases) =>
+  row.productId || aliases?.[row.projectId + "/" + row.itemId];
+
+export function sameStockSource(row, ref, aliases) {
+  const key = stockProduct(ref, aliases);
+  return key
+    ? stockProduct(row, aliases) === key
+    : !!ref.projectId &&
+        !!ref.itemId &&
+        !row.productId &&
+        row.projectId === ref.projectId &&
+        row.itemId === ref.itemId;
+}
+
+// Commands always target a single ledger row. Keep an exact prior match
+// ahead of any alias so existing work orders still post to the same stock.
+export function matchStock(state, source, includeArchived = false) {
+  const { items, stockAliases } = Array.isArray(state)
+    ? { items: state }
+    : state;
+  const unit = unitKey(source.unit);
+  let fallback;
+  for (const item of items) {
+    if ((!includeArchived && item.archived) || unitKey(item.unit) !== unit)
+      continue;
+    if (!sameStockSource(item, source, stockAliases)) continue;
+    if (!item.archived && sameStockSource(item, source)) return item;
+    if (!fallback || fallback.archived) fallback = item;
+  }
+  return fallback;
+}
+
+// Workshop links omit a unit. An existing pin might be tracked in metres
+// or another unit. Explicit BOM and production references stay unit-specific.
+export function stockForLink(state, source, params) {
+  const exact = matchStock(state, source, true);
+  if (
+    exact ||
+    !params.has("product") ||
+    params.has("unit") ||
+    !state.stockAliases ||
+    !Object.values(state.stockAliases).includes(params.get("product"))
+  )
+    return exact;
+  return state.items.find(
     (item) =>
-      (includeArchived || !item.archived) &&
-      unitKey(item.unit) === unitKey(unit) &&
-      (productId
-        ? item.productId === productId
-        : !!projectId &&
-          !!itemId &&
-          !item.productId &&
-          item.projectId === projectId &&
-          item.itemId === itemId),
+      !item.archived && sameStockSource(item, source, state.stockAliases),
   );
 }
+
+// Distinct balances can predate Workshop membership. Sum each active row
+// once for display, without turning the combined amount into a writable item.
+export function stockForDisplay(state, source) {
+  if (!state.stockAliases) return matchStock(state, source);
+  const unit = unitKey(source.unit);
+  let onHand = 0,
+    onOrder = 0;
+  const items = state.items.filter(
+    (item) =>
+      !item.archived &&
+      unitKey(item.unit) === unit &&
+      sameStockSource(item, source, state.stockAliases),
+  );
+  if (items.length < 2) return items[0];
+  for (const item of items) {
+    onHand += Math.round(item.onHand * 10000);
+    onOrder += Math.round((item.onOrder || 0) * 10000);
+  }
+  return { onHand: onHand / 10000, onOrder: onOrder / 10000, items };
+}
+
 async function request(query, body) {
   const response = await fetch(endpoint + query, {
     credentials: "same-origin",

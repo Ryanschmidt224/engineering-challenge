@@ -10,7 +10,8 @@ import {
 } from "./workshop-ui.js";
 import { editable, parentPicker } from "./project-editors.js";
 import { present } from "./family-model.js";
-import { reviewItemName } from "./project-library-choice.js";
+import { libraryPlacement, reviewItemName } from "./project-library-choice.js";
+import { revisionLetter } from "./project-presentation.js";
 const button = (...args) => window.BSUI.button(...args);
 
 export function addWorkshopPart(
@@ -31,6 +32,7 @@ export function addWorkshopPart(
     category = "",
     family = "",
     source = null,
+    reuseUnit = "",
     browseTurn = 0,
     sourceTurn = 0,
     timer,
@@ -53,6 +55,16 @@ export function addWorkshopPart(
     () => {
       if (!ready || !source || !draft.selection)
         throw Error("Select a Workshop part or family template first.");
+      if (reusing()) {
+        if (!source.product.original)
+          throw Error(
+            "The original item is unavailable. Refresh the page or choose a separate copy.",
+          );
+        return libraryPlacement(source.product.original, {
+          parentId: draft.parentId,
+          build: { ...draft.build, unit: reuseUnit },
+        });
+      }
       return structuredClone(draft);
     },
     (data, token) =>
@@ -63,7 +75,11 @@ export function addWorkshopPart(
         data,
         token,
       ),
-    { onCancel, beforeSave: (data) => reviewItemName(ctx, data) },
+    {
+      onCancel,
+      beforeSave: (data) =>
+        data.sourceProjectId ? data : reviewItemName(ctx, data),
+    },
   );
   ctx.dialog.classList.add("workshop-import-dialog");
   const searchRow = field(
@@ -226,11 +242,67 @@ export function addWorkshopPart(
       }),
     );
   }
-  const selectedFields = node("div");
+  const selectedFields = node("div"),
+    independent = checkbox(
+      "Create a separate part with a new number",
+      false,
+      () => showMode(),
+    ),
+    separate = independent.querySelector("input"),
+    explanation = node("p", "", "muted"),
+    unit = field("Unit", "", (value) => {
+      reuseUnit = value;
+    });
+  unit.querySelector("input").maxLength = 32;
+  function reusing() {
+    return (
+      !!source?.product?.library_project_id &&
+      !!source.product.library_item_id &&
+      !separate.checked
+    );
+  }
+  function showMode() {
+    const original = source.product?.original,
+      reuse = reusing();
+    independent.hidden =
+      !source.product?.library_project_id || !source.product.library_item_id;
+    name.hidden = name.querySelector("input").disabled = reuse;
+    purpose.hidden = purpose.querySelector("textarea").disabled = reuse;
+    unit.hidden = !reuse;
+    specSection.disabled = reuse;
+    specSection.hidden = reuse || !specificationRows.length;
+    editor.saveButton.disabled = !ready || (reuse && !original);
+    if (reuse && original) {
+      const local = original.uses.find(
+        (use) => use.projectId === ctx.projectId,
+      );
+      const rev = revisionLetter(
+        local?.revision_level || original.revision_level || 1,
+      );
+      explanation.textContent =
+        (local ? "Reuses this project's " : "Uses ") +
+        original.part_number +
+        " · " +
+        original.name +
+        " · Rev " +
+        rev +
+        ". Workshop-only changes and uploads stay in Workshop.";
+    } else if (reuse) {
+      explanation.textContent =
+        "The original is unavailable. Refresh the page or choose a separate copy.";
+    } else {
+      explanation.textContent = independent.hidden
+        ? "Changes in this project leave the Workshop original unchanged."
+        : "Copies the selected Workshop details and files. Later Workshop edits leave this copy unchanged.";
+    }
+  }
   selectedFields.append(
+    independent,
+    explanation,
     name,
     purpose,
     quantity,
+    unit,
     parentPicker(ctx, draft.parentId, (value) => {
       draft.parentId = value;
     }),
@@ -243,11 +315,6 @@ export function addWorkshopPart(
           void select(source.family.id, source.product?.id || null, true),
         { variant: "quiet" },
       ),
-    ),
-    node(
-      "p",
-      "Changes in this project leave the Workshop original unchanged.",
-      "muted",
     ),
   );
   selectedFields.hidden = true;
@@ -375,7 +442,10 @@ export function addWorkshopPart(
       const content = node("span"),
         f = catalog.families.find((f) => f.id === p.family_id);
       content.append(
-        node("strong", p.name),
+        node(
+          "strong",
+          [p.original?.part_number, p.name].filter(Boolean).join(" · "),
+        ),
         node("small", [p.manufacturer, p.mpn].filter(Boolean).join(" · ")),
         node("small", f?.name || ""),
       );
@@ -404,6 +474,7 @@ export function addWorkshopPart(
     const finishActivity = beginActivity(root, "Loading Workshop…");
     try {
       const data = workshopCatalog(await snapshot(), {
+        libraryItems: ctx.client.state.libraryItems,
         category,
         family,
         q: search.value,
@@ -432,6 +503,7 @@ export function addWorkshopPart(
     );
     try {
       const data = workshopCatalog(await snapshot(refresh), {
+        libraryItems: ctx.client.state.libraryItems,
         family: familyId,
         product: productId || "",
       });
@@ -449,6 +521,11 @@ export function addWorkshopPart(
         nextName = p?.name || f.name,
         nextPurpose = purposeField ? p?.field_values?.[purposeField.id] : "";
       const sameFamily = source?.family.id === f.id;
+      const keepMode = refresh && sameFamily && source?.product?.id === p?.id;
+      const useLinked =
+        p?.library_project_id &&
+        p.library_item_id &&
+        !(keepMode && separate.checked);
       if (
         !refresh &&
         source &&
@@ -477,18 +554,19 @@ export function addWorkshopPart(
         draft.purpose !== String(nextPurpose)
       )
         replacements.push("purpose");
-      const replace =
-        !replacements.length ||
-        (await window.BSDialogs.confirm(
-          "Replace the " +
-            replacements.join(" and ") +
-            " you entered with the Workshop values?",
-          {
-            title: "Use Workshop details?",
-            confirmLabel: "Use Workshop values",
-            cancelLabel: "Keep my details",
-          },
-        ));
+      const replace = useLinked
+        ? false
+        : !replacements.length ||
+          (await window.BSDialogs.confirm(
+            "Replace the " +
+              replacements.join(" and ") +
+              " you entered with the Workshop values?",
+            {
+              title: "Use Workshop details?",
+              confirmLabel: "Use Workshop values",
+              cancelLabel: "Keep my details",
+            },
+          ));
       if (turn !== sourceTurn || !root.isConnected) return;
       if (!refresh && (!nameEdited || !draft.name || replace)) {
         draft.name = nextName;
@@ -516,6 +594,20 @@ export function addWorkshopPart(
       draft.specifications = draft.importDetails
         ? { ...structuredClone(sourceValues), ...draft.requirements }
         : { ...draft.requirements };
+      if (!keepMode) {
+        separate.checked = false;
+        const original = p?.original;
+        reuseUnit =
+          initial.build?.unit && initial.build.unit !== "pcs"
+            ? initial.build.unit
+            : original?.uses.find((use) => use.projectId === ctx.projectId)
+                ?.unit ||
+              original?.uses.find(
+                (use) => use.occurrenceId === original.occurrenceId,
+              )?.unit ||
+              "pcs";
+        unit.querySelector("input").value = reuseUnit;
+      }
       source = { family: f, product: p };
       draft.selection = {
         familyId: f.id,
@@ -529,8 +621,8 @@ export function addWorkshopPart(
         p?.name || f.name + " — family template";
       selectedFields.hidden = false;
       renderSpecifications();
-      specSection.hidden = !specificationRows.length;
       ready = true;
+      showMode();
       render();
       status.textContent =
         "Part selected. Review the details, then add it to the project.";
@@ -538,7 +630,9 @@ export function addWorkshopPart(
       if (turn === sourceTurn) status.textContent = error.message;
     } finally {
       finishActivity();
-      if (turn === sourceTurn) editor.saveButton.disabled = !ready;
+      if (turn === sourceTurn)
+        editor.saveButton.disabled =
+          !ready || (reusing() && !source.product.original);
     }
   }
   void load();

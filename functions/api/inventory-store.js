@@ -1,6 +1,7 @@
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
 // receipt and per-attempt gate also protect retries after connection loss.
+import { stockAliasesQuery } from "./inventory-source.js";
 import { routeSync } from "./route-sync.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
 import { statement, uuid } from "./project-state.js";
@@ -64,10 +65,23 @@ export async function loadInventory(db, ownerId, view = "all") {
       : view === "stock" || view === "workflow"
         ? "AND kind!='movements'"
         : "";
+  // A stock read must work before either Workshop or Projects is installed,
+  // and on an older Workshop schema without installing an upgrade.
+  const [tables, columns] = await db.batch([
+    db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('inventory_routes','engine_item_links')",
+    ),
+    db.prepare("PRAGMA table_info(workshop_products)"),
+  ]);
+  const present = new Set(tables.results.map((row) => row.name));
   const withRoutes =
     ["tasks", "workflow", "all", "stock"].includes(view) &&
-    (await routesInstalled(db));
-  const [head, records, routes] = await db.batch([
+    present.has("inventory_routes");
+  const withAliases =
+    !["orders", "tasks"].includes(view) &&
+    present.has("engine_item_links") &&
+    columns.results.some((column) => column.name === "library_item_id");
+  const [head, records, ...extra] = await db.batch([
     statement(
       db,
       "SELECT revision,next_number FROM inventory_heads WHERE owner_id=?",
@@ -95,7 +109,14 @@ export async function loadInventory(db, ownerId, view = "all") {
           ),
         ]
       : []),
+    ...(withAliases ? [stockAliasesQuery(db, ownerId)] : []),
   ]);
+  const routes = withRoutes ? extra.shift() : null;
+  const aliases = withAliases ? extra.shift().results : [];
+  if (aliases.length)
+    data.stockAliases = Object.fromEntries(
+      aliases.map(({ ref, product }) => [ref, product]),
+    );
   const saved = head.results[0];
   if (saved) {
     data.revision = saved.revision;

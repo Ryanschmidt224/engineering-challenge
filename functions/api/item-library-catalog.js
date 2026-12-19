@@ -1,20 +1,29 @@
 import { libraryStockQuery } from "./item-library-stock.js";
 
-// Both subsystems install their own tables lazily. One metadata check keeps
-// this list read-only, including for a site that has never opened Workshop.
+// Both subsystems install their own tables lazily. Check the schema in the
+// same round trip without installing or upgrading Workshop on an Items read.
 export async function directorySources(db, ownerId) {
-  const settings = await db
-    .prepare(
+  const [site, columns] = await db.batch([
+    db.prepare(
       `SELECT
     coalesce(json_extract(value,'$.showInventory'),1) AS enabled,
     EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_records') AS inventory,
     (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN('workshop_products','workshop_families')) AS catalog
     FROM website_settings WHERE id='global'`,
-    )
-    .first();
+    ),
+    db.prepare("PRAGMA table_info(workshop_products)"),
+  ]);
+  const settings = site.results[0];
+  const names = new Set(columns.results.map((column) => column.name));
+  const membership =
+    settings?.catalog === 2 &&
+    ["library_project_id", "library_item_id", "listed"].every((name) =>
+      names.has(name),
+    );
   const inventoryVisible = !!settings?.enabled;
   return {
     inventoryVisible,
+    membership,
     balances:
       inventoryVisible && settings.inventory
         ? libraryStockQuery(db, ownerId)
@@ -26,6 +35,8 @@ export async function directorySources(db, ownerId) {
         ? db.prepare(`SELECT
       p.id AS productId,p.name AS productName,p.manufacturer,p.mpn,
       p.revision AS expectedProductRevision,f.id AS familyId,
+      ${membership ? "p.listed" : "1"} AS workshopListed,
+      ${membership ? "p.library_project_id IS NOT NULL" : "0"} AS hasSource,
       f.name AS familyName,f.kind AS familyKind,f.revision AS expectedFamilyRevision
       FROM workshop_products p JOIN workshop_families f ON f.id=p.family_id
       WHERE p.archived=0 AND f.archived=0 ORDER BY p.name COLLATE NOCASE,p.id`)

@@ -54,6 +54,12 @@ export async function commitProjectCommand(db,input,build){
    const keys=Object.keys(row).map(key);
    writes.push(statement(`INSERT INTO ${table}(${keys.join(",")}) SELECT ${keys.map(()=>"?").join(",")} WHERE ${gate}`,[...keys.map(name=>row[name]),...gateValues]));
   },
+  addItemListing(itemId,product){
+   if(!uuid(itemId)||!uuid(product.id))throw Error("Invalid Workshop item identity.");
+   const {id,family_id,name,manufacturer,mpn,part_source,field_values}=product;
+   writes.push(statement(`INSERT INTO workshop_products(id,family_id,name,manufacturer,mpn,part_source,field_values,library_project_id,library_item_id)
+    SELECT ?,?,?,?,?,?,?,?,? WHERE ${gate}`,[id,family_id,name,manufacturer,mpn,part_source,field_values,projectId,itemId,...gateValues]));
+  },
   reorderSteps(itemId,ids,parentId=null){
    if(!uuid(itemId)||parentId!==null&&!uuid(parentId)||!Array.isArray(ids)||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length)throw Error("Provide the complete ordered step IDs.");
    const serialized=JSON.stringify(ids);

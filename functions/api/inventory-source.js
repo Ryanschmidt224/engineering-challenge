@@ -18,6 +18,33 @@ function field(value, limit = 180) {
   return clean;
 }
 
+// Listing a library item does not rewrite any ledger row. Read its native
+// key and each owner-visible pin as aliases of the same Workshop product,
+// even after unlisting. A pin with its own selection keeps that selection.
+export function stockAliasesQuery(db, ownerId) {
+  return statement(
+    db,
+    `WITH native AS (
+    SELECT w.id AS product,i.project_id,i.id AS item_id
+    FROM workshop_products w
+    JOIN engine_projects p ON p.id=w.library_project_id
+    JOIN engine_items i ON i.project_id=p.id AND i.id=w.library_item_id
+    WHERE p.owner_id=? AND p.restore_job_id IS NULL AND i.kind='part'
+      AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
+  )
+  SELECT project_id || '/' || item_id AS ref, product FROM native
+  UNION ALL
+  SELECT l.project_id || '/' || l.item_id AS ref, n.product FROM native n
+  JOIN engine_item_links l ON l.source_project_id=n.project_id AND l.source_item_id=n.item_id
+  JOIN engine_projects p ON p.id=l.project_id
+  LEFT JOIN engine_selections s ON s.project_id=l.project_id AND s.id=l.item_id
+  WHERE p.owner_id=? AND p.restore_job_id IS NULL AND s.product_id IS NULL
+    AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`,
+    ownerId,
+    ownerId,
+  );
+}
+
 // Traverse only from active roots. Filtering by item or unit during the
 // traversal would drop assemblies with different units and lose their totals.
 const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
@@ -40,9 +67,9 @@ GROUP BY i.project_id,i.id`;
 // passes the authenticated owner's ID, never a project owner from the client.
 export async function inventorySource(db, ownerId, source) {
   if (!source || typeof source !== "object" || Array.isArray(source)) invalid();
-  const projectId = field(source.projectId),
-    itemId = field(source.itemId),
-    requestedProduct = field(source.productId),
+  let projectId = field(source.projectId),
+    itemId = field(source.itemId);
+  const requestedProduct = field(source.productId),
     unit = field(source.unit, 40) || "pcs";
   if (!!projectId !== !!itemId || (!projectId && !requestedProduct)) invalid();
   if (!db || typeof ownerId !== "string" || !ownerId.trim()) unavailable();
@@ -78,13 +105,37 @@ export async function inventorySource(db, ownerId, source) {
   if (productId) {
     product = await statement(
       db,
-      `SELECT p.name,p.mpn,p.family_id FROM workshop_products p
+      `SELECT p.* FROM workshop_products p
        JOIN workshop_families f ON f.id=p.family_id
        WHERE p.id=? AND p.archived=0 AND f.archived=0`,
       productId,
     ).first();
     if (!product || (item && item.family_id !== product.family_id))
       unavailable();
+    // A direct Workshop link can prefill the owner's native stock source.
+    // The catalog is shared, so never expose a different owner's project keys.
+    if (
+      !item &&
+      product.library_project_id &&
+      product.library_item_id &&
+      (await projectEngineSchemaReady(db))
+    ) {
+      const native = await statement(
+        db,
+        projectSource,
+        product.library_project_id,
+        ownerId,
+        product.library_item_id,
+        unit,
+      ).first();
+      if (native && !native.product_id) {
+        if (!Number.isFinite(native.quantity)) invalid();
+        item = native;
+        projectId = product.library_project_id;
+        itemId = product.library_item_id;
+        product = null;
+      }
+    }
   } else if (item.family_id) {
     const active = await statement(
       db,
@@ -100,7 +151,7 @@ export async function inventorySource(db, ownerId, source) {
       : projectNumber(item) + "-" + item.part_number,
     name: item ? item.name : product.name,
     unit,
-    productId,
+    productId: product ? productId : "",
     projectId,
     itemId,
     quantity: item ? item.quantity : 1,

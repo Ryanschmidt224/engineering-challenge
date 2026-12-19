@@ -351,6 +351,15 @@ for (const automaticMode of [false, true])
           const result = await json(source, "/api/project-engine/projects/" + retiredNumberId + "/delete", "POST", { operationId: deletionOperation, expectedRevision: retiredState.project.revision, name: "Retired reservation fixture" });
           if (result.deleted) break;
         }
+        // An unlisted product may be absent from the Workshop view.
+        // Exercise its persisted part link through both full backup paths.
+        const unlistedProductId = crypto.randomUUID();
+        await sourceDB
+          .prepare(
+            "INSERT INTO workshop_products(id,family_id,name,library_project_id,library_item_id,listed) VALUES(?,?,'Unlisted supply',?,?,0)",
+          )
+          .bind(unlistedProductId, family.id, projectId, item.itemId)
+          .run();
         const nightly = await json(
           source,
           "/__recovery_test__/nightly",
@@ -512,6 +521,25 @@ for (const automaticMode of [false, true])
           (await targetDB.prepare("PRAGMA foreign_key_check").all()).results,
           [],
         );
+        assert.deepEqual(
+          await targetDB
+            .prepare(
+              "SELECT library_project_id,library_item_id,listed FROM workshop_products WHERE id=?",
+            )
+            .bind(unlistedProductId)
+            .first(),
+          {
+            library_project_id: projectId,
+            library_item_id: item.itemId,
+            listed: 0,
+          },
+        );
+        const library = await json(target, "/api/project-engine/library");
+        const linked = library.items.find(
+          (row) => row.projectId === projectId && row.itemId === item.itemId,
+        );
+        assert.equal(linked?.productId, unlistedProductId);
+        assert.equal(linked.workshopListed, false);
         // Workshop collections have explicit sort_order fields, but its API does
         // not promise physical insertion order. Compare those collections by ID.
         const comparable = (path, value) =>

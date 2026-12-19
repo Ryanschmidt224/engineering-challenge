@@ -41,7 +41,7 @@ export async function editProject(db,input,project,data){
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
  return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
-export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project}={}){
+export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
@@ -73,7 +73,8 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
   w.insert("engine_occurrences",{id:occurrenceId,project_id:project.id,item_id:itemId,...storedBuild(build),parent_id,sort_order:tree.placements.size});
   if(file)addFileLinks(w,project.id,{item_id:itemId},[file],"engineering");
   if(selectionPlan)selectionPlan.write(w,itemId);else if(copiedSelection)w.insert("engine_selections",{...copiedSelection,id:itemId,snapshot:JSON.stringify(copiedSelection.snapshot),requirements:JSON.stringify(copiedSelection.requirements)});
-  configuration.write(w);if(selectionPlan)addFileLinks(w,project.id,{configuration_id:configuration.id},selectionPlan.files);return {itemId,occurrenceId,configurationId:configuration.id};
+  const membership=listing?listing.write(w,itemId,details):{};
+  configuration.write(w);if(selectionPlan)addFileLinks(w,project.id,{configuration_id:configuration.id},selectionPlan.files);return {itemId,occurrenceId,configurationId:configuration.id,...membership};
  });
 }
 export async function editItem(db,input,project,itemId,data,{revision=false,variantGuard=null}={}){
