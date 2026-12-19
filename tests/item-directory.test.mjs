@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directoryRows, sortDirectory } from "../assets/item-directory.js";
+import {
+  directoryRows,
+  membershipTarget,
+  sortDirectory,
+} from "../assets/item-directory.js";
 
 const use = (projectName, quantity, unit = "pcs", factor = 1) => ({
   projectName,
@@ -168,4 +172,33 @@ test("Workshop search finds unplaced products and distinct numbered items sharin
     ),
     [unplaced],
   );
+});
+
+test("Workshop filtering ignores unlisted products while membership links still resolve the original", () => {
+  const unlisted = {
+    ...item(1, "Key", [{ ...use("Assembly", 2), itemId: "copy" }]),
+    itemId: "real",
+    projectId: "source",
+    productId: "product",
+    membershipRevision: "v1",
+    workshopListed: false,
+  };
+  const visible = {
+    ...unlisted,
+    itemId: "visible",
+    productId: "listed",
+    workshopListed: true,
+    uses: [],
+  };
+  const all = [unlisted, visible];
+  assert.equal(directoryRows(all).length, 2);
+  for (const filter of [{ filter: "workshop" }, { search: "Workshop" }])
+    assert.deepEqual(
+      directoryRows(all, filter).map((r) => r.item),
+      [visible],
+    );
+  assert.equal(membershipTarget(all, "product"), unlisted);
+  assert.equal(membershipTarget(all, "real", "source"), unlisted);
+  assert.equal(membershipTarget(all, "copy", "Assembly"), unlisted);
+  assert.equal(membershipTarget(all, "real", "other"), undefined);
 });

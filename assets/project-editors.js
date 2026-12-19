@@ -531,7 +531,7 @@ export function editItem(
   const fromWorkshop = importAction("Import from Workshop", workshopPartEditor);
   if (!original) {
     fromWorkshop.title =
-      "Copy a Workshop part or tool into this project. Later catalog changes do not change the project copy.";
+      "Reuse a linked item or import a separate copy with Workshop details.";
     importRow.append(
       node("span"),
       actions(importAction("Use existing item", libraryPicker), fromWorkshop),

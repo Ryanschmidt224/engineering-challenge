@@ -132,6 +132,20 @@ export const migrations = [
       "ALTER TABLE workshop_products ADD COLUMN package_quantity INTEGER NOT NULL DEFAULT 1 CHECK(typeof(package_quantity)='integer' AND package_quantity BETWEEN 1 AND 1000000000)",
     ],
   },
+  {
+    version: 8,
+    name: "workshop-item-membership",
+    statements: [
+      "ALTER TABLE workshop_products ADD COLUMN library_project_id TEXT",
+      "ALTER TABLE workshop_products ADD COLUMN library_item_id TEXT",
+      "ALTER TABLE workshop_products ADD COLUMN listed INTEGER NOT NULL DEFAULT 1 CHECK(listed IN (0,1))",
+      "CREATE UNIQUE INDEX workshop_item_membership ON workshop_products(library_project_id, library_item_id) WHERE library_project_id IS NOT NULL",
+      `CREATE TABLE workshop_membership_receipts(
+        owner_id TEXT NOT NULL, operation_id TEXT NOT NULL, attempt_id TEXT NOT NULL,
+        request_hash TEXT NOT NULL, result TEXT NOT NULL CHECK(json_valid(result)),
+        PRIMARY KEY(owner_id, operation_id))`,
+    ],
+  },
 ];
 export const latestSchemaVersion = migrations.at(-1).version;
 

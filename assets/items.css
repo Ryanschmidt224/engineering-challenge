@@ -3,7 +3,7 @@
 }
 .items-heading {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
@@ -250,15 +250,51 @@
 #item-editor {
   overflow-wrap: anywhere;
 }
-@media (max-width: 28rem) {
-  .items-heading {
-    grid-template-columns: 1fr auto;
+/* Long family templates scroll without moving the title or save controls. */
+@media (min-height: 26rem) {
+  #item-editor[open] {
+    display: flex;
+    flex-direction: column;
   }
-  .items-heading a {
-    order: 1;
-    grid-column: 1 / -1;
-    justify-self: end;
+  #item-editor form {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    min-height: 0;
   }
+  #item-editor form > fieldset {
+    min-height: 0;
+    overflow-y: auto;
+    padding-inline: var(--space-2);
+    margin-inline: calc(-1 * var(--space-2));
+  }
+}
+#item-editor .ui-editor-group .ui-editor-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.item-family-tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+#item-editor [role="status"]:empty {
+  display: none;
+}
+.item-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+#items-table .item-membership {
+  color: var(--color-text-muted);
+}
+#items-table .item-membership:hover {
+  color: var(--color-accent);
 }
 @media (max-width: 640px) {
   #items-qty-note {

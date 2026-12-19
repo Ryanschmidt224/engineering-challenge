@@ -48,12 +48,16 @@ const $ = (selector) => document.querySelector(selector),
   detail = $("#workshop-detail"),
   dialog = $("#workshop-dialog");
 const params = new URLSearchParams(location.search);
-// A product belongs to exactly one family. A launch from Items should not
-// silently pick a template or save an empty product.
-let choosingProductFamily =
-  params.get("new") === "product" &&
+const newItem = $("#workshop-new-item");
+function newItemUrl(familyId) {
+  const query = new URLSearchParams({ new: "workshop" });
+  if (familyId) query.set("family", familyId);
+  return "/items.html?" + query;
+}
+const launch =
   !params.get("product") &&
-  !(params.get("copyEngineProject") && params.get("copyPart"));
+  !(params.get("copyEngineProject") && params.get("copyPart")) &&
+  params.get("new");
 const phone = window.matchMedia("(max-width: 640px)");
 // Keep the phone tab order in sync with the visible search-first layout.
 function placeSearch() {
@@ -156,10 +160,19 @@ async function run(operation) {
   }
 }
 const productsByFamily = new Map();
+function productCatalog(productId) {
+  return productId
+    ? "/api/workshop?" + new URLSearchParams({ product: productId })
+    : "/api/workshop";
+}
+function listed(product) {
+  return product.listed !== 0 && product.listed !== false;
+}
 async function loadCatalog() {
-  data = await requestWorkshop();
+  data = await requestWorkshop(productCatalog(selectedProduct));
   productsByFamily.clear();
   for (const product of data.products) {
+    if (!listed(product)) continue;
     if (!productsByFamily.has(product.family_id))
       productsByFamily.set(product.family_id, []);
     productsByFamily.get(product.family_id).push(product);
@@ -172,7 +185,12 @@ async function refresh() {
 function updateLocation() {
   const url = new URL(location.href);
   url.searchParams.delete("edit");
-  if (!choosingProductFamily) url.searchParams.delete("new");
+  url.searchParams.delete("new");
+  // A completed project copy must reopen the saved product on refresh.
+  if (selectedProduct || !editing) {
+    url.searchParams.delete("copyEngineProject");
+    url.searchParams.delete("copyPart");
+  }
   for (const [key, value] of [
     ["family", selectedFamily],
     ["product", selectedProduct],
@@ -194,10 +212,6 @@ async function changeSelection({
   editing = false;
   dirty = false;
   showUseFields = false;
-  if (choosingProductFamily && familyId) {
-    if (family() && !family().archived) return startProduct();
-    choosingProductFamily = false;
-  }
   updateLocation();
   renderNavigation();
   renderDetail();
@@ -336,12 +350,12 @@ function renderFamilyList() {
       node("p", "No matching families. Add one or change the search.", "empty"),
     );
 }
-async function begin(entity, record) {
+async function begin(entity, record, startDirty = false) {
   if (!(await mayLeave())) return;
   if (draft?.entity === "product" && draft.record.id !== record.id)
     clearLookupDocuments(draft.record.id);
   editing = true;
-  dirty = false;
+  dirty = startDirty;
   showUseFields = false;
   draft = {
     entity,
@@ -367,86 +381,6 @@ async function newFamily() {
     fields: [],
   });
 }
-function startProduct() {
-  choosingProductFamily = false;
-  selectedProduct = "";
-  updateLocation();
-  renderNavigation();
-  status("");
-  return newProduct();
-}
-function chooseProductFamily() {
-  const section = panel("New Workshop product");
-  const families = data.families
-    .filter((record) => !record.archived)
-    .sort((left, right) => left.name.localeCompare(right.name));
-  let selected = "";
-  const next = button(
-    "Add product",
-    () => changeSelection({ familyId: selected }),
-    "button--primary",
-  );
-  next.disabled = true;
-  if (families.length)
-    section.append(
-      field(
-        "Workshop family",
-        "",
-        (value) => {
-          selected = value;
-          next.disabled = !selected;
-        },
-        {
-          options: [
-            { value: "", label: "Choose a family" },
-            ...families.map((record) => ({
-              value: record.id,
-              label: record.name,
-            })),
-          ],
-        },
-      ),
-    );
-  else
-    section.append(
-      node(
-        "p",
-        "Create a family first. You can enter the product after saving the family.",
-        "muted",
-      ),
-    );
-  section.append(
-    actions(
-      ...(families.length ? [next] : []),
-      button(
-        "Create family",
-        newFamily,
-        families.length ? "" : "button--primary",
-      ),
-      button(
-        "Cancel",
-        () => {
-          choosingProductFamily = false;
-          void changeSelection();
-        },
-        "button--quiet",
-      ),
-    ),
-  );
-  detail.append(section);
-}
-function newProduct() {
-  return begin("product", {
-    id: crypto.randomUUID(),
-    family_id: selectedFamily,
-    name: "",
-    manufacturer: "",
-    mpn: "",
-    supplier_links: [],
-    field_values: {},
-    notes: "",
-  });
-}
 async function finishDraft(entity, result) {
   try {
     await loadCatalog();
@@ -462,8 +396,6 @@ async function finishDraft(entity, result) {
   if (entity === "family") {
     selectedFamily = result.record.id;
     selectedProduct = "";
-    if (choosingProductFamily && family() && !family().archived)
-      return startProduct();
   } else selectedProduct = result.record.id;
   updateLocation();
   renderNavigation();
@@ -517,7 +449,7 @@ async function saveDraft(form) {
           });
         } catch (error) {
           const current = (
-              await requestWorkshop("/api/workshop")
+              await requestWorkshop(productCatalog(final.id))
             ).products.find((p) => p.id === final.id),
             upload = current?.lookup_provenance?.documentUpload;
           if (
@@ -695,23 +627,22 @@ function appendRead(host, label, value, options) {
 }
 function renderDetail() {
   detail.replaceChildren();
+  const selected = family();
+  newItem.href = newItemUrl(
+    selected && !selected.archived ? selectedFamily : "",
+  );
   if (editing && draft) {
     const title =
-      choosingProductFamily && draft.entity === "family"
-        ? "New family for this product"
+      draft.entity === "family" && draft.expectedRevision === null
+        ? "New family"
         : draft.entity === "product" &&
             draft.expectedRevision === null &&
-            family()
-          ? "New product · " + family().name
+            selected
+          ? "New product · " + selected.name
           : editLabel(draft.entity);
     editor(draft.entity, title, draft.record);
     return;
   }
-  if (choosingProductFamily) {
-    chooseProductFamily();
-    return;
-  }
-  const selected = family();
   if (!selected) {
     familiesToggle.ariaExpanded = "true";
     return;
@@ -747,6 +678,24 @@ function renderDetail() {
     inventory.href =
       "/inventory.html?" + new URLSearchParams({ product: product.id });
     controls.prepend(inventory);
+  }
+  if (product && !product.archived && !selected.archived) {
+    const membership = node(
+      "a",
+      listed(product) ? "Remove from Workshop" : "Add to Workshop",
+      "button button--quiet",
+    );
+    membership.href =
+      "/items.html?" + new URLSearchParams({ membership: product.id });
+    controls.append(membership);
+    if (!listed(product))
+      identity.append(
+        node(
+          "p",
+          "Available in All items. Hidden from the Workshop catalog.",
+          "muted",
+        ),
+      );
   }
   controls.append(
     catalogUnusedDeleteControl({
@@ -831,10 +780,7 @@ function renderFamilyRead(record) {
     );
   if (!list.children.length)
     list.append(node("p", "No products yet.", "empty"));
-  related.append(
-    list,
-    actions(button("Add product", newProduct, "button--primary")),
-  );
+  related.append(list);
   detail.append(related);
   detail.append(
     actions(
@@ -1131,6 +1077,14 @@ const { productPhotos, renderAttachments } = workshopReferences({
   editOwner,
   dialog,
 });
+newItem.addEventListener("click", async (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!busy && !dirty) return;
+  event.preventDefault();
+  if (busy || !(await mayLeave())) return;
+  dirty = false;
+  location.assign(newItem.href);
+});
 $("#add-family").onclick = newFamily;
 $("#catalog-search").oninput = () => {
   showResults();
@@ -1163,23 +1117,28 @@ window.addEventListener("beforeunload", (event) => {
     event.returnValue = "";
   }
 });
-try {
-  await Promise.all([loadCatalog(), loadFeatureVisibility()]);
+async function startWorkshop() {
   selectedFamily = params.get("family") || "";
   selectedProduct = params.get("product") || "";
+  if (launch === "product") {
+    location.replace(newItemUrl(selectedFamily));
+    return;
+  }
+  newItem.href = newItemUrl(selectedFamily);
+  await Promise.all([loadCatalog(), loadFeatureVisibility()]);
   const product = data.products.find(
     (product) => product.id === selectedProduct,
   );
   if (product) selectedFamily = product.family_id;
   if (family() && !$("#catalog-search").value)
     familiesToggle.ariaExpanded = "false";
-  if (choosingProductFamily && family() && !family().archived)
-    await startProduct();
-  else {
-    renderNavigation();
-    renderDetail();
-    if (choosingProductFamily) showSelection();
+  renderNavigation();
+  if (launch === "family") {
+    await newFamily();
+    updateLocation();
+    return;
   }
+  renderDetail();
   if (product && phone.matches) detail.scrollIntoView({ block: "start" });
   await initProjectProductCopy({
     params,
@@ -1189,13 +1148,15 @@ try {
     onDraft(familyId, record) {
       selectedFamily = familyId;
       selectedProduct = "";
-      begin("product", record);
-      dirty = true;
+      begin("product", record, true);
       status(
         "Review the copied product, then Save product. The project part is unchanged.",
       );
     },
   });
+}
+try {
+  await startWorkshop();
 } catch (error) {
   const failure = panel("Workshop unavailable");
   failure.append(node("p", error.message, "error"));

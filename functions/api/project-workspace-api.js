@@ -1,3 +1,4 @@
+import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
 import {changeVariant} from "./part-variants.js";
@@ -29,10 +30,10 @@ import {deleteProjectStep} from "./project-delete.js";
 import {deletionJob} from "./project-delete-status.js";
 import {recordCadSend} from "./project-cad-sends.js";
 export const engineJSON=(data,status=200)=>Response.json(data,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
-export async function commandBody(request,max=256000){
+export async function commandBody(request,max=256000,membership=false){
  const raw=await request.text();if(raw.length>max)throw Object.assign(Error("Request is too large."),{status:413});
  let body;try{body=JSON.parse(raw);}catch{throw Object.assign(Error("Use a JSON request."),{status:400});}
- if(!body||typeof body!=="object"||Array.isArray(body)||!uuid(body.operationId)||body.expectedRevision!==null&&!uuid(body.expectedRevision))throw Object.assign(Error("Provide a UUID operationId and the loaded expectedRevision."),{status:400});
+ if(!body||typeof body!=="object"||Array.isArray(body)||!uuid(body.operationId)||body.expectedRevision!==null&&!uuid(body.expectedRevision)&&!(membership&&typeof body.expectedRevision==="string"&&/^[a-zA-Z0-9_-]{1,100}:[1-9][0-9]*$/.test(body.expectedRevision)))throw Object.assign(Error("Provide a UUID operationId and the loaded expectedRevision."),{status:400});
  return body;
 }
 // A replay is resolved before domain reads (including number allocation). The
@@ -43,15 +44,16 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
  let body;
  try{
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
-  if(library&&!["GET","POST"].includes(method))return engineJSON({error:"Method not allowed"},405);
+  if(library&&!["GET","POST","PATCH"].includes(method))return engineJSON({error:"Method not allowed"},405);
   if(reminder?!["GET","POST"].includes(method):settings? !["GET","PATCH"].includes(method):maintenance?method!=="GET":!["GET","POST","PATCH","PUT"].includes(method))return engineJSON({error:"Method not allowed"},405);
   if(maintenance)validateOrphanInventory(url.searchParams);
   if(settings&&method==="PATCH")body=await websiteSettingsBody(request);
-  if(!settings&&!reminder&&!importing&&!["GET","PUT"].includes(method))body=await commandBody(request);
+  if(!settings&&!reminder&&!importing&&!["GET","PUT"].includes(method))body=await commandBody(request,256000,library&&method==="PATCH");
   if(path.length&&!uuid(path[0]))throw new ProjectNotFound();
   // Reading a file never creates or migrates a project. Authorize and find it in one query.
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db);
+  if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
   if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
   if(settings)return engineJSON(await websiteSettingsResponse(db,body));
@@ -77,7 +79,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(area==="records"&&path.length===4&&action==="delete-preview")return engineJSON(await recordDeletePreview(db,project,id));
    if(area==="occurrences"&&path.length===4&&action==="delete-preview")return engineJSON(await placementDeletePreview(db,project,id));
    if(area==="steps"&&path.length===4&&action==="delete-preview")return engineJSON(await stepDeletePreview(db,project,id));
-   if(area==="catalog"&&path.length===2)return engineJSON(await workshopChoices(db,url.searchParams));
+   if(area==="catalog"&&path.length===2)return engineJSON(await workshopChoices(db,url.searchParams,owner.id));
    if(area==="bom"&&path.length===2){const state=await workspaceState(db,project);return engineJSON({rows:projectBOM(state.items,state.occurrences,url.searchParams.get("occurrence")||null)});}
    if(area==="occurrences"&&path.length===4&&["archive-preview","restore-preview"].includes(action))return engineJSON(await lifePreview(db,project,id,action==="restore-preview"));
    if(area==="export"&&path.length===2)return await exportProject(env,project);

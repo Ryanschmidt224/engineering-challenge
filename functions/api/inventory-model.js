@@ -1,5 +1,6 @@
 // Commands validate the complete change before posting any movement. The
 // caller owns authorization, revision checks, replay and persistence.
+import { sameStockSource } from "../../assets/inventory-client.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 
 const SCALE = 10000;
@@ -149,13 +150,15 @@ function saveItem(state, input, team, now) {
     if (sku && key(sku) === key(existing.sku))
       fail("That SKU is already in use. Check archived stock too.", 409);
     if (key(unit) !== key(existing.unit)) continue;
-    const sameSource = source.productId
-      ? source.productId === existing.productId
-      : source.projectId &&
-        !existing.productId &&
-        source.projectId === existing.projectId &&
-        source.itemId === existing.itemId;
-    if (sameSource)
+    // Multiple owner balances can predate a Workshop link. Keep them
+    // editable in place, but never create a second balance through an alias.
+    if (
+      sameStockSource(
+        existing,
+        source,
+        prior && key(prior.unit) === key(unit) ? null : state.stockAliases,
+      )
+    )
       fail(
         "This source and unit already have a stock record. Check archived stock too.",
         409,

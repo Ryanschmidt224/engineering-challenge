@@ -387,7 +387,7 @@ export function finishBuy(batch, order, now, team) {
 
 function putAway(state, b, s, team, now) {
   if (b.stockId) fail("This batch has already entered stock.", 409);
-  let item = matchStock(state.items, b, true);
+  let item = matchStock(state, b, true);
   if (!item) {
     const sku =
       b.sku.length <= 120 && !state.items.some((i) => key(i.sku) === key(b.sku))

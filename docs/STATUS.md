@@ -2,7 +2,11 @@
 
 December 19, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
-Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. A Workshop product appears before its first project placement with its manufacturer number, if available. The first import allocates a project item number. Saved project copies and previous links are preserved. Knowledge combines lessons, references and calculators. Sign-in, permissions and storage formats are unchanged.
+Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. Knowledge combines lessons, references and calculators.
+
+Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
+
+The Workshop control beside an item name adds, removes or restores its listing. Unlisting preserves specifications, suppliers, files, stock and saved project placements. Projects default to reusing the numbered item and offer a separate copy when needed. Earlier copies stay independent. Sign-in and permissions are unchanged.
 
 The November 29 maintenance checkpoint was #191 (`0846106c7f3fbcc94e980e539b3210e21e51b431`), completing instruction deletion with exclusively owned contents. All 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. The release PR owns exact source, checks and production deployment evidence.
 

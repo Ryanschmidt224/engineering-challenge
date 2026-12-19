@@ -13,7 +13,12 @@ import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
 import { requestResult } from "./request-result.js";
 import { initSiteHeader } from "./site-header.js";
-import { catalogOnly, directoryRows } from "./item-directory.js";
+import { membershipForm } from "./item-membership.js";
+import {
+  catalogOnly,
+  directoryRows,
+  membershipTarget,
+} from "./item-directory.js";
 import { createItemTable } from "./item-table.js";
 import { node, field, checkbox } from "./workshop-ui.js";
 
@@ -113,6 +118,7 @@ function render() {
     href: workspace,
     workshop,
     add: projects.size ? addToProject : null,
+    membership: editMembership,
   });
   empty.hidden = visible.length > 0;
   empty.textContent = selected
@@ -179,6 +185,7 @@ async function load() {
     search.value = params.get("q") || "";
     render();
     for (const control of controls) control.disabled = false;
+    openRequestedEditor(params);
   } catch (problem) {
     showError(error, problem);
     error.append(button("Retry", load));
@@ -187,11 +194,39 @@ async function load() {
   }
 }
 
+// Consume a one-time action only after the list loads. Reloading the filtered
+// directory after Save or returning with Back must not reopen the dialog.
+function openRequestedEditor(params) {
+  const membership = params.get("membership"),
+    project = params.get("project"),
+    launch = params.get("new") === "workshop",
+    family = params.get("family") || "";
+  if (!membership && !launch) return;
+  if (membership && !params.has("item")) params.delete("project");
+  for (const key of ["membership", "new", "family"]) params.delete(key);
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (params.size ? "?" + params : "") + location.hash,
+  );
+  if (membership) {
+    const item = membershipTarget(items, membership, project);
+    if (item?.membershipRevision) editMembership(item);
+    else error.textContent = "This item is unavailable for Workshop.";
+  } else newItem(true, family);
+}
+
 cancel.onclick = () => dialog.close();
 dialog.oncancel = (event) => {
   if (submit.disabled) event.preventDefault();
 };
-function edit(title, label, controls, save) {
+function edit(
+  title,
+  label,
+  controls,
+  save,
+  done = (url) => location.assign(url),
+) {
   dialog.querySelector("h2").textContent = title;
   submit.textContent = label;
   fields.replaceChildren(...controls);
@@ -206,7 +241,7 @@ function edit(title, label, controls, save) {
       const result = await save();
       if (result) {
         dialog.close();
-        location.assign(workspace(result));
+        await done(result);
       }
     } catch (problem) {
       showError(feedback, problem);
@@ -219,21 +254,25 @@ function edit(title, label, controls, save) {
     }
   };
   dialog.showModal();
+  dialog.scrollTop = fields.scrollTop = 0;
 }
 
-function newItem() {
+function newItem(include = false, familyId = "") {
   let type = "part",
+    chosenType = false,
     name = "",
     generic = "",
     number = "",
-    source = "made",
+    source = include ? "purchased" : "made",
     assignNumber = true;
   const kind = field(
       "Item type",
       type,
       (value) => {
         type = value;
+        chosenType = true;
         supply.hidden = type === "code" || type === "document";
+        membership.setEligible(!supply.hidden);
       },
       { options: itemTypeChoices },
     ),
@@ -254,6 +293,15 @@ function newItem() {
       manual.hidden = value;
       manual.querySelector("input").required = !value;
     });
+  const membership = membershipForm({
+    checked: include,
+    familyId,
+    onFamily(family) {
+      if (chosenType) return;
+      type = family.kind === "tool" ? "tool" : "part";
+      kind.querySelector("select").value = type;
+    },
+  });
   specific.querySelector("input").maxLength = 180;
   category.querySelector("input").maxLength = genericPartNameLimit;
   manual.querySelector("input").maxLength = 80;
@@ -264,7 +312,7 @@ function newItem() {
   edit(
     "New item",
     "Create item",
-    [kind, specific, category, supply, automatic, manual],
+    [kind, specific, category, supply, automatic, manual, membership.root],
     async () => {
       const details = {
         name: name.trim(),
@@ -278,25 +326,30 @@ function newItem() {
             ? {}
             : source === "made"
               ? { supply: "made" }
-              : { supply: "purchased", purchase_type: source },
+              : source === "purchased"
+                ? { supply: "purchased" }
+                : { supply: "purchased", purchase_type: source },
       };
       if (!details.name) throw Error("Part Name (Specific) is required.");
-      const key = JSON.stringify(details);
+      const listing = membership.value();
+      const key = JSON.stringify({ details, assignNumber, listing });
       let body = pending.get(key);
       if (!body) {
         const choice = await projectLibraryChoice(items, details.name);
-        if (!choice || typeof choice === "object") return choice;
+        if (!choice) return null;
+        if (typeof choice === "object") return workspace(choice);
         body = {
           operationId: crypto.randomUUID(),
           expectedRevision: null,
           details,
           assignNumber,
+          ...(listing ? { workshop: listing } : {}),
           ...(choice === "create" ? { confirmDuplicateName: true } : {}),
         };
         pending.set(key, body);
       }
       try {
-        return await requestResult(
+        const result = await requestResult(
           endpoint,
           {
             method: "POST",
@@ -305,7 +358,61 @@ function newItem() {
           },
           {
             valid: (value) =>
-              !!(value?.itemId && value.projectId && value.occurrenceId),
+              !!(
+                value?.itemId &&
+                value.projectId &&
+                value.occurrenceId &&
+                (!listing || (value.productId && value.familyId))
+              ),
+          },
+        );
+        return listing ? workshop(result) : workspace(result);
+      } catch (problem) {
+        if (!problem.uncertain) pending.delete(key);
+        throw problem;
+      }
+    },
+  );
+}
+
+function editMembership(item) {
+  const membership = membershipForm({ item }),
+    pending = new Map();
+  edit(
+    "Workshop listing",
+    "Save",
+    [
+      node(
+        "legend",
+        catalogOnly(item) ? item.name : partLabel(item, item.name),
+      ),
+      membership.root,
+    ],
+    async () => {
+      const listing = membership.value();
+      if (listing === item.workshopListed) return true;
+      const key = JSON.stringify(listing);
+      if (!pending.has(key)) pending.set(key, crypto.randomUUID());
+      const body = {
+        operationId: pending.get(key),
+        itemId: item.itemId,
+        projectId: item.projectId,
+        expectedRevision: item.membershipRevision,
+        workshop: listing,
+      };
+      try {
+        return await requestResult(
+          endpoint,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+          {
+            valid: (value) =>
+              value?.itemId === item.itemId &&
+              value.projectId === item.projectId &&
+              value.listed === !!listing,
           },
         );
       } catch (problem) {
@@ -313,6 +420,7 @@ function newItem() {
         throw problem;
       }
     },
+    load,
   );
 }
 
@@ -412,12 +520,12 @@ function addToProject(item) {
           : libraryPlacement(source, placement),
         destination.revision,
       );
-      return { ...result, projectId };
+      return workspace({ ...result, projectId });
     },
   );
 }
 
-create.onclick = newItem;
+create.onclick = () => newItem();
 search.oninput = usage.onchange = typeFilter.onchange = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {
   if (table && detail.inventory !== inventoryVisible) void load();

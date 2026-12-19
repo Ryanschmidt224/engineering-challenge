@@ -181,6 +181,39 @@ test("a Workshop product uses one stock balance across repeated pins and changes
   assert.deepEqual(pinned.uses.map((use) => use.quantity).sort(), [2, 3]);
 });
 
+test("linking and unlisting a native part retains owner stock from the original, its pins and the product without multiplying it", async (t) => {
+  const f = await setup(t);
+  const part = await f.add("Clamp");
+  const target = await destination(f);
+  const pin = ok(await target.use(reuse(f, part, { quantity: 2 })));
+  ok(await target.use(reuse(f, part, { quantity: 3 })));
+  await f.save(3, identity(f, part));
+  await f.save(8, identity(target, pin));
+  assert.deepEqual((await f.entry(part)).stock, [
+    { quantity: 11, unit: "pcs" },
+  ]);
+  await initializeWorkshop(f.db);
+  f.db.sqlite.exec(`
+    INSERT INTO workshop_families(id,name) VALUES ('clamps','Clamps');
+    INSERT INTO workshop_products(id,family_id,name) VALUES ('clamp','clamps','Clamp');`);
+  await f.save(4, { ...identity(f, part), productId: "clamp" });
+  await f.stock("another owner").save(20, { productId: "clamp" });
+  f.db.sqlite
+    .prepare(
+      "UPDATE workshop_products SET library_project_id=?, library_item_id=? WHERE id='clamp'",
+    )
+    .run(f.projectId, part.itemId);
+  const listed = await f.entry(part);
+  assert.equal(listed.uses.length, 3);
+  assert.deepEqual(listed.stock, [{ quantity: 15, unit: "pcs" }]);
+  f.db.sqlite.exec(
+    "UPDATE workshop_products SET listed=0,revision=2 WHERE id='clamp'",
+  );
+  const unlisted = await f.entry(part);
+  assert.equal(unlisted.workshopListed, false);
+  assert.deepEqual(unlisted.stock, listed.stock);
+});
+
 test("inventory visibility, absent ledgers and stock archives distinguish untracked items from a tracked zero", async (t) => {
   const f = await setup(t);
   const tool = await f.add("Gauge", { is_tool: true, quantity: 3 });

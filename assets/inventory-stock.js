@@ -1,3 +1,8 @@
+import {
+  stockForDisplay,
+  sameStockSource,
+  stockProduct,
+} from "./inventory-client.js";
 import { usd } from "./purchase-cost.js";
 import { node } from "./workshop-ui.js";
 import { itemEditor, adjustEditor, archiveItem } from "./inventory-editor.js";
@@ -349,6 +354,9 @@ function itemDetail(host, ctx, id) {
     fields.append(pair);
   }
   fact("On hand", amount(item.onHand, item.unit));
+  const combined = stockForDisplay(ctx.state, item);
+  if (combined?.items)
+    fact("Combined on hand", amount(combined.onHand, item.unit));
   if (ctx.features.purchasing)
     fact("On order", amount(item.onOrder, item.unit));
   if (item.made || item.inProduction > 0) {
@@ -392,10 +400,11 @@ function itemDetail(host, ctx, id) {
   }
   if (item.notes) panel.append(node("p", item.notes, "stock-notes"));
   const links = node("div", "", "stock-actions");
-  if (item.productId) {
+  const productId = stockProduct(item, ctx.state.stockAliases);
+  if (productId) {
     const product = node("a", "Open Workshop product");
     product.href =
-      "/workshop.html?" + new URLSearchParams({ product: item.productId });
+      "/workshop.html?" + new URLSearchParams({ product: productId });
     links.append(product);
   }
   if (item.projectId && item.itemId && (!item.made || item.archived)) {
@@ -404,6 +413,26 @@ function itemDetail(host, ctx, id) {
       "/project.html?" +
       new URLSearchParams({ project: item.projectId, item: item.itemId });
     links.append(project);
+  }
+  if (ctx.state.stockAliases) {
+    for (const other of ctx.state.items) {
+      if (
+        other === item ||
+        other.archived ||
+        !sameStockSource(other, item, ctx.state.stockAliases)
+      )
+        continue;
+      links.append(
+        button(
+          "Related stock · " +
+            (other.sku || other.name) +
+            " · " +
+            amount(other.onHand, other.unit),
+          () => ctx.openStock(other.id),
+          { variant: "quiet", small: true },
+        ),
+      );
+    }
   }
   if (links.childElementCount) panel.append(links);
   host.append(panel);

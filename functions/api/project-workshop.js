@@ -1,3 +1,4 @@
+import { scopeWorkshopOrigins } from "./project-selection-uses.js";
 import { workshopCost } from "../../assets/cost-model.js";
 import { fieldLookupEvidence } from "../../assets/workshop-lookup-provenance.js";
 import { initializeWorkshop, dbRows } from "./workshop-db.js";
@@ -24,7 +25,7 @@ import {
 import { captureProjectPart, entryEvidence } from "./project-part-snapshot.js";
 import { bytesHash, MAX_ENGINE_FILE } from "./project-engine-files.js";
 import { assertStorageKeyWritable } from "./project-storage-fence.js";
-export async function workshopChoices(db, params) {
+export async function workshopChoices(db, params, ownerId) {
   await initializeWorkshop(db);
   const familyId = params.get("family") || "",
     categoryId = params.get("category") || "",
@@ -52,7 +53,7 @@ export async function workshopChoices(db, params) {
     "instr(lower(p.name||' '||p.manufacturer||' '||p.mpn||' '||p.field_values),lower(?))>0";
   const families = await dbRows(
     db,
-    "SELECT f.* FROM workshop_families f WHERE f.archived=0 AND (?='' OR f.id=?) AND (?='' OR f.category_id IN(SELECT value FROM json_each(?))) AND (?='' OR instr(lower(f.name||' '||f.description),lower(?))>0 OR EXISTS(SELECT 1 FROM workshop_products p WHERE p.family_id=f.id AND p.archived=0 AND " +
+    "SELECT f.* FROM workshop_families f WHERE f.archived=0 AND (?='' OR f.id=?) AND (?='' OR f.category_id IN(SELECT value FROM json_each(?))) AND (?='' OR instr(lower(f.name||' '||f.description),lower(?))>0 OR EXISTS(SELECT 1 FROM workshop_products p WHERE p.family_id=f.id AND p.archived=0 AND p.listed=1 AND " +
       productMatch +
       ")) ORDER BY f.name,f.id LIMIT 51",
     familyId,
@@ -66,7 +67,7 @@ export async function workshopChoices(db, params) {
   const ids = families.slice(0, 50).map((row) => row.id);
   const products = await dbRows(
     db,
-    "SELECT p.* FROM workshop_products p JOIN workshop_families f ON f.id=p.family_id WHERE p.archived=0 AND (?='' OR p.id=?) AND p.family_id IN(SELECT value FROM json_each(?)) AND (?='' OR " +
+    "SELECT p.* FROM workshop_products p JOIN workshop_families f ON f.id=p.family_id WHERE p.archived=0 AND p.listed=1 AND (?='' OR p.id=?) AND p.family_id IN(SELECT value FROM json_each(?)) AND (?='' OR " +
       productMatch +
       " OR instr(lower(f.name||' '||f.description),lower(?))>0) ORDER BY p.name,p.id LIMIT 201",
     productId,
@@ -76,6 +77,7 @@ export async function workshopChoices(db, params) {
     q,
     q,
   );
+  await scopeWorkshopOrigins(db, ownerId, products);
   const fields = familyId
     ? await dbRows(
         db,
@@ -112,7 +114,7 @@ async function sourcePlan(env, project, input, data, previous = null) {
       ? (
           await dbRows(
             db,
-            "SELECT * FROM workshop_products WHERE id=? AND family_id=? AND archived=0",
+            "SELECT * FROM workshop_products WHERE id=? AND family_id=? AND listed=1 AND archived=0",
             selection.productId,
             selection.familyId,
           )
@@ -348,7 +350,7 @@ async function sourcePlan(env, project, input, data, previous = null) {
       );
       if (product)
         w.require(
-          "EXISTS(SELECT 1 FROM workshop_products WHERE id=? AND family_id=? AND revision=? AND archived=0)",
+          "EXISTS(SELECT 1 FROM workshop_products WHERE id=? AND family_id=? AND revision=? AND listed=1 AND archived=0)",
           product.id,
           family.id,
           product.revision,

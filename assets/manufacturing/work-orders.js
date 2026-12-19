@@ -311,7 +311,7 @@ export function workOrderSection({
     const stock =
       featureVisibility().inventory &&
       matchStock(
-        state.items,
+        state,
         {
           projectId,
           itemId: item.id,

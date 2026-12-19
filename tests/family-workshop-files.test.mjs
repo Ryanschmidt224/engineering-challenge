@@ -6,6 +6,8 @@ import {TestR2} from "./helpers/r2.mjs";
 import {provisionTestAccount} from "./helpers/accounts.mjs";
 import worker from "../worker.js";
 import {verifyWorkshopBackup,restoreCatalog} from "../scripts/workshop-backup.mjs";
+import {migrateWorkshop,migrations} from "../functions/api/workshop-migrations.js";
+import {workshopSnapshot} from "../functions/api/workshop-db.js";
 
 async function fixture(t){
  const env={WORKSHOP_DB:new TestD1(),PHOTOS:new TestR2(),admin_password:"test-only-owner-secret"};t.after(()=>env.WORKSHOP_DB.close());
@@ -44,6 +46,44 @@ test("export verifies all bytes including recoverable orphans and restores into 
  const missing={...result.catalog,fields:result.catalog.fields.map(field=>({...field,family_id:"missing-family"}))};
  const empty=new DatabaseSync(":memory:");t.after(()=>empty.close());assert.throws(()=>restoreCatalog(missing,empty),/FOREIGN KEY/);
  assert.equal(empty.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='workshop_families'").get(),undefined);
+});
+test("Workshop exports retain unlisted and archived products, part links and attachments", async t=>{
+ const {env,call}=await fixture(t);
+ const source=env.WORKSHOP_DB.sqlite;
+ const add=source.prepare("INSERT INTO workshop_products(id,family_id,name,library_project_id,library_item_id,listed,archived) VALUES(?,'f-resistor',?,?,?,?,?)");
+ add.run("linked","Unlisted resistor",crypto.randomUUID(),crypto.randomUUID(),0,0);
+ add.run("retired","Retired resistor",null,null,1,1);
+ source.exec("INSERT INTO workshop_attachments(id,product_id,title,url) VALUES('sheet','linked','Sheet','https://example.test/resistor.pdf')");
+ const response=await call("/api/workshop/export");
+ assert.equal(response.status,200);
+ const lines=(await response.text()).trim().split("\n");
+ const {catalog}=await verifyWorkshopBackup(lines);
+ const db=new DatabaseSync(":memory:");
+ t.after(()=>db.close());
+ restoreCatalog(catalog,db);
+ for(const table of ["workshop_products","workshop_attachments"]){
+  const sql="SELECT * FROM "+table+" ORDER BY id";
+  assert.deepEqual(db.prepare(sql).all(),source.prepare(sql).all());
+ }
+});
+test("Workshop backups from before library links restore products as listed", async t=>{
+ // Recreate both historical export formats with their original product columns.
+ for(const [schema,version] of [[1,1],[7,2]]){
+  const source=new TestD1();
+  t.after(()=>source.close());
+  await migrateWorkshop(source,migrations.filter(step=>step.version<=schema));
+  source.sqlite.exec("INSERT INTO workshop_products(id,family_id,name) VALUES('r1','f-resistor','Resistor')");
+  const catalog=await workshopSnapshot(source);
+  if(version===2)Object.assign(catalog,{knowledge_tiles:[],knowledge_links:[]});
+  const restored=new DatabaseSync(":memory:");
+  t.after(()=>restored.close());
+  restoreCatalog(catalog,restored,version);
+  const product=restored.prepare("SELECT * FROM workshop_products WHERE id='r1'").get();
+  assert.equal(product.name,"Resistor");
+  assert.equal(product.listed,1);
+  assert.equal(product.library_project_id,null);
+  assert.equal(product.library_item_id,null);
+ }
 });
 test("export fails closed when referenced bytes are missing",async t=>{
  const {env,call}=await fixture(t);const response=await call("/api/workshop/file?owner=family&id=f-resistor","POST","fixture",{"x-file-name":"notes.txt"});assert.equal(response.status,201);

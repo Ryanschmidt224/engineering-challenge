@@ -7,7 +7,7 @@ import { getTeam } from "./team-client.js";
 import {
   getInventory,
   changeInventory,
-  matchStock,
+  stockForLink,
 } from "./inventory-client.js";
 import { renderStock } from "./inventory-stock.js";
 import { renderOrders } from "./purchase-orders.js";
@@ -183,7 +183,11 @@ async function refresh() {
     const { source } = state;
     // A slow stock lookup must not steal focus after the user switches pages.
     if (source && requested === location.href && selection().tab === "stock") {
-      const existing = matchStock(state.items, source, true);
+      const existing = stockForLink(
+        state,
+        source,
+        new URL(requested).searchParams,
+      );
       navigate("stock", existing?.id, existing ? {} : { source }, true);
     } else render();
     return state;

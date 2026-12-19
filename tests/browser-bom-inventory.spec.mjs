@@ -388,3 +388,84 @@ test("a BOM part adds stock in its own unit without copying demand into the open
     ),
   ).toHaveText(["0", "0", "8"]);
 });
+
+test("Workshop, project BOMs and the inventory detail share native and pinned stock after membership changes", async ({
+  page,
+  context,
+}) => {
+  const api = context.request;
+  const f = await projectFixture(api);
+  const native = { projectId: f.project, itemId: f.plate.itemId };
+  const target = await projectFixture(api, true);
+  const pin = await target.write("/library-items", {
+    sourceProjectId: f.project,
+    sourceItemId: f.plate.itemId,
+    sourceOccurrenceId: f.plate.occurrenceId,
+    build: { quantity: 7 },
+  });
+  const stock = async (ref, name, initialQuantity) =>
+    post(api, "/api/inventory", {
+      action: "saveItem",
+      operationId: crypto.randomUUID(),
+      expectedRevision: (await (await api.get("/api/inventory")).json())
+        .revision,
+      item: { ...ref, unit: "pcs", name, initialQuantity },
+    });
+  const original = await stock(native, "Source plate", 2);
+  const saved = await stock(
+    { projectId: target.project, itemId: pin.itemId },
+    "Pinned plate",
+    3,
+  );
+  const familyId = crypto.randomUUID();
+  await post(api, "/api/workshop", {
+    entity: "family",
+    expectedRevision: null,
+    record: { id: familyId, name: "Stock plate", kind: "part", fields: [] },
+  });
+  const set = async (workshop) => {
+    const path = "/api/project-engine/library";
+    const { items } = await (await api.get(path)).json();
+    const item = items.find(
+      (i) => i.projectId === native.projectId && i.itemId === native.itemId,
+    );
+    expect(item.stock).toEqual([{ unit: "pcs", quantity: 5 }]);
+    const response = await api.patch(path, {
+      headers,
+      data: {
+        ...native,
+        workshop,
+        expectedRevision: item.membershipRevision,
+        operationId: crypto.randomUUID(),
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const { productId } = await set({ familyId, expectedFamilyRevision: 1 });
+  await page.goto("/workshop.html?product=" + productId);
+  await page
+    .locator("#workshop-detail")
+    .getByRole("link", { name: "Inventory", exact: true })
+    .click();
+  const stockURL = (record) =>
+    "/inventory.html?stock=" + record.itemId + "#stock";
+  await expect(page).toHaveURL(stockURL(original));
+  await expect(page.locator("#stock")).toContainText("Combined on hand5 pcs");
+  await button(page, "Related stock · Pinned plate · 3 pcs").click();
+  await expect(page).toHaveURL(stockURL(saved));
+  await expect(
+    page.getByRole("link", { name: "Open Workshop product" }),
+  ).toHaveAttribute("href", "/workshop.html?product=" + productId);
+  await set(false);
+  await page.goto(f.url);
+  await selectStock(page);
+  const plate = stockCells(page.getByRole("row").filter({ hasText: "Plate" }));
+  await expect(plate).toHaveText(["5", "0", "3"]);
+  await plate.getByRole("link").click();
+  await expect(page).toHaveURL(stockURL(original));
+  await set(true);
+  const state = await (await api.get("/api/inventory")).json();
+  expect(state.revision).toEqual(saved.revision);
+  expect(state.items).toHaveLength(2);
+});
