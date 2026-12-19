@@ -1,21 +1,15 @@
 .inventory-page {
-  padding-block: var(--space-5);
+  padding-block: var(--space-4);
   font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
-.inventory-heading,
-.inventory-tabs {
+.inventory-heading {
   display: flex;
+  min-height: var(--control-height);
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.inventory-heading {
   gap: var(--space-3) var(--space-5);
   margin-bottom: var(--space-4);
-}
-.inventory-tabs[hidden] {
-  display: none;
 }
 .inventory-heading h1 {
   margin: 0;
@@ -23,11 +17,6 @@
 .inventory-heading .ui-button {
   min-height: var(--toolbar-control-height);
   padding-block: var(--space-1);
-}
-.inventory-tabs [aria-selected="true"] {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
 }
 #inventory-refresh {
   margin-left: auto;
@@ -54,13 +43,6 @@
 @media (max-width: 640px) {
   .inventory-page {
     padding-block: var(--space-3);
-  }
-  .inventory-tabs {
-    order: 1;
-    flex-basis: 100%;
-  }
-  .inventory-tabs .ui-button {
-    flex-grow: 1;
   }
 }
 

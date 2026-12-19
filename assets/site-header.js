@@ -3,17 +3,103 @@ import { initProjectSignin } from "./project-signin.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { contextMenu } from "./context-menu.js";
+import { itemIcon } from "./item-icon.js";
 
-// Standalone items use the project editor and keep Items active in the menu.
-export function markItemsActive(active) {
-  const current = active ? "items" : "home";
-  for (const link of document.querySelectorAll(
-    "[data-site-header] .ui-site-nav__item",
-  )) {
-    if (link.dataset.page === current)
+const parts = [
+  ["items", "All items", "/items.html"],
+  ["inventory", "Inventory", "/inventory.html#stock"],
+  ["commonparts", "Workshop", "/workshop.html"],
+  ["orders", "Purchase orders", "/inventory.html#orders"],
+];
+const knowledge = [
+  ["knowledge", "All knowledge", "/knowledge.html"],
+  ["lessons", "Lessons learned", "/knowledge.html?view=lessons"],
+  ["reference", "Reference", "/calculators.html?view=reference"],
+  ["calculators", "Calculators", "/calculators.html"],
+];
+
+function markCurrent(links, key, current) {
+  for (const link of links) {
+    if (link.dataset[key] === current)
       link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+}
+
+// The Inventory page can switch sections without a page load.
+export function setPartsSection(section) {
+  markCurrent(
+    document.querySelectorAll('[data-section-nav="items"] a'),
+    "section",
+    section,
+  );
+}
+
+function sectionNavigation(page) {
+  const isParts = parts.some(([id]) => id === page);
+  if (!isParts && !knowledge.some(([id]) => id === page)) return page;
+  const parent = isParts ? "items" : "knowledge";
+  const nav = document.createElement("nav");
+  nav.className = "ui-section-nav";
+  nav.dataset.sectionNav = parent;
+  nav.setAttribute("aria-label", isParts ? "Parts" : "Knowledge");
+  const links = new Map();
+  for (const [id, title, href] of isParts ? parts : knowledge) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.textContent = title;
+    link.dataset.section = id;
+    nav.append(link);
+    links.set(id, link);
+  }
+
+  if (page === "items") document.querySelector(".items-panel").prepend(nav);
+  else if (page === "inventory")
+    document.querySelector(".inventory-heading").after(nav);
+  else if (page === "calculators")
+    document.querySelector(".calculators-page h1").after(nav);
+  else {
+    const heading = document.querySelector(
+      page === "commonparts" ? ".workshop-heading" : ".knowledge-heading",
+    );
+    const row = document.createElement("div");
+    row.className = "ui-page";
+    row.append(nav);
+    heading.after(row);
+  }
+
+  if (isParts) {
+    function showSections() {
+      const { inventory, purchasing } = featureVisibility();
+      links.get("inventory").hidden = !inventory;
+      links.get("orders").hidden = !purchasing;
+    }
+    window.addEventListener("feature-visibility-changed", showSections);
+    showSections();
+    if (page === "items") void loadFeatureVisibility();
+    setPartsSection(page);
+  } else {
+    const params = new URLSearchParams(location.search);
+    let section = page;
+    if (
+      page === "knowledge" &&
+      (params.has("bit") || params.get("view") === "lessons")
+    )
+      section = "lessons";
+    if (page === "calculators" && params.get("view") === "reference")
+      section = "reference";
+    markCurrent(nav.children, "section", section);
+  }
+  return parent;
+}
+
+// Standalone items use the project editor and keep Parts active in the menu.
+export function markItemsActive(active) {
+  markCurrent(
+    document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
+    "page",
+    active ? "items" : "home",
+  );
 }
 
 // Shared top-level navigation.
@@ -34,18 +120,16 @@ export function initSiteHeader() {
   brand.append(make("span", "", "SCHMIDT"));
   const nav = make("nav", "ui-site-nav");
   nav.setAttribute("aria-label", "Main navigation");
-  for (const [id, label, href] of [
-    ["home", "Projects", projectHref],
-    ["items", "Items", "/items.html"],
-    ["tasks", "My tasks", "/tasks.html"],
-    ["inventory", "Inventory", "/inventory.html"],
-    ["knowledge", "Lessons Learned", "knowledge.html"],
-    ["calculators", "Calc/Ref", "calculators.html"],
-    ["commonparts", "The Workshop", "workshop.html"],
+  for (const [id, label, href, icon] of [
+    ["items", "Parts", "/items.html", "part"],
+    ["home", "Projects", projectHref, "folder"],
+    ["tasks", "Tasks", "/tasks.html", "tasks"],
+    ["knowledge", "Knowledge", "/knowledge.html", "book"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);
     item.dataset.page = id;
     item.href = href;
+    item.prepend(itemIcon(icon));
     nav.append(item);
   }
   const account =
@@ -101,30 +185,11 @@ export function initSiteHeader() {
   sizeHeader();
   if (typeof ResizeObserver !== "undefined")
     new ResizeObserver(sizeHeader).observe(header);
-  for (const item of nav.children) {
-    if (item.dataset.page === header.dataset.siteHeader)
-      item.setAttribute("aria-current", "page");
-  }
-  const inventoryLink = nav.querySelector('[data-page="inventory"]'),
-    afterTasks = nav.querySelector('[data-page="tasks"]');
-  function updateNavigation() {
-    const { inventory, purchasing } = featureVisibility();
-    if (!inventory && !purchasing) {
-      inventoryLink.remove();
-      return;
-    }
-    inventoryLink.textContent = inventory ? "Inventory" : "Purchase orders";
-    if (!nav.contains(inventoryLink)) afterTasks.after(inventoryLink);
-  }
-  window.addEventListener("feature-visibility-changed", updateNavigation);
-  updateNavigation();
-  // These pages already fetch settings or receive their flags with My tasks.
-  if (
-    !["home", "tasks", "inventory", "settings", "commonparts"].includes(
-      header.dataset.siteHeader,
-    )
-  )
-    void loadFeatureVisibility();
+  markCurrent(
+    nav.children,
+    "page",
+    sectionNavigation(header.dataset.siteHeader),
+  );
   initProjectSignin();
   initBackupReminder(header);
 }

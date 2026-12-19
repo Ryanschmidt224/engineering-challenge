@@ -124,5 +124,5 @@ test("Knowledge pages render text safely and use the shared components", () => {
   assert.ok(!/site-polish|site-controls|site-workspaces/.test(page), "no legacy override stylesheets");
   assert.match(readFileSync("workshop.html", "utf8"), /assets\/workshop-page\.js/);
   assert.match(readFileSync("assets/workshop-page.js", "utf8"), /site-header\.js/);
-  assert.ok(readFileSync("assets/site-header.js", "utf8").includes('"knowledge.html"'));
+  assert.ok(readFileSync("assets/site-header.js", "utf8").includes('"/knowledge.html"'));
 });

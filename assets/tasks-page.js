@@ -191,8 +191,10 @@ function showBoard(initial) {
     stale = false;
   let generation = 0,
     feedbackTimer;
-  if (data.admin) initSiteHeader();
-  else {
+  if (data.admin) {
+    main.querySelector("h1").textContent = "Tasks";
+    initSiteHeader();
+  } else {
     byId("person").parentElement.remove();
     teamHeader(data.displayName || "Team member");
   }
@@ -332,7 +334,9 @@ function showBoard(initial) {
       (task) => task.assigneeId === data.personId && isNewTask(data, task),
     ).length;
     document.title =
-      (mine ? "(" + mine + ") " : "") + "My tasks — Building Schmidt";
+      (mine ? "(" + mine + ") " : "") +
+      (data.admin ? "Tasks" : "My tasks") +
+      " — Building Schmidt";
     const query = search.value.trim().toLocaleLowerCase();
     const groups = { ready: [], upcoming: [], completed: [] };
     for (const task of tasks) {

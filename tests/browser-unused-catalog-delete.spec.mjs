@@ -161,7 +161,7 @@ for (const width of [390, 1440]) {
         return id;
       };
       const id = await create("Unused lesson");
-      await page.goto("/knowledge.html");
+      await page.goto("/knowledge.html?view=lessons");
       await page
         .locator(".ib-list__items")
         .getByRole("button", { name: "Unused lesson", exact: true })

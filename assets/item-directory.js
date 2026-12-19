@@ -14,19 +14,17 @@ const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const compare = names.compare;
 const format = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
 
-// BOM quantities are per placement multiplied by parent quantities. Do not
-// combine dissimilar units, or count a library record as demand for one part.
-function quantities(item, uses) {
-  if (item.kind === "code" || item.kind === "document")
-    return { qty: null, quantity: "—" };
+// One inventory balance per unit, independent of where an item is placed.
+// A missing balance means untracked. Zero means an empty, tracked bin.
+function onHand(item) {
+  const empty = { qty: null, quantity: "—" };
+  if (item.kind === "code" || item.kind === "document" || !item.stock?.length)
+    return empty;
   const totals = new Map();
-  for (const use of uses) {
-    const unit = use.unit || "pcs";
-    const value = use.effectiveQuantity ?? use.quantity;
-    if (!Number.isFinite(value)) return { qty: null, quantity: "—" };
-    totals.set(unit, (totals.get(unit) || 0) + value);
+  for (const { quantity, unit = "pcs" } of item.stock) {
+    if (!Number.isFinite(quantity)) return empty;
+    totals.set(unit, (totals.get(unit) || 0) + quantity);
   }
-  if (!totals.size) return { qty: 0, quantity: "0" };
   const groups = [...totals].sort(([left], [right]) => compare(left, right));
   return {
     qty: groups.length === 1 ? groups[0][1] : null,
@@ -40,11 +38,17 @@ function quantities(item, uses) {
   };
 }
 
+// A standalone numbered item still has an owning library workspace. Only a
+// Workshop product awaiting its first placement has no workspace at all.
+export const catalogOnly = (item) =>
+  item.projectId === null && !!item.productId;
+
 export function directoryRows(
   items,
   {
     projectId = "",
     filter = "",
+    type = "",
     search = "",
     selected = null,
     projectName = (use) => use.projectName,
@@ -70,6 +74,8 @@ export function directoryRows(
     );
     if (!selected) {
       if (projectId && !projects.has(projectId)) continue;
+      if (type && type !== itemTypeLabel(item)) continue;
+      if (filter === "workshop" && !item.productId) continue;
       if (filter === "unused" && projects.size !== 0) continue;
       if (filter === "one" && projects.size !== 1) continue;
       if (filter === "multiple" && projects.size < 2) continue;
@@ -81,6 +87,11 @@ export function directoryRows(
             item.part_number,
             item.name,
             item.short_name,
+            item.productId && "Workshop",
+            item.productName,
+            item.familyName,
+            item.manufacturer,
+            item.mpn && "MPN " + item.mpn,
             itemTypeLabel(item),
             item.kind,
             item.variant?.label,
@@ -92,20 +103,15 @@ export function directoryRows(
         if (!terms.every((term) => text.includes(term))) continue;
       }
     }
-    const uses =
-      selected || !projectId
-        ? item.uses
-        : item.uses.filter((use) => use.projectId === projectId);
     const labels = [...projects.values()].sort(compare);
     rows.push({
       item,
-      uses,
       number: item.part_number,
       name: item.name,
       type: itemTypeLabel(item),
       revision: item.revision_level || 1,
       where: labels.join(", ") || "No project",
-      ...quantities(item, uses),
+      ...onHand(item),
     });
   }
   return rows;
@@ -114,9 +120,12 @@ export function directoryRows(
 export function sortDirectory(rows, column, descending = false) {
   const direction = descending ? -1 : 1;
   return rows.sort((a, b) => {
-    // Keep mixed units and non-physical items after sortable numeric totals.
+    // Keep mixed units and untracked items after sortable on-hand balances.
     if (column === "qty" && (a.qty === null) !== (b.qty === null))
       return a.qty === null ? 1 : -1;
+    // Manufacturer references are separate from assigned item numbers.
+    if (column === "number" && catalogOnly(a.item) !== catalogOnly(b.item))
+      return catalogOnly(a.item) ? 1 : -1;
     const order =
       column === "qty" || column === "revision"
         ? a[column] - b[column]

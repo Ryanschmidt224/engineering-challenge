@@ -1,5 +1,5 @@
 import { itemIcon } from "./item-icon.js";
-import { itemColumns, sortDirectory } from "./item-directory.js";
+import { catalogOnly, itemColumns, sortDirectory } from "./item-directory.js";
 import { revisionLetter } from "./project-presentation.js";
 
 const el = (tag, text = "", className = "") => {
@@ -18,7 +18,7 @@ function locations(row, ctx) {
   if (!row.item.uses.length) return el("span", "No project", "muted");
   const panel = el("details"),
     summary = el("summary", row.where);
-  summary.title = "Show project quantities and revisions";
+  summary.title = "Show project requirements and revisions";
   panel.open = ctx.expanded;
   panel.append(summary);
   for (const use of row.item.uses) {
@@ -27,7 +27,7 @@ function locations(row, ctx) {
     const qty = use.effectiveQuantity ?? use.quantity;
     const info = ["Rev " + revisionLetter(use.revision_level || 1)];
     if (!["document", "code"].includes(row.item.kind)) {
-      const total = Number(qty.toPrecision(12)) + " " + use.unit;
+      const total = "Requires " + Number(qty.toPrecision(12)) + " " + use.unit;
       info.unshift(
         qty === use.quantity
           ? total
@@ -39,21 +39,32 @@ function locations(row, ctx) {
   }
   return panel;
 }
-function renderRow(row, ctx) {
+function renderRow(row, ctx, inventoryVisible) {
   const { item } = row;
   const tr = el("tr");
   const number = tr.insertCell(),
     name = tr.insertCell(),
     type = tr.insertCell(),
     rev = tr.insertCell(),
-    qty = tr.insertCell(),
+    qty = inventoryVisible ? tr.insertCell() : null,
     where = tr.insertCell();
   const href = ctx.href(item);
-  number.append(link(row.number, href));
+  const product = catalogOnly(item);
+  if (!product) number.append(link(row.number, href));
+  else if (item.mpn) number.append(link("MPN " + item.mpn, href));
+  else number.append(el("span", "Unassigned", "muted"));
   const title = link(row.name, href);
   if (item.short_name && item.short_name !== row.name)
     title.title = item.short_name;
   name.append(title);
+  if (item.productId) {
+    const info = el("div", "", "item-product muted");
+    if (product) info.append("Workshop");
+    else info.append(link("Workshop", ctx.workshop(item)));
+    if (item.manufacturer) info.append(" · " + item.manufacturer);
+    if (!product && item.mpn) info.append(" · MPN " + item.mpn);
+    name.append(info);
+  }
   if (item.archived || item.numberConflict) {
     const flags = [
       item.archived && "Archived original",
@@ -74,12 +85,15 @@ function renderRow(row, ctx) {
     row.type,
   );
   type.append(label);
-  rev.textContent = revisionLetter(row.revision);
-  qty.textContent = row.quantity;
-  if (!["code", "document"].includes(item.kind))
-    qty.title = !row.uses.length
-      ? "No project quantity"
-      : "Required quantity, including parent assemblies";
+  rev.textContent = product ? row.revision : revisionLetter(row.revision);
+  if (product) rev.title = "Workshop product revision";
+  if (qty) {
+    qty.textContent = row.quantity;
+    if (!["code", "document"].includes(item.kind))
+      qty.title = item.stock?.length
+        ? "On hand in inventory"
+        : "Inventory not tracked";
+  }
   const usage = el("div", "", "item-usage");
   usage.append(locations(row, ctx));
   if (ctx.add) {
@@ -95,19 +109,24 @@ function renderRow(row, ctx) {
   return tr;
 }
 
-export function createItemTable(head, body, { onSort, column, descending }) {
-  let active = itemColumns.some(([key]) => key === column) ? column : null;
-  let reverse = !!descending;
+export function createItemTable(
+  head,
+  body,
+  { onSort, column, descending, inventoryVisible = true },
+) {
+  const columns = itemColumns.filter(
+    ([key]) => inventoryVisible || key !== "qty",
+  );
+  let active = columns.some(([key]) => key === column) ? column : "number";
+  let reverse = active === column && !!descending;
   const headers = new Map();
   head.replaceChildren();
-  for (const [key, label] of itemColumns) {
+  for (const [key, label] of columns) {
     const th = el("th"),
       button = el("button", label);
     th.scope = "col";
     button.type = "button";
-    if (key === "qty")
-      button.title =
-        "Total required in the selected projects, including parent assemblies";
+    if (key === "qty") button.title = "Quantity on hand in inventory";
     button.onclick = () => {
       reverse = key === active ? !reverse : false;
       active = key;
@@ -127,7 +146,7 @@ export function createItemTable(head, body, { onSort, column, descending }) {
     body.replaceChildren();
     function more(start) {
       const slice = rows.slice(start, start + 100);
-      body.append(...slice.map((row) => renderRow(row, ctx)));
+      body.append(...slice.map((row) => renderRow(row, ctx, inventoryVisible)));
       const next = start + slice.length;
       if (next >= rows.length) return;
       const row = body.insertRow(),
@@ -139,7 +158,7 @@ export function createItemTable(head, body, { onSort, column, descending }) {
         more(next);
         body.rows[next].querySelector("a").focus();
       };
-      cell.colSpan = itemColumns.length;
+      cell.colSpan = columns.length;
       cell.append(button);
     }
     more(0);

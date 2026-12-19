@@ -115,7 +115,7 @@ async function uploadPhoto(bitId, file, id) {
   }
 }
 
-export function initLessons(root) {
+export function initLessons(root, { newLesson = false } = {}) {
   const state = {
     bits: [],
     photos: new Map(), // id -> {id, bit_id, title}
@@ -1232,5 +1232,7 @@ export function initLessons(root) {
     renderMain();
   }
 
-  run(load);
+  run(load).then(() => {
+    if (newLesson && !state.paused && !state.draft) void addBit();
+  });
 }

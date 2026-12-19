@@ -91,9 +91,10 @@ textarea::placeholder {
 }
 
 /* Shared geometry for new components. Legacy screens migrate separately. */
-/* Media-query values: narrow 640px, wide 1024px. Native CSS cannot use var()
+/* Media-query values: compact 360px, narrow 640px, wide 1024px. CSS cannot use var()
    in media conditions; use these documented literal values as layouts migrate. */
 :root {
+  --bp-compact: 360px;
   --bp-narrow: 640px;
   --bp-wide: 1024px;
   --history-photo-width: 260px;

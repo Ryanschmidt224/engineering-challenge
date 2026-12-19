@@ -2,6 +2,24 @@
 export const referenceHash = "#bolts-threads";
 export const calculators = [
   {
+    id: "units",
+    category: "Shop",
+    tags: ["Conversion"],
+    keywords: ["units", "length", "mm", "inch", "metric", "imperial"],
+    name: "Inches and millimeters",
+    subtitle: "Convert lengths in either direction",
+    detail: "1 in = 25.4 mm",
+  },
+  {
+    id: "time",
+    category: "Shop",
+    tags: ["Planning"],
+    keywords: ["setup", "runtime", "minutes", "batch", "hours"],
+    name: "Total machining time",
+    subtitle: "Setup and cycle time for a batch",
+    detail: "Setup time + cycle time × part quantity",
+  },
+  {
     id: "ohms-law",
     category: "Electrical",
     tags: ["Electronics", "Power"],
@@ -99,6 +117,7 @@ export const calculators = [
   },
   {
     id: "bolts-threads",
+    reference: true,
     category: "Bolts/Threads",
     tags: ["Threading"],
     keywords: [
@@ -122,6 +141,7 @@ export const calculators = [
   },
   {
     id: "material-properties",
+    reference: true,
     category: "Materials",
     tags: ["Materials"],
     keywords: [
@@ -165,6 +185,7 @@ export const calculators = [
   },
   {
     id: "sheet-metal",
+    reference: true,
     category: "Materials",
     tags: ["Materials"],
     keywords: [

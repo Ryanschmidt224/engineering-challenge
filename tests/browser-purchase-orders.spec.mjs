@@ -119,7 +119,9 @@ test("PO with inventory and service lines, printable record, partial and complet
   await expect(paper).toContainText("RFQ-90");
   await expect(paper).toContainText("Ship together");
   await expect(page.locator(".purchase-history")).toBeHidden();
-  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Parts", exact: true }),
+  ).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("print.png"),
     fullPage: true,
@@ -195,7 +197,10 @@ test("reorder fills the deficit and retry after a lost receipt response posts st
   page,
 }) => {
   await setup({ context, request, page });
-  await page.getByRole("tab", { name: "Stock", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Parts", exact: true })
+    .getByRole("link", { name: "Inventory", exact: true })
+    .click();
   await button(page, "Reorder").click();
   const edit = page.getByRole("dialog", { name: "New purchase order" });
   await expect(field(edit, "Inventory item")).toHaveValue("S-01 - Shim stock");

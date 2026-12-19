@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Inventory — Building Schmidt</title>
+    <title>Inventory · Parts — Building Schmidt</title>
     <link rel="stylesheet" href="assets/base.css" />
     <link rel="stylesheet" href="assets/theme.css" />
     <link rel="stylesheet" href="assets/ui-kit.css" />
@@ -24,41 +24,13 @@
     <main class="ui-page inventory-page">
       <noscript>Enable JavaScript to use this page.</noscript>
       <div class="inventory-heading">
-        <h1 id="inventory-title"></h1>
-        <div
-          class="inventory-tabs"
-          role="tablist"
-          aria-label="Inventory"
-          hidden
-        >
-          <button
-            type="button"
-            class="ui-button"
-            role="tab"
-            id="stock-tab"
-            aria-controls="stock"
-            aria-selected="true"
-          >
-            Stock
-          </button>
-          <button
-            type="button"
-            class="ui-button"
-            role="tab"
-            id="orders-tab"
-            aria-controls="orders"
-            aria-selected="false"
-            tabindex="-1"
-          >
-            Purchase orders
-          </button>
-        </div>
+        <h1>Parts</h1>
         <button type="button" class="ui-button" id="inventory-refresh" hidden>
           Refresh
         </button>
       </div>
       <p id="inventory-hidden" hidden>
-        You can turn either feature back on in
+        Inventory and purchasing are hidden. Turn either feature back on in
         <a href="/website-settings.html#inventory-purchasing"
           >Website Settings</a
         >. Your records are saved.
@@ -67,13 +39,8 @@
         <p id="inventory-error" role="alert"></p>
         <p id="inventory-notice" role="status"></p>
       </div>
-      <section id="stock" role="tabpanel" aria-labelledby="stock-tab"></section>
-      <section
-        id="orders"
-        role="tabpanel"
-        aria-labelledby="orders-tab"
-        hidden
-      ></section>
+      <section id="stock" aria-label="Stock" hidden></section>
+      <section id="orders" aria-label="Purchase orders" hidden></section>
     </main>
     <script src="assets/ui-kit.js"></script>
     <script type="module" src="assets/inventory-page.js"></script>

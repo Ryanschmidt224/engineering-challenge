@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="158" viewBox="0 0 64 48" fill="none" stroke="#2d4864" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+ <title>Length conversion</title>
+ <rect x="6" y="8" width="52" height="13" rx="2" fill="#dce7f4"/>
+ <path d="M13 8v6m6-6v3m6-3v6m6-6v3m6-3v6m6-6v3m6-3v6"/>
+ <rect x="6" y="27" width="52" height="13" rx="2" fill="#c2d0e1"/>
+ <path d="M13 40v-6m9 6v-3m9 3v-6m9 6v-3m9 3v-6"/>
+</svg>

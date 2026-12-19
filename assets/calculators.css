@@ -2,6 +2,12 @@
 .calculators-page {
   padding-block: var(--space-4);
 }
+.calculators-page > h1 {
+  margin: 0 0 var(--space-4);
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+}
 .calculator-directory .ui-project-image {
   background: white;
 }

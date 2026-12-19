@@ -51,13 +51,20 @@ test("An item can start outside any project and show its exact project placement
   await page.goto("/project.html");
   const items = page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("link", { name: "Items", exact: true });
+    .getByRole("link", { name: "Parts", exact: true });
   await items.click();
   await expect(items).toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { name: "Parts", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "All items", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
   const editor = await draft(page, "Steel drive pin");
   await editor.getByLabel("Part Name (Generic)").fill("Fastener");
   await button(editor, "Create item").click();
   await expect(page).toHaveURL(/project\.html\?project=.*&item=.*&occurrence=/);
+  await expect(items).toHaveAttribute("aria-current", "page");
   const [item] = (await read(library)).items;
   expect(item).toMatchObject({
     standalone: true,
@@ -106,9 +113,8 @@ test("An item can start outside any project and show its exact project placement
   await search.fill(item.part_number.toLowerCase());
   await page.getByText("Lift arm", { exact: true }).click();
   const used = page.getByRole("link", { name: /Lift arm/ });
-  await expect(
-    page.getByRole("cell", { name: "3 ea", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator("#items-list td").nth(4)).toHaveText("—");
+  await expect(page.locator(".item-location")).toContainText("Requires 3 ea");
   await expect(used).toHaveAttribute(
     "href",
     new URL(destination).pathname + new URL(destination).search,
@@ -166,7 +172,7 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   expect(new Set(items.map((item) => item.itemId)).size).toBe(2);
 });
 
-test("the item table sorts all data columns and updates the quantity with the selected project", async ({
+test("Items sorts by inventory on hand and keeps project requirements in Where used", async ({
   page,
   request,
   context,
@@ -193,7 +199,7 @@ test("the item table sorts all data columns and updates the quantity with the se
     details: { name: "Shaft", part_number: "AP2" },
     build: { quantity: 2 },
   });
-  await add(a, "/items", {
+  const tool = await add(a, "/items", {
     assignNumber: false,
     details: { name: "Caliper", part_number: "AP10", is_tool: true },
     build: { quantity: 10 },
@@ -208,6 +214,21 @@ test("the item table sorts all data columns and updates the quantity with the se
     assignNumber: false,
     details: { name: "Guide", part_number: "AP20", kind: "document" },
   });
+  for (const [itemId, name, initialQuantity] of [
+    [part.itemId, "Shaft", 12],
+    [tool.itemId, "Caliper", 2],
+  ]) {
+    const response = await context.request.post("/api/inventory", {
+      headers: { origin: new URL(baseURL).origin },
+      data: {
+        action: "saveItem",
+        expectedRevision: (await read("/api/inventory")).revision,
+        operationId: crypto.randomUUID(),
+        item: { name, projectId: a, itemId, unit: "pcs", initialQuantity },
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
   await page.goto("/items.html");
   const table = page.getByRole("table", { name: "Items" });
   const numbers = table.locator("tbody tr td:first-child a");
@@ -215,6 +236,11 @@ test("the item table sorts all data columns and updates the quantity with the se
     table.getByRole("columnheader", { name, exact: true });
   const order = (label) => header(label).getByRole("button").click();
   await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  const type = page.getByRole("combobox", { name: "Item type" });
+  await type.selectOption("Tool");
+  await expect(numbers).toHaveText(["AP10"]);
+  await type.selectOption("");
+  await expect(page.getByText("Qty shows inventory on hand")).toBeVisible();
   await expect(table.getByRole("columnheader")).toHaveText([
     "Item number",
     "Name",
@@ -238,9 +264,19 @@ test("the item table sorts all data columns and updates the quantity with the se
     "href",
     sourceURL,
   );
+  const quantities = table.locator("tbody td:nth-child(5)");
+  await expect(quantities).toHaveText(["12", "2", "—"]);
+  await expect(header("Qty").getByRole("button")).toHaveAttribute(
+    "title",
+    "Quantity on hand in inventory",
+  );
+  await shaft.locator("summary").click();
   await expect(
-    table.getByRole("row").nth(1).getByRole("cell").nth(4),
-  ).toHaveText("5");
+    shaft.locator(".item-location").filter({ hasText: "Roller Drive" }),
+  ).toContainText("Requires 2 pcs");
+  await expect(
+    shaft.locator(".item-location").filter({ hasText: "Brake" }),
+  ).toContainText("Requires 3 pcs");
   await order("Item number");
   await expect(numbers).toHaveText(["AP20", "AP10", "AP2"]);
   await order("Name");
@@ -252,20 +288,41 @@ test("the item table sorts all data columns and updates the quantity with the se
   await order("Where used");
   await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
   await order("Qty");
-  await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
-  await order("Qty");
   await expect(numbers).toHaveText(["AP10", "AP2", "AP20"]);
+  await order("Qty");
+  await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
   const usage = page.getByRole("combobox", { name: "Project" });
   await usage.selectOption(a);
-  await expect(
-    table.getByRole("row").nth(2).getByRole("cell").nth(4),
-  ).toHaveText("2");
+  await expect(quantities).toHaveText(["12", "2", "—"]);
+  await usage.selectOption(b);
+  await expect(quantities).toHaveText(["12"]);
   await usage.selectOption("multiple");
   await expect(numbers).toHaveText(["AP2"]);
   await page.reload();
   await expect(numbers).toHaveText(["AP2"]);
   await expect(header("Qty")).toHaveAttribute("aria-sort", "descending");
   await expect(usage).toHaveValue("multiple");
+  await expect(quantities).toHaveText(["12"]);
+
+  // The inventory visibility setting applies even to saved Qty sort URLs.
+  const path = "/api/project-engine/settings";
+  const settings = await read(path);
+  const hide = await context.request.patch(path, {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      expectedRevision: settings.revision,
+      value: { ...settings, showInventory: false },
+    },
+  });
+  expect(hide.ok(), await hide.text()).toBe(true);
+  await page.reload();
+  await expect(numbers).toHaveText(["AP2"]);
+  await expect(header("Qty")).toHaveCount(0);
+  await expect(page.getByText("Qty shows inventory on hand")).toBeHidden();
+  await expect(header("Item number")).toHaveAttribute("aria-sort", "ascending");
+  await expect(shaft.getByRole("cell")).toHaveCount(5);
+  await shaft.locator("summary").click();
+  await expect(shaft).toContainText("Requires 2 pcs");
 });
 
 test("Standalone software can be placed and moved without a quantity or unit", async ({
@@ -331,4 +388,125 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   await expect(page.locator(".project-bom-usage")).not.toContainText("pcs");
   await button(page.locator(".project-bom-usage"), "Edit").click();
   await noAmount();
+});
+
+test("Workshop stock has one directory row before and after project placement", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project } = await fixture({ request, context, baseURL });
+  const post = async (path, data) => {
+    const response = await context.request.post(path, {
+      headers: { origin: new URL(baseURL).origin },
+      data,
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  };
+  const familyId = crypto.randomUUID(),
+    productId = crypto.randomUUID();
+  await post("/api/workshop", {
+    entity: "family",
+    expectedRevision: null,
+    record: { id: familyId, name: "Bearings", kind: "part", fields: [] },
+  });
+  await post("/api/workshop", {
+    entity: "product",
+    expectedRevision: null,
+    expectedFamilyRevision: 1,
+    record: {
+      id: productId,
+      family_id: familyId,
+      name: "Axial bearing",
+      manufacturer: "Acme",
+      mpn: "AB-23",
+      supplier_links: [],
+      field_values: {},
+    },
+  });
+  await post("/api/inventory", {
+    action: "saveItem",
+    expectedRevision: (await read("/api/inventory")).revision,
+    operationId: crypto.randomUUID(),
+    item: { name: "Axial bearing", productId, unit: "pcs", initialQuantity: 7 },
+  });
+  const workshop =
+    "/workshop.html?family=" + familyId + "&product=" + productId;
+  const rows = page.locator("#items-list tr");
+  const title = rows.getByRole("link", { name: "Axial bearing", exact: true });
+  const qty = rows.getByRole("cell").nth(4);
+  await page.goto("/items.html");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("No project");
+  await expect(rows).toContainText("MPN AB-23");
+  await expect(qty).toHaveText("7");
+  await expect(title).toHaveAttribute("href", workshop);
+  await title.click();
+  await expect(
+    button(page.locator("#workshop-detail"), "Edit product"),
+  ).toBeVisible();
+
+  const parts = page.getByRole("navigation", { name: "Parts", exact: true });
+  const all = parts.getByRole("link", { name: "All items", exact: true });
+  await all.click();
+  await button(await draft(page, "Axial bearing"), "Create item").click();
+  const warning = page.getByRole("dialog", {
+    name: "Specific name already used",
+  });
+  await expect(warning).toContainText(
+    "Workshop · Axial bearing · Acme · MPN AB-23",
+  );
+  await button(warning, "Reuse existing").click();
+  await expect(
+    button(page.locator("#workshop-detail"), "Edit product"),
+  ).toBeVisible();
+  await all.click();
+  await page.getByRole("link", { name: "New Workshop product" }).click();
+  await expect(
+    page.getByLabel("Workshop family", { exact: true }),
+  ).toBeVisible();
+  const id = await project("Roller Drive");
+  await all.click();
+  await button(rows, "Add to project").click();
+  const placement = page.getByRole("dialog", { name: "Add to project" });
+  await expect(placement).toContainText("Assigns a new item number");
+  await placement.getByLabel("Quantity").fill("2");
+  await button(placement, "Add to project").click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("project") === id);
+  const [placed] = (await read(library)).items;
+  expect(placed.part_number).not.toBe("AB-23");
+  const second = await project("Idler");
+
+  await page.goto("/items.html");
+  await page
+    .getByRole("combobox", { name: "Project" })
+    .selectOption("workshop");
+  await page
+    .getByRole("searchbox", { name: "Search items" })
+    .fill("Acme AB-23");
+  await expect(rows).toHaveCount(1);
+  await expect(title).toHaveAttribute("href", /project\.html\?project=/);
+  await expect(
+    rows.getByRole("link", { name: "Workshop", exact: true }),
+  ).toHaveAttribute("href", workshop);
+  await expect(rows.getByRole("cell").first()).toHaveText(placed.part_number);
+  await expect(qty).toHaveText("7");
+  await rows.locator("summary").click();
+  await expect(rows.locator(".item-location")).toContainText("Requires 2 pcs");
+  // Subsequent placements use the numbered item, not another catalog import.
+  await button(rows, "Add to project").click();
+  await placement.getByLabel("Project", { exact: true }).selectOption(second);
+  await button(placement, "Add to project").click();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("project") === second,
+  );
+  const current = (await read(library)).items;
+  expect(current).toHaveLength(1);
+  expect(current[0].itemId).toBe(placed.itemId);
+  expect(current[0].uses).toHaveLength(2);
+  await page.goto("/items.html");
+  await expect(qty).toHaveText("7");
+  await parts.getByRole("link", { name: "Inventory", exact: true }).click();
+  await expect(page.locator("#stock")).toContainText("7 pcs");
 });

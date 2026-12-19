@@ -1,4 +1,6 @@
 import { projectNumberKey } from "../../assets/project-item-model.js";
+import { catalogItem, directorySources } from "./item-library-catalog.js";
+import { attachLibraryStock } from "./item-library-stock.js";
 import { projectTree } from "../../assets/project-tree-model.js";
 import {
   commitProjectCommand,
@@ -36,16 +38,23 @@ function libraryTrees(definitions, locations) {
 // Project snapshots hold engineering data at the revision used. Group all
 // placements by source identity, never by name, number or a project-local ID.
 export async function libraryDirectory(db, ownerId, projectId = null) {
-  const [headers, definitions, locations] = await db.batch([
+  // Only Items needs stock and catalog rows. A project workspace also reads
+  // this directory for item lookup and has its own revision/cache boundary.
+  const sources =
+    projectId === null ? await directorySources(db, ownerId) : null;
+  const selections = sources?.balances || sources?.catalog;
+  const [headers, definitions, locations, ...extra] = await db.batch([
     statement(db, projectsSQL, ownerId),
     statement(
       db,
       `SELECT i.project_id AS projectId,i.id,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
+      ${selections ? "s.product_id,s.family_id," : ""}
       l.source_project_id,l.source_item_id,l.source_revision
       FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
       LEFT JOIN engine_item_links l ON l.project_id=i.project_id AND l.item_id=i.id
+      ${selections ? "LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id" : ""}
       WHERE ${visible} ORDER BY i.part_number COLLATE NOCASE, i.id`,
       ownerId,
     ),
@@ -57,7 +66,17 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       WHERE ${visible} ORDER BY o.removed_at IS NOT NULL,o.sort_order,o.id`,
       ownerId,
     ),
+    ...(sources?.balances ? [sources.balances] : []),
+    ...(sources?.catalog ? [sources.catalog] : []),
   ]);
+  const balances = sources?.balances ? extra.shift().results : [];
+  const catalog = new Map(
+    (sources?.catalog ? extra.shift().results : []).map((p) => [
+      p.productId,
+      p,
+    ]),
+  );
+  const represented = new Set();
   const projects = new Map(headers.results.map((p) => [p.id, p]));
   const items = new Map(),
     links = [],
@@ -71,6 +90,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       source_item_id,
       source_revision,
       variant_json,
+      product_id,
+      family_id,
       ...item
     } = row;
     if (source_item_id) {
@@ -83,6 +104,13 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
           source_revision,
         });
       continue;
+    }
+    // Keep distinct saved part numbers and the snapshots that belong to
+    // them. A live catalog entry is additional navigation, not a new copy.
+    const product = catalog.get(product_id);
+    if (product && product.familyId === family_id && item.kind === "part") {
+      Object.assign(item, product);
+      represented.add(product_id);
     }
     const origin = projects.get(item.projectId);
     const number = projectNumberKey(item.part_number);
@@ -100,6 +128,11 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       archived: false,
       uses: [],
     });
+  }
+  for (const item of items.values())
+    item.numberConflict = numbers.get(projectNumberKey(item.part_number)) > 1;
+  for (const [id, product] of catalog) {
+    if (!represented.has(id)) items.set(key(null, id), catalogItem(product));
   }
   for (const placement of locations.results) {
     const {
@@ -126,8 +159,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       item.archived = !active;
     }
     const project = projects.get(projectId);
-    if (active && !project.space)
-      item.uses.push({
+    if (active && !project.space) {
+      const use = {
         projectId,
         itemId,
         occurrenceId,
@@ -136,11 +169,18 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         unit,
         projectName: project.name,
         revision_level: row.revision_level,
-      });
+      };
+      item.uses.push(use);
+      // A previously pinned copy can still use a product that the original
+      // has since replaced. Its saved selection remains discoverable.
+      if (row.source_item_id && row.product_id)
+        items.get(key(null, row.product_id))?.uses.push(use);
+    }
   }
-  for (const item of items.values())
-    item.numberConflict = numbers.get(projectNumberKey(item.part_number)) > 1;
+  if (balances.length)
+    attachLibraryStock(definitions.results, items, key, balances);
   return {
+    ...(sources && { inventoryVisible: sources.inventoryVisible }),
     items: [...items.values()],
     projects: headers.results.filter((p) => !p.space),
     libraryLinks: links,
