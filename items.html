@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Items — Building Schmidt</title>
+    <link rel="stylesheet" href="assets/base.css" />
+    <link rel="stylesheet" href="assets/theme.css" />
+    <link rel="stylesheet" href="assets/ui-kit.css" />
+    <link rel="stylesheet" href="assets/components.css" />
+    <link rel="stylesheet" href="assets/dialog-system.css" />
+    <link rel="stylesheet" href="assets/confirmation-dialog.css" />
+    <link rel="stylesheet" href="assets/backup-reminder.css" />
+    <link rel="stylesheet" href="assets/items.css" />
+  </head>
+  <body>
+    <header class="ui-site-header" data-site-header="items"></header>
+    <main class="ui-page items-page">
+      <h1>Items</h1>
+      <noscript>Enable JavaScript to use this page.</noscript>
+      <div class="ui-directory-toolbar">
+        <button
+          class="ui-button ui-button--primary"
+          type="button"
+          id="new-item"
+          disabled
+        >
+          New item
+        </button>
+        <label class="ui-toolbar-search">
+          <input
+            class="ui-control"
+            id="items-search"
+            disabled
+            type="search"
+            aria-label="Search items"
+            placeholder="Number, name or project…"
+          />
+        </label>
+        <label class="ui-toolbar-field">
+          Project
+          <select id="items-usage" class="ui-control" disabled>
+            <option value="">All items</option>
+            <option value="unused">No project</option>
+          </select>
+        </label>
+        <span
+          class="muted ui-toolbar-count"
+          id="items-count"
+          role="status"
+        ></span>
+      </div>
+      <p id="items-error" role="alert"></p>
+      <p id="items-empty" class="muted" hidden></p>
+      <ul id="items-list" aria-label="Items"></ul>
+    </main>
+    <dialog class="dialog" id="item-editor" aria-labelledby="item-heading">
+      <h2 id="item-heading"></h2>
+      <form class="ui-editor-fields">
+        <fieldset class="ui-editor-group"></fieldset>
+        <p class="error" role="alert"></p>
+        <div class="actions">
+          <button class="ui-button ui-button--primary" type="submit"></button>
+          <button class="ui-button" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="assets/ui-kit.js"></script>
+    <script type="module" src="assets/confirmation-dialog.js"></script>
+    <script src="assets/dialog-system.js"></script>
+    <script type="module" src="assets/items.js"></script>
+  </body>
+</html>

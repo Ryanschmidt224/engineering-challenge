@@ -1,10 +1,10 @@
 import {configuredOwner} from "./website-settings.js";
-import {partNumberReservations} from "./project-part-numbers.js";
+import {numberPlan} from "./project-part-numbers.js";
 import {legacyRecordContext} from "../../assets/project-record-context.js";
 import {loadProjectTree,parentPlacement,changePlacementLife,lifePreview} from "./project-placements.js";
 import {captureProjectPart,entryEvidence} from "./project-part-snapshot.js";
 import {commitProjectCommand,canonicalJSON,CommandConflict} from "./project-command.js";
-import {normalizeCustomItem,normalizeOccurrence,allocatePartNumber,diffProjectItems,projectNumberKey} from "../../assets/project-item-model.js";
+import {normalizeCustomItem,normalizeOccurrence,allocatePartNumber,diffProjectItems} from "../../assets/project-item-model.js";
 import {normalizeProjectRecord,MAX_RECORD_FILES} from "../../assets/project-record-model.js";
 import {stepRow,instructionState} from "./project-instruction-commands.js";
 import {recordTree,recordParentAllowed} from "../../assets/project-instruction-model.js";
@@ -16,10 +16,8 @@ export async function unchanged(db,project,input){
  const current=await statement(db,"SELECT revision FROM engine_projects WHERE id=? AND owner_id=?",project.id,input.actorId).first();
  if(current?.revision!==input.expectedRevision)throw new CommandConflict();return {ok:true,noop:true,revision:current.revision};
 }
-async function numberAvailable(db,projectId,number,except=null){
- const reserved=(await partNumberReservations(db,projectId).all()).results;
- if(reserved.some(row=>row.id!==except&&projectNumberKey(row.part_number)===projectNumberKey(number)))throw new CommandConflict("That part number belongs to another part in this project, including archived parts and former numbers. Choose another number.");
-}
+const linkedDefinition="EXISTS(SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?)";
+const sharedSource="EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=? AND source_item_id=?)";
 export async function createProject(db,input,data){
  const name=text(data.name,180,"Project name",true),prefix=text(data.prefix===undefined?"NR":data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
@@ -33,27 +31,29 @@ export async function editProject(db,input,project,data){
  return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null}={}){
- const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId),existing=(await partNumberReservations(db,project.id).all()).results;
+ const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
  const automatic=data.assignNumber===undefined||data.assignNumber===true;
  if(data.assignNumber!==undefined&&typeof data.assignNumber!=="boolean")throw Error("Choose automatic numbering or provide a part number.");
- const original=from?itemDetails(from.item):null;
+ const original=from?itemDetails(from.item):null,numbers=await numberPlan(db,project);
  const draft=data.details??original;
  const details=normalizeCustomItem({
   ...draft,
   ...(original?{kind:original.kind,source:original.source,is_tool:original.is_tool,is_assembly:false}:{}),
   part_number:automatic
-   ?allocatePartNumber(project,existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
+   ?allocatePartNumber(project,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
    :draft?.part_number,
  });
  const build=normalizeOccurrence(data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
- await numberAvailable(db,project.id,details.part_number);
+ numbers.checkNumber(details.part_number);
+ if(!from&&!selectionPlan&&data.confirmDuplicateName!==true)numbers.checkName(details.name);
  const item={id:itemId,...details},occurrence={id:occurrenceId,parent_id,...build},file=from?await currentEngineeringFile(db,project.id,from.item.id):null;
  const copiedSelection=from?decode(await statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id=?",project.id,from.item.id).first()):null;
  const selection=selectionPlan?.selection||copiedSelection;
  const configuration=await configurationPlan(db,project,item,occurrence,file,{selection:selection?{...selection,id:itemId,project_id:project.id}:null});
  return commitProjectCommand(db,input,w=>{
+  numbers.guard(w);
   w.insert("engine_items",{id:itemId,project_id:project.id,...storedItem(details),created_at:w.createdAt});
   w.insert("engine_occurrences",{id:occurrenceId,project_id:project.id,item_id:itemId,...storedBuild(build),parent_id,sort_order:tree.placements.size});
   if(file)addFileLinks(w,project.id,{item_id:itemId},[file],"engineering");
@@ -68,17 +68,27 @@ export async function editItem(db,input,project,itemId,data,{revision=false}={})
  if(!!after.is_assembly!==!!before.is_assembly)throw Error("Part and subassembly identities cannot be converted after creation.");
  const renumbered=after.part_number!==before.part_number;
  if(!changes.length&&!revision)return unchanged(db,project,input);
+ const editDefinition=revision||!same(before,after);
+ if(editDefinition){
+  const link=await statement(db,`SELECT ${linkedDefinition} AS linked,${sharedSource} AS shared`,project.id,itemId,project.id,itemId).first();
+  if(link.linked)throw new CommandConflict("Edit this linked part in its source project. You can change its build information here.");
+  if(renumbered&&link.shared)throw new CommandConflict("This part is used in another project. Its number must stay the same while it is linked.");
+ }
+ // Existing duplicates remain editable. Only a new assignment needs a claim.
+ const numbers=renumbered?await numberPlan(db,project):null;
+ numbers?.checkNumber(after.part_number,itemId);
  const evidence=revision?await entryEvidence(db,project,data):null,capture=revision?await captureProjectPart(db,project,context.item,context.occurrence):null,snapshot=capture?.snapshot,level=context.item.revision_level||1;
- await numberAvailable(db,project.id,after.part_number,itemId);
  const support=revision?await readyFiles(db,project.id,data.fileIds===undefined?[]:data.fileIds):[];
  const file=await currentEngineeringFile(db,project.id,itemId);
  const prior=await configurationPlan(db,project,context.item,context.occurrence,file);
  let next=await configurationPlan(db,project,{...context.item,...after,...(revision?{revision_level:level+1}:{})},{...context.occurrence,...build},file,{cache:prior.cache});
  if(same(prior.snapshot,next.snapshot))next=prior;
  return commitProjectCommand(db,input,w=>{
+  if(editDefinition)w.require("NOT "+linkedDefinition,project.id,itemId);
+  if(renumbered){w.require("NOT "+sharedSource,project.id,itemId);numbers.guard(w);}
   if(capture)capture.write(w);
   if((revision||renumbered)&&prior.id!==next.id)prior.write(w);
-  w.update("engine_items",{...storedItem(after,context.item),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
+  if(editDefinition)w.update("engine_items",{...storedItem(after,context.item),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
   w.update("engine_occurrences",storedBuild(build),{project_id:project.id,id:context.occurrence.id,removed_at:null});
   next.write(w);
   let eventId=null;

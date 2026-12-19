@@ -99,17 +99,24 @@ const restore = window.BSUI.section({
 restore.body.append(
   node(
     "p",
-    "Restore a .bsproject backup as a separate project with independent files. Existing projects stay unchanged.",
+    "Restore a .bsproject backup as a separate project with independent items and files. The copy keeps the original part numbers. Use Backup all data to preserve links between projects.",
     "muted",
   ),
   projectRestorePicker({
     client: createProjectClient(),
     notify: report,
     onRestored: (result) => {
+      const { detachedItems, duplicatePartNumbers } = result.recovery || {};
       report(
         "Recovered copy created with " +
           result.verifiedFiles +
-          " verified files. ",
+          " verified files. " +
+          (detachedItems
+            ? `Restored ${detachedItems} linked ${detachedItems === 1 ? "item" : "items"} independently. `
+            : "") +
+          (duplicatePartNumbers
+            ? `${duplicatePartNumbers} part ${duplicatePartNumbers === 1 ? "number is" : "numbers are"} already reserved in the library. Review these numbers before reusing the restored items. `
+            : ""),
       );
       const link = node("a", "Open restored project", "ui-button");
       link.href =

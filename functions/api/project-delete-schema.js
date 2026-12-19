@@ -16,3 +16,26 @@ export const projectDeleteSchema=[
  ...scoped.flatMap(table=>["INSERT","UPDATE"].map(action=>`CREATE TRIGGER IF NOT EXISTS engine_deleted_${table}_${action.toLowerCase()} BEFORE ${action} ON engine_${table} WHEN EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=NEW.project_id) BEGIN SELECT RAISE(ABORT,'PROJECT_DELETING'); END`)),
  ...["INSERT","UPDATE"].map(action=>`CREATE TRIGGER IF NOT EXISTS engine_deleted_restore_rows_${action.toLowerCase()} BEFORE ${action} ON engine_restore_rows WHEN EXISTS(SELECT 1 FROM engine_restore_jobs j JOIN engine_project_deletions d ON d.project_id=j.project_id WHERE j.id=NEW.job_id) BEGIN SELECT RAISE(ABORT,'PROJECT_DELETING'); END`)
 ];
+
+// A project deletion starts erasing R2 objects before the item FKs are
+// checked. Fence both sides of a race with link creation at admission.
+export const projectLibraryDeleteSchema = [
+  `CREATE TRIGGER engine_library_deletion_guard BEFORE INSERT ON engine_project_deletions
+    WHEN EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=NEW.project_id)
+      OR EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=NEW.project_id)
+    BEGIN SELECT RAISE(ABORT,'PROJECT_LIBRARY_IN_USE'); END`,
+  ...["item_links", "library_spaces"].flatMap((table) => {
+    const projects = table === "item_links"
+      ? "NEW.project_id,NEW.source_project_id"
+      : "NEW.project_id";
+    return ["INSERT", "UPDATE"].map(
+      (action) => `CREATE TRIGGER engine_library_guard_${table}_${action.toLowerCase()}
+        BEFORE ${action} ON engine_${table} BEGIN
+        SELECT RAISE(ABORT,'PROJECT_DELETING') WHERE EXISTS(
+          SELECT 1 FROM engine_project_deletions WHERE project_id IN (${projects}));
+        SELECT RAISE(ABORT,'PROJECT_NOT_PUBLISHED') WHERE EXISTS(
+          SELECT 1 FROM engine_projects WHERE id IN (${projects}) AND restore_job_id IS NOT NULL);
+        END`,
+    );
+  }),
+];

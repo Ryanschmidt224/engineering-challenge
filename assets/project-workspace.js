@@ -1,3 +1,4 @@
+import { libraryReference, savedItemPanel } from "./project-library-panel.js";
 import {
   attentionEntryControl,
   attentionSummary,
@@ -20,7 +21,7 @@ import { projectStatusChoices } from "./project-item-model.js";
 import { loadWebsiteSettings } from "./website-settings-client.js";
 import { summaryAssembly } from "./project-root-view.js";
 import { containerName, revisionLetter } from "./project-presentation.js";
-import { initSiteHeader } from "./site-header.js";
+import { initSiteHeader, markItemsActive } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
 import { initSplitPanes } from "./split-panes.js";
@@ -43,6 +44,7 @@ import {
 import { createHistoryView, latestHistory } from "./project-history-view.js";
 import { partRevisions, partHistoryPrompt } from "./project-part-history.js";
 import {
+  archivePlacement,
   renderProjectTree,
   updateTreeStatusMark,
 } from "./project-tree-view.js";
@@ -233,7 +235,14 @@ export function initProjectWorkspace(root = document) {
             ? row.id === (placement || occurrenceId)
             : row.removed_at === null),
       );
-    if (!item || !occ || occ.removed_at !== null) {
+    if (item && occ && occ.removed_at !== null) {
+      const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
+      container.append(
+        ...savedItemPanel(context, item, libraryReference(context, item)),
+      );
+      return;
+    }
+    if (!item || !occ) {
       container.append(
         node(
           "p",
@@ -243,6 +252,7 @@ export function initProjectWorkspace(root = document) {
       return;
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
+    const reference = libraryReference(context, item);
     const buildControls = node("div", "", "project-build-controls");
     const attentionHeading = node("div", "", "project-part-attention-heading");
     if (!summary) {
@@ -377,7 +387,34 @@ export function initProjectWorkspace(root = document) {
       }
       buildControls.append(attentionArea);
     }
+    if (!summary && reference.pin) {
+      buildControls.prepend(attentionHeading);
+      const read = node("div", "", "project-build-read");
+      read.append(
+        node(
+          "p",
+          systemLabel(occ.build_status) + " · " + occ.quantity + " " + occ.unit,
+        ),
+      );
+      buildControls.append(read);
+      container.append(
+        ...savedItemPanel(context, item, reference, buildControls),
+      );
+      if (item.kind === "part")
+        container.append(
+          manufacturingSection(
+            context,
+            item,
+            occ,
+            state.selections.find((row) => row.id === item.id),
+          ),
+        );
+      container.append(buildTestLogSection(context));
+      initPartPageMode(container, pageActions, context);
+      return;
+    }
     if (!summary && item.kind === "code") {
+      pageActions.append(reference.usage);
       buildControls.prepend(attentionHeading);
       container.append(...codePartSections(context, item, buildControls));
       const legacy = window.BSUI.section({
@@ -445,6 +482,7 @@ export function initProjectWorkspace(root = document) {
           "muted",
         ),
       );
+      nameLine.append(reference.usage);
       identity.append(nameLine);
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));
@@ -479,7 +517,7 @@ export function initProjectWorkspace(root = document) {
           ),
         );
       buildControls.append(readBuild);
-      headerBody.append(buildControls);
+      if (!state.librarySpace) headerBody.append(buildControls);
       panels.append(picture);
       container.append(panels);
     } else container.append(attentionHeading, readBuild);
@@ -507,21 +545,28 @@ export function initProjectWorkspace(root = document) {
         copyPart: item.id,
         returnProject: location.pathname + location.search,
       });
-    window.BSUI.sectionActions(details.body, {
-      primary: button("Edit part details", () => editItem(context, item, occ)),
-      secondary: [
-        ...(!item.is_assembly ? [duplicate] : []),
-        ...(selected
-          ? [
-              button("Change Workshop selection", () =>
-                workshopPartEditor(context, { item }),
-              ),
-            ]
-          : item.kind === "part" && !item.is_assembly
-            ? [copy]
-            : []),
-      ],
-    });
+    const remove = button("Remove from project", () =>
+      archivePlacement(context, item, remove),
+    );
+    if (!reference.pin)
+      window.BSUI.sectionActions(details.body, {
+        primary: button("Edit part details", () =>
+          editItem(context, item, occ),
+        ),
+        secondary: [
+          ...(!state.librarySpace && !summary ? [remove] : []),
+          ...(!state.librarySpace && !item.is_assembly ? [duplicate] : []),
+          ...(selected
+            ? [
+                button("Change Workshop selection", () =>
+                  workshopPartEditor(context, { item }),
+                ),
+              ]
+            : item.kind === "part" && !item.is_assembly
+              ? [copy]
+              : []),
+        ],
+      });
     details.body.append(
       information(
         "Part identity",
@@ -631,6 +676,7 @@ export function initProjectWorkspace(root = document) {
     mountedState = null;
   }
   async function projectList() {
+    markItemsActive(false);
     releaseWorkspace();
     const pendingDirectory = Promise.all([
       client.request(""),
@@ -702,12 +748,41 @@ export function initProjectWorkspace(root = document) {
     return toggle;
   }
   async function showWorkspace(state, sequence, url) {
+    markItemsActive(!!state.librarySpace);
     if (itemId && !occurrenceId)
       occurrenceId =
         state.occurrences.find(
           (row) => row.item_id === itemId && row.removed_at === null,
         )?.id || null;
-    heading.textContent = projectLabel(state.project);
+    heading.textContent = state.librarySpace
+      ? "Items"
+      : projectLabel(state.project);
+    if (state.librarySpace) {
+      releaseWorkspace();
+      const main = node("div", "", "project-main project-stack");
+      const allItems = node("a", "All items", "ui-button");
+      allItems.href = "/items.html";
+      pageActions.replaceChildren(allItems);
+      content.replaceChildren(main);
+      if (url.searchParams.get("view") === "history") {
+        const memo = historyMemos.get(projectId) || {
+          mode: "history",
+          scope: itemId || "",
+          type: "all",
+          q: "",
+          entries: [],
+          cursor: null,
+          selected: null,
+        };
+        if (itemId)
+          pageActions.append(
+            button("Back to item", () => navigate(projectId, itemId)),
+          );
+        main.append(createHistoryView(ctx(), memo));
+      } else if (itemId) await renderPart(main, itemId);
+      else location.replace("/items.html");
+      return;
+    }
     const exportLink = node("a", "Export project", "ui-button");
     exportLink.href = "/api/project-engine/projects/" + projectId + "/export";
     const exportHTML = button("Export readable HTML", async () => {

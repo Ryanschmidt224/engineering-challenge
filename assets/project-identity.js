@@ -11,3 +11,9 @@ export const projectNameKey = (name) =>
     .trim()
     .replace(/\s+/g, " ")
     .toLowerCase();
+export const itemNameKey = (name) =>
+  String(name || "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();

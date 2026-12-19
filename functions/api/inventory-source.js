@@ -23,7 +23,7 @@ function field(value, limit = 180) {
 const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
   SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit
   FROM engine_projects p JOIN engine_occurrences o ON o.project_id=p.id
-  WHERE ${ownedProjectFilter} AND o.parent_id IS NULL AND o.removed_at IS NULL
+  WHERE ${ownedProjectFilter} AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id) AND o.parent_id IS NULL AND o.removed_at IS NULL
   UNION ALL
   SELECT o.project_id,o.id,o.item_id,a.quantity*o.quantity,o.unit
   FROM active a JOIN engine_occurrences o ON o.project_id=a.project_id AND o.parent_id=a.id

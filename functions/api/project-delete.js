@@ -2,6 +2,14 @@ import {commitProjectCommand,canonicalJSON,sha256,CommandConflict} from "./proje
 import {ownedProject,expectedProject,statement,rows,ProjectNotFound} from "./project-state.js";
 import {deletionJob,projectDeletionPrefixes} from "./project-delete-status.js";
 
+const outsideLibrary = "NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=?)";
+const noLinkedItems = "NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=?)";
+async function checkLibraryUse(db, projectId) {
+ const usage = await statement(db, `SELECT ${outsideLibrary} AS ordinary, ${noLinkedItems} AS unused`, projectId, projectId).first();
+ if (!usage.ordinary) throw new CommandConflict("The parts library cannot be deleted as a project.");
+ if (!usage.unused) throw new CommandConflict("Other projects use items from this project. Remove their linked placements before deleting the project.");
+}
+
 // Only explicitly admitted projects may enter this path. No generic orphan or
 // prefix deletion endpoint is exposed. Each call removes at most 100 objects.
 export async function deleteProjectStep(env,owner,input,data){
@@ -15,6 +23,7 @@ export async function deleteProjectStep(env,owner,input,data){
  }else{
   const project=await ownedProject(db,projectId,owner.id);expectedProject(project,input);
   if(data.name!==project.name)throw Error("Type the project name exactly to permanently delete it.");
+  await checkLibraryUse(db,projectId);
   const prefixes=projectDeletionPrefixes(projectId).filter(prefix=>prefix.startsWith("project-engine/")),foreign=await statement(db,"SELECT r2_key FROM engine_files WHERE project_id=? AND "+prefixes.map(()=>"substr(r2_key,1,?)<>?").join(" AND ")+" LIMIT 1",projectId,...prefixes.flatMap(prefix=>[prefix.length,prefix])).first();
   if(foreign)throw new CommandConflict("This project has an unexpected storage reference. Deletion needs review; nothing has been deleted.");
   // Legacy Workshop uses are a separate storage model. Do not silently erase
@@ -22,7 +31,13 @@ export async function deleteProjectStep(env,owner,input,data){
   const workshop=await statement(db,"SELECT name FROM sqlite_master WHERE type='table' AND name='workshop_uses'").first();
   const uses=workshop&&await statement(db,"SELECT id FROM workshop_uses WHERE project_id=? LIMIT 1",projectId).first();
   if(uses)throw new CommandConflict("This project has legacy Workshop uses. Review those references before permanently deleting it.");
-  await commitProjectCommand(db,input,w=>{w.insert("engine_project_deletions",{id:operationId,project_id:projectId,actor_id:owner.id,expected_revision:expectedRevision,request_hash,state:"deleting",created_at:w.createdAt});return {projectId,deletionStarted:true};});
+  await commitProjectCommand(db,input,w=>{
+   // A link created in another project need not change this project's revision.
+   w.require(outsideLibrary,projectId);
+   w.require(noLinkedItems,projectId);
+   w.insert("engine_project_deletions",{id:operationId,project_id:projectId,actor_id:owner.id,expected_revision:expectedRevision,request_hash,state:"deleting",created_at:w.createdAt});
+   return {projectId,deletionStarted:true};
+  });
   job=await deletionJob(db,projectId);
  }
  return advanceProjectDeletion(env,job);
@@ -32,6 +47,7 @@ export async function advanceProjectDeletion(env,job){
  const db=env.WORKSHOP_DB,current=job&&await deletionJob(db,job.project_id);
  if(!current||current.id!==job.id||current.actor_id!==job.actor_id)throw new ProjectNotFound("No admitted project deletion was found.");
  job=current;const prefixes=projectDeletionPrefixes(job.project_id);
+ await checkLibraryUse(db,job.project_id);
  try{
   for(const prefix of prefixes){
    // Start afresh after deleting a page; a positional cursor could skip keys

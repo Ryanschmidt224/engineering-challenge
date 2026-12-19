@@ -1,0 +1,171 @@
+import { itemNameKey, projectLabel } from "./project-identity.js";
+import { normalizeOccurrence } from "./project-item-model.js";
+import { partLabel, revisionLetter } from "./project-presentation.js";
+import { itemTypeLabel } from "./system-labels.js";
+import { actions, field, node } from "./workshop-ui.js";
+
+export function libraryItemSummary(item) {
+  const source = projectLabel({
+    name: item.sourceProjectName,
+    project_number: item.sourceProjectNumber,
+  });
+  const origin =
+    source ||
+    item.uses.find((use) => use.projectId === item.projectId)?.projectName;
+  return [
+    itemTypeLabel(item),
+    item.short_name !== item.name && item.short_name,
+    "Rev " + revisionLetter(item.revision_level || 1),
+    item.archived && "Archived",
+    origin || (item.standalone ? "Items" : "No project"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function placementSummary(item, projectId) {
+  const local = item.uses.find((use) => use.projectId === projectId);
+  const message =
+    item.projectId === projectId
+      ? "Placements in this project share the same item details."
+      : local
+        ? "This project already uses revision " +
+          revisionLetter(local.revision_level || 1) +
+          ". The new placement will share that version."
+        : "This project will keep its own copy of this revision. Later edits to the original will not update it.";
+  return [
+    message,
+    item.is_assembly && "The subassembly includes its child placements.",
+    item.numberConflict &&
+      "Another item uses this number. Check the source before reusing it.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+// A new identity, a confirmed duplicate and a placement yield different writes.
+// Only explicit choices can create a second definition or discard draft details.
+export async function projectLibraryChoice(
+  items,
+  name,
+  { renaming = false, projectId = null } = {},
+) {
+  const key = itemNameKey(name);
+  const matches = items.filter((item) => itemNameKey(item.name) === key);
+  if (!key || !matches.length) return "new";
+
+  return new Promise((resolve) => {
+    const prior = document.activeElement,
+      dialog = node("dialog"),
+      content = node("div"),
+      summary = node("p"),
+      note = node("p", "", "muted"),
+      button = window.BSUI.button;
+    let choice = null,
+      selected = matches[0];
+    const finish = (value) => {
+      choice = value;
+      dialog.close();
+    };
+    const cancel = button("Cancel", () => finish(null));
+    const footer = actions(
+      cancel,
+      button(
+        renaming ? "Keep same name" : "Create new",
+        () => finish("create"),
+        {
+          variant: renaming ? "primary" : "",
+        },
+      ),
+    );
+    content.append(
+      node(
+        "p",
+        "The specific name “" +
+          name.trim() +
+          "” is already in the item library.",
+      ),
+    );
+    const describe = (item) =>
+      partLabel(item, item.name) + " · " + libraryItemSummary(item);
+    if (renaming) {
+      summary.textContent = matches.slice(0, 5).map(describe).join("\n");
+      if (matches.length > 5)
+        summary.textContent += "\nAnd " + (matches.length - 5) + " more.";
+      note.textContent =
+        "Keeping this name leaves the items separate. Cancel to change the name.";
+    } else {
+      const select = (item) => {
+        selected = item;
+        summary.textContent = describe(item);
+        note.textContent = projectId
+          ? "Create new saves a separate item. Reuse keeps the existing number and details with your placement settings. " +
+            placementSummary(item, projectId)
+          : "Reuse opens the existing item. Create new saves a separate item with its own number.";
+      };
+      if (matches.length > 1)
+        content.append(
+          field(
+            "Item to reuse",
+            "0",
+            (value) => select(matches[Number(value)]),
+            {
+              options: matches.map((item, index) => ({
+                value: String(index),
+                label: item.part_number + " · " + libraryItemSummary(item),
+              })),
+            },
+          ),
+        );
+      summary.setAttribute("aria-live", "polite");
+      select(selected);
+      footer.append(
+        button("Reuse existing", () => finish(selected), {
+          variant: "primary",
+        }),
+      );
+    }
+    content.append(summary, note);
+    window.BSConfirmation.frame(dialog, {
+      title: "Specific name already used",
+      content,
+      actions: footer,
+    });
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (prior?.isConnected) prior.focus();
+      resolve(choice);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    cancel.focus();
+  });
+}
+
+export function libraryPlacement(source, { parentId, build }) {
+  return {
+    sourceProjectId: source.projectId,
+    sourceItemId: source.itemId,
+    sourceOccurrenceId: source.occurrenceId,
+    parentId,
+    build: normalizeOccurrence(build),
+  };
+}
+
+export async function reviewItemName(ctx, data, item = null) {
+  // Duplicating as another placement already reuses the original number.
+  if (data.sourceOccurrenceId) return data;
+  const name = data.details?.name ?? data.name;
+  if (item && itemNameKey(name) === itemNameKey(item.name)) return data;
+  const items = (ctx.client.state.libraryItems || []).filter(
+    (row) => !item || row.itemId !== item.id || row.projectId !== ctx.projectId,
+  );
+  const choice = await projectLibraryChoice(items, name, {
+    renaming: !!item,
+    projectId: ctx.projectId,
+  });
+  if (!choice) return null;
+  if (choice === "new") return data;
+  if (choice === "create") return { ...data, confirmDuplicateName: true };
+  return libraryPlacement(choice, data);
+}

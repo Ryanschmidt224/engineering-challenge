@@ -21,6 +21,7 @@ export async function smallBackup(db,projectId){
 }
 export async function streamedExport(env,project,validateManifest){
  const db=env.WORKSHOP_DB,savedProject=Object.fromEntries(["id","owner_id","owner_name","overview","name","project_number","revision","prefix","digits","created_at"].map(key=>[key,key==="owner_name"?project[key]??"Ryan":project[key]])),outline=backupOutline(savedProject);
+ savedProject.linked_item_count=(await statement(db,"SELECT count(*) AS n FROM engine_item_links WHERE project_id=?",project.id).first()).n;
  const counts=await db.batch(Object.keys(backupColumns).map(table=>statement(db,`SELECT COUNT(*) AS n FROM engine_${table} WHERE project_id=?`,project.id)));
  if(counts.reduce((sum,result)=>sum+result.results[0].n,0)>100000)throw Error("This preview recovery supports at most 100,000 metadata rows.");
  // The topology/number/selection contract stays validated. Large evidence/value

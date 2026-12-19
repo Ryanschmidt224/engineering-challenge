@@ -6,6 +6,7 @@ import { lookupEvidenceView } from "./workshop-lookup-evidence-view.js";
 import { node, field, actions, valuesEditor } from "./workshop-ui.js";
 import { editable, parentPicker } from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
+import { reviewItemName } from "./project-library-choice.js";
 import { information } from "./project-information.js";
 import { present } from "./family-model.js";
 import { isWebUrl } from "./family-model.js";
@@ -305,10 +306,11 @@ export function workshopPartEditor(
     }
   }
   if (item) {
-    const submit = (event) => {
+    const submit = async (event) => {
       event.preventDefault();
       if (!editor.form.reportValidity() || editor.saveButton.disabled) return;
-      const data = structuredClone(draft);
+      const data = await reviewItemName(ctx, structuredClone(draft), item);
+      if (!data) return;
       data.occurrenceId = ctx.occurrenceId;
       partHistoryPrompt(ctx, item, editor.saveButton, {
         changes: data,

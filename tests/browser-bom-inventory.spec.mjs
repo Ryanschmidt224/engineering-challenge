@@ -11,13 +11,14 @@ async function post(api, path, data) {
   expect(result.ok(), await result.text()).toBe(true);
   return result.json();
 }
-async function projectFixture(api) {
+async function projectFixture(api, confirmDuplicateName = false) {
   const project = crypto.randomUUID(),
     base = "/api/project-engine/projects/" + project;
   let revision = null;
   const write = async (path, data) => {
     const result = await post(api, base + path, {
       ...data,
+      ...(path === "/items" ? { confirmDuplicateName } : {}),
       expectedRevision: revision,
       operationId: crypto.randomUUID(),
     });
@@ -262,7 +263,8 @@ test("BOM uses product stock across projects and counts only outstanding order q
   const api = context.request;
   const f = await projectFixture(api);
   const { productId, familyId, part } = await workshopPart(api, f.write);
-  const second = await projectFixture(api);
+  // These are deliberately different parts with the same names.
+  const second = await projectFixture(api, true);
   await second.write("/workshop-items", {
     selection: {
       familyId,
