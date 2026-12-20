@@ -391,6 +391,9 @@ for(const width of [1440,390])test("container identity and familiar field groups
 
 test("summary is visible before its fresh state read finishes and still receives newer changes",async({page,request,context})=>{
  const f=await setup(page,request,context);await page.goto("/project.html?"+new URLSearchParams({project:f.id,item:f.part.itemId,occurrence:f.part.occurrenceId}));await expect(page.locator(".project-part-identity")).toBeVisible();
+ // A wrapped part number must not push the first navigation control below
+ // the fold and cause the browser to scroll before the refresh even begins.
+ await expect(page.getByRole("button",{name:"Project details",exact:true})).toBeInViewport({ratio:1});
  const workspaceTop=(await page.locator("[data-project-content] > .project-panes").boundingBox()).y;
  let release;const gate=new Promise(resolve=>release=resolve);let reads=0;await page.route("**/api/project-engine/projects/"+f.id+"/state",async route=>{reads++;await gate;await route.continue();});
  await page.getByRole("button",{name:"Project details",exact:true}).click();await expect(page.locator(".project-summary-overview")).toBeVisible();await expect(page.locator("[data-notice]")).toContainText("Refreshing project");expect(reads).toBe(1);expect((await page.locator("[data-project-content] > .project-panes").boundingBox()).y).toBe(workspaceTop);await expect(page.locator("[data-notice]")).toHaveCSS("position","fixed");
