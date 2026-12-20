@@ -865,10 +865,14 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const op = steps.find((step) => step.id === resume.operation);
     if (op) {
       if (resume.purchase) present(op, "Purchase order");
+      else if (ctx.partsView) present(op, "General");
       else chooseOperation(op);
     }
     requestAnimationFrame(() => {
+      if (!section.root.isConnected) return;
       section.root.open = true;
+      if (resume.operation && !op)
+        ctx.notify("This operation is no longer in the manufacturing setup.");
       if (!op) section.root.scrollIntoView({ block: "start" });
     });
   }

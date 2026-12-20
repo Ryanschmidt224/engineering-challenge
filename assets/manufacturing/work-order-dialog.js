@@ -246,11 +246,12 @@ export function openWorkOrder({
   host,
   state,
   order,
+  operationId,
   change,
   refresh,
 }) {
   const workOrderId = order.id;
-  let selected = (current(order) || order.operations[0]).id;
+  let selected = operationId || (current(order) || order.operations[0]).id;
   let page = general,
     pending = false,
     dirty = false,

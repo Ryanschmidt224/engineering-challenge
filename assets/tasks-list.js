@@ -45,6 +45,7 @@ function workLink(task, text) {
   });
   if (task.occurrenceId) query.set("occurrence", task.occurrenceId);
   if (task.batchId) query.set("batch", task.batchId);
+  else if (task.opId) query.set("operation", task.opId);
   if (task.workOrderId) query.set("workOrder", task.workOrderId);
   link.href = "/project.html?" + query;
   return link;

@@ -193,6 +193,11 @@ function showBoard(initial) {
     feedbackTimer;
   if (data.admin) {
     main.querySelector("h1").textContent = "Tasks";
+    const responsibilities = node("a", "My Responsibilities", "ui-button");
+    responsibilities.href = "/tasks.html?view=responsibilities";
+    const actions = node("div", "", "actions");
+    refresh.replaceWith(actions);
+    actions.append(responsibilities, refresh);
     initSiteHeader();
   } else {
     byId("person").parentElement.remove();
@@ -687,7 +692,24 @@ async function start() {
   } finally {
     finish();
   }
-  showBoard(data);
+  if (
+    data.admin &&
+    new URLSearchParams(location.search).get("view") === "responsibilities"
+  ) {
+    initSiteHeader();
+    applyFeatureVisibility(data.visibility);
+    try {
+      const { showResponsibilities } = await import("./responsibilities.js");
+      await showResponsibilities(main);
+    } catch (error) {
+      if (denied(error)) return location.replace("/tasks.html");
+      main.replaceChildren(
+        node("h1", "My Responsibilities"),
+        node("p", "Could not load responsibilities."),
+        button("Try again", () => location.reload()),
+      );
+    }
+  } else showBoard(data);
 }
 
 // Opening another invitation in this same tab may change only the fragment.

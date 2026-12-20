@@ -160,6 +160,20 @@ async function editDirectory(data, body, env, origin) {
   if (entry.archived && action !== "restore")
     throw new TeamError(409, "Restore this entry before editing it.");
   switch (action) {
+    case "position": {
+      if (
+        kind !== "people" ||
+        typeof body.position !== "string" ||
+        /[\x00-\x1f\x7f]/.test(body.position)
+      )
+        throw new TeamError(400, "Enter a valid position for a person.");
+      const position = body.position.trim().replace(/\s+/g, " ");
+      if (position.length > 120)
+        throw new TeamError(400, "Use up to 120 characters for the position.");
+      if (position) entry.position = position;
+      else delete entry.position;
+      break;
+    }
     case "departments": {
       if (
         kind !== "people" ||

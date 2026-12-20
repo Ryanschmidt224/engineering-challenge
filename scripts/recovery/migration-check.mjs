@@ -14,6 +14,9 @@ import {
 // Compare every pre-existing column, allowing additive schema changes.
 // Optional modules can be absent in older archives.
 const protectedTables = [
+  "company_workspaces",
+  "company_records",
+  "company_activity",
   "engine_projects",
   "engine_project_numbers",
   "engine_project_deletions",

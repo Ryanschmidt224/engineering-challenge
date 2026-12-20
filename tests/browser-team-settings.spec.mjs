@@ -56,6 +56,8 @@ test("people and vendors save independently of project owner choices", async ({
   const vendor = row(vendors, "Outside Fabrication");
   await expect(vendor).toBeVisible();
   await expect(button(vendor, "Invite")).toHaveCount(0);
+  await expect(button(vendor, "Position")).toHaveCount(0);
+  await expect(vendor.getByRole("link")).toHaveCount(0);
   await expect(row(people, "Outside Fabrication")).toHaveCount(0);
   await button(vendor, "Archive").click();
   await button(dialog, "Archive").click();
@@ -153,6 +155,67 @@ test("a second tab refreshing people never replaces a rename draft or overwrites
   await button(draft, "Cancel").click();
   await page.reload();
   await expect(row(page.locator("#people"), "Wesley")).toBeVisible();
+});
+
+test("responsibilities links keep the person's ID after a rename and archive and open separately from settings drafts", async ({
+  page,
+}) => {
+  const people = page.locator("#people"),
+    dialog = page.getByRole("dialog"),
+    link = (name) =>
+      people.getByRole("link", {
+        name: "View responsibilities for " + name,
+        exact: true,
+      }),
+    draft = page.getByLabel("Owner 1", { exact: true });
+  await expect(link("Wes")).toBeVisible();
+  const id = await people
+    .locator("option", { hasText: "Wes" })
+    .getAttribute("value");
+  expect(id).toBeTruthy();
+  const href = "/tasks.html?view=responsibilities&person=" + id;
+  await expect(link("Wes")).toHaveAttribute("href", href);
+  await draft.fill("Unsaved draft");
+  const popup = page.waitForEvent("popup");
+  await link("Wes").click();
+  const tasks = await popup;
+  await expect(tasks).toHaveURL(origin + href);
+  await tasks.close();
+  await expect(draft).toHaveValue("Unsaved draft");
+  await button(row(people, "Wes"), "Rename").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Wesley");
+  await button(dialog, "Save").click();
+  await expect(link("Wesley")).toHaveAttribute("href", href);
+  await button(row(people, "Wesley"), "Archive").click();
+  await button(dialog, "Archive").click();
+  await people.getByText("Archived (1)", { exact: true }).click();
+  await expect(link("Wesley")).toHaveAttribute("href", href);
+  await expect(draft).toHaveValue("Unsaved draft");
+});
+
+test("Position changes keep the person and department memberships intact", async ({
+  page,
+}) => {
+  const person = row(page.locator("#people"), "Wes"),
+    dialog = page.getByRole("dialog"),
+    position = dialog.getByLabel("Position", { exact: true });
+  await button(person, "Departments").click();
+  await dialog.getByLabel("Departments", { exact: true }).fill("Mill");
+  await button(dialog, "Save").click();
+  await expect(person).toContainText("Mill");
+  await button(person, "Position").click();
+  await position.fill("CNC Programmer");
+  await button(dialog, "Save").click();
+  await expect(person).toContainText("CNC Programmer");
+  await page.reload();
+  await expect(person).toContainText("CNC Programmer");
+  await button(person, "Position").click();
+  await expect(position).toHaveValue("CNC Programmer");
+  await position.clear();
+  await button(dialog, "Save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(person).not.toContainText("CNC Programmer");
+  await expect(person).toContainText("Mill");
 });
 
 test("Department memberships are opt in and can be cleared", async ({

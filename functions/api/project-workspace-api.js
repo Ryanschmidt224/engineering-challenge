@@ -1,5 +1,6 @@
 import {developmentDirectory} from "./project-development.js";
 import {renumberPreview,renumberProject} from "./project-renumber.js";
+import {responsibilities} from "./company-responsibilities.js";
 import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
@@ -42,9 +43,14 @@ export async function commandBody(request,max=256000,membership=false){
 // route and target are fingerprinted so another action cannot reuse a receipt.
 export async function handleProjectWorkspace(request,env,owner,ctx){
  const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
- if(!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
+ const company=url.pathname==="/api/project-engine/responsibilities";
+ if(!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  let body;
  try{
+  if(company){
+   await initializeProjectEngine(db);
+   return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||""});
+  }
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
   if(library&&!["GET","POST","PATCH"].includes(method))return engineJSON({error:"Method not allowed"},405);
   if(reminder?!["GET","POST"].includes(method):settings? !["GET","PATCH"].includes(method):maintenance?method!=="GET":!["GET","POST","PATCH","PUT"].includes(method))return engineJSON({error:"Method not allowed"},405);

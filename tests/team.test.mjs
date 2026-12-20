@@ -245,6 +245,65 @@ test("conditional create and update each reject lost edits, including stale clie
   }
 });
 
+test("positions, names and departments can change without changing a person's ID or access", async () => {
+  const env = fixture(),
+    admin = await owner(env),
+    { id, token, data } = await invite(env, admin);
+  let team = await update(env, admin, data, "position", {
+    id,
+    position: "  CNC  Programmer ",
+  });
+  assert.deepEqual(team.people[1], {
+    ...data.people[1],
+    position: "CNC Programmer",
+  });
+  await ok(await activate(env, token));
+  const member = await session(await login(env));
+  team = await update(env, admin, await directory(env, admin), "departments", {
+    id,
+    departments: ["Mill"],
+  });
+  team = await update(env, admin, team, "rename", { id, name: "Wesley" });
+  const renamed = team.people[1];
+  assert.equal(renamed.position, "CNC Programmer");
+  assert.deepEqual(renamed.aliases, ["Wes"]);
+  assert.deepEqual(renamed.departments, ["Mill"]);
+  assert.equal(renamed.id, id);
+  assert.equal(renamed.access, "active");
+  team = await update(env, admin, team, "position", { id, position: "Lead" });
+  assert.deepEqual(team.people[1], { ...renamed, position: "Lead" });
+  assert.equal((await taskIdentity(member.req, env)).personId, id);
+  assert.equal(team.ownerPersonId, data.ownerPersonId);
+  assert.equal(
+    (await edit(env, admin, data, "position", { id, position: "Stale" }))
+      .status,
+    409,
+  );
+  team = await update(env, admin, team, "position", { id, position: " " });
+  assert.equal(team.people[1].position, undefined);
+  assert.equal((await taskIdentity(member.req, env)).personId, id);
+  team = await update(env, admin, team, "add", {
+    kind: "vendors",
+    name: "Shop",
+  });
+  assert.equal(
+    (
+      await edit(env, admin, team, "position", {
+        kind: "vendors",
+        id: team.addedId,
+        position: "Lead",
+      })
+    ).status,
+    400,
+  );
+  for (const position of [null, {}, "Bad\nvalue", "x".repeat(121)])
+    assert.equal(
+      (await edit(env, admin, team, "position", { id, position })).status,
+      400,
+    );
+  assert.equal((await directory(env, admin)).revision, team.revision);
+});
+
 test("one-time invitations create task-only sessions and never expose secrets in reads", async () => {
   const env = fixture(),
     admin = await owner(env);
