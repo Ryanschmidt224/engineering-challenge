@@ -17,8 +17,11 @@ const activitySearch=`CASE
       COALESCE(json_extract(q.value,'$.messages[#-1].work'),'')||' '||COALESCE(json_extract(q.value,'$.messages[#-1].alternative'),'')
       FROM json_each(e.payload,'$.record.questions') q WHERE json_extract(q.value,'$.id')=json_extract(e.payload,'$.record.history[#-1].questionId')),'')
     ELSE '' END
- WHEN e.type IN ('operation_approved','operation_approval_imported') THEN
-  COALESCE(json_extract(e.payload,'$.approvedBy'),'')||' '||COALESCE(json_extract(e.payload,'$.note'),'')
+ WHEN e.type IN ('operation_approved','operation_approval_imported','operation_review','operation_review_imported','operation_instructions','operation_instructions_imported') THEN
+  COALESCE(json_extract(e.payload,'$.approvedBy'),'')||' '||COALESCE(json_extract(e.payload,'$.reviewedBy'),'')||' '||
+  COALESCE(json_extract(e.payload,'$.recordedBy'),'')||' '||COALESCE(json_extract(e.payload,'$.status'),'')||' '||
+  COALESCE(json_extract(e.payload,'$.note'),'')||' '||
+  COALESCE(json_extract(e.payload,'$.instructionText'),'')
  WHEN e.type IN ('part_released','part_release_imported') THEN COALESCE(json_extract(e.payload,'$.releasedBy'),'')
  WHEN e.type='conversation' THEN
   COALESCE(json_extract(e.payload,'$.participants'),'')||' '||COALESCE(json_extract(e.payload,'$.author'),'')||' '||
@@ -26,7 +29,7 @@ const activitySearch=`CASE
  ELSE '' END`;
 const searchText=`lower(COALESCE(r.title,e.title)||' '||CASE WHEN r.id IS NULL THEN e.summary ELSE '' END||' '||i.name||' '||i.part_number||' '||COALESCE(json_extract(e.payload,'$.source.part_number'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whatChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whyChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.notes'),'')||' '||${activitySearch}||' '||COALESCE(json_extract(e.payload,'$.reason'),'')||' '||COALESCE(json_extract(e.payload,'$.label'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(r.fields)),'')||' '||COALESCE(json_extract(e.payload,'$.record_edit.before.title'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.before.fields')),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.after.fields')),'')||' '||COALESCE((SELECT group_concat(COALESCE(json_extract(value,'$.label'),'')||' '||COALESCE(json_extract(value,'$.before.value'),'')||' '||COALESCE(json_extract(value,'$.after.value'),''),' ') FROM json_each(e.payload,'$.changes')),''))`;
 // Reserve the existing revisions filter for editable draft history.
-const releaseEvents=["part_released","part_release_imported","operation_approved","operation_approval_imported"];
+const releaseEvents=["part_released","part_release_imported","operation_approved","operation_approval_imported","operation_review","operation_review_imported","operation_instructions","operation_instructions_imported"];
 const changeEvents=["part_change","part_change_imported"];
 const filterTypes={
  revisions:["revision"],releases:releaseEvents,part_changes:changeEvents,conversations:["conversation"],

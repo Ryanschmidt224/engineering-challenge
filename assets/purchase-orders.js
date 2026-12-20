@@ -223,11 +223,11 @@ function orderActions(ctx, order) {
     );
     place.disabled =
       orderAmount(order.lines) === null ||
-      order.lines.some((l) => l.specState?.issues.length);
+      order.lines.some((l) => l.reviewHold || l.specState?.issues.length);
     toolbar.append(place);
   } else if (
     open(order) &&
-    order.lines.some((l) => !l.batchId && remaining(l) > 0)
+    order.lines.some((l) => !l.batchId && !l.reviewHold && remaining(l) > 0)
   ) {
     toolbar.append(
       button(
@@ -305,7 +305,9 @@ function linesTable(order, ctx) {
       );
       const info = node("div", "", "muted purchase-source");
       info.append(link);
-      if (line.batchId && open(order) && remaining(line))
+      if (line.reviewHold && (open(order) || order.status === "draft"))
+        info.append(" · On hold · ", line.reviewHold);
+      else if (line.batchId && open(order) && remaining(line))
         info.append(" · Receive on batch return");
       item.append(info);
     }

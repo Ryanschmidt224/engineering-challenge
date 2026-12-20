@@ -18,6 +18,7 @@ import {
   advanceRouteTask,
   draftBatchesTask,
 } from "./inventory.js";
+import { taskHold } from "./work-holds.js";
 import { loadInventory } from "./inventory-store.js";
 import {
   assignment,
@@ -195,11 +196,9 @@ export async function listTasks(db, identity, inventory) {
         if (linked(op)) continue;
         const { person, vendor, blocked } = assignment(directory, op);
         const status = operationStatus(ops, op);
-        const canClaim = availableQueue(
-          identity,
-          op,
-          status.bucket === "ready",
-        );
+        const hold = order && op.reviewHold;
+        const canClaim =
+          !hold && availableQueue(identity, op, status.bucket === "ready");
         if (
           !admin &&
           !canClaim &&
@@ -212,7 +211,7 @@ export async function listTasks(db, identity, inventory) {
             ? history.map(({ stage, at }) => ({ stage, at }))
             : history;
         const problem =
-          status.bucket === "completed" || queued(op) ? "" : blocked;
+          hold || (status.bucket === "completed" || queued(op) ? "" : blocked);
         const action = problem || queued(op) ? null : status.action;
         const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
         const quantity = order
@@ -220,6 +219,7 @@ export async function listTasks(db, identity, inventory) {
           : row.quantity;
         tasks.push({
           ...(order && {
+            ...taskHold(order, op, admin),
             workOrderId: order.id,
             workOrderNumber: order.number,
             ...(order.releaseId
@@ -251,8 +251,9 @@ export async function listTasks(db, identity, inventory) {
           assigneeId: person?.id ?? null,
           vendor: vendor?.name || op.vendor || "",
           ...status,
-          label:
-            queued(op) && status.bucket === "ready"
+          label: hold
+            ? "Revision hold"
+            : queued(op) && status.bucket === "ready"
               ? "In queue"
               : problem && status.bucket === "ready"
                 ? !person || person.archived
@@ -261,11 +262,14 @@ export async function listTasks(db, identity, inventory) {
                 : status.label,
           action,
           actionLabel: actions[action] || "",
-          blocked: admin
-            ? problem
-            : problem
-              ? "Contact the owner to update this assignment."
-              : "",
+          blocked:
+            hold && !admin
+              ? "Contact the owner about the revision hold."
+              : admin
+                ? problem
+                : problem
+                  ? "Contact the owner to update this assignment."
+                  : "",
           next: stepName(identity, ops, i + 1),
           waitingFor: stepName(identity, ops, i - 1),
           revision: order ? state.revision : row.revision,

@@ -1,3 +1,4 @@
+import { reviewStatus } from "./operation-review.js";
 import { changeHref } from "./change-client.js";
 import { conversationEntry } from "./part-conversations.js";
 import { releaseHref, releaseSource } from "./part-release-status.js";
@@ -49,6 +50,10 @@ export const eventLabels = {
   part_change_imported: "Imported change history",
   part_released: "Released revision",
   part_release_imported: "Imported release history",
+  operation_review: "Manufacturing review",
+  operation_review_imported: "Imported review history",
+  operation_instructions: "Shop instructions revised",
+  operation_instructions_imported: "Imported shop instructions",
   operation_approved: "Manufacturing review",
   operation_approval_imported: "Imported review history",
   file_replaced: "File change",
@@ -207,6 +212,10 @@ export async function showEvent(ctx, id, container) {
     event.type,
   );
   const reviewed = [
+    "operation_review",
+    "operation_review_imported",
+    "operation_instructions",
+    "operation_instructions_imported",
     "operation_approved",
     "operation_approval_imported",
   ].includes(event.type);
@@ -217,7 +226,10 @@ export async function showEvent(ctx, id, container) {
     const open = node("a", "View released revision");
     if (source && releaseId)
       open.href =
-        releaseHref(source, releaseId) + (reviewed ? "#operation-reviews" : "");
+        releaseHref(source, releaseId) +
+        (reviewed
+          ? "&opId=" + encodeURIComponent(data.opId) + "#operation-reviews"
+          : "");
     body.append(
       information(eventLabels[event.type], [
         ["Recorded", new Date(event.created_at).toLocaleString()],
@@ -225,7 +237,17 @@ export async function showEvent(ctx, id, container) {
         ["What changed", data.whatChanged],
         ["Why", data.whyChanged],
         ["Operation", data.title],
-        ["Reviewed by", data.approvedBy],
+        ["Review", reviewed && data.status ? reviewStatus(data) : null],
+        ["Reviewed by", data.reviewedBy || data.approvedBy],
+        [
+          "Recorded by",
+          data.recordedBy ||
+            (data.reviewedBy && data.approvedBy !== data.reviewedBy
+              ? data.approvedBy
+              : null),
+        ],
+        ["Instructions", revisionLetter(data.instructionLevel)],
+        ["Shop instructions", data.instructionText],
         ["Review note", data.note],
         ["Revision", open.href ? open : null],
       ]),

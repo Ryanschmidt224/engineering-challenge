@@ -1,4 +1,4 @@
-import { jobDesign, designLink } from "./job-design.js";
+import { jobDesign, designLink, holdSummary } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
 import { hasDestination } from "./template-model.js";
@@ -135,8 +135,12 @@ export function startForm(context, ui, cancel) {
   const team = state.team;
   const dismiss = cancel ? action("Cancel", cancel) : null;
   if (design.releaseId || !design.managed) root.append(designLink(design));
-  if (design.blocked) {
-    root.append(node("p", design.blocked, "mfg-secondary"));
+  if (design.blocked || design.holds.length) {
+    root.append(
+      design.blocked
+        ? node("p", design.blocked, "mfg-secondary")
+        : holdSummary(design, true),
+    );
     if (dismiss) root.append(dismiss);
     return root;
   }

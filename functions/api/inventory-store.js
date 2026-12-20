@@ -6,6 +6,7 @@ import {
   guardPartKeys,
   partAliasesQuery,
 } from "./inventory-parts.js";
+import { decorateWork, guardWork } from "./work-holds.js";
 import { stockAliasesQuery } from "./inventory-source.js";
 import { routeSync } from "./route-sync.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
@@ -145,6 +146,7 @@ export async function loadInventory(db, ownerId, view = "all") {
     }
   }
   attachPartKeys(data);
+  if (view === "tasks") await decorateWork(db, ownerId, data);
   return data;
 }
 export async function commitInventory(db, identity, body, apply) {
@@ -218,6 +220,7 @@ export async function commitInventory(db, identity, body, apply) {
       if (batch?.sourceRevision)
         revisions.set(batch.projectId, batch.sourceRevision);
     }
+    await guardWork(db, identity, data, command, result, snapshot, revisions);
     sync = await routeSync(
       db,
       identity,

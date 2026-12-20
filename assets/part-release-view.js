@@ -1,5 +1,10 @@
 import { savedChecklist } from "./change-checklist.js";
-import { documentSource } from "./release-sources.js";
+import {
+  reviewStatus,
+  reviewEvidence,
+  reviewFields,
+  reviewLabels,
+} from "./operation-review.js";
 import { releaseHref, releaseSource } from "./part-release-status.js";
 import { editable } from "./project-editors.js";
 import {
@@ -9,7 +14,8 @@ import {
 } from "./project-information.js";
 import { instructionTree } from "./project-instruction-model.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
-import { field, node } from "./workshop-ui.js";
+import { node } from "./workshop-ui.js";
+import { workPath } from "./work-tabs.js";
 
 function download(ctx, release, id) {
   const file = release.files.find((file) => file.id === id);
@@ -140,103 +146,39 @@ function components(ctx, release) {
   return section.root;
 }
 
-function detailRows(ctx, release, op, group) {
-  const rows = [];
-  for (const detail of group.details || []) {
-    const copy = release.external?.find(
-      (row) => row.source === documentSource(op, group, detail),
-    );
-    if (copy) {
-      rows.push(["Document", download(ctx, release, copy.fileId)]);
-    } else if (detail.kind === "instructions") {
-      const template = release.templates.find((t) => t.id === detail.value);
-      rows.push([
-        template?.name || "Instructions",
-        template?.text || "Template unavailable",
-      ]);
-    } else if (detail.kind === "photo") {
-      rows.push(["Photo", download(ctx, release, detail.value)]);
-    } else {
-      const label = {
-        fixture: "Fixture",
-        tool: "Tool",
-        procedure: "Instructions",
-        note: "Note",
-      }[detail.kind];
-      if (label) rows.push([label, detail.value]);
-    }
-    for (const id of detail.photoIds || [])
-      rows.push(["Photo", download(ctx, release, id)]);
+function recordReview(ctx, release, review, status, label) {
+  const fields = reviewFields(release, review, status),
+    letter = revisionLetter(release.level),
+    title = [
+      review.title,
+      release.snapshot.item.part_number,
+      "Revision " + letter,
+    ].join(" · ");
+  function submitLabel() {
+    return review.approvedAt
+      ? "Approve revised instructions"
+      : ["approved", "unchanged"].includes(fields.decision.value)
+        ? "Approve revision " + letter
+        : "Save review";
   }
-  return rows;
-}
-
-function operationRows(ctx, release, op) {
-  const rows = [
-    ["Source", op.source === "outside" ? "Outside vendor" : "In house"],
-    ["Vendor", op.vendor],
-    ["Setup (min)", op.setup],
-    ["Machine (min)", op.machine],
-    ["Labor (min)", op.labor],
-  ];
-  const specs = op.specs;
-  if (
-    specs?.drawingId &&
-    !specs.fields.some(
-      (f) => f.type === "document" && f.value === specs.drawingId,
-    )
-  )
-    rows.push(["Drawing", download(ctx, release, specs.drawingId)]);
-  for (const spec of specs?.fields || []) {
-    const value = spec.seeDrawing
-      ? "See drawing"
-      : spec.type === "document" && spec.value
-        ? download(ctx, release, spec.value)
-        : spec.value;
-    rows.push([spec.label, value]);
-  }
-  if (specs?.verified)
-    rows.push([
-      "Drawing verified",
-      specs.verified.by + " · " + new Date(specs.verified.at).toLocaleString(),
-    ]);
-  rows.push(...detailRows(ctx, release, op, op));
-  return rows;
-}
-
-function approve(ctx, release, review) {
-  const note = field("Review note (optional)", "", () => {}, {
-    type: "textarea",
-  });
-  note.lastChild.maxLength = 5000;
-  note.lastChild.rows = 3;
-  const letter = revisionLetter(release.level),
-    title =
-      review.title +
-      " · " +
-      release.snapshot.item.part_number +
-      " · Revision " +
-      letter;
   const editor = editable(
     ctx,
-    "Approve instructions",
-    "Approve revision " + letter,
-    () => ({
-      releaseId: release.releaseId,
-      opId: review.id,
-      note: note.lastChild.value.trim(),
-    }),
+    label,
+    submitLabel,
+    fields.collect,
     async (data, token) => {
       try {
         await ctx.client.write(
           ctx.projectId,
-          "/items/" + ctx.itemId + "/approvals",
+          "/items/" + release.itemId + "/approvals",
           "POST",
           data,
           token,
         );
-        ctx.notify("Approved " + title + ".");
+        ctx.notify("Review saved · " + title);
       } catch (error) {
+        // A conflict can change the designated reviewer, instruction version
+        // or status. Do not adopt a fresh token while displaying old evidence.
         if (error.status === 409)
           throw Error(
             error.message + " Reopen the release to check its review status.",
@@ -245,68 +187,64 @@ function approve(ctx, release, review) {
       }
     },
   );
-  editor.fields.append(
-    node("p", title),
-    node(
-      "p",
-      "Confirm that you reviewed the instructions, tooling and setup for this revision. Your account and the date will be recorded.",
-    ),
-    note,
-  );
+  fields.decision.addEventListener("change", () => {
+    editor.saveButton.textContent = submitLabel();
+  });
+  editor.fields.append(node("p", title), fields.root);
 }
 
 function reviews(ctx, release) {
   const area = node("section", "", "project-stack part-release-reviews");
   area.id = "operation-reviews";
   area.append(node("h2", "Manufacturing reviews", "project-part-title"));
-  const operations = release.manufacturing?.operations || [];
+  const opId = new URLSearchParams(location.search).get("opId");
   for (const [index, review] of release.operations.entries()) {
-    const op = operations.find((op) => op.id === review.id),
-      title = index + 1 + ". " + review.title,
-      state = review.approvedAt
-        ? "Approved"
-        : release.imported
-          ? "Imported"
-          : "Review required",
+    const title = index + 1 + ". " + review.title,
+      state = release.imported ? "Imported" : reviewStatus(review),
       entry = window.BSUI.section({
-        title: title + " · " + state,
+        title:
+          title +
+          " · " +
+          (state === reviewLabels.pending ? "Review required" : state),
         role: "release-operation",
+        open: review.id === opId,
       });
-    entry.aside.textContent = review.owner
-      ? (review.ownerId ? "Owner · " : "Assigned · ") + review.owner
-      : "Unassigned";
-    const versions = [
-      "Instructions " + revisionLetter(review.instructionLevel),
-    ];
-    if (review.toolingLevel)
-      versions.push("Tooling " + revisionLetter(review.toolingLevel));
-    entry.body.append(node("p", versions.join(" · "), "muted"));
-    if (op) {
-      entry.body.append(
-        information("Operation", operationRows(ctx, release, op)),
-      );
-      for (const [i, setup] of (op.setups || []).entries())
-        entry.body.append(
-          information(
-            setup.title || "Setup " + (i + 1),
-            detailRows(ctx, release, op, setup),
+    entry.aside.textContent = review.reviewer
+      ? "Reviewer · " + review.reviewer
+      : review.owner
+        ? (review.ownerId ? "Owner at release · " : "Assigned · ") +
+          review.owner
+        : "Unassigned";
+    entry.body.append(reviewEvidence(release, review));
+    if (
+      !release.imported &&
+      release.manufacturing?.operations.some((op) => op.id === review.id)
+    ) {
+      const buttons = node("div", "", "operation-review-actions");
+      function add(status, label = reviewLabels[status]) {
+        buttons.append(
+          window.BSUI.button(label, () =>
+            recordReview(ctx, release, review, status, label),
           ),
         );
-    }
-    if (review.approvedAt) {
-      entry.body.append(
-        information("Approved for revision " + revisionLetter(release.level), [
-          ["Approved by", review.approvedBy],
-          ["Date", new Date(review.approvedAt).toLocaleString()],
-          ["Review note", review.note],
-        ]),
-      );
-    } else if (!release.imported && op) {
-      entry.body.append(
-        window.BSUI.button("Approve instructions", () =>
-          approve(ctx, release, review),
-        ),
-      );
+      }
+      if (review.approvedAt) add("approved", "Revise instructions");
+      else {
+        if (review.status === "deferred" || review.status === "attention")
+          add("pending");
+        if (review.status !== "deferred") add("deferred");
+        add("attention");
+        add("unchanged");
+        add("approved", "Approve instructions");
+      }
+      const changes = node("a", "Changes since last approval");
+      changes.href = workPath("reviews", "all", {
+        partId: release.partId,
+        releaseId: release.releaseId,
+        opId: review.id,
+      });
+      buttons.append(changes);
+      entry.body.append(buttons);
     }
     area.append(entry.root);
   }
@@ -378,9 +316,10 @@ export async function showRelease(ctx, item, main, actions, id) {
     if (snapshot.steps?.some((step) => !step.retired_at && !step.parent_id))
       main.append(instructions(ctx, release, snapshot));
     if (location.hash === "#operation-reviews")
-      main
-        .querySelector("#operation-reviews")
-        ?.scrollIntoView({ block: "nearest" });
+      (
+        main.querySelector("#operation-reviews > details[open]") ||
+        main.querySelector("#operation-reviews")
+      )?.scrollIntoView({ block: "nearest" });
   } catch (error) {
     main.replaceChildren(node("p", error.message, "error"));
   }

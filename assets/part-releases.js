@@ -285,7 +285,7 @@ export async function releaseDialog(ctx, item, source, trigger) {
       ? [
           node(
             "p",
-            "Each operation needs approval before new work starts. Existing orders keep their revision.",
+            "Review each operation before running it. Existing orders keep their revision. Check affected work for a decision.",
             "muted",
           ),
         ]

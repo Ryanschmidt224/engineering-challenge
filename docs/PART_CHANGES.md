@@ -24,7 +24,7 @@ Use **Edit page → Revisions / History → Release for manufacture** on the ori
 
 **Save checklist** stores answers and impact decisions. Edited release summaries and files selected in the dialog are submitted at release. Confirm the revision on behalf of its owner and release it once. The [issued design](PART_RELEASES.md) keeps the checklist and operation flags. Without a pending formal change the ordinary release process is unchanged.
 
-An action due before manufacture can wait through engineering release. Complete it from My Work or the part before starting new work on that revision. Operation instruction approvals are still required separately. Existing orders keep their saved routes.
+An action due before manufacture can wait through engineering release. Complete it from My Work or the part. An operation action holds the corresponding review. A part-wide action holds new production. Use [Revision Reviews](PART_RELEASES.md#review-a-manufacturing-operation) for operation approvals and decisions on active orders. Existing orders keep their saved routes.
 
 ## Find an earlier decision
 

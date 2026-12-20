@@ -1,3 +1,11 @@
+import {
+  recordReview,
+  reviewedOperations,
+  reviewIndex,
+  reviewTypes,
+} from "./operation-reviews.js";
+import { reviewDirectory } from "./owner-directory.js";
+import { productionInstructions } from "./operation-instructions.js";
 import { releaseChanges } from "./part-changes.js";
 import { pendingManufacture } from "./change-index.js";
 import { operationVersions } from "./release-operations.js";
@@ -202,42 +210,13 @@ export async function releasePart(
   });
 }
 
-function operations(manufacturing, rev, approvals, versions) {
-  return (manufacturing?.operations || []).map((op) => {
-    const approved = approvals?.get(op.id);
-    const scope =
-      Array.isArray(versions) && versions.find((row) => row?.id === op.id);
-    return {
-      id: op.id,
-      title: op.title,
-      owner: scope?.owner?.name || op.assignee || op.department || "",
-      ownerId: scope?.owner?.id || null,
-      instructionLevel: scope?.instructions?.level || 1,
-      toolingLevel: scope?.tooling?.level || null,
-      level: rev,
-      approvedBy: approved?.payload.approvedBy || "",
-      approvedAt: approved?.created_at || "",
-      note: approved?.payload.note || "",
-    };
-  });
-}
-
-function approvalIndex(rows) {
-  const index = new Map();
-  for (const row of rows) {
-    const event = decode(row),
-      { releaseId, opId } = event.payload;
-    if (!index.has(releaseId)) index.set(releaseId, new Map());
-    index.get(releaseId).set(opId, event);
-  }
-  return index;
-}
 const approvalsSQL =
-  "SELECT payload,created_at FROM engine_events WHERE " +
+  "SELECT project_id,item_id,type,payload,created_at FROM engine_events WHERE " +
   identity +
-  " AND type='operation_approved'";
+  " AND type IN " +
+  reviewTypes;
 
-export async function listReleases(db, projectId, itemId) {
+export async function listReleases(db, projectId, itemId, env, ownerId) {
   const [history, reviews] = await db.batch([
     statement(
       db,
@@ -253,18 +232,29 @@ export async function listReleases(db, projectId, itemId) {
     ),
     statement(db, approvalsSQL, projectId, itemId),
   ]);
-  const index = approvalIndex(reviews.results);
+  const index = reviewIndex(reviews.results);
+  const directory = history.results.some(
+    (row) => row.type === "part_released" && row.ops && row.ops !== "[]",
+  )
+    ? await reviewDirectory(env, ownerId)
+    : null;
   return {
     releases: history.results.map(({ ops, type, versions, ...row }) => {
       const imported = type === "part_release_imported";
       return {
         ...row,
         imported,
-        operations: operations(
-          { operations: JSON.parse(ops) },
-          row.level,
-          !imported ? index.get(row.releaseId) : null,
-          JSON.parse(versions),
+        operations: reviewedOperations(
+          {
+            ...row,
+            projectId,
+            itemId,
+            imported,
+            manufacturing: { operations: JSON.parse(ops) },
+            operationVersions: JSON.parse(versions),
+          },
+          index,
+          directory,
         ),
       };
     }),
@@ -277,6 +267,7 @@ async function savedRelease(
   itemId,
   releaseId = null,
   pinned = null,
+  directory = null,
 ) {
   const conditions = releaseId
     ? " AND id=?"
@@ -297,30 +288,53 @@ async function savedRelease(
       itemId,
       ...(conditions ? [releaseId || pinned] : []),
     ),
-    statement(db, approvalsSQL, projectId, itemId),
+    statement(
+      db,
+      approvalsSQL +
+        (releaseId ? " AND json_extract(payload,'$.releaseId')=?" : ""),
+      projectId,
+      itemId,
+      ...(releaseId ? [releaseId] : []),
+    ),
   ]);
   if (!events.results.length) return null;
   const event = decode(events.results[0]),
     payload = event.payload,
     imported = event.type === "part_release_imported";
-  return {
+  const saved = {
     ...payload,
     releaseId: event.id,
     projectId,
     itemId,
     createdAt: event.created_at,
     imported,
-    operations: operations(
-      payload.manufacturing,
-      payload.level,
-      imported ? null : approvalIndex(reviews.results).get(event.id),
-      payload.operationVersions,
-    ),
   };
+  saved.operations = reviewedOperations(
+    saved,
+    reviewIndex(reviews.results),
+    directory,
+  );
+  if (directory && !imported && saved.operations.length)
+    saved.routingVersion = directory.routingVersion;
+  return saved;
 }
-export async function releaseDetail(db, projectId, itemId, releaseId) {
+export async function releaseDetail(
+  db,
+  projectId,
+  itemId,
+  releaseId,
+  env,
+  ownerId,
+) {
   if (!uuid(releaseId)) throw new ProjectNotFound();
-  const saved = await savedRelease(db, projectId, itemId, releaseId);
+  const saved = await savedRelease(
+    db,
+    projectId,
+    itemId,
+    releaseId,
+    null,
+    await reviewDirectory(env, ownerId),
+  );
   if (!saved) throw new ProjectNotFound("Release not found.");
   saved.snapshot = await expandProjectSnapshot(db, projectId, saved.snapshot);
   if (saved.changeIds && !saved.imported)
@@ -340,6 +354,7 @@ export async function approveOperation(
   itemId,
   body,
   owner,
+  env,
 ) {
   const partId = await original(db, project.id, itemId);
   const { releaseId, opId } = body;
@@ -349,54 +364,25 @@ export async function approveOperation(
   if (!saved) throw new ProjectNotFound("Release not found.");
   if (saved.imported || saved.partId !== partId)
     throw new CommandConflict("Imported history cannot authorize production.");
-  const op = saved.operations.find((row) => row.id === opId);
-  if (!op) throw Error("Select an operation on the released plan.");
-  if (
-    saved.changeIds &&
-    (await pendingManufacture(db, project.id, itemId, releaseId)).some(
-      (a) => !a.opId || a.opId === opId,
-    )
-  )
-    throw new CommandConflict(
-      "Complete the pending change actions for this operation before approval.",
-    );
-  if (op.approvedAt)
-    throw new CommandConflict(
-      "This operation is already approved for this revision.",
-    );
-  const note = text(body.note, 5000, "Review note"),
-    level = saved.level;
-  const payload = {
-    releaseId,
-    partId,
-    level,
-    opId,
-    title: op.title,
-    owner: op.owner,
-    ownerId: op.ownerId,
-    instructionLevel: op.instructionLevel,
-    toolingLevel: op.toolingLevel,
-    approvedBy: signedBy(owner),
-    actorId: input.actorId,
-    note,
-  };
-  return commitProjectCommand(db, input, (w) => {
-    const eventId = addEvent(
-      w,
-      project.id,
-      itemId,
-      "operation_approved",
-      op.title + " approved for revision " + revisionLetter(level),
-      payload,
-      note.slice(0, 300),
-    );
-    return { eventId, itemId, releaseId, level, opId };
-  });
+  return recordReview(
+    db,
+    input,
+    saved,
+    body,
+    signedBy(owner),
+    await reviewDirectory(env, owner.id),
+  );
 }
 
 // Never promote a pinned project to a newer release behind the user's back.
 // A job admission must fence the source workspace as well as its destination.
-export async function productionRelease(db, project, item, revisions) {
+export async function productionRelease(
+  db,
+  project,
+  item,
+  revisions,
+  command = {},
+) {
   const source = await statement(
     db,
     `SELECT k.part_id,k.source_project_id AS projectId,k.source_item_id AS itemId,
@@ -448,25 +434,39 @@ export async function productionRelease(db, project, item, revisions) {
     );
   if (saved.partId !== source.part_id)
     throw new CommandConflict("The release does not match this part.");
-  if (
-    saved.changeIds &&
-    (
-      await pendingManufacture(
+  // An explicit work-order acknowledgment admits the order with individual
+  // steps on hold. A standalone batch cannot enforce per-operation holds.
+  const holdSteps =
+    command.action === "releaseWorkOrder" &&
+    command.allowReviewHolds === true &&
+    command.expectedReleaseId === saved.releaseId;
+  const pending = saved.changeIds
+    ? await pendingManufacture(
         db,
         source.projectId,
         source.itemId,
         saved.releaseId,
       )
-    ).length
+    : [];
+  if (
+    pending.some(
+      (action) =>
+        !holdSteps ||
+        !saved.operations.some((op) => op.id === action.opId && !op.approvedAt),
+    )
   )
     throw new CommandConflict(
       "Complete the change actions due before manufacture for this revision.",
     );
-  if (saved.operations.some((op) => !op.approvedAt))
+  if (!holdSteps && saved.operations.some((op) => !op.approvedAt))
     throw new CommandConflict(
       "Review and approve each operation on released revision " +
         revisionLetter(saved.level) +
         " before starting production.",
     );
-  return saved;
+  saved.admissionLevel =
+    source.pinned != null
+      ? (await latestRelease(db, source.projectId, source.itemId))?.level
+      : saved.level;
+  return productionInstructions(saved);
 }

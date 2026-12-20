@@ -720,17 +720,26 @@ async function start() {
     applyFeatureVisibility(data.visibility);
     return showChangeTasks(main, view);
   }
-  if (data.admin && view === "responsibilities") {
+  if (data.admin && ["responsibilities", "reviews"].includes(view)) {
     initSiteHeader();
     applyFeatureVisibility(data.visibility);
     try {
+      if (view === "reviews") {
+        const { showReviews } = await import("./tasks-reviews.js");
+        return await showReviews(main);
+      }
       const { showResponsibilities } = await import("./responsibilities.js");
       await showResponsibilities(main);
     } catch (error) {
       if (denied(error)) return location.replace("/tasks.html");
       main.replaceChildren(
         node("h1", "My Work"),
-        node("p", "Could not load responsibilities."),
+        node(
+          "p",
+          view === "reviews"
+            ? "Could not load revision reviews."
+            : "Could not load responsibilities.",
+        ),
         button("Try again", () => location.reload()),
       );
     }

@@ -1,3 +1,4 @@
+import { workPath } from "../work-tabs.js";
 import { releaseHref } from "../part-release-status.js";
 import { revisionLetter } from "../project-presentation.js";
 import { node } from "../workshop-ui.js";
@@ -16,13 +17,16 @@ export function jobDesign(ctx, item, draft) {
   const release = pin ? pin.release : latest;
   const imported = !!source?.importedRelease && !latest;
   const managed = imported || !!(release || latest) || pin?.release === null;
+  // Only the server can distinguish an operation hold from a part-wide
+  // restriction. Keep the previous gate when the response has no breakdown.
+  const holds = release?.reviewHolds || [];
   const blocked = imported
     ? "Release the restored part before starting production."
     : pin && managed && !release
       ? "This project copy has no matching release. Review the original part before starting work."
-      : release?.pendingActions
+      : release?.globalHold || (!holds.length && release?.pendingActions)
         ? "Complete the change actions due before manufacture on the released part."
-        : release && !release.approved
+        : release && !release.approved && !holds.length
           ? "Review the released operations, then refresh this page."
           : "";
   return {
@@ -33,6 +37,12 @@ export function jobDesign(ctx, item, draft) {
     plan: managed ? release?.manufacturing : draft,
     original: release ? release.originalPart : item.fields?.variant?.original,
     blocked,
+    holds,
+    allHeld:
+      !!holds.length &&
+      release.manufacturing?.operations.every((op) =>
+        holds.some((hold) => hold.opId === op.id),
+      ),
     managed,
     pinned: !!pin,
   };
@@ -59,4 +69,46 @@ export function designLink(job) {
   link.rel = "noopener";
   link.title = "Open the released design and manufacturing review in a new tab";
   return link;
+}
+
+export function reviewLink(job, opId, label = "Revision Reviews") {
+  const link = node("a", label);
+  link.href = workPath("reviews", "", {
+    ...(job.partId && { partId: job.partId }),
+    ...(job.releaseId && { releaseId: job.releaseId }),
+    ...(opId && { opId }),
+  });
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.title = "Open My Work in a new tab. Refresh this page after review.";
+  return link;
+}
+
+export function holdSummary(design, batch = false) {
+  const summary = node("div", "", "wo-holds");
+  const lead = batch
+    ? "Review the released operations before starting a batch."
+    : design.allHeld
+      ? "Review the released operations before starting work."
+      : "Only approved operations can proceed.";
+  const labels = {
+    pending: "Not reviewed",
+    deferred: "Deferred until manufacture",
+    attention: "Needs attention",
+    action: "Change action due",
+  };
+  summary.append(lead, " ", reviewLink(design));
+  const rows = node("details");
+  rows.append(node("summary", design.holds.length + " on hold"));
+  for (const hold of design.holds) {
+    const row = node("div");
+    row.append(
+      reviewLink(design, hold.opId, hold.title),
+      " · ",
+      labels[hold.status] || "Review required",
+    );
+    rows.append(row);
+  }
+  summary.append(rows);
+  return summary;
 }

@@ -1,4 +1,5 @@
 import { canonicalJSON, sha256 } from "./project-command.js";
+import { operationHistory } from "./operation-instructions.js";
 import { statement } from "./project-state.js";
 
 // Assignment to do the work is distinct from responsibility for the process.
@@ -55,17 +56,7 @@ export async function operationVersions(db, project, item, frozen) {
   const operations = frozen.manufacturing?.operations || [];
   if (!operations.length) return { versions: [], guard() {} };
   const { owners, guard } = await ownership(db, project, item);
-  const previous = await statement(
-    db,
-    `SELECT json_extract(payload,'$.operationVersions') AS versions
-   FROM engine_events WHERE project_id=? AND item_id=? AND type='part_released'
-   ORDER BY json_extract(payload,'$.level') DESC LIMIT 1`,
-    project.id,
-    item.id,
-  ).first();
-  const prior = new Map(
-    JSON.parse(previous?.versions || "[]").map((v) => [v.id, v]),
-  );
+  const prior = await operationHistory(db, project.id, item.id);
   const files = new Map(frozen.files.map((file) => [file.id, file.sha256]));
   const templates = new Map(frozen.templates.map((t) => [t.id, t]));
   const versions = [];
@@ -92,13 +83,24 @@ export async function operationVersions(db, project, item, frozen) {
     const documents = frozen.external
       .filter((row) => row.source.startsWith("document:" + op.id + ":"))
       .map((row) => files.get(row.fileId));
+    const issued = await version(
+      [op.source, instructions, op.specs || null, documents],
+      before?.instructions,
+    );
+    // Carry shop instructions only while the issued setup still matches.
+    // A late update on an older pin reserves its number on this operation.
+    const unchanged = before?.instructions.digest === issued.digest;
+    if (before && before.highest > before.instructions.level)
+      issued.level = before.highest + 1;
     versions.push({
       id: op.id,
       owner: owners.get(op.id) || null,
-      instructions: await version(
-        [op.source, instructions, op.specs || null, documents],
-        before?.instructions,
-      ),
+      instructions: issued,
+      ...(unchanged &&
+        before.instructionText && {
+          instructionText: before.instructionText,
+          instructionId: before.instructionId,
+        }),
       tooling:
         tools.length || before?.tooling
           ? await version(tools, before?.tooling)

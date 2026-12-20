@@ -1,3 +1,5 @@
+import { productionOperation } from "./operation-instructions.js";
+import { reviewTypes } from "./operation-reviews.js";
 import { currentHeads, headJoin } from "./change-index.js";
 import { matchesPin } from "./release-pins.js";
 import { statement } from "./project-state.js";
@@ -10,7 +12,8 @@ export function directoryReleases(db, ownerId, projectId) {
     db,
     `WITH heads AS (${currentHeads("p.owner_id=?")}),
   outstanding AS (
-    SELECT h.project_id,h.item_id,json_extract(e.payload,'$.record.issuedReleaseId') AS releaseId,COUNT(*) AS pending
+    SELECT h.project_id,h.item_id,json_extract(e.payload,'$.record.issuedReleaseId') AS releaseId,COUNT(*) AS pending,
+     json_group_array(json_extract(a.value,'$.opId')) AS targets
     ${headJoin} JOIN json_each(e.payload,'$.record.actions') a
     WHERE json_extract(e.payload,'$.record.state')='released'
       AND json_extract(a.value,'$.due')='manufacture' AND json_extract(a.value,'$.done') IS NOT 1
@@ -26,7 +29,16 @@ export function directoryReleases(db, ownerId, projectId) {
       AND l.source_revision=r.level) AS here FROM ranked r
   )
   SELECT r.project_id,r.item_id,r.rank,e.id AS releaseId,r.level,e.created_at AS createdAt,
-    pending.pending AS pendingActions,
+    pending.pending AS pendingActions,pending.targets AS targets,
+    CASE WHEN r.here THEN (SELECT json_group_array(json_object('opId',opId,'status',status,'instructionLevel',instructionLevel,
+      'instructionText',instructionText,'instructionId',instructionId,'toolingLevel',toolingLevel)) FROM (
+      SELECT json_extract(a.payload,'$.opId') AS opId,coalesce(json_extract(a.payload,'$.status'),'approved') AS status,
+        json_extract(a.payload,'$.instructionText') AS instructionText,json_extract(a.payload,'$.instructionId') AS instructionId,
+        json_extract(a.payload,'$.instructionLevel') AS instructionLevel,json_extract(a.payload,'$.toolingLevel') AS toolingLevel,
+        MAX(coalesce(json_extract(a.payload,'$.sequence'),1)) AS sequence
+      FROM engine_events a WHERE a.project_id=r.project_id AND a.item_id=r.item_id
+        AND a.type IN ${reviewTypes} AND json_extract(a.payload,'$.releaseId')=r.id
+      GROUP BY opId)) END AS decisions,
     json_extract(e.payload,'$.releasedBy') AS releasedBy,
     json_extract(e.payload,'$.snapshot.item.name') AS name,
     json_extract(e.payload,'$.snapshot.item.short_name') AS short_name,
@@ -63,6 +75,8 @@ export function releaseLookup(rows) {
     original,
     required,
     pendingActions,
+    targets,
+    decisions,
     approved,
     issuedItem,
     localName,
@@ -85,6 +99,28 @@ export function releaseLookup(rows) {
         originalPart: JSON.parse(original),
       }),
     };
+    if (saved.manufacturing?.operations.length) {
+      const current = new Map(
+        JSON.parse(decisions).map((row) => [row.opId, row]),
+      );
+      const due = new Set(JSON.parse(targets) || []);
+      const holds = [];
+      saved.manufacturing.operations = saved.manufacturing.operations.map(
+        (op) => {
+          const review = current.get(op.id);
+          if (review && ["approved", "unchanged"].includes(review.status))
+            return productionOperation(op, review);
+          holds.push({
+            opId: op.id,
+            title: op.title,
+            status: due.delete(op.id) ? "action" : review?.status || "pending",
+          });
+          return op;
+        },
+      );
+      if (holds.length) saved.reviewHolds = holds;
+      if (due.size) saved.globalHold = true;
+    }
     if (rank === 1) result.set(key, saved);
     if (
       issuedItem &&

@@ -1,4 +1,10 @@
-import { jobDesign, designLink, designLabel } from "./job-design.js";
+import {
+  jobDesign,
+  designLink,
+  designLabel,
+  holdSummary,
+} from "./job-design.js";
+import { needsDecision } from "./revision-decision.js";
 import { placementHref } from "../part-links.js";
 import { queued, routedTo } from "./departments.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -18,6 +24,8 @@ const day = (value) => new Date(value).toLocaleDateString();
 const qty = (value, unit) => value + " " + unit;
 
 function stepState(state, order, op) {
+  if (op.reviewHold)
+    return needsDecision(order, op) ? "Decision required" : "Review required";
   const person = resolveEntry(state.team.people, op.assigneeId, op.assignee);
   const po = linkedOrder(state.orders, {
     projectId: order.projectId,
@@ -64,7 +72,11 @@ function orderList(rows, state, open, past) {
       values.push(
         day(closed(order)),
         order.good ?? "—",
-        order.cancelledAt ? "Cancelled" : "Complete",
+        order.scrappedAt
+          ? "Scrapped"
+          : order.cancelledAt
+            ? "Cancelled"
+            : "Complete",
       );
     else {
       const op = order.operations.find(
@@ -75,7 +87,13 @@ function orderList(rows, state, open, past) {
       values.push(
         order.operations.indexOf(op) + 1 + ". " + op.title,
         routedTo(op, owner),
-        stepState(state, order, op),
+        order.revisionHold?.decision === "stop"
+          ? "Stopped"
+          : order.revisionHold?.decision === "rework"
+            ? "Rework"
+            : !op.reviewHold && order.revisionHold?.blocked
+              ? "Decision pending"
+              : stepState(state, order, op),
       );
     }
     row.setAttribute("aria-description", values.join(", "));
@@ -117,6 +135,7 @@ export function workOrderSection({
     requested = resume,
     editing = false,
     releaseButton,
+    heldButton,
     creating = false,
     converted = false;
   function ready() {
@@ -257,6 +276,21 @@ export function workOrderSection({
       form.append(hint);
     }
     if (!stock && featureVisibility().inventory) form.append(option);
+    if (design.holds.length) {
+      const review = node("label");
+      const accept = node("input");
+      accept.type = "checkbox";
+      accept.required = true;
+      review.append(accept, "Keep these operations on hold until approved");
+      form.append(
+        node(
+          "p",
+          "On hold · " + design.holds.map((hold) => hold.title).join(", "),
+        ),
+        review,
+      );
+      submit.textContent = "Release with holds";
+    }
     form.append(cancel, submit);
     const incomplete = design.plan.operations.filter(
       (op) =>
@@ -298,6 +332,7 @@ export function workOrderSection({
             occurrenceId: occurrence.id,
             projectRevision: state.projectRevision,
             expectedReleaseId: design.releaseId,
+            ...(design.holds.length && { allowReviewHolds: true }),
             quantity: count.valueAsNumber,
             suggested,
             trackStock: track.checked,
@@ -347,11 +382,15 @@ export function workOrderSection({
           const current = order.operations.find(
             (o) => o.progress?.stage !== "completed",
           );
-          const status = order.cancelledAt
-            ? "Cancelled"
-            : order.completedAt
-              ? "Complete"
-              : current?.title;
+          const status = order.scrappedAt
+            ? "Scrapped"
+            : order.revisionHold?.blocked
+              ? "Decision pending"
+              : order.cancelledAt
+                ? "Cancelled"
+                : order.completedAt
+                  ? "Complete"
+                  : current?.title;
           const link = node(
             "a",
             [
@@ -398,6 +437,7 @@ export function workOrderSection({
     if (active.length) bar.append(node("strong", "Active work orders"));
     if (design.releaseId || !design.managed) bar.append(designLink(design));
     if (design.blocked) bar.append(node("span", design.blocked));
+    else if (design.holds.length) bar.append(holdSummary(design));
     else if (design.managed && !canOrder())
       bar.append(node("span", "This release has no manufacturing setup."));
     if (archivedPlacement)
@@ -423,14 +463,19 @@ export function workOrderSection({
       top.append(bar);
       return;
     }
+    function beginOrder() {
+      if (!ready()) return;
+      if (editing) form.querySelector("input")?.focus();
+      else releaseForm(state, stock, needed, form);
+    }
     releaseButton = action(
       needed ? "Review work order" : "New work order",
-      () => {
-        if (!ready()) return;
-        if (editing) form.querySelector("input")?.focus();
-        else releaseForm(state, stock, needed, form);
-      },
+      beginOrder,
     );
+    if (design.allHeld && !design.blocked && !archivedPlacement && canOrder()) {
+      heldButton = action("Create on hold", beginOrder);
+      bar.append(heldButton);
+    }
     releaseButton.classList.add("mfg-add");
     bar.append(releaseButton);
     top.append(bar, form);
@@ -525,7 +570,8 @@ export function workOrderSection({
     if (releaseButton) {
       const named = canOrder();
       releaseButton.hidden = archivedPlacement || (production && !named);
-      releaseButton.disabled = !!design.blocked || !ready();
+      releaseButton.disabled = !!design.blocked || design.allHeld || !ready();
+      if (heldButton) heldButton.disabled = !ready();
       if (production)
         top.hidden =
           !design.managed &&

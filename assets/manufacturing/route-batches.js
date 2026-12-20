@@ -1,4 +1,5 @@
-import { designLink } from "./job-design.js";
+import { revisionDecision, decisionForm } from "./revision-decision.js";
+import { designLink, reviewLink } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { hiddenAction, routeRequirement, stepLabel } from "./visibility.js";
@@ -79,6 +80,7 @@ export function relatedBatches(all, batch) {
       other.id !== batch.id &&
       other.orderId === batch.orderId &&
       !other.completedAt &&
+      !other.reviewHold &&
       next?.kind === step.kind &&
       next.ownerId === step.ownerId &&
       batch.transit === other.transit &&
@@ -140,6 +142,15 @@ function handoff(batch, context, editRoute) {
   const { state, change } = context;
   const root = node("div", "", "route-now");
   const step = stepOf(batch);
+  if (batch.scrappedAt) {
+    root.append(node("strong", "Batch scrapped · " + batch.lot));
+    return root;
+  }
+  if (batch.reviewHold) {
+    root.append(node("strong", batch.reviewHold));
+    if (!batch.revisionHold?.blocked) root.append(" ", reviewLink(batch));
+    return root;
+  }
   if (batch.completedAt) {
     root.append(node("strong", "Batch complete · " + batch.lot));
     if (featureVisibility().inventory && batch.stockId)
@@ -247,6 +258,32 @@ function run(root, b, context, ui) {
     bar(node("strong", label), designLink(b), node("span", info)),
     batchHeader(b),
   );
+  if (ui.deciding && !b.revisionHold) ui.deciding = false;
+  const decide = () => {
+    ui.deciding = true;
+    redraw();
+  };
+  root.append(revisionDecision(b, !ui.edit && !ui.deciding && decide));
+  if (ui.deciding) {
+    root.append(
+      decisionForm(
+        b,
+        async (command) => {
+          ui.deciding = false;
+          try {
+            await change(command);
+          } catch {
+            ui.deciding = true;
+          }
+        },
+        () => {
+          ui.deciding = false;
+          redraw();
+        },
+      ),
+    );
+    return;
+  }
   function editRoute() {
     ui.edit = structuredClone(b);
     ui.tab = "Handoffs";
@@ -254,7 +291,7 @@ function run(root, b, context, ui) {
   }
   if (!ui.edit) root.append(handoff(b, context, editRoute));
   const buy = stepOf(b)?.kind === "buy";
-  if (purchasing && (buy || b.orderId) && !ui.edit) {
+  if (purchasing && ((buy && !b.reviewHold) || b.orderId) && !ui.edit) {
     const panel = node("div");
     root.append(panel);
     purchase(panel, operation, b);
@@ -332,13 +369,22 @@ export function renderBatches(host, context, ui) {
     for (const b of records) {
       const option = node(
         "option",
-        b.lot + " · " + b.templateName + (b.completedAt ? " · Complete" : ""),
+        b.lot +
+          " · " +
+          b.templateName +
+          (b.scrappedAt
+            ? " · Scrapped"
+            : b.completedAt
+              ? " · Complete"
+              : b.reviewHold
+                ? " · On hold"
+                : ""),
       );
       option.value = b.id;
       choice.append(option);
     }
     choice.value = batch.id;
-    choice.disabled = !!ui.edit;
+    choice.disabled = !!(ui.edit || ui.deciding);
     choice.onchange = () => {
       Object.assign(ui, {
         batchId: choice.value,
@@ -351,9 +397,9 @@ export function renderBatches(host, context, ui) {
   } else summary.append(node("strong", batch ? "Part batch" : "Start a batch"));
   const controls = node("div", "", "route-flex");
   const reload = action("Refresh", refresh, { read: true });
-  reload.disabled = !!ui.edit;
+  reload.disabled = !!(ui.edit || ui.deciding);
   controls.append(settings, reload);
-  if (batch && !ui.start && !ui.edit && !archivedPlacement)
+  if (batch && !ui.start && !ui.edit && !ui.deciding && !archivedPlacement)
     controls.append(
       action("New batch", () => {
         ui.start = {};

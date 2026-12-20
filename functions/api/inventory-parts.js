@@ -27,7 +27,13 @@ export async function productionRef(
 // form detects a stale view (especially a pin owned by another workspace).
 // A previously opened order keeps its evidence when a newer release arrives.
 export async function productionDesign(db, project, item, revisions, command) {
-  const release = await productionRelease(db, project, item, revisions);
+  const release = await productionRelease(
+    db,
+    project,
+    item,
+    revisions,
+    command,
+  );
   if (
     command.expectedReleaseId !== undefined &&
     command.expectedReleaseId !== (release?.releaseId || "")

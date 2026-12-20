@@ -127,6 +127,12 @@ test("private invitation, two projects, a vendor handoff and revocation across i
       user.getByRole("link", { name: "Change requests" }),
     ).toHaveCount(0);
     await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
+    await user.goto("/tasks.html?view=reviews&person=" + wes.id);
+    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(user.getByRole("navigation")).toHaveCount(0);
+    await expect(
+      user.getByRole("link", { name: "Revision Reviews" }),
+    ).toHaveCount(0);
     for (const path of [
       "/api/team",
       part.base + "/state",
@@ -134,6 +140,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
       "/api/project-engine/settings",
       "/api/project-engine/responsibilities",
       "/api/project-engine/changes",
+      "/api/project-engine/reviews",
       part.base + "/items/" + part.itemId + "/changes",
     ]) {
       expect((await member.get(path)).status()).toBe(401);

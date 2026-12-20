@@ -1,3 +1,4 @@
+import { taskHold } from "./work-holds.js";
 import { resolveEntry } from "../../assets/manufacturing/workflow.js";
 import {
   actionLabel,
@@ -97,6 +98,7 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
   const people = new Map(directory.people.map((p) => [p.id, p]));
   const tasks = [];
   for (const batch of batches) {
+    if (batch.cancelledAt) continue;
     const part = activeParts.get(batch.projectId + "/" + batch.itemId);
     if (!releasedAt(part, batch)) continue;
     const partId = batch.partId || part.partId;
@@ -121,12 +123,15 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
       // Once a draft exists the buyer has a single placement task, with
       // one line per batch. Placement releases each linked batch.
       if (buy && batch.orderId) continue;
-      const reason = ready ? blockedReason(person, step) : "";
+      const reason = ready
+        ? batch.reviewHold || blockedReason(person, step)
+        : "";
       const canAdvance = ready && !reason && !buy;
       const canDraft = buy && !reason && !admin;
       const opId = batch.id + "/" + step.id;
       const event = done && batch.events.findLast((e) => e.stepId === step.id);
       const task = {
+        ...(ready && taskHold(batch, null, admin)),
         source: "batch",
         batchId: batch.id,
         opId,
@@ -158,10 +163,16 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
         label: done
           ? "Completed"
           : ready
-            ? currentLabel(batch, step)
+            ? batch.reviewHold
+              ? "Revision hold"
+              : currentLabel(batch, step)
             : "Upcoming",
         blocked:
-          reason && !admin ? "Ask the owner to update the batch." : reason,
+          batch.reviewHold && ready && !admin
+            ? "Contact the owner about the revision hold."
+            : reason && !admin
+              ? "Ask the owner to update the batch."
+              : reason,
         action: canAdvance ? "advanceBatch" : canDraft ? "draftBatches" : null,
         actionLabel: canAdvance
           ? actionLabel(batch)
