@@ -1,6 +1,35 @@
 import { test, expect } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
+const choice = (root, name) => root.getByRole("radio", { name, exact: true });
+const firstUrl = "https://www.dropbox.com/scl/fi/first/controller.zip?dl=0";
+const releaseUrl =
+  "https://www.dropbox.com/scl/fi/token/controller.zip?rlkey=shared&dl=0";
+const downloadUrl = releaseUrl.replace("dl=0", "dl=1");
+
+async function removeSource(page, files, name, cancelFirst = false) {
+  const edit = page.getByRole("dialog", { name: "Edit file or link" });
+  const confirmation = page.getByRole("dialog", {
+    name: "Delete software source?",
+  });
+  const open = button(files, "Edit " + name);
+  await open.click();
+  await button(edit, "Delete").click();
+  await expect(confirmation).toContainText(name);
+  if (cancelFirst) {
+    await button(confirmation, "Cancel").click();
+    await expect(confirmation).toBeHidden();
+    await expect(edit).toBeVisible();
+    await button(edit, "Cancel").click();
+    await page.reload();
+    await open.click();
+    await button(edit, "Delete").click();
+  }
+  await button(confirmation, "Delete").click();
+  await expect(confirmation).toBeHidden();
+  await expect(edit).toBeHidden();
+  await expect(open).toHaveCount(0);
+}
 
 test("Code files edit in place and preserve the uploaded source unless replaced", async ({
   page,
@@ -36,9 +65,9 @@ test("Code files edit in place and preserve the uploaded source unless replaced"
           target: "Controller",
           sources: [
             {
-              name: "Repository",
+              name: "Archive",
               role: "Source",
-              url: "https://example.com/first",
+              url: firstUrl,
             },
           ],
         },
@@ -62,19 +91,17 @@ test("Code files edit in place and preserve the uploaded source unless replaced"
     await button(edit, "Save changes").click();
     await expect(edit).toBeHidden();
   };
-  await button(files, "Edit Repository").click();
-  await expect(edit.getByLabel("Link", { exact: true })).toHaveValue(
-    "https://example.com/first",
+  await button(files, "Edit Archive").click();
+  await expect(edit.getByLabel("Dropbox link", { exact: true })).toHaveValue(
+    firstUrl,
   );
   await edit.getByLabel("Name", { exact: true }).fill("Release");
   await edit.getByLabel("Role", { exact: true }).selectOption("Build output");
-  await edit
-    .getByLabel("Link", { exact: true })
-    .fill("https://example.com/release");
+  await edit.getByLabel("Dropbox link", { exact: true }).fill(releaseUrl);
   await save();
   await expect(
-    files.getByRole("link", { name: "Open Release" }),
-  ).toHaveAttribute("href", "https://example.com/release");
+    files.getByRole("link", { name: "Download Release" }),
+  ).toHaveAttribute("href", downloadUrl);
   await button(files, "Add file or link").click();
   const upload = page.getByRole("dialog", { name: "Add file or link" });
   const file = (name, body) => ({
@@ -82,6 +109,7 @@ test("Code files edit in place and preserve the uploaded source unless replaced"
     mimeType: "text/plain",
     buffer: Buffer.from(body),
   });
+  await choice(upload, "Upload file").check();
   await upload
     .getByLabel("File", { exact: true })
     .setInputFiles(file("main.c", "int main() {}"));
@@ -106,17 +134,32 @@ test("Code files edit in place and preserve the uploaded source unless replaced"
     {
       name: "Release",
       role: "Build output",
-      url: "https://example.com/release",
+      url: releaseUrl,
     },
     { name: "Controller code", role: "Source", fileId: expect.any(String) },
   ]);
   expect(result.sources[1].fileId).not.toBe(original);
+  await removeSource(page, files, "Release", true);
+  await page.reload();
+  expect(await saved()).toEqual({
+    target: "Controller",
+    sources: [result.sources[1]],
+  });
   await button(page, "Done editing").click();
-  await expect(button(files, "Edit Release")).toBeHidden();
+  await expect(button(files, "Edit Controller code")).toBeHidden();
   await button(files, "View Controller code").click();
   await expect(
     page.getByRole("dialog", { name: "Controller code" }).locator("pre"),
   ).toContainText("return 0");
+  await button(
+    page.getByRole("dialog", { name: "Controller code" }),
+    "Close",
+  ).click();
+  await button(page, "Edit page").click();
+  await removeSource(page, files, "Controller code");
+  await page.reload();
+  await expect(files).toContainText("No software files");
+  expect(await saved()).toEqual({ target: "Controller" });
 });
 
 test("Software shortcuts share CAD Dropbox settings and save editable file and folder paths", async ({
@@ -170,7 +213,21 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
     await expect(dialog).toBeHidden();
   };
   const local = dialog.getByLabel("Local path", { exact: true });
+  const dropbox = dialog.getByLabel("Dropbox link", { exact: true });
+  const upload = dialog.getByLabel("File", { exact: true });
   await add();
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(dropbox).toBeHidden();
+  await expect(local).toBeHidden();
+  await expect(upload).toBeHidden();
+  await expect(button(dialog, "Delete")).toHaveCount(0);
+  await choice(dialog, "Dropbox download").check();
+  await dropbox.fill(releaseUrl);
+  await expect(local).toBeHidden();
+  await choice(dialog, "Internal shortcut").check();
+  await expect(choice(dialog, "Dropbox download")).not.toBeChecked();
+  await expect(dropbox).toBeHidden();
+  await expect(upload).toBeHidden();
   await expect(
     dialog.getByRole("link", { name: "Choose file", exact: true }),
   ).toHaveAttribute("href", "buildingschmidt://pick/software");
@@ -181,9 +238,6 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
   await button(dialog, "Add source").click();
   await expect(dialog).toContainText("relative to your Dropbox folder");
   await local.fill("Software\\Controller.sln");
-  await dialog
-    .getByLabel("Link", { exact: true })
-    .fill("https://example.com/repo");
   await save();
   const row = files.getByRole("row").filter({ hasText: "Controller.sln" });
   await expect(
@@ -193,10 +247,9 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
     "buildingschmidt://software-open/" +
       Buffer.from("Software/Controller.sln").toString("base64url"),
   );
-  await expect(
-    row.getByRole("link", { name: "Open Controller.sln", exact: true }),
-  ).toHaveAttribute("href", "https://example.com/repo");
+  await expect(row.getByRole("link", { name: /^Download/ })).toHaveCount(0);
   await add();
+  await choice(dialog, "Internal shortcut").check();
   await dialog.getByLabel("Local item", { exact: true }).selectOption("folder");
   await expect(
     dialog.getByRole("link", { name: "Choose folder", exact: true }),
@@ -223,6 +276,24 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
     "buildingschmidt://software-edit/" +
       Buffer.from("Software/main.cpp").toString("base64url"),
   );
+  await add();
+  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await choice(dialog, "Internal shortcut").check();
+  await local.fill("Software/do-not-save.cpp");
+  await choice(dialog, "Dropbox download").check();
+  await expect(local).toBeHidden();
+  await dialog.getByLabel("Name", { exact: true }).fill("Source download");
+  await dropbox.fill(
+    "https://www.dropbox.com.example.com/scl/fi/token/controller.zip",
+  );
+  await button(dialog, "Add source").click();
+  await expect(dialog.getByRole("alert")).toContainText(/Dropbox/i);
+  await dropbox.fill(releaseUrl);
+  await save();
+  await page.reload();
+  await expect(
+    files.getByRole("link", { name: "Download Source download", exact: true }),
+  ).toHaveAttribute("href", downloadUrl);
   await button(page, "Done editing").click();
   const state = await (await context.request.get(base + "/state")).json();
   expect(state.files).toHaveLength(0);
@@ -232,7 +303,6 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
       role: "Source",
       localPath: "Software/main.cpp",
       kind: "file",
-      url: "https://example.com/repo",
     },
     {
       name: "IDE workspace",
@@ -240,5 +310,14 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
       localPath: "Software/Controller",
       kind: "folder",
     },
+    { name: "Source download", role: "Source", url: releaseUrl },
+  ]);
+  await button(page, "Edit page").click();
+  await removeSource(page, files, "IDE workspace");
+  await page.reload();
+  const remaining = await (await context.request.get(base + "/state")).json();
+  expect(remaining.items[0].fields.code.sources).toEqual([
+    state.items[0].fields.code.sources[0],
+    state.items[0].fields.code.sources[2],
   ]);
 });

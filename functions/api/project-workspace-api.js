@@ -7,6 +7,7 @@ import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.
 import {changeVariant} from "./part-variants.js";
 import {switchPart} from "./switch-part.js";
 import {linkDuplicate} from "./link-duplicate.js";
+import {deleteSoftwareSource} from "./software-source-delete.js";
 import {useLibraryItem} from "./item-library-use.js";
 import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
@@ -140,6 +141,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editItem(db,input,project,id,body));
     if(path.length===4&&method==="POST"){
+     if(action==="delete-source")return engineJSON(await deleteSoftwareSource(db,input,project,id,body));
      if(action==="placements")return engineJSON(await placeExisting(db,input,project,id,body));
      if(action==="selection")return engineJSON(await selectWorkshopProduct(env,input,project,id,body));
      if(action==="revisions")return engineJSON(await commands.editItem(db,input,project,id,body,{revision:true}));

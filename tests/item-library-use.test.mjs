@@ -180,7 +180,7 @@ test("linked design and Workshop evidence omit project uploads and operational s
   const external = {
     name: "Reference",
     role: "Documentation",
-    url: "https://example.test/code",
+    url: "https://www.dropbox.com/scl/fi/abc/code.js?dl=0",
   };
   const item = await f.add("Controller", {
     fields: {

@@ -1,3 +1,4 @@
+import {checkSoftwareSources} from "../../assets/project-code-model.js";
 import {developmentPlan} from "./project-development.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {customPrefixError,checkManualNumber} from "../../assets/project-numbering.js";
@@ -79,6 +80,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
    ?allocatePartNumber(numbering,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly,data.numberSeries)
    :draft?.part_number,
  });
+ checkSoftwareSources(details.fields.code);
  if(details.fields.variant&&!variantGuard){
   if(!from)throw Error("Use the original part to create a configuration or modification.");
   delete details.fields.variant;
@@ -104,6 +106,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
 export async function editItem(db,input,project,itemId,data,{revision=false,variantGuard=null}={}){
  const context=await itemContext(db,project.id,itemId,{occurrenceId:data.occurrenceId,requireOccurrence:true}),before=itemDetails(context.item),oldBuild=buildDetails(context.occurrence);
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);
+ checkSoftwareSources(after.fields.code,before.fields.code);
  if(!variantGuard){
   if(after.fields.variant&&!same(before.fields.variant||null,after.fields.variant))throw new CommandConflict("Use the configuration editor to change the part relationship.");
   if(before.fields.variant){
