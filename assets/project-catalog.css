@@ -117,7 +117,14 @@
   color: var(--color-text);
 }
 .project-catalog-list thead th:first-child {
-  width: 33%;
+  width: 1%;
+}
+.project-catalog-list td:first-child {
+  white-space: nowrap;
+  font-weight: var(--font-semibold);
+}
+.project-catalog-list thead th:nth-child(2) {
+  width: 26%;
   min-width: 11rem;
 }
 .project-catalog-list thead th button::after,

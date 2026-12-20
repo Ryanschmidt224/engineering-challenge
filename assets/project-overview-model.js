@@ -1,3 +1,4 @@
+import { normalizeDevelopmentTest } from "./project-development-model.js";
 import {
   logExperimentPrompts,
   normalizeAttentionDescription,
@@ -173,6 +174,8 @@ export function normalizeOverview(raw = {}) {
       throw Error("Choose a valid project category.");
     result.category = out.category;
   }
+  if (out.developmentTest != null)
+    result.developmentTest = normalizeDevelopmentTest(out.developmentTest);
   if (out.cadLinks !== undefined) result.cadLinks = out.cadLinks;
   if (out.cadNote !== undefined) {
     const note = text(out.cadNote, 4000, "CAD note");

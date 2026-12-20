@@ -1,3 +1,4 @@
+import {developmentPlan} from "./project-development.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
 import {configuredOwner} from "./website-settings.js";
 import {numberPlan} from "./project-part-numbers.js";
@@ -31,15 +32,15 @@ export async function createProject(db,input,data){
  const name=text(data.name,180,"Project name",true),prefix=text(data.prefix===undefined?"NR":data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  if(input.expectedRevision!==null)throw Error("A new project requires expectedRevision: null.");
- const overview=withCategory("{}",data.category);
- return commitProjectCommand(db,input,w=>{w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});return {projectId:input.projectId};});
+ const plan=await developmentPlan(db,input,withCategory("{}",data.category),data.developmentTest),overview=plan.overview;
+ return commitProjectCommand(db,input,w=>{plan.guard(w);w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});return {projectId:input.projectId};});
 }
 export async function editProject(db,input,project,data){
  const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner_name=await configuredOwner(db,data.owner_name===undefined?project.owner_name:data.owner_name,project.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
- const overview=withCategory(project.overview,data.category);
+ const plan=await developmentPlan(db,input,withCategory(project.overview,data.category),data.developmentTest),overview=plan.overview;
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
- return commitProjectCommand(db,input,w=>{w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
+ return commitProjectCommand(db,input,w=>{plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);

@@ -1,0 +1,9 @@
+# Tests & Development
+
+A top-level project has a Tests & Development section in its feature tree. Use New test or Move existing project to give a test its own status, person, department, objective, procedure, results and conclusion. Select the test to use its existing part, software, photo, CAD, project overview and history pages. Its full engineering workspace remains intact.
+
+A test is a project with an owner-scoped parent relationship stored in its versioned overview. Its permanent project number and record IDs never change when converting. Project catalog rows for attached tests are excluded from the main Projects screen. Their existing item placements, manufacturing routes, purchases and quantities stay in the test's own workspace; the parent production BOM and part counts never traverse a test. Global Items and explicitly selected test purchasing remain available.
+
+The command guard requires an active, owned, top-level parent and prevents self-links or moving a project that contains tests. One level of tests is supported. Promotion clears the parent link while retaining the test fields. If a parent is deleted or absent after recovery, the child becomes visible in the Projects catalog; its saved record survives and can be promoted or attached elsewhere. Per-project export and automatic backups remain scoped to individual workspaces, so export each test separately when moving a whole project outside the site. Whole-site backup includes all of them.
+
+Attached tests enter Tasks with independent department/person assignment. Owners and authorized assigned team members can complete them, and owners can reopen them. Unassigned department work can be claimed under the existing team membership rules. Status changes use the project's existing revision and command receipt mechanism. No database migration or live record rewrite is needed.

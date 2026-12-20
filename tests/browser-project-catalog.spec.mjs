@@ -31,8 +31,8 @@ test("project directory previews, groups and filters saved categories while keep
         build: { quantity },
       });
   }
-  await create("Bench frame", "Major Projects", 8);
   await create("Controller", "Software / Apps", 0);
+  await create("Bench frame", "Major Projects", 8);
   await create("Test rig", "Simple Stuff", 2);
   await page.setViewportSize({ width: 1440, height: 970 });
   await page.goto("/project.html");
@@ -45,6 +45,7 @@ test("project directory previews, groups and filters saved categories while keep
   const byTitle = (title) =>
     panel.getByRole("button", { name: title, exact: true });
   await expect(table.getByRole("columnheader")).toHaveText([
+    "Project number",
     "Project",
     "Category",
     "Date modified",
@@ -52,10 +53,37 @@ test("project directory previews, groups and filters saved categories while keep
     "Size",
     "Part qty",
   ]);
+  const numbers = rows.locator("td:first-child");
+  const numberHeader = table.getByRole("columnheader").first();
+  const view = panel.getByLabel("Project view");
+  await byTitle("Project number").click();
+  await expect(numberHeader).toHaveAttribute("aria-sort", "ascending");
+  await expect(numbers).toHaveText(["P1001", "P1002", "P1003"]);
+  await byTitle("Project number").click();
+  await expect(numberHeader).toHaveAttribute("aria-sort", "descending");
+  await expect(numbers).toHaveText(["P1003", "P1002", "P1001"]);
+  await page.reload();
+  await expect(panel.getByLabel("Project sort order")).toHaveValue(
+    "number_desc",
+  );
+  await expect(numbers).toHaveText(["P1003", "P1002", "P1001"]);
+  const bench = rows.nth(1).getByRole("cell").nth(1);
+  await expect(bench).toContainText("Bench frame");
+  await expect(bench).not.toContainText("P1002");
+  await view.selectOption("list");
+  await expect(numberHeader).toHaveText("Project number");
+  await expect(numbers.nth(1)).toHaveText("P1002");
+  await expect(bench).not.toContainText("P1002");
+  await view.selectOption("tiles");
+  await expect(
+    panel.getByRole("article").filter({ hasText: "Bench frame" }),
+  ).toContainText("P1002");
+  await view.selectOption("details");
   await byTitle("Part qty").click();
   await expect(rows.first()).toContainText("Bench frame");
-  await rows.first().getByRole("cell").nth(1).click();
+  await numbers.first().click();
   await expect(preview.getByRole("heading")).toHaveText("Bench frame");
+  await expect(preview).toContainText("P1002");
   await expect(preview).toContainText("8 total · 1 unique");
   const separator = panel.getByRole("separator", { name: "Preview width" });
   await separator.press("ArrowLeft");
@@ -74,6 +102,7 @@ test("project directory previews, groups and filters saved categories while keep
   await page.reload();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Test rig");
+  await expect(numbers).toHaveText(["P1003"]);
   await expect(filter).toHaveValue("Simple Stuff");
   await expect(thumbnails).not.toBeChecked();
   await expect(table.locator(".project-row-photo")).toHaveCount(0);

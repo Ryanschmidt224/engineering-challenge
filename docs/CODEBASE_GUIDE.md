@@ -5,6 +5,7 @@ Private application with an owner workspace and invite-only manufacturing tasks 
 | Owner | Entry points / modules | Responsibility |
 | --- | --- | --- |
 | Current project app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
+| Development tests | `assets/project-development.js`, `functions/api/project-development.js` | [Test grouping, conversion, independent workspaces and task routing](PROJECT_DEVELOPMENT.md) |
 | Project views | `project-tree-view.js`, `project-bom-view.js`, `instructions/index.js`, `project-history-view.js` | Presentation over current project identities and placements |
 | Owner account | `site-header.js`, `project-signin.js`, `functions/api/accounts.js` | One Account menu and current-page owner dialog; existing account/session format |
 | Inventory and purchase orders | `inventory.html`, `assets/inventory-*.js`, `assets/purchase-*.js`, `functions/api/inventory*.js` | [Stock and purchasing](INVENTORY.md), D1 receipts, vendor and buyer assignments, optional BOM columns |

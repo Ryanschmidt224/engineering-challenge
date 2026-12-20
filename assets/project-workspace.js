@@ -1,3 +1,4 @@
+import { renderDevelopment } from "./project-development.js";
 import { libraryReference, savedItemPanel } from "./project-library-panel.js";
 import { partVariants } from "./part-variants.js";
 import {
@@ -702,7 +703,13 @@ export function initProjectWorkspace(root = document) {
     const [{ projects }] = await pendingDirectory;
     if (sequence !== renderSequence) return;
     create.disabled = false;
-    area.replaceChildren(projectCatalog(ctx(), projects, create));
+    area.replaceChildren(
+      projectCatalog(
+        ctx(),
+        projects.filter((p) => !p.test_parent_id),
+        create,
+      ),
+    );
   }
   function replaceTree() {
     const previous = content.querySelector(".project-tree");
@@ -858,6 +865,10 @@ export function initProjectWorkspace(root = document) {
       };
       historyMemos.set(projectId, memo);
       main.append(createHistoryView(ctx(), memo));
+      return;
+    }
+    if (["development", "development-tests"].includes(view)) {
+      await renderDevelopment(ctx(), main, view === "development-tests");
       return;
     }
     if (view === "settings") {
