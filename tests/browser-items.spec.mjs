@@ -1131,6 +1131,129 @@ test("Review a stale quantity before retrying, and never double an increment on 
   ]);
 });
 
+test("Linking a duplicate keeps its placement and lists both projects under the original", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, add, project } = await fixture({ request, context, baseURL });
+  const source = await project("Drive unit");
+  const part = await add(source, "/items", {
+    details: { name: "Test collar" },
+    build: { quantity: 3 },
+  });
+  // A restored project retains the same local IDs and number. Both the
+  // confirmation and the final link must use the project as part of the key.
+  const backup = await context.request.get(projects + "/" + source + "/export");
+  expect(backup.ok()).toBe(true);
+  const target = crypto.randomUUID();
+  const base = projects + "/" + target;
+  const copy = await context.request.post(
+    base + "/import-copy?name=Test%20rig",
+    {
+      headers: {
+        origin: baseURL,
+        "x-operation-id": crypto.randomUUID(),
+        "x-project-revision": "new",
+      },
+      data: await backup.body(),
+    },
+  );
+  expect(copy.ok(), await copy.text()).toBe(true);
+  const parent = await add(target, "/items", {
+    details: { name: "Mount", is_assembly: true },
+  });
+  await add(target, "/occurrences/move", {
+    ids: [part.occurrenceId],
+    parentId: parent.occurrenceId,
+  });
+  await page.goto("/project.html?project=" + target + "&item=" + part.itemId);
+  const image = "default-code-photo.webp";
+  await page.getByLabel("Photo library files").setInputFiles("assets/" + image);
+  await expect(
+    page.getByRole("region", { name: "Photo viewer" }).locator("img"),
+  ).toHaveAttribute("alt", image);
+  const before = await read(base + "/state");
+  const { part_number } = before.items.find((i) => i.id === part.itemId);
+  await add(source, "/items/" + part.itemId + "/revisions", {
+    details: { name: "Drive collar", part_number },
+    build: { quantity: 7 },
+    entryDetails: { whatChanged: "Final geometry" },
+  });
+
+  await page.goto("/items.html");
+  const rows = page.locator("#items-list tr").filter({ hasText: part_number });
+  await expect(rows.locator(".item-number-warning")).toHaveCount(2);
+  await page.goto("/project.html?project=" + target + "&view=settings");
+  const table = page.getByRole("table", { name: "Duplicate part numbers" });
+  const row = table.getByRole("row").filter({ hasText: part_number });
+  for (const label of ["Test collar", "Drive collar", "Drive unit", "Rev B"])
+    await expect(row).toContainText(label);
+  const confirm = page.getByRole("dialog", { name: "Confirm original part" });
+  await button(row, "Use original").click();
+  await expect(confirm).toContainText("Drive unit");
+  await button(confirm, "Cancel").click();
+  expect((await read(base + "/state")).project.revision).toBe(
+    before.project.revision,
+  );
+  await button(row, "Use original").click();
+  await button(confirm, "Link part").click();
+  await expect(table).toHaveCount(0);
+  const saved = await read(base + "/state");
+  expect(saved.occurrences).toEqual(before.occurrences);
+  expect(saved.media).toEqual(before.media);
+  expect(saved.libraryLinks).toEqual([
+    {
+      project_id: target,
+      item_id: part.itemId,
+      source_project_id: source,
+      source_item_id: part.itemId,
+      source_revision: 2,
+    },
+  ]);
+
+  await page.goto("/items.html");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Drive collar");
+  await expect(rows).not.toContainText("Duplicate number");
+  await rows.locator("summary").click();
+  const uses = rows.locator(".item-location");
+  await expect(uses.filter({ hasText: "Drive unit" })).toContainText(
+    "Requires 7 pcs",
+  );
+  const local = uses.filter({ hasText: "Test rig" });
+  await expect(local).toContainText("Requires 3 pcs");
+  await local.getByRole("link").click();
+  await expect(page.locator(".project-part-identity")).toContainText(
+    "This project uses revision B",
+  );
+  const placement = page.url();
+  const photos = page.locator('[data-section="local-photos"]');
+  await photos.locator(":scope > summary").click();
+  await expect(photos.locator("img")).toHaveAttribute("alt", image);
+  await expect(button(photos, "Add photos")).toHaveCount(0);
+  await button(page, "View local history").click();
+  await expect(page.getByLabel("Scope", { exact: true })).toHaveValue(
+    part.itemId,
+  );
+  await page
+    .locator(".project-history-list [data-event-id]")
+    .filter({ hasText: "Linked to original part" })
+    .click();
+  const detail = page.locator(".project-history-detail");
+  await expect(detail).toContainText("Before linking");
+  await expect(detail).toContainText("Test collar");
+  await page.goto(placement);
+  await page.getByRole("link", { name: "Open original" }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("project") === source &&
+      url.searchParams.get("item") === part.itemId &&
+      url.searchParams.get("from") === "parts",
+  );
+});
+
 test("A failed directory refresh keeps the saved link and retries only the read", async ({
   request,
   context,

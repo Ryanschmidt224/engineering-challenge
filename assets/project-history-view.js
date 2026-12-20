@@ -35,6 +35,7 @@ export const eventLabels = {
   instruction_revision: "Instruction history",
   record_edited: "Record edited",
   part_renumbered: "Part number changed",
+  part_linked: "Linked to original",
   revision: "Revision",
   archived: "Archived",
   cad_sent: "Vendor history",
@@ -281,11 +282,15 @@ export async function showEvent(ctx, id, container) {
           : config.id === event.payload.before
             ? event.type === "part_renumbered"
               ? "Before number change"
-              : "Before revision"
+              : event.type === "part_linked"
+                ? "Before linking"
+                : "Before revision"
             : config.id === event.payload.after
               ? event.type === "part_renumbered"
                 ? "After number change"
-                : "After revision"
+                : event.type === "part_linked"
+                  ? "Original part"
+                  : "After revision"
               : "Configuration when recorded",
       open: !!record,
     });

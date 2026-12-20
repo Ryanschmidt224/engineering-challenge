@@ -205,7 +205,7 @@ function editCaption(ctx, row) {
 // Viewer position belongs to this mounted component, never a cross-page cache.
 export function orderedPhotoGallery(
   ctx,
-  { itemId = null, title = "", attentionSection = null } = {},
+  { itemId = null, title = "", attentionSection = null, readOnly = false } = {},
 ) {
   const flagContext = { ...ctx, itemId };
   const photos = photosFor(ctx.client.state, itemId);
@@ -238,10 +238,6 @@ export function orderedPhotoGallery(
   let index = 0,
     busy = false;
   library.dataset.pageEdit = "";
-  root.bsSetPhotoEditing = (open) => {
-    library.hidden = !open;
-    layout.classList.toggle("part-photo-layout--collapsed", !open);
-  };
   root.bsPhotoGallery = () => galleryEntries(ctx, photos);
   function renderView() {
     const photo = photos[index];
@@ -286,6 +282,20 @@ export function orderedPhotoGallery(
       cycle(event.key === "ArrowLeft" ? -1 : 1);
     }
   });
+  if (title) {
+    header.append(node("strong", title));
+    root.append(header);
+  }
+  main.append(slot, navigation);
+  layout.append(main);
+  root.append(orderStatus, layout);
+  layout.classList.add("part-photo-layout--collapsed");
+  renderView();
+  if (readOnly) return root;
+  root.bsSetPhotoEditing = (open) => {
+    library.hidden = !open;
+    layout.classList.toggle("part-photo-layout--collapsed", !open);
+  };
   async function reorder(ids) {
     if (busy || ids.every((id, i) => id === photos[i].id)) return;
     const before = ctx.client.state;
@@ -500,15 +510,8 @@ export function orderedPhotoGallery(
   upload.append(button("Add photos", choose.open), paste, choose.input);
   library.append(grid, upload, feedback.root);
   acceptDrops(library, add);
-  if (title) {
-    header.append(node("strong", title));
-    root.append(header);
-  }
-  main.append(slot, navigation);
-  layout.append(main, library);
-  root.append(orderStatus, layout);
+  layout.append(library);
   root.bsSetPhotoEditing(false);
-  renderView();
   return root;
 }
 export function partPicture(ctx, item) {

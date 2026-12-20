@@ -3,6 +3,7 @@ import { customPrefixError } from "./project-numbering.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
 import { projectDeletionSection } from "./project-delete.js";
 import { projectRenumberSection } from "./project-renumber.js";
+import { duplicatePartSection } from "./project-duplicate-parts.js";
 import { automaticBackupSection } from "./project-backup-settings.js";
 import { websiteSettings, ownerChoices } from "./website-settings-client.js";
 import { editable } from "./project-editors.js";
@@ -250,19 +251,19 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
   editor.fields.append(prefix, status, digits, preview);
   updateAvailability();
   updatePreview();
-  if (!create && project.prefix !== projectNumber(project) + "-")
-    editor.fields.append(
-      projectRenumberSection(
-        ctx,
-        project,
-        () =>
-          Object.keys(original).every((key) => original[key] === draft[key]),
-        () => settingsDrafts.delete(ctx.client),
-      ),
-    );
-  if (!create)
+  if (!create) {
+    const clean = () =>
+      Object.keys(original).every((key) => original[key] === draft[key]);
+    const onSaved = () => settingsDrafts.delete(ctx.client);
+    const duplicates = duplicatePartSection(ctx, clean, onSaved);
+    if (duplicates) editor.fields.append(duplicates);
+    if (project.prefix !== projectNumber(project) + "-")
+      editor.fields.append(
+        projectRenumberSection(ctx, project, clean, onSaved),
+      );
     editor.fields.append(
       automaticBackupSection(ctx),
       projectDeletionSection(ctx, project),
     );
+  }
 }

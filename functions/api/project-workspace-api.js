@@ -6,6 +6,7 @@ import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
 import {changeVariant} from "./part-variants.js";
 import {switchPart} from "./switch-part.js";
+import {linkDuplicate} from "./link-duplicate.js";
 import {useLibraryItem} from "./item-library-use.js";
 import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
@@ -117,6 +118,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    const engineeringTarget=area==="items"&&action==="selection"?id:area==="files"&&action==="admit"&&body.role==="engineering"?body.itemId:null;
    if(engineeringTarget&&uuid(engineeringTarget)&&await statement(db,"SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?",projectId,engineeringTarget).first())return engineJSON({error:"Open the original item to update engineering files or change the Workshop selection."},409);
    if(area==="switch-part"&&path.length===2&&method==="POST")return engineJSON(await switchPart(db,input,project,body));
+   if(area==="link-duplicate"&&path.length===2&&method==="POST")return engineJSON(await linkDuplicate(db,input,project,body));
    if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body));
    if(area==="library-items"&&path.length===2&&method==="POST")return engineJSON(await useLibraryItem(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
