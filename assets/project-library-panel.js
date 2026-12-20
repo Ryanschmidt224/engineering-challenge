@@ -1,6 +1,7 @@
 import { node } from "./workshop-ui.js";
 import { configurationView } from "./project-information.js";
 import { revisionLetter } from "./project-presentation.js";
+import { orderedPhotoGallery, photosFor } from "./project-media.js";
 import { readControl } from "./part-page-mode.js";
 import { partVariants } from "./part-variants.js";
 import { partHref } from "./part-links.js";
@@ -72,7 +73,15 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
       "muted",
     ),
   );
-  if (ref.pin) actions.append(ref.original);
+  if (ref.pin)
+    actions.append(
+      ref.original,
+      readControl(
+        window.BSUI.button("View local history", () =>
+          ctx.openHistory(item.id),
+        ),
+      ),
+    );
   if (!controls)
     actions.append(
       readControl(window.BSUI.button("View archive", ctx.openArchive)),
@@ -94,5 +103,17 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
     }),
   );
   if (controls) partVariants(ctx, item, details, ref);
-  return [panel, details.root];
+  const sections = [panel, details.root];
+  if (ref.pin && photosFor(ctx.client.state, item.id).length) {
+    const photos = window.BSUI.section({
+      title: "Local photos",
+      role: "local-photos",
+    });
+    photos.body.append(
+      node("p", "Photos kept from this project before linking.", "muted"),
+      orderedPhotoGallery(ctx, { itemId: item.id, readOnly: true }),
+    );
+    sections.push(photos.root);
+  }
+  return sections;
 }
