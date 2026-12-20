@@ -23,7 +23,7 @@ for (const width of [1440, 390, 320]) {
         await expect(main.getByRole("link")).toHaveText([
           "Parts",
           "Projects",
-          "Tasks",
+          "My Work",
           "Knowledge",
         ]);
         await expect(main.locator('[aria-current="page"]')).toHaveText(
@@ -75,8 +75,8 @@ for (const width of [1440, 390, 320]) {
       await check("Parts", "Purchase orders");
       await link(main, "Projects").click();
       await check("Projects");
-      await link(main, "Tasks").click();
-      await check("Tasks");
+      await link(main, "My Work").click();
+      await check("My Work", "Tasks");
       await link(main, "Knowledge").click();
       await check("Knowledge", "All knowledge");
       await expect(

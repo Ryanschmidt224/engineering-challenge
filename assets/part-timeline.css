@@ -1,0 +1,41 @@
+.part-release-list,
+.timeline-note,
+.timeline-linked {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.part-release-list > div:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.timeline-note,
+.timeline-linked {
+  margin-top: var(--space-2);
+  scroll-margin-top: calc(var(--site-header-height, 5rem) + var(--space-3));
+}
+.timeline-note > summary,
+.timeline-linked > summary {
+  cursor: pointer;
+  padding-block: var(--space-1);
+}
+.timeline-linked > summary {
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+}
+.timeline-note > summary > span:first-child {
+  font-size: var(--text-small);
+  margin-inline-end: var(--space-3);
+}
+.timeline-note > summary > span:last-child {
+  white-space: pre-wrap;
+}
+.timeline-linked > .timeline-note {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 1px solid var(--color-border);
+}
+@media (max-width: 36rem) {
+  .timeline-note > summary > span:last-child {
+    display: block;
+  }
+}

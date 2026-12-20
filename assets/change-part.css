@@ -84,3 +84,22 @@
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+
+.change-buttons[hidden],
+.part-changes [data-topic-notes]:empty {
+  display: none;
+}
+.change-buttons > .field-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0;
+  min-width: 0;
+}
+.change-buttons > .field-row > label {
+  padding-top: 0;
+}
+.change-buttons > .field-row > select {
+  width: auto;
+  max-width: 100%;
+}

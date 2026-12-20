@@ -1,6 +1,8 @@
 # Company workspace and responsibilities
 
-Open **Tasks → My Responsibilities** or follow a person’s link in Website settings. The person filter selects whose work to review. Only the existing administrator can use the ownership screen. The signed-in account authorizes a change. Its linked team member supplies the author label. A transfer never gives anyone account access.
+Open **My Work → Responsibilities** or follow a person’s link in Website settings. The person filter selects whose work to review. Only the existing administrator can use the ownership screen. The signed-in account authorizes a change. Its linked team member supplies the author label. A transfer never gives anyone account access.
+
+**My Work** keeps the selected person when switching between Tasks, Responsibilities, Questions and Change requests. Department and person remain independent filters in Tasks. Questions and Change requests each have **For me** and **Sent** views. Existing task-only accounts retain their restricted task list.
 
 ## Ownership
 
@@ -28,7 +30,7 @@ Schema 21 gives each original a permanent ID in `engine_company_parts`. An upgra
 
 Existing D1 storage coordinates and R2 object keys are unchanged. The resolver maps the public part ID to that storage, including when the old project is archived. The project engine still uses the storage revision for optimistic concurrency. An unrelated edit in the same storage can require a refresh. Older orders and stock entries resolve through exact aliases on read. Only new or changed records save the part ID. Frozen documents, quantities and historical receipts are preserved.
 
-The active project revisions, company sequence and team directory revision guard the preview. D1 commits the event, sequence and any project owner label updates together. Reusing the same operation ID with the same request returns the current list without another change. A handoff in My Responsibilities has a history entry. A legacy label edit in Project settings still changes the label directly.
+The active project revisions, company sequence and team directory revision guard the preview. D1 commits the event, sequence and any project owner label updates together. Reusing the same operation ID with the same request returns the current list without another change. A handoff in Responsibilities has a history entry. A legacy label edit in Project settings still changes the label directly.
 
 Use a whole-site backup for recovery. A single-project export preserves the project owner label and engineering records. It does not transfer company authority or company history to another installation. Recovery checks compare all three tables when present. Run `node scripts/rehearse-site-backup.mjs ARCHIVE NEW_PRIVATE_DIRECTORY` before deployment. Check that protected records, objects, original and pinned identities, and downloads match. Keep the backup and extracted files private.
 

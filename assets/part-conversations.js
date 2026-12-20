@@ -6,7 +6,7 @@ import { information } from "./project-information.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { field, node } from "./workshop-ui.js";
 
-export function conversationEntry(event, source) {
+export function conversationEntry(event, source, { compact = false } = {}) {
   const note = event.payload;
   let link;
   // Imported project backups may predate link validation.
@@ -24,7 +24,7 @@ export function conversationEntry(event, source) {
   }
   const draft = revisionLetter(note.draftLevel);
   return information([note.date, note.author].join(" · "), [
-    ["Discussion or decision", event.summary],
+    ["Discussion or decision", compact ? null : event.summary],
     ["Participants", note.participants],
     ["Next step", note.nextStep],
     ["Source", link],
@@ -41,6 +41,7 @@ export function conversationEditor(ctx, item, defaults = {}) {
     .toISOString()
     .slice(0, 10);
   const draft = { date: today, ...defaults };
+  let eventId;
   const editor = editable(
     {
       ...ctx,
@@ -51,7 +52,8 @@ export function conversationEditor(ctx, item, defaults = {}) {
         );
         for (let el = log; el; el = el.parentElement)
           if (el.tagName === "DETAILS") el.open = true;
-        log?.scrollIntoView({ block: "nearest" });
+        if (log?.showConversation && eventId) log.showConversation(eventId);
+        else log?.scrollIntoView({ block: "nearest" });
       },
     },
     "Log conversation",
@@ -60,8 +62,16 @@ export function conversationEditor(ctx, item, defaults = {}) {
       ...draft,
       offsetMinutes: new Date(draft.date + "T23:59:59").getTimezoneOffset(),
     }),
-    (data, token) =>
-      ctx.client.write(ctx.projectId, pathFor(item.id), "POST", data, token),
+    async (data, token) => {
+      const saved = await ctx.client.write(
+        ctx.projectId,
+        pathFor(item.id),
+        "POST",
+        data,
+        token,
+      );
+      eventId = saved.eventId;
+    },
   );
   editor.fields.append(
     node("strong", partLabel(item)),

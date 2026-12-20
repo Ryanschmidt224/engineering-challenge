@@ -5,19 +5,21 @@ import {
   personName,
   saveChange,
 } from "./change-client.js";
-import { changeRows, questionRows } from "./change-queue.js";
+import {
+  changeRows,
+  questionRows,
+  sentRows,
+  sentLabels,
+} from "./change-queue.js";
+import {
+  workTabs,
+  workPath as path,
+  workTitles as titles,
+} from "./work-tabs.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { node, actions } from "./workshop-ui.js";
 
 const { button } = window.BSUI;
-const path = (view, person, rest = {}) =>
-  "/tasks.html?" +
-  new URLSearchParams({ view, ...(person && { person }), ...rest });
-const titles = {
-  questions: "My questions",
-  changes: "Changes",
-  responsibilities: "My Responsibilities",
-};
 const labels = {
   questions: {
     open: "Open",
@@ -81,22 +83,18 @@ function newNotices(rows, person, mark = false) {
 
 // Keep task assignment and engineering counts independent. A failed changes
 // request must never hide manufacturing tasks or clear their read markers.
-export function changeShortcuts() {
-  const questions = link(titles.questions, path("questions")),
-    changes = link(titles.changes, path("changes")),
-    responsibilities = link(titles.responsibilities, path("responsibilities"));
+export function changeShortcuts(view, initial) {
+  const { nav, links, setPerson } = workTabs(view);
+  const { questions, changes } = links;
   const notification = node("div", "", "change-task-notification");
-  let latest;
+  let latest = initial;
   let generation = 0;
   function render(personId) {
     const person =
-      ((!latest ||
-        latest.people.some((p) => p.id === personId && !p.archived)) &&
-        personId) ||
-      latest?.personId;
-    responsibilities.href = path("responsibilities", personId);
-    questions.href = path("questions", person);
-    changes.href = path("changes", person);
+      personId && personId !== "unassigned" && personId !== "all"
+        ? personId
+        : latest?.personId;
+    setPerson(personId, person);
     notification.replaceChildren();
     const openRows = (rows) => rows.filter((row) => row.status === "open");
     const asked =
@@ -105,17 +103,12 @@ export function changeShortcuts() {
     const pending = openRows(rows);
     const notices = person ? newNotices(rows, person) : [];
     countLink(questions, asked.length);
-    countLink(
-      changes,
-      pending.length + notices.length,
-      [
-        pending.length && pending.length + " open",
-        notices.length && notices.length + " new",
-      ]
-        .filter(Boolean)
-        .join(", "),
-    );
-    if (!asked.length && !pending.length && !notices.length) return;
+    countLink(changes, pending.length);
+    if (
+      view !== "tasks" ||
+      (!asked.length && !pending.length && !notices.length)
+    )
+      return;
     notification.append(node("span", personName(latest, person), "muted"));
     for (const row of [asked[0], pending[0], notices[0]].filter(Boolean)) {
       const prompt = [
@@ -157,16 +150,14 @@ export function changeShortcuts() {
       notification.append(
         node(
           "span",
-          "Open My questions or Changes to retry loading counts.",
+          "Open Questions or Change requests to retry loading counts.",
           "muted",
         ),
       );
     }
   }
   return {
-    questions,
-    changes,
-    responsibilities,
+    nav,
     notification,
     render,
     refresh,
@@ -206,10 +197,9 @@ function renderSection(label, rows, person, status) {
   return section;
 }
 
-function titleBar(text, ...controls) {
+function titleBar(control) {
   const heading = node("div", "", "tasks-heading");
-  heading.append(node("h1", text), actions(...controls));
-  document.title = text + " — Building Schmidt";
+  heading.append(node("h1", "My Work"), control);
   return heading;
 }
 
@@ -239,9 +229,11 @@ async function showQuestion(main, data, person, id) {
   );
   if (!row) return unavailable(main, "questions");
   const { inquiryView } = await import("./change-inquiry.js");
-  const back = link(titles.questions, path("questions", person));
-  countLink(back, rows.filter((r) => r.status === "open").length);
-  const header = titleBar("Question for you", back);
+  const shortcuts = changeShortcuts("questions", data);
+  shortcuts.render(person);
+  const back = link("Back to questions", path("questions", person));
+  const header = titleBar(back);
+  document.title = "Question for you · My Work — Building Schmidt";
   const { scope, record } = row;
   const onSave = async (body) => {
     await saveChange(scope, {
@@ -263,6 +255,7 @@ async function showQuestion(main, data, person, id) {
   });
   main.replaceChildren(
     header,
+    shortcuts.nav,
     node("p", "Recording for " + personName(data, person), "muted"),
     panel,
   );
@@ -287,30 +280,30 @@ function showList(main, data, view, personId, feedback) {
   const filters = node("div", "", "change-task-filters");
   filters.append(label, search);
   const results = node("div", "", "change-task-links");
-  const other = view === "questions" ? "changes" : "questions";
-  const alternate = link(titles[other], path(other, personId));
-  const responsibility = link(
-    titles.responsibilities,
-    path("responsibilities", personId),
-  );
-  const heading = titleBar(
-    titles[view],
-    link("Tasks", "/tasks.html"),
-    alternate,
-    responsibility,
-    button("Refresh", () => location.reload()),
-  );
+  const shortcuts = changeShortcuts(view, data);
+  const heading = titleBar(button("Refresh", () => location.reload()));
   const info = node("p", "", "muted");
-  main.replaceChildren(heading, filters, info);
+  let sent = new URLSearchParams(location.search).get("sent") === "1";
+  const directions = node("div", "", "work-direction");
+  directions.setAttribute("role", "group");
+  directions.setAttribute("aria-label", titles[view]);
+  const inbox = button("For me", () => choose(false));
+  const outgoing = button("Sent", () => choose(true));
+  directions.append(inbox, outgoing);
+  main.replaceChildren(heading, shortcuts.nav, filters, info, directions);
   if (feedback) {
     const note = node("p", feedback, "tasks-feedback");
     note.setAttribute("role", "status");
     main.append(note);
     person.addEventListener("change", () => note.remove(), { once: true });
+    directions.addEventListener("click", () => note.remove(), { once: true });
   }
   main.append(results);
   const render = () => {
     const id = person.value;
+    inbox.setAttribute("aria-pressed", String(!sent));
+    outgoing.setAttribute("aria-pressed", String(sent));
+    shortcuts.render(id);
     const selected = data.people.find((p) => p.id === id);
     if (!selected) {
       info.hidden = false;
@@ -321,18 +314,23 @@ function showList(main, data, view, personId, feedback) {
     info.textContent = (selected.departments || []).join(" · ");
     info.hidden = !info.textContent;
     const term = text.value.trim().toLocaleLowerCase();
-    const rows = (view === "questions" ? questionRows : changeRows)(
-      data.scopes,
-      id,
-    ).filter(
+    const source = sent
+      ? sentRows(data.scopes, id, view)
+      : (view === "questions" ? questionRows : changeRows)(data.scopes, id);
+    const rows = source.filter(
       (r) =>
         !term ||
-        [rowHeading(r), r.prompt].join(" ").toLocaleLowerCase().includes(term),
+        [rowHeading(r), r.prompt, r.record.what]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(term),
     );
     results.replaceChildren();
-    for (const [status, label] of Object.entries(labels[view])) {
+    for (const [status, label] of Object.entries(
+      (sent ? sentLabels : labels)[view],
+    )) {
       const visible = rows.filter((row) => row.status === status);
-      if (!visible.length && status !== "open") continue;
+      if (!visible.length && (sent || status !== "open")) continue;
       const section = renderSection(label, visible, id, status);
       if (!visible.length)
         section.append(
@@ -348,15 +346,27 @@ function showList(main, data, view, personId, feedback) {
         );
       results.append(section);
     }
-    if (view === "changes" && !term) newNotices(rows, id, true);
+    if (sent && !rows.length)
+      results.append(
+        node(
+          "p",
+          term ? "No matches." : "No " + titles[view].toLowerCase() + " sent.",
+          "tasks-empty",
+        ),
+      );
+    if (view === "changes" && !sent && !term) newNotices(rows, id, true);
   };
-  person.onchange = () => {
-    alternate.href = path(other, person.value);
-    responsibility.href = path("responsibilities", person.value);
-    history.replaceState(null, "", path(view, person.value));
+  function choose(outbound) {
+    sent = outbound;
+    history.replaceState(
+      null,
+      "",
+      path(view, person.value, sent ? { sent: "1" } : {}),
+    );
     text.value = "";
     render();
-  };
+  }
+  person.onchange = () => choose(sent);
   text.oninput = render;
   render();
 }

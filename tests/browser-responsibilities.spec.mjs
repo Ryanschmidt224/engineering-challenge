@@ -82,11 +82,14 @@ async function fixture({ context, request, baseURL }) {
 async function open(page) {
   await page.goto("/tasks.html");
   await page
-    .getByRole("link", { name: "My Responsibilities", exact: true })
+    .getByRole("link", { name: "Responsibilities", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "My Responsibilities", exact: true }),
+    page.getByRole("heading", { name: "My Work", exact: true, level: 1 }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Responsibilities", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 }
 
 test("an operation responsibility opens its own setup and links back to the part's tasks", async ({

@@ -37,6 +37,7 @@ export function editor(title, submit, save, cancel) {
     const controls = Array.from(form.elements).filter((row) => !row.disabled);
     form.setAttribute("aria-busy", "true");
     error.textContent = "";
+    const label = button.textContent;
     button.textContent = "Saving…";
     try {
       const pending = save();
@@ -47,7 +48,7 @@ export function editor(title, submit, save, cancel) {
       error.scrollIntoView({ block: "nearest" });
     } finally {
       form.removeAttribute("aria-busy");
-      button.textContent = submit;
+      button.textContent = label;
       for (const row of controls) row.disabled = false;
     }
   };

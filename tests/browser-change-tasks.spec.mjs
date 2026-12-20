@@ -126,7 +126,7 @@ test("task links target a single person's question and open a request on the ori
   await page.goto(board);
   await select(page, "Person").fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
-  const questions = link(page, "My questions");
+  const questions = link(page, "Questions");
   await expect(questions).toHaveAttribute("aria-description", "1 open");
   await expect(page.locator(".change-task-notification")).toContainText(
     question,
@@ -189,7 +189,7 @@ test("open requests follow transferred part ownership and decline is visibly dis
     new RegExp("view=questions&person=" + wes),
   );
   await expect(link(page, question)).toHaveCount(0);
-  await link(page, "Changes").click();
+  await link(page, "Change requests").click();
   const row = page
     .locator(".change-task-row")
     .filter({ hasText: "Review request" });
@@ -210,7 +210,7 @@ test("open requests follow transferred part ownership and decline is visibly dis
     await page.goto("/tasks.html");
     await select(page, "Person").fill("Wyatt");
     await page.getByRole("option", { name: "Wyatt", exact: true }).click();
-    await expect(link(page, "My questions")).toHaveAttribute(
+    await expect(link(page, "Questions")).toHaveAttribute(
       "aria-description",
       "1 open",
     );
@@ -219,7 +219,7 @@ test("open requests follow transferred part ownership and decline is visibly dis
   await expect(page.locator(".change-task-decline-alert")).toContainText(
     "Request declined",
   );
-  await link(page, "Changes").click();
+  await link(page, "Change requests").click();
   await expect(page.locator(".change-task-declined")).toContainText(title);
   await expect(page.locator(".change-task-declined")).toContainText(
     "Needs more fixture clearance",

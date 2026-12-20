@@ -58,23 +58,33 @@ function formats(contents, edit = () => {}) {
       [...rows, ...rest].map((row) => JSON.stringify(row)).join("\n") + "\n",
   );
 }
-async function inquiry(t) {
+async function inquiry(t, shared = false) {
   const f = await fixture();
   t.after(() => f.db.close());
   const path = "/items/" + f.itemId + "/changes";
-  const { personId } = ok(await f.call(path));
+  const { personId, people } = ok(await f.call(path));
   const bytes = new Uint8Array(64);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
   const { fileId } = await upload(f, "Chamfer.png", bytes, "support", {
     contentType: "image/png",
   });
+  const question = "Does the fixture clear?";
+  const inquiryFields = shared
+    ? {
+        question,
+        dimensions: "2 mm chamfer",
+        fileIds: [fileId],
+        recipients: [
+          personId,
+          people.find((p) => p.id !== personId && !p.archived).id,
+        ],
+      }
+    : { questions: [{ personId, question, fileIds: [fileId] }] };
   const { changeId } = ok(
     await f.call(path, "POST", {
       action: "inquiry",
       what: "Larger chamfer",
-      questions: [
-        { personId, question: "Does the fixture clear?", fileIds: [fileId] },
-      ],
+      ...inquiryFields,
     }),
   );
   const questionId = ok(await f.call(path)).records[0].questions[0].id;
@@ -91,6 +101,72 @@ async function inquiry(t) {
   );
   return { ...f, path, bytes, fileId, changeId, eventId };
 }
+
+test("shared questions, images and replies are searchable and recover together after conversion", async (t) => {
+  const f = await inquiry(t, true);
+  const query = "/history?type=part_changes&q=";
+  assert.equal(ok(await f.call(query + "fixture%20clear")).total, 2);
+  assert.equal(ok(await f.call(query + "2%20mm")).total, 1);
+  assert.equal(ok(await f.call(query + "radius")).total, 1);
+  const history = ok(await f.call("/history/" + f.eventId));
+  assert.deepEqual(
+    history.attachments.map((row) => row.id),
+    [f.fileId],
+  );
+  ok(
+    await f.call(f.path, "POST", {
+      action: "convert",
+      changeId: f.changeId,
+      what: "Move chamfer",
+      why: "Improve clearance",
+    }),
+  );
+  const record = ok(await f.call(f.path)).records[0];
+  assert.deepEqual(
+    record.questions.map((row) => row.state),
+    ["answered", "open"],
+  );
+  const source = await archive(f);
+  for (const body of formats(source)) {
+    const target = { ...f, owner: { id: id() }, projectId: id() };
+    const result = await importArchive(target, body);
+    assert.equal(result.status, 200, await result.clone().text());
+    const restored = await read(target, f.path);
+    assert.deepEqual(restored.imported, [record]);
+    assert.equal((await read(target, query + "fixture%20clear")).total, 2);
+    assert.deepEqual(restored.imported[0].history[0].fileIds, [f.fileId]);
+  }
+  for (const mutate of [
+    (record) => {
+      delete record.history[0].question;
+    },
+    (record) => {
+      record.history[0].fileIds = [];
+    },
+    (record) => {
+      record.questions[0].question = "different prompt";
+    },
+    (record) => {
+      record.questions[0].fileIds = [f.fileId];
+    },
+    (record) => {
+      record.questions[1].personId = record.questions[0].personId;
+    },
+    (record) => {
+      record.questions[1].id = record.questions[0].id;
+    },
+  ]) {
+    const [broken] = formats(source, (tables) => {
+      const event = tables.events.find((row) => row.id === f.eventId);
+      const data = JSON.parse(event.payload);
+      mutate(data.record);
+      event.payload = JSON.stringify(data);
+    });
+    const result = await importArchive({ ...f, projectId: id() }, broken);
+    assert.equal(result.status, 400, await result.clone().text());
+    assert.match((await result.json()).error, /part change/);
+  }
+});
 
 test("change history stays searchable and read-only across copied, streamed and repeated project recovery", async (t) => {
   const f = await inquiry(t);

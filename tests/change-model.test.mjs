@@ -89,6 +89,94 @@ const answer = (prior, who, answer, data = {}, index = 0) =>
   });
 const rejects = (status, f) => assert.throws(f, (e) => e.status === status);
 
+test("one shared prompt keeps independent answers and its original audience after conversion", () => {
+  const ask = {
+    action: "inquiry",
+    what: inquiry.what,
+    recipients: [mill, gauge],
+    opId: millOp,
+    question: "Does this relief clear your setup?",
+    dimensions: "0.020 in × 45°",
+    fileIds: [detail],
+  };
+  for (const invalid of [
+    { recipients: [] },
+    { recipients: [mill, mill] },
+    { recipients: [retired] },
+    { recipients: [other, id()] },
+    { question: " " },
+    { question: undefined },
+    { dimensions: "x".repeat(1001) },
+    { questions: inquiry.questions },
+    { opId: id() },
+  ])
+    rejects(400, () => run(null, requester, { ...ask, ...invalid }));
+  const start = run(null, requester, ask);
+  const prompt = start.history[0];
+  assert.equal(prompt.question, ask.question);
+  assert.equal(prompt.dimensions, ask.dimensions);
+  assert.deepEqual(prompt.fileIds, [detail]);
+  assert.equal(prompt.operation, "Mill");
+  assert.deepEqual(
+    start.questions.map((q) => q.personId),
+    [mill, gauge],
+  );
+  assert.notEqual(start.questions[0].id, start.questions[1].id);
+  for (const slot of start.questions) {
+    assert.equal(slot.question, undefined);
+    assert.equal(slot.dimensions, undefined);
+    assert.deepEqual(slot.fileIds, []);
+    assert.equal(slot.opId, millOp);
+  }
+  rejects(403, () => answer(start, gauge, "none"));
+  const first = answer(start, mill, "none");
+  assert.deepEqual(
+    first.questions.map((q) => q.state),
+    ["answered", "open"],
+  );
+  const both = answer(
+    first,
+    gauge,
+    "changes",
+    { alternative: "Shorter pin" },
+    1,
+  );
+  const converted = act(both, requester, "convert", {
+    what: "Reposition the stop",
+    why: "Fit",
+    recipients: [other],
+    fileIds: [file],
+  });
+  assert.deepEqual(converted.history[0], prompt);
+  assert.deepEqual(converted.fileIds, [detail, file]);
+  assert.deepEqual(converted.questions, both.questions);
+  assert.deepEqual(converted.history[0].recipients, [mill, gauge]);
+  assert.deepEqual(converted.recipients, [other, owner]);
+});
+
+test("a long shared inquiry fits 50 recipients without multiplying the message size", () => {
+  const group = Array.from({ length: 51 }, (_, i) => ({
+    id: id(),
+    name: "Team member " + i,
+  }));
+  const team = { ...scope, people: [...scope.people, ...group] };
+  const send = (n) =>
+    act(
+      null,
+      requester,
+      "inquiry",
+      {
+        what: "Adjust the stop",
+        question: "大".repeat(4000),
+        dimensions: "x".repeat(1000),
+        recipients: group.slice(0, n).map((person) => person.id),
+      },
+      team,
+    );
+  assert.equal(send(50).questions.length, 50);
+  rejects(400, () => send(51));
+});
+
 test("targeted questions preserve separate delivery, corrections, zero estimates and attribution", () => {
   const start = run(null, requester, {
     ...inquiry,

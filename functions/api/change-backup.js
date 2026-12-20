@@ -10,6 +10,52 @@ const states = {
   change: ["requested", "details", "accepted", "declined", "released"],
 };
 
+function validQuestions({ history, questions, kind, recipients, fileIds }) {
+  const opening = history[0];
+  if (
+    (opening.action === "inquiry" && questions.length === 0) ||
+    questions.some(
+      (q) =>
+        !row(q) ||
+        !Array.isArray(q.fileIds) ||
+        !Array.isArray(q.messages) ||
+        !q.messages.every(row),
+    )
+  )
+    return false;
+  if (opening.question === undefined)
+    return questions.every((q) => text(q.question));
+  // Conversion may replace the formal recipients. Check reply slots against
+  // the original inquiry audience, which remains fixed throughout the thread.
+  return (
+    opening.action === "inquiry" &&
+    text(opening.question) &&
+    typeof opening.dimensions === "string" &&
+    Array.isArray(opening.fileIds) &&
+    Array.isArray(opening.recipients) &&
+    opening.recipients.length === questions.length &&
+    questions.length <= 50 &&
+    (kind !== "inquiry" ||
+      (recipients.length === questions.length &&
+        recipients.every((person, i) => person === opening.recipients[i]) &&
+        fileIds.length === opening.fileIds.length &&
+        fileIds.every((file, i) => file === opening.fileIds[i]))) &&
+    new Set(opening.recipients).size === questions.length &&
+    new Set(questions.map((q) => q.id)).size === questions.length &&
+    questions.every(
+      (q, i) =>
+        id(q.id) &&
+        text(q.personId) &&
+        q.personId === opening.recipients[i] &&
+        q.opId === opening.opId &&
+        q.operation === opening.operation &&
+        q.question === undefined &&
+        q.dimensions === undefined &&
+        q.fileIds.length === 0,
+    )
+  );
+}
+
 function checkRecord(event, data) {
   const record = data?.record;
   const last = Array.isArray(record?.history) && record.history.at(-1);
@@ -58,13 +104,7 @@ function checkRecord(event, data) {
           (Array.isArray(entry.fileIds) &&
             entry.fileIds.every((fileId) => record.fileIds.includes(fileId)))),
     ) ||
-    record.questions.some(
-      (q) =>
-        !text(q?.question) ||
-        !Array.isArray(q.fileIds) ||
-        !Array.isArray(q.messages) ||
-        !q.messages.every(row),
-    ) ||
+    !validQuestions(record) ||
     record.actions.some(
       (a) =>
         !text(a?.text) ||

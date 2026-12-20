@@ -73,6 +73,11 @@ export function initPartPageMode(
         );
         if (type === "paste" && target?.matches("textarea[data-page-read]"))
           return;
+        if (
+          (type === "paste" || type === "drop") &&
+          event.target.closest?.(".bs-photo-paste[data-page-read]")
+        )
+          return;
         const reorder =
           type === "keydown" &&
           event.altKey &&

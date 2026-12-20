@@ -78,11 +78,6 @@ export async function saveChange(scope, body, files = []) {
     const data = { ...body, routingVersion: scope.routingVersion };
     if (body.fileIds || files.length)
       data.fileIds = await ids([...(body.fileIds || []), ...files]);
-    if (body.questions) {
-      data.questions = [];
-      for (const q of body.questions)
-        data.questions.push({ ...q, fileIds: await ids(q.fileIds || []) });
-    }
     return await session.client.write(
       scope.projectId,
       route(scope.itemId),

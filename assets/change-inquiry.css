@@ -126,8 +126,22 @@
 .inquiry-form .checkbox {
   display: flex;
 }
-.inquiry-form .field-row input[type="file"] {
-  max-width: 100%;
+.inquiry-pending-image {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.inquiry-pending-image img {
+  width: 4rem;
+  height: 3rem;
+  object-fit: contain;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+.inquiry-pending-image span {
+  min-width: 0;
 }
 .inquiry-labor {
   display: flex;

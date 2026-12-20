@@ -123,13 +123,22 @@ function changeEvidence(ctx, event, attachments) {
     ],
   ];
   if (entry.action === "inquiry" || entry.action === "reply") {
+    const shared = change.history[0].question ? change.history[0] : null;
+    if (shared)
+      evidence.push(
+        ["Question", shared.question !== shared.what ? shared.question : null],
+        ["Dimensions", shared.dimensions],
+        ["Operation", shared.operation],
+        ["Sent to", change.questions.map((q) => q.personName).join(", ")],
+      );
     for (const q of change.questions) {
       if (entry.action === "reply" && entry.questionId !== q.id) continue;
-      evidence.push(
-        ["Question for", q.personName],
-        ["Question", q.question],
-        ["Dimensions", q.dimensions],
-      );
+      if (!shared)
+        evidence.push(
+          ["Question for", q.personName],
+          ["Question", q.question],
+          ["Dimensions", q.dimensions],
+        );
       const answer = entry.action === "reply" && q.messages[entry.messageIndex];
       if (answer)
         evidence.push(

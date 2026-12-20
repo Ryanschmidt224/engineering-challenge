@@ -4,6 +4,8 @@ import {
   attachChanges,
   questionRows,
   changeRows,
+  sentRows,
+  sentLabels,
 } from "../assets/change-queue.js";
 
 const setup = () => {
@@ -162,4 +164,107 @@ test("responsibilities use canonical part and operation IDs and keep outstanding
   attachChanges(rows, [scope]);
   assert.deepEqual(part.changes, []);
   assert.deepEqual(mill.changes, []);
+});
+
+test("one shared sent thread counts each reply once while For me stays focused", () => {
+  const { scope, inquiry, first, questions } = setup();
+  const prompt = "Will this chamfer affect your work?";
+  scope.people = [
+    { id: "mill", name: "Machinist" },
+    { id: "qa", name: "Inspector" },
+  ];
+  inquiry.history = [
+    {
+      action: "inquiry",
+      participantId: "author",
+      actorId: "admin",
+      question: prompt,
+    },
+  ];
+  inquiry.requesterId = "author";
+  for (const q of inquiry.questions) delete q.question;
+  const sent = (id) => sentRows([scope], id, "questions");
+  assert.equal(sent("author").length, 1);
+  assert.equal(sent("mill").length, 0);
+  assert.equal(sent("admin").length, 0);
+  assert.deepEqual(questions("mill"), [[prompt, "open"]]);
+  assert.deepEqual(questions("qa"), [[prompt, "open"]]);
+  const row = sent("author")[0];
+  assert.equal(row.prompt, prompt);
+  assert.equal(row.question, undefined);
+  assert.equal(row.opId, undefined);
+  assert.equal(row.status, "open");
+  assert.match(row.label, /0 of 2 answered/);
+  first.nextId = "author";
+  first.state = "waiting";
+  first.messages.push({
+    answer: "info",
+    participantId: "mill",
+    note: "Which side?",
+  });
+  assert.deepEqual(questions("author"), [["Which side?", "open"]]);
+  assert.match(sent("author")[0].label, /Reply requested from you/);
+  first.messages.push(
+    { answer: "response", participantId: "author", note: "Both sides." },
+    { answer: "none", participantId: "mill" },
+  );
+  first.state = "answered";
+  first.nextId = null;
+  assert.equal(sent("author")[0].label, "1 of 2 answered · Awaiting Inspector");
+  inquiry.questions[1].state = "answered";
+  assert.equal(sent("author")[0].status, "answered");
+  inquiry.state = "closed";
+  assert.equal(sent("author")[0].status, "closed");
+});
+
+test("conversion moves sent work into change requests without duplicating or reassigning its history", () => {
+  const { scope, inquiry, request } = setup();
+  scope.records = [inquiry];
+  inquiry.what = "Add clearance";
+  inquiry.requesterId = "inventor";
+  const sent = (id, view = "changes") => sentRows([scope], id, view);
+  assert.equal(sent("inventor", "questions")[0].prompt, inquiry.what);
+  Object.assign(inquiry, request, {
+    questions: inquiry.questions,
+    history: [
+      { action: "inquiry", participantId: "inventor" },
+      { action: "convert", participantId: "owner" },
+    ],
+  });
+  assert.equal(sent("inventor", "questions").length, 0);
+  assert.equal(sent("inventor").length, 1);
+  assert.equal(sent("owner")[0].status, "open");
+  assert.equal(sent("inventor")[0].status, "waiting");
+  inquiry.state = "details";
+  assert.equal(sent("inventor")[0].status, "open");
+  inquiry.originalRequesterId = "inventor";
+  inquiry.requesterId = "replacement";
+  assert.equal(sent("replacement").length, 0);
+  assert.equal(sent("inventor")[0].status, "waiting");
+  inquiry.history.push({ action: "resubmit", participantId: "replacement" });
+  inquiry.state = "declined";
+  inquiry.reason = "Would obstruct location pin";
+  assert.equal(sent("replacement")[0].status, "declined");
+  assert.equal(sent("inventor")[0].record.reason, inquiry.reason);
+  assert.equal(sent("owner").length, 1);
+});
+
+test("sent requests identify the current reviewer, release work and the issued decision", () => {
+  const { scope, request, action } = setup();
+  scope.people = [
+    { id: "owner", name: "Engineer" },
+    { id: "mill", name: "Machinist" },
+    { id: "qa", name: "Inspector" },
+  ];
+  const sent = () => sentRows([scope], "inventor", "changes")[0];
+  assert.match(sent().label, /Engineer/);
+  request.state = "accepted";
+  request.concerns.push({ reviewerId: "qa" });
+  assert.match(sent().label, /Inspector/);
+  request.concerns[0].resolution = "proceed";
+  assert.match(sent().label, /Machinist/);
+  action.done = true;
+  assert.match(sent().label, /Review release checklist/);
+  request.state = "released";
+  assert.equal(sentLabels.changes[sent().status], "Released");
 });

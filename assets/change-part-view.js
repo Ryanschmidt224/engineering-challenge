@@ -276,7 +276,7 @@ function processEditor(model, isFlag) {
     type: "textarea",
     required: true,
   });
-  const now = toggle("Notify now in Tasks", false, () => {});
+  const now = toggle("Notify now in My Work", false, () => {});
   const { form, fields } = editor(
     text,
     isFlag ? "Save flag" : "Send concern",
@@ -318,6 +318,8 @@ export function changeDetails(model, record) {
     record.state === "declined" ? "change-declined" : "",
   );
   header.append(node("strong", label(record)), node("p", record.what));
+  if (record.history[0]?.action === "initiate" && record.state !== "released")
+    header.append(node("p", "Change already made"));
   if (record.state === "declined" || record.state === "details") {
     header.append(node("p", record.reason));
     if (record.state === "declined")

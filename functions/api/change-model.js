@@ -92,8 +92,8 @@ function directory(scope) {
     if (!op) invalid("Choose a current operation on this part.");
     return { opId: op.id, operation: op.title };
   }
-  function recipients(value) {
-    return unique(list(value, "recipients", 100).map(person), "recipient");
+  function recipients(value, max = 100) {
+    return unique(list(value, "recipients", max).map(person), "recipient");
   }
   function flagOwner(opId) {
     const id = operations.get(opId)?.ownerId;
@@ -201,23 +201,47 @@ function describe(change, body, entry, formal) {
 
 function startInquiry(change, body, entry, team) {
   describe(change, body, entry, false);
+  const slot = (personId) => ({
+    id: crypto.randomUUID(),
+    personId,
+    personName: team.name(personId),
+    fileIds: [],
+    state: "open",
+    nextId: personId,
+    messages: [],
+  });
+  // Keep the original prompt and images on the opening event. Each person
+  // gets their own reply state, even after a follow-up is sent to someone else.
+  if (body.recipients !== undefined || body.question !== undefined) {
+    if (body.questions !== undefined)
+      invalid("Send one question to all selected recipients.");
+    const recipients = team.recipients(body.recipients, 50);
+    if (!recipients.length) invalid("Choose at least one recipient.");
+    const operation = team.operation(body.opId);
+    Object.assign(entry, operation, {
+      question: words(body.question, "a question", 4000, true),
+      dimensions: words(body.dimensions, "relevant dimensions", 1000),
+      recipients,
+    });
+    change.recipients = [...recipients];
+    change.questions = recipients.map((personId) => ({
+      ...slot(personId),
+      ...operation,
+    }));
+    return;
+  }
+  // Older open tabs can still submit individually addressed questions.
   const questions = list(body.questions, "questions");
   if (!questions.length)
     invalid("Choose at least one recipient and enter a question.");
   change.questions = questions.map((value) => {
     const row = record(value);
-    const personId = team.person(row.personId);
     return {
-      id: crypto.randomUUID(),
-      personId,
-      personName: team.name(personId),
+      ...slot(team.person(row.personId)),
       ...team.operation(row.opId),
       question: words(row.question, "a question", 4000, true),
       dimensions: words(row.dimensions, "relevant dimensions", 1000),
       fileIds: fileIds(row.fileIds),
-      state: "open",
-      nextId: personId,
-      messages: [],
     };
   });
   change.recipients = [...new Set(change.questions.map((row) => row.personId))];

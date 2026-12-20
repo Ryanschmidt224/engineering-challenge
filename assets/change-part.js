@@ -14,7 +14,8 @@ import {
   people,
 } from "./change-part-controls.js";
 import { requestForm } from "./change-part-form.js";
-import { label, changeDetails } from "./change-part-view.js";
+import { threadSummary } from "./change-queue.js";
+import { changeDetails } from "./change-part-view.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { releaseSource } from "./part-release-status.js";
 import { releaseDialog } from "./part-releases.js";
@@ -32,55 +33,80 @@ function summarize({ ctx, item, scope }, record) {
     location.origin,
   ).href;
   conversationEditor(ctx, item, {
+    changeId: record.id,
     sourceUrl,
     ...(participants.length <= 500 && { participants }),
   });
 }
-function overview(model, open) {
+function topicNotes(record) {
+  const notes = node("div");
+  notes.dataset.topicNotes = record.id;
+  return notes;
+}
+
+function overview(model, open, picker) {
   const { scope } = model;
   const area = node("div", "", "change-body");
+  const menu = bar();
+  menu.hidden = true;
+  const trigger = action("New entry", () => toggleMenu(menu.hidden), "primary");
+  trigger.setAttribute("aria-expanded", "false");
+  menu.id = "part-entry-" + crypto.randomUUID();
+  trigger.setAttribute("aria-controls", menu.id);
+  function toggleMenu(show) {
+    menu.hidden = !show;
+    trigger.setAttribute("aria-expanded", String(show));
+  }
+  area.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) {
+      toggleMenu(false);
+      trigger.focus();
+    }
+  });
   if (model.participantId && scope.ownerId) {
-    const start = (kind, title) => action(title, () => open(null, kind));
-    area.append(
-      bar(
-        start("inquiry", "Change inquiry"),
-        start("request", "Request change"),
-        start("initiate", "Change initiated"),
-      ),
+    menu.append(
+      action("Change inquiry", () => open(null, "inquiry")),
+      action("Request change", () => open(null, "request")),
     );
-  } else
-    area.append(
+  } else {
+    menu.append(
       node(
         "p",
         "Assign a part owner and link a team member before starting a change.",
         "muted",
       ),
     );
-  const previous = window.BSUI.section({
-    title: "Past changes and inquiries",
-    role: "past-changes",
-  });
-  function row(record, imported = false) {
-    const past =
-      imported || ["closed", "released", "declined"].includes(record.state);
-    const entry = node("div", "", "change-entry"),
-      copy = node("div");
-    if (record.state === "declined") entry.classList.add("change-declined");
+  }
+  menu.append(
+    action("Log conversation", () => {
+      toggleMenu(false);
+      conversationEditor(model.ctx, model.item);
+    }),
+  );
+  const head = bar(trigger);
+  if (picker) head.append(picker);
+  area.append(head, menu);
+  const pending = scope.records.filter(
+    (r) => !["closed", "released", "declined"].includes(r.state),
+  );
+  if (pending.length) area.append(node("h3", "Open changes"));
+  for (const record of pending) {
+    const entry = node("div", "", "change-entry");
+    const copy = node("div");
+    const summary = threadSummary(scope, record);
     copy.append(
-      node("strong", (imported ? "Imported · " : "") + label(record)),
-      node("p", record.what),
+      node("strong", record.what),
+      node(
+        "p",
+        (record.kind === "inquiry" ? "Inquiry · " : "") + summary.label,
+        "muted",
+      ),
+      topicNotes(record),
     );
-    if (record.state === "declined") copy.append(node("p", record.reason));
-    const button = action("Open", () => open(record, null, imported));
+    const button = action("Open", () => open(record));
     button.setAttribute("aria-label", "Open " + record.what);
     entry.append(copy, button);
-    (past ? previous.body : area).append(entry);
-  }
-  for (const record of scope.records) row(record);
-  for (const record of scope.imported || []) row(record, true);
-  if (previous.body.childElementCount) {
-    previous.setCount(previous.body.childElementCount);
-    area.append(previous.root);
+    area.append(entry);
   }
   return area;
 }
@@ -185,7 +211,9 @@ function mount(ctx, item, source, section, scope, params) {
     (row) => row.id === params.get("opId"),
   )?.id;
   const origin =
-    kind === "request" && params.get("fromPartId") && params.get("fromChangeId")
+    ["request", "initiate"].includes(kind) &&
+    params.get("fromPartId") &&
+    params.get("fromChangeId")
       ? {
           partId: params.get("fromPartId"),
           changeId: params.get("fromChangeId"),
@@ -285,13 +313,20 @@ function mount(ctx, item, source, section, scope, params) {
             action("Summarize in change log", () => summarize(model, record)),
         ),
       );
-    if (!readOnly && choices.length > 1) {
-      content.append(
-        control("Recording for", participantId, { options: choices }, (id) => {
-          participantId = id;
-          open(record);
-        }),
-      );
+    const picker =
+      !readOnly && choices.length > 1
+        ? control(
+            "Recording for",
+            participantId,
+            { options: choices },
+            (id) => {
+              participantId = id;
+              open(record);
+            },
+          )
+        : null;
+    if (picker && record) {
+      content.append(picker);
       if (participantId !== scope.personId)
         content.append(
           node(
@@ -314,9 +349,11 @@ function mount(ctx, item, source, section, scope, params) {
         ? record.kind === "inquiry"
           ? inquiry(model, record)
           : changeDetails(model, record)
-        : overview(model, open),
+        : overview(model, open, picker),
     );
+    if (record) content.append(topicNotes(record));
     body.replaceChildren(content);
+    section.refreshNotes();
     if (!initial || selectedId) section.root.scrollIntoView({ block: "start" });
   }
   open(selected, selected ? null : kind, !!selected && imported, true);
@@ -346,13 +383,21 @@ export function appendPartChanges(ctx, item, panel) {
         "change-history-count",
       ),
     );
-  const section = window.BSUI.section({
-    title: "Part changes",
-    role: "part-changes",
-    open: true,
-  });
-  section.root.classList.add("part-changes");
-  panel.body.append(section.root);
+  const root = node("section", "", "part-changes");
+  root.dataset.section = "part-changes";
+  root.setAttribute("aria-label", "Part changes");
+  const section = {
+    root,
+    body: root,
+    refreshNotes: () => panel.refreshNotes?.(),
+  };
+  panel.body.append(root);
+  let pending;
+  panel.loadChangeScope = () =>
+    (pending ??= loadChanges(ctx, item).catch((error) => {
+      pending = null;
+      throw error;
+    }));
   const params = new URLSearchParams(location.search);
   let started = false;
   async function load() {
@@ -360,7 +405,7 @@ export function appendPartChanges(ctx, item, panel) {
     started = true;
     section.body.replaceChildren(node("p", "Loading changes…", "muted"));
     try {
-      const scope = await loadChanges(ctx, item);
+      const scope = await panel.loadChangeScope();
       mount(ctx, item, source, section, scope, params);
     } catch (error) {
       started = false;

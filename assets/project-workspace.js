@@ -47,7 +47,7 @@ import { draftIdentity } from "./part-release-status.js";
 import { showRelease } from "./part-release-view.js";
 import { appendReleaseHistory } from "./part-releases.js";
 import { appendPartChanges } from "./change-part.js";
-import { partRevisions } from "./project-part-history.js";
+import { partRevisions, revisionsHistory } from "./project-part-history.js";
 import {
   archivePlacement,
   renderProjectTree,
@@ -231,12 +231,6 @@ export function initProjectWorkspace(root = document) {
     } finally {
       finishActivity();
     }
-  }
-  function revisionsHistory() {
-    return window.BSUI.section({
-      title: "Revisions / History",
-      role: "revisions-history",
-    });
   }
   async function renderPart(
     container,
@@ -656,7 +650,7 @@ export function initProjectWorkspace(root = document) {
     { summary, historyPanel, sequence },
   ) {
     const history = window.BSUI.section({
-      title: summary ? "Assembly history" : "History",
+      title: summary ? "Assembly history" : "Activity log",
       role: "item-history",
     });
     window.BSUI.sectionActions(history.body, {
@@ -672,7 +666,7 @@ export function initProjectWorkspace(root = document) {
     if (!historyPanel) container.append(panel.root);
     panel.body.append(
       await partRevisions(context, item, {
-        title: summary ? "Assembly revisions" : "Revisions",
+        title: summary ? "Assembly revisions" : "Draft checkpoints",
         lazy: true,
       }),
     );

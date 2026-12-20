@@ -121,7 +121,7 @@ export function taskFilter(input, render) {
       close();
     },
     get selectedId() {
-      return selected === "unassigned" ? "" : selected;
+      return selected;
     },
     get active() {
       return !!input.value;
