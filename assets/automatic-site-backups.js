@@ -96,11 +96,20 @@ export function automaticSiteBackupStatus() {
           const label =
             "Download whole-site backup from " +
             backupDateLabel(snapshot.createdAt);
+          const browserLink = () => {
+            const link = node("a", "Download");
+            link.href =
+              "/api/automatic-site-backups?id=" +
+              encodeURIComponent(snapshot.id);
+            link.setAttribute("aria-label", label);
+            return link;
+          };
           if (directBackupSaveSupported()) {
             download = window.BSUI.button(
               "Download",
               async () => {
                 download.disabled = true;
+                let saving = false;
                 try {
                   await saveBackupFile({
                     name:
@@ -111,10 +120,39 @@ export function automaticSiteBackupStatus() {
                       backupCreatedAt: snapshot.createdAt,
                     }),
                     onSaving: () => {
+                      saving = true;
                       download.textContent = "Downloading…";
                     },
                   });
                 } catch (error) {
+                  // Some browsers expose the picker but block opening it.
+                  // Never start a download automatically or retry a failed write.
+                  if (
+                    !saving &&
+                    [
+                      "NotAllowedError",
+                      "SecurityError",
+                      "NotSupportedError",
+                    ].includes(error.name)
+                  ) {
+                    const link = browserLink();
+                    link.textContent = "Download in browser";
+                    link.setAttribute(
+                      "aria-label",
+                      "Download in browser from " +
+                        backupDateLabel(snapshot.createdAt),
+                    );
+                    download.replaceWith(
+                      link,
+                      node(
+                        "p",
+                        "Save As is unavailable. Check your browser’s downloads to confirm the file was saved.",
+                        "muted",
+                      ),
+                    );
+                    link.focus();
+                    return;
+                  }
                   await window.BSDialogs.alert(error.message, {
                     title: "Backup could not be saved",
                   });
@@ -125,13 +163,8 @@ export function automaticSiteBackupStatus() {
               },
               { small: true },
             );
-          } else {
-            download = node("a", "Download");
-            download.href =
-              "/api/automatic-site-backups?id=" +
-              encodeURIComponent(snapshot.id);
-          }
-          download.setAttribute("aria-label", label);
+            download.setAttribute("aria-label", label);
+          } else download = browserLink();
           row.lastChild.append(document.createTextNode(" · "), download);
           list.append(row);
         }

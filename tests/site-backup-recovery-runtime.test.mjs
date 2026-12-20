@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { Miniflare, Log, LogLevel } from "miniflare";
 import { provisionTestAccount } from "./helpers/accounts.mjs";
+import { checkRecoveryMigration } from "../scripts/recovery/migration-check.mjs";
 import {
   backupDataLines,
   siteBackupReader,
@@ -317,11 +318,94 @@ for (const automaticMode of [false, true])
         );
         assert.equal(response.status, 200, await response.clone().text());
         await command("/files/" + prepared.fileId + "/admit", {
-          role: "support",
+          role: "engineering",
+          itemId: item.itemId,
         });
         await command("/media", {
           fileId: prepared.fileId,
           caption: "Recovery photo",
+        });
+        // Populate both order ledgers through the same commands used by the UI.
+        const occurrenceId = (await json(source, base + "/state"))
+          .occurrences[0].id;
+        await command(
+          "/items/" + item.itemId + "/manufacturing",
+          {
+            occurrenceId,
+            plan: {
+              workOrders: true,
+              builds: [],
+              rate: 80,
+              operations: [
+                {
+                  id: crypto.randomUUID(),
+                  title: "Fit board",
+                  source: "in-house",
+                  assignee: "Ryan",
+                  details: [],
+                },
+              ],
+            },
+          },
+          "PATCH",
+        );
+        const team = await json(source, "/api/team", "POST", {
+          action: "add",
+          kind: "vendors",
+          name: "Recovery supplier",
+          expectedRevision: (await json(source, "/api/team")).revision,
+        });
+        let inventory = await json(source, "/api/inventory");
+        const post = async (data) => {
+          inventory = await json(source, "/api/inventory", "POST", {
+            operationId: crypto.randomUUID(),
+            expectedRevision: inventory.revision,
+            ...data,
+          });
+          return inventory;
+        };
+        const stock = await post({
+          action: "saveItem",
+          item: { name: "Board", unit: "pcs", initialQuantity: 3 },
+        });
+        const order = await post({
+          action: "saveOrder",
+          order: {
+            vendorId: team.addedId,
+            buyerId: team.ownerPersonId,
+            lines: [{ stockId: stock.itemId, quantity: 5, unitCents: 125 }],
+          },
+        });
+        await post({ action: "place", orderId: order.orderId });
+        await post({
+          action: "releaseWorkOrder",
+          projectId,
+          itemId: item.itemId,
+          occurrenceId,
+          projectRevision: revision,
+          quantity: 2,
+        });
+        assert.equal(
+          inventory.items.find((row) => row.id === stock.itemId).onHand,
+          3,
+        );
+        assert.equal(inventory.orders[0].status, "ordered");
+        assert.equal(inventory.workOrders[0].quantity, 2);
+        const shared = await json(
+          source,
+          "/api/project-engine/library",
+          "POST",
+          {
+            operationId: crypto.randomUUID(),
+            expectedRevision: null,
+            details: { name: "Shared recovery fixture" },
+          },
+        );
+        await command("/library-items", {
+          sourceProjectId: shared.projectId,
+          sourceItemId: shared.itemId,
+          sourceOccurrenceId: shared.occurrenceId,
+          build: { quantity: 3, unit: "pcs" },
         });
         const settings = await json(source, "/api/project-engine/settings");
         await json(source, "/api/project-engine/settings", "PATCH", {
@@ -367,7 +451,7 @@ for (const automaticMode of [false, true])
           {},
         );
         assert.equal(nightly.state, "success");
-        assert.equal(nightly.counts.saved, 1);
+        assert.equal(nightly.counts.saved, 2);
         if (automaticMode) {
           await json(source, "/__recovery_test__/site", "POST", {});
           lesson.happened = "Recovery lesson after notebook-only edit";
@@ -410,6 +494,7 @@ for (const automaticMode of [false, true])
         }
         const paths = [
           "/api/accounts",
+          "/api/inventory",
           "/api/workshop",
           ...(!automaticMode ? ["/api/backup-status"] : []),
           "/api/lessons-learned",
@@ -426,8 +511,9 @@ for (const automaticMode of [false, true])
         assert.equal(snapshot.records.length, 1);
         assert.equal(snapshot.steps.length, 1);
         assert.equal(snapshot.media.length, 1);
-        assert.equal(snapshot.items[0].revision_level, 2);
-        assert.equal(snapshot.items[0].part_number, "SW-RECOVERY-001");
+        const revised = snapshot.items.find(row => row.id === item.itemId);
+        assert.equal(revised.revision_level, 2);
+        assert.equal(revised.part_number, "SW-RECOVERY-001");
         assert.ok(snapshot.part_numbers.some(row => row.id === item.itemId && row.part_number === initialItem.part_number));
         assert.ok(
           (
@@ -454,6 +540,42 @@ for (const automaticMode of [false, true])
           for await (const bytes of backupDataLines(siteBackupReader(fetcher)))
             chunks.push(Buffer.from(bytes));
         await writeFile(backupPath, Buffer.concat(chunks));
+        const rehearsal = join(root, "rehearsal");
+        const probe = spawnSync(
+          process.execPath,
+          ["scripts/rehearse-site-backup.mjs", backupPath, rehearsal],
+          { encoding: "utf8", timeout: 90000 },
+        );
+        assert.equal(probe.status, 0, probe.stderr);
+        const report = JSON.parse(
+          await readFile(join(rehearsal, "report.json"), "utf8"),
+        );
+        assert.equal(report.independentWrite, true);
+        assert.equal(report.migration.matched, true);
+        assert.deepEqual(
+          report.migration.before.counts,
+          report.migration.after.counts,
+        );
+        const counts = report.migration.before.counts;
+        for (const field of [
+          "items",
+          "itemLinks",
+          "placements",
+          "revisions",
+          "configurations",
+          "files",
+          "fileLinks",
+          "media",
+          "objects",
+          "bytes",
+          "balances",
+          "nonzeroBalances",
+          "movements",
+          "purchaseOrders",
+          "workOrders",
+        ])
+          assert.ok(counts[field] > 0, field);
+        assert.equal(counts.objects, report.objects);
         const extraction = join(root, "extracted"),
           verified = spawnSync(
             "python",
@@ -540,12 +662,15 @@ for (const automaticMode of [false, true])
         );
         assert.equal(linked?.productId, unlistedProductId);
         assert.equal(linked.workshopListed, false);
-        // Workshop collections have explicit sort_order fields, but its API does
-        // not promise physical insertion order. Compare those collections by ID.
+        const sharedItem = library.items.find(row => row.itemId === shared.itemId);
+        assert.equal(sharedItem.uses.length, 1);
+        assert.equal(sharedItem.uses[0].quantity, 3);
+        // Workshop and inventory records may restore in a different physical
+        // insertion order. Compare each collection by ID.
         const comparable = (path, value) =>
           path === "/api/backup-status"
             ? { ...value, observedAt: undefined }
-            : path === "/api/workshop"
+            : path === "/api/workshop" || path === "/api/inventory"
               ? Object.fromEntries(
                   Object.entries(value).map(([key, rows]) => [
                     key,
@@ -684,7 +809,7 @@ for (const automaticMode of [false, true])
         assert.equal(nextNight.state, "success");
         assert.equal(
           automaticMode ? nextNight.counts.saved : nextNight.counts.unchanged,
-          1,
+          2,
         );
         assert.equal(
           (await json(target, "/api/backup-status")).lastSuccess.scheduledFor,
@@ -766,6 +891,49 @@ for (const automaticMode of [false, true])
           await sourceBucket.get("recovery-proof/target-only"),
           null,
         );
+        if (!automaticMode) {
+          // Only damage the disposable target after all recovery checks finish.
+          for (const [table, update] of [
+            [
+              "inventory_records",
+              "SET payload=json_set(payload,'$.onHand',9) WHERE kind='items'",
+            ],
+            [
+              "inventory_records",
+              "SET payload=json_set(payload,'$.status','received') WHERE kind='orders'",
+            ],
+            [
+              "inventory_routes",
+              "SET payload=json_set(payload,'$.quantity',8) WHERE kind='batches'",
+            ],
+            ["engine_file_links", "SET active=0 WHERE item_id IS NOT NULL"],
+            ["engine_item_links", "DELETE"],
+          ]) {
+            const sql =
+              update === "DELETE"
+                ? "DELETE FROM " + table
+                : "UPDATE " + table + " " + update;
+            await assert.rejects(
+              checkRecoveryMigration(targetDB, targetBucket, () =>
+                targetDB.prepare(sql).run(),
+              ),
+              new RegExp("protected data in " + table),
+            );
+          }
+          const key = "legacy/recovery-fixture.bin";
+          const old = await targetBucket.get(key);
+          const changedBytes = new Uint8Array(await old.arrayBuffer());
+          changedBytes[0] ^= 1;
+          await assert.rejects(
+            checkRecoveryMigration(targetDB, targetBucket, () =>
+              targetBucket.put(key, changedBytes, {
+                customMetadata: old.customMetadata,
+                httpMetadata: old.httpMetadata,
+              }),
+            ),
+            /object keys, bytes or metadata/,
+          );
+        }
         console.log(
           "ISOLATED_RESTORE_PROOF " +
             JSON.stringify({

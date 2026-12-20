@@ -16,3 +16,19 @@ python scripts/verify-site-backup.py BuildingSchmidtDataBackup-2026-11-25.bsback
 The optional extraction creates SQL and object files plus a key/metadata mapping in a new directory. It does not execute SQL, access the network, or overwrite any live website. Whole-site restore is an operator recovery operation into isolated D1/R2 before any production replacement; it is deliberately not a one-click destructive action. Keep the downloaded backup private: it includes private project and account records.
 
 Permanent project deletion remains permanent inside the website, including its automatic backups. It cannot remove independent files previously downloaded to a computer. The backup button never runs automatically before deletion and does not block deletion on a download.
+
+## Offline migration rehearsal
+
+In Website settings → Data backup, choose a verified whole-site copy. If the browser blocks Save As, select **Download in browser** and check that the download finished. This option leaves the backup reminder unchanged. Canceling Save As does not start another download.
+
+From the repository root with dependencies installed, run the candidate code against a trusted archive. Keep the archive and new private destination outside the checkout.
+
+```
+node scripts/rehearse-site-backup.mjs /private/site.bsbackup /private/new-rehearsal
+```
+
+The command verifies the archive, restores it into empty local D1 and R2 stores, restarts them and checks every restored table and object against the archive. It then runs the project and Workshop migrations before application reads or test writes. A mismatch fails the command. Keep the original archive unchanged and investigate failures in the isolated copy.
+
+After success, inspect `report.json` under `migration`. Each side shows schema versions and counts. Equal versions indicate an already-current schema. Item counts include stored project copies, with shared links counted separately. Placements include archived rows. Balances count stock records across units. The check also compares the underlying IDs, quantities, revision history, file links, object bytes and metadata, movement records, purchase orders and work orders. A zero count means that archive did not exercise that category. No live deployment or hosted restore occurs.
+
+For the synthetic manual and automatic archives, older-schema upgrade and intentional mismatch checks, run `node --test tests/recovery-migration.test.mjs tests/site-backup-recovery-runtime.test.mjs tests/site-backup-verifier.test.mjs tests/project-d1-runtime.test.mjs`.
