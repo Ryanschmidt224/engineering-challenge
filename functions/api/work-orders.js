@@ -14,6 +14,7 @@ import {
 import { projectNumber } from "../../assets/project-identity.js";
 import { stockPosition } from "../../assets/work-order-stock.js";
 import { applyInventory } from "./inventory-model.js";
+import { productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
 import { itemContext, ownedProject, uuid } from "./project-state.js";
 import { validateRouteSources } from "./route-batches.js";
@@ -45,7 +46,7 @@ function quantity(value, unit, max = 1e9) {
 }
 
 function stockForRelease(state, source, command, team, now) {
-  const stock = matchStock(state, source, true);
+  const stock = matchStock(state, source, true, command.stockId);
   if (stock?.archived)
     fail("Restore the stock item before releasing work.", 409);
   if (command.stockId && stock?.id !== command.stockId)
@@ -105,8 +106,16 @@ function operationsForRelease(plan, team) {
 }
 
 async function release(db, identity, state, command, team, now, revisions) {
-  const { projectId, itemId, occurrenceId, projectRevision } = command;
-  if (![projectId, itemId, occurrenceId].every(uuid))
+  const { projectId, itemId, occurrenceId, fromParts } = await productionRef(
+    db,
+    identity.ownerId,
+    command,
+  );
+  const { projectRevision } = command;
+  if (
+    ![projectId, itemId].every(uuid) ||
+    (!uuid(occurrenceId) && !(fromParts && occurrenceId === null))
+  )
     fail("Choose a saved, active part placement.");
   const project = await ownedProject(db, projectId, identity.ownerId);
   if (project.revision !== projectRevision)
@@ -122,14 +131,29 @@ async function release(db, identity, state, command, team, now, revisions) {
   await validateRouteSources(
     db,
     identity.ownerId,
-    [{ projectId, itemId, occurrenceId, unit }],
+    [
+      {
+        projectId,
+        itemId,
+        occurrenceId,
+        unit,
+        fromParts,
+        partId: command.partId,
+      },
+    ],
     revisions,
   );
-  const source = await inventorySource(db, identity.ownerId, {
-    projectId,
-    itemId,
-    unit,
-  });
+  const source = await inventorySource(
+    db,
+    identity.ownerId,
+    {
+      projectId,
+      itemId,
+      partId: command.partId,
+      unit,
+    },
+    { projectBuild: !fromParts },
+  );
   const qty = quantity(command.quantity, unit);
   if (!qty) fail("Enter a quantity greater than zero.");
   const plan = item.fields.manufacturing;
@@ -148,6 +172,8 @@ async function release(db, identity, state, command, team, now, revisions) {
     projectId,
     itemId,
     occurrenceId,
+    partId: source.partId,
+    ...(fromParts && { fromParts }),
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
@@ -338,7 +364,7 @@ export async function applyWorkOrder(
   if (!order || !open(order))
     fail("This work order is closed or unavailable.", 409);
   await validateRouteSources(db, identity.ownerId, [order], revisions);
-  if (order.stockId && matchStock(state, order)?.id !== order.stockId)
+  if (order.stockId && !matchStock(state, order, false, order.stockId))
     fail("Restore the stock item for this work order.", 409);
   if (action === "cancelWorkOrder") {
     if (

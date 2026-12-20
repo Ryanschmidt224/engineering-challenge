@@ -44,7 +44,7 @@ export function showProjectDeletion(ctx, project) {
     ),
     node(
       "p",
-      "Reusable Workshop templates/products and other projects stay separate.",
+      "Use Archive project to keep your parts. Permanent deletion is blocked when other projects, active records or production history still depend on them. Reusable Workshop templates/products and other projects stay separate.",
       "muted",
     ),
     name,
@@ -142,7 +142,7 @@ export function projectDeletionSection(ctx, project) {
   section.body.append(
     node(
       "p",
-      "Permanently remove this project and its project backups. Whole-site and downloaded copies may retain earlier data. A typed-name confirmation is required.",
+      "Archive this project above to keep all parts. Permanent deletion also removes its unshared originals, files and project backups. Whole-site and downloaded copies may retain earlier data. A typed-name confirmation is required.",
     ),
     button("Delete project", () => showProjectDeletion(ctx, project), {
       variant: "danger",

@@ -1,3 +1,5 @@
+import {engineeringTree} from "./part-composition.js";
+import {unplacedContext} from "../../assets/part-context.js";
 import {codeSourceFileIds} from "../../assets/project-code-model.js";
 import {recordedPart} from "../../assets/project-record-context.js";
 import {partNumberReservations} from "./project-part-numbers.js";
@@ -13,7 +15,7 @@ export const text=(value,max,label,required=false)=>{if(value===undefined)value=
 export const ownedProjectFilter="p.id=? AND p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)";
 export async function ownedProject(db,id,actor){
  if(!uuid(id))throw new ProjectNotFound();
- const project=await statement(db,"SELECT p.*,n.project_number FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE "+ownedProjectFilter,id,actor).first();if(!project)throw new ProjectNotFound();return project;
+ const project=await statement(db,"SELECT p.*,n.project_number,(SELECT archived_at FROM engine_project_archives a WHERE a.project_id=p.id) AS archived_at FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE "+ownedProjectFilter,id,actor).first();if(!project)throw new ProjectNotFound();return project;
 }
 export function expectedProject(project,input){if(project.revision!==input.expectedRevision)throw new CommandConflict();}
 export async function unchangedProject(db,project,input){const row=await statement(db,"SELECT revision FROM engine_projects WHERE id=? AND owner_id=?",project.id,input.actorId).first();if(row?.revision!==input.expectedRevision)throw new CommandConflict();return {ok:true,noop:true,revision:row.revision};}
@@ -24,7 +26,16 @@ export async function itemContext(db,projectId,itemId,{active=true,occurrenceId=
   statement(db,"SELECT * FROM engine_occurrences WHERE project_id=? AND item_id=? ORDER BY id",projectId,itemId)
  ]);
  if(requireOccurrence&&!occurrenceId&&result[1].results.length>1)throw Error("Choose the exact placement for this shared part.");
- const item=decode(result[0].results[0]),occurrence=decode(result[1].results.find(row=>occurrenceId?row.id===occurrenceId:!active||row.removed_at===null));
+ const item=decode(result[0].results[0]),placements=result[1].results;
+ if(!item)throw new ProjectNotFound();
+ if(active&&!placements.length&&!occurrenceId&&await statement(db,"SELECT 1 FROM engine_company_parts WHERE storage_id=? AND item_id=?",projectId,itemId).first())
+  return {item,occurrence:unplacedContext(itemId)};
+ if(active&&placements.length&&placements.every(row=>row.removed_at!==null)&&await statement(db,"SELECT 1 FROM engine_detached_parts WHERE project_id=? AND item_id=?",projectId,itemId).first()){
+  const context=placements.slice().sort((a,b)=>a.sort_order-b.sort_order)[0];
+  if(occurrenceId&&occurrenceId!==context.id)throw new ProjectNotFound();
+  return {item,occurrence:decode(context)};
+ }
+ const occurrence=decode(placements.find(row=>occurrenceId?row.id===occurrenceId:!active||row.removed_at===null));
  if(!item||!occurrence||active&&occurrence.removed_at!==null)throw new ProjectNotFound();
  if(active&&occurrence.parent_id){const all=await rows(db,"SELECT * FROM engine_occurrences WHERE project_id=?",projectId),definitions=await rows(db,"SELECT * FROM engine_items WHERE project_id=?",projectId);if(!projectTree(definitions,all).active(occurrence))throw new ProjectNotFound();}
  return {item,occurrence};
@@ -57,7 +68,7 @@ export async function configurationPlan(db,project,item,occurrence,file,{shallow
  const projectId=project.id;
  let tree=null;
  if(item.is_assembly&&!shallow&&!cache){
-  const result=await db.batch([statement(db,"SELECT * FROM engine_items WHERE project_id=?",projectId),statement(db,"SELECT * FROM engine_occurrences WHERE project_id=?",projectId)]);tree=projectTree(result[0].results.map(decode),result[1].results);
+  const result=await db.batch([statement(db,"SELECT * FROM engine_items WHERE project_id=?",projectId),statement(db,"SELECT * FROM engine_occurrences WHERE project_id=?",projectId)]);tree=engineeringTree(result[0].results.map(decode),result[1].results,occurrence);
   const childRows=tree.placements.has(occurrence.id)?tree.subtree(occurrence.id).slice(1):[];
   const ids=JSON.stringify([...new Set([item.id,...childRows.map(row=>row.item_id)])]),loaded=await db.batch([
    statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",projectId,ids),
@@ -93,7 +104,7 @@ export function addEvent(w,projectId,itemId,type,title,payload={},summary="",id=
 export function originalPath(project,item,step){return {root:{id:project.id,name:project.name},item:{id:item.id,name:item.name,part_number:item.part_number},...(step?{step:{id:step.id,title:step.title}}:{})};}
 export async function workspaceState(db,project){
  const tables=["engine_items","engine_occurrences","engine_steps","engine_records","engine_files","engine_file_links","engine_selections","engine_archive_groups","engine_media"];
- const result=await db.batch([statement(db,"SELECT p.*,n.project_number FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE p.id=?",project.id),...tables.map(table=>statement(db,`SELECT * FROM ${table} WHERE project_id=? ORDER BY ${table==="engine_steps"||table==="engine_media"?"sort_order,id":"id"}`,project.id)),statement(db,"SELECT id,item_id,payload FROM engine_events WHERE project_id=? AND type='cad_sent' ORDER BY json_extract(payload,'$.sent') DESC,created_at DESC,id",project.id),partNumberReservations(db,project.id),statement(db,"SELECT id,json_extract(payload,'$.record_id') AS record_id FROM engine_events WHERE project_id=? AND json_type(payload,'$.record_id')='text'",project.id)]);
+ const result=await db.batch([statement(db,"SELECT p.*,n.project_number,(SELECT archived_at FROM engine_project_archives a WHERE a.project_id=p.id) AS archived_at FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE p.id=?",project.id),...tables.map(table=>statement(db,`SELECT * FROM ${table} WHERE project_id=? ORDER BY ${table==="engine_steps"||table==="engine_media"?"sort_order,id":"id"}`,project.id)),statement(db,"SELECT id,item_id,payload FROM engine_events WHERE project_id=? AND type='cad_sent' ORDER BY json_extract(payload,'$.sent') DESC,created_at DESC,id",project.id),partNumberReservations(db,project.id),statement(db,"SELECT id,json_extract(payload,'$.record_id') AS record_id FROM engine_events WHERE project_id=? AND json_type(payload,'$.record_id')='text'",project.id)]);
  const part_numbers=result.at(-2).results;
  const {legacy_owner_name,...publicProject}=result[0].results[0];return {part_numbers,cad_sends:result.at(-3).results.map(decode),record_events:result.at(-1).results,project:publicProject,...Object.fromEntries(tables.map((name,index)=>[name.replace("engine_",""),result[index+1].results.map(decode)]))};
 }

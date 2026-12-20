@@ -8,13 +8,13 @@ Delete remains visible beside the existing item actions, including archived view
 
 | Area | Allowed removal | Connections that block removal |
 | --- | --- | --- |
-| Feature tree | A leaf placement, including its part and owned history only on the last placement | Child placements, shared archive groups, links from inventory, manufacturing batches, purchase orders or knowledge entries, other project entries, saved evidence outside the part, and staged references |
+| Feature tree | A leaf placement, including its part and owned history only on the last placement | Child placements, shared archive groups, links from inventory, manufacturing batches, work orders, purchase orders, ownership activity or knowledge entries, other project entries, saved evidence outside the part, and staged references |
 | Work instructions | Whole instruction with contained child steps, entries, local audit events and exclusive attached files | Any current, saved or staged connection from outside that instruction, including a shared photo |
 | Instruction/development entries | Unreferenced entry metadata | Child records, linked files, source links or saved/current/staged references; normal recorded history keeps most entries referenced |
 | Workshop | Empty leaf category, template or unused product | Children, fields, products, uses, attachments and current/frozen project references |
 | Lessons Learned | Unused lesson | Attached photos, links including title aliases, and current/frozen project references |
 | Photos, attached files and saved revisions | Delete opens a dialog with a disabled final Delete action | They remain associated with their item or immutable evidence; existing Remove/Archive actions retain their meaning |
-| Projects | Existing full-project permanent deletion | Existing typed-name, receipt, cleanup and retry behavior is unchanged |
+| Projects | Typed-name deletion of an active project and its unshared originals | Archive state, library storage, links and modifications, development tests, stock and orders, Workshop, Knowledge, ownership and flag history |
 
 Removing one of several placements preserves the part and its other placements. Deleting the last placement removes its assembly instructions, build log, revisions, renumbering and file history, single-placement archives, attachment links, prices, flags and number reservations. Project files, Workshop originals and external Dropbox objects remain available. Standalone instruction deletion continues to check the entire instruction and its attached files.
 

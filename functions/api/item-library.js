@@ -15,6 +15,7 @@ import { configuredOwner } from "./website-settings.js";
 const visible = `p.owner_id=? AND p.restore_job_id IS NULL
   AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`;
 const projectsSQL = `SELECT p.id,p.name,p.revision,p.prefix,p.digits,n.project_number,
+  (SELECT archived_at FROM engine_project_archives a WHERE a.project_id=p.id) AS archived_at,
   EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id) AS space
   FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
   WHERE ${visible} ORDER BY p.name COLLATE NOCASE,p.id`;
@@ -72,7 +73,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     statement(db, projectsSQL, ownerId),
     statement(
       db,
-      `SELECT i.project_id AS projectId,i.id,i.part_number,
+      `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
       ${
@@ -85,6 +86,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ${membership ? "w.id AS library_product_id," : ""}
       l.source_project_id,l.source_item_id,l.source_revision
       FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
+      JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id AND k.owner_id=p.owner_id
       LEFT JOIN engine_item_links l ON l.project_id=i.project_id AND l.item_id=i.id
       ${sources ? "LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id" : ""}
       ${membership ? "LEFT JOIN workshop_products w ON w.library_project_id=i.project_id AND w.library_item_id=i.id" : ""}
@@ -124,7 +126,14 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     numbers = new Map();
   const key = (p, i) => p + "/" + i;
   const trees = libraryTrees(definitions.results, locations.results);
-  const destinations = headers.results.filter((p) => !p.space);
+  const pinned = new Set(
+    definitions.results
+      .filter((row) => row.source_item_id)
+      .map((row) => row.partId),
+  );
+  const destinations = headers.results.filter(
+    (p) => !p.space && !p.archived_at,
+  );
   if (sources)
     for (const project of destinations)
       project.assemblies = assemblyDestinations(trees.get(project.id));
@@ -174,9 +183,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ...(variant_json ? { variant: JSON.parse(variant_json) } : {}),
       is_tool: !!item.is_tool,
       is_assembly: !!item.is_assembly,
-      standalone: !!origin.space,
-      sourceProjectName: origin.space ? "" : origin.name,
-      sourceProjectNumber: origin.space ? null : origin.project_number,
+      standalone: !!(origin.space || origin.archived_at),
+      sourceProjectName: origin.space || origin.archived_at ? "" : origin.name,
+      sourceProjectNumber:
+        origin.space || origin.archived_at ? null : origin.project_number,
       occurrenceId: null,
       archived: false,
       uses: [],
@@ -210,7 +220,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       item.archived = !active;
     }
     const project = projects.get(projectId);
-    if (active && !project.space) {
+    if (active && !project.space && !project.archived_at) {
       const use = {
         projectId,
         itemId,
@@ -234,6 +244,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   }
   for (const item of items.values()) {
     if (item.projectId === null) continue;
+    if (item.archived && pinned.has(item.partId)) {
+      item.detached = true;
+      item.archived = false;
+    }
     item.numberConflict = numbers.get(projectNumberKey(item.part_number)) > 1;
     if (item.is_assembly || item.archived || !item.occurrenceId)
       delete item.membershipRevision;

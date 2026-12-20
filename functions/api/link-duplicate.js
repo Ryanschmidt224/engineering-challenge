@@ -27,24 +27,6 @@ const eligible = (item) =>
   !item.fields.variant &&
   !item.fields.code;
 
-// A separate writer owns flags and transfers. Don't hide responsibility
-// history by converting a record which has ever had activity of its own.
-async function responsibilityGuard(db, project, itemId) {
-  const exists =
-    "EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='company_activity')";
-  if (!(await db.prepare("SELECT 1 WHERE " + exists).first()))
-    return { sql: "NOT " + exists, values: [] };
-  return {
-    sql: `NOT EXISTS(SELECT 1 FROM company_workspaces w
-      JOIN company_records r ON r.workspace_id=w.id
-      JOIN company_activity a ON a.workspace_id=w.id
-      JOIN json_each(a.payload,'$.targets') t ON json_extract(t.value,'$.id')=r.record_id
-      WHERE w.administrator_id=? AND json_extract(r.source_key,'$[1]')=?
-      AND json_extract(r.source_key,'$[2]')=?)`,
-    values: [project.owner_id, project.id, itemId],
-  };
-}
-
 async function dependencies(db, project, row, original) {
   const pair = [project.id, row.item_id];
   const checks = [
@@ -55,7 +37,6 @@ async function dependencies(db, project, row, original) {
       JSON.stringify([row.item_id, row.id]),
       true,
     )),
-    await responsibilityGuard(db, project, row.item_id),
     {
       sql: `NOT EXISTS(SELECT 1 FROM engine_item_links WHERE (project_id=? AND item_id=?)
         OR (source_project_id=? AND source_item_id=?))`,

@@ -51,7 +51,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const directory = assignmentDirectory(section.root, ctx, draft, updateTasks);
   const tasksHref =
     "/tasks.html?" +
-    new URLSearchParams({ project: ctx.projectId, item: item.id });
+    new URLSearchParams(
+      ctx.partId
+        ? { partId: ctx.partId }
+        : { project: ctx.projectId, item: item.id },
+    );
   const tabs = node("span", "", "mfg-tabs"),
     content = node("div", "", "mfg-content"),
     status = node("div", "", "mfg-save-status"),

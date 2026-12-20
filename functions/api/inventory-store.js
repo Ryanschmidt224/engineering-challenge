@@ -1,6 +1,11 @@
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
 // receipt and per-attempt gate also protect retries after connection loss.
+import {
+  attachPartKeys,
+  guardPartKeys,
+  partAliasesQuery,
+} from "./inventory-parts.js";
 import { stockAliasesQuery } from "./inventory-source.js";
 import { routeSync } from "./route-sync.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
@@ -69,11 +74,12 @@ export async function loadInventory(db, ownerId, view = "all") {
   // and on an older Workshop schema without installing an upgrade.
   const [tables, columns] = await db.batch([
     db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('inventory_routes','engine_item_links')",
+      "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name IN ('inventory_routes','engine_item_links','engine_part_keys')",
     ),
     db.prepare("PRAGMA table_info(workshop_products)"),
   ]);
   const present = new Set(tables.results.map((row) => row.name));
+  const withPartKeys = present.has("engine_part_keys");
   const withRoutes =
     ["tasks", "workflow", "all", "stock"].includes(view) &&
     present.has("inventory_routes");
@@ -110,12 +116,17 @@ export async function loadInventory(db, ownerId, view = "all") {
         ]
       : []),
     ...(withAliases ? [stockAliasesQuery(db, ownerId)] : []),
+    ...(withPartKeys ? [partAliasesQuery(db, ownerId)] : []),
   ]);
   const routes = withRoutes ? extra.shift() : null;
   const aliases = withAliases ? extra.shift().results : [];
   if (aliases.length)
     data.stockAliases = Object.fromEntries(
       aliases.map(({ ref, product }) => [ref, product]),
+    );
+  if (withPartKeys)
+    data.partAliases = Object.fromEntries(
+      extra.shift().results.map(({ ref, part_id }) => [ref, part_id]),
     );
   const saved = head.results[0];
   if (saved) {
@@ -133,6 +144,7 @@ export async function loadInventory(db, ownerId, view = "all") {
       data[bucket].push(row);
     }
   }
+  attachPartKeys(data);
   return data;
 }
 export async function commitInventory(db, identity, body, apply) {
@@ -200,6 +212,7 @@ export async function commitInventory(db, identity, body, apply) {
   let result, sync;
   try {
     result = { ...(await apply(data, command, now, revisions)), revision };
+    attachPartKeys(data);
     if (command.action === "startBatch") {
       const batch = data.batches.find((b) => b.id === result.batchId);
       if (batch?.sourceRevision)
@@ -216,6 +229,7 @@ export async function commitInventory(db, identity, body, apply) {
       snapshot,
       revisions,
     );
+    guardPartKeys(sync, ownerId, data, snapshot);
   } catch (error) {
     if (error.status === 409 || error.status === 404) {
       const retry = await replay();

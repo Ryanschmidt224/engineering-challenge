@@ -162,8 +162,12 @@ export function placementBuild(item, build, saved = null) {
 }
 export function libraryPlacement(source, { parentId, build }) {
   return {
-    sourceProjectId: source.projectId,
-    sourceItemId: source.itemId,
+    ...(source.partId
+      ? { sourcePartId: source.partId }
+      : {
+          sourceProjectId: source.projectId,
+          sourceItemId: source.itemId,
+        }),
     sourceOccurrenceId: source.occurrenceId,
     parentId,
     build: placementBuild(source, build),

@@ -117,6 +117,11 @@ function description(project, key, full = false) {
 function metadata(p) {
   const dl = node("dl");
   dl.append(node("dt", "Owner"), node("dd", p.owner_name));
+  if (p.archived_at)
+    dl.append(
+      node("dt", "Archived"),
+      node("dd", description(p, "archived_at", true)),
+    );
   for (const [key, label] of metadataColumns) {
     const term = node("dt", label);
     if (hints[key]) term.title = hints[key];
@@ -127,6 +132,14 @@ function metadata(p) {
 
 export function projectCatalog(ctx, projects, create = null) {
   const { button } = window.BSUI;
+  const archived = projects.filter((p) => p.archived_at);
+  const archivedIds = new Set(archived.map((p) => p.id));
+  // A test keeps its parent link. Surface it here only while its parent is archived.
+  const active = projects.filter(
+    (p) =>
+      !p.archived_at &&
+      (!p.test_parent_id || archivedIds.has(p.test_parent_id)),
+  );
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(preferenceKey));
@@ -134,7 +147,15 @@ export function projectCatalog(ctx, projects, create = null) {
   const root = node("section", "", "project-catalog"),
     toolbar = node("div", "", "ui-directory-toolbar"),
     search = node("input", "", "ui-control"),
-    owners = ownerChoices(projects.map((p) => p.owner_name)),
+    visibility = select(
+      "Filter projects by status",
+      [
+        ["active", "Active projects"],
+        ["archived", "Archived projects"],
+      ],
+      "active",
+    ),
+    owners = ownerChoices([...active, ...archived].map((p) => p.owner_name)),
     owner = select(
       "Filter projects by owner",
       [["", "All owners"], ...owners.map((v) => [v, v])],
@@ -199,6 +220,7 @@ export function projectCatalog(ctx, projects, create = null) {
   toolbar.append(
     ...(create ? [create] : []),
     search,
+    ...(archived.length ? [visibility] : []),
     filter,
     owner,
     sort,
@@ -428,13 +450,11 @@ export function projectCatalog(ctx, projects, create = null) {
     return table.createTBody();
   }
   function render() {
-    const terms = search.value
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .filter(Boolean),
+    const showingArchive = visibility.value === "archived",
+      visible = showingArchive ? archived : active,
+      terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),
       results = sorted(
-        projects.filter((p) => {
+        visible.filter((p) => {
           if (owner.value && owner.value !== p.owner_name) return false;
           if (filter.value && filter.value !== category(p)) return false;
           const text = [
@@ -455,10 +475,13 @@ export function projectCatalog(ctx, projects, create = null) {
     list.dataset.view = mode.select.value;
     list.replaceChildren();
     clear.hidden = !(terms.length || owner.value || filter.value);
+    clear.textContent = showingArchive
+      ? "Show all archived projects"
+      : "Show all projects";
     const count = (rows) =>
       qty.format(rows.reduce((n, p) => n + p.part_qty, 0)) + " parts";
     status.textContent = [
-      results.length + " of " + projects.length + " projects",
+      results.length + " of " + visible.length + " projects",
       count(results),
       bytes(results.reduce((n, p) => n + p.size_bytes, 0)),
     ].join(" · ");
@@ -466,9 +489,11 @@ export function projectCatalog(ctx, projects, create = null) {
       list.append(
         node(
           "p",
-          projects.length
+          visible.length
             ? "No projects match your search or filters."
-            : "No projects yet.",
+            : archived.length
+              ? "No active projects. Select Archived projects to restore one."
+              : "No projects yet.",
           "muted",
         ),
       );
@@ -525,6 +550,7 @@ export function projectCatalog(ctx, projects, create = null) {
     render();
   }
   search.oninput = changed;
+  visibility.onchange = changed;
   owner.onchange = filter.onchange = grouped.input.onchange = changed;
   sort.onchange = thumbs.input.onchange = render;
   render();

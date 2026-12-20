@@ -1,3 +1,6 @@
+import { destination, ok } from "./helpers/project-destination.mjs";
+import { listTasks } from "../functions/api/tasks.js";
+import { matchStock } from "../assets/inventory-client.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -375,4 +378,134 @@ test("Work-order claims cannot take another team's task or affect a parallel ord
     write({ ...claim, action: "assign", department: "Shipping" }),
     { status: 409 },
   );
+});
+
+test("legacy released work keeps its exact part, step and stock after archive without rewriting ledger history", async (t) => {
+  const { f, release, read, write } = await shop(t);
+  await release();
+  const sql = f.db.sqlite;
+  const before = await read();
+  const [job] = before.workOrders;
+  assert.match(job.partId, /^[a-f0-9]{32}$/);
+  assert.equal(job.partId, before.items[0].partId);
+  await assert.rejects(release({ partId: "f".repeat(32) }), { status: 404 });
+  sql.exec(
+    "UPDATE inventory_records SET payload=json_remove(payload,'$.partId'); UPDATE inventory_routes SET payload=json_remove(payload,'$.partId')",
+  );
+  const payloads = () =>
+    sql
+      .prepare(
+        "SELECT payload FROM inventory_records UNION ALL SELECT payload FROM inventory_routes",
+      )
+      .all();
+  const legacy = payloads();
+  sql
+    .prepare(
+      "INSERT INTO engine_project_archives(project_id,archived_at) VALUES(?,?)",
+    )
+    .run(f.projectId, new Date().toISOString());
+  assert.deepEqual(await read(), before);
+  await assert.rejects(release(), conflict);
+  assert.deepEqual(payloads(), legacy);
+  await write(step(job));
+  const during = await read();
+  assert.equal(during.workOrders[0].partId, job.partId);
+  assert.equal(during.workOrders[0].operations[0].id, job.operations[0].id);
+  assert.equal(payloads()[0].payload, legacy[0].payload);
+  await write(step(job, 1));
+  const done = await read();
+  assert.equal(done.items[0].onHand, job.quantity);
+  assert.equal(done.movements[0].partId, job.partId);
+  assert.equal(done.movements[0].itemId, job.stockId);
+  assert.equal(done.workOrders[0].occurrenceId, job.occurrenceId);
+  await write({
+    action: "releaseWorkOrder",
+    partId: job.partId,
+    projectRevision: f.revision(),
+    quantity: 2,
+  });
+  const again = await read();
+  assert.equal(again.workOrders[1].fromParts, true);
+  assert.equal(again.workOrders[1].stockId, job.stockId);
+  assert.equal(again.workOrders[1].partId, job.partId);
+  assert.equal(again.items.length, 1);
+});
+
+test("a shared part with only pinned uses can release and finish work from Parts without reopening a removed placement", async (t) => {
+  const { f, read, write, release, identity } = await shop(t);
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+      build: { quantity: 2 },
+    }),
+  );
+  const before = ok(await f.call("/state"));
+  const { partId, occurrenceId } = before.libraryItems.find(
+    (row) => row.itemId === f.itemId,
+  );
+  ok(await f.call("/occurrences/" + occurrenceId + "/archive", "POST"));
+  const removed = ok(await f.call("/state"));
+  assert.ok(removed.occurrences[0].removed_at);
+  await assert.rejects(release(), { status: 409 });
+  await assert.rejects(release({ partId, fromParts: true }), { status: 409 });
+  await write({
+    action: "releaseWorkOrder",
+    partId,
+    projectRevision: f.revision(),
+    quantity: 4,
+  });
+  const [job] = (await read()).workOrders;
+  assert.equal(job.fromParts, true);
+  assert.equal(job.partId, partId);
+  assert.equal(job.occurrenceId, occurrenceId);
+  assert.equal(
+    (await listTasks(f.db, identity)).tasks.filter(
+      (task) => task.workOrderId === job.id,
+    ).length,
+    2,
+  );
+  await write(step(job));
+  await write(step(job, 1));
+  const done = await read();
+  const stock = matchStock(done, {
+    projectId: target.projectId,
+    itemId: pin.itemId,
+  });
+  assert.equal(stock.onHand, 4);
+  assert.equal(stock.partId, partId);
+  assert.deepEqual(ok(await f.call("/state")).occurrences, removed.occurrences);
+});
+
+test("an unplaced imported definition can release a Parts work order and receive its output without inventing a placement", async (t) => {
+  const { f, read, write, identity } = await shop(t);
+  const { partId } = ok(await f.call("/state")).libraryItems.find(
+    (row) => row.itemId === f.itemId,
+  );
+  f.db.sqlite
+    .prepare("DELETE FROM engine_occurrences WHERE project_id=? AND item_id=?")
+    .run(f.projectId, f.itemId);
+  await write({
+    action: "releaseWorkOrder",
+    partId,
+    projectRevision: f.revision(),
+    quantity: 3,
+  });
+  const [job] = (await read()).workOrders;
+  assert.equal(job.fromParts, true);
+  assert.equal(job.partId, partId);
+  assert.equal(job.occurrenceId, null);
+  assert.equal(
+    (await listTasks(f.db, identity)).tasks.filter(
+      (task) => task.workOrderId === job.id,
+    ).length,
+    2,
+  );
+  await write(step(job));
+  await write(step(job, 1));
+  const done = await read();
+  assert.equal(done.items[0].onHand, 3);
+  assert.equal(done.items[0].partId, partId);
+  assert.deepEqual(ok(await f.call("/state")).occurrences, []);
 });

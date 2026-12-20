@@ -85,6 +85,7 @@ export async function companySources(db, ownerId) {
       kind: "part",
       projectId: item.projectId || "",
       itemId: item.itemId,
+      partId: item.partId,
       operationId: "",
       occurrenceId: item.occurrenceId,
       number: item.part_number,
@@ -120,6 +121,7 @@ export async function companySources(db, ownerId) {
     operations.push({
       ...operation,
       kind: "operation",
+      partId: part.partId,
       occurrenceId: part.occurrenceId,
       number: part.number,
       partName: part.name,

@@ -249,8 +249,9 @@ export function startForm(context, ui, cancel) {
     if (!pick.value || !pending.steps) return;
     await change({
       action: "startBatch",
-      projectId,
-      itemId,
+      ...(context.ctx?.partId
+        ? { partId: context.ctx.partId }
+        : { projectId, itemId }),
       occurrenceId: occurrence.id,
       templateId: pick.value,
       opId: link.value,

@@ -76,7 +76,9 @@ export function directoryRows(
     }
   }
   const match = (row) =>
-    row.itemId === selected.itemId && row.projectId === selected.projectId;
+    selected.partId !== undefined
+      ? row.partId === selected.partId
+      : row.itemId === selected.itemId && row.projectId === selected.projectId;
   const terms = itemNameKey(search).split(" ").filter(Boolean);
   const rows = [];
   for (const item of items) {

@@ -1,3 +1,4 @@
+import { legacyStock } from "./helpers/legacy-stock.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyInventory } from "../functions/api/inventory-model.js";
@@ -91,9 +92,9 @@ test("Items returns only owner stock on hand, combining each native and linked b
     notes: "Private stock note",
     unitCents: 123,
   });
-  await f.save(6, { ...linked, unit: "PCS" });
+  legacyStock(f, { ...linked, unit: "PCS" }, 6);
   await f.save(0.1, { ...native, unit: "m" });
-  await f.save(0.2, { ...linked, unit: "m" });
+  legacyStock(f, { ...linked, unit: "m" }, 0.2);
   await f.stock("another owner").save(83, native);
   await f.save(76, { name: "Cable", sku: (await f.entry(spool)).part_number });
   const order = await f.change({
@@ -188,7 +189,7 @@ test("linking and unlisting a native part retains owner stock from the original,
   const pin = ok(await target.use(reuse(f, part, { quantity: 2 })));
   ok(await target.use(reuse(f, part, { quantity: 3 })));
   await f.save(3, identity(f, part));
-  await f.save(8, identity(target, pin));
+  legacyStock(f, identity(target, pin), 8);
   assert.deepEqual((await f.entry(part)).stock, [
     { quantity: 11, unit: "pcs" },
   ]);

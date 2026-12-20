@@ -165,6 +165,7 @@ async function attachExisting(ctx) {
     (p) =>
       p.id !== parent.id &&
       !p.test_parent_id &&
+      !p.archived_at &&
       !p.deletion_state &&
       !projects.some((c) => c.test_parent_id === p.id),
   );
@@ -242,38 +243,42 @@ export async function renderDevelopment(ctx, main, list = false) {
   if (test) {
     const team = await getTeam();
     const person = team.people.find((p) => p.id === test.assigneeId);
-    actions.append(
-      button(
-        "Edit test",
-        wrap(() => testEditor(ctx, test)),
-        { variant: "primary" },
-      ),
-      ...(test.parentId
-        ? [
-            button(
-              "Make standalone project",
-              wrap(() => promote(ctx)),
-            ),
-          ]
-        : []),
-      button(
-        test.status === "complete" ? "Reopen" : "Complete",
-        wrap(async () => {
-          await ctx.client.write(
-            project.id,
-            "",
-            "PATCH",
-            {
-              developmentTest: {
-                ...test,
-                status: test.status === "complete" ? "in-progress" : "complete",
+    if (!project.archived_at)
+      actions.append(
+        button(
+          "Edit test",
+          wrap(() => testEditor(ctx, test)),
+          { variant: "primary" },
+        ),
+        ...(test.parentId
+          ? [
+              button(
+                "Make standalone project",
+                wrap(() => promote(ctx)),
+              ),
+            ]
+          : []),
+        button(
+          test.status === "complete" ? "Reopen" : "Complete",
+          wrap(async () => {
+            await ctx.client.write(
+              project.id,
+              "",
+              "PATCH",
+              {
+                developmentTest: {
+                  ...test,
+                  status:
+                    test.status === "complete" ? "in-progress" : "complete",
+                },
               },
-            },
-            project.revision,
-          );
-          await ctx.refresh();
-        }),
-      ),
+              project.revision,
+            );
+            await ctx.refresh();
+          }),
+        ),
+      );
+    actions.append(
       button("Open project records", () => ctx.navigate(project.id)),
     );
     const info = node("dl");
@@ -294,17 +299,18 @@ export async function renderDevelopment(ctx, main, list = false) {
     }
     section.body.append(info);
   } else {
-    actions.append(
-      button(
-        "New test",
-        wrap(() => testEditor(ctx)),
-        { variant: "primary" },
-      ),
-      button(
-        "Move existing project",
-        wrap(() => attachExisting(ctx)),
-      ),
-    );
+    if (!project.archived_at)
+      actions.append(
+        button(
+          "New test",
+          wrap(() => testEditor(ctx)),
+          { variant: "primary" },
+        ),
+        button(
+          "Move existing project",
+          wrap(() => attachExisting(ctx)),
+        ),
+      );
     const { projects } = await ctx.client.request(
         "/" + project.id + "/development",
       ),

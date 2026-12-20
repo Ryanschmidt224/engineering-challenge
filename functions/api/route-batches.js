@@ -10,6 +10,7 @@ import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
+import { productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
 import { itemContext, ownedProject, statement, uuid } from "./project-state.js";
 import { validateSteps } from "./route-templates.js";
@@ -32,8 +33,10 @@ const key = (str) => str.trim().normalize("NFKC").toLowerCase();
 function lotLabel(state, command) {
   const taken = new Set(
     state.batches
-      .filter(
-        (b) => b.projectId === command.projectId && b.itemId === command.itemId,
+      .filter((b) =>
+        b.partId && command.partId
+          ? b.partId === command.partId
+          : b.projectId === command.projectId && b.itemId === command.itemId,
       )
       .map((b) => key(b.lot)),
   );
@@ -138,14 +141,12 @@ function validateRoute(steps) {
 
 export async function startBatch(db, identity, state, command, team, now) {
   if (!identity.admin) fail("Only the owner can start a batch.", 403);
-  const {
-    projectId,
-    itemId,
-    templateId,
-    quantity,
-    opId = "",
-    occurrenceId,
-  } = command;
+  const { projectId, itemId, occurrenceId, fromParts } = await productionRef(
+    db,
+    identity.ownerId,
+    command,
+  );
+  const { templateId, quantity, opId = "" } = command;
   if (
     ![projectId, itemId, templateId].every(uuid) ||
     (opId && !uuid(opId)) ||
@@ -158,11 +159,17 @@ export async function startBatch(db, identity, state, command, team, now) {
   if (!template) fail("Choose a complete, active template.", 409);
   const steps = snapshot(template.steps, command.steps, team);
   validateRoute(steps);
-  const source = await inventorySource(db, identity.ownerId, {
-    projectId,
-    itemId,
-    unit: command.unit,
-  });
+  const source = await inventorySource(
+    db,
+    identity.ownerId,
+    {
+      projectId,
+      itemId,
+      partId: command.partId,
+      unit: command.unit,
+    },
+    { projectBuild: !fromParts },
+  );
   const project = await ownedProject(db, projectId, identity.ownerId);
   const { item, occurrence } = await itemContext(db, projectId, itemId, {
     occurrenceId,
@@ -213,6 +220,8 @@ export async function startBatch(db, identity, state, command, team, now) {
     projectId,
     itemId,
     occurrenceId: occurrence.id,
+    partId: source.partId,
+    ...(fromParts && { fromParts }),
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
@@ -222,7 +231,12 @@ export async function startBatch(db, identity, state, command, team, now) {
     sku: source.sku,
     unit: source.unit,
     quantity,
-    lot: lotLabel(state, command),
+    lot: lotLabel(state, {
+      projectId,
+      itemId,
+      partId: source.partId,
+      lot: command.lot,
+    }),
     opId: op?.id || "",
     opTitle: op?.title || "",
     unitCents: price == null ? null : Math.round(price * 100),
@@ -302,17 +316,22 @@ export async function validateRouteSources(
     b.occurrenceId,
     b.itemId,
     b.unit,
+    b.fromParts ? b.partId : null,
   ]);
   const { results } = await statement(
     db,
     `WITH RECURSIVE live(project_id, parent_id, revision) AS (
-    SELECT o.project_id,o.parent_id,p.revision FROM json_each(?) j
-    JOIN engine_occurrences o ON o.project_id=json_extract(j.value,'$[0]') AND o.id=json_extract(j.value,'$[1]')
-     AND o.item_id=json_extract(j.value,'$[2]') AND o.unit=json_extract(j.value,'$[3]')
-    JOIN engine_projects p ON p.id=o.project_id
-    JOIN engine_items i ON i.project_id=p.id AND i.id=o.item_id
+    SELECT p.id,CASE WHEN c.part_id IS NULL THEN o.parent_id END,p.revision FROM json_each(?) j
+    JOIN engine_projects p ON p.id=json_extract(j.value,'$[0]')
+    JOIN engine_items i ON i.project_id=p.id AND i.id=json_extract(j.value,'$[2]')
+    LEFT JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id
+      AND o.id=json_extract(j.value,'$[1]') AND o.unit=json_extract(j.value,'$[3]')
     LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
-    WHERE p.owner_id=? AND p.restore_job_id IS NULL AND o.removed_at IS NULL
+    LEFT JOIN engine_company_parts c ON c.storage_id=p.id AND c.item_id=i.id AND c.part_id=json_extract(j.value,'$[4]')
+    WHERE p.owner_id=? AND p.restore_job_id IS NULL
+      AND (o.removed_at IS NULL OR c.part_id IS NOT NULL)
+      AND (o.id IS NOT NULL OR (c.part_id IS NOT NULL AND json_extract(j.value,'$[1]') IS NULL
+        AND json_extract(j.value,'$[3]')='pcs'))
       AND i.kind='part' AND i.is_assembly=0
       AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)

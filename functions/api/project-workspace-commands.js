@@ -114,6 +114,9 @@ export async function editItem(db,input,project,itemId,data,{revision=false,vari
    after.fields.variant=before.fields.variant;
   }
  }
+ const buildChanged=!same(oldBuild,build);
+ if(buildChanged&&(!context.occurrence.id||context.occurrence.removed_at||project.archived_at))
+  throw new CommandConflict("Choose an active project placement to change quantity or status.");
  const changes=diffProjectItems(before,after,oldBuild,build);
  if(!!after.is_assembly!==!!before.is_assembly)throw Error("Part and subassembly identities cannot be converted after creation.");
  const renumbered=after.part_number!==before.part_number;
@@ -141,7 +144,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false,vari
   if(capture)capture.write(w);
   if((revision||renumbered)&&prior.id!==next.id)prior.write(w);
   if(editDefinition)w.update("engine_items",{...storedItem(after,context.item),...(revision?{revision_level:level+1}:{})},{project_id:project.id,id:itemId});
-  w.update("engine_occurrences",storedBuild(build),{project_id:project.id,id:context.occurrence.id,removed_at:null});
+  if(buildChanged)w.update("engine_occurrences",storedBuild(build),{project_id:project.id,id:context.occurrence.id,removed_at:null});
   next.write(w);
   let eventId=null;
   if(renumbered&&!revision)eventId=addEvent(w,project.id,itemId,"part_renumbered","Part number changed",{before:prior.id,after:next.id,changes:changes.filter(change=>change.key==="part_number"),source:{id:itemId,name:before.name,part_number:before.part_number}},before.part_number+" → "+after.part_number);

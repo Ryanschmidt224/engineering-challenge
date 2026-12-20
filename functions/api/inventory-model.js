@@ -1,6 +1,9 @@
 // Commands validate the complete change before posting any movement. The
 // caller owns authorization, revision checks, replay and persistence.
-import { sameStockSource } from "../../assets/inventory-client.js";
+import {
+  sameStockSource,
+  exactStockSource,
+} from "../../assets/inventory-client.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 
 const SCALE = 10000;
@@ -141,6 +144,12 @@ function saveItem(state, input, team, now) {
   }
   if (!!source.projectId !== !!source.itemId)
     fail("Supply both project and part IDs.");
+  const partId =
+    prior?.partId ||
+    state.partAliases?.[source.projectId + "/" + source.itemId];
+  if (data.partId && data.partId !== partId)
+    fail("The source of a stock item cannot change.", 409);
+  if (partId) source.partId = partId;
   if (prior && unit !== prior.unit && producing(state, prior.id))
     fail("Finish the open work orders before changing this unit.", 409);
   if (prior?.projectId && prior.unit !== unit)
@@ -153,11 +162,14 @@ function saveItem(state, input, team, now) {
     // Multiple owner balances can predate a Workshop link. Keep them
     // editable in place, but never create a second balance through an alias.
     if (
-      sameStockSource(
-        existing,
-        source,
-        prior && key(prior.unit) === key(unit) ? null : state.stockAliases,
-      )
+      prior && key(prior.unit) === key(unit)
+        ? exactStockSource(existing, source)
+        : sameStockSource(
+            existing,
+            source,
+            state.stockAliases,
+            state.partAliases,
+          )
     )
       fail(
         "This source and unit already have a stock record. Check archived stock too.",

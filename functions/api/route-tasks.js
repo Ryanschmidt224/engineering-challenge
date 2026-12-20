@@ -82,6 +82,14 @@ function currentLabel(batch, step) {
   return "Ready";
 }
 
+export function releasedAt(part, job) {
+  if (!part || (job.partId && part.partId !== job.partId)) return false;
+  return (
+    part.placements.has(job.occurrenceId) ||
+    (job.fromParts && job.partId && part.retired.has(job.occurrenceId ?? null))
+  );
+}
+
 // Expose only the assigned step, never the template, other people's task
 // descriptions, project attachments, financial data or a complete PO.
 export function batchTasks({ batches, revision }, identity, activeParts) {
@@ -90,7 +98,9 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
   const tasks = [];
   for (const batch of batches) {
     const part = activeParts.get(batch.projectId + "/" + batch.itemId);
-    if (!part?.placements.has(batch.occurrenceId)) continue;
+    if (!releasedAt(part, batch)) continue;
+    const partId = batch.partId || part.partId;
+    const fromParts = !!(batch.fromParts || part.standalone);
     function adjacent(i) {
       const step = batch.steps[i];
       if (!step) return "";
@@ -121,8 +131,10 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
         batchId: batch.id,
         opId,
         projectId: batch.projectId,
-        projectName: part.name,
-        projectNumber: part.number,
+        projectName: fromParts ? "Parts" : part.name,
+        projectNumber: fromParts ? "" : part.number,
+        ...(fromParts && { fromParts }),
+        ...(partId && { partId }),
         itemId: batch.itemId,
         occurrenceId: batch.occurrenceId,
         partNumber: part.partNumber,

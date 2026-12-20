@@ -133,6 +133,7 @@ export function duplicatePartSection(ctx, clean, onSaved) {
         "POST",
         {
           itemId: local.itemId,
+          sourcePartId: source.partId,
           sourceProjectId: source.projectId,
           sourceItemId: source.itemId,
           sourceRevision: source.revision_level,

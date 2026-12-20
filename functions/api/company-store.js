@@ -3,23 +3,7 @@
 // No legacy engineer, operator, member or login becomes a company administrator.
 import { CommandConflict } from "./project-command.js";
 
-const schema = [
-  `CREATE TABLE IF NOT EXISTS company_workspaces (
-    id TEXT PRIMARY KEY, administrator_id TEXT NOT NULL UNIQUE, version INTEGER NOT NULL DEFAULT 0
-  )`,
-  `CREATE TABLE IF NOT EXISTS company_records (
-    workspace_id TEXT NOT NULL REFERENCES company_workspaces(id),
-    record_id TEXT NOT NULL, source_key TEXT NOT NULL,
-    PRIMARY KEY(workspace_id,record_id), UNIQUE(workspace_id,source_key)
-  )`,
-  `CREATE TABLE IF NOT EXISTS company_activity (
-    workspace_id TEXT NOT NULL REFERENCES company_workspaces(id),
-    sequence INTEGER NOT NULL, operation_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
-    attempt TEXT NOT NULL, actor_id TEXT NOT NULL, created_at TEXT NOT NULL,
-    payload TEXT NOT NULL CHECK(json_valid(payload)),
-    PRIMARY KEY(workspace_id,sequence), UNIQUE(workspace_id,operation_id)
-  )`,
-];
+import { schema } from "./company-schema.js";
 
 const versions = `SELECT json_group_object(id,revision) FROM (
   SELECT p.id,p.revision FROM engine_projects p WHERE p.owner_id=?
@@ -143,12 +127,23 @@ export async function indexRecords(db, company, sources) {
         "The Workshop source changed. Refresh and review the selection.",
       );
   }
-  const missing = keys.filter((key) => !ids.has(key));
+  // First-time indexing reuses the company part ID. Older Workshop flags
+  // keep their own responsibility ID after an unambiguous promotion.
+  const missing = keys.flatMap((key, i) =>
+    ids.has(key)
+      ? []
+      : [
+          [
+            key,
+            sources[i].kind === "part" ? (sources[i].partId ?? null) : null,
+          ],
+        ],
+  );
   if (missing.length) {
     await db
       .prepare(
         `INSERT OR IGNORE INTO company_records(workspace_id,record_id,source_key)
-      SELECT ?,lower(hex(randomblob(16))),value FROM json_each(?)`,
+      SELECT ?,coalesce(json_extract(value,'$[1]'),lower(hex(randomblob(16)))),json_extract(value,'$[0]') FROM json_each(?)`,
       )
       .bind(company.id, JSON.stringify(missing))
       .run();

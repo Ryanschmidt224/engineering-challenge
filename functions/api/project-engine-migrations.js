@@ -1,3 +1,4 @@
+import {companyPartsSchema} from "./company-parts-schema.js";
 import {instructionDeleteSchema} from "./project-instruction-delete-schema.js";
 import {projectNumberSchema} from "./project-number-schema.js";
 import {occurrenceStatusUpgrade} from './project-status-upgrade.js';
@@ -197,7 +198,7 @@ const migrations=[{version:1,statements:[
  `ALTER TABLE engine_steps ADD COLUMN detailed_note TEXT NOT NULL DEFAULT ''`,
  `ALTER TABLE engine_steps ADD COLUMN photo_ids TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(photo_ids))`,
  `ALTER TABLE engine_steps ADD COLUMN source_log_id TEXT`
-]},{version:19,statements:instructionDeleteSchema},{version:20,statements:[...librarySchema,...projectLibraryDeleteSchema]}];
+]},{version:19,statements:instructionDeleteSchema},{version:20,statements:[...librarySchema,...projectLibraryDeleteSchema]},{version:21,statements:companyPartsSchema}];
 export const PROJECT_ENGINE_SCHEMA_VERSION=migrations.at(-1).version;
 // Read-only consumers never bootstrap/upgrade engineering storage. Do not cache
 // false: the normal owner engine entry may initialize it later in this isolate.

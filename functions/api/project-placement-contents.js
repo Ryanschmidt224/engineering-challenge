@@ -85,35 +85,67 @@ export async function outsideProjectConditions(
     sql: "NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
     values: [name],
   });
-  // Stock belongs to a part. Batches and order lines can also point
-  // directly to one placement, even when other placements will remain.
-  const link = eraseDefinition ? "$.itemId" : "$.occurrenceId";
-  const values = [
-    project.owner_id,
-    project.id,
-    eraseDefinition ? row.item_id : row.id,
-  ];
+  // A final placement can own a definition or just a pinned copy. A plain
+  // part ID protects its original, never every pin. A specific occurrence
+  // protects only that placement. Resolve both kinds inside the write gate
+  // to stay within D1's bind limit even when every module is installed.
+  function ledger(source, kinds, ref, reason) {
+    const field = (name) => `json_extract(${ref},'$.${name}')`;
+    const placement = `(${field("occurrenceId")}=o.id AND
+      (${field("projectId")}=o.project_id OR
+        (${field("projectId")} IS NULL AND ${field("partId")}=k.part_id)))`;
+    const definition = `(${field("projectId")}=o.project_id AND ${field("itemId")}=o.item_id)
+      OR (${field("partId")}=k.part_id AND
+        (k.source_project_id=o.project_id OR ${field("projectId")}=o.project_id))`;
+    return {
+      sql: `NOT EXISTS(SELECT 1 FROM engine_occurrences o
+        LEFT JOIN engine_part_keys k ON k.project_id=o.project_id AND k.item_id=o.item_id
+        JOIN ${source}
+        WHERE o.project_id=? AND o.id=? AND r.owner_id=? AND r.kind IN (${kinds})
+          AND (${placement}${eraseDefinition ? " OR " + definition : ""}))`,
+      values: [project.id, row.id, project.owner_id],
+      reason,
+    };
+  }
   const conditions = [
     tables.includes("inventory_routes")
-      ? {
-          sql: `NOT EXISTS(SELECT 1 FROM inventory_routes WHERE owner_id=? AND kind='batches'
-            AND json_extract(payload,'$.projectId')=? AND json_extract(payload,'${link}')=?)`,
-          values,
-          reason:
-            "A manufacturing batch uses this part. Keep the part to preserve the batch.",
-        }
+      ? ledger(
+          "inventory_routes r",
+          "'batches'",
+          "r.payload",
+          "A manufacturing batch or work order uses this part. Keep it to preserve production history.",
+        )
       : missing("inventory_routes"),
     tables.includes("knowledge_links")
       ? {
-          sql: `NOT EXISTS(SELECT 1 FROM knowledge_links WHERE (target_project_id=? OR target_project_id IS NULL)
-        AND target_id IN(SELECT value FROM json_each(?)))`,
-          values: [project.id, targets],
+          sql: `NOT EXISTS(SELECT 1 FROM knowledge_links WHERE
+            ((target_project_id=? OR target_project_id IS NULL)
+              AND target_id IN(SELECT value FROM json_each(?)))
+            ${eraseDefinition ? "OR target_id IN (SELECT part_id FROM engine_company_parts WHERE storage_id=? AND item_id=?)" : ""})`,
+          values: [
+            project.id,
+            targets,
+            ...(eraseDefinition ? [project.id, row.item_id] : []),
+          ],
           reason:
             "A knowledge entry links to this part or its history. Archive the part to keep that link.",
         }
       : missing("knowledge_links"),
   ];
-  if (eraseDefinition)
+  if (eraseDefinition) {
+    // Indexing a part alone creates no dependency. Only a recorded flag
+    // or transfer on this definition or one of its operations protects it.
+    conditions.push({
+      sql: `NOT EXISTS(SELECT 1 FROM company_workspaces w
+        JOIN company_activity a ON a.workspace_id=w.id
+        JOIN json_each(a.payload,'$.targets') t
+        JOIN company_records r ON r.workspace_id=w.id AND r.record_id=json_extract(t.value,'$.id')
+        WHERE w.administrator_id=? AND json_extract(r.source_key,'$[1]')=?
+          AND json_extract(r.source_key,'$[2]')=?)`,
+      values: [project.owner_id, project.id, row.item_id],
+      reason:
+        "This part or an operation has ownership or flag history. Archive the part to keep that history.",
+    });
     conditions.push(
       tables.includes("workshop_membership_receipts")
         ? {
@@ -124,26 +156,23 @@ export async function outsideProjectConditions(
           }
         : missing("workshop_membership_receipts"),
     );
-  if (!tables.includes("inventory_records")) {
-    conditions.push(missing("inventory_records"));
-    return conditions;
   }
-  conditions.push({
-    sql: `NOT EXISTS(SELECT 1 FROM inventory_records r, json_each(r.payload,'$.lines') line
-      WHERE r.owner_id=? AND r.kind='orders' AND json_extract(line.value,'$.projectId')=?
-      AND json_extract(line.value,'${link}')=?)`,
-    values,
-    reason:
-      "A purchase order links to this part. Keep the part to preserve the order.",
-  });
-  if (eraseDefinition)
-    conditions.push({
-      sql: `NOT EXISTS(SELECT 1 FROM inventory_records WHERE owner_id=? AND kind='items'
-        AND json_extract(payload,'$.projectId')=? AND json_extract(payload,'$.itemId')=?)`,
-      values,
-      reason:
+  if (tables.includes("inventory_records")) {
+    conditions.push(
+      ledger(
+        "inventory_records r JOIN json_each(r.payload,'$.lines') line",
+        "'orders'",
+        "line.value",
+        "A purchase order links to this part. Keep the part to preserve the order.",
+      ),
+      ledger(
+        "inventory_records r",
+        "'items','movements'",
+        "r.payload",
         "Inventory links to this part. Archive the part to keep that link.",
-    });
+      ),
+    );
+  } else conditions.push(missing("inventory_records"));
   return conditions;
 }
 

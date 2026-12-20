@@ -82,10 +82,13 @@ function setupTable(params) {
 
 function render(pageSize = 100) {
   const params = new URLSearchParams(location.search);
-  const selected = params.get("item") && {
-    itemId: params.get("item"),
-    projectId: params.get("project"),
-  };
+  const selected =
+    params.has("partId") && !params.has("membership")
+      ? { partId: params.get("partId") }
+      : params.get("item") && {
+          itemId: params.get("item"),
+          projectId: params.get("project"),
+        };
   const visible = directoryRows(items, {
     projectId: projects.has(usage.value) ? usage.value : "",
     filter: usage.value,
@@ -132,7 +135,7 @@ function render(pageSize = 100) {
 }
 function filter() {
   const params = new URLSearchParams(location.search);
-  for (const key of ["q", "usage", "type", "item", "project"])
+  for (const key of ["q", "usage", "type", "item", "project", "partId"])
     params.delete(key);
   if (search.value) params.set("q", search.value);
   if (typeFilter.value) params.set("type", typeFilter.value);
@@ -202,11 +205,15 @@ async function load() {
 // directory after Save or returning with Back must not reopen the dialog.
 function openRequestedEditor(params) {
   const membership = params.get("membership"),
+    partId = params.get("partId"),
     project = params.get("project"),
     launch = params.get("new") === "workshop",
     family = params.get("family") || "";
   if (!membership && !launch) return;
-  if (membership && !params.has("item")) params.delete("project");
+  if (membership && !params.has("item")) {
+    params.delete("project");
+    params.delete("partId");
+  }
   for (const key of ["membership", "new", "family"]) params.delete(key);
   history.replaceState(
     null,
@@ -214,7 +221,10 @@ function openRequestedEditor(params) {
     location.pathname + (params.size ? "?" + params : "") + location.hash,
   );
   if (membership) {
-    const item = membershipTarget(items, membership, project);
+    const item =
+      partId !== null
+        ? items.find((row) => row.partId === partId)
+        : membershipTarget(items, membership, project);
     if (item?.membershipRevision) editMembership(item);
     else error.textContent = "This item is unavailable for Workshop.";
   } else newItem(true, family);

@@ -4,6 +4,7 @@ import { lineTitle } from "./purchase-dialog.js";
 import { partLabel } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
 import { featureVisibility } from "./feature-visibility.js";
+import { manufacturingHref } from "./part-links.js";
 
 const { button } = window.BSUI;
 export const partName = (task) =>
@@ -39,15 +40,7 @@ function workLink(task, text) {
       new URLSearchParams({ project: task.projectId, view: "development" });
     return link;
   }
-  const query = new URLSearchParams({
-    project: task.projectId,
-    item: task.itemId,
-  });
-  if (task.occurrenceId) query.set("occurrence", task.occurrenceId);
-  if (task.batchId) query.set("batch", task.batchId);
-  else if (task.opId) query.set("operation", task.opId);
-  if (task.workOrderId) query.set("workOrder", task.workOrderId);
-  link.href = "/project.html?" + query;
+  link.href = manufacturingHref(task);
   return link;
 }
 

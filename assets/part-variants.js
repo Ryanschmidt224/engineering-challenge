@@ -310,8 +310,12 @@ export function partVariants(ctx, item, details, ref) {
       {
         occurrenceId,
         itemId,
-        sourceProjectId: row.projectId,
-        sourceItemId: row.itemId,
+        ...(row.partId
+          ? { sourcePartId: row.partId }
+          : {
+              sourceProjectId: row.projectId,
+              sourceItemId: row.itemId,
+            }),
         sourceRevision: row.revision_level,
         sourceOccurrenceId: row.occurrenceId,
       },

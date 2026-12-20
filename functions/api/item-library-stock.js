@@ -4,6 +4,7 @@ export function libraryStockQuery(db, ownerId) {
   return statement(
     db,
     `SELECT
+    json_extract(payload,'$.partId') AS partId,
     json_extract(payload,'$.projectId') AS projectId,
     json_extract(payload,'$.itemId') AS itemId,
     json_extract(payload,'$.productId') AS productId,
@@ -22,7 +23,8 @@ export function libraryStockQuery(db, ownerId) {
 export function attachLibraryStock(definitions, items, key, balances) {
   if (!balances.length) return;
   const products = new Map(),
-    native = new Map();
+    native = new Map(),
+    parts = new Map();
   for (const item of items.values())
     if (item.projectId === null) products.set(item.productId, [item]);
   for (const row of definitions) {
@@ -36,8 +38,11 @@ export function attachLibraryStock(definitions, items, key, balances) {
     }
     // Listing a native part adds a Workshop alias. Keep the existing native
     // and pin keys valid, sharing each balance with the same product group.
-    if (!row.product_id || row.library_product_id)
-      native.set(id, productId ? products.get(productId) : [item]);
+    if (!row.product_id || row.library_product_id) {
+      const group = productId ? products.get(productId) : [item];
+      native.set(id, group);
+      if (item.partId) parts.set(item.partId, group);
+    }
   }
   for (const row of definitions) {
     if (!row.source_item_id || row.product_id || row.kind !== "part") continue;
@@ -64,8 +69,10 @@ export function attachLibraryStock(definitions, items, key, balances) {
     if (!Number.isFinite(row.quantity) || !row.unit) continue;
     if (row.productId) {
       for (const item of products.get(row.productId) || []) add(item, row);
-    } else if (row.projectId && row.itemId) {
-      const group = native.get(key(row.projectId, row.itemId));
+    } else if (row.partId || (row.projectId && row.itemId)) {
+      const group = row.partId
+        ? parts.get(row.partId)
+        : native.get(key(row.projectId, row.itemId));
       for (const item of group || []) add(item, row);
     }
   }

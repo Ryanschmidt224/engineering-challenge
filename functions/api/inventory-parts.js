@@ -1,0 +1,88 @@
+// The ledger stores the original placement as evidence. A company part can
+// also have multiple pinned placements and pre-existing, separate balances.
+import { resolveCompanyPart } from "./company-parts.js";
+import { statement } from "./project-state.js";
+
+// A part-only command uses the owned definition, never an arbitrary pin.
+// Legacy or project-specific builds still need their exact placement.
+export async function productionRef(
+  db,
+  ownerId,
+  { projectId, itemId, partId, occurrenceId },
+) {
+  if (projectId || itemId || !partId)
+    return { projectId, itemId, occurrenceId };
+  if (typeof partId !== "string" || !/^[a-f0-9]{32}$/.test(partId))
+    throw Object.assign(Error("Invalid part ID."), { status: 400 });
+  const key = await resolveCompanyPart(db, ownerId, partId);
+  return {
+    ...key,
+    occurrenceId: occurrenceId ?? key.occurrenceId,
+    fromParts: true,
+  };
+}
+
+export function partAliasesQuery(db, ownerId) {
+  return statement(
+    db,
+    `SELECT project_id || '/' || item_id AS ref, part_id
+       FROM engine_part_keys WHERE owner_id=?`,
+    ownerId,
+  );
+}
+
+// Run before taking the commit snapshot and again after a command. A read
+// never rewrites legacy JSON. Only new or otherwise edited rows gain partId.
+// Never reassign an existing stable ID from a reused local identifier.
+export function attachPartKeys(state) {
+  if (!state.partAliases) return;
+  const key = (row) => state.partAliases[row.projectId + "/" + row.itemId];
+  const stock = new Map();
+  function attach(row, partId) {
+    if (partId && !row.partId) row.partId = partId;
+  }
+  for (const row of state.items) {
+    attach(row, key(row));
+    stock.set(row.id, row.partId);
+  }
+  for (const row of state.movements) attach(row, stock.get(row.itemId));
+  for (const row of [...state.workOrders, ...state.batches])
+    attach(row, key(row));
+  for (const order of state.orders)
+    for (const line of order.lines)
+      attach(line, line.projectId ? key(line) : stock.get(line.stockId));
+}
+
+// Admission shares the inventory command gate. Prevent a delete, reassignment
+// or project archive racing a build release, without blocking the completion
+// of a previously released job or receipts for an existing order.
+export function guardPartKeys(sync, ownerId, state, snapshot) {
+  if (!state.partAliases) return;
+  const refs = [];
+  function check(kind, row, build = false) {
+    const old = snapshot.get(kind + row.id);
+    if (old && old === JSON.stringify(row)) return;
+    const lines = kind === "orders" ? row.lines : [row];
+    for (const ref of lines) {
+      if (ref.projectId && ref.itemId && ref.partId)
+        refs.push([
+          ref.projectId,
+          ref.itemId,
+          ref.partId,
+          build && !old && !ref.fromParts ? 1 : 0,
+        ]);
+    }
+  }
+  for (const row of state.items) check("items", row);
+  for (const row of state.workOrders) check("workOrders", row, true);
+  for (const row of state.batches) check("batches", row, true);
+  for (const row of state.orders) check("orders", row);
+  if (!refs.length) return;
+  sync.guard += ` AND (SELECT COUNT(*) FROM json_each(?) r
+    JOIN engine_part_keys k ON k.project_id=json_extract(r.value,'$[0]')
+      AND k.item_id=json_extract(r.value,'$[1]')
+      AND k.part_id=json_extract(r.value,'$[2]') AND k.owner_id=?
+    LEFT JOIN engine_project_archives a ON a.project_id=k.project_id
+    WHERE json_extract(r.value,'$[3]')=0 OR a.archived_at IS NULL)=?`;
+  sync.values.push(JSON.stringify(refs), ownerId, refs.length);
+}

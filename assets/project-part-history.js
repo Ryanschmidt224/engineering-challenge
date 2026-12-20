@@ -1,4 +1,5 @@
 import { projectPhotoUrl } from "./project-photo-urls.js";
+import { unplacedContext } from "./part-context.js";
 import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
 import { readControl } from "./part-page-mode.js";
 import { uploadPanel } from "./photo-editor.js";
@@ -125,12 +126,29 @@ export function partHistoryPrompt(
               try {
                 const state = await ctx.client.load(projectId),
                   current = state.items.find((row) => row.id === item.id),
-                  occurrence = state.occurrences.find((row) =>
-                    ctx.occurrenceId
-                      ? row.id === ctx.occurrenceId
-                      : row.item_id === item.id,
-                  );
-                if (!current || !occurrence || occurrence.removed_at !== null)
+                  source =
+                    ctx.partId &&
+                    state.libraryItems?.find(
+                      (row) =>
+                        row.partId === ctx.partId &&
+                        row.projectId === projectId &&
+                        row.itemId === item.id,
+                    ),
+                  occurrence =
+                    state.occurrences.find((row) =>
+                      ctx.occurrenceId
+                        ? row.id === ctx.occurrenceId
+                        : row.item_id === item.id,
+                    ) ||
+                    (source && !source.occurrenceId
+                      ? unplacedContext(item.id)
+                      : null);
+                if (
+                  !current ||
+                  !occurrence ||
+                  (ctx.partId && !source) ||
+                  (occurrence.removed_at !== null && !source?.detached)
+                )
                   throw Error(
                     "This part is archived. Cancel and inspect History → Archive.",
                   );
@@ -150,6 +168,7 @@ export function partHistoryPrompt(
                       },
                     },
                     "Current saved part",
+                    { includeBuild: !ctx.partsView },
                   ),
                 );
                 if (scope) {

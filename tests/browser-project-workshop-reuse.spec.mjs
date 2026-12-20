@@ -86,7 +86,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
     name: "Workshop membership",
     exact: true,
   });
-  const membershipURL =
+  const legacyURL =
     "/items.html?membership=" +
     original.itemId +
     "&project=" +
@@ -116,6 +116,12 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   await button(picker, "Add to project").click();
   await expect(picker).not.toBeVisible();
   const pinned = await state();
+  const { partId } = pinned.libraryItems.find(
+    (item) =>
+      item.projectId === original.projectId && item.itemId === original.itemId,
+  );
+  expect(partId).toMatch(/^[a-f0-9]{32}$/);
+  const membershipURL = "/items.html?membership=1&partId=" + partId;
   const pin = pinned.items.find((item) => item.part_number === "SLV44");
   expect(pin.name).toBe("Short sleeve");
   expect(pinned.libraryLinks).toMatchObject([
@@ -142,6 +148,10 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   );
   await expect(membership).toHaveAttribute("href", membershipURL);
   await membership.click();
+  await expect(
+    page.getByLabel("Include in Workshop", { exact: true }),
+  ).toBeChecked();
+  await page.goto(legacyURL);
   await expect(
     page.getByLabel("Include in Workshop", { exact: true }),
   ).toBeChecked();

@@ -19,7 +19,12 @@ import {
   draftBatchesTask,
 } from "./inventory.js";
 import { loadInventory } from "./inventory-store.js";
-import { assignment, batchTasks, routeLinks } from "./route-tasks.js";
+import {
+  assignment,
+  batchTasks,
+  releasedAt,
+  routeLinks,
+} from "./route-tasks.js";
 import { visibleFeatures } from "../../assets/website-settings-model.js";
 import { readWebsiteSettings } from "./website-settings.js";
 import { taskIdentity } from "./team.js";
@@ -79,10 +84,11 @@ function canUndo(ops, index, linked, posted) {
 
 // Single builds use the combined BOM quantity. Released work orders use
 // their own quantity and the specific placement that authorized the run.
+// A release from Parts survives retiring that placement. Include just its
+// recorded original, never its old quantity or a new setup task.
 const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit FROM engine_occurrences o
  JOIN engine_projects p ON p.id=o.project_id WHERE p.owner_id=? AND p.restore_job_id IS NULL
- AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id)
  AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
  AND o.parent_id IS NULL AND o.removed_at IS NULL
  UNION ALL
@@ -92,19 +98,34 @@ const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
  SELECT project_id,item_id,MIN(id) AS placement,SUM(quantity) AS quantity,unit,
  GROUP_CONCAT(id) FILTER (WHERE id IN (SELECT value FROM json_each(?))) AS batch_occurrences
  FROM active GROUP BY project_id,item_id,unit
+), eligible AS (
+ SELECT *,NULL AS retired FROM totals
+ UNION ALL
+ SELECT DISTINCT c.storage_id,c.item_id,NULL,NULL,NULL,NULL,coalesce(o.id,'')
+ FROM json_each(?) job
+ JOIN engine_company_parts c ON c.part_id=json_extract(job.value,'$[0]')
+ JOIN engine_projects p ON p.id=c.storage_id AND p.owner_id=? AND p.restore_job_id IS NULL
+ LEFT JOIN engine_occurrences o ON o.project_id=c.storage_id AND o.item_id=c.item_id AND o.id=json_extract(job.value,'$[1]')
+ WHERE (o.removed_at IS NOT NULL OR json_extract(job.value,'$[1]') IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
 ), parts AS (
  SELECT project_id,item_id,MIN(placement) AS occurrence_id,GROUP_CONCAT(batch_occurrences) AS batch_occurrences,
- GROUP_CONCAT(trim(printf('%.10g',quantity)||' '||unit), ' + ') AS quantity FROM totals GROUP BY project_id,item_id
+ GROUP_CONCAT(retired) AS retired,
+ GROUP_CONCAT(trim(printf('%.10g',quantity)||' '||unit), ' + ') AS quantity FROM eligible GROUP BY project_id,item_id
 )
 SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
- i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,
- CASE WHEN json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
+ i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,t.retired,k.part_id,
+ ls.project_id IS NOT NULL AS standalone,
+ CASE WHEN t.occurrence_id IS NOT NULL AND ls.project_id IS NULL AND json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
  THEN json_extract(i.fields,'$.manufacturing.operations') END AS operations
  FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
  JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
+ LEFT JOIN engine_library_spaces ls ON ls.project_id=p.id
+ LEFT JOIN engine_part_keys k ON k.project_id=p.id AND k.item_id=i.id AND k.owner_id=p.owner_id
  LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
  WHERE i.kind='part' AND i.is_assembly=0
- AND (json_array_length(i.fields,'$.manufacturing.operations')>0 OR t.batch_occurrences IS NOT NULL)
+ AND ((ls.project_id IS NULL AND json_array_length(i.fields,'$.manufacturing.operations')>0)
+      OR t.batch_occurrences IS NOT NULL OR t.retired IS NOT NULL)
  AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
  ORDER BY n.project_number,i.part_number,i.name,i.id`;
 export async function listTasks(db, identity, inventory) {
@@ -135,27 +156,41 @@ export async function listTasks(db, identity, inventory) {
     ordersByPart.get(key).push(order);
   }
   const scope = JSON.stringify([...placements]);
-  for (const row of db ? await rows(db, query, ownerId, scope) : []) {
+  const releases = JSON.stringify(
+    [...state.batches, ...(state.workOrders ?? [])]
+      .filter((job) => job.fromParts && job.partId && !job.cancelledAt)
+      .map((job) => [job.partId, job.occurrenceId]),
+  );
+  for (const row of db
+    ? await rows(db, query, ownerId, scope, releases, ownerId)
+    : []) {
     const key = row.project_id + "/" + row.id;
     const linked = (op) => managed(row.project_id, row.id, op.id);
-    if (row.batch_occurrences)
+    if (row.batch_occurrences || row.retired !== null)
       activeParts.set(key, {
         name: row.project_name,
         number: projectNumber(row),
         partName: row.name,
         partNumber: row.part_number ?? "",
-        placements: new Set(row.batch_occurrences.split(",")),
+        partId: row.part_id,
+        standalone: !!row.standalone,
+        placements: new Set(row.batch_occurrences?.split(",")),
+        // Keep an originally unplaced release distinct even if the part
+        // acquires its first project placement later.
+        retired: new Set(row.retired?.split(",").map((id) => id || null)),
       });
     if (row.operations)
       append(JSON.parse(row.operations).filter((op) => op.title));
     for (const order of ordersByPart.get(key) ?? []) {
-      if (activeParts.get(key)?.placements.has(order.occurrenceId))
+      if (releasedAt(activeParts.get(key), order))
         append(order.operations, order);
     }
 
     // The setup never feeds this queue. A released snapshot retains its
     // original operations even after the part's setup has changed.
     function append(ops, order) {
+      const fromParts = !!(order?.fromParts || row.standalone);
+      const partId = order?.partId || row.part_id;
       for (const [i, op] of ops.entries()) {
         if (linked(op)) continue;
         const { person, vendor, blocked } = assignment(directory, op);
@@ -193,10 +228,12 @@ export async function listTasks(db, identity, inventory) {
             stepCount: ops.length,
           }),
           projectId: row.project_id,
-          projectName: row.project_name,
-          projectNumber: projectNumber(row),
+          projectName: fromParts ? "Parts" : row.project_name,
+          projectNumber: fromParts ? "" : projectNumber(row),
+          ...(fromParts && { fromParts }),
+          ...(partId && { partId }),
           itemId: row.id,
-          occurrenceId: order?.occurrenceId ?? row.occurrence_id,
+          occurrenceId: order ? order.occurrenceId : row.occurrence_id,
           partNumber: row.part_number ?? "",
           partName: row.name,
           opId: op.id,

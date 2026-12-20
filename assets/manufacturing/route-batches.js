@@ -302,6 +302,8 @@ function run(root, b, context, ui) {
 
 export function renderBatches(host, context, ui) {
   const { state, itemId, projectId, redraw, refresh } = context;
+  const archivedPlacement =
+    !context.ctx?.partId && !!context.ctx?.client.state?.project.archived_at;
   const settings = link(
     "Manage templates",
     "/website-settings.html#manufacturing-templates",
@@ -316,6 +318,10 @@ export function renderBatches(host, context, ui) {
     records[0];
   if (batch) ui.batchId = batch.id;
   const summary = node("div", "", "route-flex");
+  if (!batch && archivedPlacement) {
+    host.append(node("p", "Start new batches from Parts.", "mfg-secondary"));
+    return;
+  }
   if (batch && records.length > 1) {
     const choice = readControl(node("select"));
     choice.setAttribute("aria-label", "Part batch");
@@ -343,7 +349,7 @@ export function renderBatches(host, context, ui) {
   const reload = action("Refresh", refresh, { read: true });
   reload.disabled = !!ui.edit;
   controls.append(settings, reload);
-  if (batch && !ui.start && !ui.edit)
+  if (batch && !ui.start && !ui.edit && !archivedPlacement)
     controls.append(
       action("New batch", () => {
         ui.start = {};

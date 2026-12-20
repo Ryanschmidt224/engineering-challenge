@@ -182,7 +182,8 @@ function showBoard(initial) {
     tabs = byId("buckets");
   const url = new URL(location.href);
   const defaultPlaceholder = search.placeholder;
-  let itemId = url.searchParams.get("item") || "";
+  let partId = url.searchParams.get("partId") || "",
+    itemId = partId ? "" : url.searchParams.get("item") || "";
   let data = initial,
     tasks = visibleTasks(data),
     bucket = "ready",
@@ -228,7 +229,7 @@ function showBoard(initial) {
       ]),
     ]);
     const projects = new Map(
-      tasks.map((task) => [task.projectId, projectName(task)]),
+      tasks.map((task) => [taskProject(task), projectName(task)]),
     );
     const options = Array.from(projects, ([id, name]) => new Option(name, id));
     options.sort((a, b) => a.text.localeCompare(b.text));
@@ -250,8 +251,8 @@ function showBoard(initial) {
         node("span", "Linked work is waiting on purchasing."),
         purchasingNotice(data.admin),
       );
-    if (itemId) {
-      const part = tasks.find((t) => matchesProject(t) && t.itemId === itemId);
+    if (partId || itemId) {
+      const part = tasks.find((t) => matchesProject(t) && matchesItem(t));
       const orders = projectId === "purchasing";
       scope.append(
         node(
@@ -270,10 +271,12 @@ function showBoard(initial) {
   }
 
   function writeScope(projectId) {
+    partId = "";
     itemId = "";
     if (projectId) url.searchParams.set("project", projectId);
     else url.searchParams.delete("project");
     url.searchParams.delete("item");
+    url.searchParams.delete("partId");
     history.replaceState(null, "", url);
   }
 
@@ -283,13 +286,18 @@ function showBoard(initial) {
     render();
   }
 
+  function taskProject(task) {
+    return task.fromParts ? "parts" : task.projectId;
+  }
   function matchesProject(task) {
-    return !project.value || project.value === task.projectId;
+    return !project.value || project.value === taskProject(task);
+  }
+  function matchesItem(task) {
+    return partId ? task.partId === partId : !itemId || task.itemId === itemId;
   }
 
   function matches(task, text) {
-    if (!matchesProject(task) || (itemId && task.itemId !== itemId))
-      return false;
+    if (!matchesProject(task) || !matchesItem(task)) return false;
     if (data.admin && !person.matches(task.assigneeId || "unassigned"))
       return false;
     if (
@@ -351,6 +359,7 @@ function showBoard(initial) {
       person.active ||
       department.active ||
       project.value ||
+      partId ||
       itemId ||
       search.value
     );
@@ -592,7 +601,7 @@ function showBoard(initial) {
       !failure &&
       !stale &&
       task.action === "draftBatches" &&
-      (project.value || itemId || search.value)
+      (project.value || partId || itemId || search.value)
     ) {
       // A new draft belongs to Purchase orders, outside the originating project.
       search.value = "";
@@ -621,10 +630,10 @@ function showBoard(initial) {
     target.focus({ preventScroll: true });
   }
 
-  const projectId = url.searchParams.get("project") || "";
+  const projectId = partId ? "" : url.searchParams.get("project") || "";
   setFilters(
     projectId,
-    projectId || itemId || tasks.some((task) => task.department)
+    projectId || partId || itemId || tasks.some((task) => task.department)
       ? ""
       : data.personId || "",
   );

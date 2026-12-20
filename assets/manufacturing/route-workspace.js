@@ -21,7 +21,9 @@ export function resumeWorkflow(ctx) {
   const uuid = (id) => /^[a-f0-9-]{36}$/i.test(id || "");
   const batch = query.get("batch"),
     operation = query.get("operation");
-  if (query.get("item") !== ctx.itemId) return null;
+  if (query.has("partId")) {
+    if (!ctx.partsView || ctx.partId !== query.get("partId")) return null;
+  } else if (query.get("item") !== ctx.itemId) return null;
   // A released order owns its own operations. Never open the editable
   // setup behind it, even if both contain the same operation ID.
   const workOrder = query.get("workOrder");
@@ -103,6 +105,7 @@ export function routeWorkspace({
     return !!link && !link.received;
   };
   function startable(op) {
+    if (!ctx.partId && client.state?.project.archived_at) return false;
     const phase = operationStatus(draft.plan.operations, op).bucket;
     return (
       !locked(op) &&

@@ -18,8 +18,9 @@ export function projectDirectory(db, ownerId) {
            AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=parent.id)
         ) AS test_parent_id,
         json_extract(p.overview,'$.developmentTest.status') AS test_status,
-        d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state
+        a.archived_at,d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state
       FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
+      LEFT JOIN engine_project_archives a ON a.project_id=p.id
       LEFT JOIN engine_project_deletions d ON d.project_id=p.id AND d.actor_id=p.owner_id
       WHERE p.owner_id=? AND p.restore_job_id IS NULL
         AND NOT EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id)

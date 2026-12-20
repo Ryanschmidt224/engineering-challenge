@@ -14,7 +14,11 @@ export function libraryReference(ctx, item) {
   const source = state.libraryItems?.find(
     (row) => row.projectId === projectId && row.itemId === itemId,
   );
-  const params = new URLSearchParams({ project: projectId, item: itemId });
+  const params = new URLSearchParams(
+    source?.partId
+      ? { partId: source.partId }
+      : { project: projectId, item: itemId },
+  );
   const usage = node("a", "Where used");
   usage.href = "/items.html?" + params;
   const original = node(
@@ -22,10 +26,9 @@ export function libraryReference(ctx, item) {
     item.fields.variant?.original ? "Open modified item" : "Open original",
     "ui-button",
   );
-  original.href = partHref(
-    { projectId, itemId, occurrenceId: source?.occurrenceId },
-    { details: !!source?.variant },
-  );
+  original.href = partHref(source || { projectId, itemId }, {
+    details: !!source?.variant,
+  });
   const selection = state.selections?.find((row) => row.id === item.id);
   const eligible =
     source?.kind === "part" &&
@@ -37,7 +40,11 @@ export function libraryReference(ctx, item) {
   if (membership) {
     membership.href =
       "/items.html?" +
-      new URLSearchParams({ membership: itemId, project: projectId });
+      new URLSearchParams(
+        source.partId
+          ? { membership: "1", partId: source.partId }
+          : { membership: itemId, project: projectId },
+      );
     membership.title = "Manage the original item's Workshop listing.";
   }
   return { pin, source, usage, original, membership };

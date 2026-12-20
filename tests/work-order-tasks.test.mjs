@@ -12,6 +12,58 @@ import {
 
 const id = () => crypto.randomUUID();
 
+test("an imported design with no placements exposes only work released against its exact company ID", async (t) => {
+  const { db, env, owner, call, projectId, itemId } = await fixture();
+  t.after(() => db.close());
+  const directory = await readDirectory(env, owner.id);
+  const identity = {
+    admin: true,
+    ownerId: owner.id,
+    userId: owner.id,
+    personId: directory.ownerPersonId,
+    directory,
+  };
+  const { partId, occurrenceId } = (await call("/state")).result
+    .libraryItems[0];
+  db.sqlite.exec("SAVEPOINT original_placement");
+  db.sqlite
+    .prepare("DELETE FROM engine_occurrences WHERE project_id=? AND id=?")
+    .run(projectId, occurrenceId);
+  const job = {
+    id: id(),
+    number: "WO-1001",
+    projectId,
+    itemId,
+    partId,
+    fromParts: true,
+    occurrenceId: null,
+    quantity: 4,
+    unit: "pcs",
+    operations: [
+      { id: id(), title: "Mill", source: "in-house", assignee: "Ryan" },
+    ],
+  };
+  const releases = {
+    batches: [],
+    orders: [],
+    revision: id(),
+    workOrders: [
+      job,
+      { ...job, id: id(), occurrenceId: id() },
+      { ...job, id: id(), fromParts: false },
+      { ...job, id: id(), partId: "a".repeat(32) },
+    ],
+  };
+  const { tasks } = await listTasks(db, identity, releases);
+  assert.equal(tasks.length, 1);
+  assert.equal(tasks[0].workOrderId, job.id);
+  assert.equal(tasks[0].partId, partId);
+  assert.equal(tasks[0].occurrenceId, null);
+  db.sqlite.exec("ROLLBACK TO original_placement; RELEASE original_placement");
+  const later = await listTasks(db, identity, releases);
+  assert.deepEqual(later.tasks, tasks);
+});
+
 test("My tasks follows released work orders independently and never advances a setup", async (t) => {
   const { db, env, owner, projectId, itemId, call, revision } = await fixture();
   t.after(() => db.close());

@@ -4,7 +4,7 @@ import {
   stockProduct,
 } from "./inventory-client.js";
 import { usd } from "./purchase-cost.js";
-import { partHref, placementHref } from "./part-links.js";
+import { partHref } from "./part-links.js";
 import { node } from "./workshop-ui.js";
 import { itemEditor, adjustEditor, archiveItem } from "./inventory-editor.js";
 
@@ -53,7 +53,7 @@ function productionLink(item) {
   const target = { ...item, occurrenceId: item.productionOccurrenceId };
   const link = node("a", item.needsReorder ? "Review work order" : "Open part");
   link.href = item.needsReorder
-    ? placementHref(target) + "&" + new URLSearchParams({ reorder: item.id })
+    ? partHref(target) + "&" + new URLSearchParams({ reorder: item.id })
     : partHref(target);
   return link;
 }
@@ -409,12 +409,17 @@ function itemDetail(host, ctx, id) {
     project.href = partHref(item);
     links.append(project);
   }
-  if (ctx.state.stockAliases) {
+  if (ctx.state.stockAliases || ctx.state.partAliases) {
     for (const other of ctx.state.items) {
       if (
         other === item ||
         other.archived ||
-        !sameStockSource(other, item, ctx.state.stockAliases)
+        !sameStockSource(
+          other,
+          item,
+          ctx.state.stockAliases,
+          ctx.state.partAliases,
+        )
       )
         continue;
       links.append(

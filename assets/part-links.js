@@ -1,5 +1,5 @@
-// Until definitions move out of project storage, their lookup key is the
-// original project AND item. A placement link deliberately keeps its context.
+// A placement deliberately opens the build, including its local quantity,
+// status and pinned revision. A part opens the shared definition instead.
 export function placementHref({ projectId, itemId, occurrenceId }) {
   const params = new URLSearchParams({ project: projectId, item: itemId });
   if (occurrenceId) params.set("occurrence", occurrenceId);
@@ -18,11 +18,60 @@ function filters(search) {
 }
 
 export function partHref(row, { details = false, directory } = {}) {
-  const view = new URLSearchParams({ from: "parts" });
+  const view = new URLSearchParams();
+  if (row.partId) view.set("partId", row.partId);
+  view.set("from", "parts");
   if (details) view.set("show", "details");
   const returnTo = filters(directory);
   if (returnTo) view.set("list", returnTo);
-  return placementHref(row) + "&" + view;
+  return (row.partId ? "/project.html?" : placementHref(row) + "&") + view;
+}
+
+// A task or purchase line reopens the exact released job. Even a job for a
+// shared part may have been started against a specific project placement.
+export function manufacturingHref(row) {
+  const href = row.fromParts ? partHref(row) : placementHref(row);
+  const query = new URLSearchParams();
+  if (row.batchId) query.set("batch", row.batchId);
+  else if (row.opId) query.set("operation", row.opId);
+  if (row.workOrderId) query.set("workOrder", row.workOrderId);
+  return href + (query.size ? "&" + query : "");
+}
+
+// Upgrade old direct links and pinned stock links without redirecting a
+// project placement. Never resolve an item by its display number or name.
+export function standaloneSource(state, itemId, url) {
+  const params = url.searchParams;
+  const pin = state.libraryLinks?.find((link) => link.item_id === itemId);
+  const source = state.libraryItems?.find(
+    (row) =>
+      row.projectId === (pin?.source_project_id || state.project.id) &&
+      row.itemId === (pin?.source_item_id || itemId),
+  );
+  if (
+    (pin && !source) ||
+    (params.has("partId") && (pin || source?.partId !== params.get("partId")))
+  )
+    throw Error("This part has moved or is unavailable. Reopen it from Parts.");
+  if (pin && source) {
+    location.replace(
+      partHref(source, {
+        details: params.get("show") === "details",
+        directory: params.get("list") || "",
+      }),
+    );
+    return null;
+  }
+  if (source?.partId) {
+    const canonical = new URL(partHref(source), url);
+    for (const [key, value] of params)
+      if (!["project", "item", "occurrence", "partId", "from"].includes(key))
+        canonical.searchParams.append(key, value);
+    canonical.hash = url.hash;
+    if (canonical.href !== url.href)
+      history.replaceState(history.state, "", canonical);
+  }
+  return source;
 }
 
 export function directoryHref(params) {
