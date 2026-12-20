@@ -24,6 +24,18 @@ export function advanceTask(
   receipt,
   operationId = crypto.randomUUID(),
 ) {
+  if (task.source === "development-test")
+    return request({
+      source: task.source,
+      projectId: task.projectId,
+      action,
+      operationId,
+      expectedRevision: task.revision,
+      ...(action === "assign" && {
+        department: task.department,
+        assigneeId: task.assigneeId,
+      }),
+    });
   if (action === "assign" || action === "claim")
     return request({
       action,

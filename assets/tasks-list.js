@@ -33,6 +33,12 @@ function workLink(task, text) {
       "#orders";
     return link;
   }
+  if (task.source === "development-test") {
+    link.href =
+      "/project.html?" +
+      new URLSearchParams({ project: task.projectId, view: "development" });
+    return link;
+  }
   const query = new URLSearchParams({
     project: task.projectId,
     item: task.itemId,
@@ -67,6 +73,7 @@ function stepDetail(task) {
           date.toLocaleDateString(undefined, { dateStyle: "medium" })
       : "";
   }
+  if (task.source === "development-test") return "";
   if (task.bucket === "upcoming") {
     return task.waitingFor
       ? "Waiting for " + task.waitingFor
@@ -219,7 +226,8 @@ function taskRow(data, task, update) {
   }
   operation.append(title);
   if (purchase) operation.append(orderItems(task));
-  else if (task.batchId) {
+  else if (task.source === "development-test") {
+  } else if (task.batchId) {
     operation.append(
       node(
         "span",

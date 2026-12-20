@@ -1,3 +1,4 @@
+import {developmentDirectory} from "./project-development.js";
 import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
@@ -76,6 +77,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   const [,area,id,action]=path;
   if(method==="PUT"&&area==="files"&&path.length===4&&action==="bytes")return engineJSON(await uploadFile(request,env,owner,project,id));
   if(method==="GET"){
+   if(area==="development"&&path.length===2)return engineJSON({projects:await developmentDirectory(db,owner.id,projectId)});
    if(area==="records"&&path.length===4&&action==="delete-preview")return engineJSON(await recordDeletePreview(db,project,id));
    if(area==="occurrences"&&path.length===4&&action==="delete-preview")return engineJSON(await placementDeletePreview(db,project,id));
    if(area==="steps"&&path.length===4&&action==="delete-preview")return engineJSON(await stepDeletePreview(db,project,id));

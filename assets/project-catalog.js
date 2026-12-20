@@ -6,13 +6,17 @@ import { ownerChoices } from "./website-settings-client.js";
 import { showProjectDeletion } from "./project-delete.js";
 import { projectCategories } from "./project-overview-model.js";
 
-const columns = [
-  ["name", "Project", "name_asc", "name_desc"],
-  ["category", "Category", "category_asc", "category_desc"],
+const metadataColumns = [
   ["modified_at", "Date modified", "modified_asc", "modified_desc"],
   ["created_at", "Date created", "oldest", "newest"],
   ["size_bytes", "Size", "size_asc", "size_desc"],
   ["part_qty", "Part qty", "qty_asc", "qty_desc"],
+];
+const columns = [
+  ["project_number", "Project number", "number_asc", "number_desc"],
+  ["name", "Project", "name_asc", "name_desc"],
+  ["category", "Category", "category_asc", "category_desc"],
+  ...metadataColumns,
 ];
 const hints = {
   size_bytes: "Uploaded files, excluding external links",
@@ -100,6 +104,7 @@ function photo(project, preview = false) {
   return box;
 }
 function description(project, key, full = false) {
+  if (key === "project_number") return projectNumber(project) || "—";
   if (key === "part_qty")
     return (
       qty.format(project.part_qty) +
@@ -113,7 +118,7 @@ function description(project, key, full = false) {
 function metadata(p) {
   const dl = node("dl");
   dl.append(node("dt", "Owner"), node("dd", p.owner_name));
-  for (const [key, label] of columns.slice(2)) {
+  for (const [key, label] of metadataColumns) {
     const term = node("dt", label);
     if (hints[key]) term.title = hints[key];
     dl.append(term, node("dd", description(p, key, true)));
@@ -330,7 +335,11 @@ export function projectCatalog(ctx, projects, create = null) {
       link,
       node(
         "div",
-        [projectNumber(project), project.owner_name].join(" · "),
+        tile
+          ? [projectNumber(project), project.owner_name]
+              .filter(Boolean)
+              .join(" · ")
+          : project.owner_name,
         "muted",
       ),
     );
@@ -343,10 +352,10 @@ export function projectCatalog(ctx, projects, create = null) {
         metadata(project),
       );
     else {
-      card.insertCell().append(main);
-      for (const [key] of columns.slice(1)) {
+      for (const [key] of columns) {
         const td = card.insertCell();
-        td.textContent = description(project, key);
+        if (key === "name") td.append(main);
+        else td.textContent = description(project, key);
         if (key.endsWith("_at")) td.title = description(project, key, true);
       }
     }
@@ -392,7 +401,7 @@ export function projectCatalog(ctx, projects, create = null) {
             ? sort.value === up
               ? down
               : up
-            : ["name", "category"].includes(key)
+            : ["project_number", "name", "category"].includes(key)
               ? up
               : down;
           const left = list.scrollLeft;

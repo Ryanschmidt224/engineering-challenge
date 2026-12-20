@@ -10,6 +10,14 @@ export function projectDirectory(db, ownerId) {
         json_extract(p.overview,'$.shortSummary') AS short_summary,
         json_extract(p.overview,'$.description') AS description,
         coalesce(json_extract(p.overview,'$.category'),'') AS category,
+        (SELECT parent.id FROM engine_projects parent
+         WHERE parent.id=json_extract(p.overview,'$.developmentTest.parentId')
+           AND parent.owner_id=p.owner_id AND parent.restore_job_id IS NULL
+           AND parent.id<>p.id AND json_extract(parent.overview,'$.developmentTest.parentId') IS NULL
+           AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=parent.id)
+           AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=parent.id)
+        ) AS test_parent_id,
+        json_extract(p.overview,'$.developmentTest.status') AS test_status,
         d.id AS deletion_operation_id,d.expected_revision AS deletion_expected_revision,d.state AS deletion_state
       FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
       LEFT JOIN engine_project_deletions d ON d.project_id=p.id AND d.actor_id=p.owner_id

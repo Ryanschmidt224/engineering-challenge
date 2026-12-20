@@ -1,4 +1,8 @@
 import {
+  developmentTasks,
+  updateDevelopmentTask,
+} from "./project-development.js";
+import {
   operationStatus,
   resolveEntry,
 } from "../../assets/manufacturing/workflow.js";
@@ -254,7 +258,10 @@ export async function listTasks(db, identity, inventory) {
     userId,
     displayName: displayName(identity),
     people,
-    tasks: tasks.concat(batchTasks(state, identity, activeParts)),
+    tasks: tasks.concat(
+      batchTasks(state, identity, activeParts),
+      await developmentTasks(db, identity),
+    ),
   };
 }
 export async function updateTask(db, identity, body) {
@@ -531,6 +538,8 @@ export async function handleTasks(request, env) {
       return json(await advanceOrderTask(db, identity, body));
     if (!(await projectEngineSchemaReady(db)))
       return json({ error: "Open Projects before updating tasks." }, 409);
+    if (body?.source === "development-test")
+      return json(await updateDevelopmentTask(db, identity, body));
     return json(await updateTask(db, identity, body));
   } catch (error) {
     if (error.status === 404) return json({ error: "Task unavailable." }, 404);

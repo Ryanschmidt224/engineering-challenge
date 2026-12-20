@@ -1,3 +1,4 @@
+import { developmentNavigation } from "./project-development.js";
 import { projectAttention } from "./project-attention.js";
 import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
@@ -689,6 +690,7 @@ export function renderProjectTree(
     return list;
   }
   children(null, nav);
+  developmentNavigation(ctx, nav);
   const search = projectTreeSearch(tree, rows, (occurrence) => {
     for (const { id } of tree.path(occurrence).slice(0, -1)) {
       if (collapsed.has(id)) expanders.get(id)?.click();
