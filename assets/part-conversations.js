@@ -35,12 +35,12 @@ export function conversationEntry(event, source) {
 
 const pathFor = (id) => "/items/" + id + "/conversations";
 
-function conversationEditor(ctx, item) {
+export function conversationEditor(ctx, item, defaults = {}) {
   const now = new Date();
   const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
-  const draft = { date: today };
+  const draft = { date: today, ...defaults };
   const editor = editable(
     {
       ...ctx,

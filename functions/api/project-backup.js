@@ -169,7 +169,7 @@ export async function restoreProject(request,env,owner,projectId,{asCopy=false}=
  // Interrupted loading leaves a hidden copy that the exact operation can resume.
  const result=await commitProjectCommand(env.WORKSHOP_DB,input,w=>{
   numbers.guard(w);
-  w.require("NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND type IN ('part_released','operation_approved'))",projectId);
+  w.require("NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND type IN ('part_released','operation_approved','part_change'))",projectId);
   w.require("EXISTS(SELECT 1 FROM engine_restore_jobs WHERE id=? AND project_id=? AND actor_id=? AND fingerprint=? AND state='ready' AND row_count=?)",materialized.id,projectId,owner.id,fingerprint,staging.rowCount);
   w.require("(SELECT COUNT(*) FROM engine_restore_rows WHERE job_id=?)=?",materialized.id,staging.rowCount);w.completeRestore(materialized.id);
   return {projectId,restored:true,...(asCopy?{asCopy:true,sourceProjectId:manifest.project.id}:{}),counts:staging.counts,verifiedFiles:complete.size,recovery:{stagingBatches:staging.batches,materializationBatches:materialized.batches,publicationStatements:3,duplicatePartNumbers,detachedItems:p.linked_item_count||0}};

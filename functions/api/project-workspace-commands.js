@@ -1,3 +1,4 @@
+import {formalPending} from "./change-index.js";
 import {latestRelease} from "./part-releases.js";
 import {checkSoftwareSources} from "../../assets/project-code-model.js";
 import {developmentPlan} from "./project-development.js";
@@ -105,6 +106,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  });
 }
 export async function editItem(db,input,project,itemId,data,{revision=false,variantGuard=null}={}){
+ if(revision&&await formalPending(db,project.id,itemId))throw new CommandConflict("Resolve the open changes and use the release checklist to advance this draft.");
  if(revision&&await latestRelease(db,project.id,itemId))throw new CommandConflict("Use Release revision to advance a released part. Save this change in the working draft first.");
  const context=await itemContext(db,project.id,itemId,{occurrenceId:data.occurrenceId,requireOccurrence:true}),before=itemDetails(context.item),oldBuild=buildDetails(context.occurrence);
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);

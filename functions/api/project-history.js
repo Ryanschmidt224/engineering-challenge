@@ -6,6 +6,16 @@ import {expandProjectSnapshot} from "./project-snapshot-values.js";
 import {rows,statement,decode,uuid,ProjectNotFound,addFileLinks,unchangedProject} from "./project-state.js";
 const effectiveType="COALESCE(r.type,e.type)";
 const activitySearch=`CASE
+ WHEN e.type IN ('part_change','part_change_imported') THEN
+  COALESCE(json_extract(e.payload,'$.record.what'),'')||' '||COALESCE(json_extract(e.payload,'$.record.why'),'')||' '||
+  COALESCE(json_extract(e.payload,'$.record.history[#-1].participantName'),'')||' '||COALESCE(json_extract(e.payload,'$.recordedBy'),json_extract(e.payload,'$.record.history[#-1].recordedByName'),'')||' '||
+  COALESCE(json_extract(e.payload,'$.record.history[#-1].note'),'')||' '||
+  CASE json_extract(e.payload,'$.action')
+    WHEN 'inquiry' THEN COALESCE((SELECT group_concat(json_extract(q.value,'$.question')||' '||COALESCE(json_extract(q.value,'$.dimensions'),''),' ') FROM json_each(e.payload,'$.record.questions') q),'')
+    WHEN 'reply' THEN COALESCE((SELECT json_extract(q.value,'$.question')||' '||COALESCE(json_extract(q.value,'$.messages[#-1].note'),'')||' '||
+      COALESCE(json_extract(q.value,'$.messages[#-1].work'),'')||' '||COALESCE(json_extract(q.value,'$.messages[#-1].alternative'),'')
+      FROM json_each(e.payload,'$.record.questions') q WHERE json_extract(q.value,'$.id')=json_extract(e.payload,'$.record.history[#-1].questionId')),'')
+    ELSE '' END
  WHEN e.type IN ('operation_approved','operation_approval_imported') THEN
   COALESCE(json_extract(e.payload,'$.approvedBy'),'')||' '||COALESCE(json_extract(e.payload,'$.note'),'')
  WHEN e.type IN ('part_released','part_release_imported') THEN COALESCE(json_extract(e.payload,'$.releasedBy'),'')
@@ -16,17 +26,20 @@ const activitySearch=`CASE
 const searchText=`lower(COALESCE(r.title,e.title)||' '||CASE WHEN r.id IS NULL THEN e.summary ELSE '' END||' '||i.name||' '||i.part_number||' '||COALESCE(json_extract(e.payload,'$.source.part_number'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whatChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.whyChanged'),'')||' '||COALESCE(json_extract(e.payload,'$.entryDetails.notes'),'')||' '||${activitySearch}||' '||COALESCE(json_extract(e.payload,'$.reason'),'')||' '||COALESCE(json_extract(e.payload,'$.label'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(r.fields)),'')||' '||COALESCE(json_extract(e.payload,'$.record_edit.before.title'),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.before.fields')),'')||' '||COALESCE((SELECT group_concat(value,' ') FROM json_each(e.payload,'$.record_edit.after.fields')),'')||' '||COALESCE((SELECT group_concat(COALESCE(json_extract(value,'$.label'),'')||' '||COALESCE(json_extract(value,'$.before.value'),'')||' '||COALESCE(json_extract(value,'$.after.value'),''),' ') FROM json_each(e.payload,'$.changes')),''))`;
 // Reserve the existing revisions filter for editable draft history.
 const releaseEvents=["part_released","part_release_imported","operation_approved","operation_approval_imported"];
+const changeEvents=["part_change","part_change_imported"];
 const filterTypes={
- revisions:["revision"],releases:releaseEvents,conversations:["conversation"],
+ revisions:["revision"],releases:releaseEvents,part_changes:changeEvents,conversations:["conversation"],
  instruction_revisions:["instruction_revision"],archives:["archived","removed"],
- activity:[...releaseEvents,"conversation","cad_sent","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","test","problem","note","change_note","file_replaced","restored","step_retired","step_restored"],
+ activity:[...releaseEvents,...changeEvents,"conversation","cad_sent","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","test","problem","note","change_note","file_replaced","restored","step_retired","step_restored"],
  tests:["test"],problems:["problem"],notes:["note"],
- changes:[...releaseEvents,"conversation","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","archived","revision","change_note","file_replaced","removed","restored","step_retired","step_restored"]
+ changes:[...releaseEvents,...changeEvents,"conversation","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","archived","revision","change_note","file_replaced","removed","restored","step_retired","step_restored"]
 };
 // Keep release packages out of result lists. Open the event for its evidence.
 const listColumns=`e.id,e.project_id,e.item_id,e.type,e.title,e.summary,e.created_at,
  CASE WHEN e.type IN ('part_released','part_release_imported')
    THEN json_object('level',json_extract(e.payload,'$.level'),'source',json_extract(e.payload,'$.source'))
+   WHEN e.type IN ('part_change','part_change_imported')
+   THEN json_object('changeId',json_extract(e.payload,'$.changeId'),'action',json_extract(e.payload,'$.action'),'source',json_extract(e.payload,'$.source'))
    ELSE e.payload END AS payload`;
 function cursorValue(value){
  if(!value)return null;

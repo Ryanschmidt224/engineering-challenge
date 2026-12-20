@@ -1,3 +1,4 @@
+import { changeHref } from "./change-client.js";
 import { conversationEntry } from "./part-conversations.js";
 import { releaseHref, releaseSource } from "./part-release-status.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -8,6 +9,7 @@ import {
   partLabel,
   recordLabels,
   cadFileLabel,
+  revisionLetter,
   revisionEventTitle,
 } from "./project-presentation.js";
 import {
@@ -43,6 +45,8 @@ export const eventLabels = {
   archived: "Archived",
   cad_sent: "Vendor history",
   conversation: "Change log",
+  part_change: "Part change",
+  part_change_imported: "Imported change history",
   part_released: "Released revision",
   part_release_imported: "Imported release history",
   operation_approved: "Manufacturing review",
@@ -85,6 +89,77 @@ function entryCard(entry, select) {
   row.dataset.eventId = entry.id;
   return row;
 }
+// Show the specific action as recorded. A copied archive has no authority
+// to direct the visitor to a live request, even if the original ID exists.
+function changeEvidence(ctx, event, attachments) {
+  const change = event.payload.record;
+  const entry = change.history.at(-1);
+  const source =
+    event.type === "part_change" && releaseSource(ctx, { id: event.item_id });
+  const open = node("a", "Open part change");
+  if (source?.partId)
+    open.href = changeHref(source.partId, { change: change.id });
+  const evidence = [
+    ["Recorded", new Date(event.created_at).toLocaleString()],
+    ["Participant", entry.participantName],
+    ["Recorded by", event.payload.recordedBy || entry.recordedByName],
+    [
+      "At request",
+      (change.releaseId ? "Released " : "Draft ") +
+        revisionLetter(change.level),
+    ],
+    ["Issued revision", revisionLetter(change.issuedLevel)],
+    ["Change", change.what],
+    ["Why", change.why],
+    ["Note", entry.note],
+    ["Action", change.actions.find((row) => row.id === entry.actionId)?.text],
+    [
+      "Decision",
+      entry.resolution === "adjust"
+        ? "Adjust the plan"
+        : entry.resolution === "proceed"
+          ? "Proceed as planned"
+          : null,
+    ],
+  ];
+  if (entry.action === "inquiry" || entry.action === "reply") {
+    for (const q of change.questions) {
+      if (entry.action === "reply" && entry.questionId !== q.id) continue;
+      evidence.push(
+        ["Question for", q.personName],
+        ["Question", q.question],
+        ["Dimensions", q.dimensions],
+      );
+      const answer = entry.action === "reply" && q.messages[entry.messageIndex];
+      if (answer)
+        evidence.push(
+          [
+            "Reply",
+            {
+              none: "No changes needed",
+              changes: "Changes expected",
+              info: "More information requested",
+              response: "Details provided",
+              ask: "Follow-up question",
+            }[answer.answer],
+          ],
+          ["Message", answer.note],
+          ["Work needed", answer.work],
+          [
+            "Work time",
+            answer.duration != null
+              ? answer.duration + " " + answer.unit
+              : null,
+          ],
+          ["Additional workdays", answer.days],
+          ["Proposed alternative", answer.alternative],
+        );
+    }
+  }
+  for (const file of attachments) evidence.push(["Image", fileLink(ctx, file)]);
+  if (open.href) evidence.push(["Request", open]);
+  return information(eventLabels[event.type], evidence);
+}
 export async function showEvent(ctx, id, container) {
   const detail = await ctx.client.request(
       "/" + ctx.projectId + "/history/" + id,
@@ -114,6 +189,11 @@ export async function showEvent(ctx, id, container) {
       "muted",
     ),
   );
+  if (["part_change", "part_change_imported"].includes(event.type)) {
+    body.append(changeEvidence(ctx, event, attachments));
+    container.replaceChildren(body);
+    return detail;
+  }
   const released = ["part_released", "part_release_imported"].includes(
     event.type,
   );
@@ -891,6 +971,10 @@ export function createHistoryView(ctx, memo) {
                   { value: "changes", label: "Change notes and file changes" },
                   { value: "notes", label: "Notes and photos" },
                   { value: "conversations", label: "Conversations" },
+                  {
+                    value: "part_changes",
+                    label: "Inquiries and change requests",
+                  },
                   {
                     value: "releases",
                     label: "Released revisions and reviews",

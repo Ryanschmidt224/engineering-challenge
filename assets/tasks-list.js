@@ -4,6 +4,7 @@ import { lineTitle } from "./purchase-dialog.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
 import { featureVisibility } from "./feature-visibility.js";
+import { changeHref } from "./change-client.js";
 import { manufacturingHref } from "./part-links.js";
 
 const { button } = window.BSUI;
@@ -209,6 +210,21 @@ function taskRow(data, task, update) {
           : "Prototype · Draft " + revisionLetter(task.draftLevel),
       ),
     );
+  if (data.admin && !purchase && task.partId) {
+    part.append(
+      button(
+        "Request a change",
+        () =>
+          location.assign(
+            changeHref(task.partId, {
+              newChange: "request",
+              ...(task.opId && { opId: task.opId }),
+            }),
+          ),
+        { variant: "quiet", small: true },
+      ),
+    );
+  }
   if (purchase && task.reference)
     part.append(node("span", "Ref. " + task.reference));
 

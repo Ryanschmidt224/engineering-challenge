@@ -8,7 +8,7 @@ Open **Tasks → My Responsibilities** or follow a person’s link in Website se
 - Existing projects start with their project owner. A unique name or alias resolves to the person. An unmatched owner stays visible for review. Part and operation ownership starts unassigned. Assignment to an operator or department is independent.
 - Select a row to inspect its flags and activity. Open a part to see its original design and history. An operation link opens its specific setup. A released order keeps its own route and operator.
 - Transfer a project on its own or explicitly include parts held by its outgoing owner. Check the affected projects for each shared part. For a bulk transfer, review every selected row, including selections made on another tab. Flags stay on the record. Completed transfers retain the former and new owner, actor, date and optional note.
-- Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. [Design releases and operation approvals](PART_RELEASES.md) are available on the part. Formal change requests and concern routing are later work.
+- Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. [Design releases and operation approvals](PART_RELEASES.md) are available on the part. Filter by **Open changes** or **Open inquiries** to find [part changes](PART_CHANGES.md). Pending owner decisions follow a transfer. Earlier decisions retain the recorded participant.
 
 ## Parts and projects
 

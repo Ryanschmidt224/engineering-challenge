@@ -10,6 +10,11 @@ export function releaseSource(ctx, item) {
   );
 }
 
+export function controlledDraft(ctx, item) {
+  const source = releaseSource(ctx, item);
+  return !!(source?.release || source?.changeCounts?.changes);
+}
+
 export function releaseHref(source, releaseId) {
   const directory = new URLSearchParams(location.search).get("list");
   return (

@@ -1,3 +1,5 @@
+import { releaseChanges } from "./part-changes.js";
+import { pendingManufacture } from "./change-index.js";
 import { operationVersions } from "./release-operations.js";
 import { matchesPin } from "./release-pins.js";
 import { validateReleaseSize } from "./release-backup.js";
@@ -105,7 +107,15 @@ async function releasedChildren(db, projectId, dependencies) {
   );
 }
 
-export async function releasePart(db, input, project, itemId, body, owner) {
+export async function releasePart(
+  db,
+  input,
+  project,
+  itemId,
+  body,
+  owner,
+  env,
+) {
   const partId = await original(db, project.id, itemId);
   const whatChanged = text(body.whatChanged, 5000, "What changed", true),
     whyChanged = text(body.whyChanged, 5000, "Why it changed", true);
@@ -114,6 +124,7 @@ export async function releasePart(db, input, project, itemId, body, owner) {
     requireOccurrence: true,
   });
   const level = item.revision_level;
+  const changes = await releaseChanges(db, env, project, item, body, owner);
   const capture = await captureProjectPart(db, project, item, occurrence);
   const frozen = await releasePackage(
     db,
@@ -140,6 +151,7 @@ export async function releasePart(db, input, project, itemId, body, owner) {
   );
   const reviews = await operationVersions(db, project, item, frozen);
   const payload = {
+    ...changes?.evidence,
     operationVersions: reviews.versions,
     partId,
     level,
@@ -179,6 +191,7 @@ export async function releasePart(db, input, project, itemId, body, owner) {
       payload,
       whatChanged.slice(0, 300),
     );
+    changes?.write(w, releaseId);
     addFileLinks(w, project.id, { event_id: releaseId }, frozen.files);
     w.update(
       "engine_items",
@@ -310,6 +323,13 @@ export async function releaseDetail(db, projectId, itemId, releaseId) {
   const saved = await savedRelease(db, projectId, itemId, releaseId);
   if (!saved) throw new ProjectNotFound("Release not found.");
   saved.snapshot = await expandProjectSnapshot(db, projectId, saved.snapshot);
+  if (saved.changeIds && !saved.imported)
+    saved.pendingActions = await pendingManufacture(
+      db,
+      projectId,
+      itemId,
+      releaseId,
+    );
   return saved;
 }
 
@@ -331,6 +351,15 @@ export async function approveOperation(
     throw new CommandConflict("Imported history cannot authorize production.");
   const op = saved.operations.find((row) => row.id === opId);
   if (!op) throw Error("Select an operation on the released plan.");
+  if (
+    saved.changeIds &&
+    (await pendingManufacture(db, project.id, itemId, releaseId)).some(
+      (a) => !a.opId || a.opId === opId,
+    )
+  )
+    throw new CommandConflict(
+      "Complete the pending change actions for this operation before approval.",
+    );
   if (op.approvedAt)
     throw new CommandConflict(
       "This operation is already approved for this revision.",
@@ -419,6 +448,20 @@ export async function productionRelease(db, project, item, revisions) {
     );
   if (saved.partId !== source.part_id)
     throw new CommandConflict("The release does not match this part.");
+  if (
+    saved.changeIds &&
+    (
+      await pendingManufacture(
+        db,
+        source.projectId,
+        source.itemId,
+        saved.releaseId,
+      )
+    ).length
+  )
+    throw new CommandConflict(
+      "Complete the change actions due before manufacture for this revision.",
+    );
   if (saved.operations.some((op) => !op.approvedAt))
     throw new CommandConflict(
       "Review and approve each operation on released revision " +

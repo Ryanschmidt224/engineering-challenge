@@ -1,8 +1,12 @@
 import { beginActivity } from "./activity-feedback.js";
+import { attachChanges } from "./change-queue.js";
+import { changeShortcuts } from "./tasks-changes.js";
 import { dataTable } from "./data-table.js";
 import { requestResult } from "./request-result.js";
 import { node, actions } from "./workshop-ui.js";
 import {
+  attention,
+  changeLink,
   control,
   identity,
   levels,
@@ -44,9 +48,14 @@ function route(person, kind) {
 export async function showResponsibilities(main) {
   document.title = "My Responsibilities — Building Schmidt";
   const finish = beginActivity(main, "Loading responsibilities…");
-  let data;
+  const shortcuts = changeShortcuts();
+  let data, queue;
   try {
-    data = await requestResult(endpoint, options);
+    [data, queue] = await Promise.all([
+      requestResult(endpoint, options),
+      shortcuts.refresh(() => null),
+    ]);
+    attachChanges(data.records, queue?.scopes || []);
   } finally {
     finish();
   }
@@ -74,10 +83,14 @@ export async function showResponsibilities(main) {
     back = node("a", "Tasks", "ui-button"),
     refresh = button("Refresh", () => location.reload());
   back.href = "/tasks.html";
-  heading.append(node("h1", "My Responsibilities"), actions(back, refresh));
+  heading.append(
+    node("h1", "My Responsibilities"),
+    actions(back, shortcuts.questions, shortcuts.changes, refresh),
+  );
   error.setAttribute("role", "alert");
   message.setAttribute("role", "status");
-  notice.append(error, message);
+  const unavailable = node("p", "", "muted");
+  notice.append(error, message, unavailable);
   const mine = data.people.find((p) => p.id === data.personId);
   const signedIn = node(
     "p",
@@ -111,6 +124,8 @@ export async function showResponsibilities(main) {
   );
   flags.add(new Option("All records", ""));
   flags.add(new Option("Open flags", "open"));
+  flags.add(new Option("Open changes", "changes"));
+  flags.add(new Option("Open inquiries", "inquiries"));
   flags.add(new Option("Review needed", "review"));
   for (const level of levels) flags.add(new Option(timing[level], level));
   flags.add(new Option("No open flags", "none"));
@@ -136,7 +151,7 @@ export async function showResponsibilities(main) {
     const owned = data.records.filter(matchesPerson);
     const first = owned.sort(
       (a, b) =>
-        priority(a) - priority(b) ||
+        attention(a) - attention(b) ||
         Object.keys(kinds).indexOf(a.kind) - Object.keys(kinds).indexOf(b.kind),
     )[0];
     kind = first?.kind || "part";
@@ -223,6 +238,8 @@ export async function showResponsibilities(main) {
       );
       data = latest;
       pending = null;
+      queue = await shortcuts.refresh(() => null);
+      attachChanges(data.records, queue?.scopes || []);
       populate(person.value, project.value);
       if (action.action === "transfer") {
         selected.clear();
@@ -304,13 +321,15 @@ export async function showResponsibilities(main) {
           ? row.projectId === project.value
           : row.uses.some((use) => use.projectId === project.value))) &&
       (!flags.value ||
-        (flags.value === "review"
-          ? row.needsReview
-          : flags.value === "open"
-            ? row.flags.length
-            : flags.value === "none"
-              ? !row.flags.length
-              : row.flags.some((flag) => flag.level === flags.value))) &&
+        (["changes", "inquiries"].includes(flags.value)
+          ? row[flags.value].length
+          : flags.value === "review"
+            ? row.needsReview
+            : flags.value === "open"
+              ? row.flags.length
+              : flags.value === "none"
+                ? !row.flags.length
+                : row.flags.some((flag) => flag.level === flags.value))) &&
       (!term ||
         [
           identity(row),
@@ -320,6 +339,8 @@ export async function showResponsibilities(main) {
           owner(row),
           usedIn(row),
           ...row.flags.map((f) => f.note),
+          ...row.changes.map((entry) => entry.what),
+          ...row.inquiries.map((entry) => entry.what),
         ]
           .join(" ")
           .toLocaleLowerCase()
@@ -333,6 +354,10 @@ export async function showResponsibilities(main) {
     );
   }
   function render() {
+    shortcuts.render(person.value);
+    unavailable.textContent = queue
+      ? ""
+      : "Change counts unavailable. Refresh to try again.";
     const path = route(person.value, kind);
     if (location.pathname + location.search !== path)
       history.replaceState(null, "", path);
@@ -373,7 +398,7 @@ export async function showResponsibilities(main) {
       (a, b) =>
         (value
           ? direction * compare(value(a), value(b))
-          : priority(a) - priority(b)) ||
+          : attention(a) - attention(b)) ||
         compare(a.number, b.number) ||
         compare(a.name, b.name),
     );
@@ -497,8 +522,14 @@ export async function showResponsibilities(main) {
           if (row.partName) name.append(node("div", row.partName, "muted"));
           return name;
         }
-        if (label === "Next step")
-          return node("div", read(row), "responsibility-next");
+        if (label === "Next step") {
+          const next = node("div", "", "responsibility-next");
+          const record = row.changes[0] || row.inquiries[0];
+          if (record && priority(row) !== 0)
+            next.append(changeLink(row, record));
+          else next.textContent = read(row);
+          return next;
+        }
         return read(row) || "—";
       });
       const tr = table.append([select, ...cells]);

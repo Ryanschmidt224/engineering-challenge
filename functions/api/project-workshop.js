@@ -1,3 +1,4 @@
+import { formalPending } from "./change-index.js";
 import { latestRelease } from "./part-releases.js";
 import { scopeWorkshopOrigins } from "./project-selection-uses.js";
 import { workshopCost } from "../../assets/cost-model.js";
@@ -476,7 +477,9 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
       },
     },
     level = item.revision_level || 1,
-    managed = !!(await latestRelease(db, project.id, itemId)),
+    managed =
+      !!(await latestRelease(db, project.id, itemId)) ||
+      (await formalPending(db, project.id, itemId)),
     nextLevel = managed ? level : level + 1,
     evidence = await entryEvidence(db, project, data),
     capture = await captureProjectPart(db, project, item, occurrence),

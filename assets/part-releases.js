@@ -1,3 +1,5 @@
+import { checklistEditor } from "./change-checklist.js";
+import { loadChanges, personName } from "./change-client.js";
 import { beginActivity } from "./activity-feedback.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { conversationSection } from "./part-conversations.js";
@@ -11,7 +13,10 @@ import {
 } from "./release-sources.js";
 import { checkbox, field, node } from "./workshop-ui.js";
 
-function releaseDialog(ctx, item, source, trigger) {
+export async function releaseDialog(ctx, item, source, trigger) {
+  source ||= releaseSource(ctx, item);
+  if (!source || source.archived)
+    return ctx.notify("Open the original part to release a revision.");
   const { client, projectId } = ctx,
     draft = revisionLetter(item.revision_level || 1),
     next = revisionLetter((item.revision_level || 1) + 1),
@@ -20,7 +25,7 @@ function releaseDialog(ctx, item, source, trigger) {
     hasManufacturingDraft(client) ||
     client.hasPendingChanges ||
     trigger
-      .closest(".project-part-page")
+      ?.closest(".project-part-page")
       ?.querySelector("[data-unsaved-page-edit]")
   ) {
     ctx.notify(
@@ -41,14 +46,71 @@ function releaseDialog(ctx, item, source, trigger) {
     );
     return;
   }
+  let token = client.state.project.revision;
+  let scope;
+  if (trigger) trigger.disabled = true;
+  try {
+    scope = await loadChanges(ctx, item);
+    if (
+      scope.revision !== token ||
+      token !== client.state.project.revision ||
+      !client.state.items.includes(item) ||
+      client.hasPendingChanges
+    )
+      throw Error(
+        "Reopen the part to review the current draft before releasing.",
+      );
+  } catch (error) {
+    ctx.notify(error.message);
+    return;
+  } finally {
+    if (trigger) trigger.disabled = false;
+  }
+  const accepted = scope.records.filter(
+    (record) => record.state === "accepted",
+  );
+  const needsDecision = scope.records.some((record) =>
+    ["requested", "details"].includes(record.state),
+  );
+  if (!accepted.length && needsDecision)
+    return ctx.notify("Review the pending change requests before releasing.");
+  if (accepted.length && !scope.checklist)
+    return ctx.notify("Reopen the part to load its release checklist.");
+  const hold = needsDecision
+    ? "Review the pending change requests before releasing."
+    : accepted.some((record) => record.concerns.some((row) => !row.resolution))
+      ? "Review the open concerns before releasing."
+      : accepted.some((record) =>
+            record.actions.some(
+              (action) => action.due === "release" && !action.done,
+            ),
+          )
+        ? "Finish the actions due before release."
+        : "";
+  const summary = (key) =>
+    accepted
+      .map((row) => row[key])
+      .filter(Boolean)
+      .join("\n");
   const what = field(
       "What changed",
-      current ? "" : "Initial release",
+      summary("what") || (current ? "" : "Initial release"),
       () => {},
       { type: "textarea", required: true },
     ),
-    why = field("Why", "", () => {}, { type: "textarea", required: true }),
-    confirm = checkbox("Confirm release of revision " + draft, false, () => {}),
+    why = field("Why", summary("why"), () => {}, {
+      type: "textarea",
+      required: true,
+    }),
+    confirm = checkbox(
+      (scope.checklist
+        ? "Record " +
+          personName(scope, scope.ownerId) +
+          "’s approval and confirm release of revision "
+        : "Confirm release of revision ") + draft,
+      false,
+      () => {},
+    ),
     uploads = node("div", "", "part-release-uploads"),
     controls = [],
     copies = new WeakMap();
@@ -104,7 +166,39 @@ function releaseDialog(ctx, item, source, trigger) {
     return;
   }
 
+  const owner = {
+    participantId: scope.ownerId,
+    routingVersion: scope.routingVersion,
+  };
+  const saveChecklist = async (checklist) => {
+    editor.uploadBusy(true);
+    try {
+      const result = await client.write(
+        projectId,
+        "/items/" + item.id + "/changes",
+        "POST",
+        {
+          action: "checklist",
+          changeId: scope.checklist.changeIds[0],
+          ...owner,
+          checklist,
+        },
+        token,
+      );
+      token = result.revision;
+      editor.acceptOwnWrites(token);
+    } finally {
+      editor.uploadBusy(false);
+    }
+  };
+  const checklist = scope.checklist
+    ? checklistEditor(scope, saveChecklist, () => {
+        confirm.firstChild.checked = false;
+        editor.error.textContent = "";
+      })
+    : null;
   const collect = () => {
+    if (hold) throw Error(hold);
     const files = controls.flatMap(({ input, source }) =>
       Array.from(input.files, (file) => ({ file, source })),
     );
@@ -115,10 +209,18 @@ function releaseDialog(ctx, item, source, trigger) {
     const whatChanged = what.lastChild.value.trim(),
       whyChanged = why.lastChild.value.trim();
     if (!whatChanged || !whyChanged) throw Error("Enter what changed and why.");
-    return { whatChanged, whyChanged, files };
+    if (whatChanged.length > 5000 || whyChanged.length > 5000)
+      throw Error(
+        "Summarize the changes and reasons in 5,000 characters each.",
+      );
+    return {
+      whatChanged,
+      whyChanged,
+      files,
+      approval: checklist ? { ...owner, checklist: checklist.collect() } : {},
+    };
   };
-  let token = client.state.project.revision;
-  const save = async ({ whatChanged, whyChanged, files }) => {
+  const save = async ({ whatChanged, whyChanged, files, approval }) => {
     const fileIds = [];
     try {
       for (const { file, source } of files) {
@@ -142,6 +244,7 @@ function releaseDialog(ctx, item, source, trigger) {
           whatChanged,
           whyChanged,
           fileIds,
+          ...approval,
         },
         token,
       );
@@ -190,6 +293,8 @@ function releaseDialog(ctx, item, source, trigger) {
     what,
     why,
     uploads,
+    ...(checklist ? [checklist.root] : []),
+    ...(hold ? [node("p", hold, "error")] : []),
     confirm,
   );
 }

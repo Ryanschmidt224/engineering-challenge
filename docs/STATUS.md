@@ -2,6 +2,8 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+[Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **Tasks → My questions** or **Tasks → Changes**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
+
 [Released revisions](PART_RELEASES.md) stay available while the next draft changes. Use **Revisions / History** on the original part to release a design or log a conversation. New production on an issued design requires its own operation reviews. Existing orders keep their saved versions. Earlier draft letters stay unchanged.
 
 **Tasks → My Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.

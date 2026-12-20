@@ -1,4 +1,5 @@
 import { departmentNames, departmentKey } from "./manufacturing/departments.js";
+import { changeShortcuts, showChangeTasks } from "./tasks-changes.js";
 import { taskFilter } from "./task-routing.js";
 import { node } from "./workshop-ui.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -192,13 +193,20 @@ function showBoard(initial) {
     stale = false;
   let generation = 0,
     feedbackTimer;
+  const links = data.admin ? changeShortcuts() : null;
+  const personId = () => person.selectedId;
   if (data.admin) {
     main.querySelector("h1").textContent = "Tasks";
-    const responsibilities = node("a", "My Responsibilities", "ui-button");
-    responsibilities.href = "/tasks.html?view=responsibilities";
     const actions = node("div", "", "actions");
     refresh.replaceWith(actions);
-    actions.append(responsibilities, refresh);
+    actions.append(
+      links.questions,
+      links.changes,
+      links.responsibilities,
+      refresh,
+    );
+    main.querySelector(".tasks-heading").after(links.notification);
+    links.refresh(personId);
     initSiteHeader();
   } else {
     byId("person").parentElement.remove();
@@ -343,6 +351,7 @@ function showBoard(initial) {
   }
 
   function render() {
+    links?.render(personId());
     const mine = tasks.filter(
       (task) => task.assigneeId === data.personId && isNewTask(data, task),
     ).length;
@@ -460,6 +469,7 @@ function showBoard(initial) {
         latest.personId !== data.personId
       )
         return resetSession();
+      links?.refresh(personId);
       stale = false;
       error.textContent = "";
       if (manual || JSON.stringify(data) !== JSON.stringify(latest)) {
@@ -701,10 +711,13 @@ async function start() {
   } finally {
     finish();
   }
-  if (
-    data.admin &&
-    new URLSearchParams(location.search).get("view") === "responsibilities"
-  ) {
+  const view = new URLSearchParams(location.search).get("view");
+  if (data.admin && ["questions", "changes"].includes(view)) {
+    initSiteHeader();
+    applyFeatureVisibility(data.visibility);
+    return showChangeTasks(main, view);
+  }
+  if (data.admin && view === "responsibilities") {
     initSiteHeader();
     applyFeatureVisibility(data.visibility);
     try {

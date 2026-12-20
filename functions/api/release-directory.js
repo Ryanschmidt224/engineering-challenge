@@ -1,3 +1,4 @@
+import { currentHeads, headJoin } from "./change-index.js";
 import { matchesPin } from "./release-pins.js";
 import { statement } from "./project-state.js";
 
@@ -7,7 +8,14 @@ import { statement } from "./project-state.js";
 export function directoryReleases(db, ownerId, projectId) {
   return statement(
     db,
-    `WITH ranked AS (
+    `WITH heads AS (${currentHeads("p.owner_id=?")}),
+  outstanding AS (
+    SELECT h.project_id,h.item_id,json_extract(e.payload,'$.record.issuedReleaseId') AS releaseId,COUNT(*) AS pending
+    ${headJoin} JOIN json_each(e.payload,'$.record.actions') a
+    WHERE json_extract(e.payload,'$.record.state')='released'
+      AND json_extract(a.value,'$.due')='manufacture' AND json_extract(a.value,'$.done') IS NOT 1
+    GROUP BY h.project_id,h.item_id,json_extract(e.payload,'$.record.issuedReleaseId')
+  ),ranked AS (
     SELECT e.project_id,e.item_id,e.id,json_extract(e.payload,'$.level') AS level,
     row_number() OVER (PARTITION BY e.project_id,e.item_id ORDER BY json_extract(e.payload,'$.level') DESC) AS rank
     FROM engine_events e JOIN engine_projects p ON p.id=e.project_id
@@ -18,6 +26,7 @@ export function directoryReleases(db, ownerId, projectId) {
       AND l.source_revision=r.level) AS here FROM ranked r
   )
   SELECT r.project_id,r.item_id,r.rank,e.id AS releaseId,r.level,e.created_at AS createdAt,
+    pending.pending AS pendingActions,
     json_extract(e.payload,'$.releasedBy') AS releasedBy,
     json_extract(e.payload,'$.snapshot.item.name') AS name,
     json_extract(e.payload,'$.snapshot.item.short_name') AS short_name,
@@ -31,9 +40,11 @@ export function directoryReleases(db, ownerId, projectId) {
     (SELECT COUNT(*) FROM engine_events a WHERE a.project_id=r.project_id AND a.item_id=r.item_id
        AND a.type='operation_approved' AND json_extract(a.payload,'$.releaseId')=r.id) AS approved
   FROM needed r JOIN engine_events e ON e.project_id=r.project_id AND e.id=r.id
+  LEFT JOIN outstanding pending ON pending.project_id=r.project_id AND pending.item_id=r.item_id AND pending.releaseId=r.id
   LEFT JOIN engine_item_links l ON l.project_id=? AND l.source_project_id=r.project_id AND l.source_item_id=r.item_id AND l.source_revision=r.level
   LEFT JOIN engine_items i ON i.project_id=l.project_id AND i.id=l.item_id
   WHERE r.rank=1 OR l.item_id IS NOT NULL`,
+    ownerId,
     ownerId,
     projectId,
     projectId,
@@ -51,6 +62,7 @@ export function releaseLookup(rows) {
     templates,
     original,
     required,
+    pendingActions,
     approved,
     issuedItem,
     localName,
@@ -65,7 +77,8 @@ export function releaseLookup(rows) {
     const key = project_id + "/" + item_id;
     const saved = {
       ...release,
-      approved: required === approved,
+      approved: required === approved && !pendingActions,
+      ...(pendingActions && { pendingActions }),
       ...(plan && {
         manufacturing: JSON.parse(plan),
         templates: JSON.parse(templates),

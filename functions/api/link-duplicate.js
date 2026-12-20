@@ -38,6 +38,12 @@ async function dependencies(db, project, row, original) {
       JSON.stringify([row.item_id, row.id]),
       true,
     )),
+    // Even closed requests can be resubmitted or converted. A local
+    // request cannot move to a different identity by linking a duplicate.
+    {
+      sql: "NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND item_id=? AND type='part_change')",
+      values: pair,
+    },
     {
       sql: `NOT EXISTS(SELECT 1 FROM engine_item_links WHERE (project_id=? AND item_id=?)
         OR (source_project_id=? AND source_item_id=?))`,

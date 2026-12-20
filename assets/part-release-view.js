@@ -1,3 +1,4 @@
+import { savedChecklist } from "./change-checklist.js";
 import { documentSource } from "./release-sources.js";
 import { releaseHref, releaseSource } from "./part-release-status.js";
 import { editable } from "./project-editors.js";
@@ -359,6 +360,7 @@ export async function showRelease(ctx, item, main, actions, id) {
       latest.href = releaseHref(source, source.release.releaseId);
       main.append(latest);
     }
+    if (release.checklist) main.append(savedChecklist(release, source));
     if (release.operations.length) main.append(reviews(ctx, release));
     main.append(releaseFiles(ctx, release));
     const part = window.BSUI.section({
