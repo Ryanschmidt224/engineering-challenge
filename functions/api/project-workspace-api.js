@@ -1,4 +1,5 @@
 import {developmentDirectory} from "./project-development.js";
+import {renumberPreview,renumberProject} from "./project-renumber.js";
 import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
@@ -75,6 +76,11 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   const project=await ownedProject(db,projectId,owner.id);
   if(input)expectedProject(project,input);
   const [,area,id,action]=path;
+  if(area==="renumber"&&path.length===2){
+   if(method==="GET")return engineJSON(await renumberPreview(db,project));
+   if(method==="POST")return engineJSON(await renumberProject(db,input,project,body));
+   return engineJSON({error:"Method not allowed"},405);
+  }
   if(method==="PUT"&&area==="files"&&path.length===4&&action==="bytes")return engineJSON(await uploadFile(request,env,owner,project,id));
   if(method==="GET"){
    if(area==="development"&&path.length===2)return engineJSON({projects:await developmentDirectory(db,owner.id,projectId)});

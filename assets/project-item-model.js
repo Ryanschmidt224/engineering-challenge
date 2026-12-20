@@ -1,4 +1,5 @@
 import { normalizeVariant, variantSummary } from "./part-variant-model.js";
+import { usesExtendedNumbers } from "./project-numbering.js";
 import { normalizeCost, costRows } from "./cost-model.js";
 import { normalizeCadLinks, cadLinkSummary } from "./cad-link-model.js";
 import { codeSetupFields, normalizeCodeDetails } from "./project-code-model.js";
@@ -270,8 +271,17 @@ export function normalizeOccurrence(input = {}) {
     hidden: boolean(input.hidden, "Hidden in tree"),
   };
 }
-export function allocatePartNumber(numbering, reserved, assembly = false) {
+export function allocatePartNumber(
+  numbering,
+  reserved,
+  assembly = false,
+  series = "project",
+) {
   plain(numbering, "Numbering");
+  if (series === "general" && !assembly)
+    numbering = { prefix: "IT", digits: 4, extended: true };
+  else if (series !== "project" && !(series === "main" && assembly))
+    throw Error("Choose a valid number series for this item.");
   const prefix = text(
       numbering.prefix === undefined ? "NR" : numbering.prefix,
       "Number prefix",
@@ -289,10 +299,16 @@ export function allocatePartNumber(numbering, reserved, assembly = false) {
       ),
     ),
   );
-  // Assemblies reserve 1–99. Search holes without changing any existing number.
+  if (series === "main") {
+    const main = prefix + "0".repeat(digits);
+    if (used.has(projectNumberKey(main)))
+      throw Error("The main assembly number is already reserved.");
+    return main;
+  }
+  const firstPart = usesExtendedNumbers(numbering) ? 1000 : 100;
   for (
-    let sequence = assembly ? 1 : 100;
-    sequence <= (assembly ? 99 : 100 + used.size);
+    let sequence = assembly ? 1 : firstPart;
+    sequence <= (assembly ? firstPart - 1 : firstPart + used.size);
     sequence++
   ) {
     const number = prefix + String(sequence).padStart(digits, "0");

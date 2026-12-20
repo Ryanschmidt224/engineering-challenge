@@ -19,6 +19,7 @@ import {
   statusChoices,
 } from "./project-item-fields.js";
 import { identityNameLink } from "./project-identity-link.js";
+import { projectNumberFields } from "./project-number-fields.js";
 import {
   containerName,
   partLabel,
@@ -29,7 +30,7 @@ import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
-import { node, field, checkbox, actions } from "./workshop-ui.js";
+import { node, field, actions } from "./workshop-ui.js";
 import { attentionCheckbox } from "./attention-ui.js";
 import {
   engineeringFields,
@@ -37,7 +38,6 @@ import {
   normalizeOccurrence,
   diffCustomItems,
   formatRevisionValue,
-  allocatePartNumber,
   genericPartNameLimit,
 } from "./project-item-model.js";
 import {
@@ -385,8 +385,10 @@ export function editItem(
             ? { quantity: occurrence.quantity, unit: occurrence.unit }
             : {},
         );
-  let assignNumber = true,
-    reuseNumber = false;
+  const numbering = item
+    ? null
+    : projectNumberFields(ctx, { assembly, parentId });
+  let reuseNumber = false;
   details.fields.specs ||= [];
   if (copyFrom) details.part_number = "";
   else if (!item && !assembly) details.fields.supply = "made";
@@ -399,18 +401,7 @@ export function editItem(
         }
       : {
           details: normalizeCustomItem(
-            !item && assignNumber
-              ? {
-                  ...details,
-                  part_number: allocatePartNumber(
-                    ctx.client.state.project,
-                    (
-                      ctx.client.state.part_numbers || ctx.client.state.items
-                    ).map((row) => row.part_number),
-                    !!details.is_assembly,
-                  ),
-                }
-              : details,
+            item ? details : { ...details, part_number: numbering.number() },
           ),
           ...(item
             ? {
@@ -419,7 +410,7 @@ export function editItem(
                   build: placementBuild(details, build, occurrence),
                 }),
               }
-            : { ...placement(), assignNumber }),
+            : { ...placement(), ...numbering.choice() }),
         };
   const submitLabel = () => (reuseNumber ? "Add placement" : "Add part");
   const editor = editable(
@@ -447,6 +438,7 @@ export function editItem(
     {
       beforeSave: (data) => reviewItemName(ctx, data, item),
       review: (state) => {
+        numbering?.refresh();
         if (!original)
           return node("p", "Review the new part fields before saving.");
         const current = state.items.find((row) => row.id === original.id);
@@ -470,7 +462,10 @@ export function editItem(
       item && ctx.partsView ? null : placementFields(build, details);
   if (!item)
     container.append(
-      parentPicker(ctx, parentId, (value) => (parentId = value)),
+      parentPicker(ctx, parentId, (value) => {
+        parentId = value;
+        numbering.refresh(value);
+      }),
     );
   const identityFields = copyFrom
       ? node("fieldset", "", "project-duplicate-definition")
@@ -521,6 +516,7 @@ export function editItem(
           name: details.name || details.short_name,
           purpose: details.fields.purpose || "",
           build: structuredClone(build),
+          numbering: numbering?.draft(),
         },
         onCancel: () => {
           ctx.dialog.classList.remove("workshop-import-dialog");
@@ -589,34 +585,21 @@ export function editItem(
       },
     ),
   );
-  const numberFields = node("div");
-  const numberRow = field(
-    "Part number",
-    details.part_number,
-    (value) => (details.part_number = value),
-    { required: !!item },
-  );
-  numberRow.querySelector("input").maxLength = 80;
-  numberRow.hidden = !item;
-  fieldHelp(
-    numberRow,
-    "Part number",
-    "Use your own number, including an existing CAD part number. Changing it updates every placement of this part. Photos and records stay connected; History keeps the old number, reserved for this same part. This does not rename or update files in Dropbox or SolidWorks.",
-  );
-  if (!item) {
-    const auto = checkbox("Auto assign part number", true, (value) => {
-      assignNumber = value;
-      numberRow.hidden = value;
-    });
-    fieldHelp(
-      auto,
-      "Auto assign part number",
-      "Assign the next available number with this project’s prefix. Numbers in other projects, archived items and former numbers stay reserved. Uncheck to enter your own unused number.",
+  if (item) {
+    const numberRow = field(
+      "Part number",
+      details.part_number,
+      (value) => (details.part_number = value),
+      { required: true },
     );
-    numberFields.append(auto);
-  }
-  numberFields.append(numberRow);
-  container.append(numberFields);
+    numberRow.querySelector("input").maxLength = 80;
+    fieldHelp(
+      numberRow,
+      "Part number",
+      "Changing this number updates every placement of the part. Photos and records stay connected. History reserves the old number for this part. Dropbox and SolidWorks files keep their names.",
+    );
+    container.append(numberRow);
+  } else container.append(numbering.root);
   const specific = field(
       "Part Name (Specific)",
       details.name,
@@ -694,7 +677,7 @@ export function editItem(
         group.disabled = reuse;
         group.hidden = reuse;
       }
-      numberFields.hidden = reuse;
+      numbering.root.hidden = reuse;
       sharedIdentity.hidden = !reuse;
       sharedDetails.hidden = !reuse;
       updateSource();

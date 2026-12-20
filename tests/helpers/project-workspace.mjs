@@ -12,7 +12,7 @@ export async function fixture(){
   const result=await response.json();if(response.ok&&result.revision)revision=result.revision;
   return {status:response.status,result,body};
  }
- const creation=await call("","POST",{name:"Bracket build"});assert.equal(creation.status,200);
+ const creation=await call("","POST",{name:"Bracket build",prefix:"NR"});assert.equal(creation.status,200);
  const details={name:"Bracket",fields:{specs:[{field_id:"thickness",label:"Thickness",value:3,unit:"mm"},{field_id:"zero",label:"Offset",value:0},{field_id:"false",label:"Coated",value:false},{field_id:"empty",label:"Finish",value:""},{field_id:"unset",label:"Tolerance"}]}};
  const part=await call("/items","POST",{details});assert.equal(part.status,200,JSON.stringify(part));
  return {db,env,owner,projectId,call,itemId:part.result.itemId,details,revision:()=>revision};

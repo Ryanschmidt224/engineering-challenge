@@ -12,12 +12,14 @@ import { editable, parentPicker } from "./project-editors.js";
 import { present } from "./family-model.js";
 import { libraryPlacement, reviewItemName } from "./project-library-choice.js";
 import { revisionLetter } from "./project-presentation.js";
+import { projectNumberFields } from "./project-number-fields.js";
 const button = (...args) => window.BSUI.button(...args);
 
 export function addWorkshopPart(
   ctx,
   { parentId = null, initial = {}, onCancel = null } = {},
 ) {
+  const numbering = projectNumberFields(ctx, { initial: initial.numbering });
   const draft = {
     name: initial.name || "",
     purpose: initial.purpose || "",
@@ -65,7 +67,7 @@ export function addWorkshopPart(
           build: { ...draft.build, unit: reuseUnit },
         });
       }
-      return structuredClone(draft);
+      return { ...structuredClone(draft), ...numbering.draft() };
     },
     (data, token) =>
       ctx.client.write(
@@ -268,6 +270,7 @@ export function addWorkshopPart(
       !source.product?.library_project_id || !source.product.library_item_id;
     name.hidden = name.querySelector("input").disabled = reuse;
     purpose.hidden = purpose.querySelector("textarea").disabled = reuse;
+    numbering.root.hidden = reuse;
     unit.hidden = !reuse;
     specSection.disabled = reuse;
     specSection.hidden = reuse || !specificationRows.length;
@@ -300,6 +303,7 @@ export function addWorkshopPart(
     independent,
     explanation,
     name,
+    numbering.root,
     purpose,
     quantity,
     unit,

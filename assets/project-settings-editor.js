@@ -1,10 +1,12 @@
 import { projectNumber } from "./project-identity.js";
+import { customPrefixError } from "./project-numbering.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
 import { projectDeletionSection } from "./project-delete.js";
+import { projectRenumberSection } from "./project-renumber.js";
 import { automaticBackupSection } from "./project-backup-settings.js";
 import { websiteSettings, ownerChoices } from "./website-settings-client.js";
 import { editable } from "./project-editors.js";
-import { node, field } from "./workshop-ui.js";
+import { node, field, checkbox } from "./workshop-ui.js";
 import { allocatePartNumber } from "./project-item-model.js";
 import {
   normalizeOverview,
@@ -13,11 +15,11 @@ import {
 
 const settingsDrafts = new WeakMap();
 export function projectSettings(ctx, { create = false, mount = null } = {}) {
-  const newProjectId = create ? crypto.randomUUID() : null;
+  const projectId = create ? crypto.randomUUID() : ctx.projectId;
   const project = create
       ? {
           name: "",
-          prefix: "NR",
+          prefix: "",
           digits: 3,
           owner_name: websiteSettings().defaultOwner,
         }
@@ -29,19 +31,43 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
       owner_name: project.owner_name || "Ryan",
       category: normalizeOverview(project.overview || {}).category || "",
     };
+  const original = { ...draft };
   let saved = settingsDrafts.get(ctx.client);
   if (mount && saved?.projectId === ctx.projectId)
     Object.assign(draft, saved.draft);
   else saved = { projectId: ctx.projectId, draft, revision: project.revision };
   if (mount) settingsDrafts.set(ctx.client, { ...saved, draft });
+  let automaticPrefix = create;
+  const confirmName = projectNameConfirmation(
+    ctx,
+    projectId,
+    () => name.querySelector("input"),
+    create ? null : project.name,
+  );
+  const checkPrefix = (value) =>
+    !automaticPrefix && (create || value !== project.prefix);
+  let directory;
+  const projects = () =>
+    (directory ??= ctx.client.request("").then(
+      (result) => result.projects,
+      () => {
+        directory = null;
+        return null;
+      },
+    ));
   const editor = editable(
     ctx,
     create ? "New project" : "Project settings",
     create ? "Create project" : "Save settings",
-    () => draft,
+    () => {
+      const { prefix, ...data } = draft;
+      if (create) data.automaticPrefix = automaticPrefix;
+      if (!automaticPrefix)
+        data.prefix = checkPrefix(prefix) ? prefix.trim() : prefix;
+      return data;
+    },
     async (data, token) => {
       if (create) {
-        const projectId = newProjectId;
         await ctx.client.write(projectId, "", "POST", data, null);
         await ctx.navigate(projectId);
       } else {
@@ -51,12 +77,20 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     },
     {
       mount,
-      beforeSave: projectNameConfirmation(
-        ctx,
-        newProjectId || ctx.projectId,
-        () => name.querySelector("input"),
-        create ? null : project.name,
-      ),
+      beforeSave: async (data) => {
+        if (checkPrefix(data.prefix)) {
+          const error = customPrefixError(
+            data.prefix,
+            (await projects()) || [],
+            projectId,
+          );
+          if (error) {
+            prefixInput.focus();
+            throw Error(error);
+          }
+        }
+        return confirmName(data);
+      },
       initialRevision: mount
         ? saved.revision
         : (ctx.client.state?.project.revision ?? null),
@@ -78,13 +112,32 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
           (item) => item.part_number,
         ),
     updatePreview = () => {
-      if (create) return;
+      if (create) {
+        const width = draft.digits;
+        const example = automaticPrefix ? "P1012-" : draft.prefix.trim();
+        const suffix = (n) => String(n).padStart(width, "0");
+        const firstPart = 10 ** (width - 1);
+        preview.textContent = [
+          "Example",
+          "Main assembly " + example + suffix(0),
+          "Subassemblies " + example + suffix(1) + "–" + suffix(firstPart - 1),
+          "Parts " + example + firstPart + "+",
+        ].join(" · ");
+        return;
+      }
       try {
         preview.textContent =
           "Next subassembly: " +
-          allocatePartNumber(draft, reserved, true) +
+          allocatePartNumber(
+            { ...draft, overview: project.overview },
+            reserved,
+            true,
+          ) +
           " · Next part: " +
-          allocatePartNumber(draft, reserved) +
+          allocatePartNumber(
+            { ...draft, overview: project.overview },
+            reserved,
+          ) +
           ". Existing numbers stay unchanged.";
       } catch (error) {
         preview.textContent = error.message;
@@ -96,7 +149,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     node(
       "p",
       create
-        ? "Project number is assigned automatically when saved."
+        ? "The project number assigned on save is the default prefix for new parts and assemblies."
         : "Project number: " + projectNumber(project),
       "muted",
     ),
@@ -109,31 +162,55 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     ),
     prefix = field("Number prefix", draft.prefix, (value) => {
       draft.prefix = value;
+      updateAvailability();
       updatePreview();
     }),
     digits = field(
-      "Minimum digits",
+      create ? "Numbering format" : "Minimum digits",
       draft.digits,
       (value) => {
-        draft.digits = value;
+        draft.digits = create ? Number(value) : value;
         updatePreview();
       },
-      { type: "number" },
+      create
+        ? {
+            options: [
+              { value: "3", label: "Standard · 3 digits" },
+              { value: "4", label: "Extended · 4 digits" },
+            ],
+          }
+        : { type: "number" },
     );
   name.querySelector("input").maxLength = 180;
-  prefix.querySelector("input").maxLength = 10;
-  digits.querySelector("input").min = 1;
-  digits.querySelector("input").max = 8;
-  digits.querySelector("input").step = 1;
+  const prefixInput = prefix.querySelector("input"),
+    status = node("p", "", "muted");
+  prefixInput.maxLength = 10;
+  status.dataset.prefixStatus = "";
+  status.setAttribute("role", "status");
+  status.id = prefixInput.id + "-status";
+  prefixInput.setAttribute("aria-describedby", status.id);
+  async function updateAvailability() {
+    const value = draft.prefix.trim();
+    status.hidden = !checkPrefix(draft.prefix) || !value;
+    if (status.hidden) {
+      status.textContent = "";
+      return;
+    }
+    const rows = await projects();
+    if (status.hidden || draft.prefix.trim() !== value) return;
+    const error = customPrefixError(value, rows || [], projectId);
+    status.className = error ? "error" : "muted";
+    status.textContent =
+      error || (rows ? "Prefix available." : "Prefix will be checked on save.");
+  }
+  if (!create) {
+    digits.querySelector("input").min = 1;
+    digits.querySelector("input").max = 8;
+    digits.querySelector("input").step = 1;
+  }
   editor.fields.append(
     name,
     node("p", "Project names can contain up to 180 characters.", "muted"),
-    prefix,
-    digits,
-    ...(!create ? [preview] : []),
-  );
-  updatePreview();
-  prefix.before(
     field(
       "Project category",
       draft.category,
@@ -157,6 +234,32 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
       },
     ),
   );
+  if (create) {
+    prefix.hidden = prefixInput.disabled = true;
+    prefixInput.required = true;
+    editor.fields.append(
+      checkbox("Assign custom prefix", false, (checked) => {
+        automaticPrefix = !checked;
+        prefix.hidden = prefixInput.disabled = automaticPrefix;
+        if (checked) prefixInput.focus();
+        updateAvailability();
+        updatePreview();
+      }),
+    );
+  }
+  editor.fields.append(prefix, status, digits, preview);
+  updateAvailability();
+  updatePreview();
+  if (!create && project.prefix !== projectNumber(project) + "-")
+    editor.fields.append(
+      projectRenumberSection(
+        ctx,
+        project,
+        () =>
+          Object.keys(original).every((key) => original[key] === draft[key]),
+        () => settingsDrafts.delete(ctx.client),
+      ),
+    );
   if (!create)
     editor.fields.append(
       automaticBackupSection(ctx),

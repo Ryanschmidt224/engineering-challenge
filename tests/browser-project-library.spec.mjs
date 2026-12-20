@@ -38,7 +38,7 @@ async function setup({ page, context, request, baseURL }) {
       revision = result.revision;
       return result;
     };
-    await post("", { name });
+    await post("", { name, prefix: "NR" });
     return {
       id,
       add: (details, build) => post("/items", { details, build }),

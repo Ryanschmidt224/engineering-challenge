@@ -104,7 +104,6 @@ function photo(project, preview = false) {
   return box;
 }
 function description(project, key, full = false) {
-  if (key === "project_number") return projectNumber(project) || "—";
   if (key === "part_qty")
     return (
       qty.format(project.part_qty) +
@@ -280,6 +279,17 @@ export function projectCatalog(ctx, projects, create = null) {
     if (project.deletion_state) return showProjectDeletion(ctx, project);
     return ctx.navigate(project.id);
   }
+  function openButton(project, label) {
+    const action = button(label, () => open(project), { variant: "quiet" });
+    action.classList.add("project-catalog-link");
+    return action;
+  }
+  function numberLine(number, caption) {
+    const line = node("div", "", "muted");
+    if (number) line.append(number, " · ");
+    line.append(caption);
+    return line;
+  }
   function updatePreview() {
     pane.setAttribute("aria-pressed", String(showPreview));
     const project = cards.get(selected)?.project;
@@ -294,9 +304,16 @@ export function projectCatalog(ctx, projects, create = null) {
       details = node("div", "", "project-preview-details");
     close.setAttribute("aria-label", "Close preview");
     header.append("Preview", close);
+    const heading = node("h2"),
+      number = openButton(project, projectNumber(project));
+    heading.append(openButton(project, project.name));
+    number.setAttribute(
+      "aria-label",
+      "Open previewed project " + number.textContent,
+    );
     details.append(
-      node("h2", project.name),
-      node("span", projectNumber(project) + " · " + category(project), "muted"),
+      heading,
+      numberLine(number, category(project)),
       metadata(project),
     );
     const summary = project.description || project.short_summary;
@@ -310,7 +327,7 @@ export function projectCatalog(ctx, projects, create = null) {
     );
     preview.append(header, photo(project, true), details);
   }
-  function choose(id, focus = false) {
+  function choose(id, focus = null) {
     const next = cards.get(id);
     if (!next) return;
     if (selected !== id) {
@@ -320,29 +337,18 @@ export function projectCatalog(ctx, projects, create = null) {
       updatePreview();
       remember();
     }
-    if (focus) next.link.focus();
+    if (focus) next[focus].focus();
   }
   function addCard(project, container, tile) {
     const card = node(tile ? "article" : "tr", "", "ui-project-card"),
       main = node("div", "", "project-catalog-project"),
       info = node("div"),
-      link = button(project.name, () => open(project), { variant: "quiet" });
+      link = openButton(project, project.name),
+      number = openButton(project, projectNumber(project));
     card.dataset.catalogId = project.id;
     link.setAttribute("aria-label", "Open " + title(project));
-    link.classList.add("project-catalog-name");
     if (thumbs.input.checked) main.append(photo(project));
-    info.append(
-      link,
-      node(
-        "div",
-        tile
-          ? [projectNumber(project), project.owner_name]
-              .filter(Boolean)
-              .join(" · ")
-          : project.owner_name,
-        "muted",
-      ),
-    );
+    info.append(link, numberLine(tile ? number : null, project.owner_name));
     if (project.deletion_state) info.prepend(node("strong", "Deleting — "));
     main.append(info);
     if (tile)
@@ -355,18 +361,19 @@ export function projectCatalog(ctx, projects, create = null) {
       for (const [key] of columns) {
         const td = card.insertCell();
         if (key === "name") td.append(main);
+        else if (key === "project_number") td.append(number);
         else td.textContent = description(project, key);
         if (key.endsWith("_at")) td.title = description(project, key, true);
       }
     }
     card.onclick = (e) => {
-      if (!e.target.closest("button")) choose(project.id, true);
+      if (!e.target.closest("button")) choose(project.id, "link");
     };
     card.ondblclick = (e) => {
       if (!e.target.closest("button")) open(project);
     };
-    link.onfocus = () => choose(project.id);
-    link.onkeydown = (e) => {
+    link.onfocus = number.onfocus = () => choose(project.id);
+    card.onkeydown = (e) => {
       if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
       const ids = [...cards.keys()];
@@ -376,10 +383,10 @@ export function projectCatalog(ctx, projects, create = null) {
           : e.key === "End"
             ? ids.length - 1
             : ids.indexOf(project.id) + (e.key === "ArrowUp" ? -1 : 1);
-      choose(ids[i], true);
+      choose(ids[i], e.target === number ? "number" : "link");
     };
     container.append(card);
-    cards.set(project.id, { card, project, link });
+    cards.set(project.id, { card, project, link, number });
   }
   function createTable() {
     const table = node("table"),

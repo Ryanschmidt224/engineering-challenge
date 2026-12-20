@@ -2,6 +2,10 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+In Projects, click a project number or name to open it. Click elsewhere in its row to select it for preview. New projects use their permanent project number followed by a hyphen unless a custom prefix is selected. Standard numbering reserves 000 for the main assembly and 001–099 for subassemblies. Parts start at 100. Extended numbering uses 0000, 0001–0999 and 1000 onward. Older four-digit padding keeps its original ranges. General items use IT1000 onward. Manual numbers remain available.
+
+Existing projects keep their series until a user reviews and applies a change under **Project settings → Switch to project numbering**. The preview excludes archived, shared, general-series and already numbered items. Applying the preview records old and new numbers in item history. External filenames and drawings stay unchanged.
+
 Item numbers and names in Parts, part references in Knowledge, Open part in inventory and links to original definitions open a single item under Parts. Its history stays on that item. Where used, project trees, BOM rows, tasks and order links retain their project or work context. The part view omits placement controls and keeps existing order and reorder quantities. An otherwise unspecified production estimate starts at one.
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.

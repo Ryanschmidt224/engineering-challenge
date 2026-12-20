@@ -433,6 +433,7 @@ export async function createWorkshopItem(env, input, project, data) {
       ...data,
       details: {
         ...plan.details,
+        ...(data.assignNumber === false && { part_number: data.part_number }),
         name: data.name || plan.details.name,
         short_name: data.short_name || "",
         fields: {

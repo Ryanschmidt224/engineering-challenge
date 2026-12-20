@@ -169,6 +169,11 @@ export function normalizeOverview(raw = {}) {
   const result = Object.fromEntries(
     Object.keys(emptyOverview()).map((k) => [k, out[k]]),
   );
+  if (out.extendedNumbering !== undefined) {
+    if (typeof out.extendedNumbering !== "boolean")
+      throw Error("Choose a valid project numbering format.");
+    if (out.extendedNumbering) result.extendedNumbering = true;
+  }
   if (out.category !== undefined && out.category !== "") {
     if (!projectCategories.includes(out.category))
       throw Error("Choose a valid project category.");
