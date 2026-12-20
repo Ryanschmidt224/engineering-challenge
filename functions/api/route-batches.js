@@ -243,6 +243,8 @@ export async function startBatch(
     projectName: project.name,
     projectNumber: projectNumber(project),
     ...design.stamp,
+    admissionLevel:
+      design.release?.admissionLevel ?? design.release?.level ?? 0,
     ...(design.release && {
       manufacturing: design.release.manufacturing,
       templates: design.release.templates,

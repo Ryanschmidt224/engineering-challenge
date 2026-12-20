@@ -26,7 +26,7 @@ export function receiveOrder(order, save) {
     node("p", "Enter only what arrived. Leave other quantities blank."),
   );
   for (const [index, line] of order.lines.entries()) {
-    if (line.batchId || remaining(line) <= 0) continue;
+    if (line.batchId || line.reviewHold || remaining(line) <= 0) continue;
     const row = node("div", "", "purchase-receipt-row");
     const duplicate = order.lines.some(
       (other) => other.id !== line.id && lineTitle(other) === lineTitle(line),

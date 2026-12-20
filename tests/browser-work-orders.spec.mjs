@@ -578,3 +578,190 @@ test("Approved release remains available after emptying the draft and opens its 
   await f.close();
   expect(f.errors).toEqual([]);
 });
+
+async function issue(f, whatChanged) {
+  return f.write(
+    f.base + "/items/" + f.itemId + "/releases",
+    (await f.read(f.base + "/state")).project.revision,
+    {
+      occurrenceId: f.occurrenceId,
+      whatChanged,
+      whyChanged: "Fit the bearing.",
+      fileIds: [],
+    },
+  );
+}
+
+async function review(f, releaseId, index, status, changes = {}) {
+  return f.write(
+    f.base + "/items/" + f.itemId + "/approvals",
+    (await f.read(f.base + "/state")).project.revision,
+    { releaseId, opId: f.operations[index].id, status, ...changes },
+  );
+}
+
+test("a deferred inspection holds only inspection and opens the right operation review", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}, info) => {
+  const f = await fixture({ page, context, request, baseURL });
+  const { view, dialog, finish } = f;
+  const { releaseId } = await issue(f, "New inspection sequence");
+  await review(f, releaseId, 0, "unchanged");
+  await review(f, releaseId, 1, "deferred");
+  await page.setViewportSize({ width: 390, height: 850 });
+  await f.show();
+  const holds = view.locator(".wo-holds");
+  await holds.locator("summary").click();
+  await expect(holds).toContainText("Deferred until manufacture");
+  await button(view, "New work order").click();
+  await expect(view.getByLabel(/Keep these operations/)).not.toBeChecked();
+  await view.getByLabel(/Keep these operations/).check();
+  await button(view, "Release with holds").click();
+  await expect(dialog).toBeVisible();
+  await expect(f.chain.last()).toContainText("On hold");
+  await finish.click();
+  await expect(f.chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(finish).toBeDisabled();
+  const target = new RegExp(
+    "view=reviews.*releaseId=" + releaseId + "&opId=" + f.operations[1].id,
+  );
+  await expect(
+    dialog.getByRole("link", { name: "Revision Reviews" }),
+  ).toHaveAttribute("href", target);
+  await dialog.screenshot({
+    path: info.outputPath("inspection-hold-mobile.png"),
+  });
+  const tasks = await context.newPage();
+  await tasks.goto("/tasks.html?person=all");
+  await expect(
+    tasks
+      .locator("li.tasks-row")
+      .getByRole("link", { name: "Revision Reviews" }),
+  ).toHaveAttribute("href", target);
+  await tasks.close();
+  await review(f, releaseId, 1, "approved", {
+    instructionText: "Check both ends.",
+    expectedInstructionLevel: 1,
+  });
+  await button(dialog, "Refresh order").click();
+  await expect(finish).toBeEnabled();
+  await expect(dialog).toContainText("Instructions B");
+  await expect(dialog).toContainText("Check both ends.");
+  await finish.click();
+  await expect(dialog).toBeHidden();
+  expect((await f.inventory()).workOrders[0].good).toBe(1);
+  expect(f.errors).toEqual([]);
+});
+
+test("decisions keep active work on its issued design and scrap only the selected job", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}, info) => {
+  const f = await fixture({ page, context, request, baseURL });
+  const { dialog, view, finish } = f;
+  const { releaseId } = await issue(f, "First issue");
+  for (const i of [0, 1]) await review(f, releaseId, i, "approved");
+  await f.show();
+  await f.release("WO-1001", 2);
+  await f.close();
+  await f.release("WO-1002", 3);
+  await f.close();
+  await issue(f, "Move the bearing seat");
+  await page.goto("/tasks.html");
+  await page
+    .locator("li.tasks-row")
+    .filter({ hasText: "WO-1001" })
+    .getByRole("link", { name: "Review decision" })
+    .click();
+  await expect(dialog).toContainText("Move the bearing seat");
+  await expect(finish).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("release-decision.png") });
+  const decide = async (initial, value, note) => {
+    await button(
+      dialog,
+      initial ? "Record decision" : "Change decision",
+    ).click();
+    await dialog.getByLabel("Work decision").selectOption(value);
+    await dialog.getByLabel("Decision reason").fill(note);
+    await button(
+      dialog,
+      value === "scrap" ? "Confirm scrap of 3 pcs" : "Save decision",
+    ).click();
+    if (value !== "scrap")
+      await expect(dialog.locator("div.wo-decision")).toContainText(note);
+  };
+  await decide(true, "stop", "Check material.");
+  await expect(finish).toBeDisabled();
+  await decide(false, "rework", "Deburr the second face.");
+  await expect(finish).toBeDisabled();
+  await decide(false, "continue", "Second face checked.");
+  await expect(finish).toBeEnabled();
+  await expect(dialog).toContainText("Decision history (3)");
+  await expect(dialog.locator(".wo-values")).toContainText("Released Rev A");
+  await f.close();
+  await f.open("WO-1002");
+  await decide(true, "scrap", "No machining allowance.");
+  await expect(dialog).toBeHidden();
+  const state = await f.inventory();
+  expect(state.workOrders[0].releaseId).toBe(releaseId);
+  expect(state.workOrders[1].good).toBe(0);
+  expect(state.items[0]).toMatchObject({ onHand: 0, inProduction: 2 });
+  await button(view, "Create on hold").click();
+  await view.getByLabel(/Keep these operations/).check();
+  await button(view, "Release with holds").click();
+  await expect(dialog).toContainText("WO-1003");
+  await expect(finish).toBeDisabled();
+  expect(f.errors).toEqual([]);
+});
+
+test("a shared PO can still receive the released line while a second job waits for its revision decision", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  const { dialog } = f;
+  await f.release("WO-1001", 2);
+  await f.close();
+  await f.release("WO-1002", 3);
+  await button(dialog, "Purchase order").click();
+  const po = dialog.locator(".route-po");
+  await button(po, "Create PO").click();
+  await po.getByLabel(/Include .*WO-1001/).check();
+  await button(po, "Review PO").click();
+  await button(po, "Place order").click();
+  await expect(button(po, "Receive items")).toBeVisible();
+  await f.close();
+  await issue(f, "New stock size");
+  await f.show();
+  await f.open("WO-1002");
+  await button(dialog, "Purchase order").click();
+  await expect(button(po, "Receive items")).toBeHidden();
+  await button(dialog, "General").click();
+  await button(dialog, "Record decision").click();
+  await dialog.getByLabel("Work decision").selectOption("continue");
+  await dialog
+    .getByLabel("Decision reason")
+    .fill("Original stock sufficient for this job.");
+  await button(dialog, "Save decision").click();
+  await expect(button(dialog, "Change decision")).toBeVisible();
+  await button(dialog, "Purchase order").click();
+  await button(po, "Receive items").click();
+  await expect(po.getByLabel(/Receive .*WO-1001/)).toHaveCount(0);
+  await expect(po.getByLabel(/Receive .*WO-1002/)).toBeVisible();
+  await button(po, "Fill remaining").click();
+  await button(po, "Record receipt").click();
+  await expect(f.finish).toBeEnabled();
+  const [order] = (await f.inventory()).orders;
+  expect(order.status).toBe("partial");
+  await page.goto("/inventory.html?order=" + order.id + "#orders");
+  await expect(page.locator(".purchase-table")).toContainText("On hold");
+  await expect(button(page, "Receive items")).toBeHidden();
+  expect(f.errors).toEqual([]);
+});

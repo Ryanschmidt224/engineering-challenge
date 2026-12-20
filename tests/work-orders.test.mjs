@@ -5,7 +5,18 @@ import { matchStock } from "../assets/inventory-client.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { startBatch } from "../functions/api/route-batches.js";
-import { routeCandidates } from "../functions/api/route-orders.js";
+import {
+  routeCandidates,
+  saveRouteOrder,
+  validateRoutePlacement,
+  changeOrder,
+} from "../functions/api/route-orders.js";
+import { decideWork } from "../functions/api/work-holds.js";
+import {
+  orderTasks,
+  advanceRouteTask,
+  advanceWorkOrderTask,
+} from "../functions/api/inventory.js";
 import { saveTemplate } from "../functions/api/route-templates.js";
 import {
   newTemplate,
@@ -94,14 +105,29 @@ async function shop(t, { outside = false, production = true } = {}) {
         operationId: id(),
         ...command,
       },
-      (state, cmd, now, revisions) =>
-        cmd.action === "saveItem"
-          ? applyInventory(state, cmd, team, now)
-          : cmd.action === "saveTemplate"
-            ? saveTemplate(state, cmd, team, now)
-            : cmd.action === "startBatch"
-              ? startBatch(db, who, state, cmd, team, now, revisions)
-              : applyWorkOrder(db, who, state, cmd, team, now, revisions),
+      async (state, cmd, now, revisions) => {
+        const args = [db, who, state, cmd, team, now, revisions];
+        switch (cmd.action) {
+          case "saveItem":
+            return applyInventory(state, cmd, team, now);
+          case "saveTemplate":
+            return saveTemplate(state, cmd, team, now);
+          case "startBatch":
+            return startBatch(...args);
+          case "decideWork":
+            return decideWork(...args);
+          case "saveRouteOrder":
+            return saveRouteOrder(...args);
+          case "place":
+          case "receive":
+          case "cancel":
+            if (cmd.action === "place")
+              await validateRoutePlacement(db, who, state, cmd, revisions);
+            return changeOrder(state, cmd, team, now);
+          default:
+            return applyWorkOrder(...args);
+        }
+      },
     );
   const release = (options = {}) =>
     write({
@@ -113,13 +139,14 @@ async function shop(t, { outside = false, production = true } = {}) {
       quantity: 10,
       ...options,
     });
-  const issue = async () =>
+  const issue = async (extra = {}) =>
     ok(
       await f.call("/items/" + itemId + "/releases", "POST", {
         occurrenceId,
         whatChanged: "Set the bore.",
         whyChanged: "Fit the bearing.",
         fileIds: [],
+        ...extra,
       }),
     );
   const approve = async (releaseId, op) =>
@@ -620,6 +647,14 @@ test("New work uses the approved setup even if the draft is emptied. Jobs surviv
   await save();
   const revised = await issue();
   await assert.rejects(release(), conflict);
+  await assert.rejects(write(step(job)), /newer part revision/);
+  await write({
+    action: "decideWork",
+    workOrderId: job.id,
+    releaseId: revised.releaseId,
+    decision: "continue",
+    note: "Use the existing route for this lot.",
+  });
   await write(step(job));
   await write(step(job, 1));
   await approve(revised.releaseId, mill);
@@ -695,6 +730,12 @@ test("Pinned work follows its own approved copy and supplier drawings, never a n
   assert.equal(job.releaseProjectId, f.projectId);
   assert.equal(job.releaseLevel, 1);
   assert.equal(job.operations[0].title, "Anodize");
+  assert.equal(job.admissionLevel, 2);
+  assert.equal(
+    (await loadInventory(f.db, identity.ownerId, "tasks")).workOrders[0]
+      .revisionHold,
+    undefined,
+  );
   const {
     candidates: [line],
   } = await routeCandidates(f.db, identity, state, target.projectId);
@@ -831,4 +872,327 @@ test("Production UI cannot fall back to the same revision letter on an unmatched
   assert.equal(selected().plan, undefined);
   delete source.importedRelease;
   assert.equal(selected().plan, draft);
+});
+
+test("held work orders release each operation on its own first approval and freeze the approved instructions", async (t) => {
+  const { f, plan, read, write, issue, approve, release, identity } =
+    await shop(t);
+  const [mill, inspect] = plan.operations;
+  const { releaseId } = await issue();
+  const review = async (body) =>
+    ok(
+      await f.call("/items/" + f.itemId + "/approvals", "POST", {
+        releaseId,
+        opId: inspect.id,
+        ...body,
+      }),
+    );
+  await approve(releaseId, mill);
+  await review({ status: "deferred" });
+  await assert.rejects(release({ allowReviewHolds: true }), conflict);
+  await release({ allowReviewHolds: true, expectedReleaseId: releaseId });
+  const [job] = (await read()).workOrders;
+  assert.equal(job.operations[1].awaitingApproval, true);
+  await write(step(job));
+  const member = {
+    ...identity,
+    admin: false,
+    userId: "restricted",
+    personId: job.operations[1].assigneeId,
+  };
+  const [held] = (await listTasks(f.db, member)).tasks;
+  assert.equal(held.action, null);
+  assert.equal(held.revisionBlocked, true);
+  assert.equal(held.sourceOpId, undefined);
+  assert.equal(held.releaseId, undefined);
+  assert.equal(
+    (await listTasks(f.db, identity)).tasks.find(
+      (row) => row.opId === held.opId,
+    ).sourceOpId,
+    inspect.id,
+  );
+  const proceed = async () =>
+    advanceWorkOrderTask(f.db, member, {
+      ...step(job, 1),
+      operationId: id(),
+      expectedRevision: (await read()).revision,
+    });
+  await assert.rejects(proceed(), conflict);
+  assert.equal((await read()).items[0].onHand, 0);
+  await review({
+    status: "approved",
+    expectedInstructionLevel: 1,
+    instructionText: "Confirm depth at station 1.",
+  });
+  await review({
+    status: "approved",
+    expectedInstructionLevel: 2,
+    instructionText: "Confirm depth at station 2.",
+  });
+  const [ready] = (await loadInventory(f.db, identity.ownerId, "tasks"))
+    .workOrders;
+  assert.equal(ready.operations[1].reviewHold, undefined);
+  assert.equal(ready.operations[1].instructionLevel, 2);
+  assert.equal(
+    ready.operations[1].details.at(-1).value,
+    "Confirm depth at station 1.",
+  );
+  await proceed();
+  await release({ expectedReleaseId: releaseId });
+  const {
+    workOrders: [finished, later],
+    items,
+  } = await read();
+  assert.equal(finished.operations[1].instructionLevel, 2);
+  assert.equal(
+    finished.operations[1].details.at(-1).value,
+    "Confirm depth at station 1.",
+  );
+  assert.equal(later.operations[1].instructionLevel, 3);
+  assert.equal(
+    later.operations[1].details.at(-1).value,
+    "Confirm depth at station 2.",
+  );
+  assert.equal(items[0].onHand, 10);
+});
+
+test("a flagged inspection pauses only that step, prior unresolved changes survive later releases, and stop and rework require a fresh decision", async (t) => {
+  const { f, identity, plan, issue, release, read, write } = await shop(t);
+  await release();
+  const [job] = (await read()).workOrders;
+  const path = "/items/" + f.itemId + "/changes";
+  async function flag(opId) {
+    const change = (action, data = {}) =>
+      f.call(path, "POST", { action, ...data });
+    const { changeId } = ok(
+      await change("request", { what: "Update datum", why: "Fit a new clamp" }),
+    );
+    ok(await change("accept", { changeId }));
+    ok(
+      await change("flag", { changeId, opId, note: "Recheck this operation." }),
+    );
+    const { checklist } = ok(await f.call(path));
+    return issue({
+      checklist: {
+        version: checklist.version,
+        answers: Object.fromEntries(
+          checklist.rows.map((row) => [row.id, "yes"]),
+        ),
+        impacts: Object.fromEntries(
+          checklist.related.map((row) => [row.id, "unaffected"]),
+        ),
+      },
+    });
+  }
+  const inspect = await flag(plan.operations[1].id);
+  const view = async () =>
+    (await loadInventory(f.db, identity.ownerId, "tasks")).workOrders[0];
+  assert.equal((await view()).operations[0].reviewHold, undefined);
+  assert.match((await view()).operations[1].reviewHold, /newer part revision/);
+  await write(step(job));
+  await assert.rejects(write(step(job, 1)), conflict);
+  const latest = await flag(plan.operations[0].id);
+  assert.deepEqual(
+    (await view()).revisionHold.changes.map((c) => c.level),
+    [1, 2],
+  );
+  const decision = {
+    action: "decideWork",
+    workOrderId: job.id,
+    releaseId: latest.releaseId,
+    note: "Verify clamp clearance.",
+    decision: "stop",
+  };
+  await assert.rejects(write({ ...decision, note: " " }), { status: 400 });
+  await assert.rejects(
+    write({ ...decision, releaseId: inspect.releaseId }),
+    conflict,
+  );
+  await assert.rejects(write(decision, { ...identity, admin: false }), {
+    status: 403,
+  });
+  const replay = {
+    ...decision,
+    operationId: id(),
+    expectedRevision: (await read()).revision,
+  };
+  const saved = await write(replay);
+  assert.deepEqual(await write(replay), saved);
+  await assert.rejects(write(step(job, 1)), conflict);
+  await assert.rejects(
+    write({ action: "cancelWorkOrder", workOrderId: job.id }),
+    conflict,
+  );
+  await write({ ...decision, decision: "rework" });
+  await assert.rejects(write(step(job, 1)), conflict);
+  await write({ ...decision, decision: "continue", note: "Rework verified." });
+  await write(step(job, 1));
+  const finished = (await read()).workOrders[0];
+  assert.deepEqual(
+    finished.revisionDecisions.map((row) => row.decision),
+    ["stop", "rework", "continue"],
+  );
+  assert.ok(
+    finished.revisionDecisions.every(
+      (row) => row.actorId === identity.userId && row.by === "Ryan" && row.at,
+    ),
+  );
+  assert.equal(finished.releaseId, undefined);
+  assert.equal(finished.good, 10);
+});
+
+test("scrapping a batch and a work order removes both from tasks and never posts their planned output", async (t) => {
+  const { f, identity, issue, release, read, write, occurrenceId } =
+    await shop(t);
+  const template = {
+    ...newTemplate(),
+    name: "Finishing",
+    steps: [
+      { ...newStep("Put away", "stock", "Bin 2"), ownerId: identity.personId },
+    ],
+  };
+  await write({ action: "saveTemplate", template });
+  await release();
+  const { batchId } = await write({
+    action: "startBatch",
+    projectId: f.projectId,
+    itemId: f.itemId,
+    occurrenceId,
+    quantity: 4,
+    templateId: template.id,
+  });
+  const { releaseId } = await issue();
+  const state = await read();
+  const workOrderId = state.workOrders[0].id;
+  assert.ok(
+    (await listTasks(f.db, identity)).tasks.find(
+      (row) => row.batchId === batchId,
+    ).dispositionRequired,
+  );
+  await assert.rejects(
+    advanceRouteTask(f.db, identity, {
+      action: "advanceBatch",
+      batchIds: [batchId],
+      operationId: id(),
+      expectedRevision: state.revision,
+    }),
+    conflict,
+  );
+  const scrap = {
+    action: "decideWork",
+    releaseId,
+    decision: "scrap",
+    note: "Wrong stock.",
+  };
+  await write({ ...scrap, batchId });
+  await write({ ...scrap, workOrderId });
+  await assert.rejects(
+    write({ ...scrap, workOrderId, decision: "continue" }),
+    conflict,
+  );
+  const after = await read();
+  assert.ok(after.batches[0].scrappedAt && after.workOrders[0].scrappedAt);
+  assert.equal(after.workOrders[0].good, 0);
+  assert.equal(after.items[0].onHand, 0);
+  assert.deepEqual(after.movements, []);
+  assert.deepEqual((await listTasks(f.db, identity)).tasks, []);
+});
+
+test("a service PO draft cannot bypass a revision decision through placement, receipt or cancellation of its work", async (t) => {
+  const { f, identity, issue, release, read, write } = await shop(t, {
+    outside: true,
+  });
+  await release();
+  const job = (await read()).workOrders[0];
+  const [line] = (
+    await routeCandidates(f.db, identity, await read(), f.projectId)
+  ).candidates;
+  const command = {
+    action: "saveRouteOrder",
+    order: {
+      vendorId: line.vendorId,
+      buyerId: identity.personId,
+      lines: [{ ...line, quantity: 10, unitCents: 100, service: true }],
+    },
+  };
+  const { orderId } = await write(command);
+  const first = await issue();
+  const place = { action: "place", orderId };
+  await assert.rejects(write(place), conflict);
+  const tasksView = await loadInventory(f.db, identity.ownerId, "tasks");
+  assert.match(tasksView.orders[0].lines[0].reviewHold, /newer part revision/);
+  assert.equal((await read()).orders[0].lines[0].reviewHold, undefined);
+  const [task] = await orderTasks(f.db, identity);
+  assert.equal(task.revisionBlocked, true);
+  assert.equal(task.action, null);
+  const decision = {
+    action: "decideWork",
+    workOrderId: job.id,
+    releaseId: first.releaseId,
+    note: "Part is at supplier.",
+  };
+  await assert.rejects(write({ ...decision, decision: "scrap" }), conflict);
+  await write({ ...decision, decision: "continue" });
+  await write(place);
+  const second = await issue();
+  const receipt = {
+    action: "receive",
+    orderId,
+    lines: [{ lineId: (await read()).orders[0].lines[0].id, quantity: 10 }],
+  };
+  await assert.rejects(write(receipt), conflict);
+  assert.equal((await read()).orders[0].lines[0].received, 0);
+  await write({
+    ...decision,
+    decision: "continue",
+    releaseId: second.releaseId,
+  });
+  await write(receipt);
+  assert.equal(
+    (await read()).workOrders[0].operations[0].progress.stage,
+    "received",
+  );
+});
+
+test("a second change racing a decision invalidates both the inventory receipt and the attempted decision", async (t) => {
+  const { f, identity, team, issue, release, read } = await shop(t);
+  await release();
+  const { releaseId } = await issue();
+  const before = await read();
+  const command = {
+    action: "decideWork",
+    workOrderId: before.workOrders[0].id,
+    releaseId,
+    decision: "continue",
+    note: "Use existing setup.",
+    operationId: id(),
+    expectedRevision: before.revision,
+  };
+  await assert.rejects(
+    commitInventory(
+      f.db,
+      identity,
+      command,
+      async (state, cmd, now, revisions) => {
+        const approval = await decideWork(
+          f.db,
+          identity,
+          state,
+          cmd,
+          team,
+          now,
+          revisions,
+        );
+        await issue();
+        return approval;
+      },
+    ),
+    conflict,
+  );
+  assert.deepEqual(await read(), before);
+  const view = await loadInventory(f.db, identity.ownerId, "tasks");
+  assert.deepEqual(
+    view.workOrders[0].revisionHold.changes.map((row) => row.level),
+    [1, 2],
+  );
 });

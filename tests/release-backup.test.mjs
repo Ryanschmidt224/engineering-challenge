@@ -1,7 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { database } from "../functions/api/site-data-backup.js";
+import {
+  reviewIndex,
+  reviewedOperations,
+} from "../functions/api/operation-reviews.js";
 import { releaseCopyType } from "../assets/release-sources.js";
-import { validateReleaseSize } from "../functions/api/release-backup.js";
+import {
+  validateReleaseHistory,
+  validateReleaseSize,
+} from "../functions/api/release-backup.js";
 import { productionRelease } from "../functions/api/part-releases.js";
 import { restoredRow } from "../functions/api/project-backup-schema.js";
 import {
@@ -49,7 +57,7 @@ async function archive(f, project = f.projectId, owner = f.owner) {
   assert.equal(response.status, 200, await response.clone().text());
   return response.text();
 }
-async function released(t) {
+async function released(t, { approve = true } = {}) {
   const f = await fixture();
   t.after(() => f.db.close());
   const path = "/items/" + f.itemId;
@@ -93,15 +101,16 @@ async function released(t) {
       fileIds: [fileId],
     }),
   );
-  ok(
-    await f.call(path + "/approvals", "POST", {
-      releaseId,
-      opId,
-      note: "Checked setup.",
-    }),
-  );
+  if (approve)
+    ok(
+      await f.call(path + "/approvals", "POST", {
+        releaseId,
+        opId,
+        note: "Checked setup.",
+      }),
+    );
   await upload(f, "drawing.dat", "Drawing B");
-  return { ...f, path, fileId, occurrenceId, stepId, releaseId };
+  return { ...f, path, fileId, occurrenceId, stepId, releaseId, opId };
 }
 
 test("release history survives a copy and repeated recovery without granting production approval", async (t) => {
@@ -190,6 +199,136 @@ test("release history survives a copy and repeated recovery without granting pro
     assert.deepEqual(event.event.payload, before.event.payload);
     assert.equal(event.event.title, loaded.event.title);
   }
+});
+
+async function record(f, status, note, instructions) {
+  const { path, releaseId, opId } = f;
+  const detail = path + "/releases/" + releaseId;
+  const release = ok(await f.call(detail));
+  const op = release.operations[0];
+  return ok(
+    await f.call(path + "/approvals", "POST", {
+      releaseId,
+      opId,
+      participantId: op.reviewerId,
+      routingVersion: release.routingVersion,
+      status,
+      note,
+      ...(instructions !== undefined && {
+        instructionText: instructions,
+        expectedInstructionLevel: op.instructionLevel,
+      }),
+    }),
+  );
+}
+
+test("review history keeps deferred decisions and revised shop text searchable without restoring authority", async (t) => {
+  const f = await released(t, { approve: false });
+  const detail = f.path + "/releases/" + f.releaseId;
+  const deferred = await record(f, "deferred", "Wait for a production order.");
+  const attention = await record(f, "attention", "Check fixture clearance.");
+  const approved = await record(f, "approved", "Verified the stop.");
+  const revised = await record(
+    f,
+    "approved",
+    "Update the setup.",
+    "Locate against the slotted jaw.",
+  );
+  const backup = await archive(f);
+  const project = id();
+  const copy = await restore(f, backup, f.owner, project);
+  assert.equal(copy.status, 200, await copy.clone().text());
+  const original = ok(await f.call(detail));
+  const recovered = await (await read(f, project, f.owner, detail)).json();
+  assert.equal(original.operations[0].instructionLevel, 2);
+  assert.equal(recovered.imported, true);
+  assert.equal(recovered.operations[0].approvedAt, "");
+  await assert.rejects(
+    productionRelease(f.db, { id: project }, { id: f.itemId }, new Map()),
+    /Imported history/,
+  );
+  for (const [entry, type, query] of [
+    [deferred, "operation_review_imported", "type=releases&q=deferred"],
+    [attention, "operation_review_imported", "type=changes&q=clearance"],
+    [approved, "operation_approval_imported", "type=activity&q=verified"],
+    [revised, "operation_instructions_imported", "type=releases&q=slotted"],
+  ]) {
+    const route = "/history?" + query;
+    const before = ok(await f.call(route));
+    const after = await (await read(f, project, f.owner, route)).json();
+    assert.equal(before.total, 1);
+    assert.equal(after.total, 1);
+    assert.equal(before.entries[0].id, entry.eventId);
+    assert.equal(after.entries[0].type, type);
+    assert.deepEqual(after.entries[0].payload, before.entries[0].payload);
+  }
+  // A whole-site archive keeps live reviews in addition to the restored
+  // read-only copy. Physical order cannot change which instruction was signed.
+  const live = [];
+  for await (const { table, value } of database(f.db))
+    if (
+      table === "engine_events" &&
+      value.project_id === f.projectId &&
+      value.type.startsWith("operation_")
+    )
+      live.push(value);
+  live.sort(
+    (a, b) => JSON.parse(b.payload).sequence - JSON.parse(a.payload).sequence,
+  );
+  const [recoveredOp] = reviewedOperations(original, reviewIndex(live));
+  assert.deepEqual(recoveredOp.history, original.operations[0].history);
+  assert.equal(recoveredOp.instructionText, "Locate against the slotted jaw.");
+
+  const reexport = await archive(f, project);
+  const { manifest } = JSON.parse(reexport.split("\n")[0]);
+  // Rows are keyed by UUID. A shuffled archive is valid, gaps or rewinds are not.
+  manifest.tables.events.reverse();
+  assert.doesNotThrow(() => validateReleaseHistory(manifest));
+  for (const [entry, updates] of [
+    [attention, { sequence: 1 }],
+    [attention, { sequence: 8 }],
+    [attention, { status: "approved" }],
+    [deferred, { opId: id() }],
+    [approved, { releaseId: id() }],
+    [revised, { instructionLevel: 1 }],
+    [revised, { instructionText: null }],
+    [revised, { instructionId: "" }],
+    [approved, { instructionId: id(), instructionText: "Stale shop text" }],
+  ]) {
+    const copy = structuredClone(manifest);
+    const event = copy.tables.events.find((e) => e.id === entry.eventId);
+    event.payload = JSON.stringify({
+      ...JSON.parse(event.payload),
+      ...updates,
+    });
+    assert.throws(() => validateReleaseHistory(copy), /released operation/);
+  }
+});
+
+test("an approval from before review queues remains valid as the first decision", async (t) => {
+  const f = await released(t);
+  const [header, ...rest] = (await archive(f)).trimEnd().split("\n");
+  const row = JSON.parse(header);
+  const approval = row.manifest.tables.events.find(
+    (e) => e.type === "operation_approved",
+  );
+  const payload = JSON.parse(approval.payload);
+  for (const key of [
+    "sequence",
+    "reviewedBy",
+    "status",
+    "instructionText",
+    "instructionId",
+    "participantId",
+  ])
+    delete payload[key];
+  approval.payload = JSON.stringify(payload);
+  const copy = await restore(
+    f,
+    [JSON.stringify(row), ...rest, ""].join("\n"),
+    f.owner,
+  );
+  assert.equal(copy.status, 200, await copy.clone().text());
 });
 
 test("missing or cross-owned frozen values and invalid release file manifests fail before publication", async (t) => {
@@ -341,6 +480,8 @@ test("release size includes UTF-8, escaped JSON and the complete restore envelop
 test("large exports preserve imported snapshots and replace project file storage keys", async (t) => {
   const f = await released(t),
     project = id();
+  await record(f, "approved", "Add fixture setup.", "Use the angled stop.");
+  await record(f, "approved", "Retire the setup.", "");
   for (let n = 0; n < 100; n++) {
     ok(
       await f.call(f.path + "/records", "POST", {
@@ -360,6 +501,17 @@ test("large exports preserve imported snapshots and replace project file storage
   const from = ok(await f.call(path)),
     to = await (await read(f, project, f.owner, path)).json();
   assert.deepEqual(to.snapshot, from.snapshot);
+  assert.equal(from.operations[0].instructionLevel, 3);
+  const prior = await read(
+    f,
+    project,
+    f.owner,
+    "/history?type=releases&q=angled",
+  );
+  assert.equal(
+    (await prior.json()).entries[0].type,
+    "operation_instructions_imported",
+  );
   assert.equal(to.imported, true);
   const keys = f.db.sqlite
     .prepare("SELECT r2_key FROM engine_files WHERE id=?")

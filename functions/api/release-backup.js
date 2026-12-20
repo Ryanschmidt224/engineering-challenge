@@ -1,3 +1,4 @@
+import { uuid } from "./project-state.js";
 import { validSavedChecklist } from "./change-checklist-backup.js";
 import { isChangeEvent, changeBackupIndex } from "./change-backup.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
@@ -14,6 +15,8 @@ import {
 const importedTypes = {
   part_released: "part_release_imported",
   operation_approved: "operation_approval_imported",
+  operation_review: "operation_review_imported",
+  operation_instructions: "operation_instructions_imported",
   part_change: "part_change_imported",
 };
 export function importedEvent(row) {
@@ -101,7 +104,7 @@ export function releaseBackupIndex(projectId) {
     files = new Map(),
     links = new Map(),
     configs = new Map(),
-    approvals = [],
+    reviews = [],
     releases = new Map(),
     frozen = new Map();
   function collect(table, row) {
@@ -182,9 +185,8 @@ export function releaseBackupIndex(projectId) {
   }
   function check(event) {
     if (isChangeEvent(event)) return changes.check(event, files, links);
-    if (isApproval(event)) {
-      const { releaseId, opId, partId, level } = JSON.parse(event.payload);
-      approvals.push({ releaseId, opId, partId, level, itemId: event.item_id });
+    if (reviewKinds.has(event.type)) {
+      reviews.push(reviewEntry(event));
       return;
     }
     if (!isRelease(event)) return;
@@ -232,42 +234,143 @@ export function releaseBackupIndex(projectId) {
         !data.checklist.changeIds.every((id) => changeIds.has(id)))
     )
       throw Error("Invalid change checklist in released revision.");
+    const versions = new Map();
+    if (!Array.isArray(data.operationVersions ?? []))
+      throw Error("Invalid released operation versions.");
+    for (const row of data.operationVersions || []) {
+      if (
+        !uuid(row?.id) ||
+        versions.has(row.id) ||
+        !Number.isSafeInteger(row.instructions?.level) ||
+        row.instructions.level < 1 ||
+        !validSupplement(row)
+      )
+        throw Error("Invalid released operation version.");
+      versions.set(row.id, row);
+    }
+    const operations = new Map();
+    for (const { id } of data.manufacturing?.operations || []) {
+      if (!uuid(id) || operations.has(id))
+        throw Error("Invalid released operation.");
+      const version = versions.get(id);
+      operations.set(id, {
+        instructionLevel: version?.instructions.level || 1,
+        instructionId: version?.instructionId || "",
+        sequence: 0,
+        approved: false,
+      });
+    }
+    for (const id of versions.keys())
+      if (!operations.has(id)) throw Error("No matching released operation.");
     releases.set(event.id, {
       changeIds,
       itemId: event.item_id,
       partId: data.partId,
       level: data.level,
-      operations: new Set(data.manufacturing?.operations.map((row) => row.id)),
+      operations,
     });
   }
-  // UUID order can put a review before its release.
   function finish() {
     changes.finish(releases);
-    for (const approval of approvals) {
-      const release = releases.get(approval.releaseId);
+    // UUID order can put a review before its release or an instruction edit
+    // before its approval. Check each operation in its logical order.
+    for (const review of reviews.sort((a, b) => a.sequence - b.sequence)) {
+      const release = releases.get(review.releaseId);
+      const op = release?.operations.get(review.opId);
       if (
-        !release ||
-        release.itemId !== approval.itemId ||
-        release.partId !== approval.partId ||
-        release.level !== approval.level ||
-        !release.operations.delete(approval.opId)
+        !op ||
+        release.itemId !== review.itemId ||
+        release.partId !== review.partId ||
+        release.level !== review.level ||
+        review.sequence !== op.sequence + 1 ||
+        op.approved !== (review.kind === "instructions")
       )
-        throw Error("A review does not match a released operation.");
+        throw Error("A review does not match the released operation history.");
+      const next = review.instructionLevel ?? op.instructionLevel;
+      if (
+        next < op.instructionLevel ||
+        (next === op.instructionLevel &&
+          review.instructionId !== op.instructionId) ||
+        (review.kind === "instructions" && next === op.instructionLevel) ||
+        (review.status !== "approved" && next !== op.instructionLevel)
+      )
+        throw Error(
+          "Invalid instruction version in released operation history.",
+        );
+      op.sequence = review.sequence;
+      op.instructionId = review.instructionId;
+      op.instructionLevel = next;
+      op.approved = review.kind !== "review";
     }
   }
   return { collect, check, finish };
 }
 const isRelease = (event) =>
   event.type === "part_released" || event.type === "part_release_imported";
-const isApproval = (event) =>
-  event.type === "operation_approved" ||
-  event.type === "operation_approval_imported";
+const reviewKinds = new Map([
+  ["operation_approved", "approval"],
+  [importedTypes.operation_approved, "approval"],
+  ["operation_review", "review"],
+  [importedTypes.operation_review, "review"],
+  ["operation_instructions", "instructions"],
+  [importedTypes.operation_instructions, "instructions"],
+]);
+const statuses = {
+  review: ["pending", "deferred", "attention"],
+  approval: ["approved", "unchanged"],
+  instructions: ["approved"],
+};
+
+function validSupplement({ instructionText = "", instructionId = "" }) {
+  return (
+    typeof instructionText === "string" &&
+    instructionText.length <= 4000 &&
+    !instructionText.includes("\0") &&
+    (instructionText ? uuid(instructionId) : instructionId === "")
+  );
+}
+
+// Retain only identifiers and levels during streaming. The original one-time
+// approval is the first entry when a legacy archive has no review sequence.
+function reviewEntry(event) {
+  const kind = reviewKinds.get(event.type);
+  const data = JSON.parse(event.payload);
+  const legacy = kind === "approval" && data.sequence === undefined;
+  const { releaseId, opId, partId, level, instructionLevel } = data;
+  const sequence = legacy ? 1 : data.sequence;
+  const status = legacy && data.status === undefined ? "approved" : data.status;
+  if (
+    !statuses[kind].includes(status) ||
+    !Number.isSafeInteger(sequence) ||
+    sequence < 1 ||
+    ((!legacy || instructionLevel !== undefined) &&
+      (!Number.isSafeInteger(instructionLevel) || instructionLevel < 1)) ||
+    (status === "attention" &&
+      (typeof data.note !== "string" || !data.note.trim())) ||
+    (kind === "instructions" && typeof data.instructionText !== "string") ||
+    !validSupplement(data)
+  )
+    throw Error("Invalid released operation review in backup.");
+  return {
+    releaseId,
+    opId,
+    partId,
+    level,
+    itemId: event.item_id,
+    instructionLevel,
+    instructionId: data.instructionId || "",
+    sequence,
+    status,
+    kind,
+  };
+}
 
 export function validateReleaseHistory(manifest) {
   const tables = manifest.tables;
   if (
     !tables.events.some(
-      (event) => isChangeEvent(event) || isRelease(event) || isApproval(event),
+      (event) =>
+        isChangeEvent(event) || isRelease(event) || reviewKinds.has(event.type),
     )
   )
     return;

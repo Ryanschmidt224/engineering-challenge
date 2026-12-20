@@ -161,6 +161,15 @@ async function release(db, identity, state, command, team, now, revisions) {
     ? design.release.manufacturing
     : item.fields.manufacturing;
   const operations = operationsForRelease(plan, team);
+  if (design.release) {
+    const approved = new Set(
+      design.release.operations
+        .filter((op) => op.approvedAt)
+        .map((op) => op.id),
+    );
+    for (const op of operations)
+      if (!approved.has(op.sourceOpId)) op.awaitingApproval = true;
+  }
   const refs = new Set(manufacturingReferences(plan, "instructions"));
   const templates = (
     design.release
@@ -183,6 +192,8 @@ async function release(db, identity, state, command, team, now, revisions) {
     projectName: project.name,
     projectNumber: projectNumber(project),
     ...design.stamp,
+    admissionLevel:
+      design.release?.admissionLevel ?? design.release?.level ?? 0,
     partName: design.item.name,
     partNumber: design.item.part_number,
     ...(design.item.fields.variant?.original

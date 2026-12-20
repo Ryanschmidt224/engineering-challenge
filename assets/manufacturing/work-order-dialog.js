@@ -1,4 +1,9 @@
-import { designLink, designLabel } from "./job-design.js";
+import {
+  revisionDecision,
+  decisionForm,
+  needsDecision,
+} from "./revision-decision.js";
+import { designLink, designLabel, reviewLink } from "./job-design.js";
 import { routedTo } from "./departments.js";
 import { departmentInput } from "./department-input.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -119,6 +124,12 @@ function generalPage({
   const vendor = outside && source(state.team, op);
   const table = node("div", "", "wo-values");
   property(table, "Design", designLink(order));
+  if (op.instructionLevel) {
+    const versions = ["Instructions " + revisionLetter(op.instructionLevel)];
+    if (op.toolingLevel)
+      versions.push("Tooling " + revisionLetter(op.toolingLevel));
+    property(table, "Approved setup", versions.join(" · "));
+  }
   if (order.originalPart)
     property(
       table,
@@ -243,7 +254,7 @@ function generalPage({
   actions.append(
     node("span", "Released " + stamp(order.createdAt), "mfg-secondary"),
   );
-  if (!order.completedAt && !order.cancelledAt)
+  if (!order.completedAt && !order.cancelledAt && !order.revisionHold?.blocked)
     actions.append(action("Cancel work order", cancel));
   sheet.append(actions);
 }
@@ -354,7 +365,8 @@ export function openWorkOrder({
       order = saved;
       if (
         command?.transition === "complete" ||
-        command?.action === "cancelWorkOrder"
+        command?.action === "cancelWorkOrder" ||
+        (command?.action === "decideWork" && order.scrappedAt)
       ) {
         if (order.completedAt || order.cancelledAt) {
           dismiss();
@@ -435,11 +447,12 @@ export function openWorkOrder({
       open: () => choose(op.id, purchase),
     };
     const blocked =
-      !person || person.archived
+      op.reviewHold ||
+      (!person || person.archived
         ? "Assign a person in General."
         : outside && (!vendor || vendor.archived) && !op.progress
           ? "Select a vendor in General."
-          : "";
+          : "");
     const final = op === ops.at(-1);
     const completable =
       editable &&
@@ -459,12 +472,16 @@ export function openWorkOrder({
         label: complete
           ? "Complete"
           : closed
-            ? "Cancelled"
-            : active === row
-              ? "Current"
-              : ops[i - 1] === active
-                ? "Next"
-                : "Not started",
+            ? order.scrappedAt
+              ? "Scrapped"
+              : "Cancelled"
+            : row.reviewHold
+              ? "On hold"
+              : active === row
+                ? "Current"
+                : ops[i - 1] === active
+                  ? "Next"
+                  : "Not started",
         bucket: complete
           ? "completed"
           : !closed && row === active
@@ -486,7 +503,7 @@ export function openWorkOrder({
     for (const [i, setup] of (op.setups || []).entries())
       tab("Setup " + (i + 1), setup.id);
     function advance(transition) {
-      if (!canLeave() || !editable || op !== active) return;
+      if (!canLeave() || !editable || op !== active || blocked) return;
       const command = {
         action: "advanceWorkOrder",
         workOrderId,
@@ -512,14 +529,16 @@ export function openWorkOrder({
     if (!closed) footer.append(enable);
     footer.append(done);
     if (closed) {
-      hint.textContent = order.cancelledAt
-        ? "Cancelled · " + stamp(order.cancelledAt)
-        : "Complete · " +
-          order.good +
-          " " +
-          order.unit +
-          (inventory && order.stockId ? " added to stock · " : " good · ") +
-          stamp(order.completedAt);
+      hint.textContent = order.scrappedAt
+        ? "Scrapped · " + stamp(order.scrappedAt)
+        : order.cancelledAt
+          ? "Cancelled · " + stamp(order.cancelledAt)
+          : "Complete · " +
+            order.good +
+            " " +
+            order.unit +
+            (inventory && order.stockId ? " added to stock · " : " good · ") +
+            stamp(order.completedAt);
     } else if (op !== active) {
       hint.append(
         "Current operation ",
@@ -613,10 +632,39 @@ export function openWorkOrder({
       footer.replaceChildren(explanation, keep, confirm);
       keep.focus();
     }
+    function decide() {
+      if (!canLeave()) return;
+      dirty = true;
+      clearNotice();
+      dialog.dataset.unsavedPageEdit = "";
+      const form = decisionForm(order, submit, draw);
+      sheet.replaceChildren(revisionDecision(order), form);
+      footer.replaceChildren(
+        node(
+          "span",
+          "The decision applies to this entire work order.",
+          "mfg-hint",
+        ),
+      );
+      form.querySelector("select").focus();
+    }
+    if (op.reviewHold && !needsDecision(order, op)) {
+      const notice = node("div", "", "wo-decision");
+      const actions = node("div", "", "wo-inline");
+      actions.append(
+        reviewLink(order, op.sourceOpId),
+        read("Refresh order", () => {
+          if (canLeave()) submit(null);
+        }),
+      );
+      notice.append(node("strong", op.reviewHold), actions);
+      sheet.append(notice);
+      if (op === active) hint.textContent = "On hold · Review required";
+    }
     if (page === purchase) {
       const container = node("div", "", "wo-purchase");
       sheet.append(container);
-      if (editable || linked) {
+      if ((editable && !op.reviewHold) || linked) {
         renderRoutePO(container, {
           state,
           ctx,
@@ -645,6 +693,7 @@ export function openWorkOrder({
           ),
         );
     } else if (page === general) {
+      sheet.append(revisionDecision(order, !closed && decide));
       generalPage({
         sheet,
         ctx,

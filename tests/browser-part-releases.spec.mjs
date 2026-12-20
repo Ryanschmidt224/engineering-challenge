@@ -292,3 +292,106 @@ test("a release dialog opened before another editor's save cannot issue unseen c
   expect(state.items[0].fields.description).toBe("Changed in another tab");
   expect(state.items[0].revision_level).toBe(1);
 });
+
+test("deferred and flagged reviews preserve the issued setup through independent shop instruction revisions", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 390, height: 920 });
+  const f = await setup({ request, context, baseURL });
+  await page.goto(f.url);
+  await openDetails(page.locator('[data-section="revisions-history"]'));
+  await button(page, "Release for manufacture").click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByLabel("Why", { exact: true })
+    .fill("Issue for the first run");
+  await dialog
+    .getByLabel("CAD · Housing.step")
+    .setInputFiles(file("Housing.step", "Released design"));
+  await dialog.getByLabel("Confirm release of revision A").check();
+  await button(dialog, "Release revision A").click();
+  await expect(dialog).toBeHidden();
+
+  const [release] = (await f.releases()).releases;
+  const op = release.operations[0];
+  const url =
+    f.url +
+    "&release=" +
+    release.releaseId +
+    "&opId=" +
+    op.id +
+    "#operation-reviews";
+  await page.goto(url);
+  const operation = page.locator('[data-section="release-operation"]');
+  const summary = operation.locator(":scope > summary");
+  await expect(summary).toContainText("Reviewer · Ryan");
+  await expect(
+    operation.getByRole("link", { name: "Changes since last approval" }),
+  ).toHaveAttribute(
+    "href",
+    new RegExp("releaseId=" + release.releaseId + "&opId=" + op.id),
+  );
+  await expect(button(operation, "Defer until manufacture")).toBeVisible();
+  await button(operation, "Defer until manufacture").click();
+  await dialog
+    .getByLabel("Review note (optional)")
+    .fill("Check when material arrives");
+  await button(dialog, "Save review").click();
+  await expect(summary).toContainText("Deferred");
+  await expect(operation).toContainText("Reviewed byRyan");
+  await expect(operation).toContainText("Recorded byowner");
+  await button(operation, "Not reviewed").click();
+  await button(dialog, "Save review").click();
+  await expect(summary).toContainText("Review required");
+  await button(operation, "Needs attention").click();
+  await expect(dialog.getByLabel("Review note")).toHaveAttribute(
+    "required",
+    "",
+  );
+  await dialog.getByLabel("Review note").fill("Verify the clamping sequence");
+  await button(dialog, "Save review").click();
+  await expect(summary).toContainText("Needs attention");
+  await expect(operation).toContainText("Verify the clamping sequence");
+
+  await button(operation, "Approve instructions").click();
+  await dialog
+    .getByLabel("Shop instructions")
+    .fill("Install stop before clamping.");
+  await dialog.getByLabel("Review decision").selectOption("unchanged");
+  await button(dialog, "Approve revision A").click();
+  await expect(dialog).toContainText("Select Complete and approve");
+  await dialog.getByLabel("Review decision").selectOption("approved");
+  await expect(dialog.getByLabel("Shop instructions")).toHaveValue(
+    "Install stop before clamping.",
+  );
+  await button(dialog, "Approve revision A").click();
+  await expect(summary).toContainText("Approved");
+  await expect(operation).toContainText("Instructions B");
+
+  await button(operation, "Revise instructions").click();
+  await button(dialog, "Approve revised instructions").click();
+  await expect(dialog).toContainText("Change the shop instructions");
+  await dialog
+    .getByLabel("Shop instructions")
+    .fill("Install ground stop before clamping.");
+  await button(dialog, "Approve revised instructions").click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(operation).toContainText("Instructions C");
+  await expect(operation).toContainText("Locate from the 8 mm bore.");
+  await expect(operation).toContainText("Install ground stop before clamping.");
+  const history = operation.locator('[data-section="review-history"]');
+  await openDetails(history);
+  await expect(history).toContainText("Check when material arrives");
+  await expect(history).toContainText("Install stop before clamping.");
+  expect((await f.releases()).releases).toHaveLength(1);
+  expect((await f.state()).items[0].revision_level).toBe(2);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBe(0);
+});

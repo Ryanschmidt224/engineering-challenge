@@ -1,0 +1,56 @@
+.operation-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.operation-review > p {
+  margin: 0;
+}
+.operation-review > .ui-button {
+  justify-self: start;
+}
+.operation-review > .ui-field-row {
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-surface-muted);
+}
+.operation-review .ui-field-row__value {
+  white-space: pre-wrap;
+}
+.operation-review-fields textarea.field {
+  min-height: 4.5rem;
+}
+.operation-review-fields .field-row[hidden],
+.operation-review-form[hidden] {
+  display: none;
+}
+.operation-review-fields .field-row,
+.operation-review-fields select {
+  max-width: 100%;
+  min-width: 0;
+}
+.operation-review-form {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.operation-review-form .change-buttons,
+.operation-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.operation-review-actions {
+  margin-top: var(--space-3);
+}
+.operation-review-form [role="alert"] {
+  color: var(--color-danger);
+}
+@media (max-width: 640px) {
+  .operation-review-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

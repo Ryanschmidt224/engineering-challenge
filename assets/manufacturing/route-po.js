@@ -80,6 +80,8 @@ function lineName(candidate) {
     wrap.append(
       muted(candidate.opTitle + (candidate.upcoming ? " · Upcoming" : "")),
     );
+  if (candidate.reviewHold)
+    wrap.append(muted("On hold · " + candidate.reviewHold));
   return wrap;
 }
 function total(lines) {
@@ -460,7 +462,9 @@ function orderView(
               " received",
       ),
     );
-    if (line.batchId)
+    if (line.reviewHold && remaining > 0)
+      details.append(muted("On hold · " + line.reviewHold));
+    else if (line.batchId)
       details.append(muted("Receipt follows the batch handoff."));
     else if (receiving && remaining > 0) {
       // A shared PO must never prefill quantities for another operation.
@@ -538,7 +542,7 @@ function orderView(
       );
     if (
       order.status !== "cancelled" &&
-      order.lines.some((l) => !l.batchId && outstanding(l) > 0)
+      order.lines.some((l) => !l.batchId && !l.reviewHold && outstanding(l) > 0)
     )
       actions.append(primary("Receive items", () => toggle("receive")));
   }
@@ -720,7 +724,9 @@ export function renderRoutePO(container, context) {
       root.append(summary);
       return;
     }
-    const drafts = sameProjectDrafts(state.orders, source);
+    const drafts = sameProjectDrafts(state.orders, source).filter(
+      (po) => !po.lines.some((line) => line.reviewHold),
+    );
     const create =
       drafts.length && !direct
         ? action("Create separate PO", () => open())
@@ -828,12 +834,17 @@ export function renderRoutePO(container, context) {
       );
       if (mode === "review") next.disabled = true;
     }
-    actions.append(
-      group(
-        action("Save draft", () => save("closed")),
-        next,
-      ),
-    );
+    const saveDraft = action("Save draft", () => save("closed"));
+    if (draft.lines.some((line) => line.reviewHold)) {
+      root.append(
+        muted(
+          "Resolve the revision hold or remove the held lines before saving this order.",
+        ),
+      );
+      saveDraft.disabled = true;
+      next.disabled = true;
+    }
+    actions.append(group(saveDraft, next));
     root.append(actions);
   }
   root.addEventListener("input", markEdited, true);
@@ -869,7 +880,9 @@ export function renderRoutePO(container, context) {
       }
       const receiving =
         local.mode === "receive" &&
-        order.lines.some((l) => !l.batchId && outstanding(l) > 0);
+        order.lines.some(
+          (l) => !l.batchId && !l.reviewHold && outstanding(l) > 0,
+        );
       if (receiving) {
         edit(root);
         root.dataset.unsavedPageEdit = "";

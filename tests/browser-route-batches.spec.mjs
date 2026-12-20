@@ -106,7 +106,7 @@ async function fixture({ request, context, baseURL }) {
       occurrence: item.occurrenceId,
       ...extra,
     });
-  return { inventory, update, a, b, lot, op, url, template };
+  return { inventory, update, a, b, lot, op, url, template, save };
 }
 test("linked route keeps physical handoffs separate from paperwork and putaway", async ({
   page,
@@ -298,4 +298,39 @@ test("a part-only batch respects read mode and recovers from a concurrent handof
   await expect(button(view, "Confirm on B1")).toBeHidden();
   await button(view, "History").click();
   await expect(view.locator(".route-history")).toContainText("Mill & label");
+});
+
+test("a newer release pauses an active batch until its own decision", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { inventory, save, b, lot, url } = await fixture({
+    request,
+    context,
+    baseURL,
+  });
+  await save("/items/" + b.itemId + "/releases", {
+    occurrenceId: b.occurrenceId,
+    whatChanged: "Moved bolt holes",
+    whyChanged: "Clearance",
+    fileIds: [],
+  });
+  await page.goto(url(b, { batch: lot.batchId }));
+  const view = page.locator('[data-section="manufacturing"]');
+  await expect(view.locator(".wo-decision")).toContainText("Moved bolt holes");
+  await expect(button(view, "Create PO")).toBeHidden();
+  await button(view, "Record decision").click();
+  await view.getByLabel("Work decision").selectOption("continue");
+  await view
+    .getByLabel("Decision reason")
+    .fill("Existing lot is for the first prototype.");
+  await button(view, "Save decision").click();
+  await expect(button(view, "Create PO")).toBeVisible();
+  const batch = (await inventory()).batches.find(
+    (row) => row.id === lot.batchId,
+  );
+  expect(batch.revisionDecisions.at(-1).decision).toBe("continue");
+  expect(batch.index).toBe(2);
 });

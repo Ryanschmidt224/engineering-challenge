@@ -211,7 +211,7 @@ export async function routeCandidates(db, identity, state, projectId) {
     if (row.live && !row.production) jobs.push({ operations: ops });
     for (const job of jobs) {
       for (const op of job.operations) {
-        if (op.source !== "outside" || op.progress) continue;
+        if (op.source !== "outside" || op.progress || op.reviewHold) continue;
         const status = operationStatus(job.operations, op);
         const upcoming = status.bucket === "upcoming";
         if (!upcoming && status.action !== "order") continue;
@@ -264,6 +264,7 @@ export async function routeCandidates(db, identity, state, projectId) {
     for (const batch of active) {
       const step = batch.steps[batch.index];
       if (
+        batch.reviewHold ||
         batch.itemId !== row.id ||
         (!row.live && !batch.fromParts) ||
         step?.kind !== "buy" ||

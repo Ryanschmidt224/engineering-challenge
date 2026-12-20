@@ -1,3 +1,4 @@
+import { reviewLink } from "./manufacturing/job-design.js";
 import { editAssignment } from "./task-routing.js";
 import { checkbox, node } from "./workshop-ui.js";
 import { lineTitle } from "./purchase-dialog.js";
@@ -133,6 +134,7 @@ function draftAction(data, task, operation, update) {
   const choices = data.tasks.filter(
     (other) =>
       other.action === "draftBatches" &&
+      !other.blocked &&
       other.batchId !== task.batchId &&
       other.assigneeId === task.assigneeId &&
       other.projectId === task.projectId &&
@@ -322,7 +324,13 @@ function taskRow(data, task, update) {
   }
   if (task.blocked) {
     actions.append(node("span", task.blocked));
-    if (
+    if (data.admin && task.revisionBlocked && !purchase) {
+      actions.append(
+        task.dispositionRequired
+          ? workLink(task, "Review decision")
+          : reviewLink(task, task.sourceOpId),
+      );
+    } else if (
       data.admin &&
       (!task.canAssign || task.blocked.toLowerCase().includes("vendor"))
     )

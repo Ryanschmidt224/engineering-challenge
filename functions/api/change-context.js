@@ -1,3 +1,4 @@
+import { routingQueries, ownerDirectory } from "./owner-directory.js";
 import { currentHeads, headJoin } from "./change-index.js";
 import { readDirectory } from "./team-directory.js";
 import { CommandConflict } from "./project-command.js";
@@ -45,19 +46,7 @@ export async function changeContext(env, ownerId, source = null) {
     readDirectory(env, ownerId),
     db.batch([
       partsQuery(db, ownerId, source),
-      statement(
-        db,
-        "SELECT version FROM company_workspaces WHERE administrator_id=?",
-        ownerId,
-      ),
-      statement(
-        db,
-        `SELECT r.source_key AS ref,json_extract(a.payload,'$.to.id') AS person
-      FROM company_workspaces w JOIN company_activity a ON a.workspace_id=w.id AND a.sequence<=w.version
-      JOIN json_each(a.payload,'$.targets') t JOIN company_records r ON r.workspace_id=w.id AND r.record_id=json_extract(t.value,'$.id')
-      WHERE w.administrator_id=? AND json_extract(a.payload,'$.action')='transfer' ORDER BY a.sequence`,
-        ownerId,
-      ),
+      ...routingQueries(db, ownerId),
       recordsQuery(db, ownerId, source),
       ...(source ? [recordsQuery(db, ownerId, source, true)] : []),
     ]),
@@ -79,44 +68,16 @@ export async function changeContext(env, ownerId, source = null) {
       );
     throw new ProjectNotFound();
   }
-  const version = workspaces[0]?.version || 0;
-  const people = team.people.map(
-    ({ id, name, archived, departments, position }) => ({
-      id,
-      name,
-      archived: !!archived,
-      departments: departments || [],
-      position: position || "",
-    }),
-  );
-  const active = new Set(people.filter((p) => !p.archived).map((p) => p.id));
-  const personId = active.has(team.ownerPersonId) ? team.ownerPersonId : null;
-  const byName = new Map();
-  for (const p of team.people)
-    if (active.has(p.id))
-      for (const name of [p.name, ...(p.aliases || [])]) {
-        const normalized = projectNameKey(name);
-        byName.set(
-          normalized,
-          byName.has(normalized) && byName.get(normalized) !== p.id
-            ? null
-            : p.id,
-        );
-      }
-  const owners = new Map();
-  for (const { ref, person } of transfers) {
-    const [type, p, i, o] = JSON.parse(ref);
-    if (type === "part" || type === "operation")
-      owners.set(key(p, i, o), active.has(person) ? person : null);
-  }
-  const routingVersion = version + "/" + team.revision;
+  const directory = ownerDirectory(ownerId, team, workspaces, transfers);
+  const { active, byName, people, personId, routingVersion, assigned } =
+    directory;
   const map = new Map(),
     heads = new Map();
   for (const { owner_name, operations, issued, ...part } of parts) {
     const { projectId: p, itemId: i } = part;
     const projectOwnerId =
       byName.get(projectNameKey(owner_name || "")) || personId;
-    const ownerId = owners.get(key(p, i)) || personId || projectOwnerId;
+    const ownerId = directory.partOwner(p, i) || projectOwnerId;
     map.set(key(p, i), {
       ...part,
       people,
@@ -129,7 +90,7 @@ export async function changeContext(env, ownerId, source = null) {
       operations: (JSON.parse(operations) || []).map((op) => ({
         id: op.id,
         title: op.title,
-        ownerId: owners.get(key(p, i, op.id)) || null,
+        ownerId: assigned(p, i, op.id),
         assigneeId: active.has(op.assigneeId)
           ? op.assigneeId
           : byName.get(projectNameKey(op.assignee || "")) || null,
@@ -163,12 +124,6 @@ export async function changeContext(env, ownerId, source = null) {
     queue: { people, personId, scopes },
     sequence: (id) =>
       heads.get(key(scope.projectId, scope.itemId, id))?.sequence || 0,
-    guard(w) {
-      w.require(
-        "coalesce((SELECT version FROM company_workspaces WHERE administrator_id=?),0)=?",
-        ownerId,
-        version,
-      );
-    },
+    guard: directory.guard,
   };
 }

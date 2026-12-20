@@ -1,3 +1,4 @@
+import { decideWork, decorateWork } from "./work-holds.js";
 import { vendorProgress } from "./vendor-store.js";
 import { taskIdentity } from "./team.js";
 import { saveTemplate } from "./route-templates.js";
@@ -124,16 +125,28 @@ export async function orderTasks(db, identity, state) {
       const done = order.status === "received",
         draft = order.status === "draft";
       const upcoming = waiting.has(order.id);
+      // Placement issues the entire PO. For an existing PO, allow receipts
+      // against unrelated lines without advancing the held operation.
+      const lines = order.lines.filter(
+        (line) => draft || done || !line.batchId,
+      );
+      const available = lines.filter((line) => !line.reviewHold);
+      const revisionBlocked =
+        !done &&
+        available.length < lines.length &&
+        (draft || !available.some((line) => line.quantity > line.received));
       const blocked = done
         ? ""
-        : upcoming
-          ? "Waiting for earlier manufacturing operations."
-          : blockedOrder(order, directory);
+        : revisionBlocked
+          ? "Resolve the revision hold before proceeding."
+          : upcoming
+            ? "Waiting for earlier manufacturing operations."
+            : blockedOrder(order, directory);
       const person = directory.people.find(
         (entry) => entry.id === order.buyerId,
       );
       const vendor = order.vendor;
-      const taskLines = order.lines.filter((l) => draft || done || !l.batchId);
+      const taskLines = draft || done || revisionBlocked ? lines : available;
       const count = taskLines.length;
       const action = blocked || done ? null : draft ? "place" : "receive";
       const portal = !done && progress.get(order.id);
@@ -165,6 +178,7 @@ export async function orderTasks(db, identity, state) {
             ? "Purchase order received"
             : "Receive purchase order",
         source: "purchase-order",
+        ...(revisionBlocked && { revisionBlocked }),
         ...(order.routeOrder && { routeOrder: true }),
         ...(draft &&
           order.lines.some(
@@ -246,6 +260,8 @@ async function change(db, identity, body, fromTasks = false) {
           command.item,
         );
       switch (command.action) {
+        case "decideWork":
+          return decideWork(db, identity, state, command, team, now, revisions);
         case "releaseWorkOrder":
         case "editWorkOrder":
         case "advanceWorkOrder":
@@ -488,7 +504,10 @@ export async function handleInventory(request, env) {
       ownerId,
       brief ? "stock" : workflow ? "workflow" : "all",
     );
-    if (!brief) await resolveProductionStock(db, ownerId, data, source);
+    if (!brief) {
+      await resolveProductionStock(db, ownerId, data, source);
+      await decorateWork(db, ownerId, data);
+    }
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));
     return json({ ...result, ...summary(data, identity, brief), source });

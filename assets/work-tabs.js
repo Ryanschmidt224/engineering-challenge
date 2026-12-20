@@ -5,6 +5,7 @@ export const workTitles = {
   responsibilities: "Responsibilities",
   questions: "Questions",
   changes: "Change requests",
+  reviews: "Revision Reviews",
 };
 
 export function workPath(view, person, rest = {}) {
@@ -36,6 +37,7 @@ export function workTabs(view) {
     links.responsibilities.href = workPath("responsibilities", selected);
     links.questions.href = workPath("questions", active);
     links.changes.href = workPath("changes", active);
+    links.reviews.href = workPath("reviews", selected || active);
   }
   document.title = workTitles[view] + " · My Work — Building Schmidt";
   return { nav, links, setPerson };
