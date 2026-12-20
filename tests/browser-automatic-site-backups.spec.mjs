@@ -15,12 +15,61 @@ test.beforeEach(async ({ request, context }) => {
     },
   ]);
 });
+test("a blocked Save As offers a normal download only after another click", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let calls = 0;
+    window.showSaveFilePicker = async () => {
+      throw new DOMException(
+        "Picker unavailable",
+        ++calls === 1 ? "AbortError" : "NotAllowedError",
+      );
+    };
+  });
+  const created = await page.request.post("/__test__/nightly-backup");
+  expect(created.ok()).toBe(true);
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/automatic-site-backups?id="))
+      requests.push(request.url());
+  });
+  await page.goto("/website-settings.html#data-backup");
+  const status = page.locator("[data-site-backups]");
+  const picker = status.getByRole("button", {
+    name: /Download whole-site backup from/,
+  });
+  const link = status.getByRole("link", { name: /Download in browser from/ });
+  await picker.click();
+  await expect(picker).toBeEnabled();
+  await expect(link).toHaveCount(0);
+  await picker.click();
+  await expect(link).toBeFocused();
+  await expect(status).toContainText("Save As is unavailable");
+  expect(requests).toHaveLength(0);
+  const event = page.waitForEvent("download");
+  await link.click();
+  const download = await event;
+  const verified = spawnSync("python", [
+    "scripts/verify-site-backup.py",
+    await download.path(),
+  ]);
+  expect(verified.status).toBe(0);
+  expect(requests).toHaveLength(1);
+  const reminder = await (
+    await page.request.get("/api/project-engine/backup-reminder")
+  ).json();
+  expect(reminder.lastDownloaded).toBeNull();
+  expect(reminder.lastConfirmed).toBeNull();
+});
 for (const width of [390, 1440])
   test(
     "nightly whole-site copies capture notebook-only edits and download valid backups at " +
       width,
     async ({ page }, testInfo) => {
-      await page.addInitScript(() => { window.showSaveFilePicker = undefined; });
+      await page.addInitScript(() => {
+        window.showSaveFilePicker = undefined;
+      });
       await page.setViewportSize({ width, height: 950 });
       const id = crypto.randomUUID();
       const post = async (body) => {
@@ -69,7 +118,9 @@ for (const width of [390, 1440])
         .click();
       const download = await downloadEvent,
         path = await download.path();
-      const reminder = await (await page.request.get("/api/project-engine/backup-reminder")).json();
+      const reminder = await (
+        await page.request.get("/api/project-engine/backup-reminder")
+      ).json();
       expect(reminder.lastDownloaded).toBeNull();
       expect(reminder.lastConfirmed).toBeNull();
       expect(download.suggestedFilename()).toMatch(/\.bsbackup$/);

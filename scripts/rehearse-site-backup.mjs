@@ -1,6 +1,8 @@
 // Offline operator rehearsal. Never connects to Cloudflare or writes live stores.
 // Input/extracted data is private: only aggregate verification results are printed.
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
+import { checkRecoveryMigration } from "./recovery/migration-check.mjs";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -63,7 +65,7 @@ const comparableRows = (rows) =>
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([key, value]) => [
               key,
-              value instanceof ArrayBuffer
+              value instanceof ArrayBuffer || Array.isArray(value)
                 ? { blob: [...new Uint8Array(value)] }
                 : value,
             ]),
@@ -149,6 +151,13 @@ try {
       .all()
   ).results;
   report.tables = tables.length;
+  assert.ok(
+    isDeepStrictEqual(
+      tables.map(({ name }) => name).sort(),
+      Object.keys(expectedTables).sort(),
+    ),
+    "Restored table names differ from the verified archive",
+  );
   for (const { name } of tables) {
     assert.match(name, /^[a-zA-Z0-9_]+$/);
     report.restoredRows += (
@@ -158,37 +167,42 @@ try {
   for (const object of objects) {
     const restored = await bucket.get(object.key);
     assert.ok(restored, "A restored object is missing");
-    assert.equal(
-      hash(Buffer.from(await restored.arrayBuffer())),
-      hash(await readFile(join(extracted, object.localFile))),
+    assert.ok(
+      hash(Buffer.from(await restored.arrayBuffer())) ===
+        hash(await readFile(join(extracted, object.localFile))),
       "Restored bytes differ",
     );
-    assert.deepEqual(
-      JSON.parse(JSON.stringify(restored.httpMetadata)),
-      object.httpMetadata,
+    assert.ok(
+      isDeepStrictEqual(
+        JSON.parse(JSON.stringify(restored.httpMetadata)),
+        object.httpMetadata,
+      ),
       "Object HTTP metadata differs",
     );
-    assert.deepEqual(
-      restored.customMetadata,
-      object.customMetadata,
+    assert.ok(
+      isDeepStrictEqual(restored.customMetadata, object.customMetadata),
       "Object custom metadata differs",
     );
   }
   for (const { name } of tables) {
     const actual = (await db.prepare('SELECT * FROM "' + name + '"').all())
       .results;
-    assert.deepEqual(
-      comparableRows(actual),
-      comparableRows(expectedTables[name]),
+    assert.ok(
+      isDeepStrictEqual(
+        comparableRows(actual),
+        comparableRows(expectedTables[name]),
+      ),
       "A restored table differs from the verified archive",
     );
   }
   report.databaseRowsMatchIndependentReference = true;
   report.objectBytesAndMetadataMatch = true;
+  report.migration = await checkRecoveryMigration(db, bucket);
   const restoredProjects = (
     await db
       .prepare(
-        "SELECT id,owner_id FROM engine_projects WHERE restore_job_id IS NULL",
+        `SELECT p.id,p.owner_id FROM engine_projects p WHERE p.restore_job_id IS NULL
+         AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`,
       )
       .all()
   ).results;
@@ -213,7 +227,7 @@ try {
     const files = (
       await db
         .prepare(
-          "SELECT id,r2_key FROM engine_files WHERE project_id=? AND state='ready'",
+          "SELECT id,r2_key,size,sha256 FROM engine_files WHERE project_id=? AND state='ready'",
         )
         .bind(project.id)
         .all()
@@ -234,10 +248,17 @@ try {
         200,
         "Restored project file download failed",
       );
+      const downloaded = Buffer.from(await response.arrayBuffer());
       const expected = await bucket.get(file.r2_key);
-      assert.equal(
-        hash(Buffer.from(await response.arrayBuffer())),
-        hash(Buffer.from(await expected.arrayBuffer())),
+      const checksum = hash(downloaded);
+      assert.ok(
+        downloaded.length === file.size && checksum === file.sha256,
+        "Downloaded project file differs from its recorded size or SHA-256",
+      );
+      assert.ok(
+        expected &&
+          checksum === hash(Buffer.from(await expected.arrayBuffer())),
+        "Downloaded project file differs from the restored object",
       );
       report.projectFileDownloads++;
     }
@@ -311,7 +332,8 @@ try {
     JSON.stringify(report, null, 2) + "\n",
     { mode: 0o600 },
   );
-  console.log(JSON.stringify(report, null, 2));
+  const { archiveSha256, ...summary } = report;
+  console.log(JSON.stringify(summary, null, 2));
 } finally {
   await runtime.dispose();
 }
