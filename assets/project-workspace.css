@@ -893,6 +893,12 @@
 }
 
 /* Responsive behavior follows the component definitions it adapts. */
+@media (min-width: 1200px) {
+  .project-panes {
+    /* The saved splitter position still takes precedence. */
+    --pane-default-tree: 20rem;
+  }
+}
 @media (max-width: 900px) {
   .project-summary-overview {
     grid-template-columns: minmax(0, 1fr);
