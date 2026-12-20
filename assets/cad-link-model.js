@@ -1,4 +1,37 @@
 import { localCadPath } from "./cad-local.js";
+// The saved link keeps its share key. Select download behavior only when opening it.
+export function sharedDropboxUrl(value) {
+  let url;
+  try {
+    if (
+      typeof value !== "string" ||
+      value.length > 4096 ||
+      /[\x00-\x20\x7f]/.test(value.trim())
+    )
+      throw Error();
+    url = new URL(value.trim());
+  } catch {
+    throw Error("Paste a shared HTTPS link copied from Dropbox.");
+  }
+  if (
+    url.protocol !== "https:" ||
+    !["dropbox.com", "www.dropbox.com"].includes(url.hostname) ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !/^\/(scl\/(fi|fo)|s|sh)\/[^/]+/.test(url.pathname)
+  )
+    throw Error("Paste a shared HTTPS link copied from Dropbox.");
+  return url;
+}
+
+export function dropboxDownloadUrl(value) {
+  const url = sharedDropboxUrl(value);
+  url.searchParams.delete("raw");
+  url.searchParams.set("dl", "1");
+  return url.href;
+}
+
 // Shared browser/server rules. Links never fetch, copy or grant access to CAD.
 export function normalizeCadLinks(value = []) {
   if (!Array.isArray(value) || value.length > 20)
@@ -51,27 +84,7 @@ export function normalizeCadLinks(value = []) {
         ? undefined
         : localCadPath(link.localPath, link.kind);
     if (!localPath || link.url !== "") {
-      let url;
-      try {
-        if (
-          typeof link.url !== "string" ||
-          link.url.length > 4096 ||
-          /[\x00-\x20\x7f]/.test(link.url.trim())
-        )
-          throw Error();
-        url = new URL(link.url.trim());
-      } catch {
-        throw Error("Paste a shared HTTPS link copied from Dropbox.");
-      }
-      if (
-        url.protocol !== "https:" ||
-        !["dropbox.com", "www.dropbox.com"].includes(url.hostname) ||
-        url.username ||
-        url.password ||
-        url.port ||
-        !/^\/(scl\/(fi|fo)|s|sh)\/[^/]+/.test(url.pathname)
-      )
-        throw Error("Paste a shared HTTPS link copied from Dropbox.");
+      const url = sharedDropboxUrl(link.url);
       if (
         (url.pathname.startsWith("/scl/fi/") && link.kind !== "file") ||
         (url.pathname.startsWith("/scl/fo/") && link.kind !== "folder")

@@ -20,6 +20,8 @@ The owner-only, same-origin POST endpoint calls only Dropbox's fixed OAuth/token
 
 ## Software shortcuts
 
-Software files can save a local file or project-folder path relative to the same Dropbox root as CAD. An optional HTTPS web link remains available independently. A shortcut contains metadata only; no file bytes are uploaded. Rename or edit a shortcut using the normal source editor. Paths stay in project backups, item definitions and history.
+In **Software files → Add file or link**, choose **Dropbox download** for a shared Dropbox URL or **Internal shortcut** for a file or folder under the same synced root as CAD. Each entry uses one destination. Add separate entries if you need both. **Upload file** stores a file with the item.
+
+Use **Edit → Delete** to remove one entry from the current list. Confirm the name before deleting. Uploaded files stay in project history. Dropbox and local files stay in place. Earlier entries with two destinations remain readable. Choose which destination to keep when editing one of them.
 
 Install or update to Windows helper 1.1 from Website Settings → Dropbox on this PC. The update keeps the registered protocol and existing Dropbox folder. CAD links and the previous helper package remain compatible. Supported IDE project files open in their associated app after confirmation. Source scripts and text open in Notepad; executables and other file types only open the containing folder. Keep projects in synced Dropbox and use a folder shortcut for your usual IDE workflow.

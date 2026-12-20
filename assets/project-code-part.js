@@ -1,4 +1,10 @@
-import { localAccess, localEditor } from "./cad-helper-ui.js";
+import {
+  destinationEditor,
+  softwareSourceName,
+  sourceDeleteButton,
+  softwareLink,
+} from "./software-source-editor.js";
+import { localAccess } from "./cad-helper-ui.js";
 import { revisionLetter } from "./project-presentation.js";
 import { beginActivity } from "./activity-feedback.js";
 import { detailsFor, editable } from "./project-editors.js";
@@ -101,22 +107,17 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
   input.type = "file";
   input.setAttribute("aria-label", caption.textContent);
   fileLabel.append(caption, input);
-  let upload;
+  let upload,
+    destination = () => ({ fileId: original.fileId });
   const editor = editable(
     ctx,
     original ? "Edit file or link" : "Add file or link",
     original ? "Save changes" : "Add source",
     () => {
-      const file = input.files[0];
-      if (
-        !original?.fileId &&
-        (file
-          ? draft.url.trim() || draft.localPath
-          : !draft.url.trim() && !draft.localPath)
-      )
-        throw Error(
-          "Choose an uploaded file or enter a link or Dropbox shortcut.",
-        );
+      const target = destination();
+      const file = input.disabled ? null : input.files[0];
+      if (!file && !target.url && !target.localPath && !target.fileId)
+        throw Error("Choose a file to upload.");
       if (file?.size > 20 * 1024 * 1024)
         throw Error("Choose a file of at most 20 MB.");
       const details = currentDetails(ctx, item);
@@ -134,31 +135,9 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
         throw Error(
           "This source has changed. Reload the part and edit it again.",
         );
-      let name =
-        draft.name.trim() ||
-        file?.name ||
-        draft.localPath?.replaceAll("\\", "/").split("/").at(-1);
-      if (!name) {
-        if (original?.fileId) throw Error("Enter a source name.");
-        try {
-          name = new URL(draft.url).hostname;
-        } catch {
-          throw Error("Enter an HTTP or HTTPS source link.");
-        }
-      }
-      const source = {
-        name,
-        role: draft.role,
-        ...(original?.fileId
-          ? { fileId: original.fileId }
-          : !file && {
-              ...(draft.url.trim() && { url: draft.url }),
-              ...(draft.localPath && {
-                localPath: draft.localPath,
-                kind: draft.kind,
-              }),
-            }),
-      };
+      const name = draft.name.trim() || softwareSourceName(target, file);
+      if (!name) throw Error("Enter a source name.");
+      const source = { name, role: draft.role, ...target };
       if (index >= 0) sources[index] = source;
       else sources.push(source);
       const code = { ...details.fields.code, sources };
@@ -194,6 +173,8 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
   );
   const name = field("Name", draft.name, (value) => (draft.name = value));
   name.lastElementChild.maxLength = 240;
+  if (!original?.fileId)
+    destination = destinationEditor(editor, draft, original, fileLabel);
   editor.fields.append(name);
   if (original?.fileId) {
     const file = ctx.client.state.files.find(
@@ -211,17 +192,8 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
       });
       editor.fields.append(fileLabel);
     }
-  } else {
-    if (!original) editor.fields.append(fileLabel);
-    const link = field("Link", draft.url, (value) => (draft.url = value), {
-      type: "url",
-      placeholder: "GitHub or Dropbox URL",
-      required: false,
-    });
-    link.lastElementChild.maxLength = 2048;
-    const local = localEditor(draft, () => local.sync(), { software: true });
-    editor.fields.append(link, local.area);
   }
+  if (original) sourceDeleteButton(ctx, editor, item, original, index);
   editor.fields.append(
     field("Role", draft.role, (value) => (draft.role = value), {
       options: codeSourceRoles.map((role) => ({ value: role, label: role })),
@@ -327,14 +299,7 @@ function codeFiles(ctx, item) {
     const row = node("tr"),
       action = node("td");
     row.append(node("td", source.name), node("td", source.role), action);
-    if (source.url) {
-      const link = node("a", "Open link", "ui-button ui-button--small");
-      link.href = source.url;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.setAttribute("aria-label", "Open " + source.name);
-      action.append(link);
-    }
+    if (source.url) action.append(softwareLink(source));
     if (source.localPath)
       action.append(localAccess(source, { software: true }));
     else if (!source.url) {

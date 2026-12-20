@@ -1,3 +1,4 @@
+import { sharedDropboxUrl } from "./cad-link-model.js";
 import { localDropboxPath } from "./cad-local.js";
 export const codeSetupFields = [
   ["target", "Target", 180],
@@ -84,4 +85,27 @@ export function codeSourceFileIds(details) {
       (details?.sources || []).map(({ fileId }) => fileId).filter(Boolean),
     ),
   ];
+}
+
+// Older snapshots may contain a web URL and shortcut together. Allow an
+// existing destination to survive unrelated edits, once per saved row.
+// A new or changed destination must use one supported method.
+export function checkSoftwareSources(details, previous) {
+  const existing = [...(previous?.sources || [])];
+  for (const row of details?.sources || []) {
+    const match = existing.findIndex(
+      (saved) =>
+        saved.fileId === row.fileId &&
+        saved.localPath === row.localPath &&
+        saved.kind === row.kind &&
+        saved.url === row.url,
+    );
+    if (match >= 0) {
+      existing.splice(match, 1);
+      continue;
+    }
+    if (row.url && row.localPath)
+      throw Error("Choose either a Dropbox download or an internal shortcut.");
+    if (row.url) sharedDropboxUrl(row.url);
+  }
 }

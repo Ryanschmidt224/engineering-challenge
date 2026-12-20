@@ -130,7 +130,7 @@ export function initCadHelperSettings(anchor) {
     shortcut("Change Dropbox folder", "buildingschmidt://setup/"),
     node(
       "p",
-      "In CAD files or Software files, add or edit a link or shortcut. Choose a file or folder, paste the copied path into Local path and save. Keep the Dropbox link for web and phone access. Run the installer again to update or remove the helper. Software file shortcuts require helper 1.1; your existing Dropbox folder is reused.",
+      "In Software files, select Internal shortcut. Choose a file or folder, paste the copied path into Local path and save. Add a separate Dropbox download for web and phone access. CAD and Software use the same Dropbox folder. Run the installer again to update or remove the helper.",
       "muted",
     ),
   );

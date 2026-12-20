@@ -1,6 +1,7 @@
 import { requestResult } from "./request-result.js";
 import {
   applyCadDetails,
+  dropboxDownloadUrl,
   cadDetails,
   cadFileTypeLabel,
   normalizeCadLinks,
@@ -118,11 +119,8 @@ function sourceLink(ctx, source) {
 }
 
 function downloadLink(link) {
-  const url = new URL(link.url);
-  url.searchParams.delete("raw");
-  url.searchParams.set("dl", "1");
   const anchor = node("a", "Download", "ui-button ui-button--small");
-  anchor.href = url.href;
+  anchor.href = dropboxDownloadUrl(link.url);
   anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
   anchor.title = "Download the current Dropbox file";
