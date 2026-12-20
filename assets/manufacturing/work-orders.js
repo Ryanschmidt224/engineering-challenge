@@ -169,11 +169,15 @@ export function workOrderSection({
     }
   }
 
-  function open(order) {
+  function open(order, operationId = null) {
     if (host.querySelector("dialog[open]")) return;
     const state = routes.state;
     const live = state?.workOrders.find((o) => o.id === order.id);
     if (!live) return;
+    if (operationId && !live.operations.some((op) => op.id === operationId)) {
+      problem(Error("This operation is not part of this work order."));
+      return;
+    }
     openWorkOrder({
       ctx,
       item,
@@ -181,6 +185,7 @@ export function workOrderSection({
       host,
       state,
       order: live,
+      operationId,
       refresh: routes.refresh,
       change: (command, snapshot) => routes.changeJob(host, command, snapshot),
     });
@@ -398,7 +403,7 @@ export function workOrderSection({
         if (!host.isConnected) return;
         if (initial.workOrder) {
           const order = rows.find((o) => o.id === initial.workOrder);
-          if (order) open(order);
+          if (order) open(order, initial.orderOperation);
           else
             problem(
               Error("This work order is not available for the selected part."),

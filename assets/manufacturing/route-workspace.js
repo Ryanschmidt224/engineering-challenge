@@ -21,9 +21,13 @@ export function resumeWorkflow(ctx) {
   const uuid = (id) => /^[a-f0-9-]{36}$/i.test(id || "");
   const batch = query.get("batch"),
     operation = query.get("operation");
-  for (const key of ["workOrder", "reorder"])
-    if (uuid(query.get(key)) && query.get("item") === ctx.itemId)
-      return { [key]: query.get(key) };
+  if (query.get("item") !== ctx.itemId) return null;
+  // A released order owns its own operations. Never open the editable
+  // setup behind it, even if both contain the same operation ID.
+  const workOrder = query.get("workOrder");
+  if (workOrder !== null)
+    return uuid(workOrder) ? { workOrder, orderOperation: operation } : null;
+  if (uuid(query.get("reorder"))) return { reorder: query.get("reorder") };
   if (uuid(batch)) return { batch };
   if (uuid(operation)) return { operation };
   return null;

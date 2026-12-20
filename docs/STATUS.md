@@ -2,6 +2,8 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**Tasks → My Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
+
 In Projects, click a project number or name to open it. Click elsewhere in its row to select it for preview. New projects use their permanent project number followed by a hyphen unless a custom prefix is selected. Standard numbering reserves 000 for the main assembly and 001–099 for subassemblies. Parts start at 100. Extended numbering uses 0000, 0001–0999 and 1000 onward. Older four-digit padding keeps its original ranges. General items use IT1000 onward. Manual numbers remain available.
 
 Existing projects keep their series until a user reviews and applies a change under **Project settings → Switch to project numbering**. The preview excludes archived, shared, general-series and already numbered items. Applying the preview records old and new numbers in item history. External filenames and drawings stay unchanged.
