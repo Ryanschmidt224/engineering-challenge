@@ -1,0 +1,368 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { releaseCopyType } from "../assets/release-sources.js";
+import { validateReleaseSize } from "../functions/api/release-backup.js";
+import { productionRelease } from "../functions/api/part-releases.js";
+import { restoredRow } from "../functions/api/project-backup-schema.js";
+import {
+  MAX_RESTORE_ROW_BYTES,
+  restoreEntry,
+} from "../functions/api/project-backup-metadata.js";
+import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
+import { inventoryProjectOrphans } from "../functions/api/project-orphan-inventory.js";
+import { canonicalJSON, sha256 } from "../functions/api/project-command.js";
+import { engineOrigin } from "./helpers/project-engine.mjs";
+import { fixture, upload } from "./helpers/project-workspace.mjs";
+import { ok } from "./helpers/project-destination.mjs";
+
+const id = () => crypto.randomUUID();
+const base = engineOrigin + "/api/project-engine/projects/";
+const read = (f, project, owner, path) =>
+  handleProjectWorkspace(new Request(base + project + path), f.env, owner);
+function restore(
+  f,
+  body,
+  owner,
+  project = id(),
+  operation = id(),
+  asCopy = true,
+) {
+  return handleProjectWorkspace(
+    new Request(
+      base + project + (asCopy ? "/import-copy?name=Recovered" : "/import"),
+      {
+        method: "POST",
+        headers: {
+          origin: engineOrigin,
+          "x-operation-id": operation,
+          "x-project-revision": "new",
+        },
+        body,
+      },
+    ),
+    f.env,
+    owner,
+  );
+}
+async function archive(f, project = f.projectId, owner = f.owner) {
+  const response = await read(f, project, owner, "/export");
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.text();
+}
+async function released(t) {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const path = "/items/" + f.itemId;
+  const occurrenceId = ok(await f.call("/state")).occurrences[0].id;
+  const { stepId } = ok(
+    await f.call(path + "/steps", "POST", {
+      title: "Deburr",
+      body: "Break sharp edges.",
+    }),
+  );
+  const { fileId } = await upload(f, "CAM.nc", "Machine setup A", "support", {
+    contentType: releaseCopyType,
+  });
+  await upload(f, "drawing.dat", "Drawing A");
+  const opId = id();
+  ok(
+    await f.call(path + "/manufacturing", "PATCH", {
+      occurrenceId,
+      plan: {
+        operations: [
+          {
+            id: opId,
+            title: "Mill",
+            source: "in-house",
+            assignee: "Ryan",
+            details: [],
+          },
+        ],
+        workOrders: true,
+        builds: [],
+        quantity: null,
+        rate: null,
+      },
+    }),
+  );
+  const { releaseId } = ok(
+    await f.call(path + "/releases", "POST", {
+      occurrenceId,
+      whatChanged: "Finished bore",
+      whyChanged: "Fit check",
+      fileIds: [fileId],
+    }),
+  );
+  ok(
+    await f.call(path + "/approvals", "POST", {
+      releaseId,
+      opId,
+      note: "Checked setup.",
+    }),
+  );
+  await upload(f, "drawing.dat", "Drawing B");
+  return { ...f, path, fileId, occurrenceId, stepId, releaseId };
+}
+
+test("release history survives a copy and repeated recovery without granting production approval", async (t) => {
+  const f = await released(t),
+    owner = { id: "other-company" },
+    project = id(),
+    operation = id();
+  const backup = await archive(f);
+  const copy = () => restore(f, backup, owner, project, operation);
+  const response = await copy();
+  assert.equal(response.status, 200, await response.clone().text());
+  const result = await response.json();
+  assert.deepEqual(await (await copy()).json(), result);
+  const release = await (
+    await read(f, project, owner, f.path + "/releases/" + f.releaseId)
+  ).json();
+  assert.equal(release.imported, true);
+  assert.equal(release.operations[0].approvedAt, "");
+  const production = (projectId) =>
+    productionRelease(f.db, { id: projectId }, { id: f.itemId }, new Map());
+  assert.equal((await production(f.projectId)).releaseId, f.releaseId);
+  await assert.rejects(production(project), /Imported history/);
+  const approve = await handleProjectWorkspace(
+    new Request(base + project + f.path + "/approvals", {
+      method: "POST",
+      headers: { origin: engineOrigin, "content-type": "application/json" },
+      body: JSON.stringify({
+        operationId: id(),
+        expectedRevision: result.revision,
+        releaseId: f.releaseId,
+        opId: release.operations[0].id,
+      }),
+    }),
+    f.env,
+    owner,
+  );
+  assert.equal(approve.status, 409);
+  assert.match((await approve.json()).error, /Imported history/);
+  const history = "/history/" + f.releaseId;
+  const before = ok(await f.call(history));
+  const loaded = await (await read(f, project, owner, history)).json();
+  assert.equal(loaded.event.type, "part_release_imported");
+  assert.deepEqual(loaded.event.payload, before.event.payload);
+  assert.match(loaded.event.title, /Imported history/);
+  const types = f.db.sqlite
+    .prepare("SELECT type FROM engine_events WHERE project_id=?")
+    .all(project)
+    .map((r) => r.type);
+  assert.ok(types.includes("operation_approval_imported"));
+  assert.ok(
+    !types.includes("part_released") && !types.includes("operation_approved"),
+  );
+  const files = "/files/" + f.fileId;
+  assert.equal(
+    await (await read(f, project, owner, files)).text(),
+    "Machine setup A",
+  );
+  for (const path of [files, history])
+    assert.equal((await read(f, project, f.owner, path)).status, 404);
+  assert.equal((await read(f, f.projectId, owner, history)).status, 404);
+  const rows = f.db.sqlite
+    .prepare("SELECT part_id FROM engine_company_parts WHERE item_id=?")
+    .all(f.itemId);
+  assert.equal(new Set(rows.map((row) => row.part_id)).size, 2);
+  assert.equal(await archive(f), backup);
+
+  const fresh = await fixture();
+  t.after(() => fresh.db.close());
+  for (const [source, contents] of [
+    [f.projectId, backup],
+    [project, await archive(f, project, owner)],
+  ]) {
+    const recovery = await restore(
+      fresh,
+      contents,
+      fresh.owner,
+      source,
+      id(),
+      false,
+    );
+    assert.equal(recovery.status, 200, await recovery.clone().text());
+    const event = await (
+      await read(fresh, source, fresh.owner, history)
+    ).json();
+    assert.equal(event.event.type, "part_release_imported");
+    assert.deepEqual(event.event.payload, before.event.payload);
+    assert.equal(event.event.title, loaded.event.title);
+  }
+});
+
+test("missing or cross-owned frozen values and invalid release file manifests fail before publication", async (t) => {
+  const f = await released(t);
+  const lines = (await archive(f))
+    .trimEnd()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.equal(lines[0].manifest.version, 1);
+  const cases = [
+    (tables) => {
+      const review = tables.events.find(
+        (event) => event.type === "operation_approved",
+      );
+      review.payload = JSON.stringify({
+        ...JSON.parse(review.payload),
+        partId: "ab".repeat(16),
+      });
+    },
+    (tables, data) => {
+      data.external = [{ fileId: id() }];
+    },
+    (tables, data) => {
+      data.manufacturing.operations[0].details = [
+        { id: id(), kind: "instructions", value: id() },
+      ];
+    },
+    (tables, data) => {
+      data.instructions[0].photo_ids = [id()];
+    },
+    (tables, data) => {
+      data.files[0].sha256 = "0".repeat(64);
+    },
+    (tables, data) => {
+      data.configurationId = id();
+    },
+    (tables, data) => {
+      data.snapshot.item.id = id();
+    },
+    (tables, data) => {
+      data.snapshot.references.steps[0] = id();
+    },
+    (tables) => {
+      tables.file_links.find((link) => link.event_id === f.releaseId).active =
+        0;
+    },
+    async (tables, data) => {
+      const row = tables.snapshot_values.find(
+        (saved) => saved.id === data.snapshot.references.steps[0],
+      );
+      row.snapshot = canonicalJSON({
+        ...JSON.parse(row.snapshot),
+        item_id: id(),
+      });
+      row.fingerprint = await sha256(row.snapshot);
+    },
+  ];
+  for (const mutate of cases) {
+    const [header, ...bytes] = structuredClone(lines),
+      { tables } = header.manifest;
+    const event = tables.events.find((row) => row.id === f.releaseId),
+      data = JSON.parse(event.payload);
+    await mutate(tables, data);
+    event.payload = JSON.stringify(data);
+    const streamed = [
+      {
+        type: "manifest",
+        manifest: {
+          ...header.manifest,
+          version: 2,
+          tableNames: Object.keys(tables),
+          tables: undefined,
+        },
+      },
+      ...Object.entries(tables).flatMap(([table, rows]) =>
+        rows.map((row) => ({ type: "row", table, row })),
+      ),
+      { type: "metadata_complete" },
+      ...bytes,
+    ];
+    for (const entries of [[header, ...bytes], streamed]) {
+      const project = id();
+      const body = entries.map((row) => JSON.stringify(row)).join("\n") + "\n";
+      const failed = await restore(f, body, f.owner, project);
+      assert.equal(failed.status, 400, await failed.clone().text());
+      assert.match((await failed.json()).error, /releas|saved revision/i);
+      assert.equal((await read(f, project, f.owner, "/state")).status, 404);
+      assert.ok(
+        ![...f.env.PHOTOS.objects.keys()].some((key) => key.includes(project)),
+      );
+    }
+  }
+});
+
+test("permanent deletion and orphan cleanup cannot remove a live release or its evidence", async (t) => {
+  const f = await released(t);
+  const initial = await archive(f);
+  for (const [path, title] of [
+    ["/occurrences/" + f.occurrenceId, "Bracket"],
+    ["/steps/" + f.stepId, "Deburr"],
+  ]) {
+    assert.equal(ok(await f.call(path + "/delete-preview")).allowed, false);
+    assert.equal(
+      (await f.call(path + "/delete", "POST", { title })).status,
+      409,
+    );
+  }
+  const result = await f.call("/delete", "POST", { name: "Bracket build" });
+  assert.equal(result.status, 409);
+  assert.match(result.result.error, /released/);
+  const inventory = await inventoryProjectOrphans(
+    f.db,
+    f.env.PHOTOS,
+    f.owner.id,
+    new URLSearchParams("kind=values"),
+    { now: Date.now() + 3 * 86400000 },
+  );
+  assert.ok(inventory.protected.length > 0);
+  assert.deepEqual(inventory.candidates, []);
+  assert.equal(await archive(f), initial);
+});
+
+test("release size includes UTF-8, escaped JSON and the complete restore envelope", async (t) => {
+  const f = await released(t);
+  const original = f.db.sqlite
+    .prepare("SELECT * FROM engine_events WHERE id=?")
+    .get(f.releaseId);
+  const payload = {
+    ...JSON.parse(original.payload),
+    extra: 'Ø\\"'.repeat(1000),
+  };
+  const size = () =>
+    restoreEntry(
+      "events",
+      restoredRow(
+        "events",
+        { ...original, payload: JSON.stringify(payload) },
+        f.projectId,
+      ),
+      99999,
+    ).size;
+  payload.extra += "b".repeat(MAX_RESTORE_ROW_BYTES - size());
+  assert.equal(size(), MAX_RESTORE_ROW_BYTES);
+  assert.doesNotThrow(() => validateReleaseSize(payload));
+  payload.extra += "c";
+  assert.throws(() => validateReleaseSize(payload), /backup recovery limit/);
+});
+
+test("large exports preserve imported snapshots and replace project file storage keys", async (t) => {
+  const f = await released(t),
+    project = id();
+  for (let n = 0; n < 100; n++) {
+    ok(
+      await f.call(f.path + "/records", "POST", {
+        record: {
+          type: "note",
+          title: "Observation " + n,
+          fields: { text: "A".repeat(2200) },
+        },
+      }),
+    );
+  }
+  const backup = await archive(f);
+  assert.equal(JSON.parse(backup.split("\n")[0]).manifest.version, 2);
+  const copy = await restore(f, backup, f.owner, project);
+  assert.equal(copy.status, 200, await copy.clone().text());
+  const path = f.path + "/releases/" + f.releaseId;
+  const from = ok(await f.call(path)),
+    to = await (await read(f, project, f.owner, path)).json();
+  assert.deepEqual(to.snapshot, from.snapshot);
+  assert.equal(to.imported, true);
+  const keys = f.db.sqlite
+    .prepare("SELECT r2_key FROM engine_files WHERE id=?")
+    .all(f.fileId);
+  assert.equal(new Set(keys.map((r) => r.r2_key)).size, 2);
+});

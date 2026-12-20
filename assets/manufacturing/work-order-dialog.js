@@ -1,3 +1,4 @@
+import { designLink, designLabel } from "./job-design.js";
 import { routedTo } from "./departments.js";
 import { departmentInput } from "./department-input.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -41,7 +42,7 @@ function property(parent, label, value) {
 function details(parent, ctx, order, op) {
   if (!op.details.length) return;
   const contents = operationDetails(
-    ctx,
+    order.releaseId ? { ...ctx, projectId: order.releaseProjectId } : ctx,
     { templates: order.templates || [] },
     op,
     { entryDrafts: new Map() },
@@ -50,20 +51,27 @@ function details(parent, ctx, order, op) {
     control.remove();
   parent.append(contents);
 }
-function specifications(parent, ctx, specs) {
+function specifications(parent, ctx, specs, order) {
   if (!specs?.fields.length) return;
   const fields = specs.fields.filter(
     (f) => f.seeDrawing || f.value || f.required,
   );
   if (!fields.length) return;
-  const files = ctx.client.state.files || [];
+  const files = order.releaseId
+    ? order.releaseFiles
+    : ctx.client.state.files || [];
   parent.append(node("strong", "Specifications", "wo-subheading"));
   for (const f of fields) {
     let value = f.value;
     if (f.seeDrawing) value = "See Drawing";
     else if (f.type === "document" && value) {
       const file = files.find((row) => row.id === value);
-      value = file ? fileLink(ctx, file) : "Drawing unavailable";
+      value = file
+        ? fileLink(
+            order.releaseId ? { projectId: order.releaseProjectId } : ctx,
+            file,
+          )
+        : "Drawing unavailable";
     } else if (f.type === "checkbox" && value)
       value = value === "yes" ? "Yes" : "No";
     property(parent, f.label, value || "Required");
@@ -110,6 +118,7 @@ function generalPage({
   const person = member(state.team, op);
   const vendor = outside && source(state.team, op);
   const table = node("div", "", "wo-values");
+  property(table, "Design", designLink(order));
   if (order.originalPart)
     property(
       table,
@@ -222,7 +231,7 @@ function generalPage({
   add("Notes", "note", notes, op.note);
   sheet.append(table);
   details(sheet, ctx, order, op);
-  specifications(sheet, ctx, op.specs);
+  specifications(sheet, ctx, op.specs, order);
   for (const event of op.progress?.events || []) {
     property(
       sheet,
@@ -266,6 +275,7 @@ export function openWorkOrder({
   const heading = dialog.querySelector(".mfg-caption strong");
   heading.textContent = [
     order.number,
+    designLabel(order),
     order.quantity + " " + order.unit,
     order.partNumber,
     order.partName,

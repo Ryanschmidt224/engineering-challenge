@@ -1,3 +1,4 @@
+import { releaseHref } from "./part-release-status.js";
 import { node } from "./workshop-ui.js";
 import { configurationView } from "./project-information.js";
 import { revisionLetter } from "./project-presentation.js";
@@ -59,14 +60,29 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
   const linkedName = item.fields.variant?.original
     ? "modified item"
     : "original";
-  const current = source && revisionLetter(source.revision_level || 1);
+  const release = ref.pin?.release;
+  const latest = source?.release;
+  const current =
+    source && revisionLetter(latest?.level || source.revision_level || 1);
   const actions = node("div", "", "ui-actions");
   identity.append(
     node("h2", item.part_number + " · " + item.name, "project-part-title"),
     node(
       "p",
-      controls
-        ? "This project uses revision " +
+      controls && latest
+        ? (release
+            ? "This project uses released revision " +
+              revisionLetter(release.level) +
+              "."
+            : "Project revision " +
+              version +
+              " has no manufacturing release.") +
+            (release?.releaseId !== latest.releaseId
+              ? " The original is at released revision " + current + "."
+              : "") +
+            " Open the release for issued files and instructions."
+        : controls
+          ? "This project uses revision " +
             version +
             (current && current !== version
               ? ". The " + linkedName + " is now at revision " + current
@@ -74,12 +90,23 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
             ". Open the " +
             linkedName +
             " for files, instructions and engineering changes."
-        : "Archived placement · Revision " +
+          : "Archived placement · Revision " +
             version +
             ". You can reuse this item from Items or restore its placement from History.",
       "muted",
     ),
   );
+  if (source && controls && latest) {
+    const target = release || latest,
+      link = node(
+        "a",
+        (release ? "Released " : "Latest release ") +
+          revisionLetter(target.level),
+        "ui-button",
+      );
+    link.href = releaseHref(source, target.releaseId);
+    actions.append(link);
+  }
   if (ref.pin)
     actions.append(
       ref.original,
@@ -105,9 +132,14 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
     open: true,
   });
   details.body.append(
-    configurationView({ snapshot: { item } }, "Saved details", {
-      includeBuild: false,
-    }),
+    configurationView(
+      { snapshot: { item } },
+      latest ? "Saved project copy" : "Saved details",
+      {
+        includeBuild: false,
+        includeCadLinks: !latest,
+      },
+    ),
   );
   if (controls) partVariants(ctx, item, details, ref);
   const sections = [panel, details.root];

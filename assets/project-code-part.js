@@ -5,7 +5,7 @@ import {
   softwareLink,
 } from "./software-source-editor.js";
 import { localAccess } from "./cad-helper-ui.js";
-import { revisionLetter } from "./project-presentation.js";
+import { draftIdentity } from "./part-release-status.js";
 import { beginActivity } from "./activity-feedback.js";
 import { detailsFor, editable } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
@@ -90,6 +90,13 @@ function setupEditor(ctx, item, mount) {
     if (key === "run") row.lastElementChild.rows = 3;
     editor.fields.append(row);
   }
+  const initial = JSON.stringify(draft);
+  editor.form.addEventListener("input", () =>
+    editor.form.toggleAttribute(
+      "data-unsaved-page-edit",
+      JSON.stringify(draft) !== initial,
+    ),
+  );
   return editor;
 }
 
@@ -359,16 +366,7 @@ export function codePartSections(ctx, item, buildControls) {
     }),
     read = node("div", "", "project-code-setup-read"),
     mount = node("div");
-  body.append(
-    node(
-      "p",
-      item.part_number +
-        " · Software · Revision " +
-        revisionLetter(item.revision_level || 1) +
-        " (working draft)",
-      "muted",
-    ),
-  );
+  body.append(draftIdentity(ctx, item));
   if (!ctx.partsView) {
     buildControls.classList.add("project-code-status");
     body.append(buildControls);

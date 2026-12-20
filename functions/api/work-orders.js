@@ -14,7 +14,7 @@ import {
 import { projectNumber } from "../../assets/project-identity.js";
 import { stockPosition } from "../../assets/work-order-stock.js";
 import { applyInventory } from "./inventory-model.js";
-import { productionRef } from "./inventory-parts.js";
+import { productionDesign, productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
 import { itemContext, ownedProject, uuid } from "./project-state.js";
 import { validateRouteSources } from "./route-batches.js";
@@ -156,11 +156,16 @@ async function release(db, identity, state, command, team, now, revisions) {
   );
   const qty = quantity(command.quantity, unit);
   if (!qty) fail("Enter a quantity greater than zero.");
-  const plan = item.fields.manufacturing;
+  const design = await productionDesign(db, project, item, revisions, command);
+  const plan = design.release
+    ? design.release.manufacturing
+    : item.fields.manufacturing;
   const operations = operationsForRelease(plan, team);
   const refs = new Set(manufacturingReferences(plan, "instructions"));
   const templates = (
-    JSON.parse(project.overview || "{}").manufacturingTemplates || []
+    design.release
+      ? design.release.templates
+      : JSON.parse(project.overview || "{}").manufacturingTemplates || []
   ).filter((t) => refs.has(t.id));
   if (templates.length !== refs.size)
     fail("Review the missing setup instructions first.", 409);
@@ -177,13 +182,14 @@ async function release(db, identity, state, command, team, now, revisions) {
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
-    partName: item.name,
-    partNumber: item.part_number,
-    ...(item.fields.variant?.original
+    ...design.stamp,
+    partName: design.item.name,
+    partNumber: design.item.part_number,
+    ...(design.item.fields.variant?.original
       ? {
           originalPart: {
-            partNumber: item.fields.variant.original.part_number,
-            revision: item.fields.variant.original.revision_level,
+            partNumber: design.item.fields.variant.original.part_number,
+            revision: design.item.fields.variant.original.revision_level,
           },
         }
       : {}),

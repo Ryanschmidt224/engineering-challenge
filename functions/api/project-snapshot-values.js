@@ -16,7 +16,12 @@ export async function snapshotValuePlan(db,projectId){
    if(new TextEncoder().encode(snapshot).length>500000)throw Error("One saved value exceeds the supported size. Nothing was changed.");
    const id=crypto.randomUUID();known.set(key,id);pending.push({id,project_id:projectId,kind,fingerprint,snapshot});return id;
   },
-  write(w){for(const row of pending)w.insert("engine_snapshot_values",{...row,created_at:w.createdAt});}
+  write(w,assembly=null){
+   // A release can replace an entire draft subtree with an existing approved
+   // snapshot. Only persist values referenced by the final assembly.
+   const used=assembly&&new Set([assembly,...assembly.parts].flatMap(part=>referenceEntries(part).map(ref=>ref.id)));
+   for(const row of pending)if(!used||used.has(row.id))w.insert("engine_snapshot_values",{...row,created_at:w.createdAt});
+  }
  };
 }
 

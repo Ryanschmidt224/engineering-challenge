@@ -41,6 +41,11 @@ export async function projectDeletionGuard(db, projectId, ownerId) {
     "SELECT 1 FROM engine_project_archives WHERE project_id=? AND archived_at IS NOT NULL",
     projectId,
   );
+  protect(
+    "This project stores released parts. Archive it to preserve their revisions and files.",
+    "SELECT 1 FROM engine_events WHERE project_id=? AND type='part_released'",
+    projectId,
+  );
   const shared =
     "Other projects use items from this project. Check linked placements and modified parts before deleting the project.";
   protect(

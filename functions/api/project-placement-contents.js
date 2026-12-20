@@ -133,6 +133,14 @@ export async function outsideProjectConditions(
       : missing("knowledge_links"),
   ];
   if (eraseDefinition) {
+    // Both last-placement removal and conversion to a pin retire the
+    // permanent company part ID. A released definition must keep that ID.
+    conditions.push({
+      sql: "NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND item_id=? AND type='part_released')",
+      values: [project.id, row.item_id],
+      reason:
+        "This part has released revisions. Archive it to preserve its identity and history.",
+    });
     // Indexing a part alone creates no dependency. Only a recorded flag
     // or transfer on this definition or one of its operations protects it.
     conditions.push({

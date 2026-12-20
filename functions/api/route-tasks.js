@@ -137,8 +137,11 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
         ...(partId && { partId }),
         itemId: batch.itemId,
         occurrenceId: batch.occurrenceId,
-        partNumber: part.partNumber,
-        partName: part.partName,
+        partNumber: batch.partNumber ?? part.partNumber,
+        partName: batch.partName ?? part.partName,
+        ...(batch.releaseId
+          ? { releaseLevel: batch.releaseLevel }
+          : { draftLevel: batch.draftLevel }),
         lot: batch.lot,
         title: step.label,
         position: i + 1,

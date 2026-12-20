@@ -178,6 +178,23 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
   )
     return { ...(await unchangedProject(db, project, input)), ...result };
   return commitProjectCommand(db, input, (writer) => {
+    // Older clients can still save a single-build plan that immediately
+    // creates tasks. Do not let that bypass the approval gate on a released
+    // part, including when its owner releases while a pin is being edited.
+    if (
+      !plan.workOrders &&
+      plan.operations.some(
+        (op) => !prior?.operations.some((saved) => saved.id === op.id),
+      )
+    )
+      writer.require(
+        `NOT EXISTS(
+        SELECT 1 FROM engine_part_keys k JOIN engine_events e
+        ON e.project_id=k.source_project_id AND e.item_id=k.source_item_id AND e.type IN ('part_released','part_release_imported')
+        WHERE k.project_id=? AND k.item_id=?)`,
+        project.id,
+        item.id,
+      );
     writer.update(
       "engine_items",
       { fields: JSON.stringify({ ...item.fields, manufacturing: plan }) },

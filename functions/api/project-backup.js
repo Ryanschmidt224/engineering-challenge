@@ -13,6 +13,7 @@ import {bytesHash,MAX_ENGINE_FILE} from "./project-engine-files.js";
 import {validateSnapshotReferences,verifySnapshotValues} from "./project-snapshot-values.js";
 import {backupMetadata,readBackupManifest} from "./project-backup-metadata.js";
 import {backupColumns as columns,backupOutline} from "./project-backup-schema.js";
+import {validateReleaseHistory} from "./release-backup.js";
 import {restoreStaging,stagedRows,pendingRestore,materializeRestore} from "./project-restore-staging.js";
 import {smallBackup,streamedExport} from "./project-backup-stream.js";
 import {tryCompletedRestoreCleanup} from "./project-orphan-cleanup.js";
@@ -99,6 +100,7 @@ export function validateManifest(manifest,projectId){
   if(media.role==="picture"&&media.active){if(pictures.has(media.item_id))throw Error("A part has more than one current picture in the backup.");pictures.add(media.item_id);}
  }
  validateSnapshotReferences(manifest.tables);
+ validateReleaseHistory(manifest);
  return manifest;
 }
 export async function restoreProject(request,env,owner,projectId,{asCopy=false}={}){
@@ -126,7 +128,11 @@ export async function restoreProject(request,env,owner,projectId,{asCopy=false}=
  for(const row of [...manifest.tables.occurrences].sort((a,b)=>restoredTree.path(a).length-restoredTree.path(b).length))await staging.add("occurrences",row,restoredTree.path(row).length);
  await staging.flush();
  const frozen=new Map(manifest.tables.snapshot_values.map(row=>[row.id,row]));
- for await(const event of stagedRows(db,staging.id,"events"))validateSnapshotReferences({events:[event]},frozen);
+ for await(const event of stagedRows(db,staging.id,"events")){
+  validateSnapshotReferences({events:[event]},frozen);
+  outline.releases.check(event);
+ }
+ outline.releases.finish();
  const badLinks=await statement(db,"SELECT COUNT(*) AS n FROM engine_restore_rows l LEFT JOIN engine_restore_rows f ON f.job_id=l.job_id AND f.table_name='files' AND f.row_id=json_extract(l.data,'$.file_id') WHERE l.job_id=? AND l.table_name='file_links' AND (f.row_id IS NULL OR json_extract(f.data,'$.state')!='ready')",staging.id).first();if(badLinks.n)throw Error("A file link has no verified file.");
  const needed=new Map(manifest.tables.files.filter(file=>file.state==="ready").map(file=>[file.id,file])),complete=new Set();let current=null,chunks=[],length=0,finished=false;
  for await(const entry of iterator){
@@ -163,6 +169,7 @@ export async function restoreProject(request,env,owner,projectId,{asCopy=false}=
  // Interrupted loading leaves a hidden copy that the exact operation can resume.
  const result=await commitProjectCommand(env.WORKSHOP_DB,input,w=>{
   numbers.guard(w);
+  w.require("NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=? AND type IN ('part_released','operation_approved'))",projectId);
   w.require("EXISTS(SELECT 1 FROM engine_restore_jobs WHERE id=? AND project_id=? AND actor_id=? AND fingerprint=? AND state='ready' AND row_count=?)",materialized.id,projectId,owner.id,fingerprint,staging.rowCount);
   w.require("(SELECT COUNT(*) FROM engine_restore_rows WHERE job_id=?)=?",materialized.id,staging.rowCount);w.completeRestore(materialized.id);
   return {projectId,restored:true,...(asCopy?{asCopy:true,sourceProjectId:manifest.project.id}:{}),counts:staging.counts,verifiedFiles:complete.size,recovery:{stagingBatches:staging.batches,materializationBatches:materialized.batches,publicationStatements:3,duplicatePartNumbers,detachedItems:p.linked_item_count||0}};

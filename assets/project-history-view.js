@@ -1,3 +1,5 @@
+import { conversationEntry } from "./part-conversations.js";
+import { releaseHref, releaseSource } from "./part-release-status.js";
 import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
@@ -40,6 +42,11 @@ export const eventLabels = {
   revision: "Revision",
   archived: "Archived",
   cad_sent: "Vendor history",
+  conversation: "Change log",
+  part_released: "Released revision",
+  part_release_imported: "Imported release history",
+  operation_approved: "Manufacturing review",
+  operation_approval_imported: "Imported review history",
   file_replaced: "File change",
   removed: "Removed",
   restored: "Restored",
@@ -107,6 +114,36 @@ export async function showEvent(ctx, id, container) {
       "muted",
     ),
   );
+  const released = ["part_released", "part_release_imported"].includes(
+    event.type,
+  );
+  const reviewed = [
+    "operation_approved",
+    "operation_approval_imported",
+  ].includes(event.type);
+  if (released || reviewed) {
+    const data = event.payload;
+    const source = releaseSource(ctx, { id: event.item_id });
+    const releaseId = released ? event.id : data.releaseId;
+    const open = node("a", "View released revision");
+    if (source && releaseId)
+      open.href =
+        releaseHref(source, releaseId) + (reviewed ? "#operation-reviews" : "");
+    body.append(
+      information(eventLabels[event.type], [
+        ["Recorded", new Date(event.created_at).toLocaleString()],
+        ["Released by", data.releasedBy],
+        ["What changed", data.whatChanged],
+        ["Why", data.whyChanged],
+        ["Operation", data.title],
+        ["Reviewed by", data.approvedBy],
+        ["Review note", data.note],
+        ["Revision", open.href ? open : null],
+      ]),
+    );
+    container.replaceChildren(body);
+    return detail;
+  }
   if (record) {
     body.append(
       node("p", projectHelp.testedConfiguration),
@@ -140,6 +177,10 @@ export async function showEvent(ctx, id, container) {
         ),
       );
   }
+  if (event.type === "conversation")
+    body.append(
+      conversationEntry(event, releaseSource(ctx, { id: event.item_id })),
+    );
   if (event.type === "cad_sent") {
     const packet = event.payload;
     body.append(
@@ -849,6 +890,11 @@ export function createHistoryView(ctx, memo) {
                   { value: "problems", label: "Failures" },
                   { value: "changes", label: "Change notes and file changes" },
                   { value: "notes", label: "Notes and photos" },
+                  { value: "conversations", label: "Conversations" },
+                  {
+                    value: "releases",
+                    label: "Released revisions and reviews",
+                  },
                   { value: "revisions", label: "Part revisions" },
                   {
                     value: "instruction_revisions",

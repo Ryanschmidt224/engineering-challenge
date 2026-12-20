@@ -24,29 +24,29 @@ import { projectCadLinks } from "./project-cad-links.js";
 import { projectStatusChoices } from "./project-item-model.js";
 import { loadWebsiteSettings } from "./website-settings-client.js";
 import { summaryAssembly } from "./project-root-view.js";
-import { containerName, revisionLetter } from "./project-presentation.js";
+import { containerName } from "./project-presentation.js";
 import { initSiteHeader, markItemsActive } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
 import { projectSettings } from "./project-settings-editor.js";
 import { initSplitPanes } from "./split-panes.js";
 import {
-  detailsFor,
   buildFor,
   editItem,
   duplicatePart,
   editRecord,
-  confirmAction,
 } from "./project-editors.js";
 import { workInstructions as instructionView } from "./instructions/index.js";
 import {
   information,
   configurationView,
   recordVersionView,
-  fileLink,
 } from "./project-information.js";
 import { createHistoryView, latestHistory } from "./project-history-view.js";
-import { partRevisions, partHistoryPrompt } from "./project-part-history.js";
+import { draftIdentity } from "./part-release-status.js";
+import { showRelease } from "./part-release-view.js";
+import { appendReleaseHistory } from "./part-releases.js";
+import { partRevisions } from "./project-part-history.js";
 import {
   archivePlacement,
   renderProjectTree,
@@ -499,14 +499,7 @@ export function initProjectWorkspace(root = document) {
       const nameLine = node("div", "", "project-part-name");
       nameLine.append(
         node("h2", containerName(item), "project-part-title"),
-        node(
-          "p",
-          item.part_number +
-            " · Revision " +
-            revisionLetter(item.revision_level || 1) +
-            " (working draft)",
-          "muted",
-        ),
+        draftIdentity(context, item),
       );
       nameLine.append(reference.usage);
       identity.append(nameLine);
@@ -672,6 +665,7 @@ export function initProjectWorkspace(root = document) {
       ],
     });
     const panel = historyPanel || revisionsHistory();
+    appendReleaseHistory(context, item, panel);
     panel.body.append(history.root);
     if (!historyPanel) container.append(panel.root);
     panel.body.append(
@@ -794,6 +788,14 @@ export function initProjectWorkspace(root = document) {
       allItems.href = directoryHref(url.searchParams);
       pageActions.replaceChildren(allItems);
       content.replaceChildren(main);
+      if (item && url.searchParams.has("release"))
+        return showRelease(
+          ctx(),
+          item,
+          main,
+          pageActions,
+          url.searchParams.get("release"),
+        );
       if (url.searchParams.get("view") === "history") {
         const memo = historyMemos.get(historyKey()) || {
           mode: "history",
@@ -1090,6 +1092,7 @@ export function initProjectWorkspace(root = document) {
       if (sequence !== renderSequence || state !== client.state) return;
       if (notice.textContent === "Refreshing project…") notify("");
       if (state !== cached) await showWorkspace(state, sequence, url);
+      if (partsView && url.searchParams.has("release")) return;
       revealLinkedRecord(state, url);
       revealProjectAttention(content, url.searchParams.get("attention"));
     } catch (error) {

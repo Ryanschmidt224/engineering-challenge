@@ -1,5 +1,6 @@
 // The ledger stores the original placement as evidence. A company part can
 // also have multiple pinned placements and pre-existing, separate balances.
+import { productionRelease } from "./part-releases.js";
 import { resolveCompanyPart } from "./company-parts.js";
 import { statement } from "./project-state.js";
 
@@ -19,6 +20,39 @@ export async function productionRef(
     ...key,
     occurrenceId: occurrenceId ?? key.occurrenceId,
     fromParts: true,
+  };
+}
+
+// Only the server chooses a job's design. The optional selection from the
+// form detects a stale view (especially a pin owned by another workspace).
+// A previously opened order keeps its evidence when a newer release arrives.
+export async function productionDesign(db, project, item, revisions, command) {
+  const release = await productionRelease(db, project, item, revisions);
+  if (
+    command.expectedReleaseId !== undefined &&
+    command.expectedReleaseId !== (release?.releaseId || "")
+  )
+    throw Object.assign(
+      Error(
+        "The released revision changed. Reload the part before starting work.",
+      ),
+      { status: 409 },
+    );
+  if (!release) return { item, stamp: { draftLevel: item.revision_level } };
+  return {
+    item: release.snapshot.item,
+    release,
+    stamp: {
+      releaseId: release.releaseId,
+      releaseLevel: release.level,
+      releaseProjectId: release.projectId,
+      releaseFiles: release.files.map(({ id, name, kind, content_type }) => ({
+        id,
+        name,
+        kind,
+        content_type,
+      })),
+    },
   };
 }
 

@@ -1,3 +1,5 @@
+import {releasePart,approveOperation,releaseDetail,listReleases} from "./part-releases.js";
+import {conversations,logConversation} from "./part-conversations.js";
 import {archiveProject} from "./project-archive.js";
 import {resolveCompanyPart,guardArchivedGroup} from "./company-parts.js";
 import {developmentDirectory} from "./project-development.js";
@@ -94,6 +96,18 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   const [,area,id,action]=path;
   if(area==="archive"&&path.length===2&&method==="POST")return engineJSON(await archiveProject(db,input,project,body));
   if(project.archived_at&&method!=="GET")guardArchivedGroup(area,id,action);
+  if(area==="items"&&uuid(id)){
+   if(path.length===4&&method==="POST"){
+    if(action==="releases")return engineJSON(await releasePart(db,input,project,id,body,owner));
+    if(action==="approvals")return engineJSON(await approveOperation(db,input,project,id,body,owner));
+    if(action==="conversations")return engineJSON(await logConversation(db,input,project,id,body,owner));
+   }
+   if(method==="GET"){
+    if(path.length===4&&action==="releases")return engineJSON(await listReleases(db,projectId,id));
+    if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4]));
+    if(path.length===4&&action==="conversations")return engineJSON(await conversations(db,project,id,url.searchParams));
+   }
+  }
   if(area==="renumber"&&path.length===2){
    if(method==="GET")return engineJSON(await renumberPreview(db,project));
    if(method==="POST")return engineJSON(await renumberProject(db,input,project,body));

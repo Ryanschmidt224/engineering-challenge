@@ -1,3 +1,4 @@
+import { revisionLetter } from "../project-presentation.js";
 // A batch is its own order line even when several lots use one operation.
 export const lineKey = (line) =>
   line.batchId || [line.projectId, line.itemId, line.opId].join("/");
@@ -40,7 +41,12 @@ export function sameProjectDrafts(orders, source) {
 }
 
 export function partTitle(line) {
-  return [line.partNumber, line.partName || line.description, line.lot]
+  return [
+    line.partNumber,
+    line.releaseLevel && "Rev " + revisionLetter(line.releaseLevel),
+    line.partName || line.description,
+    line.lot,
+  ]
     .filter(Boolean)
     .join(" · ");
 }

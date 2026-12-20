@@ -36,6 +36,7 @@ function matches(state) {
   const pairs = [];
   for (const local of parts) {
     if (
+      local.release ||
       local.projectId !== state.project.id ||
       local.uses.length !== 1 ||
       local.uses[0].projectId !== state.project.id ||
@@ -59,8 +60,10 @@ function describe(item) {
   });
   return [
     project,
-    item.name,
-    "Rev " + revisionLetter(item.revision_level),
+    item.release?.name || item.name,
+    item.release
+      ? "Released " + revisionLetter(item.release.level)
+      : "Rev " + revisionLetter(item.revision_level),
   ].join(" · ");
 }
 
@@ -136,7 +139,7 @@ export function duplicatePartSection(ctx, clean, onSaved) {
           sourcePartId: source.partId,
           sourceProjectId: source.projectId,
           sourceItemId: source.itemId,
-          sourceRevision: source.revision_level,
+          sourceRevision: source.release?.level || source.revision_level,
           libraryRevision: state.libraryRevision,
         },
         revision,

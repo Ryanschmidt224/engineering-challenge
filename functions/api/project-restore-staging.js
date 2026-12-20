@@ -1,5 +1,6 @@
 import {canonicalJSON,sha256,CommandConflict} from "./project-command.js";
 import {backupColumns,restoredRow} from "./project-backup-schema.js";
+import {MAX_RESTORE_ROW_BYTES,restoreEntry} from "./project-backup-metadata.js";
 import {statement} from "./project-state.js";
 import {touchRestoreActivity,restoreActivityStatement} from "./project-restore-activity.js";
 import {CURRENT_ENGINE_SCHEMA_SQL,openRestoreOperation} from "./project-restore-guards.js";
@@ -42,8 +43,8 @@ export async function restoreStaging(db,projectId,actorId,operationId,storageKey
  return {id,counts,get rowCount(){return total;},get batches(){return batches;},
   async add(table,row,position=counts[table]){
    await touch();
-   const data=restoredRow(table,row,projectId,storageKey),entry={table,id:row.id,position,data},size=new TextEncoder().encode(JSON.stringify(entry)).length;
-   if(size>1500000)throw Error("One restored row exceeds the supported database value size.");
+   const data=restoredRow(table,row,projectId,storageKey),{entry,size}=restoreEntry(table,data,position);
+   if(size>MAX_RESTORE_ROW_BYTES)throw Error("One restored row exceeds the supported database value size.");
    if(buffer.length&&(buffer.length>=RESTORE_BATCH_ROWS||bytes+size>RESTORE_BATCH_BYTES))await flush();buffer.push(entry);bytes+=size;counts[table]++;total++;
   },flush,touch,
   async seal(payload){await flush();const fingerprint=await sha256(canonicalJSON(payload));const result=await statement(db,`UPDATE engine_restore_jobs AS j SET state='ready',row_count=?,fingerprint=?,last_activity_at=? WHERE j.id=? AND j.actor_id=? AND ${openRestoreOperation()} AND ${CURRENT_ENGINE_SCHEMA_SQL} AND (state='staging' OR state='ready' AND fingerprint=? AND row_count=?) AND (SELECT COUNT(*) FROM engine_restore_rows WHERE job_id=?)=?`,total,fingerprint,new Date().toISOString(),id,actorId,fingerprint,total,id,total).run();if(result.meta.changes!==1)throw new CommandConflict("The pending recovery changed. Retry the original backup.");return fingerprint;}

@@ -1,3 +1,4 @@
+import { releaseSource } from "./part-release-status.js";
 import { beginActivity } from "./activity-feedback.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { guardAction } from "./action-guard.js";
@@ -712,7 +713,7 @@ export function editItem(
   } else updateSource();
   editor.fields.append(container, part, purchase);
   if (placementControls) editor.fields.append(placementControls.display);
-  if (item) {
+  if (item && !releaseSource(ctx, item)?.release) {
     const revision = button("Save as revision", async () => {
       try {
         if (!editor.form.reportValidity()) return;

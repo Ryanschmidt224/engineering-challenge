@@ -1,3 +1,4 @@
+import { directoryReleases, releaseLookup } from "./release-directory.js";
 import { prepareListing } from "./workshop-membership.js";
 import { projectNumberKey } from "../../assets/project-item-model.js";
 import { catalogItem, directorySources } from "./item-library-catalog.js";
@@ -69,13 +70,14 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   // Match the private source only on an owner's visible definitions. Never
   // project a Workshop product's originating project/item IDs to other users.
   const membership = sources?.membership;
-  const [headers, definitions, locations, ...extra] = await db.batch([
+  const [headers, definitions, locations, released, ...extra] = await db.batch([
     statement(db, projectsSQL, ownerId),
     statement(
       db,
       `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
+      EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id AND e.item_id=i.id AND e.type='part_release_imported') AS imported,
       ${
         sources
           ? `s.product_id,s.family_id,
@@ -101,9 +103,11 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       WHERE ${visible} ORDER BY o.removed_at IS NOT NULL,o.sort_order,o.id`,
       ownerId,
     ),
+    directoryReleases(db, ownerId, projectId),
     ...(sources?.balances ? [sources.balances] : []),
     ...(sources?.catalog ? [sources.catalog] : []),
   ]);
+  const releases = releaseLookup(released.results);
   const balances = sources?.balances ? extra.shift().results : [];
   const catalog = new Map();
   if (sources?.catalog) {
@@ -144,6 +148,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       source_item_id,
       source_revision,
       variant_json,
+      imported,
       product_id,
       family_id,
       library_product_id,
@@ -157,6 +162,12 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
           source_project_id,
           source_item_id,
           source_revision,
+          ...(releases.has(key(source_project_id, source_item_id)) && {
+            release:
+              releases.get(
+                key(source_project_id, source_item_id) + "/" + source_revision,
+              ) || null,
+          }),
         });
       continue;
     }
@@ -180,6 +191,11 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     items.set(key(item.projectId, id), {
       ...item,
       itemId: id,
+      ...(imported &&
+        !releases.has(key(item.projectId, id)) && { importedRelease: true }),
+      ...(releases.has(key(item.projectId, id)) && {
+        release: releases.get(key(item.projectId, id)),
+      }),
       ...(variant_json ? { variant: JSON.parse(variant_json) } : {}),
       is_tool: !!item.is_tool,
       is_assembly: !!item.is_assembly,

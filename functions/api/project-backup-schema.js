@@ -1,3 +1,4 @@
+import {importedEvent,releaseBackupIndex} from "./release-backup.js";
 // Explicit engineering backup contract. Operational receipts/staging are not
 // exported. Missing fields from older backups use the applied schema defaults.
 export const backupColumns={
@@ -23,7 +24,12 @@ const defaults={
  media:{item_id:null,caption:"",sort_order:0,active:1,removed_at:null}
 };
 export function restoredRow(table,row,projectId,storageKey){
- const result={...defaults[table],...row,project_id:projectId};if(table==="files")result.r2_key=storageKey(result);return result;
+ const result={...defaults[table],...row,project_id:projectId};if(table==="files")result.r2_key=storageKey(result);
+ if(table==="events"){
+  if(row.type==="part_released"&&JSON.parse(row.payload)?.snapshot?.occurrence?.root?.id!==row.project_id)throw Error("A released revision has an invalid source project.");
+  return importedEvent(result);
+ }
+ return result;
 }
 export function validateBackupRow(table,row,projectId){
  const allowed=backupColumns[table]?.split(" ");
@@ -31,9 +37,11 @@ export function validateBackupRow(table,row,projectId){
 }
 export function backupOutline(project){
  const tables=Object.fromEntries(Object.keys(backupColumns).map(name=>[name,[]])),seen=new Map(Object.keys(tables).map(name=>[name,new Set()]));let count=0;
- return {manifest:{format:"building-schmidt-project",version:1,project,tables},get count(){return count;},
+ const releases=releaseBackupIndex(project.id);
+ return {manifest:{format:"building-schmidt-project",version:1,project,tables},releases,get count(){return count;},
   collect(table,row){
    validateBackupRow(table,row,project.id);if(seen.get(table).has(row.id))throw Error("Duplicate "+table+" backup row.");seen.get(table).add(row.id);if(++count>100000)throw Error("This preview recovery supports at most 100,000 metadata rows.");
+   releases.collect(table,row);
    const identity={id:row.id,project_id:row.project_id};
    if(table==="items")tables.items.push({...identity,part_number:row.part_number,kind:row.kind,...Object.fromEntries(["is_assembly","is_tool","revision_level"].filter(key=>Object.hasOwn(row,key)).map(key=>[key,row[key]]))});
    if(table==="occurrences")tables.occurrences.push(row);

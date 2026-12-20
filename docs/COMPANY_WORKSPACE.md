@@ -8,7 +8,7 @@ Open **Tasks → My Responsibilities** or follow a person’s link in Website se
 - Existing projects start with their project owner. A unique name or alias resolves to the person. An unmatched owner stays visible for review. Part and operation ownership starts unassigned. Assignment to an operator or department is independent.
 - Select a row to inspect its flags and activity. Open a part to see its original design and history. An operation link opens its specific setup. A released order keeps its own route and operator.
 - Transfer a project on its own or explicitly include parts held by its outgoing owner. Check the affected projects for each shared part. For a bulk transfer, review every selected row, including selections made on another tab. Flags stay on the record. Completed transfers retain the former and new owner, actor, date and optional note.
-- Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. Formal change requests, release approvals and production gates are later work.
+- Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. [Design releases and operation approvals](PART_RELEASES.md) are available on the part. Formal change requests and concern routing are later work.
 
 ## Parts and projects
 
@@ -16,7 +16,7 @@ Open **Parts** to edit a design, its drawings, manufacturing setup or history. S
 
 Use **Project settings → Project visibility → Archive project** to take a build out of active lists without retiring its parts. Choose **Archived projects** on the Projects page to restore it. The project retains its tree. Its development tests have their own visibility. An existing order keeps its operator, quantity and route. Start new work from **Parts** while a project is archived.
 
-Removing the last original placement of a shared part leaves its engineering record editable from Parts. The archived placement stays read-only. Permanent deletion has a separate typed confirmation and can erase unshared originals. Use Archive to keep them.
+Removing the last original placement of a shared part leaves its engineering record editable from Parts. The archived placement stays read-only. Permanent deletion has a separate typed confirmation and can erase eligible unreleased originals. Use Archive to keep them.
 
 ## Identity and recovery
 
@@ -32,6 +32,6 @@ The active project revisions, company sequence and team directory revision guard
 
 Use a whole-site backup for recovery. A single-project export preserves the project owner label and engineering records. It does not transfer company authority or company history to another installation. Recovery checks compare all three tables when present. Run `node scripts/rehearse-site-backup.mjs ARCHIVE NEW_PRIVATE_DIRECTORY` before deployment. Check that protected records, objects, original and pinned identities, and downloads match. Keep the backup and extracted files private.
 
-Schema 21 is an atomic migration. On a failed transaction the ledger stays at the old version. After it commits, use a schema-21-compatible Worker for a code rollback. A version 20 Worker refuses newer schemas. Preserve all new writes and IDs. If a full recovery is needed, suspend writes, take a current backup, restore the verified pre-upgrade backup into isolated D1 and R2, rehearse and reconcile subsequent writes before switching bindings. Never edit the migration ledger to force an older Worker to run.
+Schema 21 introduced company parts. [Schema 22](PART_RELEASES.md) protects released revisions. On a failed transaction the ledger stays at the old version. After it commits, use a schema-22-compatible Worker for a code rollback. Older Workers refuse newer schemas. Preserve all new writes and IDs. If a full recovery is needed, suspend writes, take a current backup, restore the verified pre-upgrade backup into isolated D1 and R2, rehearse and reconcile subsequent writes before switching bindings. Never edit the migration ledger to force an older Worker to run.
 
 Completed project handoffs remain visible in the existing project owner field. Reverse a handoff through the ownership screen to retain its history.

@@ -76,6 +76,29 @@ async function responsibilities(f) {
   );
 }
 
+test("a released duplicate keeps its original identity even without files or steps", async (t) => {
+  const { f, local, copy, data, link } = await setup(t);
+  const { releaseId } = ok(
+    await local.call("/items/" + copy.itemId + "/releases", "POST", {
+      occurrenceId: copy.occurrenceId,
+      whatChanged: "Finalize valve geometry",
+      whyChanged: "Verify clearance",
+    }),
+  );
+  const result = await link(await data());
+  assert.equal(result.status, 409);
+  assert.match(result.result.error, /dependencies/);
+  const original = f.db.sqlite
+    .prepare(
+      "SELECT part_id FROM engine_company_parts WHERE storage_id=? AND item_id=?",
+    )
+    .get(local.projectId, copy.itemId);
+  const saved = ok(
+    await local.call("/items/" + copy.itemId + "/releases/" + releaseId),
+  );
+  assert.equal(saved.partId, original.part_id);
+});
+
 test("a duplicate becomes a pinned use without replacing its placement, photo, note or prior revision", async (t) => {
   const { f, source, local, copy, data, link } = await setup(t);
   const { itemId, occurrenceId } = copy;

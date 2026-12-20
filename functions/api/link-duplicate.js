@@ -1,3 +1,4 @@
+import { pinDefinition } from "./release-pins.js";
 import { diffCustomItems } from "../../assets/project-item-model.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
 import { libraryRevision } from "./item-library.js";
@@ -92,7 +93,11 @@ export async function linkDuplicate(db, input, project, data) {
     data,
   );
   const local = to.definitions.get(itemId),
-    original = from.definitions.get(sourceItemId);
+    original = await pinDefinition(
+      db,
+      source.id,
+      from.definitions.get(sourceItemId),
+    );
   if (!local || !sourceRow || !from.active(sourceRow))
     throw new ProjectNotFound();
   if (

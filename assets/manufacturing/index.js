@@ -1,3 +1,4 @@
+import { revisionLetter } from "../project-presentation.js";
 import { workOrderSection } from "./work-orders.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { setupWindow, handoffControls } from "./traveler.js";
@@ -155,6 +156,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     defaultQuantity,
     resume,
   });
+  const pinned = production.design.managed && production.design.pinned;
+  if (pinned)
+    operations.textContent = steps.length ? "Local setup" : "Work orders";
+  else if (production.design.managed)
+    operations.textContent =
+      "Draft setup " + revisionLetter(item.revision_level);
   mountAttentionSummary(ctx, section, {
     prepare(key) {
       if (view !== "operations") switchView("operations");
@@ -197,7 +204,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       [builds, "records"],
     ])
       button.setAttribute("aria-pressed", String(view === key));
-    add.hidden = view !== "operations" || steps.length >= MAX_OPERATIONS;
+    add.hidden =
+      pinned ||
+      (production.design.managed && !setupOnly) ||
+      view !== "operations" ||
+      steps.length >= MAX_OPERATIONS;
     panel.replaceChildren();
     panel.classList.toggle("mfg-records", view === "records");
     if (view === "records") {
@@ -382,9 +393,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   function renderOperations() {
     const list = node("div", "", "mfg-table");
     if (setupOnly) list.classList.add("wo-plan");
-    if (!steps.length)
+    if (!steps.length) {
+      if (pinned) return;
       list.append(node("p", "No manufacturing operations yet.", "mfg-empty"));
-    else {
+    } else {
       const head = node("div", "", "mfg-head");
       for (const title of setupOnly
         ? ["Operation", "Source / vendor"]

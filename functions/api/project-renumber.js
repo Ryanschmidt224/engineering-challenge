@@ -76,6 +76,7 @@ async function plan(db, project) {
     statement(
       db,
       `SELECT i.*,
+      EXISTS(SELECT 1 FROM engine_events WHERE project_id=i.project_id AND item_id=i.id AND type='part_released') AS released,
       EXISTS(SELECT 1 FROM engine_item_links WHERE project_id=i.project_id AND item_id=i.id) AS linked,
       EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=i.project_id AND source_item_id=i.id) AS shared
       FROM engine_items i WHERE i.project_id=? ORDER BY i.created_at,i.id`,
@@ -101,6 +102,7 @@ async function plan(db, project) {
     const number = item.part_number;
     let reason;
     if (!active.has(item.id)) reason = "Archived";
+    else if (item.released) reason = "Released";
     else if (item.linked || item.shared) reason = "Shared across projects";
     else if (/^IT\d+$/i.test(number)) reason = "General numbering";
     else if (number.toUpperCase().startsWith(prefix))

@@ -1,3 +1,4 @@
+import { jobDesign, designLink } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
 import { hasDestination } from "./template-model.js";
@@ -127,10 +128,18 @@ export function startForm(context, ui, cancel) {
   const root = edit(node("form", "", "route-start"));
   const active = state.templates.filter((t) => !t.draft && !t.archived);
   const templates = active.filter((t) => !routeRequirement(t.steps));
-  const ops = plan.operations.filter(startable);
+  const design = jobDesign(context.ctx, context.item, plan);
+  const ops =
+    design.managed || plan.workOrders ? [] : plan.operations.filter(startable);
   const pending = ui.start;
   const team = state.team;
   const dismiss = cancel ? action("Cancel", cancel) : null;
+  if (design.releaseId || !design.managed) root.append(designLink(design));
+  if (design.blocked) {
+    root.append(node("p", design.blocked, "mfg-secondary"));
+    if (dismiss) root.append(dismiss);
+    return root;
+  }
   if (!templates.length) {
     root.append(
       node(
@@ -249,6 +258,7 @@ export function startForm(context, ui, cancel) {
     if (!pick.value || !pending.steps) return;
     await change({
       action: "startBatch",
+      expectedReleaseId: design.releaseId,
       ...(context.ctx?.partId
         ? { partId: context.ctx.partId }
         : { projectId, itemId }),

@@ -1,7 +1,7 @@
 import { editAssignment } from "./task-routing.js";
 import { checkbox, node } from "./workshop-ui.js";
 import { lineTitle } from "./purchase-dialog.js";
-import { partLabel } from "./project-presentation.js";
+import { partLabel, revisionLetter } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { manufacturingHref } from "./part-links.js";
@@ -200,6 +200,15 @@ function taskRow(data, task, update) {
     data.admin ? workLink(task, subject) : node("strong", subject),
     node("span", purchase ? task.vendor : projectName(task)),
   );
+  if (task.releaseLevel || task.draftLevel)
+    part.append(
+      node(
+        "span",
+        task.releaseLevel
+          ? "Released Rev " + revisionLetter(task.releaseLevel)
+          : "Prototype · Draft " + revisionLetter(task.draftLevel),
+      ),
+    );
   if (purchase && task.reference)
     part.append(node("span", "Ref. " + task.reference));
 

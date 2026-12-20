@@ -222,6 +222,9 @@ export async function listTasks(db, identity, inventory) {
           ...(order && {
             workOrderId: order.id,
             workOrderNumber: order.number,
+            ...(order.releaseId
+              ? { releaseLevel: order.releaseLevel }
+              : { draftLevel: order.draftLevel }),
             orderQuantity: order.quantity,
             tracksStock: !!order.stockId,
             unit: order.unit,
@@ -234,8 +237,8 @@ export async function listTasks(db, identity, inventory) {
           ...(partId && { partId }),
           itemId: row.id,
           occurrenceId: order ? order.occurrenceId : row.occurrence_id,
-          partNumber: row.part_number ?? "",
-          partName: row.name,
+          partNumber: order?.partNumber ?? row.part_number ?? "",
+          partName: order?.partName ?? row.name,
           opId: op.id,
           title: op.title,
           position: i + 1,

@@ -15,7 +15,12 @@ export function libraryItemSummary(item) {
   return [
     itemTypeLabel(item),
     item.short_name !== item.name && item.short_name,
-    "Rev " + revisionLetter(item.revision_level || 1),
+    item.release
+      ? "Released " +
+        revisionLetter(item.release.level) +
+        " · Draft " +
+        revisionLetter(item.revision_level)
+      : "Rev " + revisionLetter(item.revision_level || 1),
     item.archived && "Archived",
     origin || (item.standalone ? "Items" : "No project"),
   ]
@@ -32,7 +37,13 @@ export function placementSummary(item, projectId) {
         ? "This project already uses revision " +
           revisionLetter(local.revision_level || 1) +
           ". The new placement will share that version."
-        : "This project will keep its own copy of this revision. Later edits to the original will not update it.";
+        : item.release
+          ? "This project will use released revision " +
+            revisionLetter(item.release.level) +
+            " of " +
+            item.release.name +
+            ". Later releases will not change it."
+          : "This project will keep its own copy of this revision. Later edits to the original will not update it.";
   return [
     message,
     item.is_assembly && "The subassembly includes its child placements.",

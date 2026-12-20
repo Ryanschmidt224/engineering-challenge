@@ -1,3 +1,4 @@
+import { jobDesign, designLink, designLabel } from "./job-design.js";
 import { placementHref } from "../part-links.js";
 import { queued, routedTo } from "./departments.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -55,7 +56,10 @@ function orderList(rows, state, open, past) {
     row.classList.add("wo-row");
     row.setAttribute("aria-label", "Open " + order.number);
     row.setAttribute("aria-haspopup", "dialog");
-    const values = [order.number, qty(order.quantity, order.unit)];
+    const values = [
+      order.number + " · " + designLabel(order),
+      qty(order.quantity, order.unit),
+    ];
     if (past)
       values.push(
         day(closed(order)),
@@ -74,7 +78,7 @@ function orderList(rows, state, open, past) {
         stepState(state, order, op),
       );
     }
-    row.setAttribute("aria-description", values.slice(1).join(", "));
+    row.setAttribute("aria-description", values.join(", "));
     fill(row, values);
   }
   return list;
@@ -96,7 +100,10 @@ export function workOrderSection({
   const { projectId } = ctx;
   const archivedPlacement =
     !ctx.partId && !!ctx.client.state?.project.archived_at;
-  const production = !!draft.plan.workOrders;
+  const design = jobDesign(ctx, item, draft.plan);
+  const production = design.managed || !!draft.plan.workOrders;
+  const canOrder = () =>
+    design.plan?.workOrders && design.plan.operations.some((op) => op.title);
   const top = node("div", "", "wo-top"),
     host = node("div", "", "wo-dialog-host"),
     archive = node("details", "", "wo-archive");
@@ -195,11 +202,20 @@ export function workOrderSection({
   }
 
   function releaseForm(state, stock, suggested, target) {
+    if (design.blocked || !canOrder()) {
+      problem(
+        Error(
+          design.blocked ||
+            "Release a setup with named operations before starting work.",
+        ),
+      );
+      return;
+    }
     editing = true;
     const form = edit(node("form", "", "wo-release"));
     const count = field(
       "Order quantity",
-      stock?.reorderQty || draft.plan.quantity || defaultQuantity,
+      stock?.reorderQty || design.plan.quantity || defaultQuantity,
       null,
       { kind: "number", required: true },
     );
@@ -222,7 +238,7 @@ export function workOrderSection({
     submit.type = "submit";
     submit.classList.add("mfg-advance");
     form.append(label);
-    const inputPart = item.fields?.variant?.original;
+    const inputPart = design.original;
     if (inputPart) {
       const hint = node("span", "", "mfg-secondary");
       const describe = () => {
@@ -242,7 +258,7 @@ export function workOrderSection({
     }
     if (!stock && featureVisibility().inventory) form.append(option);
     form.append(cancel, submit);
-    const incomplete = draft.plan.operations.filter(
+    const incomplete = design.plan.operations.filter(
       (op) =>
         op.source === "outside" &&
         op.specs?.fields.some(
@@ -281,6 +297,7 @@ export function workOrderSection({
               : { projectId, itemId: item.id }),
             occurrenceId: occurrence.id,
             projectRevision: state.projectRevision,
+            expectedReleaseId: design.releaseId,
             quantity: count.valueAsNumber,
             suggested,
             trackStock: track.checked,
@@ -339,6 +356,7 @@ export function workOrderSection({
             "a",
             [
               order.number,
+              designLabel(order),
               order.projectName,
               qty(order.quantity, order.unit),
               status,
@@ -378,6 +396,10 @@ export function workOrderSection({
     const bar = node("div", "", "wo-bar"),
       form = node("div");
     if (active.length) bar.append(node("strong", "Active work orders"));
+    if (design.releaseId || !design.managed) bar.append(designLink(design));
+    if (design.blocked) bar.append(node("span", design.blocked));
+    else if (design.managed && !canOrder())
+      bar.append(node("span", "This release has no manufacturing setup."));
     if (archivedPlacement)
       bar.append(node("span", "Start new work from Parts.", "mfg-secondary"));
     if (needed)
@@ -393,6 +415,8 @@ export function workOrderSection({
           "wo-suggestion",
         ),
       );
+    if (design.managed && !draft.plan.workOrders && !design.pinned)
+      bar.append(action("Use work orders", convert));
     if (!production) {
       releaseButton = action("Use work orders", convert);
       bar.append(node("span", "Single build", "mfg-secondary"), releaseButton);
@@ -499,13 +523,15 @@ export function workOrderSection({
       paint(state);
     }
     if (releaseButton) {
-      const named = draft.plan.operations.some((op) => op.title);
+      const named = canOrder();
       releaseButton.hidden = archivedPlacement || (production && !named);
-      releaseButton.disabled = !ready();
+      releaseButton.disabled = !!design.blocked || !ready();
       if (production)
         top.hidden =
-          !named && !top.querySelector(".wo-rows,.wo-suggestion,.wo-archive");
+          !design.managed &&
+          !named &&
+          !top.querySelector(".wo-rows,.wo-suggestion,.wo-archive");
     }
   }
-  return { update };
+  return { update, design };
 }

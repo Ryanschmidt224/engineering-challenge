@@ -9,6 +9,7 @@ import {
   specSummary,
   drawingVersion,
 } from "../../assets/manufacturing/spec-model.js";
+import { revisionLetter } from "../../assets/project-presentation.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
@@ -68,7 +69,29 @@ const cents = (op, quantity) =>
       ? Math.round((op.batchCost * 100) / quantity)
       : null;
 
-function filesFor(row, drawings) {
+function filesFor(row, drawings, job) {
+  // A released job may refer to a different workspace or an older drawing.
+  // Never substitute editable drawings or live external URLs on its PO.
+  if (job.releaseId)
+    return {
+      releaseId: job.releaseId,
+      releaseLevel: job.releaseLevel,
+      drawings: job.releaseFiles
+        .filter(
+          (file) =>
+            file.kind === "drawing" &&
+            /\.pdf$/i.test(file.name) &&
+            ["", "application/pdf", "application/octet-stream"].includes(
+              (file.content_type || "").toLowerCase(),
+            ),
+        )
+        .map((file) => ({
+          projectId: job.releaseProjectId,
+          fileId: file.id,
+          name: file.name,
+        })),
+      models: [],
+    };
   const models = [];
   for (const link of JSON.parse(row.cad || "[]")) {
     if (link.kind !== "file") continue;
@@ -211,11 +234,12 @@ export async function routeCandidates(db, identity, state, projectId) {
           row.estimate ||
           Math.round(row.quantity * 10000) / 10000;
         const order = linked.get(key);
+        const files = filesFor(row, drawings, job);
         candidates.push({
           ...common,
           ...(upcoming && { upcoming: true }),
-          ...filesFor(row, drawings),
-          ...(await specifications(op, drawings.get(row.id))),
+          ...files,
+          ...(await specifications(op, files.drawings)),
           opId: op.id,
           opTitle: op.title,
           quantity,
@@ -246,12 +270,15 @@ export async function routeCandidates(db, identity, state, projectId) {
         batch.unit !== row.unit
       )
         continue;
+      const files = filesFor(row, drawings, batch);
       candidates.push({
         ...common,
-        ...filesFor(row, drawings),
+        partName: batch.partName,
+        partNumber: batch.partNumber,
+        ...files,
         ...(await specifications(
           ops.find((op) => op.id === batch.opId),
-          drawings.get(row.id),
+          files.drawings,
         )),
         opId: batch.opId || "",
         batchId: batch.id,
@@ -424,7 +451,13 @@ export async function saveRouteOrder(
     models.forEach((d) => modelUrls.add(d.url));
     if (drawingIds.size > 20 || modelUrls.size > 20)
       fail("Choose up to 20 drawings and 20 model links per PO.");
-    const description = [part.partNumber, part.partName, part.opTitle, part.lot]
+    const description = [
+      part.partNumber,
+      part.releaseId && "Rev " + revisionLetter(part.releaseLevel),
+      part.partName,
+      part.opTitle,
+      part.lot,
+    ]
       .filter(Boolean)
       .join(" · ")
       .slice(0, 240);
@@ -453,6 +486,10 @@ export async function saveRouteOrder(
     } = part;
     refs.push({
       ...(part.workOrderId && { workOrderId: part.workOrderId }),
+      ...(part.releaseId && {
+        releaseId: part.releaseId,
+        releaseLevel: part.releaseLevel,
+      }),
       ...(part.fromParts && { fromParts: true }),
       projectId,
       itemId,
