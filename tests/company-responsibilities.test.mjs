@@ -331,3 +331,57 @@ for (const count of [1, 2])
       assert.deepEqual(await read(), after);
     },
   );
+
+test("issued operation evidence separates responsibility, operator, signer and tooling versions", async (t) => {
+  const { f, part, read, write } = await setup(t);
+  const path = "/items/" + part.itemId;
+  const op = {
+    id: crypto.randomUUID(),
+    title: "Mill",
+    source: "in-house",
+    assignee: "Wyatt",
+    details: [
+      { id: crypto.randomUUID(), kind: "tool", value: "Boring head" },
+      { id: crypto.randomUUID(), kind: "procedure", value: "Locate on face" },
+    ],
+  };
+  const save = () =>
+    f
+      .call(path + "/manufacturing", "PATCH", {
+        occurrenceId: part.occurrenceId,
+        plan: { ...emptyManufacturing(), workOrders: true, operations: [op] },
+      })
+      .then(ok);
+  const release = async () => {
+    const { releaseId } = ok(
+      await f.call(path + "/releases", "POST", {
+        occurrenceId: part.occurrenceId,
+        whatChanged: "Datum",
+        whyChanged: "Fit",
+      }),
+    );
+    return path + "/releases/" + releaseId;
+  };
+  await save();
+  const view = await read(),
+    operation = first(view, "operation");
+  await write(transfer(view, [operation.id], "Wes"));
+  const firstPath = await release();
+  await write(transfer(await read(), [operation.id], "Ryan"));
+  const get = async (path) => ok(await f.call(path)).operations[0];
+  const issued = await get(firstPath);
+  assert.equal(issued.owner, "Wes");
+  assert.equal(issued.ownerId, person(view, "Wes"));
+  assert.equal(issued.approvedAt, "");
+  assert.deepEqual([issued.instructionLevel, issued.toolingLevel], [1, 1]);
+  op.details[0].value = "Reamer";
+  await save();
+  const second = await get(await release());
+  assert.equal(second.owner, "Ryan");
+  assert.deepEqual([second.instructionLevel, second.toolingLevel], [1, 2]);
+  op.details[1].value = "Locate on bore";
+  await save();
+  const third = await get(await release());
+  assert.deepEqual([third.instructionLevel, third.toolingLevel], [2, 2]);
+  assert.deepEqual(await get(firstPath), issued);
+});

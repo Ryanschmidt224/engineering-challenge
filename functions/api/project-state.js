@@ -64,7 +64,7 @@ export async function readyFiles(db,projectId,ids=[],limit=20){
 export function addFileLinks(w,projectId,owner,files,role="support"){
  for(const file of files)w.insert("engine_file_links",{id:crypto.randomUUID(),project_id:projectId,file_id:file.id,...owner,role,active:1});
 }
-export async function configurationPlan(db,project,item,occurrence,file,{shallow=false,selection,cache=null}={}){
+export async function configurationPlan(db,project,item,occurrence,file,{shallow=false,selection,cache=null,releasedChildren=null}={}){
  const projectId=project.id;
  let tree=null;
  if(item.is_assembly&&!shallow&&!cache){
@@ -81,7 +81,7 @@ export async function configurationPlan(db,project,item,occurrence,file,{shallow
  const children=[];
  const composition=[];
  if(tree)for(const child of (tree.children.get(occurrence.id)||[]).filter(tree.active)){
-  const definition=tree.definitions.get(child.item_id),plan=await configurationPlan(db,project,definition,child,cache.files.get(definition.id)||null,{cache});children.push(plan);
+  const definition=tree.definitions.get(child.item_id),plan=releasedChildren?.get(child.id)??await configurationPlan(db,project,definition,child,cache.files.get(definition.id)||null,{cache,releasedChildren});children.push(plan);
   composition.push({quantity:child.quantity,unit:child.unit,design:plan.snapshot});
  }
  composition.sort((a,b)=>canonicalJSON(a).localeCompare(canonicalJSON(b)));

@@ -1,9 +1,17 @@
+import { jobDesign } from "../assets/manufacturing/job-design.js";
 import { destination, ok } from "./helpers/project-destination.mjs";
 import { listTasks } from "../functions/api/tasks.js";
 import { matchStock } from "../assets/inventory-client.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fixture } from "./helpers/project-workspace.mjs";
+import { startBatch } from "../functions/api/route-batches.js";
+import { routeCandidates } from "../functions/api/route-orders.js";
+import { saveTemplate } from "../functions/api/route-templates.js";
+import {
+  newTemplate,
+  newStep,
+} from "../assets/manufacturing/template-model.js";
+import { fixture, upload } from "./helpers/project-workspace.mjs";
 import { readDirectory } from "../functions/api/team-directory.js";
 import { applyWorkOrder } from "../functions/api/work-orders.js";
 import { applyInventory } from "../functions/api/inventory-model.js";
@@ -67,11 +75,11 @@ async function shop(t, { outside = false, production = true } = {}) {
       assignee: "Ryan",
       details: [],
     };
-  async function save(expected = 200) {
+  async function save(expected = 200, newTemplates = []) {
     const response = await f.call(
       "/items/" + itemId + "/manufacturing",
       "PATCH",
-      { plan, occurrenceId },
+      { plan, occurrenceId, newTemplates },
     );
     assert.equal(response.status, expected, JSON.stringify(response.result));
   }
@@ -89,7 +97,11 @@ async function shop(t, { outside = false, production = true } = {}) {
       (state, cmd, now, revisions) =>
         cmd.action === "saveItem"
           ? applyInventory(state, cmd, team, now)
-          : applyWorkOrder(db, who, state, cmd, team, now, revisions),
+          : cmd.action === "saveTemplate"
+            ? saveTemplate(state, cmd, team, now)
+            : cmd.action === "startBatch"
+              ? startBatch(db, who, state, cmd, team, now, revisions)
+              : applyWorkOrder(db, who, state, cmd, team, now, revisions),
     );
   const release = (options = {}) =>
     write({
@@ -101,7 +113,36 @@ async function shop(t, { outside = false, production = true } = {}) {
       quantity: 10,
       ...options,
     });
-  return { f, team, identity, read, write, release, save, plan };
+  const issue = async () =>
+    ok(
+      await f.call("/items/" + itemId + "/releases", "POST", {
+        occurrenceId,
+        whatChanged: "Set the bore.",
+        whyChanged: "Fit the bearing.",
+        fileIds: [],
+      }),
+    );
+  const approve = async (releaseId, op) =>
+    ok(
+      await f.call("/items/" + itemId + "/approvals", "POST", {
+        releaseId,
+        opId: op.id,
+        note: "Setup checked.",
+      }),
+    );
+  return {
+    f,
+    team,
+    identity,
+    read,
+    write,
+    release,
+    save,
+    plan,
+    issue,
+    approve,
+    occurrenceId,
+  };
 }
 function step(order, index = 0, transition = "complete") {
   return {
@@ -508,4 +549,286 @@ test("an unplaced imported definition can release a Parts work order and receive
   assert.equal(done.items[0].onHand, 3);
   assert.equal(done.items[0].partId, partId);
   assert.deepEqual(ok(await f.call("/state")).occurrences, []);
+});
+
+test("New work uses the approved setup even if the draft is emptied. Jobs survive later releases and require new reviews for new work.", async (t) => {
+  const {
+    f,
+    save,
+    plan,
+    release,
+    read,
+    write,
+    issue,
+    approve,
+    identity,
+    occurrenceId,
+  } = await shop(t);
+  await release({ expectedReleaseId: "" });
+  const template = { id: id(), name: "Faces", text: "Face the inside." };
+  plan.operations[0].details.push({
+    id: id(),
+    kind: "instructions",
+    value: template.id,
+  });
+  await save(200, [template]);
+  const route = { ...newTemplate(), name: "Machine", steps: [newStep("Mill")] };
+  await write({ action: "saveTemplate", template: route });
+  const { releaseId } = await issue();
+  const batch = {
+    action: "startBatch",
+    projectId: f.projectId,
+    itemId: f.itemId,
+    occurrenceId,
+    quantity: 2,
+    templateId: route.id,
+    expectedReleaseId: releaseId,
+  };
+  await assert.rejects(release(), conflict);
+  const [mill, inspect] = plan.operations.splice(0);
+  await save();
+  await approve(releaseId, mill);
+  await assert.rejects(write(batch), conflict);
+  await assert.rejects(release(), conflict);
+  await approve(releaseId, inspect);
+  await assert.rejects(release({ expectedReleaseId: "" }), conflict);
+  await assert.rejects(write({ ...batch, expectedReleaseId: id() }), conflict);
+  await assert.rejects(write({ ...batch, opId: mill.id }), conflict);
+  await release({ expectedReleaseId: releaseId });
+  await write(batch);
+  const {
+    workOrders: [prototype, job],
+    batches: [lot],
+  } = await read();
+  assert.equal(prototype.draftLevel, 1);
+  assert.equal(prototype.releaseId, undefined);
+  for (const row of [job, lot]) {
+    assert.equal(row.releaseId, releaseId);
+    assert.equal(row.releaseLevel, 1);
+    assert.equal(row.releaseProjectId, f.projectId);
+    assert.deepEqual(row.templates, [template]);
+  }
+  assert.equal(job.operations[0].sourceOpId, mill.id);
+  assert.equal(job.operations[0].setups[0].details[0].value, "Rev A");
+  assert.equal(lot.manufacturing.operations[0].title, "Mill");
+  assert.ok(
+    (await listTasks(f.db, identity)).tasks.some(
+      (task) => task.workOrderId === job.id && task.releaseLevel === 1,
+    ),
+  );
+  plan.operations.push({ ...mill, title: "Lathe", details: [] });
+  await save();
+  const revised = await issue();
+  await assert.rejects(release(), conflict);
+  await write(step(job));
+  await write(step(job, 1));
+  await approve(revised.releaseId, mill);
+  await assert.rejects(release({ expectedReleaseId: releaseId }), conflict);
+  await release({ expectedReleaseId: revised.releaseId });
+  const {
+    workOrders: [, first, second],
+  } = await read();
+  assert.ok(first.completedAt);
+  assert.equal(first.operations[0].title, "Mill");
+  assert.equal(second.operations[0].title, "Lathe");
+  assert.equal(second.releaseLevel, 2);
+  assert.deepEqual(second.templates, []);
+});
+
+test("Pinned work follows its own approved copy and supplier drawings, never a newer draft or another release", async (t) => {
+  const { f, plan, issue, approve, identity, save, read, write } = await shop(
+    t,
+    { outside: true },
+  );
+  const pdf = async (title) => {
+    const { fileId } = await upload(
+      f,
+      title + ".pdf",
+      "%PDF-1.4\n% " + title + "\n%%EOF\n",
+      "support",
+      { contentType: "application/pdf" },
+    );
+    const {
+      mediaIds: [mediaId],
+    } = ok(
+      await f.call("/media", "POST", {
+        role: "drawing",
+        itemId: f.itemId,
+        fileId,
+      }),
+    );
+    return { fileId, mediaId };
+  };
+  const drawing = await pdf("A");
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+      build: { quantity: 2 },
+    }),
+  );
+  const start = (expectedReleaseId) =>
+    write({
+      action: "releaseWorkOrder",
+      projectId: target.projectId,
+      itemId: pin.itemId,
+      occurrenceId: pin.occurrenceId,
+      projectRevision: target.revision(),
+      quantity: 3,
+      expectedReleaseId,
+    });
+  const first = await issue();
+  await assert.rejects(start(first.releaseId), conflict);
+  for (const op of plan.operations) await approve(first.releaseId, op);
+  ok(await f.call("/media/" + drawing.mediaId + "/remove", "POST"));
+  await pdf("B");
+  plan.operations[0].title = "Polish";
+  await save();
+  const second = await issue();
+  for (const op of plan.operations) await approve(second.releaseId, op);
+  await assert.rejects(start(second.releaseId), conflict);
+  await start(first.releaseId);
+  const state = await read();
+  const [job] = state.workOrders;
+  assert.equal(job.projectId, target.projectId);
+  assert.equal(job.releaseProjectId, f.projectId);
+  assert.equal(job.releaseLevel, 1);
+  assert.equal(job.operations[0].title, "Anodize");
+  const {
+    candidates: [line],
+  } = await routeCandidates(f.db, identity, state, target.projectId);
+  assert.equal(line.releaseId, first.releaseId);
+  assert.deepEqual(line.drawings, [
+    { projectId: f.projectId, fileId: drawing.fileId, name: "A.pdf" },
+  ]);
+  assert.deepEqual(line.models, []);
+});
+
+test("Admission checks the canonical workspace again when a pinned job races the first release", async (t) => {
+  const { f, team, identity, issue, plan, read } = await shop(t);
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+      build: { quantity: 2 },
+    }),
+  );
+  const before = await read();
+  const start = {
+    action: "releaseWorkOrder",
+    projectId: target.projectId,
+    itemId: pin.itemId,
+    occurrenceId: pin.occurrenceId,
+    projectRevision: target.revision(),
+    expectedRevision: before.revision,
+    expectedReleaseId: "",
+    operationId: id(),
+    quantity: 3,
+  };
+  // A pin can have a local setup before the original is released.
+  ok(
+    await target.call("/items/" + pin.itemId + "/manufacturing", "PATCH", {
+      occurrenceId: pin.occurrenceId,
+      plan,
+    }),
+  );
+  start.projectRevision = target.revision();
+  let issued;
+  await assert.rejects(
+    commitInventory(
+      f.db,
+      identity,
+      start,
+      async (state, cmd, now, revisions) => {
+        const result = await applyWorkOrder(
+          f.db,
+          identity,
+          state,
+          cmd,
+          team,
+          now,
+          revisions,
+        );
+        issued = await issue();
+        return result;
+      },
+    ),
+    conflict,
+  );
+  assert.ok(issued.releaseId);
+  const after = await read();
+  assert.equal(after.revision, before.revision);
+  assert.deepEqual(after.items, []);
+  assert.deepEqual(after.workOrders, []);
+});
+
+test("A release without operations still prevents an old editor creating direct single-build tasks", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const occurrenceId = ok(await f.call("/state")).occurrences[0].id;
+  const path = "/items/" + f.itemId;
+  ok(
+    await f.call(path + "/releases", "POST", {
+      occurrenceId,
+      whatChanged: "Confirm material.",
+      whyChanged: "Start production.",
+      fileIds: [],
+    }),
+  );
+  const plan = {
+    operations: [
+      { id: id(), title: "Machine", source: "in-house", details: [] },
+    ],
+    builds: [],
+  };
+  assert.equal(
+    (await f.call(path + "/manufacturing", "PATCH", { occurrenceId, plan }))
+      .status,
+    409,
+  );
+  ok(
+    await f.call(path + "/manufacturing", "PATCH", {
+      occurrenceId,
+      plan: { ...plan, workOrders: true },
+    }),
+  );
+});
+
+test("Production UI cannot fall back to the same revision letter on an unmatched pin or restored part", () => {
+  const source = {
+    projectId: id(),
+    itemId: id(),
+    release: {
+      releaseId: id(),
+      level: 1,
+      approved: true,
+      manufacturing: { operations: [] },
+    },
+  };
+  const item = { id: id(), revision_level: 1 };
+  const pin = {
+    item_id: item.id,
+    source_item_id: source.itemId,
+    source_project_id: source.projectId,
+    source_revision: 1,
+    release: null,
+  };
+  const state = { libraryItems: [source], libraryLinks: [pin] };
+  const ctx = { client: { state }, projectId: id() };
+  const draft = { workOrders: true, operations: [{ title: "Unreleased" }] };
+  const selected = () => jobDesign(ctx, item, draft);
+  assert.ok(selected().blocked);
+  assert.equal(selected().plan, undefined);
+  pin.release = source.release;
+  assert.equal(selected().blocked, "");
+  assert.equal(selected().plan, source.release.manufacturing);
+  delete source.release;
+  delete pin.release;
+  source.importedRelease = true;
+  assert.ok(selected().blocked);
+  assert.equal(selected().plan, undefined);
+  delete source.importedRelease;
+  assert.equal(selected().plan, draft);
 });

@@ -177,11 +177,8 @@ export function routeWorkspace({
       resumed = false;
       return;
     }
-    if (
-      section.root.open &&
-      (draft.plan.operations.length || content.querySelector(".route-host"))
-    )
-      read();
+    // An empty working setup can still have an approved release and jobs.
+    if (section.root.open) read();
   });
 
   function problem(host, error) {

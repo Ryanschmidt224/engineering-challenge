@@ -174,7 +174,15 @@ export function partVariants(ctx, item, details, ref) {
     // Parts shows the original definitions, independent of project pins.
     if (partsView) return row;
     const local = localItems.get(pins.get(row.projectId + "/" + row.itemId));
-    if (!local) return row;
+    if (!local)
+      return row.projectId !== projectId && row.release
+        ? {
+            ...row,
+            name: row.release.name,
+            short_name: row.release.short_name,
+            revision_level: row.release.level,
+          }
+        : row;
     return {
       ...row,
       revision_level: local.revision_level,

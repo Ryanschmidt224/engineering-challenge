@@ -1,3 +1,4 @@
+import { designLink } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { hiddenAction, routeRequirement, stepLabel } from "./visibility.js";
@@ -242,7 +243,10 @@ function run(root, b, context, ui) {
   const info = [b.lot, qty(b), purchasing && b.orderNumber]
     .filter(Boolean)
     .join(" · ");
-  root.append(bar(node("strong", label), node("span", info)), batchHeader(b));
+  root.append(
+    bar(node("strong", label), designLink(b), node("span", info)),
+    batchHeader(b),
+  );
   function editRoute() {
     ui.edit = structuredClone(b);
     ui.tab = "Handoffs";

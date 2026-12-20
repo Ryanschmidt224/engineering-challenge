@@ -1,3 +1,4 @@
+import { releaseSource } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { beginActivity } from "./activity-feedback.js";
 import { costRows, workshopCost } from "./cost-model.js";
@@ -16,6 +17,7 @@ export function workshopPartEditor(
   { item = null, parentId = null, initial = {}, onCancel = null } = {},
 ) {
   if (!item) return addWorkshopPart(ctx, { parentId, initial, onCancel });
+  const managed = !!releaseSource(ctx, item)?.release;
   const previous = item
       ? ctx.client.state.selections.find((row) => row.id === item.id)
       : null,
@@ -44,7 +46,7 @@ export function workshopPartEditor(
   const editor = editable(
     ctx,
     item ? "Change Workshop selection" : "Add Workshop part",
-    item ? "Save as revision" : "Add to project",
+    managed ? "Save draft" : "Save as revision",
     () => {
       if (
         !catalog.families.some((row) => row.id === draft.selection.familyId) ||
@@ -60,19 +62,20 @@ export function workshopPartEditor(
       if (!data.selection.familyId) throw Error("Choose a Workshop family.");
       await ctx.client.write(
         ctx.projectId,
-        "/workshop-items",
+        "/items/" + item.id + "/selection",
         "POST",
-        data,
+        { ...data, occurrenceId: ctx.occurrenceId },
         token,
       );
     },
+    { beforeSave: (data) => reviewItemName(ctx, data, item) },
   );
   editor.fields.append(
     node(
       "p",
-      item
-        ? "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from Workshop."
-        : "This creates a project-owned part with frozen Workshop specifications and copies of its documents/photos. Further edits affect this project only.",
+      managed
+        ? "Changing the selection updates specifications and documents in this draft. The released version stays the same."
+        : "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from Workshop.",
     ),
   );
   const name = field("Part Name (Specific)", draft.name, (value) => {
@@ -305,7 +308,7 @@ export function workshopPartEditor(
       if (turn === generation) editor.saveButton.disabled = false;
     }
   }
-  if (item) {
+  if (!managed) {
     const submit = async (event) => {
       event.preventDefault();
       if (!editor.form.reportValidity() || editor.saveButton.disabled) return;
@@ -322,8 +325,8 @@ export function workshopPartEditor(
     };
     editor.form.onsubmit = submit;
     editor.saveButton.onclick = () => editor.form.requestSubmit();
-    void loadFamily();
-  } else void loadChoices();
+  }
+  void loadFamily();
   return editor;
 }
 export function workshopSourceView(ctx, item) {

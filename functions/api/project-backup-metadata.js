@@ -1,5 +1,10 @@
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
 export const MAX_METADATA_LINE=4*1024*1024,MAX_BACKUP_BYTES=256*1024*1024;
+export const MAX_RESTORE_ROW_BYTES=1500000;
+export function restoreEntry(table,data,position){
+ const entry={table,id:data.id,position,data};
+ return {entry,size:size(entry)};
+}
 
 // Small backups retain their original single-manifest representation. Larger
 // metadata is split into bounded rows; file chunks and completion stay unchanged.

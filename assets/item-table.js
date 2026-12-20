@@ -148,6 +148,17 @@ function renderRow(row, ctx, inventoryVisible) {
   type.append(label);
   rev.textContent = product ? row.revision : revisionLetter(row.revision);
   if (product) rev.title = "Workshop product revision";
+  else if (item.release) {
+    const approved = link(
+      "Released " + revisionLetter(item.release.level),
+      href + "&release=" + encodeURIComponent(item.release.releaseId),
+    );
+    approved.title = "View the released design";
+    rev.replaceChildren(
+      approved,
+      el("div", "Draft " + revisionLetter(row.revision), "muted"),
+    );
+  }
   if (qty) {
     qty.textContent = row.quantity;
     if (!["code", "document"].includes(item.kind))

@@ -262,7 +262,7 @@ async function change(db, identity, body, fromTasks = false) {
         case "saveTemplate":
           return saveTemplate(state, command, team, now);
         case "startBatch":
-          return startBatch(db, identity, state, command, team, now);
+          return startBatch(db, identity, state, command, team, now, revisions);
         case "editBatch":
           await validateActiveBatches(
             db,

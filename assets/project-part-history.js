@@ -1,3 +1,4 @@
+import { releaseSource } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { unplacedContext } from "./part-context.js";
 import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
@@ -324,29 +325,36 @@ export async function partRevisions(
   item,
   { title = "Revisions", lazy = false } = {},
 ) {
+  const managed = !!releaseSource(ctx, item)?.release;
   const section = window.BSUI.section({
-      title,
+      title: managed ? "Earlier draft revisions" : title,
       role: "part-revisions",
       count: lazy ? null : 0,
       countLabel: ["saved", "saved"],
-      tooltip: partHelp.revisions,
+      tooltip: managed
+        ? "Copies saved before the first release."
+        : partHelp.revisions,
     }),
     list = node("div"),
     message = node("p");
   message.setAttribute("role", "status");
-  const create = window.BSUI.button("Create a Revision", () =>
-    partHistoryPrompt(ctx, item, create),
-  );
-  window.BSUI.sectionActions(section.body, { primary: create });
-  section.body.append(
-    node(
-      "p",
-      "Working revision " + revisionLetter(item.revision_level || 1),
-      "muted",
-    ),
-    list,
-    message,
-  );
+  if (
+    !managed &&
+    !ctx.client.state.libraryLinks?.some((row) => row.item_id === item.id)
+  ) {
+    const create = window.BSUI.button("Create a Revision", () =>
+      partHistoryPrompt(ctx, item, create),
+    );
+    window.BSUI.sectionActions(section.body, { primary: create });
+    section.body.append(
+      node(
+        "p",
+        "Working revision " + revisionLetter(item.revision_level || 1),
+        "muted",
+      ),
+    );
+  }
+  section.body.append(list, message);
   let cursor = null,
     loading = false,
     initialLoaded = false;

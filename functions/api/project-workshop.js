@@ -1,3 +1,4 @@
+import { latestRelease } from "./part-releases.js";
 import { scopeWorkshopOrigins } from "./project-selection-uses.js";
 import { workshopCost } from "../../assets/cost-model.js";
 import { fieldLookupEvidence } from "../../assets/workshop-lookup-provenance.js";
@@ -475,6 +476,8 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
       },
     },
     level = item.revision_level || 1,
+    managed = !!(await latestRelease(db, project.id, itemId)),
+    nextLevel = managed ? level : level + 1,
     evidence = await entryEvidence(db, project, data),
     capture = await captureProjectPart(db, project, item, occurrence),
     snapshot = capture.snapshot;
@@ -488,7 +491,7 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
     after = await configurationPlan(
       db,
       project,
-      { ...item, ...details, revision_level: level + 1 },
+      { ...item, ...details, revision_level: nextLevel },
       occurrence,
       file,
       {
@@ -502,7 +505,7 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
     plan.write(w, itemId);
     w.update(
       "engine_items",
-      { ...storedItem(details, item), revision_level: level + 1 },
+      { ...storedItem(details, item), revision_level: nextLevel },
       { project_id: project.id, id: itemId },
     );
     after.write(w);
@@ -511,8 +514,8 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
       w,
       project.id,
       itemId,
-      "revision",
-      "Revision " + level,
+      managed ? "selection_changed" : "revision",
+      managed ? "Draft Workshop selection changed" : "Revision " + level,
       {
         level,
         before: before.id,
@@ -523,7 +526,7 @@ export async function selectWorkshopProduct(env, input, project, itemId, data) {
           before: buildContext(project, occurrence, item),
           after: buildContext(project, occurrence, {
             ...item,
-            revision_level: level + 1,
+            revision_level: nextLevel,
           }),
         },
         source: { id: itemId, name: item.name, part_number: item.part_number },

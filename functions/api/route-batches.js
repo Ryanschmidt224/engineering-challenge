@@ -10,7 +10,7 @@ import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
-import { productionRef } from "./inventory-parts.js";
+import { productionDesign, productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
 import { itemContext, ownedProject, statement, uuid } from "./project-state.js";
 import { validateSteps } from "./route-templates.js";
@@ -139,7 +139,15 @@ function validateRoute(steps) {
     fail("Move Put into stock after the return or receipt step.");
 }
 
-export async function startBatch(db, identity, state, command, team, now) {
+export async function startBatch(
+  db,
+  identity,
+  state,
+  command,
+  team,
+  now,
+  revisions = new Map(),
+) {
   if (!identity.admin) fail("Only the owner can start a batch.", 403);
   const { projectId, itemId, occurrenceId, fromParts } = await productionRef(
     db,
@@ -198,6 +206,15 @@ export async function startBatch(db, identity, state, command, team, now) {
     );
   if (key(source.unit) === "pcs" && !Number.isInteger(quantity))
     fail("Enter a whole number of pieces.");
+  revisions.set(projectId, project.revision);
+  const design = await productionDesign(db, project, item, revisions, command);
+  // A batch advances its own saved route. Never write its progress into
+  // an unrelated operation in the editable draft.
+  if (design.release && opId)
+    fail(
+      "Use a work order for a released operation or start a part-only batch.",
+      409,
+    );
   const op = selectOp(state, item, opId);
   const vendorId = command.vendorId ?? (op?.vendorId || template.vendorId);
   const vendor = resolveEntry(
@@ -225,8 +242,13 @@ export async function startBatch(db, identity, state, command, team, now) {
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
-    partName: item.name,
-    partNumber: item.part_number,
+    ...design.stamp,
+    ...(design.release && {
+      manufacturing: design.release.manufacturing,
+      templates: design.release.templates,
+    }),
+    partName: design.item.name,
+    partNumber: design.item.part_number,
     productId: source.productId,
     sku: source.sku,
     unit: source.unit,

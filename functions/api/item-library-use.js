@@ -1,3 +1,4 @@
+import { pinDesign, pinnedDetails } from "./release-pins.js";
 import {
   normalizeOccurrence,
   projectNumberKey,
@@ -83,19 +84,6 @@ function writePlacements(w, projectId, rows) {
   };
 }
 
-// Engineering details and Workshop facts travel with the pin. Uploads,
-// manufacturing, instructions and history remain owned by the original.
-function pinnedDetails(item) {
-  const details = itemDetails(item);
-  if (details.fields.code?.sources) {
-    details.fields.code.sources = details.fields.code.sources.filter(
-      (row) => !row.fileId,
-    );
-    return itemDetails(details);
-  }
-  return details;
-}
-
 function pinnedSelection(row, projectId, id) {
   const selection = decode(row);
   const { snapshot } = selection;
@@ -110,12 +98,19 @@ export async function pinComposition(
   db,
   input,
   project,
-  { source, from, to, links },
+  context,
   originals,
   data,
   write = writePlacements,
 ) {
-  const sourceIds = [...new Set(originals.map((row) => row.item_id))];
+  const { source, from, to, links } = context;
+  const design = await pinDesign(db, source, from, originals);
+  originals = design.placements;
+  const sourceIds = [...design.definitions.keys()];
+  if (sourceIds.some((id) => context.linked.has(id)))
+    throw Error(
+      "This assembly contains a linked item. Add its original separately from the library.",
+    );
   const existing = sourceIds
     .filter((id) => links.has(id))
     .map((id) => links.get(id).item_id);
@@ -153,13 +148,14 @@ export async function pinComposition(
   const ids = new Map(),
     pins = [];
   for (const sourceId of sourceIds) {
-    const original = from.definitions.get(sourceId);
+    const original = design.definitions.get(sourceId);
     const link = links.get(sourceId);
     const id = link?.item_id || crypto.randomUUID();
     ids.set(sourceId, id);
     const details = pinnedDetails(original);
-    const selection = sourceSelections.has(sourceId)
-      ? pinnedSelection(sourceSelections.get(sourceId), project.id, id)
+    const selectedRow = design.select(sourceId, sourceSelections.get(sourceId));
+    const selection = selectedRow
+      ? pinnedSelection(selectedRow, project.id, id)
       : null;
     if (link) {
       const local = to.definitions.get(id);
@@ -309,7 +305,7 @@ export async function librarySource(db, input, project, data) {
 
 export async function useLibraryItem(db, input, project, data) {
   const context = await librarySource(db, input, project, data);
-  const { source, from, to, linked, localId, sourceRow } = context;
+  const { source, from, to, localId, sourceRow } = context;
   const sameProject = project.id === source.id;
   if (localId) {
     const local = sameProject ? sourceRow : placement(to, localId);
@@ -328,9 +324,5 @@ export async function useLibraryItem(db, input, project, data) {
     );
   }
   const originals = composition(from, data.sourceItemId, sourceRow);
-  if (originals.some((row) => linked.has(row.item_id)))
-    throw Error(
-      "This assembly contains a linked item. Add its original separately from the library.",
-    );
   return pinComposition(db, input, project, context, originals, data);
 }

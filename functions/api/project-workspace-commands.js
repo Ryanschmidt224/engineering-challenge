@@ -1,3 +1,4 @@
+import {latestRelease} from "./part-releases.js";
 import {checkSoftwareSources} from "../../assets/project-code-model.js";
 import {developmentPlan} from "./project-development.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
@@ -104,6 +105,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  });
 }
 export async function editItem(db,input,project,itemId,data,{revision=false,variantGuard=null}={}){
+ if(revision&&await latestRelease(db,project.id,itemId))throw new CommandConflict("Use Release revision to advance a released part. Save this change in the working draft first.");
  const context=await itemContext(db,project.id,itemId,{occurrenceId:data.occurrenceId,requireOccurrence:true}),before=itemDetails(context.item),oldBuild=buildDetails(context.occurrence);
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);
  checkSoftwareSources(after.fields.code,before.fields.code);
@@ -120,6 +122,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false,vari
  const changes=diffProjectItems(before,after,oldBuild,build);
  if(!!after.is_assembly!==!!before.is_assembly)throw Error("Part and subassembly identities cannot be converted after creation.");
  const renumbered=after.part_number!==before.part_number;
+ if(renumbered&&await latestRelease(db,project.id,itemId))throw new CommandConflict("A released part keeps its number. Duplicate it to make a different part.");
  if(!changes.length&&!revision)return unchanged(db,project,input);
  const editDefinition=revision||!same(before,after);
  if(editDefinition){

@@ -130,6 +130,10 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
   return {
     project,
     itemId,
+    base,
+    read,
+    write,
+    occurrenceId,
     view,
     dialog,
     chain,
@@ -513,5 +517,64 @@ test("an archived project keeps work accessible and starts new production only t
     workOrderId: state.workOrders[1].id,
     received: 2,
   });
+  expect(f.errors).toEqual([]);
+});
+
+test("Approved release remains available after emptying the draft and opens its frozen design", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, request, context, baseURL });
+  const { view, base, read, write, operations, occurrenceId } = f;
+  const path = base + "/items/" + f.itemId;
+  await expect(view.locator(".wo-bar")).toContainText("Prototype · Draft A");
+  const { releaseId } = await write(
+    path + "/releases",
+    (await read(base + "/state")).project.revision,
+    {
+      occurrenceId,
+      whatChanged: "Set the bore.",
+      whyChanged: "Fit the bearing.",
+      fileIds: [],
+    },
+  );
+  const saved = operations.splice(0);
+  await f.savePlan();
+  await f.show();
+  await expect(button(view, "New work order")).toBeDisabled();
+  await expect(view.locator(".wo-bar")).toContainText(
+    "Review the released operations",
+  );
+  for (const op of saved)
+    await write(
+      path + "/approvals",
+      (await read(base + "/state")).project.revision,
+      { releaseId, opId: op.id, note: "Ready." },
+    );
+  await f.show();
+  await expect(view.locator(".mfg-operation")).toHaveCount(0);
+  await expect(button(view, "New work order")).toBeEnabled();
+  await f.release("WO-1001", 4);
+  await expect(f.chain.first()).toContainText("Mill");
+  const link = f.dialog.getByRole("link", { name: "Released Rev A" });
+  await expect(link).toHaveAttribute(
+    "href",
+    new RegExp("partId=.+&release=" + releaseId),
+  );
+  const [design] = await Promise.all([
+    context.waitForEvent("page"),
+    link.click(),
+  ]);
+  await expect(
+    design.getByText("Set the bore.", { exact: true }),
+  ).toBeVisible();
+  await expect(button(design, "Edit part details")).toHaveCount(0);
+  await design.close();
+  const [job] = (await f.inventory()).workOrders;
+  expect(job.releaseId).toEqual(releaseId);
+  expect(job.releaseLevel).toEqual(1);
+  await f.close();
   expect(f.errors).toEqual([]);
 });

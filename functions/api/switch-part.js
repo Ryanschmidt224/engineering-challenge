@@ -1,3 +1,4 @@
+import { pinDefinition } from "./release-pins.js";
 import { MAX_PROJECT_PLACEMENTS } from "../../assets/project-tree-model.js";
 import { librarySource, pinComposition } from "./item-library-use.js";
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
@@ -135,7 +136,10 @@ export async function switchPart(db, input, project, data) {
     throw new ProjectNotFound();
   if (librarySpace) throw Error("Choose a position in a project.");
   const current = to.definitions.get(old.item_id);
-  const target = from.definitions.get(data.sourceItemId);
+  const sourceItem = from.definitions.get(data.sourceItemId);
+  const target = localId
+    ? sourceItem
+    : await pinDefinition(db, source.id, sourceItem);
   const localTarget = localId ? to.definitions.get(localId) : target;
   const original = await originalDefinition(db, project, current);
   if (

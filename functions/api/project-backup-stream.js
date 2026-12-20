@@ -26,10 +26,14 @@ export async function streamedExport(env,project,validateManifest){
  if(counts.reduce((sum,result)=>sum+result.results[0].n,0)>100000)throw Error("This preview recovery supports at most 100,000 metadata rows.");
  // The topology/number/selection contract stays validated. Large evidence/value
  // tables are checked one row at a time during the streamed metadata pass.
- for(const table of ["items","occurrences","steps","records","selections","archive_groups","files","snapshot_values","media"])for await(const row of backupRows(db,project.id,table))outline.collect(table,row);
+ for(const table of ["items","occurrences","steps","records","selections","archive_groups","files","snapshot_values","media","configurations","file_links"])for await(const row of backupRows(db,project.id,table))outline.collect(table,row);
  validateManifest(outline.manifest);
  const frozen=new Map(outline.manifest.tables.snapshot_values.map(row=>[row.id,row]));
- for await(const event of backupRows(db,project.id,"events"))validateSnapshotReferences({events:[event]},frozen);
+ for await(const event of backupRows(db,project.id,"events")){
+  validateSnapshotReferences({events:[event]},frozen);
+  outline.releases.check(event);
+ }
+ outline.releases.finish();
  const badLink=await statement(db,"SELECT COUNT(*) AS n FROM engine_file_links l LEFT JOIN engine_files f ON f.project_id=l.project_id AND f.id=l.file_id WHERE l.project_id=? AND (f.id IS NULL OR f.state!='ready')",project.id).first();if(badLink.n)throw Error("A file link has no verified file.");
  let total=0;const line=value=>{const bytes=new TextEncoder().encode(JSON.stringify(value)+"\n");if(bytes.length>MAX_METADATA_LINE+1)throw Error("Backup line is too large.");total+=bytes.length;if(total>MAX_BACKUP_BYTES)throw Error("Backup exceeds the supported 256 MB size.");return bytes;};
  async function* archive(){
