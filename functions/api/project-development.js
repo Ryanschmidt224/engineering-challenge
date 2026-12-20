@@ -16,6 +16,8 @@ const visible =
   "p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id) AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)";
 const parent = "json_extract(p.overview,'$.developmentTest.parentId')";
 const root = `EXISTS(SELECT 1 FROM engine_projects p WHERE p.id=? AND ${visible} AND ${parent} IS NULL)`;
+const activePair =
+  "NOT EXISTS(SELECT 1 FROM engine_project_archives WHERE project_id IN (?,?) AND archived_at IS NOT NULL)";
 const noChildren = `NOT EXISTS(SELECT 1 FROM engine_projects p WHERE ${visible} AND ${parent}=?)`;
 const selection = `SELECT p.id,p.name,p.owner_name,p.revision,n.project_number,p.overview FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id WHERE ${visible}`;
 
@@ -23,7 +25,10 @@ export async function developmentDirectory(db, ownerId, projectId) {
   return (
     await rows(
       db,
-      selection + ` AND (p.id=? OR ${parent}=?) ORDER BY n.project_number`,
+      selection +
+        ` AND (p.id=? OR (${parent}=? AND NOT EXISTS(
+        SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id AND a.archived_at IS NOT NULL
+      ))) ORDER BY n.project_number`,
       ownerId,
       projectId,
       projectId,
@@ -51,20 +56,28 @@ export async function developmentPlan(db, input, raw, value) {
   }
   if (test.parentId === input.projectId)
     throw Error("A test cannot contain itself.");
+  // Keep existing tests actionable even if their parent later leaves the active list.
+  const assigning = test.parentId !== overview.developmentTest?.parentId;
+  const pair = assigning ? [test.parentId, input.projectId] : [];
   const valid = await db
-    .prepare("SELECT " + root + " AS parent, " + noChildren + " AS child")
-    .bind(test.parentId, input.actorId, input.actorId, input.projectId)
+    .prepare(
+      `SELECT ${root} AS parent, ${noChildren} AS child, ${assigning ? activePair : "1"} AS active`,
+    )
+    .bind(test.parentId, input.actorId, input.actorId, input.projectId, ...pair)
     .first();
   if (!valid.parent || !valid.child)
     throw Error(
       "Choose a standalone parent project; move its existing tests out before converting a project.",
     );
+  if (!valid.active)
+    throw Error("Restore archived projects before adding a test.");
   overview.developmentTest = test;
   return {
     overview: JSON.stringify(normalizeOverview(overview)),
     guard(w) {
       w.require(root, test.parentId, input.actorId);
       w.require(noChildren, input.actorId, input.projectId);
+      if (assigning) w.require(activePair, ...pair);
     },
   };
 }

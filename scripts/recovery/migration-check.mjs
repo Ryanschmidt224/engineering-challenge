@@ -19,9 +19,15 @@ const protectedTables = [
   "company_activity",
   "engine_projects",
   "engine_project_numbers",
+  "engine_project_archives",
   "engine_project_deletions",
   "engine_instruction_deletions",
+  "engine_operations",
+  "engine_archive_groups",
+  "engine_restore_jobs",
+  "engine_restore_rows",
   "engine_items",
+  "engine_company_parts",
   "engine_item_links",
   "engine_library_spaces",
   "engine_occurrences",
@@ -38,9 +44,78 @@ const protectedTables = [
   "workshop_uses",
   "workshop_attachments",
   "inventory_heads",
+  "inventory_commands",
   "inventory_records",
   "inventory_routes",
 ];
+
+// Reconstruct original and pinned identities independently from the old
+// tables. Staging needs registry entries, but only published keys may resolve.
+async function checkPartRegistry(db, upgrading) {
+  const coverage = await db
+    .prepare(
+      `
+    WITH originals AS (
+      SELECT project_id AS storage_id,id AS item_id FROM engine_items
+      EXCEPT SELECT project_id,item_id FROM engine_item_links
+    ), published AS (
+      SELECT id,owner_id FROM engine_projects p WHERE restore_job_id IS NULL
+        AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
+    ), expected AS (
+      SELECT o.storage_id AS project_id,o.item_id,o.storage_id AS source_project_id,
+        o.item_id AS source_item_id FROM originals o
+      UNION ALL
+      SELECT project_id,item_id,source_project_id,source_item_id FROM engine_item_links
+    ), live AS (
+      SELECT e.project_id,e.item_id,r.part_id,p.owner_id,e.source_project_id,e.source_item_id
+      FROM expected e JOIN published p ON p.id=e.project_id
+      JOIN published s ON s.id=e.source_project_id AND s.owner_id=p.owner_id
+      LEFT JOIN engine_company_parts r ON r.storage_id=e.source_project_id AND r.item_id=e.source_item_id
+    )
+    SELECT (SELECT count(*) FROM originals) AS originals,
+      (SELECT count(*) FROM engine_company_parts) AS registered,
+      (SELECT count(*) FROM engine_item_links) AS pins,
+      (SELECT count(*) FROM live) AS published,
+      (SELECT count(*) FROM engine_part_keys) AS resolved,
+      (SELECT count(*) FROM engine_project_archives WHERE archived_at IS NOT NULL) AS archivedProjects,
+      EXISTS(SELECT storage_id,item_id FROM originals
+        EXCEPT SELECT storage_id,item_id FROM engine_company_parts) AS missing,
+      EXISTS(SELECT * FROM live
+        EXCEPT SELECT project_id,item_id,part_id,owner_id,source_project_id,source_item_id FROM engine_part_keys) AS mismatched
+  `,
+    )
+    .first();
+  if (coverage.missing || coverage.originals !== coverage.registered)
+    throw Error("Recovery found incomplete or extra part registry entries.");
+  if (coverage.mismatched || coverage.published !== coverage.resolved)
+    throw Error(
+      "Recovery part keys do not match the published originals and pins.",
+    );
+  // A later Workshop promotion can legitimately retain its former responsibility
+  // ID. Only the first backfill must adopt every existing matching source ID.
+  if (upgrading) {
+    if (coverage.archivedProjects)
+      throw Error("Recovery migration unexpectedly archived projects.");
+    const mismatch = await db
+      .prepare(
+        `
+      SELECT 1 FROM engine_company_parts c
+      JOIN engine_projects p ON p.id=c.storage_id
+      JOIN company_workspaces w ON w.administrator_id=p.owner_id
+      JOIN company_records r ON r.workspace_id=w.id
+        AND r.source_key=json_array('part',c.storage_id,c.item_id,'')
+      WHERE r.record_id<>c.part_id LIMIT 1
+    `,
+      )
+      .first();
+    if (mismatch)
+      throw Error(
+        "Recovery part registry changed an existing company part ID.",
+      );
+  }
+  const { originals, pins, published, archivedProjects } = coverage;
+  return { originals, pins, published, archivedProjects };
+}
 
 function digest(values) {
   return createHash("sha256")
@@ -204,10 +279,12 @@ export async function checkRecoveryMigration(
     throw Error("Recovery migration changed object keys, bytes or metadata.");
   if (!isDeepStrictEqual(before.counts, after.counts))
     throw Error("Recovery migration changed domain counts.");
+  const registry = await checkPartRegistry(db, before.versions.projects < 21);
   const summary = ({ versions, counts }) => ({ versions, counts });
   return {
     before: summary(before),
     after: summary(after),
+    registry,
     matched: true,
     foreignKeyErrors: 0,
   };

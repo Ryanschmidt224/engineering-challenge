@@ -1,3 +1,4 @@
+import { placementHref } from "../part-links.js";
 import { queued, routedTo } from "./departments.js";
 import { revisionLetter } from "../project-presentation.js";
 import { node } from "../workshop-ui.js";
@@ -93,6 +94,8 @@ export function workOrderSection({
   resume,
 }) {
   const { projectId } = ctx;
+  const archivedPlacement =
+    !ctx.partId && !!ctx.client.state?.project.archived_at;
   const production = !!draft.plan.workOrders;
   const top = node("div", "", "wo-top"),
     host = node("div", "", "wo-dialog-host"),
@@ -273,8 +276,9 @@ export function workOrderSection({
           host,
           {
             action: "releaseWorkOrder",
-            projectId,
-            itemId: item.id,
+            ...(ctx.partId
+              ? { partId: ctx.partId }
+              : { projectId, itemId: item.id }),
             occurrenceId: occurrence.id,
             projectRevision: state.projectRevision,
             quantity: count.valueAsNumber,
@@ -309,6 +313,50 @@ export function workOrderSection({
     const rows = (state.workOrders || []).filter(
       (o) => o.projectId === projectId && o.itemId === item.id,
     );
+    // Jobs on other pinned revisions keep their exact setup, tasks and PO.
+    // Show them from the company part and open the original build to act.
+    if (ctx.partId) {
+      const others = (state.workOrders || []).filter(
+        (o) =>
+          o.partId === ctx.partId &&
+          (o.projectId !== projectId || o.itemId !== item.id),
+      );
+      if (others.length) {
+        const panel = node("details", "", "wo-archive");
+        panel.append(
+          node("summary", "Other project work orders (" + others.length + ")"),
+        );
+        for (const order of others) {
+          const current = order.operations.find(
+            (o) => o.progress?.stage !== "completed",
+          );
+          const status = order.cancelledAt
+            ? "Cancelled"
+            : order.completedAt
+              ? "Complete"
+              : current?.title;
+          const link = node(
+            "a",
+            [
+              order.number,
+              order.projectName,
+              qty(order.quantity, order.unit),
+              status,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          );
+          link.href =
+            placementHref(order) +
+            "&" +
+            new URLSearchParams({ workOrder: order.id });
+          const entry = node("div");
+          entry.append(link);
+          panel.append(entry);
+        }
+        top.append(panel);
+      }
+    }
     const active = rows.filter((o) => !closed(o)),
       past = rows
         .filter(closed)
@@ -324,11 +372,14 @@ export function workOrderSection({
           unit: occurrence.unit,
         },
         true,
+        requested?.reorder,
       );
     const needed = !!stock?.needsReorder;
     const bar = node("div", "", "wo-bar"),
       form = node("div");
     if (active.length) bar.append(node("strong", "Active work orders"));
+    if (archivedPlacement)
+      bar.append(node("span", "Start new work from Parts.", "mfg-secondary"));
     if (needed)
       bar.append(
         node(
@@ -396,7 +447,7 @@ export function workOrderSection({
       if (build.notes) old.append(node("div", build.notes));
       archive.append(old);
     }
-    if (requested?.workOrder || requested?.reorder) {
+    if (requested?.workOrder || (requested?.reorder && !archivedPlacement)) {
       const initial = requested;
       requested = null;
       requestAnimationFrame(() => {
@@ -449,10 +500,11 @@ export function workOrderSection({
     }
     if (releaseButton) {
       const named = draft.plan.operations.some((op) => op.title);
-      releaseButton.hidden = production && !named;
+      releaseButton.hidden = archivedPlacement || (production && !named);
       releaseButton.disabled = !ready();
       if (production)
-        top.hidden = !named && !top.querySelector(".wo-rows,.wo-suggestion");
+        top.hidden =
+          !named && !top.querySelector(".wo-rows,.wo-suggestion,.wo-archive");
     }
   }
   return { update };

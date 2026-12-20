@@ -27,6 +27,13 @@ async function catalog(db) {
   `);
 }
 
+const keyFor = (db, projectId, itemId) =>
+  db.sqlite
+    .prepare(
+      "SELECT part_id FROM engine_part_keys WHERE project_id=? AND item_id=?",
+    )
+    .get(projectId, itemId).part_id;
+
 const missing = { status: 404, message: "Inventory source not found." };
 
 test("empty and malformed source lookups do not bootstrap either database", async (t) => {
@@ -80,6 +87,7 @@ test("BOM prefill counts all active nested placements of the exact unit and scop
     productId: "",
     projectId,
     itemId: part.itemId,
+    partId: keyFor(db, projectId, part.itemId),
     quantity: 25,
   });
   assert.equal((await lookup(sub.itemId)).quantity, 6);
@@ -190,6 +198,7 @@ test("linked projects recover the selected Workshop product and reject substitut
     productId: "bolt",
     projectId,
     itemId,
+    partId: keyFor(db, projectId, itemId),
     quantity: 6,
   };
   db.sqlite.exec("PRAGMA query_only=ON");

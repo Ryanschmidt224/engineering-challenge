@@ -359,6 +359,8 @@ test("Reorder point accounts for committed work and proposes a new order only wh
   await expect(dialog).toContainText("WO-1001");
   await f.close();
   const released = await inventory();
+  expect(released.workOrders[0].fromParts).toBe(true);
+  expect(released.workOrders[0].partId).toEqual(released.items[0].partId);
   expect(released.items[0]).toMatchObject({
     onHand: 12,
     inProduction: 25,
@@ -453,5 +455,63 @@ test("Department queues and direct assignments stay independent across work orde
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+  expect(f.errors).toEqual([]);
+});
+
+test("an archived project keeps work accessible and starts new production only through Parts", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  await f.release("WO-1001", 1);
+  await f.close();
+  const api = context.request;
+  const path = "/api/project-engine/projects/" + f.project;
+  const before = await (await api.get(path + "/state")).json();
+  const { partId } = before.libraryItems.find(
+    (item) => item.itemId === f.itemId,
+  );
+  const response = await api.post(path + "/archive", {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      operationId: crypto.randomUUID(),
+      expectedRevision: before.project.revision,
+      archived: true,
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  await page.reload();
+  await expect(f.view).toBeAttached();
+  if ((await f.view.getAttribute("open")) === null)
+    await f.view.locator(":scope > summary").click();
+  await expect(f.view).toContainText("Start new work from Parts.");
+  await expect(button(f.view, "New work order")).toBeHidden();
+  await f.open("WO-1001");
+  await f.close();
+  await page.goto("/project.html?partId=" + partId + "&from=parts");
+  await expect(f.view).toBeAttached();
+  if ((await f.view.getAttribute("open")) === null)
+    await f.view.locator(":scope > summary").click();
+  await f.release("WO-1002", 2);
+  await button(f.dialog, "Purchase order").click();
+  const po = f.dialog.locator(".route-po");
+  await button(po, "Create PO").click();
+  await button(po, "Review PO").click();
+  await button(po, "Place order").click();
+  await button(po, "Receive items").click();
+  await po.getByLabel(/Receive .*WO-1002/).fill("2");
+  await button(po, "Record receipt").click();
+  await expect(f.finish).toBeEnabled();
+  const state = await f.inventory();
+  expect(state.items).toHaveLength(1);
+  expect(state.items[0].partId).toBe(partId);
+  expect(state.workOrders[1].fromParts).toBe(true);
+  expect(state.orders[0].lines[0]).toMatchObject({
+    partId,
+    workOrderId: state.workOrders[1].id,
+    received: 2,
+  });
   expect(f.errors).toEqual([]);
 });

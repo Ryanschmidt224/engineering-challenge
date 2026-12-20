@@ -115,6 +115,9 @@ test("Manufacturing PO links real ready parts, keeps editable drafts and advance
   assert.equal(candidates.length, 2);
   assert.equal(candidates[0].unitCents, 575);
   const [a, b] = candidates.map((c) => ({ ...c, service: false }));
+  assert.match(a.partId, /^[a-f0-9]{32}$/);
+  assert.notEqual(a.partId, b.partId);
+  await write(order([{ ...a, partId: b.partId }]), 409);
   await write(order([a, a]), 409);
   await write(
     order([{ ...a, drawings: [{ projectId: a.projectId, fileId: id() }] }]),
@@ -146,6 +149,9 @@ test("Manufacturing PO links real ready parts, keeps editable drafts and advance
   const placed = await write({ action: "place", orderId });
   assert.equal(placed.items[0].onOrder, 4);
   const [one, two] = placed.orders[0].lines;
+  assert.equal(one.partId, a.partId);
+  assert.equal(placed.items[0].partId, a.partId);
+  assert.equal(two.partId, b.partId);
   const receive = (lineId, quantity) =>
     write({ action: "receive", orderId, lines: [{ lineId, quantity }] });
   assert.equal((await receive(one.id, 2)).items[0].onHand, 2);
@@ -190,8 +196,9 @@ test("One PO can carry separate lots through split pickups, paperwork and exactl
   for (const c of origins) {
     const started = await write({
       action: "startBatch",
-      projectId: c.projectId,
-      itemId: c.itemId,
+      ...(c === origins[0]
+        ? { partId: c.partId }
+        : { projectId: c.projectId, itemId: c.itemId }),
       opId: c.opId,
       templateId: template.id,
       quantity: 4,
@@ -202,6 +209,9 @@ test("One PO can carry separate lots through split pickups, paperwork and exactl
   steps[1].label = "Changed later";
   await write({ action: "saveTemplate", template });
   const { candidates, batches } = await read();
+  assert.equal(batches[0].fromParts, true);
+  assert.equal(batches[0].partId, origins[0].partId);
+  assert.equal(batches[1].partId, origins[1].partId);
   assert.equal(batches[0].steps[1].label, "Step 1");
   assert.equal(candidates.length, 2);
   assert.ok(candidates.every((c) => !!c.batchId));

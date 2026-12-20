@@ -27,17 +27,27 @@ const partsQuery = `WITH RECURSIVE active(id,item_id,qty,unit) AS (
   SELECT o.id,o.item_id,a.qty*o.quantity,o.unit FROM active a
   JOIN engine_occurrences o ON o.parent_id=a.id AND o.project_id=?
   WHERE o.removed_at IS NULL
+), operation_sources AS (
+  SELECT *,1 AS live FROM active
+  UNION ALL
+  SELECT DISTINCT coalesce(o.id,''),c.item_id,0,coalesce(o.unit,'pcs'),0
+  FROM json_each(?) r JOIN engine_company_parts c ON c.part_id=json_extract(r.value,'$[0]') AND c.storage_id=?
+    LEFT JOIN engine_occurrences o ON o.project_id=c.storage_id AND o.item_id=c.item_id AND o.id=json_extract(r.value,'$[1]')
+    WHERE (o.id IS NOT NULL OR json_extract(r.value,'$[1]') IS NULL)
+      AND NOT EXISTS(SELECT 1 FROM active WHERE id=o.id)
 ), totals AS (
-  SELECT item_id,MIN(id) AS occurrenceId,GROUP_CONCAT(id) AS placements,SUM(qty) AS quantity,unit
-  FROM active GROUP BY item_id,unit
+  SELECT item_id,coalesce(MIN(id) FILTER(WHERE live=1),MIN(id)) AS occurrenceId,
+    GROUP_CONCAT(id) FILTER(WHERE live=1) AS placements, GROUP_CONCAT(id) FILTER(WHERE live=0) AS retired,SUM(qty) AS quantity,unit,MAX(live) AS live
+  FROM operation_sources GROUP BY item_id,unit
 )
-SELECT i.id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,t.placements,s.product_id,
+SELECT i.id,k.part_id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,t.placements,t.retired,t.live,s.product_id,
  json_extract(i.fields,'$.cad_links') AS cad,
  json_extract(i.fields,'$.manufacturing.quantity') AS estimate,
  json_extract(i.fields,'$.manufacturing.workOrders') AS production,
  json_extract(i.fields,'$.manufacturing.operations') AS operations
 FROM totals t
 JOIN engine_items i ON i.id=t.item_id AND i.project_id=?
+JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id
 LEFT JOIN engine_selections s ON i.project_id=s.project_id AND i.id=s.id
 WHERE i.kind='part' AND i.is_assembly=0 AND
  COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
@@ -110,8 +120,27 @@ export async function routeCandidates(db, identity, state, projectId) {
   const candidates = [];
   if (!projectId) return { candidates };
   const project = await ownedProject(db, projectId, identity.ownerId);
+  // A job released from Parts keeps its own source even when the last
+  // placement disappears. Do not count this as demand or a new manual job.
+  const released = [...state.batches, ...(state.workOrders || [])]
+    .filter(
+      (job) =>
+        job.projectId === projectId &&
+        job.fromParts &&
+        !job.completedAt &&
+        !job.cancelledAt,
+    )
+    .map((job) => [job.partId, job.occurrenceId]);
   const [parts, pdfs] = await db.batch([
-    statement(db, partsQuery, projectId, projectId, projectId),
+    statement(
+      db,
+      partsQuery,
+      projectId,
+      projectId,
+      JSON.stringify(released),
+      projectId,
+      projectId,
+    ),
     statement(db, drawingQuery, projectId),
   ]);
   const drawings = new Map(),
@@ -137,6 +166,7 @@ export async function routeCandidates(db, identity, state, projectId) {
     const common = {
       projectId,
       itemId: row.id,
+      partId: row.part_id,
       partName: row.name,
       partNumber: row.part_number || "",
       occurrenceId: row.occurrenceId,
@@ -146,14 +176,16 @@ export async function routeCandidates(db, identity, state, projectId) {
     const ops = JSON.parse(row.operations || "[]");
     // A released work order owns its copied operations and its quantity.
     // The current setup supplies no tasks or PO lines of its own.
-    const placements = new Set(row.placements.split(","));
+    const placements = new Set(row.placements?.split(",")),
+      retired = new Set(row.retired?.split(","));
     const jobs = openJobs.filter(
       (w) =>
         w.itemId === row.id &&
         row.unit === w.unit &&
-        placements.has(w.occurrenceId),
+        (placements.has(w.occurrenceId) ||
+          (w.fromParts && retired.has(w.occurrenceId ?? ""))),
     );
-    if (!row.production) jobs.push({ operations: ops });
+    if (row.live && !row.production) jobs.push({ operations: ops });
     for (const job of jobs) {
       for (const op of job.operations) {
         if (op.source !== "outside" || op.progress) continue;
@@ -195,6 +227,7 @@ export async function routeCandidates(db, identity, state, projectId) {
           batchId: "",
           orderId: order?.id || "",
           lot: job.number || "",
+          ...(job.fromParts && { fromParts: true }),
           ...(job.id && {
             workOrderId: job.id,
             occurrenceId: job.occurrenceId,
@@ -208,6 +241,7 @@ export async function routeCandidates(db, identity, state, projectId) {
       const step = batch.steps[batch.index];
       if (
         batch.itemId !== row.id ||
+        (!row.live && !batch.fromParts) ||
         step?.kind !== "buy" ||
         batch.unit !== row.unit
       )
@@ -221,6 +255,8 @@ export async function routeCandidates(db, identity, state, projectId) {
         )),
         opId: batch.opId || "",
         batchId: batch.id,
+        occurrenceId: batch.occurrenceId,
+        ...(batch.fromParts && { fromParts: true }),
         opTitle: batch.opTitle || batch.templateName,
         lot: batch.lot,
         quantity: batch.quantity,
@@ -334,6 +370,7 @@ export async function saveRouteOrder(
       (line.batchId || "") !== part.batchId ||
       (line.workOrderId || "") !== (part.workOrderId || "") ||
       part.itemId !== line.itemId ||
+      (line.partId && line.partId !== part.partId) ||
       projectId !== line.projectId ||
       (line.opId || "") !== part.opId ||
       part.vendorId !== input.vendorId ||
@@ -416,8 +453,10 @@ export async function saveRouteOrder(
     } = part;
     refs.push({
       ...(part.workOrderId && { workOrderId: part.workOrderId }),
+      ...(part.fromParts && { fromParts: true }),
       projectId,
       itemId,
+      partId: part.partId,
       opId,
       batchId,
       partName,

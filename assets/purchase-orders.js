@@ -9,6 +9,7 @@ import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
 import { editOrder } from "./purchase-editor.js";
 import { receiveOrder } from "./purchase-receipt.js";
+import { manufacturingHref } from "./part-links.js";
 
 const { button } = window.BSUI;
 const filters = { query: "", status: "" };
@@ -202,13 +203,7 @@ async function transition(ctx, order, action, caption) {
 
 function manufacturingLink(line, label) {
   const link = node("a", label);
-  const query = new URLSearchParams({
-    project: line.projectId,
-    item: line.itemId,
-    ...(line.occurrenceId && { occurrence: line.occurrenceId }),
-    ...(line.batchId ? { batch: line.batchId } : { operation: line.opId }),
-  });
-  link.href = "/project.html?" + query;
+  link.href = manufacturingHref(line);
   return link;
 }
 

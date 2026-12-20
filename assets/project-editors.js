@@ -421,7 +421,7 @@ export function editItem(
     async (data, token) => {
       await ctx.client.write(
         ctx.projectId,
-        data.sourceProjectId
+        data.sourcePartId || data.sourceProjectId
           ? "/library-items"
           : item
             ? "/items/" + item.id

@@ -1,12 +1,12 @@
 import {statement,decode,itemDetails,buildDetails} from "./project-state.js";
-import {projectTree} from "../../assets/project-tree-model.js";
+import {engineeringTree} from "./part-composition.js";
 import {snapshotValuePlan} from "./project-snapshot-values.js";
 import {instructionTree} from "../../assets/project-instruction-model.js";
 
 // Project-wide command admission checks the loaded token after these reads.
 // Referenced file objects are immutable and retained; no mutable URL is copied.
 export async function captureProjectPart(db,project,item,occurrence,{shallow=false,instructionId=null}={}){
- const result=await db.batch([statement(db,"SELECT * FROM engine_items WHERE project_id=?",project.id),statement(db,"SELECT * FROM engine_occurrences WHERE project_id=?",project.id)]),tree=projectTree(result[0].results.map(decode),result[1].results);
+ const result=await db.batch([statement(db,"SELECT * FROM engine_items WHERE project_id=?",project.id),statement(db,"SELECT * FROM engine_occurrences WHERE project_id=?",project.id)]),tree=engineeringTree(result[0].results.map(decode),result[1].results,occurrence);
  const placements=item.is_assembly&&!shallow&&!instructionId?tree.subtree(occurrence.id):[occurrence],ids=[...new Set(placements.map(row=>row.item_id))],serialized=JSON.stringify(ids);
  const data=await db.batch([
   statement(db,"SELECT * FROM engine_steps WHERE project_id=? AND item_id IN(SELECT value FROM json_each(?)) ORDER BY sort_order,id",project.id,serialized),

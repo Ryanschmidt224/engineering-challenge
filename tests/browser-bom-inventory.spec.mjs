@@ -411,12 +411,33 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
         .revision,
       item: { ...ref, unit: "pcs", name, initialQuantity },
     });
-  const original = await stock(native, "Source plate", 2);
-  const saved = await stock(
-    { projectId: target.project, itemId: pin.itemId },
-    "Pinned plate",
-    3,
-  );
+  const original = await stock(native, "Source plate", 5);
+  const partId = original.items[0].partId;
+  expect(partId).toMatch(/^[a-f0-9]{32}$/);
+  const pinned = { projectId: target.project, itemId: pin.itemId };
+  const duplicate = await api.post("/api/inventory", {
+    headers,
+    data: {
+      action: "saveItem",
+      operationId: crypto.randomUUID(),
+      expectedRevision: original.revision,
+      item: {
+        ...pinned,
+        unit: "pcs",
+        name: "Pinned plate",
+        initialQuantity: 3,
+      },
+    },
+  });
+  expect(duplicate.status()).toBe(409);
+  const stockURL = "/inventory.html?stock=" + original.itemId + "#stock";
+  for (const query of [
+    { partId },
+    { project: pinned.projectId, item: pinned.itemId },
+  ]) {
+    await page.goto("/inventory.html?" + new URLSearchParams(query));
+    await expect(page).toHaveURL(stockURL);
+  }
   const familyId = crypto.randomUUID();
   await post(api, "/api/workshop", {
     entity: "family",
@@ -448,12 +469,7 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
     .locator("#workshop-detail")
     .getByRole("link", { name: "Inventory", exact: true })
     .click();
-  const stockURL = (record) =>
-    "/inventory.html?stock=" + record.itemId + "#stock";
-  await expect(page).toHaveURL(stockURL(original));
-  await expect(page.locator("#stock")).toContainText("Combined on hand5 pcs");
-  await button(page, "Related stock · Pinned plate · 3 pcs").click();
-  await expect(page).toHaveURL(stockURL(saved));
+  await expect(page).toHaveURL(stockURL);
   await expect(
     page.getByRole("link", { name: "Open Workshop product" }),
   ).toHaveAttribute("href", "/workshop.html?product=" + productId);
@@ -461,8 +477,8 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("from") === "parts" &&
-      url.searchParams.get("project") === native.projectId &&
-      url.searchParams.get("item") === native.itemId,
+      url.searchParams.get("partId") === partId &&
+      !url.searchParams.has("project"),
   );
   await expect(page.locator(".project-part-overview")).toBeVisible();
   await expect(
@@ -474,9 +490,9 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
   const plate = stockCells(page.getByRole("row").filter({ hasText: "Plate" }));
   await expect(plate).toHaveText(["5", "0", "3"]);
   await plate.getByRole("link").click();
-  await expect(page).toHaveURL(stockURL(original));
+  await expect(page).toHaveURL(stockURL);
   await set(true);
   const state = await (await api.get("/api/inventory")).json();
-  expect(state.revision).toEqual(saved.revision);
-  expect(state.items).toHaveLength(2);
+  expect(state.revision).toEqual(original.revision);
+  expect(state.items).toHaveLength(1);
 });

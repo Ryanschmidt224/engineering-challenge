@@ -21,7 +21,9 @@ import { createItem, editItem } from "./project-workspace-commands.js";
 // represents a use of the original and may carry an older revision.
 const siblings = `SELECT i.id,i.project_id,json_extract(i.fields,'$.variant.label') AS label
  FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
- WHERE p.owner_id=? AND json_extract(i.fields,'$.variant.familyId')=?
+ WHERE p.owner_id=? AND p.restore_job_id IS NULL
+ AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
+ AND json_extract(i.fields,'$.variant.familyId')=?
  AND NOT EXISTS(SELECT 1 FROM engine_item_links l WHERE l.project_id=i.project_id AND l.item_id=i.id)
  AND NOT(i.project_id=? AND i.id=?)`;
 async function siblingGuard(db, project, item, variant, adding = false) {

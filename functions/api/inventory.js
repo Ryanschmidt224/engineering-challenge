@@ -74,6 +74,7 @@ function summary(state, identity, brief) {
       orders: [],
       movements: [],
       stockAliases: state.stockAliases,
+      partAliases: state.partAliases,
     };
   return {
     ...state,
@@ -469,9 +470,13 @@ export async function handleInventory(request, env) {
       result = await change(db, identity, body);
     } else if (
       !workflow &&
-      (params.has("project") || params.has("item") || params.has("product"))
+      (params.has("partId") ||
+        params.has("project") ||
+        params.has("item") ||
+        params.has("product"))
     ) {
       source = await inventorySource(db, ownerId, {
+        partId: params.get("partId") || "",
         projectId: params.get("project") || "",
         itemId: params.get("item") || "",
         productId: params.get("product") || "",

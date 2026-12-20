@@ -75,15 +75,17 @@ export function itemEditor(ctx, item, source) {
     content.append(
       node(
         "p",
-        source.projectId
-          ? "The project calls for " +
+        source.standalone
+          ? "Linked to this part. Enter only the quantity physically on hand."
+          : source.projectId
+            ? "The project calls for " +
               source.quantity.toLocaleString(undefined, {
                 maximumFractionDigits: 4,
               }) +
               " " +
               source.unit +
               ". Enter only the quantity physically on hand."
-          : "Linked to this Workshop product. Enter only the quantity physically on hand.",
+            : "Linked to this Workshop product. Enter only the quantity physically on hand.",
         "muted",
       ),
     );
@@ -142,6 +144,7 @@ export function itemEditor(ctx, item, source) {
       ...purchasingFields(),
       notes: notes.value.trim(),
       productId: current.productId || "",
+      ...(current.partId && { partId: current.partId }),
       projectId: current.projectId || "",
       itemId: current.itemId || "",
     };

@@ -54,6 +54,11 @@ export async function commitProjectCommand(db,input,build){
    const keys=Object.keys(row).map(key);
    writes.push(statement(`INSERT INTO ${table}(${keys.join(",")}) SELECT ${keys.map(()=>"?").join(",")} WHERE ${gate}`,[...keys.map(name=>row[name]),...gateValues]));
   },
+  setProjectArchived(archived){
+   if(expectedRevision===null||typeof archived!=="boolean")throw Error("Choose an existing project.");
+   writes.push(statement(`INSERT INTO engine_project_archives(project_id,archived_at) SELECT ?,? WHERE ${gate}
+    ON CONFLICT(project_id) DO UPDATE SET archived_at=excluded.archived_at`,[projectId,archived?createdAt:null,...gateValues]));
+  },
   setProjectPrefix(){
    if(!projectInserted||expectedRevision!==null)throw Error("Only a new project can derive its initial prefix.");
    // The existing AFTER INSERT trigger reserves the P number. Derive the

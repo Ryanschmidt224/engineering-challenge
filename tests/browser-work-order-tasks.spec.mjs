@@ -1,4 +1,126 @@
 import { test, expect } from "@playwright/test";
+
+test("work released from Parts opens the exact order with no project, including after archival", async ({
+  request,
+  context,
+  page,
+  baseURL,
+}) => {
+  const { cookie } = await (await request.post("/__test__/reset")).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: baseURL, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const api = context.request;
+  const read = async (path) => (await api.get(path)).json();
+  const write = async (path, data, method = "POST") => {
+    const r = await api.fetch(path, {
+      method,
+      data: { ...data, operationId: crypto.randomUUID() },
+      headers: { origin: baseURL },
+    });
+    expect(r.ok(), await r.text()).toBe(true);
+    return r.json();
+  };
+  const engine = "/api/project-engine";
+  const project = engine + "/projects/" + crypto.randomUUID();
+  const created = await write(project, {
+    name: "Test build",
+    expectedRevision: null,
+  });
+  const create = (path, name, expectedRevision) =>
+    write(path, {
+      details: { name, fields: { supply: "made" } },
+      expectedRevision,
+    });
+  const local = await create(project + "/items", "Fixture", created.revision);
+  const free = await create(engine + "/library", "Free part", null);
+  const parent = engine + "/projects/" + crypto.randomUUID();
+  const design = await write(parent, {
+    name: "Original",
+    expectedRevision: null,
+  });
+  const shared = await create(parent + "/items", "Shared pin", design.revision);
+  const other = engine + "/projects/" + crypto.randomUUID();
+  const target = await write(other, {
+    name: "Other build",
+    expectedRevision: null,
+  });
+  await write(other + "/library-items", {
+    expectedRevision: target.revision,
+    sourceProjectId: design.projectId,
+    sourceItemId: shared.itemId,
+    sourceOccurrenceId: shared.occurrenceId,
+  });
+  const { items } = await read(engine + "/library");
+  const orders = [];
+  for (const { itemId, occurrenceId } of [local, free, shared]) {
+    const { projectId, partId } = items.find((row) => row.itemId === itemId);
+    const base = engine + "/projects/" + projectId;
+    const { revision } = await write(
+      base + "/items/" + itemId + "/manufacturing",
+      {
+        expectedRevision: (await read(base + "/state")).project.revision,
+        occurrenceId,
+        plan: {
+          workOrders: true,
+          operations: [
+            {
+              id: crypto.randomUUID(),
+              title: "Mill",
+              source: "in-house",
+              assignee: "Ryan",
+              details: [],
+            },
+          ],
+          builds: [],
+          rate: null,
+          quantity: null,
+        },
+      },
+      "PATCH",
+    );
+    await write("/api/inventory", {
+      action: "releaseWorkOrder",
+      partId,
+      occurrenceId,
+      quantity: 4,
+      projectRevision: revision,
+      expectedRevision: (await read("/api/inventory")).revision,
+    });
+    if (base === project)
+      await write(project + "/archive", {
+        archived: true,
+        expectedRevision: revision,
+      });
+    if (base === parent)
+      await write(parent + "/occurrences/" + occurrenceId + "/archive", {
+        expectedRevision: revision,
+      });
+    orders.push({ partId, order: "WO-" + (1001 + orders.length) });
+  }
+  const tasks = (await read("/api/tasks")).tasks;
+  expect(tasks).toHaveLength(3);
+  for (const { partId, order } of orders) {
+    const task = tasks.find((row) => row.partId === partId);
+    expect(task).toMatchObject({
+      fromParts: true,
+      projectName: "Parts",
+      projectNumber: "",
+      workOrderNumber: order,
+    });
+    await page.goto("/tasks.html?partId=" + partId);
+    const row = page.locator("li.tasks-row");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(order);
+    await row.getByRole("link").click();
+    await expect(page.locator(".wo-dialog-host dialog")).toContainText(order);
+    const query = new URL(page.url()).searchParams;
+    expect(query.get("partId")).toBe(partId);
+    expect(query.get("workOrder")).toBe(task.workOrderId);
+    expect(query.has("project")).toBe(false);
+  }
+});
 test("simultaneous work orders can be completed from My tasks", async ({
   request,
   context,

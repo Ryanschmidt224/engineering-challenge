@@ -31,6 +31,11 @@ test("Knowledge searches saved notes, opens the exact part and retains legacy le
     details: { name: "Bearing housing", part_number: "TH440" },
     assignNumber: false,
   });
+  const directory = await (
+    await context.request.get("/api/project-engine/library")
+  ).json();
+  const { partId } = directory.items.find((row) => row.itemId === itemId);
+  expect(partId).toMatch(/^[a-f0-9]{32}$/);
   const bit = crypto.randomUUID();
   await post("/api/lessons-learned", {
     record: {
@@ -46,7 +51,7 @@ test("Knowledge searches saved notes, opens the exact part and retains legacy le
   const row = page.getByRole("row").filter({ hasText: "Check the bore" });
   await expect(row.getByRole("link", { name: "TH440" })).toHaveAttribute(
     "href",
-    new RegExp(itemId),
+    new RegExp("partId=" + partId),
   );
   await expect(row.getByRole("link", { name: "TH440" })).toHaveAttribute(
     "href",
@@ -58,7 +63,7 @@ test("Knowledge searches saved notes, opens the exact part and retains legacy le
   await expect(page.locator(".ib-view__title")).toHaveText("Check the bore");
   await page.getByRole("link", { name: "Reference", exact: true }).click();
   await page.getByRole("link", { name: "Bearing housing" }).click();
-  await expect(page).toHaveURL(new RegExp(itemId));
+  await expect(page).toHaveURL(new RegExp("partId=" + partId));
   await expect(page.locator(".project-part-overview")).toContainText("TH440");
   await expect(
     page.locator(".project-tree, .project-build-controls"),

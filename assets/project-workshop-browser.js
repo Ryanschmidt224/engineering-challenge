@@ -72,7 +72,9 @@ export function addWorkshopPart(
     (data, token) =>
       ctx.client.write(
         ctx.projectId,
-        data.sourceProjectId ? "/library-items" : "/workshop-items",
+        data.sourcePartId || data.sourceProjectId
+          ? "/library-items"
+          : "/workshop-items",
         "POST",
         data,
         token,
@@ -80,7 +82,9 @@ export function addWorkshopPart(
     {
       onCancel,
       beforeSave: (data) =>
-        data.sourceProjectId ? data : reviewItemName(ctx, data),
+        data.sourcePartId || data.sourceProjectId
+          ? data
+          : reviewItemName(ctx, data),
     },
   );
   ctx.dialog.classList.add("workshop-import-dialog");

@@ -1,6 +1,7 @@
 import { projectNumber } from "./project-identity.js";
 import { customPrefixError } from "./project-numbering.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
+import { projectArchiveSection } from "./project-archive.js";
 import { projectDeletionSection } from "./project-delete.js";
 import { projectRenumberSection } from "./project-renumber.js";
 import { duplicatePartSection } from "./project-duplicate-parts.js";
@@ -255,6 +256,15 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     const clean = () =>
       Object.keys(original).every((key) => original[key] === draft[key]);
     const onSaved = () => settingsDrafts.delete(ctx.client);
+    const archive = projectArchiveSection(ctx, project, editor, clean, onSaved);
+    if (project.archived_at) {
+      for (const field of editor.fields.querySelectorAll("input,select"))
+        field.disabled = true;
+      editor.saveButton.hidden = editor.saveButton.disabled = true;
+      editor.fields.prepend(archive);
+      editor.fields.append(automaticBackupSection(ctx));
+      return;
+    }
     const duplicates = duplicatePartSection(ctx, clean, onSaved);
     if (duplicates) editor.fields.append(duplicates);
     if (project.prefix !== projectNumber(project) + "-")
@@ -262,6 +272,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
         projectRenumberSection(ctx, project, clean, onSaved),
       );
     editor.fields.append(
+      archive,
       automaticBackupSection(ctx),
       projectDeletionSection(ctx, project),
     );

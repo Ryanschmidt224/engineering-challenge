@@ -9,6 +9,7 @@ async function chooseDestination(page, row, name) {
 }
 const library = "/api/project-engine/library";
 const projects = "/api/project-engine/projects";
+const standalone = /project\.html\?partId=[a-f0-9]{32}&from=parts/;
 
 async function fixture({ request, context, baseURL }) {
   const origin = new URL(baseURL).origin;
@@ -112,7 +113,7 @@ test("An item can start outside any project and show its exact project placement
   await expect(editor.getByLabel("Workshop family")).toBeHidden();
   await editor.getByLabel("Part Name (Generic)").fill("Fastener");
   await button(editor, "Create item").click();
-  await expect(page).toHaveURL(/project\.html\?project=.*&item=.*&occurrence=/);
+  await expect(page).toHaveURL(standalone);
   await expect(items).toHaveAttribute("aria-current", "page");
   const [item] = (await read(library)).items;
   expect(item).toMatchObject({
@@ -120,7 +121,7 @@ test("An item can start outside any project and show its exact project placement
     uses: [],
     name: "Steel drive pin",
   });
-  expect(new URL(page.url()).searchParams.get("item")).toBe(item.itemId);
+  expect(new URL(page.url()).searchParams.get("partId")).toBe(item.partId);
   expect((await read(projects)).projects).toHaveLength(0);
 
   const id = await project("Lift arm");
@@ -178,7 +179,7 @@ test("An item can start outside any project and show its exact project placement
   await expect(used).toBeVisible();
   await title.click();
   await expect(page).toHaveURL(
-    (url) => url.searchParams.get("item") === item.itemId,
+    (url) => url.searchParams.get("partId") === item.partId,
   );
 });
 
@@ -217,6 +218,10 @@ test("Parts opens a shared definition independently, while Where used opens each
   const original = async (id) => read(projects + "/" + id + "/state");
   const before = await original(source),
     pinned = await original(other);
+  const definition = before.libraryItems.find(
+    (row) => row.itemId === part.itemId,
+  );
+  expect(definition.partId).toMatch(/^[a-f0-9]{32}$/);
   const directory = "/items.html?q=NR108&usage=multiple&sort=name&dir=desc";
   await page.goto(directory);
   const row = page.locator("#items-list tr");
@@ -228,6 +233,10 @@ test("Parts opens a shared definition independently, while Where used opens each
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Parts", exact: true });
   const checkDefinition = async () => {
+    const params = new URL(page.url()).searchParams;
+    expect(params.get("partId")).toBe(definition.partId);
+    for (const key of ["project", "item", "occurrence"])
+      expect(params.has(key)).toBe(false);
     await expect(page.locator(".project-part-overview")).toContainText("NR108");
     await expect(page.locator(".project-part-overview")).not.toContainText(
       "Robot",
@@ -266,6 +275,9 @@ test("Parts opens a shared definition independently, while Where used opens each
   await button(page, "View all history").click();
   const history = page.locator(".project-history-list");
   await expect(history).toContainText("Torso note");
+  expect(new URL(page.url()).searchParams.get("partId")).toBe(
+    definition.partId,
+  );
   await expect(history).not.toContainText("Cover note");
   await button(page, "Clear Filters").click();
   await expect(history).toContainText("Torso note");
@@ -277,6 +289,7 @@ test("Parts opens a shared definition independently, while Where used opens each
   await name.click();
   await checkDefinition();
   await page.getByRole("link", { name: "Where used" }).click();
+  await expect(page).toHaveURL("/items.html?partId=" + definition.partId);
   const locations = row.locator(".item-location");
   await expect(locations).toHaveCount(2);
   for (const [label, id, quantity] of [
@@ -293,6 +306,123 @@ test("Parts opens a shared definition independently, while Where used opens each
     expect(new URL(page.url()).searchParams.get("project")).toBe(id);
     await page.goBack();
   }
+});
+
+test("A saved part URL still opens its assembly after archiving the project and ignores stale coordinates", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const source = await project("Original project");
+  const assembly = await add(source, "/items", {
+    details: { name: "Pump assembly", is_assembly: true },
+  });
+  const other = await project("Unrelated build");
+  const wrong = await add(other, "/items", { details: { name: "Adapter" } });
+  const { partId } = (await read(library)).items.find(
+    (item) => item.itemId === assembly.itemId,
+  );
+  const direct = "/project.html?partId=" + partId;
+  const stale = new URLSearchParams({
+    project: other,
+    item: wrong.itemId,
+    occurrence: wrong.occurrenceId,
+  });
+  await add(source, "/archive", { archived: true });
+  for (const route of [
+    direct,
+    direct + "&" + stale,
+    "/project.html?project=" +
+      source +
+      "&item=" +
+      assembly.itemId +
+      "&from=parts",
+  ]) {
+    await page.goto(route);
+    await expect(page.locator(".project-part-overview")).toContainText(
+      "Pump assembly",
+    );
+    await expect(
+      page.locator(
+        ".project-tree, .project-build-controls, [data-section=summary-assembly]",
+      ),
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(direct + "&from=parts");
+  }
+  await page.locator('[data-section="details"] > summary').click();
+  await button(page, "Edit part details").click();
+  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await edit.getByLabel("Description", { exact: true }).fill("New seal");
+  await button(edit, "Save").click();
+  await expect(edit).toBeHidden();
+  const saved = await read(projects + "/" + source + "/state");
+  expect(
+    saved.items.find((row) => row.id === assembly.itemId).fields.description,
+  ).toBe("New seal");
+  for (const bad of ["invalid", "f".repeat(32)]) {
+    await page.goto("/project.html?partId=" + bad + "&" + stale);
+    await expect(
+      page.getByText("This part could not be loaded."),
+    ).toBeVisible();
+    await expect(
+      page.locator(".project-tree, .project-part-overview"),
+    ).toHaveCount(0);
+  }
+});
+
+test("a removed placement stays read-only while its shared original remains editable", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const source = await project("Original");
+  const other = await project("Test rig");
+  const part = await add(source, "/items", {
+    details: { name: "Drive collar" },
+    build: { quantity: 2 },
+  });
+  await add(other, "/library-items", {
+    sourceProjectId: source,
+    sourceItemId: part.itemId,
+    sourceOccurrenceId: part.occurrenceId,
+    build: { quantity: 6 },
+  });
+  const { partId } = (await read(library)).items.find(
+    (row) => row.itemId === part.itemId,
+  );
+  const saved = await read(projects + "/" + other + "/state");
+  await add(source, "/occurrences/" + part.occurrenceId + "/archive", {});
+  const current = () => read(projects + "/" + source + "/state");
+  const before = await current();
+  const placement =
+    "/project.html?" +
+    new URLSearchParams({
+      project: source,
+      item: part.itemId,
+      occurrence: part.occurrenceId,
+    });
+  await page.goto(placement);
+  await expect(page.locator(".project-part-overview")).toContainText(
+    "Archived placement",
+  );
+  await expect(button(page, "Edit part details")).toHaveCount(0);
+  await page.goto("/project.html?partId=" + partId);
+  await page.locator('[data-section="details"] > summary').click();
+  await button(page, "Edit part details").click();
+  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await edit.getByLabel("Description", { exact: true }).fill("Chamfer added");
+  await button(edit, "Save").click();
+  await expect(edit).toBeHidden();
+  const after = await current();
+  expect(after.items[0].fields.description).toBe("Chamfer added");
+  expect(after.occurrences).toEqual(before.occurrences);
+  const pinned = await read(projects + "/" + other + "/state");
+  expect(pinned.items).toEqual(saved.items);
+  expect(pinned.occurrences).toEqual(saved.occurrences);
 });
 
 test("An existing quantity or a new placement applies only to the chosen subassembly", async ({
@@ -447,7 +577,7 @@ test("The row Add to menu supports keyboard choice and cancellation before listi
   const editor = await draft(page, "Shop caliper");
   await editor.getByLabel("Item type", { exact: true }).selectOption("tool");
   await button(editor, "Create item").click();
-  await expect(page).toHaveURL(/project\.html\?project=/);
+  await expect(page).toHaveURL(standalone);
   await page.goto("/items.html");
   const row = page.getByRole("row").filter({ hasText: "Shop caliper" });
   const add = button(row, "Add to");
@@ -509,7 +639,7 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   await first.getByLabel("Auto assign part number").uncheck();
   await first.getByLabel("Part number", { exact: true }).fill("DP-94");
   await button(first, "Create item").click();
-  await expect(page).toHaveURL(/project\.html\?project=/);
+  await expect(page).toHaveURL(standalone);
   const original = page.url();
   await page.goto("/items.html");
   const next = await draft(page, "  DRIVE   pin ");
@@ -530,7 +660,7 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   await page.goto("/items.html");
   await button(await draft(page, "drive pin"), "Create item").click();
   await button(match, "Create new").click();
-  await expect(page).toHaveURL(/project\.html\?project=/);
+  await expect(page).toHaveURL(standalone);
   const { items } = await read(library);
   expect(items).toHaveLength(2);
   expect(new Set(items.map((item) => item.part_number)).size).toBe(2);
@@ -877,7 +1007,7 @@ test("Workshop stock has one directory row before and after project placement", 
     .getByRole("searchbox", { name: "Search items" })
     .fill("Acme AB-23");
   await expect(rows).toHaveCount(1);
-  await expect(title).toHaveAttribute("href", /project\.html\?project=/);
+  await expect(title).toHaveAttribute("href", standalone);
   await expect(
     rows.getByRole("link", { name: "Workshop", exact: true }),
   ).toHaveAttribute("href", workshop);
@@ -1021,7 +1151,7 @@ test("A numbered item can join and leave Workshop without losing its identity or
   const { read } = await fixture({ request, context, baseURL });
   await page.goto("/items.html");
   await button(await draft(page, "Beam gauge"), "Create item").click();
-  await expect(page).toHaveURL(/project\.html\?project=/);
+  await expect(page).toHaveURL(standalone);
   const [original] = (await read(library)).items;
   const filters = "/items.html?q=beam&type=Part&sort=name";
   await page.goto(
@@ -1246,11 +1376,15 @@ test("Linking a duplicate keeps its placement and lists both projects under the 
   await expect(detail).toContainText("Test collar");
   await page.goto(placement);
   await page.getByRole("link", { name: "Open original" }).click();
-  await expect(page).toHaveURL(
-    (url) =>
-      url.searchParams.get("project") === source &&
-      url.searchParams.get("item") === part.itemId &&
-      url.searchParams.get("from") === "parts",
+  const original = saved.libraryItems.find(
+    (row) => row.projectId === source && row.itemId === part.itemId,
+  );
+  const direct = "/project.html?partId=" + original.partId + "&from=parts";
+  await expect(page).toHaveURL(direct);
+  await page.goto(placement + "&from=parts");
+  await expect(page).toHaveURL(direct);
+  await expect(page.locator(".project-part-overview")).toContainText(
+    "Drive collar",
   );
 });
 

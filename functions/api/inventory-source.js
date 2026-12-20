@@ -1,3 +1,4 @@
+import { productionRef } from "./inventory-parts.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { ownedProjectFilter, statement } from "./project-state.js";
@@ -50,43 +51,84 @@ export function stockAliasesQuery(db, ownerId) {
 const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
   SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit
   FROM engine_projects p JOIN engine_occurrences o ON o.project_id=p.id
-  WHERE ${ownedProjectFilter} AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id) AND o.parent_id IS NULL AND o.removed_at IS NULL
+  WHERE ${ownedProjectFilter} AND o.parent_id IS NULL AND o.removed_at IS NULL
   UNION ALL
   SELECT o.project_id,o.id,o.item_id,a.quantity*o.quantity,o.unit
   FROM active a JOIN engine_occurrences o ON o.project_id=a.project_id AND o.parent_id=a.id
   WHERE o.removed_at IS NULL
+), sources AS (
+  SELECT project_id,item_id,quantity,unit,0 AS detached FROM active
+  UNION ALL
+  SELECT c.storage_id,c.item_id,0,coalesce(o.unit,'pcs'),1
+  FROM engine_company_parts c JOIN engine_projects p ON p.id=c.storage_id
+  LEFT JOIN engine_occurrences o ON o.project_id=c.storage_id AND o.item_id=c.item_id
+  LEFT JOIN engine_detached_parts d ON d.part_id=c.part_id
+  WHERE ${ownedProjectFilter} AND (o.id IS NULL OR d.part_id IS NOT NULL)
+  GROUP BY c.storage_id,c.item_id,o.unit
 )
-SELECT i.name,i.part_number,n.project_number,s.family_id,s.product_id,SUM(a.quantity) AS quantity
-FROM active a JOIN engine_items i ON i.project_id=a.project_id AND i.id=a.item_id
+SELECT i.name,i.part_number,n.project_number,s.family_id,s.product_id,SUM(a.quantity) AS quantity,
+  k.part_id, a2.archived_at, a.detached,
+  EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=i.project_id) AS standalone
+FROM sources a JOIN engine_items i ON i.project_id=a.project_id AND i.id=a.item_id
 JOIN engine_project_numbers n ON n.project_id=i.project_id
+JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id
+LEFT JOIN engine_project_archives a2 ON a2.project_id=i.project_id
 LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id
 WHERE i.kind='part' AND i.id=? AND a.unit=?
 GROUP BY i.project_id,i.id`;
 
 // Workshop is a site-wide catalog. The route authorizes catalog access and
 // passes the authenticated owner's ID, never a project owner from the client.
-export async function inventorySource(db, ownerId, source) {
+export async function inventorySource(
+  db,
+  ownerId,
+  source,
+  { projectBuild = false } = {},
+) {
   if (!source || typeof source !== "object" || Array.isArray(source)) invalid();
   let projectId = field(source.projectId),
     itemId = field(source.itemId);
-  const requestedProduct = field(source.productId),
+  const requestedPart = field(source.partId),
+    requestedProduct = field(source.productId),
     unit = field(source.unit, 40) || "pcs";
-  if (!!projectId !== !!itemId || (!projectId && !requestedProduct)) invalid();
+  if (
+    !!projectId !== !!itemId ||
+    (!projectId && !requestedProduct && !requestedPart)
+  )
+    invalid();
+  if (requestedPart && !/^[a-f0-9]{32}$/.test(requestedPart)) invalid();
   if (!db || typeof ownerId !== "string" || !ownerId.trim()) unavailable();
 
   let item;
-  if (projectId) {
+  if (projectId || requestedPart) {
     if (!(await projectEngineSchemaReady(db))) unavailable();
+    if (!projectId) {
+      ({ projectId, itemId } = await productionRef(db, ownerId, {
+        partId: requestedPart,
+      }));
+    }
     item = await statement(
       db,
       projectSource,
       projectId,
       ownerId,
+      projectId,
+      ownerId,
       itemId,
       unit,
     ).first();
-    if (!item || (requestedProduct && requestedProduct !== item.product_id))
+    if (
+      !item ||
+      (item.detached && (projectBuild || !requestedPart)) ||
+      (requestedPart && requestedPart !== item.part_id) ||
+      (requestedProduct && requestedProduct !== item.product_id)
+    )
       unavailable();
+    if (projectBuild && item.archived_at)
+      throw Object.assign(
+        Error("This project is archived. Start work from Parts instead."),
+        { status: 409 },
+      );
     if (!Number.isFinite(item.quantity)) invalid();
   }
   // A caller cannot omit a linked product to create a second, project-only
@@ -125,6 +167,8 @@ export async function inventorySource(db, ownerId, source) {
         projectSource,
         product.library_project_id,
         ownerId,
+        product.library_project_id,
+        ownerId,
         product.library_item_id,
         unit,
       ).first();
@@ -148,8 +192,14 @@ export async function inventorySource(db, ownerId, source) {
   return {
     sku: product
       ? product.mpn || ""
-      : projectNumber(item) + "-" + item.part_number,
+      : item.standalone || item.detached || item.archived_at
+        ? item.part_number || ""
+        : projectNumber(item) + "-" + item.part_number,
     name: item ? item.name : product.name,
+    ...(item && { partId: item.part_id }),
+    ...((item?.standalone || item?.archived_at || item?.detached) && {
+      standalone: true,
+    }),
     unit,
     productId: product ? productId : "",
     projectId,
@@ -167,12 +217,16 @@ const productionSources = `WITH RECURSIVE
       json_extract(value,'$[2]'), json_extract(value,'$[3]') FROM json_each(?)
   ),
   parents(idx, project_id, placement, parent_id) AS (
-    SELECT r.idx, i.project_id, o.id, o.parent_id FROM requested r
+    SELECT r.idx, i.project_id, o.id, CASE WHEN detached.part_id IS NULL THEN o.parent_id END FROM requested r
     JOIN engine_projects p ON p.id=r.project_id AND p.owner_id=? AND p.restore_job_id IS NULL
     JOIN engine_items i ON i.project_id=p.id AND i.id=r.item_id
-    JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
+    LEFT JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
     LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
-    WHERE i.kind='part' AND i.is_assembly=0 AND o.removed_at IS NULL
+    LEFT JOIN engine_detached_parts detached ON detached.project_id=p.id AND detached.item_id=i.id
+    WHERE i.kind='part' AND i.is_assembly=0 AND (o.removed_at IS NULL OR detached.part_id IS NOT NULL)
+      AND (o.id IS NOT NULL OR (r.unit='pcs'
+        AND EXISTS(SELECT 1 FROM engine_company_parts c WHERE c.storage_id=p.id AND c.item_id=i.id)
+        AND NOT EXISTS(SELECT 1 FROM engine_occurrences x WHERE x.project_id=p.id AND x.item_id=i.id)))
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
       AND COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
       AND COALESCE(s.product_id,'')=r.product_id
@@ -213,9 +267,13 @@ export async function resolveProductionStock(db, ownerId, data, source) {
 export async function validateReorderSettings(db, ownerId, state, item) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return;
   const prior = item.id && state.items.find((s) => s.id === item.id);
-  if (!item.id && (item.projectId || item.itemId || item.productId)) {
+  if (prior && item.partId && item.partId !== prior.partId) unavailable();
+  if (
+    !item.id &&
+    (item.projectId || item.itemId || item.productId || item.partId)
+  ) {
     const source = await inventorySource(db, ownerId, item);
-    for (const key of ["projectId", "productId", "itemId", "unit"])
+    for (const key of ["projectId", "productId", "itemId", "partId", "unit"])
       item[key] = source[key];
   }
   // Do not trust a supply flag sent by a stock editor. Existing archived

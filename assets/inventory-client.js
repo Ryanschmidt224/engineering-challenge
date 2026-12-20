@@ -7,21 +7,39 @@ const unitKey = (unit) =>
 export const stockProduct = (row, aliases) =>
   row.productId || aliases?.[row.projectId + "/" + row.itemId];
 
-export function sameStockSource(row, ref, aliases) {
+const partKey = (row, parts) =>
+  row.partId || parts?.[row.projectId + "/" + row.itemId];
+
+// A selected Workshop product takes precedence over a company part. A pin
+// may still point to a different catalog product from the current design.
+export function sameStockSource(row, ref, aliases, parts) {
   const key = stockProduct(ref, aliases);
-  return key
-    ? stockProduct(row, aliases) === key
-    : !!ref.projectId &&
-        !!ref.itemId &&
-        !row.productId &&
-        row.projectId === ref.projectId &&
-        row.itemId === ref.itemId;
+  const product = stockProduct(row, aliases);
+  if (key || product) return key === product;
+  const id = partKey(ref, parts);
+  if (id && partKey(row, parts)) return id === partKey(row, parts);
+  return exactStockSource(row, ref);
+}
+
+export function exactStockSource(row, ref) {
+  if (row.productId || ref.productId) return row.productId === ref.productId;
+  return (
+    !!ref.projectId &&
+    !!ref.itemId &&
+    row.projectId === ref.projectId &&
+    row.itemId === ref.itemId
+  );
 }
 
 // Commands always target a single ledger row. Keep an exact prior match
 // ahead of any alias so existing work orders still post to the same stock.
-export function matchStock(state, source, includeArchived = false) {
-  const { items, stockAliases } = Array.isArray(state)
+export function matchStock(
+  state,
+  source,
+  includeArchived = false,
+  stockId = "",
+) {
+  const { items, stockAliases, partAliases } = Array.isArray(state)
     ? { items: state }
     : state;
   const unit = unitKey(source.unit);
@@ -29,8 +47,9 @@ export function matchStock(state, source, includeArchived = false) {
   for (const item of items) {
     if ((!includeArchived && item.archived) || unitKey(item.unit) !== unit)
       continue;
-    if (!sameStockSource(item, source, stockAliases)) continue;
-    if (!item.archived && sameStockSource(item, source)) return item;
+    if (stockId && item.id !== stockId) continue;
+    if (!sameStockSource(item, source, stockAliases, partAliases)) continue;
+    if (!item.archived && exactStockSource(item, source)) return item;
     if (!fallback || fallback.archived) fallback = item;
   }
   return fallback;
@@ -50,14 +69,16 @@ export function stockForLink(state, source, params) {
     return exact;
   return state.items.find(
     (item) =>
-      !item.archived && sameStockSource(item, source, state.stockAliases),
+      !item.archived &&
+      sameStockSource(item, source, state.stockAliases, state.partAliases),
   );
 }
 
 // Distinct balances can predate Workshop membership. Sum each active row
 // once for display, without turning the combined amount into a writable item.
 export function stockForDisplay(state, source) {
-  if (!state.stockAliases) return matchStock(state, source);
+  if (!state.stockAliases && !state.partAliases && !source.partId)
+    return matchStock(state, source);
   const unit = unitKey(source.unit);
   let onHand = 0,
     onOrder = 0;
@@ -65,7 +86,7 @@ export function stockForDisplay(state, source) {
     (item) =>
       !item.archived &&
       unitKey(item.unit) === unit &&
-      sameStockSource(item, source, state.stockAliases),
+      sameStockSource(item, source, state.stockAliases, state.partAliases),
   );
   if (items.length < 2) return items[0];
   for (const item of items) {
@@ -125,7 +146,7 @@ export function getInventory({ includeSource = true } = {}) {
     query = new URLSearchParams();
   if (/^\/inventory(?:\.html|\/)?$/.test(url.pathname)) {
     if (!includeSource) return request("");
-    for (const key of ["project", "item", "product", "unit"])
+    for (const key of ["project", "item", "partId", "product", "unit"])
       if (url.searchParams.get(key)) query.set(key, url.searchParams.get(key));
   } else query.set("view", "stock");
   return request(query.size ? "?" + query : "");

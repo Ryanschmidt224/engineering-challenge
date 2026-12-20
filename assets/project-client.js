@@ -21,6 +21,23 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     );
   }
 
+  async function resolvePart(partId) {
+    if (!/^[a-f0-9]{32}$/.test(partId)) throw Error("Invalid part link.");
+    // The loaded directory already maps the same company IDs. Saving, opening
+    // history and returning to an item need no second lookup.
+    const known = state?.libraryItems?.find((row) => row.partId === partId);
+    if (known) return known;
+    return requestResult(
+      "/api/project-engine/parts/" + partId,
+      { credentials: "same-origin", cache: "no-store" },
+      {
+        fetcher,
+        valid: (value) =>
+          value?.partId === partId && !!value.projectId && !!value.itemId,
+      },
+    );
+  }
+
   // A write advances the concurrency token before the updated project arrives.
   // Only a full snapshot can stand in for an unchanged server response.
   function cachedProject(projectId) {
@@ -213,6 +230,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
   }
   return {
     request,
+    resolvePart,
     cachedProject,
     load,
     acceptRevision,

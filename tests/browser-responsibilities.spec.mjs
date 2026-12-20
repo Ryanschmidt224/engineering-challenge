@@ -89,6 +89,35 @@ async function open(page) {
   ).toBeVisible();
 }
 
+test("an operation responsibility opens its own setup and links back to the part's tasks", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { read, part, mill } = await fixture({ context, request, baseURL });
+  const { records } = await read();
+  const operation = records.find((row) => row.operationId === mill.id);
+  expect(operation.href).toBe(
+    "/project.html?partId=" + part.id + "&from=parts&operation=" + mill.id,
+  );
+  await page.goto(operation.href);
+  const setup = page.getByRole("dialog", { name: "Manufacturing setup" });
+  await expect(setup).toBeVisible();
+  await expect(setup).toContainText("Mill");
+  await expect(page.locator(".project-tree")).toHaveCount(0);
+  const taskLink = setup.locator(".mfg-task");
+  await expect(taskLink).toHaveAttribute(
+    "href",
+    "/tasks.html?partId=" + part.id,
+  );
+  await taskLink.click();
+  await expect(page.locator("#item-scope")).toContainText(part.name);
+  await expect(page.locator("li.tasks-row").first()).toContainText("Mill");
+  await button(page, "Show all parts").click();
+  await expect(page).toHaveURL("/tasks.html");
+});
+
 for (const width of [390, 1440]) {
   test(
     "a flagged shared part follows its new owner without reassigning production at " +
@@ -150,7 +179,8 @@ for (const width of [390, 1440]) {
         part.number,
       );
       const query = new URL(page.url()).searchParams;
-      expect(query.get("item")).toBe(part.itemId);
+      expect(query.get("partId")).toBe(part.id);
+      expect(query.has("project")).toBe(false);
       expect(query.get("from")).toBe("parts");
     },
   );

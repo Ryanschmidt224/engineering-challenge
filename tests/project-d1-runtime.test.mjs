@@ -46,7 +46,7 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
   assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
   const afterObjects=(await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' OR type='index' AND tbl_name='engine_occurrences' ORDER BY name").all()).results;
   assert.equal(afterObjects.filter(row=>row.name.startsWith("engine_instruction_")).length,24);
-  assert.deepEqual(afterObjects.filter(row=>!row.name.startsWith("engine_instruction_")),[...beforeObjects,...['engine_library_owner','engine_link_identity','engine_link_immutable','engine_shared_number','engine_library_deletion_guard','engine_library_guard_item_links_insert','engine_library_guard_item_links_update','engine_library_guard_library_spaces_insert','engine_library_guard_library_spaces_update','engine_project_number_assign','engine_project_number_immutable_delete','engine_project_number_immutable_update'].map(name=>({name}))].sort((a,b)=>a.name.localeCompare(b.name)));
+  assert.deepEqual(afterObjects.filter(row=>!row.name.startsWith("engine_instruction_")),[...beforeObjects,...['engine_part_bind','engine_part_register','engine_library_owner','engine_link_identity','engine_link_immutable','engine_shared_number','engine_library_deletion_guard','engine_library_guard_item_links_insert','engine_library_guard_item_links_update','engine_library_guard_library_spaces_insert','engine_library_guard_library_spaces_update','engine_project_number_assign','engine_project_number_immutable_delete','engine_project_number_immutable_update'].map(name=>({name}))].sort((a,b)=>a.name.localeCompare(b.name)));
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(oldId).first()).project_number,1001);
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(newId).first()).project_number,1002);
   const partBase='https://fixture.test/api/project-engine/projects/'+oldId;
@@ -65,7 +65,7 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
   assert.deepEqual(numbers,Array.from({length:10},(_,i)=>1001+i));
   const first=concurrent[0];const replay=await runtime.dispatchFetch('https://fixture.test/api/project-engine/projects/'+first.id,{method:'POST',body:JSON.stringify({operationId:first.operationId,expectedRevision:null,name:'Same name'})});assert.equal(replay.status,200);assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM engine_project_numbers').first()).n,10);
   await assert.rejects(db.prepare("UPDATE engine_occurrences SET build_status='invented' WHERE id=?").bind(occurrenceId).run());
-  assert.equal((await db.prepare('SELECT MAX(version) AS version FROM project_engine_migrations').first()).version,20);
+  assert.equal((await db.prepare('SELECT MAX(version) AS version FROM project_engine_migrations').first()).version,21);
   assert.equal((await db.prepare('SELECT owner_name FROM engine_projects WHERE id=?').bind(oldId).first()).owner_name,'Wes');
   await runtime.dispose();runtime=new Miniflare(options);
   response=await list();assert.equal(response.status,200,await response.clone().text());assert.deepEqual((await response.json()).projects.map(project=>project.id).sort(),[oldId,newId,...concurrent.map(p=>p.id)].sort());

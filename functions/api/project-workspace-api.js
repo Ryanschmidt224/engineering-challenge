@@ -1,3 +1,5 @@
+import {archiveProject} from "./project-archive.js";
+import {resolveCompanyPart,guardArchivedGroup} from "./company-parts.js";
 import {developmentDirectory} from "./project-development.js";
 import {renumberPreview,renumberProject} from "./project-renumber.js";
 import {responsibilities} from "./company-responsibilities.js";
@@ -46,9 +48,15 @@ export async function commandBody(request,max=256000,membership=false){
 export async function handleProjectWorkspace(request,env,owner,ctx){
  const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
  const company=url.pathname==="/api/project-engine/responsibilities";
- if(!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
+ const partId=/^\/api\/project-engine\/parts\/([a-f0-9]{32})$/.exec(url.pathname)?.[1];
+ if(!partId&&!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  let body;
  try{
+  if(partId){
+   if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
+   await initializeProjectEngine(db);
+   return engineJSON(await resolveCompanyPart(db,owner.id,partId));
+  }
   if(company){
    await initializeProjectEngine(db);
    return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||""});
@@ -84,6 +92,8 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   const project=await ownedProject(db,projectId,owner.id);
   if(input)expectedProject(project,input);
   const [,area,id,action]=path;
+  if(area==="archive"&&path.length===2&&method==="POST")return engineJSON(await archiveProject(db,input,project,body));
+  if(project.archived_at&&method!=="GET")guardArchivedGroup(area,id,action);
   if(area==="renumber"&&path.length===2){
    if(method==="GET")return engineJSON(await renumberPreview(db,project));
    if(method==="POST")return engineJSON(await renumberProject(db,input,project,body));
@@ -118,6 +128,11 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(area==="overview"&&path.length===2&&method==="PATCH")return engineJSON(await editOverview(db,input,project,body));
    const engineeringTarget=area==="items"&&action==="selection"?id:area==="files"&&action==="admit"&&body.role==="engineering"?body.itemId:null;
    if(engineeringTarget&&uuid(engineeringTarget)&&await statement(db,"SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?",projectId,engineeringTarget).first())return engineJSON({error:"Open the original item to update engineering files or change the Workshop selection."},409);
+   if(method==="POST"&&path.length===2&&["library-items","switch-part","link-duplicate"].includes(area)&&Object.hasOwn(body,"sourcePartId")){
+    const source=await resolveCompanyPart(db,owner.id,body.sourcePartId);
+    if((body.sourceProjectId!==undefined&&body.sourceProjectId!==source.projectId)||(body.sourceItemId!==undefined&&body.sourceItemId!==source.itemId))throw new ProjectNotFound("This part is unavailable.");
+    body={...body,sourceProjectId:source.projectId,sourceItemId:source.itemId};
+   }
    if(area==="switch-part"&&path.length===2&&method==="POST")return engineJSON(await switchPart(db,input,project,body));
    if(area==="link-duplicate"&&path.length===2&&method==="POST")return engineJSON(await linkDuplicate(db,input,project,body));
    if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body));

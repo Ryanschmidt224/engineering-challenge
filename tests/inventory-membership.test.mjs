@@ -1,3 +1,4 @@
+import { legacyStock } from "./helpers/legacy-stock.mjs";
 import { catalogDeletePreview } from "../functions/api/catalog-unused-delete.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -130,7 +131,8 @@ test("distinct native and pin balances stay independently editable and count onc
   ok(await target.use(reuse));
   const pinned = { projectId: target.projectId, itemId: pin.itemId };
   const a = await f.save(native, 0.1);
-  const b = await f.save(pinned, 0.2);
+  await assert.rejects(f.save(pinned, 0.2), { status: 409 });
+  const b = { itemId: legacyStock(f, pinned, 0.2) };
   const { productId } = await f.list(native, f.revision());
   const state = await f.read();
   assert.equal(matchStock(state, native).id, a.itemId);
@@ -211,4 +213,47 @@ test("unlisted catalog products retain their inventory dependency on permanent d
     false,
   );
   assert.equal((await preview()).allowed, false);
+});
+
+test("company parts and all active uses share a unit balance before Workshop listing", async (t) => {
+  const f = await fixture(t);
+  const item = await createStandalone(f.db, f.owner.id, {
+    operationId: crypto.randomUUID(),
+    expectedRevision: null,
+    details: { name: "Nylon spacer" },
+  });
+  const native = { projectId: item.projectId, itemId: item.itemId };
+  const { partId } = await f.source(native);
+  assert.match(partId, /^[a-f0-9]{32}$/);
+  const pin = ok(
+    await f.call("/library-items", "POST", {
+      sourceProjectId: item.projectId,
+      sourceItemId: item.itemId,
+      build: { quantity: 3 },
+    }),
+  );
+  const pinned = { projectId: f.projectId, itemId: pin.itemId };
+  assert.equal((await f.source(pinned)).partId, partId);
+  assert.deepEqual(await f.source({ partId }), await f.source(native));
+  await assert.rejects(inventorySource(f.db, "another owner", { partId }), {
+    status: 404,
+  });
+  await assert.rejects(f.save({ ...pinned, partId: "f".repeat(32) }, 9), {
+    status: 404,
+  });
+  const saved = await f.save({ partId }, 7);
+  await assert.rejects(f.save(pinned, 3), { status: 409 });
+  await assert.rejects(
+    f.save({ id: saved.itemId, partId: "f".repeat(32) }, 0),
+    { status: 404 },
+  );
+  const state = await f.read();
+  assert.equal(state.items[0].partId, partId);
+  assert.equal(state.movements[0].partId, partId);
+  assert.equal(state.items[0].onHand, 7);
+  for (const ref of [pinned, native, { partId }])
+    assert.equal(matchStock(state, ref)?.id, saved.itemId);
+  assert.equal(matchStock(state, { partId, unit: "m" }), undefined);
+  const other = await loadInventory(f.db, "another owner");
+  assert.ok(!Object.values(other.partAliases || {}).includes(partId));
 });

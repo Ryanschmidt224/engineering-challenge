@@ -17,7 +17,8 @@ import { initPartPageMode, readControl } from "./part-page-mode.js";
 import { projectHome } from "./project-home.js";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
-import { directoryHref, partHref } from "./part-links.js";
+import { directoryHref, standaloneSource } from "./part-links.js";
+import { unplacedContext } from "./part-context.js";
 import { systemLabel, itemTypeLabel } from "./system-labels.js";
 import { projectCadLinks } from "./project-cad-links.js";
 import { projectStatusChoices } from "./project-item-model.js";
@@ -95,6 +96,7 @@ export function initProjectWorkspace(root = document) {
     summaryPhotoState = new Map();
   let projectId = null,
     itemId = null,
+    partId = null,
     partsView = false,
     occurrenceId = null,
     renderSequence = 0,
@@ -123,6 +125,7 @@ export function initProjectWorkspace(root = document) {
     client,
     projectId,
     itemId,
+    partId,
     partsView,
     occurrenceId,
     dialog,
@@ -145,13 +148,16 @@ export function initProjectWorkspace(root = document) {
     const keepPart = partsView && id === projectId && item === itemId && item;
     url.search = "";
     if (keepPart) {
+      if (partId) url.searchParams.set("partId", partId);
       url.searchParams.set("from", "parts");
       if (list) url.searchParams.set("list", list);
       occurrence ??= occurrenceId;
     }
-    if (id) url.searchParams.set("project", id);
-    if (item) url.searchParams.set("item", item);
-    if (occurrence) url.searchParams.set("occurrence", occurrence);
+    if (!keepPart || !partId) {
+      if (id) url.searchParams.set("project", id);
+      if (item) url.searchParams.set("item", item);
+      if (occurrence) url.searchParams.set("occurrence", occurrence);
+    }
     if (view !== "part") url.searchParams.set("view", view);
     if (attention) {
       url.searchParams.set("attention", attention);
@@ -239,20 +245,20 @@ export function initProjectWorkspace(root = document) {
     const sequence = renderSequence,
       state = client.state,
       item = state.items.find((row) => row.id === id),
-      occ = state.occurrences.find(
-        (row) =>
-          row.item_id === id &&
-          (placement || occurrenceId
-            ? row.id === (placement || occurrenceId)
-            : row.removed_at === null),
-      );
-    if (item && occ && occ.removed_at !== null) {
-      const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
-      container.append(
-        ...savedItemPanel(context, item, libraryReference(context, item)),
-      );
-      return;
-    }
+      occ =
+        state.occurrences.find(
+          (row) =>
+            row.item_id === id &&
+            (placement || occurrenceId
+              ? row.id === (placement || occurrenceId)
+              : row.removed_at === null),
+        ) ||
+        (partsView &&
+        partId &&
+        item &&
+        !state.occurrences.some((row) => row.item_id === id)
+          ? unplacedContext(id)
+          : null);
     if (!item || !occ) {
       container.append(
         node(
@@ -266,6 +272,12 @@ export function initProjectWorkspace(root = document) {
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
     const reference = libraryReference(context, item);
+    // A retired placement remains a historical snapshot. Its shared
+    // definition can still be edited from Parts after the last use is gone.
+    if (occ.removed_at !== null && !(partsView && reference.source?.detached)) {
+      container.append(...savedItemPanel(context, item, reference));
+      return;
+    }
     const buildControls = node("div", "", "project-build-controls");
     const attentionHeading = node("div", "", "project-part-attention-heading");
     if (!summary && !partsView) {
@@ -719,13 +731,7 @@ export function initProjectWorkspace(root = document) {
     const [{ projects }] = await pendingDirectory;
     if (sequence !== renderSequence) return;
     create.disabled = false;
-    area.replaceChildren(
-      projectCatalog(
-        ctx(),
-        projects.filter((p) => !p.test_parent_id),
-        create,
-      ),
-    );
+    area.replaceChildren(projectCatalog(ctx(), projects, create));
   }
   function replaceTree() {
     const previous = content.querySelector(".project-tree");
@@ -759,26 +765,13 @@ export function initProjectWorkspace(root = document) {
   async function showWorkspace(state, sequence, url) {
     partsView =
       !!state.librarySpace ||
+      url.searchParams.has("partId") ||
       (!!itemId && url.searchParams.get("from") === "parts");
     markItemsActive(partsView);
     if (partsView && itemId) {
-      // An older stock link may identify a pinned placement. Follow only
-      // its recorded source, never another part with a matching name.
-      const pin = state.libraryLinks?.find((link) => link.item_id === itemId);
-      const source = state.libraryItems?.find(
-        (row) =>
-          row.projectId === (pin?.source_project_id || projectId) &&
-          row.itemId === (pin?.source_item_id || itemId),
-      );
-      if (pin && source) {
-        location.replace(
-          partHref(source, {
-            details: url.searchParams.get("show") === "details",
-            directory: url.searchParams.get("list") || "",
-          }),
-        );
-        return;
-      }
+      const source = standaloneSource(state, itemId, url);
+      if (source === null) return;
+      partId = source?.partId || null;
       if (source?.occurrenceId) occurrenceId = source.occurrenceId;
     }
     if (itemId && !occurrenceId)
@@ -786,7 +779,10 @@ export function initProjectWorkspace(root = document) {
         state.occurrences.find(
           (row) => row.item_id === itemId && row.removed_at === null,
         )?.id || null;
-    heading.textContent = partsView ? "Parts" : projectLabel(state.project);
+    heading.textContent = partsView
+      ? "Parts"
+      : projectLabel(state.project) +
+        (state.project.archived_at ? " · Archived" : "");
     if (partsView) {
       releaseWorkspace();
       const item = state.items.find((row) => row.id === itemId);
@@ -1043,15 +1039,17 @@ export function initProjectWorkspace(root = document) {
       url = new URL(location.href);
     if (!["bom", "parts"].includes(url.searchParams.get("view")))
       bomSession = null;
-    projectId = url.searchParams.get("project");
-    itemId = url.searchParams.get("item");
-    partsView = !!itemId && url.searchParams.get("from") === "parts";
+    partId = url.searchParams.get("partId");
+    projectId = partId === null ? url.searchParams.get("project") : null;
+    itemId = partId === null ? url.searchParams.get("item") : null;
+    partsView =
+      partId !== null || (!!itemId && url.searchParams.get("from") === "parts");
     document.title = (partsView ? "Parts" : "Projects") + " — Building Schmidt";
     if (partsView) {
       markItemsActive(true);
       heading.textContent = "Parts";
     }
-    occurrenceId = url.searchParams.get("occurrence");
+    occurrenceId = partId === null ? url.searchParams.get("occurrence") : null;
     // A selection or browser navigation returns the phone to the content.
     // Keep the tree open for in-place actions such as moving a row.
     const toggle = content.querySelector(".project-sidebar-button");
@@ -1067,6 +1065,11 @@ export function initProjectWorkspace(root = document) {
       partsView ? "Loading item…" : "Loading projects…",
     );
     try {
+      if (partId !== null) {
+        const target = await client.resolvePart(partId);
+        if (sequence !== renderSequence) return;
+        ({ projectId, itemId, occurrenceId } = target);
+      }
       if (!projectId) {
         await projectList();
         return;
@@ -1102,7 +1105,9 @@ export function initProjectWorkspace(root = document) {
           "p",
           error.status === 401
             ? "Sign in through Account on this page."
-            : "Projects could not be loaded.",
+            : partsView
+              ? "This part could not be loaded."
+              : "Projects could not be loaded.",
         ),
         button(
           error.status === 401 ? "Sign in" : "Try again",
