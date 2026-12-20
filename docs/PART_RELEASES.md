@@ -4,6 +4,8 @@
 
 A new part starts at A. Existing draft letters and earlier saved checkpoints stay where they are. Opening the site, editing a draft or logging a conversation never approves an earlier record. A legacy revision checkpoint saved before the first release can advance a draft letter. Once released, only the release action advances the part. The part keeps its number. Use a different number for a new identity.
 
+An open [formal change](PART_CHANGES.md) requires an owner decision. Accepted changes add a checklist to the release. A pending inquiry does not block release. Record outstanding actions due before manufacture before starting new work.
+
 ## What production sees
 
 - Select **Released A** from Parts or the part header for the read-only version. Follow **Open working draft** to resume editing. **Log conversation** records a discussion or decision with its date, participants, source link, next step and the release in effect. It leaves the approval state unchanged.

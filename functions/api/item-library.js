@@ -1,3 +1,4 @@
+import { changeCounts, countIndex } from "./change-index.js";
 import { directoryReleases, releaseLookup } from "./release-directory.js";
 import { prepareListing } from "./workshop-membership.js";
 import { projectNumberKey } from "../../assets/project-item-model.js";
@@ -70,11 +71,12 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   // Match the private source only on an owner's visible definitions. Never
   // project a Workshop product's originating project/item IDs to other users.
   const membership = sources?.membership;
-  const [headers, definitions, locations, released, ...extra] = await db.batch([
-    statement(db, projectsSQL, ownerId),
-    statement(
-      db,
-      `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
+  const [headers, definitions, locations, released, openChanges, ...extra] =
+    await db.batch([
+      statement(db, projectsSQL, ownerId),
+      statement(
+        db,
+        `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
       EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id AND e.item_id=i.id AND e.type='part_release_imported') AS imported,
@@ -93,20 +95,22 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ${sources ? "LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id" : ""}
       ${membership ? "LEFT JOIN workshop_products w ON w.library_project_id=i.project_id AND w.library_item_id=i.id" : ""}
       WHERE ${visible} ORDER BY i.part_number COLLATE NOCASE, i.id`,
-      ownerId,
-    ),
-    statement(
-      db,
-      `SELECT o.project_id AS projectId,o.item_id,o.id,o.parent_id,
+        ownerId,
+      ),
+      statement(
+        db,
+        `SELECT o.project_id AS projectId,o.item_id,o.id,o.parent_id,
       o.quantity,o.unit,o.removed_at,o.sort_order
       FROM engine_occurrences o JOIN engine_projects p ON p.id=o.project_id
       WHERE ${visible} ORDER BY o.removed_at IS NOT NULL,o.sort_order,o.id`,
-      ownerId,
-    ),
-    directoryReleases(db, ownerId, projectId),
-    ...(sources?.balances ? [sources.balances] : []),
-    ...(sources?.catalog ? [sources.catalog] : []),
-  ]);
+        ownerId,
+      ),
+      directoryReleases(db, ownerId, projectId),
+      changeCounts(db, ownerId),
+      ...(sources?.balances ? [sources.balances] : []),
+      ...(sources?.catalog ? [sources.catalog] : []),
+    ]);
+  const changes = countIndex(openChanges.results);
   const releases = releaseLookup(released.results);
   const balances = sources?.balances ? extra.shift().results : [];
   const catalog = new Map();
@@ -191,6 +195,9 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     items.set(key(item.projectId, id), {
       ...item,
       itemId: id,
+      ...(changes.has(key(item.projectId, id)) && {
+        changeCounts: changes.get(key(item.projectId, id)),
+      }),
       ...(imported &&
         !releases.has(key(item.projectId, id)) && { importedRelease: true }),
       ...(releases.has(key(item.projectId, id)) && {

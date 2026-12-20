@@ -1,9 +1,10 @@
 import {test,expect} from "@playwright/test";
 test.describe.configure({mode:"serial"});
 async function fixture(page,request,context,{many=false}={}){
- const {cookie}=await(await request.post("/__test__/reset?engine=1")).json(),at=cookie.indexOf("=");await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:"http://127.0.0.1:4173",httpOnly:true,sameSite:"Strict"}]);
+ const reset=await request.post("/__test__/reset?engine=1"),origin=new URL(reset.url()).origin;
+ const {cookie}=await reset.json(),at=cookie.indexOf("=");await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:"Strict"}]);
  const project=crypto.randomUUID(),base="/api/project-engine/projects/"+project;let revision=null;
- const write=async(path,data={},method="POST")=>{const response=await context.request.fetch(base+path,{method,headers:{origin:"http://127.0.0.1:4173"},data:{...data,expectedRevision:revision,operationId:crypto.randomUUID()}});expect(response.ok(),await response.text()).toBe(true);const value=await response.json();revision=value.revision;return value;};
+ const write=async(path,data={},method="POST")=>{const response=await context.request.fetch(base+path,{method,headers:{origin},data:{...data,expectedRevision:revision,operationId:crypto.randomUUID()}});expect(response.ok(),await response.text()).toBe(true);const value=await response.json();revision=value.revision;return value;};
  await write("",{name:"History build",prefix:"BB",digits:3});const details={name:"Board",fields:{specs:[{field_id:"offset",label:"Offset",value:0,unit:"mm"},{field_id:"coated",label:"Coated",value:false},{field_id:"finish",label:"Finish",value:""}]}},part=await write("/items",{details}),other=await write("/items",{details:{name:"Cover"}}),group=(await write("/items/"+part.itemId+"/steps",{title:"Assembly",isGroup:true})).stepId,step=(await write("/items/"+part.itemId+"/steps",{title:"Clamp",body:"Soft jaws",parentId:group})).stepId;
  const add=(record,item=part.itemId,stepId=null)=>write("/items/"+item+"/records",{record,...(stepId?{stepId}:{})});
  const measured=await add({type:"test",title:"Continuity",fields:{result:"0.2 ohm"}},part.itemId,step),second=await add({type:"test",title:"Voltage",fields:{result:"5 volts"}});await add({type:"note",title:"Cover note",fields:{text:"Other part"}},other.itemId);
@@ -59,4 +60,42 @@ test("History retries a failed read and a later selection stays visible when an 
 
 test("Archive has its own type filters and searchable reasons while retaining guarded restore",async({page,request,context})=>{
  const f=await fixture(page,request,context);await f.write("/steps/"+f.step+"/retire",{reason:"Superseded fixture"});await f.write("/occurrences/"+f.other.occurrenceId+"/archive");await f.history();await page.getByLabel("Type",{exact:true}).selectOption("tests");await page.getByLabel("View",{exact:true}).selectOption("archive");await page.getByLabel("Type",{exact:true}).selectOption("parts");await expect(f.rows()).toHaveCount(1);await expect(f.rows()).toContainText("Cover");await page.getByLabel("Type",{exact:true}).selectOption("instructions");await page.getByLabel("Search history",{exact:true}).fill("Superseded fixture");await expect(f.rows()).toHaveCount(1);await f.rows().click();await expect(page.locator(".project-history-detail")).toContainText("Soft jaws");await expect(page.locator(".project-history-detail")).toContainText("Superseded fixture");await page.getByRole("button",{name:"Restore step…",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"Restore step",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();expect((await f.state()).steps.find(row=>row.id===f.step).retired_at).toBe(null);await page.getByLabel("View",{exact:true}).selectOption("history");await expect(page.getByLabel("Type",{exact:true})).toHaveValue("tests");
+});
+
+test("History shows one recorded answer and never opens an imported request as live work", async ({page,request,context,baseURL})=>{
+ const f=await fixture(page,request,context);
+ const path="/items/"+f.part.itemId+"/changes";
+ const scope=async()=> (await context.request.get(f.base+path)).json();
+ const {personId}=await scope();
+ const {changeId}=await f.write(path,{
+  action:"inquiry",what:"Adjust edge",questions:[{personId,question:"Would this affect the fixture?"}]
+ });
+ const questionId=(await scope()).records[0].questions[0].id;
+ await f.write(path,{action:"reply",changeId,questionId,answer:"changes",alternative:"Cut the radius first",duration:15});
+ const detail=page.locator(".project-history-detail");
+ async function inspect(){
+  await page.getByLabel("Type",{exact:true}).selectOption("part_changes");
+  await page.getByLabel("Search history",{exact:true}).fill("radius");
+  await expect(f.rows()).toHaveCount(1);
+  await f.rows().click();
+  await expect(detail).toContainText("Would this affect the fixture?");
+  await expect(detail).toContainText("Cut the radius first");
+  await expect(detail).toContainText("15 minutes");
+ }
+ await f.history();
+ await inspect();
+ const link=detail.getByRole("link",{name:"Open part change"});
+ await expect(link).toHaveAttribute("href",new RegExp("change="+changeId));
+ const archive=await context.request.get(f.base+"/export");
+ expect(archive.ok()).toBe(true);
+ const project=crypto.randomUUID();
+ const restored=await context.request.post("/api/project-engine/projects/"+project+"/import-copy?name=Recovery",{
+  headers:{origin:baseURL,"x-operation-id":crypto.randomUUID(),"x-project-revision":"new"},
+  data:await archive.body()
+ });
+ expect(restored.ok(),await restored.text()).toBe(true);
+ await page.goto("/project.html?"+new URLSearchParams({project,view:"history"}));
+ await inspect();
+ await expect(detail).toContainText("Imported change history");
+ await expect(link).toHaveCount(0);
 });

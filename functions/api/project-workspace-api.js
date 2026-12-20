@@ -1,3 +1,4 @@
+import {changeQueue,partChanges,saveChange} from "./part-changes.js";
 import {releasePart,approveOperation,releaseDetail,listReleases} from "./part-releases.js";
 import {conversations,logConversation} from "./part-conversations.js";
 import {archiveProject} from "./project-archive.js";
@@ -49,15 +50,21 @@ export async function commandBody(request,max=256000,membership=false){
 // route and target are fingerprinted so another action cannot reuse a receipt.
 export async function handleProjectWorkspace(request,env,owner,ctx){
  const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
+ const changes=url.pathname==="/api/project-engine/changes";
  const company=url.pathname==="/api/project-engine/responsibilities";
  const partId=/^\/api\/project-engine\/parts\/([a-f0-9]{32})$/.exec(url.pathname)?.[1];
- if(!partId&&!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
+ if(!partId&&!changes&&!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  let body;
  try{
   if(partId){
    if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
    await initializeProjectEngine(db);
    return engineJSON(await resolveCompanyPart(db,owner.id,partId));
+  }
+  if(changes){
+   if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
+   await initializeProjectEngine(db);
+   return engineJSON(await changeQueue(env,owner));
   }
   if(company){
    await initializeProjectEngine(db);
@@ -98,11 +105,13 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   if(project.archived_at&&method!=="GET")guardArchivedGroup(area,id,action);
   if(area==="items"&&uuid(id)){
    if(path.length===4&&method==="POST"){
-    if(action==="releases")return engineJSON(await releasePart(db,input,project,id,body,owner));
+    if(action==="changes")return engineJSON(await saveChange(env,input,project,id,body,owner));
+    if(action==="releases")return engineJSON(await releasePart(db,input,project,id,body,owner,env));
     if(action==="approvals")return engineJSON(await approveOperation(db,input,project,id,body,owner));
     if(action==="conversations")return engineJSON(await logConversation(db,input,project,id,body,owner));
    }
    if(method==="GET"){
+    if(path.length===4&&action==="changes")return engineJSON(await partChanges(env,project,id,owner));
     if(path.length===4&&action==="releases")return engineJSON(await listReleases(db,projectId,id));
     if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4]));
     if(path.length===4&&action==="conversations")return engineJSON(await conversations(db,project,id,url.searchParams));

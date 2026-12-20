@@ -1,4 +1,4 @@
-import { releaseSource } from "./part-release-status.js";
+import { controlledDraft } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { unplacedContext } from "./part-context.js";
 import { revisionEventTitle, revisionLetter } from "./project-presentation.js";
@@ -325,7 +325,7 @@ export async function partRevisions(
   item,
   { title = "Revisions", lazy = false } = {},
 ) {
-  const managed = !!releaseSource(ctx, item)?.release;
+  const managed = controlledDraft(ctx, item);
   const section = window.BSUI.section({
       title: managed ? "Earlier draft revisions" : title,
       role: "part-revisions",

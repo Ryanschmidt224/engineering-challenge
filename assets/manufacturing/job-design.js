@@ -20,9 +20,11 @@ export function jobDesign(ctx, item, draft) {
     ? "Release the restored part before starting production."
     : pin && managed && !release
       ? "This project copy has no matching release. Review the original part before starting work."
-      : release && !release.approved
-        ? "Review the released operations, then refresh this page."
-        : "";
+      : release?.pendingActions
+        ? "Complete the change actions due before manufacture on the released part."
+        : release && !release.approved
+          ? "Review the released operations, then refresh this page."
+          : "";
   return {
     partId: source?.partId,
     releaseId: release?.releaseId || "",

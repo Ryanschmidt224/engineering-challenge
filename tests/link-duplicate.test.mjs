@@ -76,6 +76,28 @@ async function responsibilities(f) {
   );
 }
 
+test("a local change stays with its original part even after a decline", async (t) => {
+  const { local, copy, data, link } = await setup(t);
+  const path = "/items/" + copy.itemId + "/changes";
+  const { changeId } = ok(
+    await local.call(path, "POST", {
+      action: "request",
+      what: "Smaller bore",
+      why: "Fit check",
+    }),
+  );
+  assert.equal((await link(await data())).status, 409);
+  ok(
+    await local.call(path, "POST", {
+      action: "decline",
+      changeId,
+      note: "Keep original fit",
+    }),
+  );
+  assert.equal((await link(await data())).status, 409);
+  assert.equal(ok(await local.call(path)).records[0].state, "declined");
+});
+
 test("a released duplicate keeps its original identity even without files or steps", async (t) => {
   const { f, local, copy, data, link } = await setup(t);
   const { releaseId } = ok(

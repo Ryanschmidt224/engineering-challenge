@@ -1,3 +1,5 @@
+import { validSavedChecklist } from "./change-checklist-backup.js";
+import { isChangeEvent, changeBackupIndex } from "./change-backup.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
 import { manufacturingReferences } from "../../assets/manufacturing/model.js";
 import { releaseCopyType } from "../../assets/release-sources.js";
@@ -7,18 +9,20 @@ import {
 } from "./project-backup-metadata.js";
 
 // An archive is editable even when restored to the original project ID.
-// Retain the evidence but never import authority to manufacture.
+// Retain the evidence but never import authority to assign work, hold
+// production or authorize manufacture. Repeating a copy leaves its labels alone.
+const importedTypes = {
+  part_released: "part_release_imported",
+  operation_approved: "operation_approval_imported",
+  part_change: "part_change_imported",
+};
 export function importedEvent(row) {
   if (typeof row.type !== "string" || row.type.includes("\0"))
     throw Error("Invalid event type in backup.");
-  if (row.type !== "part_released" && row.type !== "operation_approved")
-    return row;
+  if (!Object.hasOwn(importedTypes, row.type)) return row;
   return {
     ...row,
-    type:
-      row.type === "part_released"
-        ? "part_release_imported"
-        : "operation_approval_imported",
+    type: importedTypes[row.type],
     title: "Imported history · " + row.title,
   };
 }
@@ -93,7 +97,8 @@ function checkPackage(data, frozen) {
 // Keep only file identities and ownership keys. Large exports and restores
 // pass through here one row at a time, without retaining every history body.
 export function releaseBackupIndex(projectId) {
-  const files = new Map(),
+  const changes = changeBackupIndex(),
+    files = new Map(),
     links = new Map(),
     configs = new Map(),
     approvals = [],
@@ -108,7 +113,11 @@ export function releaseBackupIndex(projectId) {
       if (!links.has(row.event_id)) links.set(row.event_id, []);
       links
         .get(row.event_id)
-        .push((row.active ?? 1) === 1 ? row.file_id : null);
+        .push(
+          (row.active ?? 1) === 1 && row.role === "support"
+            ? row.file_id
+            : null,
+        );
     }
     if (table === "configurations") configs.set(row.id, row.item_id);
     if (table === "snapshot_values") {
@@ -172,6 +181,7 @@ export function releaseBackupIndex(projectId) {
     }
   }
   function check(event) {
+    if (isChangeEvent(event)) return changes.check(event, files, links);
     if (isApproval(event)) {
       const { releaseId, opId, partId, level } = JSON.parse(event.payload);
       approvals.push({ releaseId, opId, partId, level, itemId: event.item_id });
@@ -210,7 +220,20 @@ export function releaseBackupIndex(projectId) {
     for (const part of [snapshot, ...(snapshot.parts || [])])
       checkPart(part, source);
     checkPackage(data, frozen);
+    const changeIds = new Set(
+      Array.isArray(data.changeIds) ? data.changeIds : [],
+    );
+    if (
+      (data.changeIds !== undefined || data.checklist !== undefined) &&
+      (!Array.isArray(data.changeIds) ||
+        changeIds.size !== data.changeIds.length ||
+        !validSavedChecklist(data.checklist) ||
+        data.checklist.changeIds.length !== changeIds.size ||
+        !data.checklist.changeIds.every((id) => changeIds.has(id)))
+    )
+      throw Error("Invalid change checklist in released revision.");
     releases.set(event.id, {
+      changeIds,
       itemId: event.item_id,
       partId: data.partId,
       level: data.level,
@@ -219,6 +242,7 @@ export function releaseBackupIndex(projectId) {
   }
   // UUID order can put a review before its release.
   function finish() {
+    changes.finish(releases);
     for (const approval of approvals) {
       const release = releases.get(approval.releaseId);
       if (
@@ -241,7 +265,11 @@ const isApproval = (event) =>
 
 export function validateReleaseHistory(manifest) {
   const tables = manifest.tables;
-  if (!tables.events.some((event) => isRelease(event) || isApproval(event)))
+  if (
+    !tables.events.some(
+      (event) => isChangeEvent(event) || isRelease(event) || isApproval(event),
+    )
+  )
     return;
   const index = releaseBackupIndex(manifest.project.id);
   for (const table of [

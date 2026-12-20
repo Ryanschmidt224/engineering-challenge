@@ -1,3 +1,4 @@
+import { protectedChanges } from "./change-guards.js";
 import { CommandConflict } from "./project-command.js";
 import { statement } from "./project-state.js";
 
@@ -42,8 +43,8 @@ export async function projectDeletionGuard(db, projectId, ownerId) {
     projectId,
   );
   protect(
-    "This project stores released parts. Archive it to preserve their revisions and files.",
-    "SELECT 1 FROM engine_events WHERE project_id=? AND type='part_released'",
+    "This project stores a released revision or an open change. Archive it to preserve the history.",
+    protectedChanges(),
     projectId,
   );
   const shared =

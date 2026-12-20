@@ -1,4 +1,4 @@
-import { releaseSource } from "./part-release-status.js";
+import { controlledDraft } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { beginActivity } from "./activity-feedback.js";
 import { costRows, workshopCost } from "./cost-model.js";
@@ -17,7 +17,7 @@ export function workshopPartEditor(
   { item = null, parentId = null, initial = {}, onCancel = null } = {},
 ) {
   if (!item) return addWorkshopPart(ctx, { parentId, initial, onCancel });
-  const managed = !!releaseSource(ctx, item)?.release;
+  const managed = controlledDraft(ctx, item);
   const previous = item
       ? ctx.client.state.selections.find((row) => row.id === item.id)
       : null,
@@ -74,7 +74,7 @@ export function workshopPartEditor(
     node(
       "p",
       managed
-        ? "Changing the selection updates specifications and documents in this draft. The released version stays the same."
+        ? "Changing the selection updates specifications and documents in this draft. Earlier versions stay the same."
         : "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from Workshop.",
     ),
   );

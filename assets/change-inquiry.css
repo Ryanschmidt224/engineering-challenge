@@ -1,0 +1,151 @@
+/* The floor view keeps one question, one marked detail and its replies together. */
+.inquiry-focus {
+  width: min(100%, 58rem);
+  margin-inline: auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-large);
+  overflow-wrap: anywhere;
+}
+.inquiry-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-header);
+  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
+  font-size: var(--text-body);
+}
+.inquiry-heading span:last-child {
+  margin-left: auto;
+}
+.inquiry-body {
+  padding: var(--space-4);
+}
+.inquiry-body h2 {
+  margin-bottom: var(--space-2);
+  line-height: 1.35;
+}
+.inquiry-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.inquiry-body .inquiry-text {
+  font-size: var(--text-body);
+}
+.inquiry-mark {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 3.5rem;
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface-muted);
+  margin-block: var(--space-3);
+  color: var(--color-accent);
+  cursor: zoom-in;
+}
+.inquiry-mark img {
+  max-width: 100%;
+  max-height: min(37vh, 21rem);
+  object-fit: contain;
+}
+.inquiry-mark span {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) auto auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-medium);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-small);
+}
+.inquiry-record .inquiry-mark {
+  max-width: 19rem;
+}
+.inquiry-record .inquiry-mark img {
+  max-height: 10rem;
+}
+.inquiry-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-1);
+}
+.inquiry-choices .ui-button {
+  padding-block: var(--space-3);
+  font-size: var(--text-body);
+}
+.inquiry-record {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.inquiry-focus > .inquiry-record {
+  padding-inline: var(--space-4);
+}
+.inquiry-focus summary,
+.inquiry-record summary {
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+}
+.inquiry-record > summary {
+  padding-block: var(--space-1);
+}
+.inquiry-record > article {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.inquiry-reply {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-info);
+  background: var(--color-surface-muted);
+}
+.inquiry-form {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.inquiry-form textarea.field {
+  min-height: 4rem;
+}
+.inquiry-form [role="alert"] {
+  color: var(--color-danger);
+  font-weight: var(--font-semibold);
+}
+.inquiry-form details {
+  margin-block: var(--space-3);
+}
+.inquiry-form .checkbox {
+  display: flex;
+}
+.inquiry-form .field-row input[type="file"] {
+  max-width: 100%;
+}
+.inquiry-labor {
+  display: flex;
+  gap: var(--space-2);
+}
+.inquiry-labor select {
+  flex: 0 0 7rem;
+}
+@media (max-width: 36rem) {
+  .inquiry-choices {
+    grid-template-columns: 1fr;
+  }
+  .inquiry-heading span:last-child {
+    flex-basis: 100%;
+  }
+  .inquiry-body,
+  .inquiry-heading,
+  .inquiry-focus > .inquiry-record {
+    padding: var(--space-3);
+  }
+}

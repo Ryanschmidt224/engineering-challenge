@@ -46,6 +46,7 @@ import { createHistoryView, latestHistory } from "./project-history-view.js";
 import { draftIdentity } from "./part-release-status.js";
 import { showRelease } from "./part-release-view.js";
 import { appendReleaseHistory } from "./part-releases.js";
+import { appendPartChanges } from "./change-part.js";
 import { partRevisions } from "./project-part-history.js";
 import {
   archivePlacement,
@@ -665,6 +666,7 @@ export function initProjectWorkspace(root = document) {
       ],
     });
     const panel = historyPanel || revisionsHistory();
+    appendPartChanges(context, item, panel);
     appendReleaseHistory(context, item, panel);
     panel.body.append(history.root);
     if (!historyPanel) container.append(panel.root);

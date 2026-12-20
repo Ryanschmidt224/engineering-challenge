@@ -1,4 +1,6 @@
 import { node, checkbox, actions } from "./workshop-ui.js";
+import { destination } from "./tasks-changes.js";
+import { changeHref } from "./change-client.js";
 
 const { button } = window.BSUI;
 export const timing = {
@@ -22,13 +24,45 @@ export function priority(row) {
   if (index !== -1) return index;
   return row.needsReview ? levels.length : levels.length + 1;
 }
-export function state(row) {
-  return (
-    timing[levels[priority(row)]] ||
-    (row.needsReview ? "Review needed" : "No open flags")
+export function attention(row) {
+  return Math.min(
+    priority(row),
+    row.changes.length ? 0.5 : row.inquiries.length ? 1.5 : Infinity,
   );
 }
+function changeSummary(row) {
+  const count = row.changes.length,
+    inquiries = row.inquiries.length;
+  return [
+    count && count + (count === 1 ? " open change" : " open changes"),
+    inquiries &&
+      inquiries + (inquiries === 1 ? " open inquiry" : " open inquiries"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+export function state(row) {
+  return (
+    [
+      timing[levels[priority(row)]] || (row.needsReview && "Review needed"),
+      changeSummary(row),
+    ]
+      .filter(Boolean)
+      .join(" · ") || "No open flags"
+  );
+}
+export function changeLink(row, record) {
+  const link = node("a", record.what);
+  link.href = changeHref(row.partId, {
+    change: record.id,
+    person: row.ownerId,
+    opId: row.operationId,
+  });
+  return link;
+}
 export function nextStep(row) {
+  const record = row.changes[0] || row.inquiries[0];
+  if (record && priority(row) !== 0) return record.what;
   const flag = row.flags.find((entry) => entry.level === levels[priority(row)]);
   return (
     flag?.note || row.reviewReason || (row.ownerId ? "—" : "Choose an owner")
@@ -70,7 +104,29 @@ export function recordDetails(row, { transfer, save, drafts }) {
     link.href = row.href;
     links.prepend(link);
   }
+  if (row.partId && !row.workshopOnly) {
+    const start = node("a", "Request a change", "ui-button");
+    start.href = changeHref(row.partId, {
+      newChange: "request",
+      opId: row.operationId,
+    });
+    links.append(start);
+  }
   area.append(links);
+  if (row.questions.length)
+    area.append(node("strong", "Questions for " + owner(row)));
+  for (const entry of row.questions) {
+    const question = node("a", entry.prompt);
+    question.href = destination(entry, row.ownerId);
+    area.append(question);
+  }
+  for (const [title, records] of [
+    ["Open changes", row.changes],
+    ["Open inquiries", row.inquiries],
+  ]) {
+    if (records.length) area.append(node("strong", title));
+    for (const record of records) area.append(changeLink(row, record));
+  }
   if (row.needsReview) area.append(node("strong", row.reviewReason));
   if (row.parentId) {
     const relation =
@@ -173,6 +229,7 @@ function transferLine(row, select) {
   );
   if (row.kind !== "project")
     item.append(node("span", "Where used · " + usedIn(row)));
+  if (changeSummary(row)) item.append(node("span", changeSummary(row)));
   if (row.flags.length)
     item.append(
       node(
@@ -195,7 +252,7 @@ export function transferPreview(data, rows, save, cancel) {
     heading,
     node(
       "p",
-      "Open flags follow the new owner. Assigned operators and active jobs stay the same.",
+      "Open flags follow the new owner. Pending part decisions move with the part. Assigned operators and active jobs stay the same.",
     ),
     current,
   );
