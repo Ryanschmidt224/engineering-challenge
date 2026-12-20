@@ -17,6 +17,7 @@ import { initPartPageMode, readControl } from "./part-page-mode.js";
 import { projectHome } from "./project-home.js";
 import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
+import { directoryHref, partHref } from "./part-links.js";
 import { systemLabel, itemTypeLabel } from "./system-labels.js";
 import { projectCadLinks } from "./project-cad-links.js";
 import { projectStatusChoices } from "./project-item-model.js";
@@ -94,6 +95,7 @@ export function initProjectWorkspace(root = document) {
     summaryPhotoState = new Map();
   let projectId = null,
     itemId = null,
+    partsView = false,
     occurrenceId = null,
     renderSequence = 0,
     mountedState = null,
@@ -121,6 +123,7 @@ export function initProjectWorkspace(root = document) {
     client,
     projectId,
     itemId,
+    partsView,
     occurrenceId,
     dialog,
     notify,
@@ -138,7 +141,14 @@ export function initProjectWorkspace(root = document) {
     { attention = null } = {},
   ) {
     const url = new URL(location.href);
+    const list = url.searchParams.get("list");
+    const keepPart = partsView && id === projectId && item === itemId && item;
     url.search = "";
+    if (keepPart) {
+      url.searchParams.set("from", "parts");
+      if (list) url.searchParams.set("list", list);
+      occurrence ??= occurrenceId;
+    }
     if (id) url.searchParams.set("project", id);
     if (item) url.searchParams.set("item", item);
     if (occurrence) url.searchParams.set("occurrence", occurrence);
@@ -150,12 +160,14 @@ export function initProjectWorkspace(root = document) {
     history.pushState(null, "", url);
     return refresh({ preview: true });
   }
+  const historyKey = () => (partsView ? projectId + "/" + itemId : projectId);
   async function openHistory(
     scope = undefined,
     selected = undefined,
     mode = "history",
   ) {
-    const memo = historyMemos.get(projectId) || {
+    if (partsView) scope = itemId;
+    const memo = historyMemos.get(historyKey()) || {
       mode: "history",
       scope: "",
       type: "all",
@@ -186,7 +198,7 @@ export function initProjectWorkspace(root = document) {
         memo.q = "";
       }
     }
-    historyMemos.set(projectId, memo);
+    historyMemos.set(historyKey(), memo);
     return navigate(projectId, memo.scope || null, "history");
   }
   async function action(
@@ -245,7 +257,9 @@ export function initProjectWorkspace(root = document) {
       container.append(
         node(
           "p",
-          "Choose an item from the feature tree, or find removed work in History.",
+          partsView
+            ? "This item is unavailable. Return to All items to find the current record."
+            : "Choose an item from the feature tree, or find removed work in History.",
         ),
       );
       return;
@@ -254,7 +268,7 @@ export function initProjectWorkspace(root = document) {
     const reference = libraryReference(context, item);
     const buildControls = node("div", "", "project-build-controls");
     const attentionHeading = node("div", "", "project-part-attention-heading");
-    if (!summary) {
+    if (!summary && !partsView) {
       buildControls.dataset.attentionTarget = "placement:" + occ.id;
       buildControls.tabIndex = -1;
       let buildBusy = false;
@@ -491,33 +505,35 @@ export function initProjectWorkspace(root = document) {
       identity.prepend(attentionHeading);
       overview.append(headerBody);
       container.append(overview);
-      const placementTree = projectTree(state.items, state.occurrences),
-        shared = state.occurrences.filter(
-          (row) => row.item_id === item.id && placementTree.active(row),
-        );
-      identity.append(
-        node(
-          "p",
-          state.project.name +
-            " / " +
-            placementTree
-              .path(occ)
-              .map((row) => row.name)
-              .join(" / "),
-          "muted",
-        ),
-      );
-      if (shared.length > 1)
+      if (!partsView) {
+        const placementTree = projectTree(state.items, state.occurrences),
+          shared = state.occurrences.filter(
+            (row) => row.item_id === item.id && placementTree.active(row),
+          );
         identity.append(
           node(
             "p",
-            "This part has " +
-              shared.length +
-              " active placements. Engineering details are shared; quantity and status belong to this location.",
+            state.project.name +
+              " / " +
+              placementTree
+                .path(occ)
+                .map((row) => row.name)
+                .join(" / "),
+            "muted",
           ),
         );
-      buildControls.append(readBuild);
-      if (!state.librarySpace) headerBody.append(buildControls);
+        if (shared.length > 1)
+          identity.append(
+            node(
+              "p",
+              "This part has " +
+                shared.length +
+                " active placements. Engineering details are shared; quantity and status belong to this location.",
+            ),
+          );
+        buildControls.append(readBuild);
+        headerBody.append(buildControls);
+      }
       panels.append(picture);
       container.append(panels);
     } else container.append(attentionHeading, readBuild);
@@ -555,8 +571,8 @@ export function initProjectWorkspace(root = document) {
           editItem(context, item, occ),
         ),
         secondary: [
-          ...(!state.librarySpace && !summary ? [remove] : []),
-          ...(!state.librarySpace && !item.is_assembly ? [duplicate] : []),
+          ...(!partsView && !summary ? [remove] : []),
+          ...(!partsView && !item.is_assembly ? [duplicate] : []),
           ...(selected
             ? [
                 button("Change Workshop selection", () =>
@@ -741,24 +757,49 @@ export function initProjectWorkspace(root = document) {
     return toggle;
   }
   async function showWorkspace(state, sequence, url) {
-    markItemsActive(!!state.librarySpace);
+    partsView =
+      !!state.librarySpace ||
+      (!!itemId && url.searchParams.get("from") === "parts");
+    markItemsActive(partsView);
+    if (partsView && itemId) {
+      // An older stock link may identify a pinned placement. Follow only
+      // its recorded source, never another part with a matching name.
+      const pin = state.libraryLinks?.find((link) => link.item_id === itemId);
+      const source = state.libraryItems?.find(
+        (row) =>
+          row.projectId === (pin?.source_project_id || projectId) &&
+          row.itemId === (pin?.source_item_id || itemId),
+      );
+      if (pin && source) {
+        location.replace(
+          partHref(source, {
+            details: url.searchParams.get("show") === "details",
+            directory: url.searchParams.get("list") || "",
+          }),
+        );
+        return;
+      }
+      if (source?.occurrenceId) occurrenceId = source.occurrenceId;
+    }
     if (itemId && !occurrenceId)
       occurrenceId =
         state.occurrences.find(
           (row) => row.item_id === itemId && row.removed_at === null,
         )?.id || null;
-    heading.textContent = state.librarySpace
-      ? "Items"
-      : projectLabel(state.project);
-    if (state.librarySpace) {
+    heading.textContent = partsView ? "Parts" : projectLabel(state.project);
+    if (partsView) {
       releaseWorkspace();
+      const item = state.items.find((row) => row.id === itemId);
+      document.title =
+        (item ? item.part_number + " — " + item.name : "Parts") +
+        " — Building Schmidt";
       const main = node("div", "", "project-main project-stack");
       const allItems = node("a", "All items", "ui-button");
-      allItems.href = "/items.html";
+      allItems.href = directoryHref(url.searchParams);
       pageActions.replaceChildren(allItems);
       content.replaceChildren(main);
       if (url.searchParams.get("view") === "history") {
-        const memo = historyMemos.get(projectId) || {
+        const memo = historyMemos.get(historyKey()) || {
           mode: "history",
           scope: itemId || "",
           type: "all",
@@ -767,6 +808,7 @@ export function initProjectWorkspace(root = document) {
           cursor: null,
           selected: null,
         };
+        historyMemos.set(historyKey(), memo);
         if (itemId)
           pageActions.append(
             button("Back to item", () => navigate(projectId, itemId)),
@@ -1003,6 +1045,12 @@ export function initProjectWorkspace(root = document) {
       bomSession = null;
     projectId = url.searchParams.get("project");
     itemId = url.searchParams.get("item");
+    partsView = !!itemId && url.searchParams.get("from") === "parts";
+    document.title = (partsView ? "Parts" : "Projects") + " — Building Schmidt";
+    if (partsView) {
+      markItemsActive(true);
+      heading.textContent = "Parts";
+    }
     occurrenceId = url.searchParams.get("occurrence");
     // A selection or browser navigation returns the phone to the content.
     // Keep the tree open for in-place actions such as moving a row.
@@ -1016,7 +1064,7 @@ export function initProjectWorkspace(root = document) {
     }
     const finishActivity = beginActivity(
       content.parentElement,
-      "Loading projects…",
+      partsView ? "Loading item…" : "Loading projects…",
     );
     try {
       if (!projectId) {

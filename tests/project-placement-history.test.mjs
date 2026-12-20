@@ -161,3 +161,44 @@ test("archiving and restoring a part alone does not make its last placement perm
   for (const event of [archive, restore])
     assert.equal((await f.call("/history/" + event.eventId)).status, 404);
 });
+
+test("Parts history scopes results and totals before paging while project history retains child placement changes", async (t) => {
+  const { f, request, post, placement, item, history } = await workspace(t);
+  const assembly = await post("/items", {
+    details: { name: "Frame", is_assembly: true },
+  });
+  await request(placement, "PATCH", { parentId: assembly.occurrenceId });
+  const revision = await post("/items/" + assembly.itemId + "/revisions");
+  const note = await post("/items/" + assembly.itemId + "/records", {
+    record: { type: "note", title: "Frame fit", fields: { text: "Checked" } },
+  });
+  const other = await post(item + "/revisions");
+  const archived = await post(placement + "/archive");
+  const restored = await post(placement + "/restore");
+  const scope = "/history?scope=" + assembly.itemId;
+  const project = await request(scope);
+  assert.equal(project.total, 4);
+  for (const event of [archived, restored])
+    assert.ok(project.entries.some((row) => row.id === event.eventId));
+  const exact = scope + "&itemOnly=1";
+  const first = await request(exact + "&limit=1");
+  assert.equal(first.total, 2);
+  assert.ok(first.nextCursor);
+  const next = await request(exact + "&limit=1&cursor=" + first.nextCursor);
+  assert.equal(next.total, 2);
+  assert.equal(next.nextCursor, null);
+  assert.deepEqual(
+    [...first.entries, ...next.entries].map((row) => row.id).sort(),
+    [revision.eventId, note.eventId].sort(),
+  );
+  assert.equal((await request(exact + "&type=archives")).total, 0);
+  assert.equal((await request(exact + "&q=Bracket")).total, 0);
+  assert.equal((await request(exact + "&type=activity")).total, 1);
+  const saved = await history(revision);
+  assert.equal(saved.event.payload.snapshot.parts[0].item.id, f.itemId);
+  const part = await request("/history?itemOnly=1&scope=" + f.itemId);
+  assert.ok(part.entries.some((row) => row.id === other.eventId));
+  assert.ok(part.entries.every((row) => row.item_id === f.itemId));
+  assert.equal((await f.call("/history?itemOnly=1")).status, 400);
+  assert.equal((await f.call(scope + "&itemOnly=bad")).status, 400);
+});

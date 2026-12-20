@@ -337,6 +337,8 @@ export function editItem(
     item &&
     ctx.client.state.libraryLinks?.some((link) => link.item_id === item.id)
   ) {
+    if (ctx.partsView)
+      return ctx.notify("Open the original item to edit its details.");
     const build = buildFor(occurrence);
     const editor = editable(
       ctx,
@@ -412,8 +414,10 @@ export function editItem(
           ),
           ...(item
             ? {
-                build: placementBuild(details, build, occurrence),
                 occurrenceId: occurrence.id,
+                ...(!ctx.partsView && {
+                  build: placementBuild(details, build, occurrence),
+                }),
               }
             : { ...placement(), assignNumber }),
         };
@@ -462,7 +466,8 @@ export function editItem(
     : "Save this new part to the project.";
   const container = editorGroup("Part identity"),
     part = editorGroup("Part details"),
-    { display, update: updatePlacement } = placementFields(build, details);
+    placementControls =
+      item && ctx.partsView ? null : placementFields(build, details);
   if (!item)
     container.append(
       parentPicker(ctx, parentId, (value) => (parentId = value)),
@@ -538,7 +543,7 @@ export function editItem(
     );
   }
   const updateSource = () => {
-    updatePlacement();
+    placementControls?.update();
     const physical = details.kind === "part" && !details.is_assembly;
     source.hidden = !physical;
     fromWorkshop.hidden = !physical;
@@ -722,7 +727,8 @@ export function editItem(
     );
     selectNumberMode(false);
   } else updateSource();
-  editor.fields.append(container, part, purchase, display);
+  editor.fields.append(container, part, purchase);
+  if (placementControls) editor.fields.append(placementControls.display);
   if (item) {
     const revision = button("Save as revision", async () => {
       try {

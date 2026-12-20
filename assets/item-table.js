@@ -1,5 +1,6 @@
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
+import { placementHref } from "./part-links.js";
 import {
   catalogOnly,
   itemColumns,
@@ -29,7 +30,7 @@ function locations(row, ctx) {
   panel.append(summary);
   for (const use of row.item.uses) {
     const entry = el("div", "", "item-location");
-    entry.append(link(ctx.projectName(use), ctx.href(use)));
+    entry.append(link(ctx.projectName(use), placementHref(use)));
     const qty = use.effectiveQuantity ?? use.quantity;
     const info = ["Rev " + revisionLetter(use.revision_level || 1)];
     if (!["document", "code"].includes(row.item.kind)) {

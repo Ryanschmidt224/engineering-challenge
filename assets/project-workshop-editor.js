@@ -71,7 +71,7 @@ export function workshopPartEditor(
     node(
       "p",
       item
-        ? "Reloading or changing the selected product saves the previous complete part in revision history. Project requirements remain; product specifications and copied documents are refreshed. The Workshop original is unchanged."
+        ? "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from Workshop."
         : "This creates a project-owned part with frozen Workshop specifications and copies of its documents/photos. Further edits affect this project only.",
     ),
   );
@@ -92,7 +92,7 @@ export function workshopPartEditor(
     choose,
     name,
     field(
-      "Purpose in this project",
+      ctx.partsView ? "Purpose" : "Purpose in this project",
       draft.purpose,
       (value) => (draft.purpose = value),
       { type: "textarea" },
@@ -138,7 +138,7 @@ export function workshopPartEditor(
           "error",
         ),
       ),
-      node("h3", "Project requirements"),
+      node("h3", ctx.partsView ? "Part requirements" : "Project requirements"),
       node(
         "p",
         "Requirements stay separate from the selected product. Different values require your engineering review.",
@@ -297,7 +297,7 @@ export function workshopPartEditor(
           ? "The previous product is not available in these results. Refine the product search or explicitly choose a replacement."
           : result.more
             ? "More products exist. Use Find products to narrow the choices."
-            : "Review the copied specifications and project requirements before saving.";
+            : "Review the copied specifications and requirements before saving.";
     } catch (error) {
       feedback.textContent = error.message;
     } finally {
@@ -339,7 +339,7 @@ export function workshopSourceView(ctx, item) {
   section.body.append(
     node(
       "p",
-      "These source values and copied files belong to this project. Workshop changes do not update this part automatically.",
+      "Workshop changes do not automatically update this part’s saved values or files.",
     ),
     information("Selected source", [
       ["Family", frozen.family.name],
@@ -360,13 +360,18 @@ export function workshopSourceView(ctx, item) {
     const value = selection.requirements[row.id];
     if (present(value))
       section.body.append(
-        information("Project requirement", [
-          [row.label, String(value) + (row.unit ? " " + row.unit : "")],
+        information(
+          ctx.partsView ? "Part requirement" : "Project requirement",
           [
-            "Review",
-            row.different ? "Different from the selected product value" : null,
+            [row.label, String(value) + (row.unit ? " " + row.unit : "")],
+            [
+              "Review",
+              row.different
+                ? "Different from the selected product value"
+                : null,
+            ],
           ],
-        ]),
+        ),
       );
   }
   for (const row of frozen.fields)

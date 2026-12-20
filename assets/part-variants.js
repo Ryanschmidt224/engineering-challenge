@@ -1,5 +1,6 @@
 import { beginActivity } from "./activity-feedback.js";
 import { readControl } from "./part-page-mode.js";
+import { partHref } from "./part-links.js";
 import { variantEditor } from "./part-variant-editor.js";
 import { information } from "./project-information.js";
 import { formatRevisionValue } from "./project-item-model.js";
@@ -16,11 +17,8 @@ const rev = (row) => revisionLetter(row.revision_level || 1);
 const views = new WeakMap();
 
 function openItem(row, label) {
-  const url = new URLSearchParams({ project: row.projectId, item: row.itemId });
-  if (row.occurrenceId) url.set("occurrence", row.occurrenceId);
-  url.set("show", "details");
   const link = node("a", label);
-  link.href = "/project.html?" + url;
+  link.href = partHref(row, { details: true });
   return link;
 }
 
@@ -151,7 +149,7 @@ function positionPicker(ctx, rows, onPick) {
 }
 
 export function partVariants(ctx, item, details, ref) {
-  const { client, projectId, itemId, occurrenceId } = ctx;
+  const { client, projectId, itemId, occurrenceId, partsView } = ctx;
   const state = client.state;
   const current = ref.source;
   if (item.kind !== "part" || item.is_tool || item.is_assembly || !current)
@@ -173,6 +171,8 @@ export function partVariants(ctx, item, details, ref) {
     current,
     ...records.filter((row) => !same(row, current) && relation(row, current)),
   ].map((row) => {
+    // Parts shows the original definitions, independent of project pins.
+    if (partsView) return row;
     const local = localItems.get(pins.get(row.projectId + "/" + row.itemId));
     if (!local) return row;
     return {
@@ -196,6 +196,7 @@ export function partVariants(ctx, item, details, ref) {
   if (view || new URLSearchParams(location.search).get("show") === "details")
     details.root.open = true;
   const undo =
+    !partsView &&
     view?.revision === state.project.revision &&
     rows.find((r) => same(r, view.undo));
   let selected = rows.find((r) => same(r, view?.preview)) || current;
@@ -204,9 +205,11 @@ export function partVariants(ctx, item, details, ref) {
   const warning = node("p", "", "error");
   warning.setAttribute("role", "alert");
   const controls = details.body.querySelector(":scope > .ui-section__actions");
-  const active = current.uses.find(
-    (u) => u.projectId === projectId && u.occurrenceId === occurrenceId,
-  );
+  const active = partsView
+    ? null
+    : current.uses.find(
+        (u) => u.projectId === projectId && u.occurrenceId === occurrenceId,
+      );
   let busy = false;
   if (original) {
     const result = node("div");
@@ -386,7 +389,7 @@ export function partVariants(ctx, item, details, ref) {
       );
     }
     summary.replaceChildren();
-    if (!state.librarySpace && (enabled || rows.length > 1)) {
+    if (!partsView && !state.librarySpace && (enabled || rows.length > 1)) {
       const position = positionPicker(ctx, rows, (use) => {
         views.set(client, {
           projectId,

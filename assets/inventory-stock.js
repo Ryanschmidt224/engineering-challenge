@@ -4,6 +4,7 @@ import {
   stockProduct,
 } from "./inventory-client.js";
 import { usd } from "./purchase-cost.js";
+import { partHref, placementHref } from "./part-links.js";
 import { node } from "./workshop-ui.js";
 import { itemEditor, adjustEditor, archiveItem } from "./inventory-editor.js";
 
@@ -49,15 +50,11 @@ function empty(title, message) {
 }
 
 function productionLink(item) {
-  const params = new URLSearchParams({
-    project: item.projectId,
-    item: item.itemId,
-  });
-  if (item.productionOccurrenceId)
-    params.set("occurrence", item.productionOccurrenceId);
-  if (item.needsReorder) params.set("reorder", item.id);
+  const target = { ...item, occurrenceId: item.productionOccurrenceId };
   const link = node("a", item.needsReorder ? "Review work order" : "Open part");
-  link.href = "/project.html?" + params;
+  link.href = item.needsReorder
+    ? placementHref(target) + "&" + new URLSearchParams({ reorder: item.id })
+    : partHref(target);
   return link;
 }
 
@@ -408,10 +405,8 @@ function itemDetail(host, ctx, id) {
     links.append(product);
   }
   if (item.projectId && item.itemId && (!item.made || item.archived)) {
-    const project = node("a", "Open project part");
-    project.href =
-      "/project.html?" +
-      new URLSearchParams({ project: item.projectId, item: item.itemId });
+    const project = node("a", "Open part");
+    project.href = partHref(item);
     links.append(project);
   }
   if (ctx.state.stockAliases) {

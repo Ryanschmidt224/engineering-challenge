@@ -24,7 +24,11 @@ import { initSplitPanes } from "./split-panes.js";
 import { editRecord, confirmAction } from "./project-editors.js";
 import { instructionTree } from "./project-instruction-model.js";
 import { savedComparison } from "./project-history-comparison.js";
-import { editSavedRevision } from "./project-part-history.js";
+import {
+  editSavedRevision,
+  historyScope,
+  inHistoryScope,
+} from "./project-part-history.js";
 const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
@@ -78,6 +82,8 @@ export async function showEvent(ctx, id, container) {
     ),
     { event, record, configurations, attachments, recordContext } = detail,
     body = node("div", "", "project-stack");
+  if (!inHistoryScope(ctx, event) || (record && !inHistoryScope(ctx, record)))
+    throw Error("This entry belongs to a different part.");
   body.append(
     node(
       "h2",
@@ -343,14 +349,15 @@ async function showRemoved(ctx, entry, container) {
           ctx.projectId +
           "/history?" +
           new URLSearchParams({
-            scope: item.id,
+            ...historyScope(ctx, item.id),
             type: "archives",
             occurrence: occurrence.id,
             limit: "1",
           }),
       )
     : null;
-  const frozen = archived?.entries[0]?.payload.snapshot;
+  const saved = archived?.entries.find((row) => inHistoryScope(ctx, row));
+  const frozen = saved?.payload.snapshot;
   const body = node("div", "", "project-stack");
   body.append(
     node("h2", step ? step.title : item.name),
@@ -360,7 +367,7 @@ async function showRemoved(ctx, entry, container) {
       ["Step", path?.step?.title],
     ]),
     ...(frozen
-      ? [savedPartView(ctx, archived.entries[0])]
+      ? [savedPartView(ctx, saved)]
       : [
           configurationView(
             currentSnapshot(ctx, item),
@@ -416,6 +423,12 @@ async function showRemoved(ctx, entry, container) {
     ? []
     : state.files.filter((file) => fileIds.has(file.id)))
     body.append(fileLink(ctx, file));
+  // Placement restoration/deletion changes the project build. Keep those
+  // actions in Projects, while instruction history stays editable here.
+  if (ctx.partsView && !step) {
+    container.replaceChildren(body);
+    return;
+  }
   const canRestore =
     !step ||
     (occurrence.removed_at === null &&
@@ -490,6 +503,21 @@ async function showRemoved(ctx, entry, container) {
   container.replaceChildren(body);
 }
 export function createHistoryView(ctx, memo) {
+  const part = ctx.partsView
+    ? ctx.client.state.items.find((row) => row.id === ctx.itemId)
+    : null;
+  if (ctx.partsView && !part)
+    return node("p", "Choose a part to view its history.");
+  if (ctx.partsView && memo.scope !== ctx.itemId)
+    Object.assign(memo, {
+      scope: ctx.itemId,
+      entries: [],
+      cursor: null,
+      selected: null,
+      detailOpen: false,
+      scroll: 0,
+      pageScroll: 0,
+    });
   memo.archiveType ||= "all";
   memo.detailOpen ??= !!memo.selected;
   const root = node("div", "", "project-stack"),
@@ -568,7 +596,7 @@ export function createHistoryView(ctx, memo) {
         return;
       const controls = actions(button("Back to history", back)),
         item = loaded?.event.item_id || entry.item_id;
-      if (item)
+      if (item && !ctx.partsView)
         controls.append(
           button("Open part", () => ctx.navigate(ctx.projectId, item), {
             variant: "quiet",
@@ -631,10 +659,12 @@ export function createHistoryView(ctx, memo) {
     return entries
       .filter(
         (row) =>
-          (!memo.scope ||
-            row.item_id === memo.scope ||
-            state.occurrences.find((parent) => parent.id === row.parent_id)
-              ?.item_id === memo.scope) &&
+          (ctx.partsView
+            ? inHistoryScope(ctx, row)
+            : !memo.scope ||
+              row.item_id === memo.scope ||
+              state.occurrences.find((parent) => parent.id === row.parent_id)
+                ?.item_id === memo.scope) &&
           (!memo.q ||
             (row.title + " " + row.summary + " " + (row.archive_reason || ""))
               .toLowerCase()
@@ -673,7 +703,7 @@ export function createHistoryView(ctx, memo) {
         do {
           const params = new URLSearchParams({
               type: memo.type,
-              scope: memo.scope,
+              ...historyScope(ctx, memo.scope),
               q: memo.q,
               limit: "20",
               ...(cursor ? { cursor } : {}),
@@ -682,7 +712,9 @@ export function createHistoryView(ctx, memo) {
               "/" + ctx.projectId + "/history?" + params,
             );
           if (generation !== requestNumber || !root.isConnected) return;
-          entries.push(...page.entries);
+          entries.push(
+            ...page.entries.filter((entry) => inHistoryScope(ctx, entry)),
+          );
           total = page.total;
           cursor = page.nextCursor;
         } while (cursor && entries.length < target);
@@ -712,12 +744,13 @@ export function createHistoryView(ctx, memo) {
         (!append || !detail.childElementCount)
       ) {
         const selected = entries.find((entry) => entry.id === memo.selected);
-        if (selected || memo.mode !== "archive")
+        if (selected || (!ctx.partsView && memo.mode !== "archive"))
           await select(selected || memo.selected, {
             focus: false,
             capture: false,
           });
         else {
+          if (ctx.partsView) memo.selected = null;
           memo.detailOpen = false;
           delete panes.dataset.detailOpen;
           detail.replaceChildren();
@@ -763,23 +796,27 @@ export function createHistoryView(ctx, memo) {
           ],
         },
       ),
-      field(
-        "Scope",
-        memo.scope,
-        (value) => {
-          memo.scope = value;
-          reset();
-        },
-        {
-          options: [
-            { value: "", label: "Whole project" },
-            ...ctx.client.state.items.map((item) => ({
-              value: item.id,
-              label: partLabel(item, item.name),
-            })),
-          ],
-        },
-      ),
+      ...(part
+        ? [node("strong", partLabel(part, part.name))]
+        : [
+            field(
+              "Scope",
+              memo.scope,
+              (value) => {
+                memo.scope = value;
+                reset();
+              },
+              {
+                options: [
+                  { value: "", label: "Whole project" },
+                  ...ctx.client.state.items.map((item) => ({
+                    value: item.id,
+                    label: partLabel(item, item.name),
+                  })),
+                ],
+              },
+            ),
+          ]),
       field(
         "Type",
         memo.mode === "archive" ? memo.archiveType : memo.type,
@@ -822,7 +859,7 @@ export function createHistoryView(ctx, memo) {
       button(
         "Clear Filters",
         () => {
-          memo.scope = "";
+          memo.scope = ctx.partsView ? ctx.itemId : "";
           memo.type = "all";
           memo.archiveType = "all";
           memo.q = "";
@@ -850,11 +887,16 @@ export async function latestHistory(ctx, container) {
     "/" +
       ctx.projectId +
       "/history?" +
-      new URLSearchParams({ scope: ctx.itemId, type: "activity", limit: "5" }),
+      new URLSearchParams({
+        ...historyScope(ctx, ctx.itemId),
+        type: "activity",
+        limit: "5",
+      }),
   );
   for (const entry of result.entries)
-    container.append(
-      entryCard(entry, () => ctx.openHistory(ctx.itemId, entry.id)),
-    );
+    if (inHistoryScope(ctx, entry))
+      container.append(
+        entryCard(entry, () => ctx.openHistory(ctx.itemId, entry.id)),
+      );
   return result.total;
 }

@@ -13,6 +13,22 @@ import { partHelp } from "./part-help.js";
 import { node } from "./workshop-ui.js";
 import { savedPartView, configurationView } from "./project-information.js";
 
+// Project history can include changes to children. The Parts editor keeps
+// every query, including secondary panes, on its selected definition.
+export function historyScope(ctx, scope) {
+  if (!ctx.partsView) return { scope };
+  if (!ctx.itemId) throw Error("Choose a part to view its history.");
+  return { scope: ctx.itemId, itemOnly: "1" };
+}
+export function inHistoryScope(ctx, row) {
+  return (
+    !ctx.partsView ||
+    (!!ctx.itemId &&
+      row.item_id === ctx.itemId &&
+      (!row.project_id || row.project_id === ctx.projectId))
+  );
+}
+
 export function partHistoryPrompt(
   ctx,
   item,
@@ -27,6 +43,7 @@ export function partHistoryPrompt(
     onComplete = () => {},
   } = {},
 ) {
+  if (ctx.partsView && item.id !== ctx.itemId) return;
   let token = expectedRevision;
   const projectId = ctx.projectId;
   const archiveLabel = item.is_assembly
@@ -86,7 +103,9 @@ export function partHistoryPrompt(
           token,
         );
         const refreshed = archive
-          ? await ctx.openArchive()
+          ? ctx.partsView
+            ? await ctx.openHistory(item.id, null, "archive")
+            : await ctx.openArchive()
           : await ctx.refresh();
         if (refreshed === false)
           throw Error(
@@ -225,6 +244,7 @@ export function partHistoryPrompt(
 }
 
 export function editSavedRevision(ctx, event, files, trigger, onSaved) {
+  if (!inHistoryScope(ctx, event)) return;
   const projectId = ctx.projectId,
     initialDetails = event.payload.entryDetails || {},
     path = "/history/" + event.id;
@@ -318,7 +338,7 @@ export async function partRevisions(
     more.disabled = true;
     try {
       const query = new URLSearchParams({
-          scope: item.id,
+          ...historyScope(ctx, item.id),
           type: "revisions",
           limit: "50",
           ...(cursor ? { cursor } : {}),
@@ -330,7 +350,7 @@ export async function partRevisions(
       section.setCount(result.total);
       initialLoaded = true;
       for (const event of result.entries) {
-        if (seen.has(event.id)) continue;
+        if (!inHistoryScope(ctx, event) || seen.has(event.id)) continue;
         seen.add(event.id);
         const title = revisionEventTitle(event) || "Earlier copy",
           entry = window.BSUI.section({ title, role: "part-revision" }),
@@ -359,6 +379,8 @@ export async function partRevisions(
             const saved = await ctx.client.request(
               "/" + ctx.projectId + "/history/" + event.id,
             );
+            if (!inHistoryScope(ctx, saved.event))
+              throw Error("This revision belongs to a different part.");
             const render = (current, files) => {
               const edit = window.BSUI.button("Edit revision", () =>
                 editSavedRevision(ctx, current, files, edit, render),

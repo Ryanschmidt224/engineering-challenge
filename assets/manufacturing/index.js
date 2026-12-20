@@ -37,6 +37,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     itemSupply(item, selection) !== "made"
   )
     return document.createDocumentFragment();
+  // A placement's demand is not a default production quantity for the part.
+  // Preserve saved estimates, reorder settings and work order quantities.
+  if (ctx.partsView) occurrence = { ...occurrence, quantity: 1 };
   const draft = manufacturingSession(ctx, item);
   const resume = resumeWorkflow(ctx);
   const setupOnly = !!draft.plan.workOrders;
