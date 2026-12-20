@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-const origin = "http://127.0.0.1:4173";
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
 const op = (title, assignee, extra = {}) => ({
@@ -10,7 +9,7 @@ const op = (title, assignee, extra = {}) => ({
   details: [],
   ...extra,
 });
-async function setup({ request, context }) {
+async function setup({ request, context, origin }) {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
   ).json();
@@ -89,10 +88,13 @@ test("private invitation, two projects, a vendor handoff and revocation across i
   context,
   request,
   page,
+  baseURL,
 }, testInfo) => {
+  const origin = new URL(baseURL).origin;
   const { team, wes, part, mill, coat, inspect } = await setup({
     context,
     request,
+    origin,
   });
   const ownerTasks = async () =>
     (await context.request.get("/api/tasks")).json();
@@ -118,13 +120,21 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await user.goto("/project.html");
     await expect(user).toHaveURL(/\/tasks\.html$/);
     await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await user.goto("/tasks.html?view=changes&sent=1&person=" + wes.id);
+    await expect(user.getByText(/Base plate$/)).toBeVisible();
     await expect(user.getByRole("navigation")).toHaveCount(0);
+    await expect(
+      user.getByRole("link", { name: "Change requests" }),
+    ).toHaveCount(0);
     await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
     for (const path of [
       "/api/team",
       part.base + "/state",
       "/api/workshop",
       "/api/project-engine/settings",
+      "/api/project-engine/responsibilities",
+      "/api/project-engine/changes",
+      part.base + "/items/" + part.itemId + "/changes",
     ]) {
       expect((await member.get(path)).status()).toBe(401);
     }

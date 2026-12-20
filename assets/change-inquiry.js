@@ -1,5 +1,6 @@
 import { beginActivity } from "./activity-feedback.js";
 import { changeHref, personName } from "./change-client.js";
+import { fileDropTarget } from "./file-selection.js";
 import { readControl } from "./part-page-mode.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { revisionLetter } from "./project-presentation.js";
@@ -36,7 +37,6 @@ function photos(label) {
   return row;
 }
 const value = (row) => inputOf(row).value.trim();
-const selectedFiles = (row) => [...inputOf(row).files];
 function reveal(title, ...nodes) {
   const details = node("details");
   details.append(node("summary", title), ...nodes);
@@ -72,144 +72,147 @@ function editor(onSave) {
   return { form, error, submit };
 }
 
-function recipientEditor(scope, person, shared) {
-  const root = node("fieldset", "", "ui-editor-group"),
-    rows = new Set();
-  root.append(node("legend", person.name));
-  const add = button("Add another question", () => addQuestion(true), "quiet");
-  const fromTask = new URLSearchParams(location.search).get("opId");
-  const suggested = scope.operations.filter(
-    (row) => (row.ownerId || row.assigneeId) === person.id,
-  );
-  const preferred =
-    scope.operations.find((row) => row.id === fromTask) ||
-    (suggested.length === 1 ? suggested[0] : null);
-  root.append(add);
-  function addQuestion(extra) {
-    const block = node("div");
-    const operation = input(
-      "Operation",
-      extra ? "" : preferred?.id || "",
-      "text",
-      [
-        { value: "", label: "General" },
-        ...scope.operations.map((row, i) => ({
-          value: row.id,
-          label: i + 1 + ". " + row.title,
-        })),
-      ],
-    );
-    const question = input("Question for " + person.name, "", "textarea");
-    const dimensions = input(
-      "Dimensions or detail",
-      "",
-      "textarea",
-      null,
-      1000,
-    );
-    const images = photos("Marked images for " + person.name);
-    const field = inputOf(question);
-    if (!extra) field.placeholder = "Uses the shared question if left blank";
-    block.append(operation, question, dimensions, images);
-    const entry = () => {
-      const text = value(question) || (!extra ? value(shared) : "");
-      if (!text) {
-        field.focus();
-        throw Error("Enter a question for " + person.name + ".");
-      }
-      return {
-        personId: person.id,
-        opId: value(operation) || null,
-        question: text,
-        dimensions: value(dimensions),
-        fileIds: selectedFiles(images),
+// Attachments belong to the inquiry. Keep them local until Send, even
+// when the recipient selection changes or a save needs to be retried.
+function inquiryImages() {
+  const row = photos("Images (optional)");
+  const picker = inputOf(row);
+  const list = node("div");
+  const files = new Set();
+  const warning = node("span");
+  warning.setAttribute("role", "alert");
+  function add(batch) {
+    if (picker.disabled) return;
+    warning.textContent = "";
+    if (files.size + batch.length > 20) {
+      warning.textContent = "Choose up to 20 images.";
+      return;
+    }
+    if (
+      batch.some(
+        (file) =>
+          !file.size ||
+          file.size > 20 * 1024 * 1024 ||
+          !picker.accept.split(",").includes(file.type),
+      )
+    ) {
+      warning.textContent = "Choose image files up to 20 MB each.";
+      return;
+    }
+    for (const file of batch) {
+      if (files.has(file)) continue;
+      files.add(file);
+      const preview = node("img");
+      preview.alt = "";
+      const url = URL.createObjectURL(file);
+      preview.onload = preview.onerror = () => {
+        URL.revokeObjectURL(url);
+        if (!preview.naturalWidth) preview.remove();
       };
-    };
-    rows.add(entry);
-    if (extra)
-      block.append(
-        button(
-          "Remove question",
-          () => {
-            rows.delete(entry);
-            block.remove();
-          },
-          "quiet",
-        ),
+      preview.src = url;
+      const remove = button(
+        "Remove",
+        () => {
+          files.delete(file);
+          pending.remove();
+          warning.textContent = "";
+        },
+        "quiet",
       );
-    add.before(block);
-    if (extra) field.focus();
+      remove.setAttribute("aria-label", "Remove " + file.name);
+      const pending = node("div", "", "inquiry-pending-image");
+      pending.append(preview, node("span", file.name), remove);
+      list.append(pending);
+    }
   }
-  addQuestion(false);
-  return { root, questions: () => Array.from(rows, (collect) => collect()) };
+  const drop = readControl(
+    fileDropTarget(add, {
+      label: "Drop or paste inquiry images",
+      text: "Drop images or paste a screenshot",
+      onEmpty: () => {
+        warning.textContent = "Choose an image or paste a screenshot.";
+      },
+    }),
+  );
+  picker.hidden = true;
+  picker.onchange = () => {
+    add(Array.from(picker.files));
+    picker.value = "";
+  };
+  const controls = node("div");
+  controls.append(
+    picker,
+    button("Add image", () => picker.click()),
+    drop,
+    warning,
+    list,
+  );
+  row.append(controls);
+  return { row, files };
 }
 
 export function inquiryForm(scope, onSave, onCancel) {
   const { form, error, submit } = editor(onSave);
   const what = input("Proposed change", "", "textarea");
   const why = input("Reason (optional)", "", "textarea");
-  const shared = input("Shared question (optional)", "", "textarea");
+  const question = input("Question (optional)", "", "textarea");
   inputOf(what).required = true;
-  inputOf(shared).placeholder =
-    "Use one question for everyone or enter a separate question below.";
+  inputOf(question).placeholder =
+    "Leave blank to send the proposed change on its own.";
+  const fromTask = new URLSearchParams(location.search).get("opId");
+  const operation = input(
+    "Operation",
+    scope.operations.find((op) => op.id === fromTask)?.id || "",
+    "text",
+    [
+      { value: "", label: "General" },
+      ...scope.operations.map((op, i) => ({
+        value: op.id,
+        label: i + 1 + ". " + op.title,
+      })),
+    ],
+  );
+  const dimensions = input(
+    "Dimensions or detail (optional)",
+    "",
+    "textarea",
+    null,
+    1000,
+  );
+  const images = inquiryImages();
   const recipients = node("fieldset", "", "ui-editor-group");
-  const chosen = node("div"),
-    members = [];
+  const members = [];
   const selectAll = checkbox("Select all", false, (checked) => {
-    for (const member of members) {
-      member.box.checked = checked;
-      member.toggle();
-    }
+    for (const member of members) member.box.checked = checked;
   });
   const all = readControl(selectAll.firstChild);
   recipients.append(node("legend", "Send to"), selectAll);
-  function count() {
-    const n = members.filter((member) => member.box.checked).length;
-    all.checked = !!n && n === members.length;
-    all.indeterminate = n > 0 && !all.checked;
-  }
+  const selected = () =>
+    members.filter(({ box }) => box.checked).map(({ id }) => id);
   for (const person of scope.people.filter((row) => !row.archived)) {
     const selector = checkbox(person.name, false, () => {
-      toggle();
-      count();
+      const count = selected().length;
+      all.checked = !!count && count === members.length;
+      all.indeterminate = count > 0 && !all.checked;
     });
-    const box = readControl(selector.firstChild);
-    let entry;
-    function toggle() {
-      if (box.checked && !entry) {
-        entry = recipientEditor(scope, person, shared);
-        chosen.append(entry.root);
-      }
-      if (entry) {
-        entry.root.hidden = !box.checked;
-        entry.root.disabled = !box.checked;
-      }
-    }
-    members.push({
-      box,
-      toggle,
-      questions: () => (box.checked ? entry.questions() : []),
-    });
+    members.push({ id: person.id, box: readControl(selector.firstChild) });
     recipients.append(selector);
   }
   function payload() {
-    const questions = members.flatMap((member) => member.questions());
+    const people = selected();
     if (!value(what)) throw Error("Describe the proposed change.");
-    if (!questions.length) throw Error("Choose at least one person.");
-    if (questions.length > 50)
-      throw Error("Send up to 50 questions at a time.");
-    const images = questions.flatMap((q) => q.fileIds);
-    if (images.length > 20) throw Error("Choose up to 20 marked images.");
-    if (
-      images.some(
-        (file) =>
-          !file.size ||
-          file.size > 20 * 1024 * 1024 ||
-          !file.type.startsWith("image/"),
-      )
-    )
-      throw Error("Choose image files up to 20 MB each.");
-    return { action: "inquiry", what: value(what), why: value(why), questions };
+    if (!people.length) throw Error("Choose at least one person.");
+    if (people.length > 50) throw Error("Choose up to 50 people.");
+    return {
+      action: "inquiry",
+      what: value(what),
+      why: value(why),
+      question: value(question) || value(what),
+      opId: value(operation) || null,
+      dimensions: value(dimensions),
+      fileIds: [...images.files],
+      recipients: people,
+    };
   }
   const send = button("Send inquiry", () => form.requestSubmit(), "primary");
   form.onsubmit = (event) => {
@@ -222,14 +225,16 @@ export function inquiryForm(scope, onSave, onCancel) {
     node("h3", "Change inquiry"),
     node(
       "p",
-      "Replies are optional. An inquiry leaves revisions and production unchanged.",
+      "Everyone selected gets the same inquiry. Replies are optional and leave production unchanged.",
       "muted",
     ),
     what,
+    question,
     why,
-    shared,
+    ...(scope.operations.length ? [operation] : []),
+    dimensions,
+    images.row,
     recipients,
-    chosen,
     error,
     footer,
   );
@@ -501,10 +506,10 @@ function history(scope, question, events) {
     operation(scope, question),
     statusNames[question.state],
   ];
-  card.append(
-    node("h3", title.join(" · ")),
-    node("p", question.question, "inquiry-text"),
-  );
+  card.append(node("h3", title.join(" · ")));
+  // Older inquiries can have a different prompt and image for each person.
+  if (question.question)
+    card.append(node("p", question.question, "inquiry-text"));
   if (question.dimensions)
     card.append(node("p", question.dimensions, "inquiry-text"));
   marked(scope, card, question.fileIds, true);
@@ -563,6 +568,8 @@ function fullRecord(scope, record, { participantId, onSave, full }) {
     ["Part owner", personName(scope, scope.ownerId)],
     ["Revision at inquiry", identity(scope, record)],
     ["Proposed change", opening?.what || record.what],
+    ["Question", opening?.question !== opening?.what && opening?.question],
+    ["Dimensions or detail", opening?.dimensions],
     ["Reason", opening?.why ?? record.why],
     ["Replies", answered + " of " + record.questions.length + " answered"],
     ["Closed by", closing && author(closing)],
@@ -571,7 +578,8 @@ function fullRecord(scope, record, { participantId, onSave, full }) {
   for (const [label, item] of facts)
     if (item) info.append(window.BSUI.fieldRow(label, item).root);
   details.append(info);
-  marked(scope, details, opening?.fileIds ?? record.fileIds, true);
+  if (full || !opening?.question)
+    marked(scope, details, opening?.fileIds ?? record.fileIds, true);
   const active = record.kind === "inquiry" && record.state === "open";
   for (const question of record.questions) {
     const entry = history(scope, question, record.history);
@@ -622,7 +630,7 @@ export function inquiryView(
 ) {
   if (full) return fullRecord(scope, record, { participantId, onSave, full });
   const question = record.questions.find((q) => q.id === questionId);
-  if (!question) return node("p", "Choose a question from My questions.");
+  if (!question) return node("p", "Choose a question in My Work.");
   const root = node("section", "", "inquiry-focus");
   const heading = node("div", "", "inquiry-heading");
   const part = node("a", scope.part_number);
@@ -637,17 +645,19 @@ export function inquiryView(
   const last = question.messages.at(-1);
   const direct =
     question.nextId === participantId && ["ask", "info"].includes(last?.answer);
-  body.append(
-    node("h2", direct ? last.note : question.question, "inquiry-text"),
-  );
+  const opening = record.history[0];
+  const prompt = opening.question ? opening : question;
+  body.append(node("h2", direct ? last.note : prompt.question, "inquiry-text"));
+  if (opening.question && opening.what !== opening.question)
+    body.append(node("p", opening.what, "inquiry-text"));
   if (direct) {
-    body.append(node("p", question.question, "muted inquiry-text"));
+    body.append(node("p", prompt.question, "muted inquiry-text"));
     if (last.alternative)
       body.append(readValue("Proposed alternative", last.alternative));
   }
-  if (question.dimensions)
-    body.append(node("p", question.dimensions, "inquiry-text"));
-  marked(scope, body, question.fileIds);
+  if (prompt.dimensions)
+    body.append(node("p", prompt.dimensions, "inquiry-text"));
+  marked(scope, body, prompt.fileIds);
   if (last?.answer === "response" && participantId === question.personId) {
     const clarification = node("div", "", "inquiry-reply");
     clarification.append(

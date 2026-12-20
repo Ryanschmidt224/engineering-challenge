@@ -44,6 +44,7 @@ test("part owner returns and declines, requester resubmits, concerns and actions
     changes.getByLabel(name, { exact: true }).fill(text, { timeout: 4000 });
   await page.getByRole("button", { name: "Done editing", exact: true }).click();
   await openDetails(changes);
+  await click("New entry");
   await click("Request change");
   await fill("Requested change", "Shorten shaft");
   await fill("Why", "Clear retaining ring");
@@ -115,7 +116,7 @@ test("inquiry can close and convert without losing its discussion, linked reques
   await page.goto(partHref(part) + "&newChange=inquiry");
   await changes.getByLabel("Proposed change").fill("Reduce bore");
   await changes.getByLabel("Reason (optional)").fill("New shaft");
-  await changes.getByLabel("Shared question (optional)").fill("Check the fit?");
+  await changes.getByLabel("Question (optional)").fill("Check the fit?");
   await changes.getByRole("checkbox", { name: "Wyatt" }).check();
   await click("Send inquiry");
   await click("Close inquiry");
@@ -131,8 +132,10 @@ test("inquiry can close and convert without losing its discussion, linked reques
   await log.getByLabel("Discussion or decision").fill("No change to fixture.");
   await log.getByRole("button", { name: "Save conversation" }).click();
   await expect(
-    page.locator('[data-section="part-conversations"]'),
-  ).toContainText("No change to fixture.");
+    changes
+      .locator("[data-topic-notes]")
+      .getByText("No change to fixture.", { exact: true }),
+  ).toBeVisible();
   await click("Convert to change");
   await expect(changes.getByLabel("What changed")).toHaveValue("Reduce bore");
   await click("Initiate change");

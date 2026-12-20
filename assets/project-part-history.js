@@ -320,6 +320,13 @@ export function editSavedRevision(ctx, event, files, trigger, onSaved) {
   });
 }
 
+export function revisionsHistory() {
+  return window.BSUI.section({
+    title: "Revisions / History",
+    role: "revisions-history",
+  });
+}
+
 export async function partRevisions(
   ctx,
   item,

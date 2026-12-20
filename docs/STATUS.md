@@ -2,11 +2,11 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
-[Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **Tasks → My questions** or **Tasks → Changes**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
+[Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **My Work → Questions** or **My Work → Change requests**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
 
 [Released revisions](PART_RELEASES.md) stay available while the next draft changes. Use **Revisions / History** on the original part to release a design or log a conversation. New production on an issued design requires its own operation reviews. Existing orders keep their saved versions. Earlier draft letters stay unchanged.
 
-**Tasks → My Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
+**My Work → Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
 
 In Projects, click a project number or name to open it. Click elsewhere in its row to select it for preview. New projects use their permanent project number followed by a hyphen unless a custom prefix is selected. Standard numbering reserves 000 for the main assembly and 001–099 for subassemblies. Parts start at 100. Extended numbering uses 0000, 0001–0999 and 1000 onward. Older four-digit padding keeps its original ranges. General items use IT1000 onward. Manual numbers remain available.
 
@@ -16,7 +16,7 @@ Item numbers and names in Parts, part references in Knowledge, Open part in inve
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. Knowledge combines lessons, references and calculators.
+Parts, Projects, My Work and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. Knowledge combines lessons, references and calculators.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 

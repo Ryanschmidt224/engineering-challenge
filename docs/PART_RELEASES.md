@@ -8,7 +8,7 @@ An open [formal change](PART_CHANGES.md) requires an owner decision. Accepted ch
 
 ## What production sees
 
-- Select **Released A** from Parts or the part header for the read-only version. Follow **Open working draft** to resume editing. **Log conversation** records a discussion or decision with its date, participants, source link, next step and the release in effect. It leaves the approval state unchanged.
+- Select **Released A** from Parts or the part header for the read-only version. Follow **Open working draft** to resume editing. **New entry → Log conversation** records a discussion or decision with its date, participants, source link, next step and the release in effect. It leaves the approval state unchanged.
 - Each release captures the configuration, BOM, assembly instructions, manufacturing setup, referenced templates, drawings and files. A released subassembly keeps the child versions and quantities it used. An unreleased component is labeled **Draft**. Review those components separately. Releasing an assembly never issues a release for its children.
 - Supply a separate copy of each live CAD, software or operation document. Use a ZIP for a folder. Include the actual issued version of any additional CAM or firmware files. Up to 20 additional files of 20 MB each are allowed. The site retains the supplied bytes and digest. The engineer checks that the contents match the intended model. Vendor sends and live downloads remain separate records.
 - A new project use of a released original takes the issued design. An existing project use keeps its saved revision. A saved design whose details differ from the issued version cannot authorize a production order based on its letter alone.

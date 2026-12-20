@@ -213,3 +213,45 @@ test("page by discussion date without duplicate or missing same-day notes", asyn
     22,
   );
 });
+
+test("a discussion stays linked after conversion and cannot reference a change on another part", async (t) => {
+  const f = await fixture(t);
+  const other = await f.add("Separate pin");
+  const route = "/items/" + f.itemId + "/changes";
+  const { personId } = ok(await f.call(route));
+  const { changeId } = ok(
+    await f.call(route, "POST", {
+      action: "inquiry",
+      what: "Narrow the slot",
+      question: "Does the pin still fit?",
+      recipients: [personId],
+    }),
+  );
+  assert.equal(
+    (await f.call(path(other.itemId), "POST", { ...note, changeId })).status,
+    409,
+  );
+  assert.equal(
+    (await f.log({ ...note, changeId: crypto.randomUUID() })).status,
+    409,
+  );
+  ok(
+    await f.log({
+      ...note,
+      changeId,
+      sourceUrl: "https://example.test/discussion",
+    }),
+  );
+  ok(
+    await f.call(route, "POST", {
+      changeId,
+      action: "convert",
+      what: "Narrow the slot",
+      why: "Allow for the pin",
+    }),
+  );
+  const { entries } = await f.list();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].payload.changeId, changeId);
+  assert.equal(ok(await f.call(route)).records[0].id, changeId);
+});

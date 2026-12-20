@@ -21,6 +21,21 @@ export async function logConversation(db, input, project, id, data, owner) {
   if (await statement(db, "SELECT 1 WHERE " + pinned, project.id, id).first())
     throw new CommandConflict("Open the original part to log a conversation.");
 
+  // A conversation can summarize only a thread on this exact original.
+  // An editable source URL on its own never grants access or approval.
+  if (
+    data.changeId != null &&
+    (!uuid(data.changeId) ||
+      !(await statement(
+        db,
+        "SELECT 1 FROM engine_events WHERE project_id=? AND item_id=? AND type='part_change' AND json_extract(payload,'$.changeId')=? LIMIT 1",
+        project.id,
+        id,
+        data.changeId,
+      ).first()))
+  )
+    throw new CommandConflict("Choose a change on this part to summarize.");
+
   const date = normalizeRecordDate(data.date);
   // The editor supplies getTimezoneOffset() for the selected local date.
   // Use the last issued revision that day, even when the note is entered later.
@@ -49,6 +64,7 @@ export async function logConversation(db, input, project, id, data, owner) {
     participants: text(data.participants, 500, "Participants"),
     nextStep: text(data.nextStep, 1000, "Next step"),
     sourceUrl,
+    ...(data.changeId && { changeId: data.changeId }),
     source: { id, name: item.name, part_number: item.part_number },
     draftLevel: item.revision_level,
     release: current

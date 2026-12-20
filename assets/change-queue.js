@@ -33,7 +33,7 @@ export function questionRows(scopes, personId) {
         const prompt =
           addressed && ["ask", "info"].includes(last?.answer)
             ? last.note
-            : question.question;
+            : (record.history?.[0]?.question ?? question.question);
         rows.push({
           scope,
           record,
@@ -58,6 +58,115 @@ const notices = {
   accepted: "Accepted into draft",
   released: "Released",
 };
+
+export const sentLabels = {
+  questions: {
+    open: "Waiting for replies",
+    answered: "Answered",
+    closed: "Closed",
+  },
+  changes: {
+    open: "Action needed",
+    waiting: "Waiting",
+    declined: "Request declined",
+    released: "Released",
+  },
+};
+
+function nextPerson(scope, ids) {
+  const people = [...new Set(ids.filter(Boolean))];
+  const name = scope.people?.find((person) => person.id === people[0])?.name;
+  return (
+    name && (people.length === 1 ? name : name + " +" + (people.length - 1))
+  );
+}
+
+function sentInquiry(scope, record, personId) {
+  const pending = record.questions.filter((q) => q.state !== "answered");
+  const total = record.questions.length;
+  const status =
+    record.state === "closed" ? "closed" : pending.length ? "open" : "answered";
+  const next = pending.map((q) => q.nextId);
+  let label = total - pending.length + " of " + total + " answered";
+  if (status === "open") {
+    const name = nextPerson(scope, next);
+    if (next.includes(personId)) label += " · Reply requested from you";
+    else if (name) label += " · Awaiting " + name;
+  }
+  const prompt =
+    record.history?.[0]?.question ||
+    record.what ||
+    record.questions[0]?.question;
+  return { status, label, prompt };
+}
+
+function sentRequest(scope, record, personId) {
+  const prompt = record.what;
+  if (record.state === "declined" || record.state === "released")
+    return { status: record.state, label: notices[record.state], prompt };
+  const concerns = record.concerns.filter((row) => !row.resolution);
+  const actions = record.actions.filter(
+    (row) => !row.done && row.due === "release",
+  );
+  let step, next;
+  if (record.state === "details") {
+    step = "Provide details";
+    next = [record.requesterId];
+  } else if (record.state === "requested") {
+    step = "Review request";
+    next = [scope.ownerId];
+  } else if (concerns.length) {
+    step = "Review concern";
+    next = concerns.map((row) => row.reviewerId);
+  } else if (actions.length) {
+    step = "Complete release actions";
+    next = actions.map((row) => row.personId);
+  } else {
+    step = "Review release checklist";
+    next = [scope.ownerId];
+  }
+  const mine = next.includes(personId);
+  const name = mine ? null : nextPerson(scope, next);
+  return {
+    status: mine ? "open" : "waiting",
+    label: [notices[record.state], name, step].filter(Boolean).join(" · "),
+    prompt,
+  };
+}
+
+// The part overview and Sent use the same next step. On the part, name
+// the person responsible even when that person is recording the change.
+export function threadSummary(scope, record, personId) {
+  return record.kind === "inquiry"
+    ? sentInquiry(scope, record, personId)
+    : sentRequest(scope, record, personId);
+}
+
+// Sent tracks one original thread, even when it was converted or resubmitted.
+// Only participants who actually sent it belong here. A handoff to somebody
+// else changes the next action, never the author. Omit a specific question
+// and operation so the link opens the entire thread on its original part.
+export function sentRows(scopes, personId, view) {
+  const kind = view === "questions" ? "inquiry" : "change";
+  const rows = [];
+  for (const scope of scopes)
+    for (const record of scope.records) {
+      if (record.kind !== kind) continue;
+      if (
+        (record.originalRequesterId || record.requesterId) !== personId &&
+        !record.history?.some(
+          (event) =>
+            event.participantId === personId &&
+            (event.action === "convert" || event.action === "resubmit"),
+        )
+      )
+        continue;
+      const summary = threadSummary(scope, record, personId);
+      rows.push({ scope, record, ...summary });
+    }
+  return sorted(rows);
+}
+
 export function changeRows(scopes, personId) {
   const rows = [];
   for (const scope of scopes)

@@ -101,7 +101,7 @@ async function setup({ request, context, baseURL }) {
       snapshot.partId +
       "&from=parts&newChange=inquiry&person=" +
       requester,
-    create: () =>
+    create: (questions = [{ personId: wyatt, opId, question, dimensions }]) =>
       write(
         path + "/changes",
         {
@@ -110,14 +110,14 @@ async function setup({ request, context, baseURL }) {
           why,
           participantId: requester,
           routingVersion: snapshot.routingVersion,
-          questions: [{ personId: wyatt, opId, question, dimensions }],
+          questions,
         },
         snapshot.revision,
       ),
   };
 }
 
-test("targeted questions, image isolation and correcting a one-click reply", async ({
+test("one image and message before choosing people, separate replies and corrections", async ({
   page,
   request,
   context,
@@ -130,16 +130,24 @@ test("targeted questions, image isolation and correcting a one-click reply", asy
   const form = page.locator("form.inquiry-form");
   await form.getByLabel("Proposed change").fill(what);
   await form.getByLabel("Reason (optional)").fill(why);
-  await form.getByLabel("Shared question (optional)").fill(second);
+  await form.getByLabel("Question (optional)").fill(question);
+  await form.getByLabel("Dimensions or detail").fill(dimensions);
+  await form.getByLabel("Operation").selectOption(f.opId);
+  const file = form.getByLabel("Images (optional)");
+  await expect(button(form, "Add image")).toBeVisible();
+  await file.setInputFiles([png("fixture"), png("wrong")]);
+  await button(form, "Remove wrong.png").click();
+  await button(form, "Send inquiry").click();
+  await expect(form).toContainText("Choose at least one person");
+  const everyone = form.getByRole("checkbox", { name: "Select all" });
+  await everyone.check();
+  await everyone.uncheck();
   await form.getByRole("checkbox", { name: "Wyatt" }).check();
   await form.getByRole("checkbox", { name: "Wes" }).check();
-  const mill = form.getByRole("group", { name: "Wyatt" });
-  await mill.getByLabel("Question for Wyatt").fill(question);
-  await mill.getByLabel("Dimensions or detail").fill(dimensions);
-  await mill
-    .getByLabel("Marked images for Wyatt")
-    .setInputFiles(png("fixture"));
-  await form.getByLabel("Marked images for Wes").setInputFiles(png("gauge"));
+  await expect(form.locator("input[type=file]")).toHaveCount(1);
+  await expect(form.locator(".inquiry-pending-image img")).toHaveCount(1);
+  await expect(form.getByLabel("Question (optional)")).toHaveValue(question);
+  await expect(form.getByText("Add another question")).toHaveCount(0);
   await button(form, "Send inquiry").click();
   await expect(page.locator(".inquiry-record")).toContainText(question);
   const initial = await f.scope();
@@ -148,35 +156,40 @@ test("targeted questions, image isolation and correcting a one-click reply", asy
   const fixture = original.questions.find((q) => q.personId === f.wyatt);
   const gauge = original.questions.find((q) => q.personId === f.wes);
   expect(fixture.opId).toBe(f.opId);
-  expect(fixture.fileIds).toHaveLength(1);
-  expect(gauge.fileIds).toHaveLength(1);
-  expect(gauge.fileIds[0]).not.toBe(fixture.fileIds[0]);
-
+  expect(gauge.opId).toBe(f.opId);
+  expect(original.fileIds).toHaveLength(1);
+  const image = new RegExp(original.fileIds[0]);
+  expect(original.history[0]).toMatchObject({
+    question,
+    dimensions,
+    fileIds: original.fileIds,
+  });
+  const record = page.locator(".inquiry-record");
+  await expect(record.getByText(question, { exact: true })).toHaveCount(1);
+  await expect(record.locator("img")).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
+  await openQuestion(page, f.wes, question);
+  await expect(page.locator(".inquiry-body")).toContainText(what);
+  await expect(page.locator(".inquiry-body img")).toHaveAttribute("src", image);
   await openQuestion(page, f.wyatt, question);
   const body = page.locator(".inquiry-body");
   const expand = page.getByText("View full inquiry", { exact: true });
   const zoom = button(page, "Enlarge marked detail 1");
   await expect(body).toContainText(dimensions);
   await expect(page.locator(".inquiry-heading")).toContainText("Mill");
-  await expect(page.getByText(second, { exact: true })).toBeHidden();
+  await expect(body).toContainText(what);
+  await expect(page.locator(".inquiry-body")).not.toContainText("Wes");
   await expect(page.getByText(why, { exact: true })).toBeHidden();
   await expect(zoom).toHaveCount(1);
-  await expect(zoom.locator("img")).toHaveAttribute(
-    "src",
-    new RegExp(fixture.fileIds[0]),
-  );
+  await expect(zoom.locator("img")).toHaveAttribute("src", image);
   await zoom.click();
   const dialog = page.getByRole("dialog", { name: "Full-screen photo" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator("img")).toHaveAttribute(
-    "src",
-    new RegExp(fixture.fileIds[0]),
-  );
+  await expect(dialog.locator("img")).toHaveAttribute("src", image);
   await expect(button(dialog, "Next photo")).toHaveCount(0);
   await button(dialog, "Close full-screen photo").click();
   await expand.click();
-  await expect(page.getByText(second, { exact: true })).toBeVisible();
+  await expect(page.locator(".inquiry-record")).toContainText("Wes");
   await expect(page.getByText(why, { exact: true })).toBeVisible();
   await expand.click();
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
@@ -253,7 +266,7 @@ test("clarifications return to the original recipient before answering", async (
   ]);
 });
 
-test("a follow-up, a closing note and a converted inquiry preserve each question", async ({
+test("a targeted follow-up, closing note and conversion preserve the shared inquiry", async ({
   page,
   request,
   context,
@@ -264,24 +277,24 @@ test("a follow-up, a closing note and a converted inquiry preserve each question
   const form = page.locator("form.inquiry-form");
   await form.getByLabel("Proposed change").fill(what);
   await form.getByLabel("Reason (optional)").fill(why);
+  await form.getByLabel("Question (optional)").fill(question);
   await form.getByRole("checkbox", { name: "Wyatt" }).check();
-  const enter = form.getByLabel("Question for Wyatt");
-  await enter.fill(question);
-  await button(form, "Add another question").click();
-  await enter.nth(1).fill(second);
+  await form.getByRole("checkbox", { name: "Wes" }).check();
   await button(form, "Send inquiry").click();
   const detail = page.locator(".inquiry-record");
-  await expect(detail).toContainText(second);
+  await expect(detail).toContainText(question);
   const part = page.url();
-  const first = detail.locator("article").filter({ hasText: question });
+  const first = detail.locator("article").filter({ hasText: "Wyatt" });
   await button(first, "Ask a follow-up").click();
   await first.getByLabel("Follow-up question").fill(more);
   await button(first, "Send question").click();
   await expect(first).toContainText(more);
   await openQuestion(page, f.wyatt, more);
-  await expect(page.getByText(second, { exact: true })).toBeHidden();
+  await expect(page.locator(".inquiry-body")).toContainText(question);
   await button(page.locator(".inquiry-body"), "No impact expected").click();
   await expect(page.getByText("Reply saved.")).toBeVisible();
+  await openQuestion(page, f.wes, question);
+  await expect(page.locator(".inquiry-body")).not.toContainText(more);
   await page.goto(part);
   await expect(detail).toContainText("1 of 2 answered");
   await button(page, "Close inquiry").click();
@@ -302,4 +315,76 @@ test("a follow-up, a closing note and a converted inquiry preserve each question
   expect(current.records).toHaveLength(1);
   expect(current.records[0].kind).toBe("change");
   expect(current.records[0].state).toBe("requested");
+});
+
+test("earlier individual questions remain scoped to their original recipients", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL });
+  await f.create([
+    { personId: f.wyatt, opId: f.opId, question, dimensions },
+    { personId: f.wes, question: second },
+  ]);
+  await openQuestion(page, f.wyatt, question);
+  await expect(page.locator(".inquiry-body")).not.toContainText(second);
+  await page.getByText("View full inquiry", { exact: true }).click();
+  await expect(page.getByText(second, { exact: true })).toBeVisible();
+  await openQuestion(page, f.wes, second);
+  await expect(page.locator(".inquiry-body")).not.toContainText(dimensions);
+});
+
+test("paste an image in read mode before Select all and send a single description", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL });
+  await page.addInitScript(() =>
+    localStorage.setItem("bs-part-page-mode", "view"),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(f.url + "&opId=" + f.opId);
+  const form = page.locator("form.inquiry-form");
+  await expect(form.getByLabel("Operation")).toHaveValue(f.opId);
+  await form.getByLabel("Proposed change").fill(what);
+  await form
+    .getByRole("textbox", { name: "Drop or paste inquiry images" })
+    .evaluate(
+      (el, bytes) => {
+        const data = new DataTransfer();
+        data.items.add(
+          new File([Uint8Array.from(bytes)], "screen.png", {
+            type: "image/png",
+          }),
+        );
+        el.dispatchEvent(
+          new ClipboardEvent("paste", {
+            clipboardData: data,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      },
+      [...png("screen").buffer],
+    );
+  await expect(button(form, "Remove screen.png")).toBeVisible();
+  await form.getByRole("checkbox", { name: "Select all" }).check();
+  expect(await form.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(form, "Send inquiry").click();
+  const detail = page.locator(".inquiry-record");
+  await expect(detail).toContainText(what);
+  await expect(detail.getByText(what, { exact: true })).toHaveCount(1);
+  const current = await f.scope();
+  expect(current.records[0].questions).toHaveLength(
+    current.people.filter((r) => !r.archived).length,
+  );
+  expect(current.records[0].fileIds).toHaveLength(1);
+  await openQuestion(page, f.wyatt, what);
+  await expect(page.locator(".inquiry-body img")).toBeVisible();
 });

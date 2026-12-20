@@ -36,9 +36,12 @@ test("a standalone part keeps a readable Change log in viewing mode", async ({
   const part = await standalonePart(context, request, baseURL);
   await page.goto(partHref(part));
   const log = page.locator('[data-section="part-conversations"]');
-  await openDetails(log);
-  await expect(log).toContainText("No conversations logged.");
-  const create = log.getByRole("button", { name: "Log conversation" });
+  const changes = page.locator('[data-section="part-changes"]');
+  await openDetails(page.locator('[data-section="revisions-history"]'));
+  await expect(log).toBeHidden();
+  const newEntry = changes.getByRole("button", { name: "New entry" });
+  await newEntry.click();
+  const create = changes.getByRole("button", { name: "Log conversation" });
   await create.click();
   const dialog = page.getByRole("dialog", { name: "Log conversation" });
   const decision = dialog.getByLabel("Discussion or decision");
@@ -67,7 +70,11 @@ test("a standalone part keeps a readable Change log in viewing mode", async ({
   await expect(
     log.getByText("Leave the <slot> clear.", { exact: true }),
   ).toBeVisible();
-  await expect(create).toBeHidden();
+  await newEntry.click();
+  await expect(create).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Release for manufacture" }),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - innerWidth,
@@ -82,23 +89,7 @@ test("History links both the conversation and release to the frozen copy", async
   baseURL,
 }) => {
   const part = await standalonePart(context, request, baseURL);
-  const origin = new URL(baseURL).origin;
-  const base = "/api/project-engine/projects/" + part.projectId;
-  const state = await (await context.request.get(base + "/state")).json();
-  let expectedRevision = state.project.revision;
-  async function save(path, data) {
-    const response = await context.request.post(
-      base + "/items/" + part.itemId + path,
-      {
-        headers: { origin },
-        data: { ...data, expectedRevision, operationId: crypto.randomUUID() },
-      },
-    );
-    expect(response.ok(), await response.text()).toBe(true);
-    const value = await response.json();
-    expectedRevision = value.revision;
-    return value;
-  }
+  const { save } = await writer(context, baseURL, part);
   const release = await save("/releases", {
     whatChanged: "Set slot width",
     whyChanged: "Fixture clearance",
@@ -137,4 +128,108 @@ test("History links both the conversation and release to the frozen copy", async
   await expect(page.locator(".part-release-view")).toContainText(
     "Current release",
   );
+});
+
+async function writer(context, baseURL, part) {
+  const origin = new URL(baseURL).origin;
+  const base = "/api/project-engine/projects/" + part.projectId;
+  const state = await (await context.request.get(base + "/state")).json();
+  let expectedRevision = state.project.revision;
+  async function save(path, data) {
+    const response = await context.request.post(
+      base + "/items/" + part.itemId + path,
+      {
+        headers: { origin },
+        data: { ...data, expectedRevision, operationId: crypto.randomUUID() },
+      },
+    );
+    expect(response.ok(), await response.text()).toBe(true);
+    const value = await response.json();
+    expectedRevision = value.revision;
+    return value;
+  }
+  return { save, origin, endpoint: base + "/items/" + part.itemId };
+}
+
+test("group each released topic with its summaries once and keep declines separate", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const part = await standalonePart(context, request, baseURL);
+  const { save, origin, endpoint } = await writer(context, baseURL, part);
+  const date = new Date().toISOString().slice(0, 10);
+  const { changeId } = await save("/changes", {
+    action: "request",
+    what: "Relieve sharp edge",
+    why: "Assembly clearance",
+  });
+  const url = partHref(part) + "&change=" + changeId;
+  await save("/conversations", {
+    date,
+    summary: "Old thread link",
+    sourceUrl: origin + url,
+  });
+  await save("/conversations", {
+    date,
+    summary: "Unrelated record",
+    sourceUrl: "https://example.test" + url,
+  });
+  await save("/conversations", { date, summary: "New thread link", changeId });
+  await save("/changes", { action: "accept", changeId });
+  const { checklist } = await (
+    await context.request.get(endpoint + "/changes")
+  ).json();
+  const release = await save("/releases", {
+    occurrenceId: part.occurrenceId,
+    whatChanged: "Increase edge clearance",
+    whyChanged: "Clear the slide",
+    checklist: {
+      version: checklist.version,
+      answers: Object.fromEntries(checklist.rows.map(({ id }) => [id, "no"])),
+      impacts: {},
+    },
+  });
+  await save("/conversations", { date, summary: "Shop confirmed release" });
+  const second = await save("/changes", {
+    action: "request",
+    what: "Extend cut",
+    why: "Trial request",
+  });
+  await save("/changes", {
+    action: "decline",
+    changeId: second.changeId,
+    note: "Keep the contact face",
+  });
+  await page.goto(partHref(part));
+  const history = page.locator('[data-section="revisions-history"]');
+  await openDetails(history);
+  const groups = history.locator(".part-release-list > div");
+  const issued = groups.filter({ hasText: "Increase edge clearance" });
+  await expect(issued).toContainText("Relieve sharp edge");
+  await expect(issued).toContainText("Shop confirmed release");
+  await expect(issued).not.toContainText("Unrelated record");
+  await expect(
+    issued.getByRole("link", { name: "Revision A" }),
+  ).toHaveAttribute("href", new RegExp("release=" + release.releaseId + "$"));
+  const linked = issued.locator(".timeline-linked");
+  await expect(linked).toContainText("Conversations (2)");
+  await openDetails(linked);
+  await expect(linked).toContainText("New thread link");
+  await expect(linked).toContainText("Old thread link");
+  await expect(
+    history.getByText("New thread link", { exact: true }),
+  ).toHaveCount(1);
+  const earlier = groups.filter({ hasText: "No linked release" });
+  await expect(earlier.locator(".change-declined")).toContainText(
+    "Keep the contact face",
+  );
+  await expect(earlier).toContainText("Unrelated record");
+  await earlier.getByRole("link", { name: "Open Extend cut" }).click();
+  const detail = page.locator('[data-section="part-changes"]');
+  await expect(detail).toContainText("Request declined");
+  await expect(
+    detail.getByRole("button", { name: "Resubmit request" }),
+  ).toBeVisible();
 });

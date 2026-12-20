@@ -46,9 +46,8 @@ function route(person, kind) {
 }
 
 export async function showResponsibilities(main) {
-  document.title = "My Responsibilities — Building Schmidt";
   const finish = beginActivity(main, "Loading responsibilities…");
-  const shortcuts = changeShortcuts();
+  const shortcuts = changeShortcuts("responsibilities");
   let data, queue;
   try {
     [data, queue] = await Promise.all([
@@ -80,13 +79,8 @@ export async function showResponsibilities(main) {
     message = node("p", "", "tasks-feedback"),
     body = node("div", "", "responsibilities"),
     board = node("div", "", "responsibility-board"),
-    back = node("a", "Tasks", "ui-button"),
     refresh = button("Refresh", () => location.reload());
-  back.href = "/tasks.html";
-  heading.append(
-    node("h1", "My Responsibilities"),
-    actions(back, shortcuts.questions, shortcuts.changes, refresh),
-  );
+  heading.append(node("h1", "My Work"), refresh);
   error.setAttribute("role", "alert");
   message.setAttribute("role", "status");
   const unavailable = node("p", "", "muted");
@@ -102,7 +96,7 @@ export async function showResponsibilities(main) {
       .join(" · "),
     "muted",
   );
-  main.replaceChildren(heading, signedIn, notice, body);
+  main.replaceChildren(heading, shortcuts.nav, signedIn, notice, body);
   body.append(board);
 
   const filters = node("div", "", "responsibility-filters"),

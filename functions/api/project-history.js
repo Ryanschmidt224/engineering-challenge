@@ -11,8 +11,9 @@ const activitySearch=`CASE
   COALESCE(json_extract(e.payload,'$.record.history[#-1].participantName'),'')||' '||COALESCE(json_extract(e.payload,'$.recordedBy'),json_extract(e.payload,'$.record.history[#-1].recordedByName'),'')||' '||
   COALESCE(json_extract(e.payload,'$.record.history[#-1].note'),'')||' '||
   CASE json_extract(e.payload,'$.action')
-    WHEN 'inquiry' THEN COALESCE((SELECT group_concat(json_extract(q.value,'$.question')||' '||COALESCE(json_extract(q.value,'$.dimensions'),''),' ') FROM json_each(e.payload,'$.record.questions') q),'')
-    WHEN 'reply' THEN COALESCE((SELECT json_extract(q.value,'$.question')||' '||COALESCE(json_extract(q.value,'$.messages[#-1].note'),'')||' '||
+    WHEN 'inquiry' THEN COALESCE(json_extract(e.payload,'$.record.history[0].question')||' '||COALESCE(json_extract(e.payload,'$.record.history[0].dimensions'),''),
+      (SELECT group_concat(json_extract(q.value,'$.question')||' '||COALESCE(json_extract(q.value,'$.dimensions'),''),' ') FROM json_each(e.payload,'$.record.questions') q),'')
+    WHEN 'reply' THEN COALESCE((SELECT COALESCE(json_extract(e.payload,'$.record.history[0].question'),json_extract(q.value,'$.question'))||' '||COALESCE(json_extract(q.value,'$.messages[#-1].note'),'')||' '||
       COALESCE(json_extract(q.value,'$.messages[#-1].work'),'')||' '||COALESCE(json_extract(q.value,'$.messages[#-1].alternative'),'')
       FROM json_each(e.payload,'$.record.questions') q WHERE json_extract(q.value,'$.id')=json_extract(e.payload,'$.record.history[#-1].questionId')),'')
     ELSE '' END

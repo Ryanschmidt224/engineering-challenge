@@ -150,22 +150,19 @@ export function requestForm(
 ) {
   const converting = kind === "convert",
     resubmitting = kind === "resubmit";
+  let command = kind;
   const topic = converting
     ? "Convert inquiry"
     : resubmitting
       ? "Resubmit request"
-      : kind === "initiate"
-        ? "Change initiated"
-        : "Request change";
+      : "Request change";
   const submit = converting
     ? "Initiate change"
     : resubmitting
       ? "Resubmit request"
-      : kind === "initiate"
-        ? "Send change"
-        : "Send request";
+      : "Send request";
   const what = control(
-    kind === "request" || resubmitting ? "Requested change" : "What changed",
+    converting ? "What changed" : "Requested change",
     record?.what,
     { type: "textarea", required: true },
   );
@@ -177,7 +174,7 @@ export function requestForm(
     "image/jpeg,image/png,image/webp,image/gif,image/avif,image/heic,image/heif";
   upload.multiple = true;
   const route = resubmitting ? null : routing(scope, record, opId);
-  const { form, fields } = editor(
+  const { form, fields, button } = editor(
     topic,
     submit,
     () => {
@@ -201,7 +198,7 @@ export function requestForm(
       )
         throw Error("Choose image files up to 20 MB each.");
       return onSave({
-        action: kind,
+        action: command,
         what: what.lastChild.value.trim(),
         why: why.lastChild.value.trim(),
         fileIds,
@@ -233,6 +230,20 @@ export function requestForm(
     link.target = "_blank";
     link.rel = "noopener";
     fields.append(link);
+  }
+  // Change the wording in place so the description, files and assignments
+  // survive a switch. Both paths still go to the owner for review.
+  if (kind === "request" || kind === "initiate") {
+    const update = (checked) => {
+      command = checked ? "initiate" : "request";
+      what.firstChild.textContent = checked
+        ? "What changed"
+        : "Requested change";
+      button.textContent = checked ? "Send change" : "Send request";
+    };
+    const made = toggle("Change already made", kind === "initiate", update);
+    update(made.firstChild.checked);
+    fields.append(made);
   }
   if (converting)
     fields.append(

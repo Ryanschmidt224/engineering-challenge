@@ -1,6 +1,6 @@
 import { checklistEditor } from "./change-checklist.js";
 import { loadChanges, personName } from "./change-client.js";
-import { beginActivity } from "./activity-feedback.js";
+import { appendPartTimeline } from "./part-timeline.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { conversationSection } from "./part-conversations.js";
 import { releaseHref, releaseSource } from "./part-release-status.js";
@@ -299,38 +299,6 @@ export async function releaseDialog(ctx, item, source, trigger) {
   );
 }
 
-function releaseRow(source, row) {
-  const link = node("a", "Released " + revisionLetter(row.level));
-  link.href = releaseHref(source, row.releaseId);
-  const line = node("div", "", "part-release-line"),
-    details = node("div");
-  line.append(
-    link,
-    node(
-      "span",
-      new Date(row.createdAt).toLocaleDateString() + " · " + row.releasedBy,
-      "muted",
-    ),
-  );
-  if (row.imported) line.append(node("strong", "Imported history"));
-  else if (source.release?.releaseId === row.releaseId) {
-    line.append(node("strong", "Current"));
-    const pending = row.operations.filter((op) => !op.approvedAt).length;
-    if (row.operations.length) {
-      const reviews = node(
-        "a",
-        pending
-          ? pending + (pending === 1 ? " review pending" : " reviews pending")
-          : "All operations approved",
-      );
-      reviews.href = link.href + "#operation-reviews";
-      line.append(reviews);
-    }
-  }
-  details.append(line, node("p", row.whatChanged, "part-release-change"));
-  return details;
-}
-
 export function appendReleaseHistory(ctx, item, panel) {
   const source = releaseSource(ctx, item);
   if (ctx.client.state.libraryLinks?.some((row) => row.item_id === item.id))
@@ -343,6 +311,14 @@ export function appendReleaseHistory(ctx, item, panel) {
         () => releaseDialog(ctx, item, source, action),
       );
     action.dataset.pageEdit = "";
+    if (source.release) {
+      const current = node(
+        "a",
+        "Released " + revisionLetter(source.release.level),
+      );
+      current.href = releaseHref(source, source.release.releaseId);
+      line.append(current);
+    }
     line.append(
       node(
         "strong",
@@ -356,26 +332,9 @@ export function appendReleaseHistory(ctx, item, panel) {
       ),
     );
     if (ctx.partId || !ctx.client.state.project.archived_at) block.append(line);
-    panel.body.append(block);
-    const list = node("div", "", "part-release-list");
-    block.append(list);
-    let loaded = false;
-    panel.root.addEventListener("toggle", async () => {
-      if (loaded || !panel.root.open) return;
-      loaded = true;
-      const finish = beginActivity(list, "Loading released revisions…");
-      try {
-        const { releases } = await ctx.client.request(
-          "/" + ctx.projectId + "/items/" + item.id + "/releases",
-        );
-        list.replaceChildren(...releases.map((row) => releaseRow(source, row)));
-      } catch (error) {
-        loaded = false;
-        list.replaceChildren(node("p", error.message, "error"));
-      } finally {
-        finish();
-      }
-    });
+    panel.body.prepend(block);
+    appendPartTimeline(ctx, item, panel, source);
+    return;
   }
   panel.body.append(conversationSection(ctx, item));
 }

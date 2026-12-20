@@ -123,7 +123,7 @@ export function initSiteHeader() {
   for (const [id, label, href, icon] of [
     ["items", "Parts", "/items.html", "part"],
     ["home", "Projects", projectHref, "folder"],
-    ["tasks", "Tasks", "/tasks.html", "tasks"],
+    ["tasks", "My Work", "/tasks.html", "tasks"],
     ["knowledge", "Knowledge", "/knowledge.html", "book"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);

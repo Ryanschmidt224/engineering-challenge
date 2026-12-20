@@ -169,7 +169,7 @@ function outcome(task, undo, next, receipt) {
 
 function showBoard(initial) {
   main.replaceChildren(byId("task-board").content.cloneNode(true));
-  const person = taskFilter(byId("person"), render),
+  const person = taskFilter(byId("person"), changePerson),
     department = taskFilter(byId("department"), render),
     project = byId("project"),
     search = byId("search");
@@ -193,19 +193,11 @@ function showBoard(initial) {
     stale = false;
   let generation = 0,
     feedbackTimer;
-  const links = data.admin ? changeShortcuts() : null;
+  const links = data.admin ? changeShortcuts("tasks") : null;
   const personId = () => person.selectedId;
   if (data.admin) {
-    main.querySelector("h1").textContent = "Tasks";
-    const actions = node("div", "", "actions");
-    refresh.replaceWith(actions);
-    actions.append(
-      links.questions,
-      links.changes,
-      links.responsibilities,
-      refresh,
-    );
-    main.querySelector(".tasks-heading").after(links.notification);
+    main.querySelector("h1").textContent = "My Work";
+    main.querySelector(".tasks-heading").after(links.nav, links.notification);
     links.refresh(personId);
     initSiteHeader();
   } else {
@@ -288,6 +280,15 @@ function showBoard(initial) {
     history.replaceState(null, "", url);
   }
 
+  function changePerson() {
+    const selected = personId() || "all";
+    if (url.searchParams.get("person") !== selected) {
+      url.searchParams.set("person", selected);
+      history.replaceState(null, "", url);
+    }
+    render();
+  }
+
   function changeScope(projectId) {
     writeScope(projectId);
     setFilters(projectId);
@@ -357,7 +358,7 @@ function showBoard(initial) {
     ).length;
     document.title =
       (mine ? "(" + mine + ") " : "") +
-      (data.admin ? "Tasks" : "My tasks") +
+      (data.admin ? "Tasks · My Work" : "My tasks") +
       " — Building Schmidt";
     const query = search.value.trim().toLocaleLowerCase();
     const groups = { ready: [], upcoming: [], completed: [] };
@@ -643,9 +644,10 @@ function showBoard(initial) {
   const projectId = partId ? "" : url.searchParams.get("project") || "";
   setFilters(
     projectId,
-    projectId || partId || itemId || tasks.some((task) => task.department)
-      ? ""
-      : data.personId || "",
+    url.searchParams.get("person") ||
+      (projectId || partId || itemId || tasks.some((task) => task.department)
+        ? ""
+        : data.personId || ""),
   );
   search.oninput = render;
   project.onchange = () => changeScope(project.value);
@@ -653,6 +655,7 @@ function showBoard(initial) {
     search.value = "";
     department.clear();
     person.clear();
+    url.searchParams.delete("person");
     changeScope("");
     search.focus();
   };
@@ -726,7 +729,7 @@ async function start() {
     } catch (error) {
       if (denied(error)) return location.replace("/tasks.html");
       main.replaceChildren(
-        node("h1", "My Responsibilities"),
+        node("h1", "My Work"),
         node("p", "Could not load responsibilities."),
         button("Try again", () => location.reload()),
       );
