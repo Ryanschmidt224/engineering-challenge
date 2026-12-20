@@ -1,3 +1,4 @@
+import { localAccess, localEditor } from "./cad-helper-ui.js";
 import { revisionLetter } from "./project-presentation.js";
 import { beginActivity } from "./activity-feedback.js";
 import { detailsFor, editable } from "./project-editors.js";
@@ -87,7 +88,13 @@ function setupEditor(ctx, item, mount) {
 }
 
 function sourceEditor(ctx, item, original, index = -1, attached = false) {
-  const draft = { name: "", url: "", role: codeSourceRoles[0], ...original },
+  const draft = {
+      name: "",
+      url: "",
+      kind: "file",
+      role: codeSourceRoles[0],
+      ...original,
+    },
     input = node("input"),
     fileLabel = node("label", "", "field-row"),
     caption = node("span", original ? "Replace file" : "File");
@@ -101,8 +108,15 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
     original ? "Save changes" : "Add source",
     () => {
       const file = input.files[0];
-      if (!original?.fileId && Boolean(file) === Boolean(draft.url.trim()))
-        throw Error("Choose one file or enter one link.");
+      if (
+        !original?.fileId &&
+        (file
+          ? draft.url.trim() || draft.localPath
+          : !draft.url.trim() && !draft.localPath)
+      )
+        throw Error(
+          "Choose an uploaded file or enter a link or Dropbox shortcut.",
+        );
       if (file?.size > 20 * 1024 * 1024)
         throw Error("Choose a file of at most 20 MB.");
       const details = currentDetails(ctx, item);
@@ -112,7 +126,7 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
       if (
         original &&
         (index >= 0
-          ? ["name", "role", "fileId", "url"].some(
+          ? ["name", "role", "fileId", "url", "localPath", "kind"].some(
               (key) => sources[index]?.[key] !== original[key],
             )
           : sources.some((source) => source.fileId === original.fileId))
@@ -120,7 +134,10 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
         throw Error(
           "This source has changed. Reload the part and edit it again.",
         );
-      let name = draft.name.trim() || file?.name;
+      let name =
+        draft.name.trim() ||
+        file?.name ||
+        draft.localPath?.replaceAll("\\", "/").split("/").at(-1);
       if (!name) {
         if (original?.fileId) throw Error("Enter a source name.");
         try {
@@ -134,7 +151,13 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
         role: draft.role,
         ...(original?.fileId
           ? { fileId: original.fileId }
-          : !file && { url: draft.url }),
+          : !file && {
+              ...(draft.url.trim() && { url: draft.url }),
+              ...(draft.localPath && {
+                localPath: draft.localPath,
+                kind: draft.kind,
+              }),
+            }),
       };
       if (index >= 0) sources[index] = source;
       else sources.push(source);
@@ -193,10 +216,11 @@ function sourceEditor(ctx, item, original, index = -1, attached = false) {
     const link = field("Link", draft.url, (value) => (draft.url = value), {
       type: "url",
       placeholder: "GitHub or Dropbox URL",
-      required: !!original,
+      required: false,
     });
     link.lastElementChild.maxLength = 2048;
-    editor.fields.append(link);
+    const local = localEditor(draft, () => local.sync(), { software: true });
+    editor.fields.append(link, local.area);
   }
   editor.fields.append(
     field("Role", draft.role, (value) => (draft.role = value), {
@@ -282,7 +306,9 @@ function codeFiles(ctx, item) {
   add.addEventListener("click", (event) => event.stopPropagation());
   section.aside.append(add);
   if (!sources.length) {
-    section.body.append(node("p", "No software files or links yet.", "muted"));
+    section.body.append(
+      node("p", "No software files or shortcuts yet.", "muted"),
+    );
     return section.root;
   }
   const table = node("table", "", "project-code-files"),
@@ -308,7 +334,10 @@ function codeFiles(ctx, item) {
       link.rel = "noopener noreferrer";
       link.setAttribute("aria-label", "Open " + source.name);
       action.append(link);
-    } else {
+    }
+    if (source.localPath)
+      action.append(localAccess(source, { software: true }));
+    else if (!source.url) {
       const file = state.files.find((row) => row.id === source.fileId);
       const canPreview =
         file &&
