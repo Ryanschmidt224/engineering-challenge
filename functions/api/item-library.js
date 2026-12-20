@@ -335,6 +335,7 @@ export async function createStandalone(db, ownerId, body) {
     {
       details: listing?.details ?? data.details,
       assignNumber: data.assignNumber,
+      ...(data.assignNumber !== false && { numberSeries: "general" }),
       confirmDuplicateName: data.confirmDuplicateName,
     },
     { listing },

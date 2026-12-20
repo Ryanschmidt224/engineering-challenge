@@ -1,5 +1,6 @@
 import {developmentPlan} from "./project-development.js";
 import {normalizeOverview} from "../../assets/project-overview-model.js";
+import {customPrefixError,checkManualNumber} from "../../assets/project-numbering.js";
 import {configuredOwner} from "./website-settings.js";
 import {numberPlan} from "./project-part-numbers.js";
 import {legacyRecordContext} from "../../assets/project-record-context.js";
@@ -28,19 +29,38 @@ function withCategory(raw,category){
  if(category===(saved.category||""))return raw;
  return JSON.stringify(normalizeOverview({...saved,category}));
 }
+async function reservePrefix(db,input,prefix){
+ const existing=await rows(db,"SELECT id,prefix FROM engine_projects WHERE owner_id=?",input.actorId);
+ const error=customPrefixError(prefix,existing,input.projectId);
+ if(error)throw Error(error);
+ return w=>w.require("NOT EXISTS(SELECT 1 FROM engine_projects WHERE owner_id=? AND id<>? AND trim(prefix)=? COLLATE NOCASE)",input.actorId,input.projectId,prefix);
+}
 export async function createProject(db,input,data){
- const name=text(data.name,180,"Project name",true),prefix=text(data.prefix===undefined?"NR":data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
+ const name=text(data.name,180,"Project name",true),prefix=text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  if(input.expectedRevision!==null)throw Error("A new project requires expectedRevision: null.");
- const plan=await developmentPlan(db,input,withCategory("{}",data.category),data.developmentTest),overview=plan.overview;
- return commitProjectCommand(db,input,w=>{plan.guard(w);w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});return {projectId:input.projectId};});
+ const automatic=data.automaticPrefix===undefined?data.prefix===undefined:data.automaticPrefix;
+ if(typeof automatic!=="boolean"||automatic&&data.prefix!==undefined)throw Error("Choose automatic numbering or a custom prefix.");
+ if(data.automaticPrefix!==undefined&&![3,4].includes(digits))throw Error("Choose a standard or extended format.");
+ // Existing clients and development tests may explicitly reuse a legacy series.
+ const guard=data.automaticPrefix===false?await reservePrefix(db,input,prefix):null;
+ const extended=digits===4&&(automatic||data.automaticPrefix===false||data.developmentTest&&data.extendedNumbering===true);
+ const initial=extended?JSON.stringify(normalizeOverview({extendedNumbering:true})):"{}";
+ const plan=await developmentPlan(db,input,withCategory(initial,data.category),data.developmentTest),overview=plan.overview;
+ return commitProjectCommand(db,input,w=>{
+  guard?.(w);plan.guard(w);
+  w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});
+  if(automatic)w.setProjectPrefix();
+  return {projectId:input.projectId};
+ });
 }
 export async function editProject(db,input,project,data){
  const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner_name=await configuredOwner(db,data.owner_name===undefined?project.owner_name:data.owner_name,project.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
+ const guard=prefix!==project.prefix?await reservePrefix(db,input,prefix):null;
  const plan=await developmentPlan(db,input,withCategory(project.overview,data.category),data.developmentTest),overview=plan.overview;
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
- return commitProjectCommand(db,input,w=>{plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
+ return commitProjectCommand(db,input,w=>{guard?.(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);
@@ -48,13 +68,15 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
  const automatic=data.assignNumber===undefined||data.assignNumber===true;
  if(data.assignNumber!==undefined&&typeof data.assignNumber!=="boolean")throw Error("Choose automatic numbering or provide a part number.");
+ if(!automatic&&data.numberSeries!==undefined)throw Error("Choose automatic numbering or enter a manual number.");
+ if(data.numberSeries==="main"&&parent_id!==null)throw Error("A main assembly must start at the project root.");
  const original=from?itemDetails(from.item):null,numbers=await numberPlan(db,project);
  const draft=data.details??original;
  const details=normalizeCustomItem({
   ...draft,
   ...(original?{kind:original.kind,source:original.source,is_tool:original.is_tool,is_assembly:false}:{}),
   part_number:automatic
-   ?allocatePartNumber(numbering,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly)
+   ?allocatePartNumber(numbering,numbers.existing.map(row=>row.part_number),!original&&!!draft?.is_assembly,data.numberSeries)
    :draft?.part_number,
  });
  if(details.fields.variant&&!variantGuard){
@@ -63,6 +85,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  }
  const build=normalizeOccurrence(data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
  numbers.checkNumber(details.part_number);
+ if(!automatic)checkManualNumber(numbering,details,parent_id);
  if(!from&&!selectionPlan&&data.confirmDuplicateName!==true)numbers.checkName(details.name);
  const item={id:itemId,...details},occurrence={id:occurrenceId,parent_id,...build},file=from?await currentEngineeringFile(db,project.id,from.item.id):null;
  const copiedSelection=from?decode(await statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id=?",project.id,from.item.id).first()):null;
@@ -101,6 +124,7 @@ export async function editItem(db,input,project,itemId,data,{revision=false,vari
  // Existing duplicates remain editable. Only a new assignment needs a claim.
  const numbers=renumbered?await numberPlan(db,project):null;
  numbers?.checkNumber(after.part_number,itemId);
+ if(renumbered)checkManualNumber(project,after,context.occurrence.parent_id);
  const evidence=revision?await entryEvidence(db,project,data):null,capture=revision?await captureProjectPart(db,project,context.item,context.occurrence):null,snapshot=capture?.snapshot,level=context.item.revision_level||1;
  const support=revision?await readyFiles(db,project.id,data.fileIds===undefined?[]:data.fileIds):[];
  const file=await currentEngineeringFile(db,project.id,itemId);

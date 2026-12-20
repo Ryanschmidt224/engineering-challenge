@@ -2,6 +2,7 @@ import { dataTable } from "./data-table.js";
 import { node, field } from "./workshop-ui.js";
 import { editable } from "./project-editors.js";
 import { projectLabel } from "./project-identity.js";
+import { usesExtendedNumbers } from "./project-numbering.js";
 import {
   developmentTest,
   testStatuses,
@@ -86,6 +87,7 @@ async function testEditor(ctx, existing = null) {
       ...(!existing && {
         prefix: project.prefix,
         digits: project.digits,
+        ...(usesExtendedNumbers(project) && { extendedNumbering: true }),
         owner_name: project.owner_name,
       }),
     }),

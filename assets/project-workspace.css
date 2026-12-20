@@ -124,7 +124,13 @@
   border-radius: var(--radius-large);
   background: var(--color-sidebar);
   padding: var(--space-2);
-  max-height: 60vh;
+  /* Leave room for Project details when longer numbers wrap onto two lines. */
+  max-height: min(60vh, max(14rem, 100vh - 17rem));
+}
+@media (min-width: 641px) {
+  .ui-backup-reminder:not([hidden]) ~ .project-workspace .project-tree {
+    max-height: min(60vh, max(14rem, 100vh - 22rem));
+  }
 }
 .project-tree-header {
   margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) var(--space-1);
@@ -887,6 +893,12 @@
 }
 
 /* Responsive behavior follows the component definitions it adapts. */
+@media (min-width: 1200px) {
+  .project-panes {
+    /* The saved splitter position still takes precedence. */
+    --pane-default-tree: 20rem;
+  }
+}
 @media (max-width: 900px) {
   .project-summary-overview {
     grid-template-columns: minmax(0, 1fr);

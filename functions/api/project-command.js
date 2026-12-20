@@ -54,6 +54,13 @@ export async function commitProjectCommand(db,input,build){
    const keys=Object.keys(row).map(key);
    writes.push(statement(`INSERT INTO ${table}(${keys.join(",")}) SELECT ${keys.map(()=>"?").join(",")} WHERE ${gate}`,[...keys.map(name=>row[name]),...gateValues]));
   },
+  setProjectPrefix(){
+   if(!projectInserted||expectedRevision!==null)throw Error("Only a new project can derive its initial prefix.");
+   // The existing AFTER INSERT trigger reserves the P number. Derive the
+   // prefix in the same batch without predicting which number is next.
+   writes.push(statement(`UPDATE engine_projects SET prefix=(SELECT 'P'||project_number||'-' FROM engine_project_numbers WHERE project_id=?)
+    WHERE id=? AND owner_id=? AND ${gate}`,[projectId,projectId,actorId,...gateValues]));
+  },
   addItemListing(itemId,product){
    if(!uuid(itemId)||!uuid(product.id))throw Error("Invalid Workshop item identity.");
    const {id,family_id,name,manufacturer,mpn,part_source,field_values}=product;
@@ -125,6 +132,25 @@ export async function commitProjectCommand(db,input,build){
     const selected=ids[table];if(!Array.isArray(selected)||selected.some(id=>!uuid(id)))throw Error("Use exact instruction content IDs.");
     if(selected.length)writes.push(statement(`DELETE FROM engine_${table} WHERE project_id=? AND id IN(SELECT value FROM json_each(?)) AND ${gate}`,[projectId,JSON.stringify(selected),...gateValues]));
    }
+  },
+  // Keep admission and the update bounded even for projects with hundreds of items.
+  renumberItems(changes){
+   if(!changes.length||new Set(changes.map(row=>row.itemId)).size!==changes.length||
+      changes.some(({itemId,from,to})=>!uuid(itemId)||!from||!to||typeof from!=="string"||typeof to!=="string"||to.length>80))
+    throw Error("Review the part numbers before applying this change.");
+   const serialized=JSON.stringify(changes.map(({itemId,from,to})=>[itemId,from,to]));
+   guards.push({
+    sql:`(SELECT COUNT(*) FROM engine_items i JOIN json_each(?) j ON i.id=json_extract(j.value,'$[0]')
+      WHERE i.project_id=? AND i.part_number=json_extract(j.value,'$[1]')
+      AND NOT EXISTS(SELECT 1 FROM engine_item_links WHERE project_id=i.project_id AND item_id=i.id)
+      AND NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=i.project_id AND source_item_id=i.id))=?`,
+    values:[serialized,projectId,changes.length],
+   });
+   writes.push(statement(
+    `UPDATE engine_items SET part_number=json_extract(j.value,'$[2]') FROM json_each(?) j
+     WHERE engine_items.project_id=? AND engine_items.id=json_extract(j.value,'$[0]') AND ${gate}`,
+    [serialized,projectId,...gateValues]
+   ));
   },
   editRevisionEntry(id,details){
    if(!uuid(id))throw Error("Use an exact saved revision.");

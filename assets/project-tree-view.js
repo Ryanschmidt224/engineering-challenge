@@ -247,8 +247,17 @@ export function renderProjectTree(
   function dropTarget(row, id, assembly = false) {
     const position = (event) => {
       if (!id) return "inside";
+      // A wrapped assembly can straddle the tree's scroll boundary. Keep
+      // the center drop zone on the part of its row the user can see.
       const box = row.getBoundingClientRect(),
-        ratio = (event.clientY - box.top) / box.height;
+        viewport = nav.getBoundingClientRect(),
+        top = Math.max(box.top, viewport.top + nav.clientTop, 0),
+        bottom = Math.min(
+          box.bottom,
+          viewport.top + nav.clientTop + nav.clientHeight,
+          window.innerHeight,
+        ),
+        ratio = (event.clientY - top) / Math.max(1, bottom - top);
       return assembly && ratio > 0.25 && ratio < 0.75
         ? "inside"
         : ratio < 0.5

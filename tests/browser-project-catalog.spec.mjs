@@ -70,26 +70,45 @@ test("project directory previews, groups and filters saved categories while keep
   const bench = rows.nth(1).getByRole("cell").nth(1);
   await expect(bench).toContainText("Bench frame");
   await expect(bench).not.toContainText("P1002");
+  const openByNumber = async () => {
+    await byTitle("P1002").click();
+    await expect(
+      page.getByRole("heading", { name: "P1002 — Bench frame", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "All projects", exact: true })
+      .click();
+    await expect(panel).toBeVisible();
+  };
+  await openByNumber();
   await view.selectOption("list");
   await expect(numberHeader).toHaveText("Project number");
   await expect(numbers.nth(1)).toHaveText("P1002");
   await expect(bench).not.toContainText("P1002");
+  await openByNumber();
   await view.selectOption("tiles");
   await expect(
     panel.getByRole("article").filter({ hasText: "Bench frame" }),
   ).toContainText("P1002");
+  await openByNumber();
   await view.selectOption("details");
   await byTitle("Part qty").click();
   await expect(rows.first()).toContainText("Bench frame");
-  await numbers.first().click();
+  await rows.nth(1).getByRole("cell").last().click();
+  await expect(preview.getByRole("heading")).toHaveText("Test rig");
+  await rows.first().getByRole("cell").last().click();
   await expect(preview.getByRole("heading")).toHaveText("Bench frame");
   await expect(preview).toContainText("P1002");
   await expect(preview).toContainText("8 total · 1 unique");
   const separator = panel.getByRole("separator", { name: "Preview width" });
   await separator.press("ArrowLeft");
   await expect(separator).toHaveAttribute("aria-valuenow", "30");
-  await rows.first().getByRole("button").press("ArrowDown");
+  await byTitle("P1002").press("ArrowDown");
+  await expect(byTitle("P1003")).toBeFocused();
   await expect(preview.getByRole("heading")).toHaveText("Test rig");
+  await byTitle("Open P1003 — Test rig").press("ArrowUp");
+  await expect(byTitle("Open P1002 — Bench frame")).toBeFocused();
+  await expect(preview.getByRole("heading")).toHaveText("Bench frame");
   await byTitle("Close preview").click();
   await expect(preview).toBeHidden();
   await expect(table.locator(".project-row-photo")).toHaveCount(3);

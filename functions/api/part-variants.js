@@ -175,6 +175,7 @@ async function derive(db, input, project, item, occurrence, data) {
     {
       details,
       assignNumber: !part_number,
+      ...(local && !part_number && { numberSeries: "general" }),
       confirmDuplicateName: data.confirmDuplicateName,
     },
     {

@@ -5,7 +5,7 @@ for(const width of [390,1440])test('edit a CAD part number, keep photo and recor
  const {cookie}=await(await request.post('/__test__/reset')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.setViewportSize({width,height:950});
  const project=crypto.randomUUID(),base='/api/project-engine/projects/'+project;let revision=null;
  const write=async(path,data={},method='POST')=>{const response=await context.request.fetch(base+path,{method,headers:{origin},data:{...data,operationId:crypto.randomUUID(),expectedRevision:revision}});expect(response.ok(),await response.text()).toBe(true);const value=await response.json();revision=value.revision;return value;};
- await write('',{name:'CAD assembly'});const part=await write('/items',{details:{name:'Bearing',short_name:'Bearing',fields:{name_linked:true}}});await write('/items',{details:{name:'Other part'}});
+ await write('',{name:'CAD assembly',prefix:'NR'});const part=await write('/items',{details:{name:'Bearing',short_name:'Bearing',fields:{name_linked:true}}});await write('/items',{details:{name:'Other part'}});
  await write('/items/'+part.itemId+'/records',{record:{type:'note',title:'Fit record',fields:{text:'Keep existing measurements'}}});
  const photo=await write('/files/prepare',{name:'bearing.png',content_type:'image/png'});
  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');

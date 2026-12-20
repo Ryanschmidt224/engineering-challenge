@@ -99,7 +99,7 @@ for (const width of [390, 1440]) {
       revision = result.revision;
       return result;
     };
-    await post("", {name: "Motor placements"});
+    await post("", {name: "Motor placements", prefix: "NR"});
     const lower = await post("/items", {details: {name: "Lower arm", is_assembly: true}});
     const upper = await post("/items", {details: {name: "Upper arm", is_assembly: true}});
     const motor = await post("/items", {
