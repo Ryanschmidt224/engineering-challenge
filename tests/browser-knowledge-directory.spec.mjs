@@ -48,6 +48,10 @@ test("Knowledge searches saved notes, opens the exact part and retains legacy le
     "href",
     new RegExp(itemId),
   );
+  await expect(row.getByRole("link", { name: "TH440" })).toHaveAttribute(
+    "href",
+    /[?&]from=parts(&|$)/,
+  );
   await row.getByRole("link", { name: "Check the bore" }).click();
   await expect(page.locator(".ib-view__title")).toHaveText("Check the bore");
   await page.goto("/knowledge.html?bit=" + bit);
@@ -55,6 +59,10 @@ test("Knowledge searches saved notes, opens the exact part and retains legacy le
   await page.getByRole("link", { name: "Reference", exact: true }).click();
   await page.getByRole("link", { name: "Bearing housing" }).click();
   await expect(page).toHaveURL(new RegExp(itemId));
+  await expect(page.locator(".project-part-overview")).toContainText("TH440");
+  await expect(
+    page.locator(".project-tree, .project-build-controls"),
+  ).toHaveCount(0);
   await page.goto("/knowledge.html");
   await page.getByRole("button", { name: "+ Add lesson", exact: true }).click();
   await expect(

@@ -1,4 +1,5 @@
 import { calculators } from "./calculator-catalog.js";
+import { partHref } from "./part-links.js";
 import { searchTextOf, titleOf } from "./lessons-model.js";
 import { requestResult } from "./request-result.js";
 
@@ -27,13 +28,7 @@ function itemURL(item) {
         ...(item.familyId ? { family: item.familyId } : {}),
       })
     );
-  const params = new URLSearchParams({
-    project: item.projectId,
-    item: item.itemId,
-    show: "details",
-  });
-  if (item.occurrenceId) params.set("occurrence", item.occurrenceId);
-  return "/project.html?" + params;
+  return partHref(item, { details: true });
 }
 
 // Use real identifiers only. A mention in the lesson text is a shortcut,

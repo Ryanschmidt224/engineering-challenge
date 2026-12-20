@@ -457,6 +457,17 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
   await expect(
     page.getByRole("link", { name: "Open Workshop product" }),
   ).toHaveAttribute("href", "/workshop.html?product=" + productId);
+  await page.getByRole("link", { name: "Open part", exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get("from") === "parts" &&
+      url.searchParams.get("project") === native.projectId &&
+      url.searchParams.get("item") === native.itemId,
+  );
+  await expect(page.locator(".project-part-overview")).toBeVisible();
+  await expect(
+    page.locator(".project-tree, .project-build-controls"),
+  ).toHaveCount(0);
   await set(false);
   await page.goto(f.url);
   await selectStock(page);

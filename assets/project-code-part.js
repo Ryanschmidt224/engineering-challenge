@@ -394,7 +394,6 @@ export function codePartSections(ctx, item, buildControls) {
     }),
     read = node("div", "", "project-code-setup-read"),
     mount = node("div");
-  buildControls.classList.add("project-code-status");
   body.append(
     node(
       "p",
@@ -404,8 +403,11 @@ export function codePartSections(ctx, item, buildControls) {
         " (working draft)",
       "muted",
     ),
-    buildControls,
   );
+  if (!ctx.partsView) {
+    buildControls.classList.add("project-code-status");
+    body.append(buildControls);
+  }
   if (item.fields.purpose)
     body.append(node("p", item.fields.purpose, "project-code-purpose"));
   identity.append(title, body);
@@ -418,9 +420,10 @@ export function codePartSections(ctx, item, buildControls) {
   mount.dataset.pageEdit = "";
   setup.body.append(read, mount);
   const editor = setupEditor(ctx, item, mount);
-  buildControls.addEventListener("placement-build-saved", ({ detail }) => {
-    if (editor.revision === detail.previousRevision)
-      editor.acceptOwnWrites(detail.revision);
-  });
+  if (!ctx.partsView)
+    buildControls.addEventListener("placement-build-saved", ({ detail }) => {
+      if (editor.revision === detail.previousRevision)
+        editor.acceptOwnWrites(detail.revision);
+    });
   return [identity, codeFiles(ctx, item), setup.root];
 }

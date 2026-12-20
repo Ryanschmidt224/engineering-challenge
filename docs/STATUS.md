@@ -1,6 +1,10 @@
 # BuildingSchmidt — current status
 
-December 19, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+
+Item numbers and names in Parts, part references in Knowledge, Open part in inventory and links to original definitions open a single item under Parts. Its history stays on that item. Where used, project trees, BOM rows, tasks and order links retain their project or work context. The part view omits placement controls and keeps existing order and reorder quantities. An otherwise unspecified production estimate starts at one.
+
+The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
 Parts, Projects, Tasks and Knowledge now share a four-tab header. Parts combines the global item directory, Workshop, inventory balances and purchase orders. Qty is on hand. Where used shows project requirements. Knowledge combines lessons, references and calculators.
 

@@ -69,6 +69,7 @@ async function savePlacement(page, dialog, projectId) {
   const destination = new URL(await link.getAttribute("href"), before);
   expect(destination.pathname).toBe("/project.html");
   expect(destination.searchParams.get("project")).toBe(projectId);
+  expect(destination.searchParams.get("from")).not.toBe("parts");
   return destination;
 }
 
@@ -179,6 +180,119 @@ test("An item can start outside any project and show its exact project placement
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("item") === item.itemId,
   );
+});
+
+test("Parts opens a shared definition independently, while Where used opens each placement", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const source = await project("Robot"),
+    other = await project("Launcher");
+  const part = await add(source, "/items", {
+    assignNumber: false,
+    details: {
+      name: "Torso",
+      part_number: "NR108",
+      fields: { name_linked: false },
+    },
+    build: { quantity: 2 },
+  });
+  const unrelated = await add(source, "/items", { details: { name: "Cover" } });
+  for (const [item, title] of [
+    [part, "Torso note"],
+    [unrelated, "Cover note"],
+  ])
+    await add(source, "/items/" + item.itemId + "/records", {
+      record: { type: "note", title, fields: { text: "Inspection" } },
+    });
+  await add(other, "/library-items", {
+    sourceProjectId: source,
+    sourceItemId: part.itemId,
+    sourceOccurrenceId: part.occurrenceId,
+    build: { quantity: 5 },
+  });
+  const original = async (id) => read(projects + "/" + id + "/state");
+  const before = await original(source),
+    pinned = await original(other);
+  const directory = "/items.html?q=NR108&usage=multiple&sort=name&dir=desc";
+  await page.goto(directory);
+  const row = page.locator("#items-list tr");
+  const number = row.getByRole("link", { name: "NR108", exact: true });
+  const name = row.getByRole("link", { name: "Torso", exact: true });
+  await expect(name).toHaveAttribute("href", await number.getAttribute("href"));
+  await number.click();
+  const parts = page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "Parts", exact: true });
+  const checkDefinition = async () => {
+    await expect(page.locator(".project-part-overview")).toContainText("NR108");
+    await expect(page.locator(".project-part-overview")).not.toContainText(
+      "Robot",
+    );
+    await expect(parts).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.locator(
+        ".project-tree, .project-navigation, .project-build-controls",
+      ),
+    ).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Where used" })).toBeVisible();
+  };
+  await checkDefinition();
+  await page.reload();
+  await checkDefinition();
+  await page.locator('[data-section="details"] > summary').click();
+  await button(page, "Edit part details").click();
+  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await expect(edit.getByLabel("Quantity", { exact: true })).toHaveCount(0);
+  await expect(edit.getByLabel("Status", { exact: true })).toHaveCount(0);
+  await edit.getByLabel("Description", { exact: true }).fill("Updated fit");
+  await button(edit, "Save").click();
+  await expect(edit).toBeHidden();
+  await checkDefinition();
+  const saved = await original(source);
+  expect(
+    saved.items.find((item) => item.id === part.itemId).fields.description,
+  ).toBe("Updated fit");
+  expect(saved.occurrences).toEqual(before.occurrences);
+  expect((await original(other)).project.revision).toBe(
+    pinned.project.revision,
+  );
+
+  await page.locator('[data-section="revisions-history"] > summary').click();
+  await page.locator('[data-section="item-history"] > summary').click();
+  await button(page, "View all history").click();
+  const history = page.locator(".project-history-list");
+  await expect(history).toContainText("Torso note");
+  await expect(history).not.toContainText("Cover note");
+  await button(page, "Clear Filters").click();
+  await expect(history).toContainText("Torso note");
+  await expect(history).not.toContainText("Cover note");
+  await button(page, "Back to item").click();
+  await checkDefinition();
+  await page.getByRole("link", { name: "All items", exact: true }).click();
+  await expect(page).toHaveURL(directory);
+  await name.click();
+  await checkDefinition();
+  await page.getByRole("link", { name: "Where used" }).click();
+  const locations = row.locator(".item-location");
+  await expect(locations).toHaveCount(2);
+  for (const [label, id, quantity] of [
+    ["Robot", source, "2"],
+    ["Launcher", other, "5"],
+  ]) {
+    await locations.getByRole("link", { name: new RegExp(label) }).click();
+    await expect(page.locator(".project-tree")).toBeVisible();
+    await expect(
+      page
+        .locator(".project-build-controls")
+        .getByLabel("Quantity", { exact: true }),
+    ).toHaveValue(quantity);
+    expect(new URL(page.url()).searchParams.get("project")).toBe(id);
+    await page.goBack();
+  }
 });
 
 test("An existing quantity or a new placement applies only to the chosen subassembly", async ({

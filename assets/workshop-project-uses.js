@@ -9,5 +9,14 @@ export function renderWorkshopProjectUses(host,data,familyId,productId,showArchi
 }
 
 export function projectReturnLink(params){
- const value=params.get("returnProject");if(!value)return;try{const url=new URL(value,location.href);if(url.origin!==location.origin||url.pathname!=="/project.html")return;const link=document.querySelector("#return-project");link.hidden=false;link.href=url.pathname+url.search;}catch{}
+ const value=params.get("returnProject");
+ if(!value)return;
+ try{
+  const url=new URL(value,location.href);
+  if(url.origin!==location.origin||!["/project.html","/project","/project/"].includes(url.pathname))return;
+  const link=document.querySelector("#return-project");
+  link.textContent=url.searchParams.get("from")==="parts"?"Back to item":"Back to project";
+  link.hidden=false;
+  link.href=url.pathname+url.search;
+ }catch{}
 }

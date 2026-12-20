@@ -19,7 +19,12 @@ export async function historyPage(db,projectId,params){
  const conditions=["e.project_id=?"],values=[projectId];
  const instruction=params.get("instruction")||"";if(instruction&&!uuid(instruction))throw Error("Invalid instruction History scope.");
  if(instruction){conditions.push("e.type='instruction_revision' AND json_extract(e.payload,'$.step_id')=?");values.push(instruction);}
- if(scope){conditions.push("(e.item_id=? OR json_extract(e.payload,'$.parent_item_id')=?)");values.push(scope,scope);}
+ // The Parts editor owns one definition. Project history also includes
+ // placement changes to its children. Filter before counting and paging.
+ if(params.has("itemOnly")){
+  if(params.get("itemOnly")!=="1"||!scope)throw Error("Choose a part for item history.");
+  conditions.push("e.item_id=?");values.push(scope);
+ }else if(scope){conditions.push("(e.item_id=? OR json_extract(e.payload,'$.parent_item_id')=?)");values.push(scope,scope);}
  if(type!=="all"){conditions.push(effectiveType+" IN("+filterTypes[type].map(()=>"?").join(",")+")");values.push(...filterTypes[type]);}
  if(q){
   const level=revisionSearchLevel(q), ordinary="instr("+searchText+",?)>0";

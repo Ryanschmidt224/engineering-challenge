@@ -17,6 +17,7 @@ import {
   membershipTarget,
 } from "./item-directory.js";
 import { createItemTable } from "./item-table.js";
+import { partHref, placementHref } from "./part-links.js";
 import { node, field, checkbox } from "./workshop-ui.js";
 
 initSiteHeader();
@@ -58,10 +59,7 @@ function workshop({ familyId, productId }) {
 }
 function workspace(item) {
   if (catalogOnly(item)) return workshop(item);
-  const { projectId, itemId, occurrenceId } = item;
-  const params = new URLSearchParams({ project: projectId, item: itemId });
-  if (occurrenceId) params.set("occurrence", occurrenceId);
-  return "/project.html?" + params;
+  return partHref(item, { directory: location.search });
 }
 function projectName(use) {
   return projectLabel(projects.get(use.projectId)) || use.projectName;
@@ -450,7 +448,7 @@ async function onPlaced(result) {
   // Show a confirmed write independently of the refresh. If the refresh
   // fails, Retry only reads the directory and never adds the item twice.
   const open = node("a", "Open project");
-  open.href = workspace(result);
+  open.href = placementHref(result);
   const dismiss = button("Dismiss", () => success.replaceChildren(), {
     small: true,
   });

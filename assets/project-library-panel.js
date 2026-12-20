@@ -3,6 +3,7 @@ import { configurationView } from "./project-information.js";
 import { revisionLetter } from "./project-presentation.js";
 import { readControl } from "./part-page-mode.js";
 import { partVariants } from "./part-variants.js";
+import { partHref } from "./part-links.js";
 
 export function libraryReference(ctx, item) {
   const state = ctx.client.state;
@@ -20,9 +21,10 @@ export function libraryReference(ctx, item) {
     item.fields.variant?.original ? "Open modified item" : "Open original",
     "ui-button",
   );
-  if (source?.variant) params.set("show", "details");
-  if (source?.occurrenceId) params.set("occurrence", source.occurrenceId);
-  original.href = "/project.html?" + params;
+  original.href = partHref(
+    { projectId, itemId, occurrenceId: source?.occurrenceId },
+    { details: !!source?.variant },
+  );
   const selection = state.selections?.find((row) => row.id === item.id);
   const eligible =
     source?.kind === "part" &&
