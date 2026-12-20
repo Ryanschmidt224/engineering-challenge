@@ -412,8 +412,16 @@ export function diffCustomItems(beforeInput, afterInput) {
   const sources = (code) => ({
     present: Boolean(code.sources?.length),
     value: code.sources
-      ?.map(({ name, role, url }) =>
-        [name, role, url].filter(Boolean).join(" · "),
+      ?.map(({ name, role, url, localPath, kind }) =>
+        [
+          name,
+          role,
+          url,
+          localPath && (kind === "folder" ? "Folder" : "File"),
+          localPath,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       )
       .join("\n"),
   });

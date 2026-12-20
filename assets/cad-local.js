@@ -4,7 +4,7 @@ const extensions = new Set(
     " ",
   ),
 );
-export function localCadPath(value, kind) {
+export function localDropboxPath(value) {
   if (
     typeof value !== "string" ||
     !value ||
@@ -32,7 +32,12 @@ export function localCadPath(value, kind) {
     throw Error(
       "Choose a file or folder inside Dropbox. Check the local path.",
     );
-  const name = pieces.at(-1),
+  return pieces.join("/");
+}
+
+export function localCadPath(value, kind) {
+  const relative = localDropboxPath(value);
+  const name = relative.split("/").at(-1),
     dot = name.lastIndexOf(".");
   if (
     kind !== "folder" &&
@@ -41,15 +46,50 @@ export function localCadPath(value, kind) {
     throw Error(
       "Select a supported CAD, Mastercam or PDF file, or choose Folder.",
     );
-  return pieces.join("/");
+  return relative;
 }
 
-export function cadRequest(link, reveal = false) {
-  const relative = localCadPath(link.localPath, link.kind);
-  const action = link.kind === "folder" ? "folder" : reveal ? "show" : "open";
+function localRequest(relative, action) {
   const token = btoa(String.fromCharCode(...new TextEncoder().encode(relative)))
     .replaceAll("+", "-")
     .replaceAll("/", "_")
     .replace(/=+$/, "");
   return "buildingschmidt://" + action + "/" + token;
+}
+
+export function cadRequest(link, reveal = false) {
+  const relative = localCadPath(link.localPath, link.kind);
+  const action = link.kind === "folder" ? "folder" : reveal ? "show" : "open";
+  return localRequest(relative, action);
+}
+
+// Software project files open in their associated app; text/source files use
+// a fixed editor. Anything else can be located without executing it.
+const projects = new Set(
+  "sln slnx csproj vcxproj fsproj vbproj code-workspace ino pdf zip".split(" "),
+);
+const textFiles = new Set(
+  "c cpp cc cxx h hpp hxx py js jsx ts tsx json jsonc yaml yml toml ini cfg conf txt md csv xml html htm css scss sql rs go cs fs vb java kt swift sh bash ps1 bat cmd rb php lua pl r asm s log cmake makefile gitignore env".split(
+    " ",
+  ),
+);
+export function softwareLocalMode(path) {
+  const name = localDropboxPath(path).split("/").at(-1).toLowerCase();
+  const extension = name.includes(".") ? name.split(".").at(-1) : name;
+  return name.lastIndexOf(".") > 0 && projects.has(extension)
+    ? "open"
+    : textFiles.has(extension)
+      ? "edit"
+      : "show";
+}
+export function softwareRequest(link, reveal = false) {
+  const relative = localDropboxPath(link.localPath);
+  if (!["file", "folder"].includes(link.kind))
+    throw Error("Choose File or Folder.");
+  return localRequest(
+    relative,
+    link.kind === "folder"
+      ? "folder"
+      : "software-" + (reveal ? "show" : softwareLocalMode(relative)),
+  );
 }

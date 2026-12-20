@@ -102,7 +102,7 @@ export function configurationView(
     for (const source of fields.code.sources || [])
       rows.push([
         source.role,
-        source.name + (source.url ? " · " + source.url : ""),
+        [source.name, source.url, source.localPath].filter(Boolean).join(" · "),
       ]);
     body.append(information("Saved software details", rows));
   }

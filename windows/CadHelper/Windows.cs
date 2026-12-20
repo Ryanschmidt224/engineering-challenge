@@ -29,19 +29,19 @@ internal static class Windows
     {
         return Type.GetType("System.Windows.Forms." + name + ", System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
     }
-    internal static string Browse(bool folder, string root)
+    internal static string Browse(bool folder, string root, bool software = false)
     {
         Type type = Forms(folder ? "FolderBrowserDialog" : "OpenFileDialog");
         using (var dialog = (IDisposable)Activator.CreateInstance(type))
         {
-            string title = root == null ? "Select your Dropbox folder on this PC" : "Select a synced " + (folder ? "folder" : "CAD file") + " inside " + root;
+            string title = root == null ? "Select your Dropbox folder on this PC" : "Select a synced " + (folder ? "folder" : software ? "software file" : "CAD file") + " inside " + root;
             type.GetProperty(folder ? "Description" : "Title").SetValue(dialog, title);
             if (folder) type.GetProperty("ShowNewFolderButton").SetValue(dialog, false);
             else
             {
                 type.GetProperty("DereferenceLinks").SetValue(dialog, false);
                 type.GetProperty("RestoreDirectory").SetValue(dialog, true);
-                type.GetProperty("Filter").SetValue(dialog, "CAD, Mastercam and PDF|*." + Paths.Formats.Replace(" ", ";*."));
+                type.GetProperty("Filter").SetValue(dialog, software ? "All files|*.*" : "CAD, Mastercam and PDF|*." + Paths.Formats.Replace(" ", ";*."));
             }
             if (root != null) type.GetProperty(folder ? "SelectedPath" : "InitialDirectory").SetValue(dialog, root);
             object result = type.GetMethod("ShowDialog", Type.EmptyTypes).Invoke(dialog, null);
@@ -79,9 +79,9 @@ internal static class Windows
                 throw new IOException("Only direct paths in your Dropbox folder are supported. Check for shortcuts or redirected folders.");
         }
     }
-    internal static string Resolve(string root, string relative, bool folder)
+    internal static string Resolve(string root, string relative, bool folder, bool software = false)
     {
-        string combined = Path.Combine(root, Paths.Check(relative, folder).Replace('/', '\\'));
+        string combined = Path.Combine(root, Paths.Check(relative, folder, software).Replace('/', '\\'));
         string path = Path.GetFullPath(combined);
         if (!path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) || !path.Equals(combined, StringComparison.Ordinal))
             throw new IOException("Choose an item inside the configured Dropbox folder.");
@@ -105,6 +105,8 @@ internal static class Windows
             File.WriteAllText(Path.Combine(root, "CAD", "part.step"), "test");
             Resolve(root, "CAD", true);
             Resolve(root, "CAD/part.step", false);
+            File.WriteAllText(Path.Combine(root, "CAD", "main.cpp"), "test");
+            Resolve(root, "CAD/main.cpp", false, true);
         }
         finally { Directory.Delete(test, true); }
     }
@@ -112,14 +114,21 @@ internal static class Windows
     internal static void Launch(string root, string relative, string action)
     {
         bool folder = action == "folder";
-        string path = Resolve(root, relative, folder);
-        if (action == "show") path = Path.GetDirectoryName(path);
-        if (Message("Open this " + (action == "open" ? "file" : "folder") + " on your PC?\n\n" + path +
+        bool software = action.StartsWith("software-", StringComparison.Ordinal);
+        bool reveal = action == "show" || action == "software-show";
+        bool edit = action == "software-edit";
+        string path = Resolve(root, relative, folder, software);
+        if (reveal) path = Path.GetDirectoryName(path);
+        string verb = edit ? "Open this file in Notepad" : reveal || folder ? "Open this folder" : "Open this file";
+        if (Message(verb + " on your PC?\n\n" + path +
             "\n\nOnly continue if you requested this item and trust its source.", 0x124) != 6) return;
         // Repeat the check after the confirmation dialog.
-        Resolve(root, relative, folder);
-        if (action == "show") Verify(path, true);
-        if (ShellExecuteW(IntPtr.Zero, "open", path, null, Environment.SystemDirectory, 1).ToInt64() <= 32)
+        Resolve(root, relative, folder, software);
+        if (reveal) Verify(path, true);
+        // Script/source extensions must not execute through their default association.
+        string executable = edit ? Path.Combine(Environment.SystemDirectory, "notepad.exe") : path;
+        string arguments = edit ? "\"" + path + "\"" : null;
+        if (ShellExecuteW(IntPtr.Zero, "open", executable, arguments, Environment.SystemDirectory, 1).ToInt64() <= 32)
             throw new IOException("Windows could not open this item. Check the default app for its file type.");
     }
 }

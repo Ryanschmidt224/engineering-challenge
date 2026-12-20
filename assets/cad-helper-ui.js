@@ -1,5 +1,5 @@
 import { node, field } from "./workshop-ui.js";
-import { cadRequest } from "./cad-local.js";
+import { cadRequest, softwareRequest, softwareLocalMode } from "./cad-local.js";
 
 function shortcut(text, href) {
   const a = node("a", text, "ui-button");
@@ -12,25 +12,37 @@ function isWindows() {
     /windows/i.test(navigator.userAgent) || /^Win/i.test(navigator.platform)
   );
 }
-export function localAccess(link) {
+export function localAccess(link, { software = false } = {}) {
+  const request = software ? softwareRequest : cadRequest;
   const row = node("div", "", "cad-local-actions");
   const windows = isWindows();
   if (windows) {
-    const open = shortcut("Open locally", cadRequest(link));
+    const mode =
+      software && link.kind === "file"
+        ? softwareLocalMode(link.localPath)
+        : "open";
+    const open = shortcut(
+      mode === "edit"
+        ? "Open in editor"
+        : mode === "show"
+          ? "Open folder"
+          : "Open locally",
+      request(link),
+    );
     open.title = link.localPath;
     row.append(open);
-    if (link.kind === "file") {
-      const show = shortcut("Open folder", cadRequest(link, true));
+    if (link.kind === "file" && mode !== "show") {
+      const show = shortcut("Open folder", request(link, true));
       show.title = "Open the containing folder in Windows Explorer";
       row.append(show);
     }
   } else if (!link.url)
-    row.append(node("span", "Requires Windows CAD Helper", "muted"));
+    row.append(node("span", "Requires Windows Dropbox helper", "muted"));
   if (windows || !link.url) row.append(node("span", link.localPath, "muted"));
   return row;
 }
 
-export function localEditor(draft, onChange) {
+export function localEditor(draft, onChange, { software = false } = {}) {
   const area = node("div", "", "cad-local-editor");
   const path = field(
     "Local path",
@@ -40,7 +52,11 @@ export function localEditor(draft, onChange) {
       else delete draft.localPath;
       onChange();
     },
-    { placeholder: "Engineering/Part.SLDPRT" },
+    {
+      placeholder: software
+        ? "Software/Project/main.cpp"
+        : "Engineering/Part.SLDPRT",
+    },
   );
   const input = path.querySelector("input");
   input.autocomplete = "off";
@@ -76,11 +92,13 @@ export function localEditor(draft, onChange) {
   );
   const sync = () => {
     select.value = draft.kind;
-    kind.hidden = !!draft.url;
-    select.disabled = !!draft.url;
+    kind.hidden = !software && !!draft.url;
+    select.disabled = kind.hidden;
     choose.textContent =
       draft.kind === "folder" ? "Choose folder" : "Choose file";
-    choose.href = "buildingschmidt://pick/" + draft.kind;
+    choose.href =
+      "buildingschmidt://pick/" +
+      (software && draft.kind === "file" ? "software" : draft.kind);
   };
   choose.addEventListener("click", () => {
     input.focus();
@@ -99,9 +117,9 @@ export function initCadHelperSettings(anchor) {
   panel.root.id = "dropbox";
   const download = shortcut(
     "Download Windows helper",
-    "/assets/BuildingSchmidtCAD-1.0.zip",
+    "/assets/BuildingSchmidtCAD-1.1.zip",
   );
-  download.download = "BuildingSchmidtCAD-1.0.zip";
+  download.download = "BuildingSchmidtCAD-1.1.zip";
   panel.body.append(
     node(
       "p",
@@ -112,7 +130,7 @@ export function initCadHelperSettings(anchor) {
     shortcut("Change Dropbox folder", "buildingschmidt://setup/"),
     node(
       "p",
-      "In CAD files, add or edit a link. Choose a file or folder, paste the copied path into Local path and save. Keep the Dropbox link for web and phone access. Run the installer again to remove the helper.",
+      "In CAD files or Software files, add or edit a link or shortcut. Choose a file or folder, paste the copied path into Local path and save. Keep the Dropbox link for web and phone access. Run the installer again to update or remove the helper. Software file shortcuts require helper 1.1; your existing Dropbox folder is reused.",
       "muted",
     ),
   );

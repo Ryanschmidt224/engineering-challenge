@@ -118,3 +118,127 @@ test("Code files edit in place and preserve the uploaded source unless replaced"
     page.getByRole("dialog", { name: "Controller code" }).locator("pre"),
   ).toContainText("return 0");
 });
+
+test("Software shortcuts share CAD Dropbox settings and save editable file and folder paths", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", { get: () => "Win32" }),
+  );
+  const project = crypto.randomUUID(),
+    base = "/api/project-engine/projects/" + project;
+  const write = async (path, revision, data) => {
+    const response = await context.request.post(base + path, {
+      headers: { origin },
+      data: {
+        ...data,
+        operationId: crypto.randomUUID(),
+        expectedRevision: revision,
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return response.json();
+  };
+  const created = await write("", null, { name: "Software shortcut test" });
+  const part = await write("/items", created.revision, {
+    details: { name: "Controller", kind: "code" },
+  });
+  await page.goto(
+    "/project.html?" +
+      new URLSearchParams({
+        project,
+        item: part.itemId,
+        occurrence: part.occurrenceId,
+      }),
+  );
+  const files = page.locator('[data-section="code-files"]');
+  const dialog = page.getByRole("dialog");
+  const add = async () => button(files, "Add file or link").click();
+  const save = async (label = "Add source") => {
+    await button(dialog, label).click();
+    await expect(dialog).toBeHidden();
+  };
+  const local = dialog.getByLabel("Local path", { exact: true });
+  await add();
+  await expect(
+    dialog.getByRole("link", { name: "Choose file", exact: true }),
+  ).toHaveAttribute("href", "buildingschmidt://pick/software");
+  await expect(
+    dialog.getByRole("link", { name: "Windows setup", exact: true }),
+  ).toHaveAttribute("href", "/website-settings.html#dropbox");
+  await local.fill("C:\\Dropbox\\Controller.sln");
+  await button(dialog, "Add source").click();
+  await expect(dialog).toContainText("relative to your Dropbox folder");
+  await local.fill("Software\\Controller.sln");
+  await dialog
+    .getByLabel("Link", { exact: true })
+    .fill("https://example.com/repo");
+  await save();
+  const row = files.getByRole("row").filter({ hasText: "Controller.sln" });
+  await expect(
+    row.getByRole("link", { name: "Open locally", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "buildingschmidt://software-open/" +
+      Buffer.from("Software/Controller.sln").toString("base64url"),
+  );
+  await expect(
+    row.getByRole("link", { name: "Open Controller.sln", exact: true }),
+  ).toHaveAttribute("href", "https://example.com/repo");
+  await add();
+  await dialog.getByLabel("Local item", { exact: true }).selectOption("folder");
+  await expect(
+    dialog.getByRole("link", { name: "Choose folder", exact: true }),
+  ).toHaveAttribute("href", "buildingschmidt://pick/folder");
+  await dialog.getByLabel("Name", { exact: true }).fill("IDE workspace");
+  await local.fill("Software/Controller");
+  await save();
+  const folder = files.getByRole("row").filter({ hasText: "IDE workspace" });
+  await expect(
+    folder.getByRole("link", { name: "Open locally", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "buildingschmidt://folder/" +
+      Buffer.from("Software/Controller").toString("base64url"),
+  );
+  await button(row, "Edit Controller.sln").click();
+  await local.fill("Software/main.cpp");
+  await save("Save changes");
+  await page.reload();
+  await expect(
+    row.getByRole("link", { name: "Open in editor", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "buildingschmidt://software-edit/" +
+      Buffer.from("Software/main.cpp").toString("base64url"),
+  );
+  await button(page, "Done editing").click();
+  const state = await (await context.request.get(base + "/state")).json();
+  expect(state.files).toHaveLength(0);
+  expect(state.items[0].fields.code.sources).toEqual([
+    {
+      name: "Controller.sln",
+      role: "Source",
+      localPath: "Software/main.cpp",
+      kind: "file",
+      url: "https://example.com/repo",
+    },
+    {
+      name: "IDE workspace",
+      role: "Source",
+      localPath: "Software/Controller",
+      kind: "folder",
+    },
+  ]);
+});

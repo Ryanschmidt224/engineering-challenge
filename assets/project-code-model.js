@@ -1,3 +1,4 @@
+import { localDropboxPath } from "./cad-local.js";
 export const codeSetupFields = [
   ["target", "Target", 180],
   ["toolchain", "Toolchain", 180],
@@ -36,29 +37,41 @@ export function normalizeCodeDetails(value) {
       if (!name || !codeSourceRoles.includes(source.role))
         throw Error("Enter a source name and choose its role.");
       const row = { name, role: source.role };
-      if (
-        typeof source.fileId === "string" &&
-        /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(source.fileId) &&
-        !source.url
-      ) {
+      if (source.fileId != null && source.fileId !== "") {
+        if (
+          typeof source.fileId !== "string" ||
+          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+            source.fileId,
+          ) ||
+          source.url ||
+          source.localPath
+        )
+          throw Error("Choose an uploaded file or a shortcut/link.");
         row.fileId = source.fileId;
       } else {
-        let url;
-        try {
-          if (!source.fileId)
+        if (source.localPath !== undefined) {
+          if (!["file", "folder"].includes(source.kind))
+            throw Error("Choose File or Folder.");
+          row.localPath = localDropboxPath(source.localPath);
+          row.kind = source.kind;
+        }
+        if (source.url) {
+          let url;
+          try {
             url = new URL(codeText(source.url, 2048, "Source link"));
-        } catch {}
-        if (
-          !url ||
-          !["http:", "https:"].includes(url.protocol) ||
-          url.username ||
-          url.password ||
-          url.href.length > 2048
-        )
-          throw Error(
-            "Choose an uploaded file or enter an HTTP or HTTPS source link.",
-          );
-        row.url = url.href;
+          } catch {}
+          if (
+            !url ||
+            !["http:", "https:"].includes(url.protocol) ||
+            url.username ||
+            url.password ||
+            url.href.length > 2048
+          )
+            throw Error("Enter an HTTP or HTTPS source link.");
+          row.url = url.href;
+        }
+        if (!row.url && !row.localPath)
+          throw Error("Choose an uploaded file, web link or Dropbox shortcut.");
       }
       return row;
     });

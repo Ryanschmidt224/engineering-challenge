@@ -18,6 +18,6 @@ jobs:
       - name: Verify packaged helper on Windows
         shell: powershell
         run: |
-          Expand-Archive -LiteralPath .\assets\BuildingSchmidtCAD-1.0.zip -DestinationPath "$env:RUNNER_TEMP\cad"
+          Expand-Archive -LiteralPath .\assets\BuildingSchmidtCAD-1.1.zip -DestinationPath "$env:RUNNER_TEMP\cad"
           $app = Start-Process -FilePath "$env:RUNNER_TEMP\cad\BuildingSchmidtCAD.exe" -ArgumentList '--self-test' -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "CAD helper self-test failed with code $($app.ExitCode)" }
