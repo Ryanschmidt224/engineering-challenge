@@ -1,6 +1,10 @@
 # Tests & Development
 
-A top-level project has a Tests & Development section in its feature tree. Use New test or Move existing project to give a test its own status, person, department, objective, procedure, results and conclusion. Select the test to use its existing part, software, photo, CAD, project overview and history pages. Its full engineering workspace remains intact.
+Open **Tests & Development** directly below **Project history** in the project sidebar. The test list and statuses appear in the main panel. Use **New test** to create a test or **Move existing project** to attach an existing project. Select the test to use its existing part, software, photo, CAD, project overview and history pages. Its full engineering workspace remains intact.
+
+**New test** and **Edit test** share the test’s own **Project details**. Enter the short description, description, tags, goal, success criteria and plan once. Use **Plan** for the test procedure. The test name is the project name. Only the name is required to create a test. Changes to an existing goal, success criteria or plan use the same revision history and reason for change on both screens.
+
+Status, department, assignment, results and conclusion belong to the test. Older tests keep any separately recorded objective and procedure under **Original test notes**. Saving a test and its project details uses a single revision. The parent’s details stay unchanged.
 
 A test is a project with an owner-scoped parent relationship stored in its versioned overview. Its permanent project number and record IDs never change when converting. Project catalog rows for attached tests are excluded from the main Projects screen. Their existing item placements, manufacturing routes, purchases and quantities stay in the test's own workspace; the parent production BOM and part counts never traverse a test. Global Items and explicitly selected test purchasing remain available.
 

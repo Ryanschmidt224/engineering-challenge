@@ -1,5 +1,9 @@
 import { projectPhotoUrl } from "./project-photo-urls.js";
-import { websiteSettings } from "./website-settings-client.js";
+import {
+  appendDetailFields,
+  detailValues,
+  detailsGroup,
+} from "./project-details-fields.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { normalizeOverview } from "./project-overview-model.js";
 import { editable, confirmAction } from "./project-editors.js";
@@ -45,53 +49,22 @@ function editor(ctx, title, label, data, fields) {
   }
   return { draft, e };
 }
-function detailsGroup(title, role) {
-  const body = node("section", "", "project-stack project-details-group"),
-    heading = node("div", "", "project-details-group-heading");
-  heading.append(node("h3", title));
-  body.dataset.section = role;
-  body.append(heading);
-  return { body, heading };
-}
 function detailsEditor(ctx, data) {
   let drafts = detailDrafts.get(ctx.client);
   if (!drafts) {
     drafts = new Map();
     detailDrafts.set(ctx.client, drafts);
   }
-  const saved = {
-    shortSummary: data.shortSummary,
-    description: data.description,
-    tags: data.tags,
-    intentVersion: data.intent?.id ?? null,
-    record: {
-      goal: data.intent?.goal || "",
-      success: data.intent?.success || "",
-      plan: data.intent?.plan || "",
-    },
-  };
+  const saved = detailValues(data);
   const pending = drafts.get(ctx.projectId);
   const original = pending?.original || saved;
-  const draft = pending?.draft || structuredClone(saved);
   const mount = node("div", "", "project-details-editor");
   mount.dataset.pageEdit = "";
-  const intentChanged = () =>
-    Object.keys(original.record).some(
-      (key) => draft.record[key].trim() !== original.record[key],
-    );
   const editor = editable(
     ctx,
     "",
     "Save project details",
-    () => ({
-      action: "details",
-      shortSummary: draft.shortSummary,
-      description: draft.description,
-      tags: draft.tags,
-      ...(intentChanged()
-        ? { record: { ...draft.record, reason: draft.reason || "" } }
-        : {}),
-    }),
+    () => ({ action: "details", ...details.collect() }),
     async (value, token) => {
       await write(ctx, value, token);
       drafts.delete(ctx.projectId);
@@ -108,87 +81,22 @@ function detailsEditor(ctx, data) {
       },
     },
   );
-  const summary = detailsGroup("Description", "edit-summary-description"),
-    intent = detailsGroup("Intent", "edit-summary-intent");
-  const reason = field(
-    "Reason for this change",
-    draft.reason,
-    (value) => (draft.reason = value),
-    { type: "textarea" },
-  );
-  reason.classList.add("project-intent-reason");
-  const reasonInput = reason.querySelector("textarea");
-  reasonInput.rows = 2;
-  reasonInput.maxLength = 5000;
-  const syncDraft = () => {
-    const changed =
-      JSON.stringify(draft.tags) !== JSON.stringify(original.tags) ||
-      draft.shortSummary !== original.shortSummary ||
-      draft.description !== original.description ||
-      intentChanged();
-    mount.toggleAttribute("data-unsaved-page-edit", changed);
-    reason.hidden = !data.intent || !intentChanged();
-    reasonInput.required = !reason.hidden;
-    if (changed)
-      drafts.set(ctx.projectId, { draft, original, revision: editor.revision });
-    else drafts.delete(ctx.projectId);
-  };
-  function input(target, key, label, max, rows) {
-    const control = field(
-      label,
-      target[key],
-      (value) => {
-        target[key] = value;
-        syncDraft();
-      },
-      { type: rows ? "textarea" : "text" },
-    );
-    control.lastElementChild.maxLength = max;
-    if (rows) control.lastElementChild.rows = rows;
-    const caption = control.querySelector("label");
-    const heading = node("div", "", "project-field-with-flag");
-    caption.before(heading);
-    heading.append(caption);
-    flagField(ctx, "summary-details", key, label, control, heading);
-    return control;
-  }
-  summary.body.append(
-    input(draft, "shortSummary", "Short description (40 characters max)", 40),
-    input(draft, "description", "Description", 12000, 3),
-  );
-  const tags = node("fieldset", "", "ui-editor-group"),
-    choices = node("div", "", "ui-choice-list");
-  const tagLabel = node("legend", "Tags", "project-field-with-flag");
-  flagField(ctx, "summary-details", "tags", "Tags", tags, tagLabel);
-  tags.append(tagLabel, choices);
-  for (const value of new Set([
-    ...websiteSettings().tags,
-    ...data.tags,
-    ...draft.tags,
-  ])) {
-    const label = node("label"),
-      checkbox = node("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = draft.tags.includes(value);
-    checkbox.onchange = () => {
-      draft.tags = checkbox.checked
-        ? [...draft.tags, value]
-        : draft.tags.filter((tag) => tag !== value);
-      syncDraft();
-    };
-    label.append(checkbox, document.createTextNode(value));
-    choices.append(label);
-  }
-  summary.body.append(tags);
-  intent.body.append(
-    input(draft.record, "goal", "Goal", 12000, 2),
-    input(draft.record, "success", "Success criteria", 12000, 2),
-  );
-  if (original.record.plan || draft.record.plan)
-    intent.body.append(input(draft.record, "plan", "Plan", 12000, 2));
-  intent.body.append(reason);
-  editor.fields.append(summary.body, intent.body);
-  syncDraft();
+  const details = appendDetailFields(editor.fields, saved, {
+    flagContext: ctx,
+    forTest: !!data.developmentTest,
+    original,
+    draft: pending?.draft,
+    onChange(changed, draft) {
+      mount.toggleAttribute("data-unsaved-page-edit", changed);
+      if (changed)
+        drafts.set(ctx.projectId, {
+          draft,
+          original,
+          revision: editor.revision,
+        });
+      else drafts.delete(ctx.projectId);
+    },
+  });
   return mount;
 }
 
