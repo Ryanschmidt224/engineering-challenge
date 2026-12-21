@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { releaseHref } from "./part-release-status.js";
 import { node } from "./workshop-ui.js";
 import { configurationView } from "./project-information.js";
@@ -48,7 +49,28 @@ export function libraryReference(ctx, item) {
       );
     membership.title = "Manage the original item's Workshop listing.";
   }
-  return { pin, source, usage, original, membership };
+  const links = [usage];
+  if (
+    featureVisibility().inventory &&
+    item.kind === "part" &&
+    !item.is_assembly &&
+    (!selection || selection.product_id)
+  ) {
+    const placement = state.occurrences.find(
+      (row) => row.id === ctx.occurrenceId,
+    );
+    const stock = node("a", "Inventory");
+    const target =
+      !pin && source?.partId
+        ? { partId: source.partId }
+        : { project: ctx.projectId, item: item.id };
+    stock.href =
+      "/inventory.html?" +
+      new URLSearchParams({ ...target, unit: placement?.unit || "pcs" }) +
+      "#stock";
+    links.push(stock);
+  }
+  return { pin, source, usage, original, membership, links };
 }
 
 export function savedItemPanel(ctx, item, ref, controls = null) {
@@ -120,7 +142,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
     actions.append(
       readControl(window.BSUI.button("View archive", ctx.openArchive)),
     );
-  actions.append(ref.usage);
+  actions.append(...(controls ? ref.links : [ref.usage]));
   if (ref.membership && controls) actions.append(ref.membership);
   identity.append(actions);
   header.append(identity);

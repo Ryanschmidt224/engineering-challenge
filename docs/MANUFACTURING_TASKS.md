@@ -23,11 +23,11 @@ Open **Manufacturing → Operations → Display settings**. Choose the fields fo
 
 1. In Account → Website settings → People, select **My name**. The initial choice is Ryan. Ryan, Wes and Wyatt are directory entries. A name alone grants no access.
 2. Add people and vendors in their separate lists or use **Enter new name** while editing a manufacturing operation. Typing filters the suggestions. Select one or type the exact name. Leaving a partial match keeps the saved assignment.
-3. Put a part’s operations in the order the work should happen. The first named, unfinished operation is ready. Empty drafts are ignored. Unassigned operations hold their place. Open **My tasks → Unassigned** to find them.
-4. For an outside operation, choose the vendor and an internal buyer. The buyer marks it ordered, received, then complete. These actions record progress in Building Schmidt. They never send an order or message to the vendor.
-5. **My tasks** opens on the owner’s own work. **Everyone** shows the whole team. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
+3. Put a part’s operations in the order the work should happen. The first named, unfinished operation is ready. Empty drafts are ignored. Unassigned operations hold their place. In **My Work → Manufacturing**, choose **Unassigned** under Person to find them.
+4. For an outside operation, choose a vendor and an internal buyer. When a released work order reaches that operation, the buyer gets a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review and place it before recording delivery. Complete the operation after the work returns. These actions never send a message to the vendor.
+5. Use the Person selector beside **My Work** to view assignments. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
 
-[Purchase orders](INVENTORY.md) also appear here for the assigned buyer. Use the order’s receipt form for direct purchases. For parts sent out for processing, follow the batch through return and putaway.
+The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **My Work → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
 
 ## Set up a reusable process
 

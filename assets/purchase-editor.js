@@ -268,7 +268,7 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
     ctx,
     "Buyer",
     "people",
-    order?.buyerId || team.ownerPersonId,
+    order?.buyerId || stock?.buyerId || team.ownerPersonId,
   );
   const expectedDate = field(
     info,
@@ -298,7 +298,9 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
               stockId: stock.id,
               unit: stock.unit,
               unitCents: stock.unitCents,
-              quantity: suggestedQuantity ?? (shortfall > 0 ? shortfall : 1),
+              quantity:
+                suggestedQuantity ??
+                (stock.purchaseQty || (shortfall > 0 ? shortfall : 1)),
             },
           ]
         : null),
@@ -312,8 +314,8 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
     node(
       "p",
       ctx.features.inventory
-        ? "Saving assigns this draft to the buyer in My tasks. Service lines do not change stock."
-        : "Saving assigns this draft to the buyer in My tasks.",
+        ? "Saving assigns this draft to the buyer in My Work. Service lines do not change stock."
+        : "Saving assigns this draft to the buyer in My Work.",
       "muted",
     ),
   );

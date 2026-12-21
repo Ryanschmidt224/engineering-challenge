@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4173";
 const button = (place, name) =>
   place.getByRole("button", { name, exact: true });
 const field = (place, name) => place.getByLabel(name, { exact: true });
@@ -8,7 +7,7 @@ const dialog = (page) => page.getByRole("dialog");
 const item = "Aluminum sheet";
 const history = (page) => page.getByRole("table", { name: "Stock history" });
 
-test.beforeEach(async ({ page, context, request }) => {
+test.beforeEach(async ({ page, context, request, baseURL }) => {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
   ).json();
@@ -17,7 +16,7 @@ test.beforeEach(async ({ page, context, request }) => {
     {
       name: cookie.slice(0, at),
       value: cookie.slice(at + 1),
-      url: origin,
+      url: baseURL,
       httpOnly: true,
       sameSite: "Strict",
     },
@@ -26,8 +25,12 @@ test.beforeEach(async ({ page, context, request }) => {
     throw error;
   });
   await page.goto("/inventory.html");
-  const nav = page.getByRole("navigation", { name: "Parts", exact: true });
-  await expect(nav.getByRole("link", { name: "Inventory" })).toHaveAttribute(
+  const nav = page.getByRole("navigation", {
+    name: "Main navigation",
+    exact: true,
+  });
+  await expect(nav.getByRole("link", { name: "Inventory" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Parts" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -169,11 +172,12 @@ test("stock controls fit a phone, tablet and desktop", async ({
 test("a concurrent adjustment keeps the original draft and requires review", async ({
   page,
   context,
+  baseURL,
 }) => {
   await addItem(page);
   const saved = await (await context.request.get("/api/inventory")).json();
   const changed = await context.request.post("/api/inventory", {
-    headers: { origin },
+    headers: { origin: new URL(baseURL).origin },
     data: {
       action: "adjust",
       itemId: saved.items[0].id,

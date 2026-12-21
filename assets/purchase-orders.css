@@ -47,6 +47,19 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
 }
+.receiving-lines {
+  display: grid;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.receiving-list .ui-button {
+  justify-self: end;
+}
+@media screen and (min-width: 1025px) {
+  .receiving-list .purchase-row {
+    grid-template-columns: 1fr 1.3fr 1fr 1.1fr 2fr 9rem;
+  }
+}
 .purchase-row > :last-child {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -225,6 +238,12 @@ dialog.bs-confirmation.purchase-form.purchase-form--wide:modal {
     font-weight: var(--font-normal);
     color: var(--color-text-muted);
   }
+  .receiving-list .ui-button {
+    justify-self: start;
+  }
+  .receiving-list .purchase-row > :last-child::before {
+    content: none;
+  }
   .purchase-row > :last-child {
     text-align: left;
   }
@@ -240,6 +259,9 @@ dialog.bs-confirmation.purchase-form.purchase-form--wide:modal {
   .purchase-row,
   .purchase-line {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .receiving-list .purchase-row > :is(:nth-child(5), :last-child) {
+    grid-column: 1 / -1;
   }
   .purchase-fields {
     grid-template-columns: minmax(0, 1fr);

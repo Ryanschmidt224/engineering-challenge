@@ -133,7 +133,7 @@ test("Inbox targets a single person's question and manufacturing links to the or
   await expect(page.locator("main")).not.toContainText(question);
   await expect(page.locator("main")).not.toContainText(second);
   await fits(page);
-  await link(page, "Administrative / Engineering").click();
+  await link(page, "Engineering").click();
   const inbox = link(page, "Inbox");
   await expect(inbox).toHaveAttribute("aria-description", /Questions/);
   await inbox.click();
@@ -210,7 +210,7 @@ test("open requests follow transferred part ownership and decline is visibly dis
     await page.goto("/tasks.html");
     await select(page, "Person").fill("Wyatt");
     await page.getByRole("option", { name: "Wyatt", exact: true }).click();
-    await link(page, "Administrative / Engineering").click();
+    await link(page, "Engineering").click();
     await expect(link(page, "Inbox")).toHaveAttribute(
       "aria-description",
       /Questions/,

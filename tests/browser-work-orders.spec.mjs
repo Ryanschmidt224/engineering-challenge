@@ -274,8 +274,10 @@ test("Shared material PO receipts release only the selected work order and never
   await f.release("WO-1002", 4);
   await button(dialog, "Purchase order").click();
   const po = dialog.locator(".route-po");
-  await button(po, "Create PO").click();
-  await po.getByLabel(/Include .*WO-1001/).check();
+  await expect(button(po, "Create PO")).toHaveCount(0);
+  await expect(po).toContainText("PO-1001");
+  await expect(po).toContainText("WO-1001");
+  await expect(po).toContainText("WO-1002");
   await button(po, "Review PO").click();
   await button(po, "Place order").click();
   await expect(button(po, "Receive items")).toBeVisible();
@@ -507,7 +509,7 @@ test("an archived project keeps work accessible and starts new production only t
   await f.release("WO-1002", 2);
   await button(f.dialog, "Purchase order").click();
   const po = f.dialog.locator(".route-po");
-  await button(po, "Create PO").click();
+  await expect(po).toContainText("PO-1002");
   await button(po, "Review PO").click();
   await button(po, "Place order").click();
   await button(po, "Receive items").click();
@@ -518,7 +520,8 @@ test("an archived project keeps work accessible and starts new production only t
   expect(state.items).toHaveLength(1);
   expect(state.items[0].partId).toBe(partId);
   expect(state.workOrders[1].fromParts).toBe(true);
-  expect(state.orders[0].lines[0]).toMatchObject({
+  expect(state.orders[0].status).toBe("draft");
+  expect(state.orders[1].lines[0]).toMatchObject({
     partId,
     workOrderId: state.workOrders[1].id,
     received: 2,
@@ -742,8 +745,10 @@ test("a shared PO can still receive the released line while a second job waits f
   await f.release("WO-1002", 3);
   await button(dialog, "Purchase order").click();
   const po = dialog.locator(".route-po");
-  await button(po, "Create PO").click();
-  await po.getByLabel(/Include .*WO-1001/).check();
+  await expect(button(po, "Create PO")).toHaveCount(0);
+  await expect(po).toContainText("PO-1001");
+  await expect(po).toContainText("WO-1001");
+  await expect(po).toContainText("WO-1002");
   await button(po, "Review PO").click();
   await button(po, "Place order").click();
   await expect(button(po, "Receive items")).toBeVisible();
@@ -818,5 +823,132 @@ test("A project shortage proposes a job without a reorder point and rechecks the
   await button(f.view, "Release work order").click();
   await expect(f.view).toContainText("This shortage changed");
   expect((await f.inventory()).workOrders).toHaveLength(1);
+  expect(f.errors).toEqual([]);
+});
+
+test("a held outside operation drafts once on approval and opens under Orders", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  const { base, read, write, inventory, itemId, occurrenceId } = f;
+  const path = base + "/items/" + itemId;
+  const { releaseId } = await issue(f, "First run");
+  const { partId } = await read(path + "/changes");
+  await write("/api/inventory", (await inventory()).revision, {
+    action: "releaseWorkOrder",
+    partId,
+    occurrenceId,
+    quantity: 3,
+    allowReviewHolds: true,
+    expectedReleaseId: releaseId,
+    projectRevision: (await read(base + "/state")).project.revision,
+  });
+  expect((await inventory()).orders).toHaveLength(0);
+  await review(f, releaseId, 1, "approved");
+  expect((await inventory()).orders).toHaveLength(0);
+  await review(f, releaseId, 0, "approved");
+  const state = await inventory();
+  expect(state.orders).toHaveLength(1);
+  const [order] = state.orders;
+  expect(order).toMatchObject({
+    status: "draft",
+    vendor: "Foothill Metals",
+    buyer: "Ryan",
+    routeOrder: true,
+  });
+  expect(order.lines[0]).toMatchObject({
+    releaseId,
+    workOrderId: state.workOrders[0].id,
+    unitCents: 1200,
+    quantity: 3,
+    received: 0,
+  });
+  await page.goto("/inventory.html?order=" + order.id + "#orders");
+  await expect(page.locator(".purchase-table")).toContainText("WO-1001");
+  await expect(button(page, "Receive items")).toHaveCount(0);
+  expect(f.errors).toEqual([]);
+});
+
+test("an automatic outside operation stays in My Work until reserved material is issued", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  const { releaseId } = await issue(f, "Production run");
+  await review(f, releaseId, 0, "approved");
+  await review(f, releaseId, 1, "approved");
+  const { partId } = await f.read(f.base + "/items/" + f.itemId + "/changes");
+  const { people } = await f.read("/api/team");
+  const owner = people.find((p) => p.name === "Wyatt").id;
+  const post = async (action, body) =>
+    f.write("/api/inventory", (await f.inventory()).revision, {
+      action,
+      ...body,
+    });
+  const { itemId: stockId } = await post("saveItem", {
+    item: {
+      name: "Bearing mount",
+      partId,
+      projectId: f.project,
+      itemId: f.itemId,
+      unit: "pcs",
+      initialQuantity: 2,
+      minStock: 1,
+      reorderQty: 3,
+    },
+  });
+  const { itemId: materialStockId } = await post("saveItem", {
+    item: {
+      name: "Castings",
+      unit: "pcs",
+      initialQuantity: 3,
+      location: "Bin-1",
+    },
+  });
+  await post("setReorderMaterial", {
+    stockId,
+    materialStockId,
+    perPiece: 1,
+    personId: owner,
+  });
+  await post("recordCustomerOrder", {
+    stockId,
+    quantity: 1,
+    source: "customer",
+    reference: "External-1",
+    name: "Customer",
+  });
+  const state = await f.inventory();
+  expect(state.orders).toHaveLength(0);
+  const [job] = state.workOrders;
+  expect(job.autoRelease).toBe(true);
+  const task = (await f.read("/api/tasks")).tasks.find(
+    (t) => t.workOrderId === job.id && t.action === "issue",
+  );
+  expect(task.assigneeId).toBe(owner);
+  await f.write("/api/tasks", state.revision, {
+    action: "advanceWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+    transition: "issue",
+  });
+  const next = await f.inventory();
+  expect(next.orders).toHaveLength(1);
+  expect(next.orders[0]).toMatchObject({
+    buyerId: owner,
+    status: "draft",
+    vendor: "Foothill Metals",
+  });
+  expect(next.orders[0].lines[0]).toMatchObject({
+    quantity: 3,
+    workOrderId: job.id,
+  });
+  expect(next.items.find((item) => item.id === materialStockId).onHand).toBe(0);
+  expect(next.items.find((item) => item.id === stockId).onHand).toBe(2);
   expect(f.errors).toEqual([]);
 });

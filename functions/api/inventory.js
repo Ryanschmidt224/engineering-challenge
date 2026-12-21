@@ -1,4 +1,5 @@
 import { changeCustomerOrder } from "./customer-orders.js";
+import { purchaseNeeds } from "./purchase-replenishment.js";
 import { changeProductionSettings } from "./replenishment.js";
 import { changeMaterials } from "./work-materials.js";
 import { transferStock } from "./stock-locations.js";
@@ -77,6 +78,7 @@ function summary(state, identity, brief, directory) {
     };
   return {
     ...state,
+    purchaseNeeds: purchaseNeeds(items, totals, identity.directory),
     replenishment: state.replenishment.filter((row) => row.quantity > 0),
     items,
     team: {
@@ -257,6 +259,7 @@ async function change(db, identity, body, fromTasks = false) {
           identity.ownerId,
           state,
           command.item,
+          revisions,
         );
       if (
         command.action === "releaseWorkOrder" &&

@@ -6,6 +6,11 @@ import {
   guardPartKeys,
   partAliasesQuery,
 } from "./inventory-parts.js";
+import { draftPurchases, projectedBefore } from "./purchase-replenishment.js";
+import { draftOutsideOrders } from "./outside-purchasing.js";
+import { readWebsiteSettings } from "./website-settings.js";
+import { visibleFeatures } from "../../assets/website-settings-model.js";
+import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { reconcileDemand } from "./replenishment.js";
 import { reconcileMaterials } from "./work-materials.js";
 import { reconcileLocations } from "./stock-locations.js";
@@ -223,6 +228,7 @@ export async function commitInventory(db, identity, body, apply) {
     if (retry) return retry;
     throw unavailable();
   }
+  const before = projectedBefore(data);
   const snapshot = new Map(
     kinds.flatMap((kind) =>
       data[kind].map((entry) => [kind + entry.id, JSON.stringify(entry)]),
@@ -252,7 +258,53 @@ export async function commitInventory(db, identity, body, apply) {
         revisions.set(batch.projectId, batch.sourceRevision);
     }
     await guardWork(db, identity, data, command, result, snapshot, revisions);
-    await reconcileDemand(db, identity, data, command, result, now, revisions);
+    await reconcileDemand(
+      db,
+      identity,
+      data,
+      command,
+      result,
+      now,
+      revisions,
+      before,
+    );
+    if (
+      result.workOrderId ||
+      result.releasedWorkOrderIds?.length ||
+      result.outsideApproval ||
+      data.items.some((item) => item.purchaseQty > 0)
+    ) {
+      const features = visibleFeatures(
+        (await projectEngineSchemaReady(db))
+          ? await readWebsiteSettings(db)
+          : null,
+      );
+      if (features.purchasing) {
+        if (features.inventory)
+          await draftPurchases(
+            db,
+            identity,
+            data,
+            command,
+            result,
+            now,
+            revisions,
+            before,
+            snapshot,
+          );
+        await draftOutsideOrders(
+          db,
+          identity,
+          data,
+          command,
+          result,
+          now,
+          revisions,
+          snapshot,
+        );
+      }
+      delete result.outsideApproval;
+    }
     sync = await routeSync(
       db,
       identity,

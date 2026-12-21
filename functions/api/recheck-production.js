@@ -5,7 +5,7 @@ import { commitInventory } from "./inventory-store.js";
 import { readDirectory } from "./team-directory.js";
 import { statement } from "./project-state.js";
 
-async function pending(db, ownerId, projectId, itemId) {
+async function pending(db, ownerId, projectId, itemId, result) {
   if (
     !(await db
       .prepare(
@@ -14,6 +14,38 @@ async function pending(db, ownerId, projectId, itemId) {
       .first())
   )
     return;
+  // An approval can unlock the current outside operation of an existing
+  // job even when no customer demand is waiting on this revision.
+  if (
+    result.opId &&
+    result.releaseId &&
+    ["approved", "unchanged"].includes(result.status)
+  ) {
+    const head = await statement(
+      db,
+      `SELECT h.revision FROM inventory_routes r
+      JOIN inventory_heads h ON h.owner_id=r.owner_id
+      WHERE r.owner_id=? AND r.kind='batches'
+        AND json_extract(r.payload,'$.recordType')='workOrder'
+        AND json_extract(r.payload,'$.releaseId')=?
+        AND coalesce(json_extract(r.payload,'$.completedAt'),'')=''
+        AND coalesce(json_extract(r.payload,'$.cancelledAt'),'')=''
+        AND (SELECT json_extract(o.value,'$.source')='outside'
+           AND json_extract(o.value,'$.sourceOpId')=?
+           AND json_extract(o.value,'$.awaitingApproval')=1
+           FROM json_each(r.payload,'$.operations') o
+           WHERE coalesce(json_extract(o.value,'$.progress.stage'),'')!='completed'
+           ORDER BY o.key LIMIT 1) LIMIT 1`,
+      ownerId,
+      result.releaseId,
+      result.opId,
+    ).first();
+    if (head)
+      return {
+        ...head,
+        outsideApproval: { releaseId: result.releaseId, opId: result.opId },
+      };
+  }
   return statement(
     db,
     `SELECT h.revision FROM inventory_routes r
@@ -41,7 +73,7 @@ export async function afterProductionDecision(
   const db = env.WORKSHOP_DB;
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const head = await pending(db, ownerId, projectId, itemId);
+      const head = await pending(db, ownerId, projectId, itemId, result);
       if (!head) break;
       const directory = await readDirectory(env, ownerId);
       const identity = {
@@ -60,7 +92,10 @@ export async function afterProductionDecision(
             operationId: crypto.randomUUID(),
             expectedRevision: head.revision,
           },
-          () => ({}),
+          () =>
+            head.outsideApproval
+              ? { outsideApproval: head.outsideApproval }
+              : {},
         );
         break;
       } catch (error) {

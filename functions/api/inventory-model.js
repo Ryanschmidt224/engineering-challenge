@@ -119,6 +119,45 @@ const producing = (state, id) =>
     (job) => job.stockId === id && !job.completedAt && !job.cancelledAt,
   );
 
+// A quantity of zero leaves purchasing manual. Older forms and forms with
+// purchasing hidden omit both fields, so preserve the saved setup on edits.
+function purchasing(data, prior, source, unit, vendorId, team) {
+  const purchaseQty =
+    units(
+      data.purchaseQty === undefined
+        ? (prior?.purchaseQty ?? 0)
+        : data.purchaseQty,
+    ) / SCALE;
+  const buyerId = text(
+    data.buyerId === undefined ? prior?.buyerId : data.buyerId,
+    "purchasing owner",
+    180,
+  );
+  if (!purchaseQty && !buyerId && !prior?.purchaseQty && !prior?.buyerId)
+    return {};
+  if (purchaseQty) {
+    const configuring =
+      data.purchaseQty !== undefined ||
+      prior?.vendorId !== vendorId ||
+      prior?.buyerId !== buyerId;
+    if (data.made || (configuring && source.projectId && !data.purchased))
+      fail("Choose a purchased part or manual stock for automatic purchasing.");
+    if (key(unit) === "pcs" && !Number.isInteger(purchaseQty))
+      fail("Use whole pieces for the purchase quantity.");
+    if (!vendorId || !buyerId)
+      fail(
+        "Choose a preferred vendor and purchasing owner or set purchase quantity to zero.",
+      );
+    if (configuring) {
+      active(team.vendors, vendorId, "vendor");
+      active(team.people, buyerId, "purchasing owner");
+    }
+  } else if (buyerId && buyerId !== prior?.buyerId) {
+    active(team.people, buyerId, "purchasing owner");
+  }
+  return { purchaseQty, buyerId };
+}
+
 function saveItem(state, input, team, now) {
   const data = record(input);
   const prior =
@@ -191,16 +230,19 @@ function saveItem(state, input, team, now) {
       409,
     );
 
-  const reorderQty =
-    units(
-      data.reorderQty === undefined
-        ? (prior?.reorderQty ?? 0)
-        : data.reorderQty,
-    ) / SCALE;
-  const committed =
-    units(
-      data.committed === undefined ? (prior?.committed ?? 0) : data.committed,
-    ) / SCALE;
+  const purchase = purchasing(data, prior, source, unit, vendorId, team);
+  const reorderQty = purchase.purchaseQty
+    ? 0
+    : units(
+        data.reorderQty === undefined
+          ? (prior?.reorderQty ?? 0)
+          : data.reorderQty,
+      ) / SCALE;
+  const committed = purchase.purchaseQty
+    ? 0
+    : units(
+        data.committed === undefined ? (prior?.committed ?? 0) : data.committed,
+      ) / SCALE;
   if ((data.reorderQty || data.committed) && (!source.projectId || !data.made))
     fail("Only an active made-in-house part can use production planning.");
   if (
@@ -222,6 +264,7 @@ function saveItem(state, input, team, now) {
     minStock: units(data.minStock === undefined ? 0 : data.minStock) / SCALE,
     reorderQty,
     committed,
+    ...purchase,
     onHand: prior?.onHand ?? initial,
     vendorId,
     unitCents: price(data.unitCents),

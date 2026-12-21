@@ -378,6 +378,11 @@ export async function saveRouteOrder(
     state,
     projectId,
   );
+  if (revisions.has(projectId) && revisions.get(projectId) !== projectRevision)
+    fail(
+      "The linked project changed. Refresh and review the purchase order.",
+      409,
+    );
   revisions.set(projectId, projectRevision);
   const ready = new Map(candidates.map((c) => [rowKey(c), c]));
   const lines = [],
@@ -521,6 +526,8 @@ export async function saveRouteOrder(
   );
   const order = state.orders.find((o) => o.id === result.orderId);
   order.routeOrder = true;
+  // A manually saved draft must never have additional lots appended automatically.
+  delete order.autoOutside;
   order.lines.forEach((line, i) => {
     Object.assign(line, refs[i]);
     if (!line.sku && line.stockId) line.sku = line.partNumber;

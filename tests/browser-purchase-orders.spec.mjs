@@ -1,11 +1,11 @@
 import { test, expect } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4173";
 const button = (area, name) => area.getByRole("button", { name, exact: true });
 const field = (area, label) => area.getByLabel(label, { exact: true });
 const state = async (context) =>
   (await context.request.get("/api/inventory")).json();
-async function setup({ context, request, page }) {
+async function setup({ context, request, page, baseURL }) {
+  const origin = new URL(baseURL).origin;
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
   ).json();
@@ -31,6 +31,15 @@ async function setup({ context, request, page }) {
   });
   expect(stock.ok(), await stock.text()).toBeTruthy();
   await page.goto("/inventory.html#orders");
+  await expect(page).toHaveTitle("Purchase orders · Orders — Building Schmidt");
+  await expect(
+    page.getByRole("heading", { name: "Orders", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Orders", exact: true })
+      .getByRole("link", { name: "Purchase orders", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
 }
 
 async function draft(page) {
@@ -74,8 +83,9 @@ test("PO with inventory and service lines, printable record, partial and complet
   context,
   request,
   page,
+  baseURL,
 }, testInfo) => {
-  await setup({ context, request, page });
+  await setup({ context, request, page, baseURL });
   const number = await draft(page);
   expect((await state(context)).items[0]).toMatchObject({
     onHand: 1,
@@ -120,8 +130,12 @@ test("PO with inventory and service lines, printable record, partial and complet
   await expect(paper).toContainText("Ship together");
   await expect(page.locator(".purchase-history")).toBeHidden();
   await expect(
-    page.getByRole("navigation", { name: "Parts", exact: true }),
-  ).toHaveCount(0);
+    page.getByRole("navigation", {
+      name: "Orders",
+      exact: true,
+      includeHidden: true,
+    }),
+  ).toBeHidden();
   await page.screenshot({
     path: testInfo.outputPath("print.png"),
     fullPage: true,
@@ -151,9 +165,10 @@ test("small screen partial receipt and cancellation keep received stock", async 
   context,
   request,
   page,
+  baseURL,
 }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 820 });
-  await setup({ context, request, page });
+  await setup({ context, request, page, baseURL });
   await draft(page);
   const fits = async () => {
     expect(
@@ -189,18 +204,18 @@ test("small screen partial receipt and cancellation keep received stock", async 
     onHand: 2,
     onOrder: 0,
   });
+  await page.getByRole("link", { name: "Receiving", exact: true }).click();
+  await expect(page.getByText("No deliveries pending")).toBeVisible();
 });
 
 test("reorder fills the deficit and retry after a lost receipt response posts stock once", async ({
   context,
   request,
   page,
+  baseURL,
 }) => {
-  await setup({ context, request, page });
-  await page
-    .getByRole("navigation", { name: "Parts", exact: true })
-    .getByRole("link", { name: "Inventory", exact: true })
-    .click();
+  await setup({ context, request, page, baseURL });
+  await page.goto("/inventory.html#stock");
   await button(page, "Reorder").click();
   const edit = page.getByRole("dialog", { name: "New purchase order" });
   await expect(field(edit, "Inventory item")).toHaveValue("S-01 - Shim stock");
@@ -238,4 +253,85 @@ test("reorder fills the deficit and retry after a lost receipt response posts st
   const inventory = await state(context);
   expect(inventory.items[0]).toMatchObject({ onHand: 2, onOrder: 6 });
   expect(inventory.orders[0].receipts).toHaveLength(1);
+});
+
+test("Receiving lists open quantities, retains partial orders and clears completed deliveries", async ({
+  context,
+  request,
+  page,
+  baseURL,
+}, testInfo) => {
+  await setup({ context, request, page, baseURL });
+  const number = await draft(page);
+  const tabs = page.getByRole("navigation", { name: "Orders", exact: true });
+  const receiving = tabs.getByRole("link", { name: "Receiving", exact: true });
+  const queue = page.getByRole("list", { name: "Pending deliveries" });
+  const receive = page.getByRole("dialog", { name: "Receive items" });
+  const empty = page.getByText("No deliveries pending");
+  await receiving.click();
+  await expect(empty).toBeVisible();
+  await expect(button(page, "New purchase order")).toHaveCount(0);
+  await page.goBack();
+  await confirm(page, "Place order");
+  await expect(button(page, "Receive items")).toBeVisible();
+  await receiving.click();
+  await expect(receiving).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/#receiving$/);
+  await expect(page).toHaveTitle("Receiving · Orders — Building Schmidt");
+  await expect(queue).toContainText("S-01 - Shim stock · 2.5 ft");
+  await expect(queue).toContainText("Edge finish · 1");
+  await expect(queue).toContainText("Valley Tool");
+  await field(page, "Search deliveries").fill("missing");
+  await expect(page.getByText("No matching orders")).toBeVisible();
+  await field(page, "Search deliveries").fill("RFQ-90");
+  await expect(queue).toContainText(number);
+  await page.screenshot({
+    path: testInfo.outputPath("receiving.png"),
+    fullPage: true,
+  });
+  await queue.getByRole("link", { name: number }).click();
+  await expect(page.locator(".purchase-title h2")).toHaveText(number);
+  await page.goBack();
+  await page.setViewportSize({ width: 320, height: 780 });
+  await button(queue, "Receive items").click();
+  await field(receive, "Receive now").first().fill("1.5");
+  await field(receive, "Receive now").last().fill("1");
+  await button(receive, "Record receipt").click();
+  await expect(receive).toHaveCount(0);
+  await expect(page).toHaveURL(/#receiving$/);
+  await expect(queue).toContainText("Partially received");
+  await expect(queue).toContainText("S-01 - Shim stock · 1 ft");
+  await expect(queue).not.toContainText("Edge finish");
+  await expect(field(page, "Search deliveries")).toHaveValue("RFQ-90");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect((await state(context)).items[0]).toMatchObject({
+    onHand: 2.5,
+    onOrder: 1,
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    )
+    .toBeLessThanOrEqual(0);
+  await page.screenshot({
+    path: testInfo.outputPath("receiving-mobile.png"),
+    fullPage: true,
+  });
+  await field(page, "Order status").selectOption("ordered");
+  await expect(page.getByText("No matching orders")).toBeVisible();
+  await button(page, "Reset").click();
+  await button(queue, "Receive items").click();
+  await expect(field(receive, "Receive now")).toHaveCount(1);
+  await button(receive, "Fill remaining").click();
+  await button(receive, "Record receipt").click();
+  await expect(empty).toBeVisible();
+  await page.reload();
+  await expect(empty).toBeVisible();
+  const inventory = await state(context);
+  expect(inventory.items).toHaveLength(1);
+  expect(inventory.items[0]).toMatchObject({ onHand: 3.5, onOrder: 0 });
+  expect(inventory.orders[0].receipts).toHaveLength(2);
+  await tabs.getByRole("link", { name: "Purchase orders" }).click();
+  await expect(page.locator(".purchase-status")).toHaveText("Received");
+  await expect(field(page, "Search orders")).toHaveValue("");
 });

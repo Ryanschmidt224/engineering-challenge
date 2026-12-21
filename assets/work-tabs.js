@@ -37,11 +37,11 @@ export function workTabs(view, admin = true) {
   }
   const engineering = view !== "tasks";
   add(paths, "tasks", workTitles.tasks, !engineering);
-  add(paths, "engineering", "Administrative / Engineering", engineering);
+  add(paths, "engineering", "Engineering", engineering);
   nav.append(paths);
   if (admin && engineering) {
     const tabs = node("nav", "", "work-direction");
-    tabs.setAttribute("aria-label", "Administrative and engineering");
+    tabs.setAttribute("aria-label", "Engineering");
     const tab = ["admin", "responsibilities"].includes(view) ? view : "inbox";
     for (const key of ["admin", "responsibilities", "inbox"])
       add(tabs, key, workTitles[key], key === tab);

@@ -11,7 +11,7 @@ import {
 } from "./inventory-client.js";
 import { renderPlanning } from "./supply-planning.js";
 import { renderStock } from "./inventory-stock.js";
-import { renderOrders } from "./purchase-orders.js";
+import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
 import { renderManufacturing } from "./manufacturing-page.js";
 import { renderCustomerOrders } from "./customer-orders.js";
@@ -53,9 +53,13 @@ function selection() {
   const url = new URL(location.href);
   const orderId = features.purchasing && url.searchParams.get("order");
   const stockId = features.inventory && url.searchParams.get("stock");
+  if (features.purchasing && url.hash === "#receiving")
+    return { tab: "receiving" };
   if (
     features.inventory &&
-    ["#customer-orders", "#manufacturing"].includes(url.hash)
+    ["#customer-orders", "#internal-orders", "#manufacturing"].includes(
+      url.hash,
+    )
   )
     return { tab: url.hash.slice(1) };
   if (features.inventory && url.hash === "#planning")
@@ -75,24 +79,33 @@ function selection() {
 function render(extra = {}) {
   if (!features?.inventory && !features?.purchasing) return;
   const { tab, orderId, stockId } = selection();
-  const section =
-    tab === "manufacturing"
+  const orderTitle = {
+    "customer-orders": "Customer orders",
+    "internal-orders": "Internal orders",
+    orders: "Purchase orders",
+    receiving: "Receiving",
+  }[tab];
+  const section = orderTitle
+    ? "Orders"
+    : tab === "manufacturing"
       ? "Manufacturing"
-      : tab === "customer-orders"
-        ? "Orders"
-        : "";
-  setPartsSection(section ? tab : tab === "orders" ? "orders" : "inventory");
-  document.querySelector(".inventory-heading h1").textContent =
-    section || "Parts";
+      : "Inventory";
+  const subtitle = orderTitle || (tab === "planning" && "Supply planning");
+  setPartsSection(section === "Inventory" ? "inventory" : tab);
+  document.querySelector(".inventory-heading h1").textContent = section;
   document.title =
-    (tab === "orders"
-      ? "Purchase orders"
-      : tab === "planning"
-        ? "Supply planning"
-        : "Inventory") + " · Parts — Building Schmidt";
-  if (section) document.title = section + " — Building Schmidt";
-  orders.hidden = tab !== "orders";
-  stock.hidden = tab === "orders";
+    (subtitle ? subtitle + " · " : "") + section + " — Building Schmidt";
+  const buying = tab === "orders" || tab === "receiving";
+  orders.hidden = !buying;
+  stock.hidden = buying;
+  orders.setAttribute(
+    "aria-label",
+    tab === "receiving" ? "Receiving" : "Purchase orders",
+  );
+  stock.setAttribute(
+    "aria-label",
+    orderTitle || (tab === "manufacturing" ? "Manufacturing" : "Stock"),
+  );
   if (tab === "planning" && !state?.planning) {
     stock.replaceChildren();
     if (!reading && !saving) void refresh();
@@ -119,8 +132,12 @@ function render(extra = {}) {
     },
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
+  else if (tab === "receiving") renderReceiving(orders, context);
   else if (tab === "planning") renderPlanning(stock, context);
-  else if (tab === "customer-orders") renderCustomerOrders(stock, context);
+  else if (tab === "customer-orders")
+    renderCustomerOrders(stock, context, "customer");
+  else if (tab === "internal-orders")
+    renderCustomerOrders(stock, context, "internal");
   else if (tab === "manufacturing") renderManufacturing(stock, context);
   else renderStock(stock, context, { stockId, ...extra });
 }
@@ -137,7 +154,7 @@ function navigate(tab, id, extra = {}, replace = false) {
   render(extra);
   window.scrollTo(0, 0);
 }
-// Use the Parts links as ordinary links for new windows and as local
+// Use the Orders links as ordinary links for new windows and as local
 // navigation for a plain click. Clear any previous item, order or portal
 // selection when returning to the list, including from a saved deep link.
 document.addEventListener("click", (event) => {
@@ -151,11 +168,11 @@ document.addEventListener("click", (event) => {
   )
     return;
   const link = event.target.closest(
-    '[data-section-nav] a[data-section="inventory"], [data-section-nav] a[data-section="orders"]',
+    '[data-section-nav="orders"] a[data-section]',
   );
   if (!link || link.target || link.hasAttribute("download")) return;
   event.preventDefault();
-  navigate(link.dataset.section === "inventory" ? "stock" : "orders");
+  navigate(link.dataset.section);
 });
 window.addEventListener("popstate", () => {
   if (!features) return;
@@ -196,10 +213,10 @@ function syncVisibility() {
   notice.textContent = "";
   error.replaceChildren();
   if (!enabled) {
-    document.title = "Parts — Building Schmidt";
+    document.title = "Inventory — Building Schmidt";
     state = null;
-    document.querySelector(".inventory-heading h1").textContent = "Parts";
-    setPartsSection("items");
+    document.querySelector(".inventory-heading h1").textContent = "Inventory";
+    setPartsSection("inventory");
     stock.hidden = orders.hidden = true;
     return;
   }
@@ -214,7 +231,11 @@ async function refresh() {
   const loadingPlan = selection().tab === "planning";
   const finish = beginActivity(
     refreshButton,
-    selection().tab === "orders" ? "Loading orders…" : "Loading inventory…",
+    ["orders", "receiving", "customer-orders", "internal-orders"].includes(
+      selection().tab,
+    )
+      ? "Loading orders…"
+      : "Loading inventory…",
   );
   try {
     const requested = location.href;
@@ -266,7 +287,7 @@ async function save(snapshot, command) {
   try {
     const updated = await changeInventory(snapshot, command);
     state = updated;
-    if (updated.orderId)
+    if (updated.orderId && selection().tab !== "receiving")
       navigate("orders", updated.orderId, {}, !!selection().orderId);
     else if (
       command.action === "saveItem" &&

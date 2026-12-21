@@ -89,14 +89,12 @@ async function active(page, title) {
   ).toBeVisible();
   await expect(work(page).getByRole("link")).toHaveCount(2);
   if (title !== "Manufacturing") {
-    await expect(tab(page, "Administrative / Engineering")).toHaveAttribute(
+    await expect(tab(page, "Engineering")).toHaveAttribute(
       "aria-current",
       "page",
     );
     await expect(
-      page
-        .getByRole("navigation", { name: "Administrative and engineering" })
-        .getByRole("link"),
+      page.getByRole("navigation", { name: "Engineering" }).getByRole("link"),
     ).toHaveCount(3);
   }
   await expect(
@@ -130,7 +128,7 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   await person(page).fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
 
-  await tab(page, "Administrative / Engineering").click();
+  await tab(page, "Engineering").click();
   await active(page, "Tasks");
   await tab(page, "Responsibilities").click();
   await active(page, "Responsibilities");

@@ -12,7 +12,8 @@ import { receiveOrder } from "./purchase-receipt.js";
 import { manufacturingHref } from "./part-links.js";
 
 const { button } = window.BSUI;
-const filters = { query: "", status: "" };
+const orderFilters = { query: "", status: "" };
+const receivingFilters = { query: "", status: "" };
 const states = {
   draft: "Draft",
   ordered: "Ordered",
@@ -20,7 +21,8 @@ const states = {
   received: "Received",
   cancelled: "Cancelled",
 };
-const open = (order) => ["ordered", "partial"].includes(order.status);
+const awaitingDelivery = new Set(["ordered", "partial"]);
+const open = (order) => awaitingDelivery.has(order.status);
 function date(value) {
   return value
     ? new Date(
@@ -34,16 +36,58 @@ function status(order) {
   return label;
 }
 
-function listing(root, ctx) {
+function receiveButton(ctx, order) {
+  return button(
+    "Receive items",
+    async () => {
+      const posted = await receiveOrder(order, (receipt) =>
+        ctx.save({ action: "receive", orderId: order.id, ...receipt }),
+      );
+      if (posted) ctx.notify("Receipt saved for " + order.number + ".");
+    },
+    { variant: "primary" },
+  );
+}
+
+const canReceive = (line) =>
+  !line.batchId && !line.reviewHold && remaining(line) > 0;
+
+// Batch returns stay tied to the operation that receives them. Display the
+// outstanding quantity here without offering a second way to post it.
+function outstandingLines(lines) {
+  const summary = node("div", "", "receiving-lines");
+  for (const line of lines) {
+    const entry = node("div", lineTitle(line));
+    entry.append(node("strong", " · " + remaining(line) + " " + line.unit));
+    if (line.reviewHold)
+      entry.append(node("span", "On hold · " + line.reviewHold, "muted"));
+    else if (line.batchId) {
+      const source = node("span", "", "muted");
+      source.append(manufacturingLink(line, "Receive on batch return"));
+      entry.append(source);
+    }
+    summary.append(entry);
+  }
+  return summary;
+}
+
+function listing(root, ctx, receiving = false) {
+  const filters = receiving ? receivingFilters : orderFilters;
   const toolbar = node("div", "", "purchase-toolbar");
-  const search = field(toolbar, "Search orders", node("input"), filters.query);
+  const search = field(
+    toolbar,
+    receiving ? "Search deliveries" : "Search orders",
+    node("input"),
+    filters.query,
+  );
   search.type = "search";
   search.placeholder = "PO, vendor, buyer, reference or item";
   const select = node("select");
-  select.add(new Option("All orders", ""));
-  select.add(new Option("Awaiting delivery", "open"));
+  select.add(new Option(receiving ? "All deliveries" : "All orders", ""));
+  if (!receiving) select.add(new Option("Awaiting delivery", "open"));
   for (const [value, label] of Object.entries(states))
-    select.add(new Option(label, value));
+    if (!receiving || awaitingDelivery.has(value))
+      select.add(new Option(label, value));
   field(toolbar, "Order status", select, filters.status);
   const clear = button(
     "Reset",
@@ -54,14 +98,30 @@ function listing(root, ctx) {
     },
     { variant: "quiet" },
   );
-  const add = button("New purchase order", () => editOrder(ctx), {
-    variant: "primary",
-  });
-  toolbar.append(clear, add);
+  toolbar.append(clear);
+  if (!receiving)
+    toolbar.append(
+      button("New purchase order", () => editOrder(ctx), {
+        variant: "primary",
+      }),
+    );
   const results = node("div", "", "purchase-list");
-  const orders = [...ctx.state.orders].sort((a, b) =>
-    b.updatedAt.localeCompare(a.updatedAt),
-  );
+  if (receiving) results.classList.add("receiving-list");
+  const orders = receiving
+    ? ctx.state.orders
+        .filter(
+          (order) =>
+            open(order) && order.lines.some((line) => remaining(line) > 0),
+        )
+        .sort(
+          (a, b) =>
+            (a.expectedDate || "9999-12-31").localeCompare(
+              b.expectedDate || "9999-12-31",
+            ) || a.orderedAt.localeCompare(b.orderedAt),
+        )
+    : [...ctx.state.orders].sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt),
+      );
   function render() {
     const query = filters.query.toLocaleLowerCase().trim();
     const matches = orders.filter((order) => {
@@ -92,15 +152,21 @@ function listing(root, ctx) {
       empty.append(
         node(
           "strong",
-          orders.length ? "No matching orders" : "No purchase orders yet",
+          orders.length
+            ? "No matching orders"
+            : receiving
+              ? "No deliveries pending"
+              : "No purchase orders yet",
         ),
         node(
           "span",
           orders.length
             ? "Try another search or status."
-            : ctx.features.inventory
-              ? "Create a draft for stock items or outside services."
-              : "Create a draft for items or outside services.",
+            : receiving
+              ? "Placed orders stay here until received or cancelled."
+              : ctx.features.inventory
+                ? "Create a draft for stock items or outside services."
+                : "Create a draft for items or outside services.",
         ),
       );
       results.replaceChildren(empty);
@@ -110,14 +176,17 @@ function listing(root, ctx) {
     for (const label of [
       "Purchase order",
       "Vendor",
-      "Buyer",
+      receiving ? "Expected" : "Buyer",
       "Status",
-      "Expected",
-      "Total (USD)",
+      receiving ? "Remaining" : "Expected",
+      receiving ? "Receipt" : "Total (USD)",
     ])
       heading.append(node("strong", label));
     const list = node("ul");
-    list.setAttribute("aria-label", "Purchase orders");
+    list.setAttribute(
+      "aria-label",
+      receiving ? "Pending deliveries" : "Purchase orders",
+    );
     for (const order of matches) {
       const item = node("li", "", "purchase-row");
       const link = node("a", order.number);
@@ -133,19 +202,41 @@ function listing(root, ctx) {
         vendor = node("div");
       id.append(
         link,
-        node("span", date(order.orderedAt || order.createdAt), "muted"),
+        node(
+          "span",
+          receiving ? order.buyer : date(order.orderedAt || order.createdAt),
+          "muted",
+        ),
       );
       vendor.append(node("strong", order.vendor));
       if (order.reference)
         vendor.append(node("span", order.reference, "muted"));
-      item.append(
-        id,
-        vendor,
-        node("span", order.buyer),
-        status(order),
-        node("span", date(order.expectedDate)),
-        node("strong", usd(orderAmount(order.lines))),
-      );
+      item.append(id, vendor);
+      if (receiving) {
+        const lines = order.lines.filter((line) => remaining(line) > 0);
+        item.setAttribute("aria-label", order.number + " · " + order.vendor);
+        item.append(
+          node("span", date(order.expectedDate)),
+          status(order),
+          outstandingLines(lines),
+          lines.some(canReceive)
+            ? receiveButton(ctx, order)
+            : node(
+                "span",
+                lines.some((line) => line.reviewHold)
+                  ? "On hold"
+                  : "Batch return",
+                "muted",
+              ),
+        );
+      } else {
+        item.append(
+          node("span", order.buyer),
+          status(order),
+          node("span", date(order.expectedDate)),
+          node("strong", usd(orderAmount(order.lines))),
+        );
+      }
       for (const [i, cell] of Array.from(item.children).entries())
         cell.dataset.caption = heading.children[i].textContent;
       list.append(item);
@@ -176,7 +267,7 @@ async function transition(ctx, order, action, caption) {
       usd(orderAmount(order.lines)) +
       " and lock its lines? " +
       order.buyer +
-      " will track delivery in My tasks. Contact the vendor separately."
+      " will track delivery in My Work. Contact the vendor separately."
     : order.status === "draft"
       ? "This draft will close."
       : "The remaining quantities will close. Received quantities stay unchanged. Contact the vendor separately.";
@@ -225,22 +316,8 @@ function orderActions(ctx, order) {
       orderAmount(order.lines) === null ||
       order.lines.some((l) => l.reviewHold || l.specState?.issues.length);
     toolbar.append(place);
-  } else if (
-    open(order) &&
-    order.lines.some((l) => !l.batchId && !l.reviewHold && remaining(l) > 0)
-  ) {
-    toolbar.append(
-      button(
-        "Receive items",
-        async () => {
-          const posted = await receiveOrder(order, (receipt) =>
-            ctx.save({ action: "receive", orderId: order.id, ...receipt }),
-          );
-          if (posted) ctx.notify("Receipt saved for " + order.number + ".");
-        },
-        { variant: "primary" },
-      ),
-    );
+  } else if (open(order) && order.lines.some(canReceive)) {
+    toolbar.append(receiveButton(ctx, order));
   }
   toolbar.append(button("Print PO", () => window.print()));
   if (
@@ -433,6 +510,11 @@ function detail(root, ctx, order) {
   if (order.notes) sheet.append(node("p", order.notes, "purchase-notes"));
   root.append(sheet);
   if (order.receipts.length) root.append(receiptHistory(order));
+}
+
+export function renderReceiving(root, ctx) {
+  root.replaceChildren();
+  listing(root, ctx, true);
 }
 
 export function renderOrders(

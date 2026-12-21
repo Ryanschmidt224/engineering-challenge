@@ -24,6 +24,8 @@ const amount = (n, unit) => quantity.format(n) + " " + unit;
 const low = (item) => !item.archived && item.onHand <= item.minStock;
 const vendorName = (state, item) =>
   state.team.vendors.find((v) => v.id === item.vendorId)?.name || "";
+const buyerName = (state, item) =>
+  state.team.people.find((p) => p.id === item.buyerId)?.name || "";
 const filters = { search: "", view: "All stock" };
 const label = (location) => location || "Unassigned";
 const shortage = (item) => item.shortage > 0;
@@ -143,6 +145,12 @@ function stockList(host, ctx) {
   controls.setAttribute("aria-label", "Filter stock");
   const items = state.items.map((item) => visiblePosition(item, purchasing));
   const active = items.filter((item) => !item.archived);
+  const held = new Map(
+    (purchasing ? (state.purchaseNeeds ?? []) : []).map((row) => [
+      row.stockId,
+      row,
+    ]),
+  );
   const jobs = new Map();
   for (const job of state.workOrders || []) {
     const refs = [
@@ -162,6 +170,9 @@ function stockList(host, ctx) {
     Reserved: active.filter((item) => item.reserved > 0),
     ...(purchasing && {
       "On order": active.filter((item) => item.onOrder > 0),
+      ...(held.size && {
+        "Purchase holds": active.filter((item) => held.has(item.id)),
+      }),
     }),
     ...(active.some((item) => item.made) && {
       "To make": active.filter((item) => item.needsReorder),
@@ -215,6 +226,7 @@ function stockList(host, ctx) {
           ...stockLocations(item).map((bin) => label(bin.location)),
           ...(jobs.get(item.id) || []),
           purchasing ? vendorName(state, item) : "",
+          purchasing ? buyerName(state, item) : "",
           item.notes,
         ]
           .join(" ")
@@ -284,6 +296,8 @@ function stockList(host, ctx) {
       const supplier = purchasing && vendorName(state, item);
       if (supplier) title.append(node("span", supplier, "muted"));
       if (low(item)) title.append(node("span", "Low stock", "stock-low"));
+      if (held.has(item.id))
+        title.append(node("span", "Purchase on hold", "stock-low"));
       if (item.needsReorder)
         title.append(
           node("span", "Make " + amount(item.reorderQty, item.unit)),
@@ -582,9 +596,30 @@ function itemDetail(host, ctx, id) {
   fact("SKU", item.sku);
   if (ctx.features.purchasing) {
     fact("Preferred vendor", vendorName(ctx.state, item));
+    if (!item.made && (!item.projectId || item.purchased)) {
+      fact("Purchasing owner", buyerName(ctx.state, item));
+      fact(
+        "Purchase quantity",
+        item.purchaseQty ? amount(item.purchaseQty, item.unit) : "Off",
+      );
+    }
     fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
   }
   panel.append(heading, fields);
+  const held =
+    ctx.features.purchasing &&
+    ctx.state.purchaseNeeds?.find((row) => row.stockId === item.id);
+  if (held)
+    panel.append(
+      node(
+        "p",
+        "Purchase on hold · " +
+          amount(held.quantity, item.unit) +
+          " · " +
+          held.reason,
+        "stock-preview",
+      ),
+    );
   if (item.required || item.committed || item.customerDemand)
     panel.append(
       node(
