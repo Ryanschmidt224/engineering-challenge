@@ -142,10 +142,10 @@ test("Setup selects filtered parts only, clears selections on Done and saves the
   });
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/inventory.html?shop=setup#manufacturing");
-  await expect(button(page, "Select")).toBeVisible();
+  await expect(button(page, "Bulk Select")).toBeVisible();
   await expect(matches(page)).toHaveCount(0);
   await expect(selectAll(page)).toBeHidden();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await expect(matches(page)).toHaveCount(3);
   await expect(combo(page, "Part")).toBeHidden();
   await selectAll(page).check();
@@ -155,7 +155,7 @@ test("Setup selects filtered parts only, clears selections on Done and saves the
   await button(page, "Done").click();
   await expect(combo(page, "Part")).toBeVisible();
   await expect(selectAll(page)).toBeHidden();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await expect(matches(page)).toHaveCount(3);
   await expect(selectAll(page)).not.toBeChecked();
   await expect(page.locator(".bulk-count")).toContainText("0 selected");
@@ -179,7 +179,7 @@ test("Setup selects filtered parts only, clears selections on Done and saves the
       part.partId === shaft.partId ? people.Wes : people.Wyatt,
     );
   await page.reload();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await combo(page, "Current manufacturing owner").selectOption(people.Wyatt);
   await expect(matches(page)).toHaveCount(2);
 });
@@ -212,7 +212,7 @@ test("Empty work orders lead to Setup for parts that only have a Workshop listin
   });
   await page.goto("/inventory.html#manufacturing");
   await page.getByRole("link", { name: "Assign owners in Setup" }).click();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await page.getByRole("checkbox", { name: "Select AX-8" }).check();
   await transfer(page, people.Wyatt, 1);
   expect((await stock()).manufacturingOwners).toEqual([
@@ -233,7 +233,7 @@ test("Work orders select distinct parts in the current department and leave issu
   await mill.release();
   await lathe.release();
   await page.goto("/inventory.html#manufacturing");
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await expect(matches(page)).toHaveCount(2);
   await selectAll(page).check();
   await combo(page, "Department").selectOption({ label: "Mill" });
@@ -250,7 +250,7 @@ test("Work orders select distinct parts in the current department and leave issu
     "Ryan",
   ]);
   await page.getByRole("link", { name: /Completed/ }).click();
-  await expect(button(page, "Select")).toHaveCount(0);
+  await expect(button(page, "Bulk Select")).toHaveCount(0);
 });
 
 test("To make assigns selected parts from low-stock rows without editing stock or material", async ({
@@ -266,7 +266,7 @@ test("To make assigns selected parts from low-stock rows without editing stock o
   await lathe.reorder("RS");
   const before = await stock();
   await page.goto("/inventory.html?shop=plan#manufacturing");
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await expect(matches(page)).toHaveCount(2);
   await page.getByRole("checkbox", { name: "Select BP", exact: true }).check();
   await transfer(page, people.Wyatt, 1);
@@ -277,4 +277,54 @@ test("To make assigns selected parts from low-stock rows without editing stock o
   expect(state.items).toEqual(before.items);
   expect(state.reorderMaterials).toEqual(before.reorderMaterials);
   expect(state.workOrders).toHaveLength(0);
+});
+
+test("Manufacturing keeps the bulk controls visible and transfers from a checked row at the bottom", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const { read, write, people, stock } = await fixture({
+    request,
+    context,
+    baseURL,
+  });
+  for (let i = 0; i < 25; i++)
+    await write(library, {
+      details: { name: "Cover " + i, fields: { supply: "made" } },
+    });
+  const { items } = await read(library);
+  await page.setViewportSize({ width: 1013, height: 640 });
+  await page.goto("/inventory.html?shop=setup#manufacturing");
+  await button(page, "Bulk Select").click();
+  const selected = [matches(page).first(), matches(page).last()];
+  const selectedIds = [];
+  for (const box of selected) {
+    await box.check();
+    const number = (await box.getAttribute("aria-label")).slice(
+      "Select ".length,
+    );
+    selectedIds.push(items.find((item) => item.part_number === number).partId);
+  }
+  await expect(page.locator(".bulk-owners")).toBeInViewport({ ratio: 1 });
+  const fields = page.getByRole("combobox", {
+    name: /^Manufacturing owner for /,
+  });
+  await expect(fields.nth(1)).toBeDisabled();
+  await fields.last().selectOption(people.Wes);
+  await expect(page.locator(".bulk-confirm")).toContainText(
+    "manufacturing owner to Wes for 2 parts",
+  );
+  await expect(button(page, "Transfer")).toBeInViewport({ ratio: 1 });
+  expect((await stock()).manufacturingOwners).toHaveLength(0);
+  await button(page, "Transfer").click();
+  await expect(page.locator("#inventory-notice")).toContainText("for 2 parts");
+  await page.reload();
+  await button(page, "Bulk Select").click();
+  await combo(page, "Current manufacturing owner").selectOption(people.Wes);
+  await expect(matches(page)).toHaveCount(2);
+  expect(
+    (await stock()).manufacturingOwners.map((o) => o.partId).sort(),
+  ).toEqual(selectedIds.sort());
 });

@@ -55,7 +55,7 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
       .filter({ hasText: name })
       .getByRole("checkbox");
   const list = page.locator("#items-list");
-  await expect(button(page, "Select")).toBeVisible();
+  await expect(button(page, "Bulk Select")).toBeVisible();
   await expect(list.getByRole("checkbox")).toHaveCount(0);
   await expect(all(page)).toBeHidden();
   await button(page, "Columns").click();
@@ -63,7 +63,7 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
   await page.locator('#items-columns-choices [data-field="owner"]').uncheck();
   await page.locator("#items-columns-done").click();
   const width = await page.locator("#items-head th").first().boundingBox();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await box("Cover plate").check();
   await button(page, "Name").click();
   await expect(box("Cover plate")).toBeChecked();
@@ -71,7 +71,7 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
   await button(page, "Done").click();
   await expect(list.getByRole("checkbox")).toHaveCount(0);
   await expect(combo(page, "New owner")).toBeHidden();
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await expect(box("Cover plate")).not.toBeChecked();
   await box("Shaft").check();
   await box("Base plate").check();
@@ -87,7 +87,7 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
   expect((await read(parts)).items.some((item) => item.partOwner)).toBe(false);
   await button(page, "Review").click();
   await button(page, "Transfer").click();
-  await expect(button(page, "Select")).toBeEnabled();
+  await expect(button(page, "Bulk Select")).toBeEnabled();
   await expect(list.getByRole("checkbox")).toHaveCount(0);
   expect(
     (await page.locator("#items-head th").first().boundingBox()).width,
@@ -116,13 +116,15 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
     .sort();
   await page.goto("/items.html");
   await page.getByRole("searchbox", { name: "Search items" }).fill("gear");
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   const boxes = page.locator("#items-list").getByRole("checkbox");
   await expect(boxes).toHaveCount(100);
   await all(page).check();
   await button(page, "Show more items").click();
   await expect(boxes).toHaveCount(101);
   await expect(boxes.last()).toBeChecked();
+  await boxes.last().scrollIntoViewIfNeeded();
+  await expect(page.locator(".bulk-owners")).toBeInViewport({ ratio: 1 });
   const changes = [];
   page.on("request", (req) => {
     if (req.method() === "POST" && req.url().endsWith(inventory))
@@ -133,7 +135,7 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
   await button(page, "Review").click();
   await expect(page.getByText(/\b101 parts\b/).first()).toBeVisible();
   await button(page, "Transfer").click();
-  await expect(button(page, "Select")).toBeEnabled();
+  await expect(button(page, "Bulk Select")).toBeEnabled();
   expect(changes).toHaveLength(1);
   expect(changes[0].targets.map((row) => row.partId).sort()).toEqual(expected);
   const state = await read(inventory);
@@ -166,7 +168,7 @@ test("Narrowing filters removes hidden selections and a stale owner blocks the w
     "Base plate",
   ]);
   await page.goto("/items.html");
-  await button(page, "Select").click();
+  await button(page, "Bulk Select").click();
   await all(page).check();
   const search = page.getByRole("searchbox", { name: "Search items" });
   await search.fill("plate");
@@ -189,7 +191,7 @@ test("Narrowing filters removes hidden selections and a stale owner blocks the w
       .locator("#items-list tr")
       .filter({ hasText: "Cover plate" })
       .getByRole("combobox", { name: /^Engineering owner for/ });
-  await expect(owner(page)).toBeDisabled();
+  await expect(owner(page)).toBeEnabled();
   await owner(other).selectOption(people.Wyatt);
   await expect(other.locator("#items-success")).toContainText("set to Wyatt.");
   await button(page, "Transfer").click();
@@ -204,4 +206,82 @@ test("Narrowing filters removes hidden selections and a stale owner blocks the w
   });
   await button(page, "Done").click();
   await expect(owner(page)).toBeEnabled();
+});
+
+test("Changing an owner on a checked row transfers that field for the selection only", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, people } = await fixture({ request, context, baseURL }, [
+    "Plate",
+    "Guard",
+    "Bar",
+  ]);
+  await page.goto("/items.html");
+  const row = (name) =>
+    page.locator("#items-list tr").filter({ hasText: name });
+  const pick = (name) => row(name).getByRole("checkbox");
+  const owner = (name, field) =>
+    row(name).getByRole("combobox", {
+      name: new RegExp("^" + field + " owner for"),
+    });
+  const notice = page.locator("#items-success");
+  await owner("Plate", "Manufacturing").selectOption(people.Wes);
+  await expect(notice).toContainText("set to Wes.");
+  await owner("Guard", "Manufacturing").selectOption(people.Wyatt);
+  await expect(notice).toContainText("set to Wyatt.");
+  await button(page, "Bulk Select").click();
+  await pick("Plate").check();
+  await pick("Guard").check();
+  await expect(owner("Plate", "Manufacturing")).toBeEnabled();
+  await expect(owner("Guard", "Engineering")).toBeEnabled();
+  await expect(owner("Bar", "Manufacturing")).toBeDisabled();
+  // Even the current owner on one row can be applied to the others.
+  await owner("Plate", "Manufacturing").selectOption(people.Wes);
+  await expect(page.locator(".bulk-confirm")).toContainText(
+    "to Wes for 1 part? 1 already assigned.",
+  );
+  await button(page, "Cancel").click();
+  expect(
+    (await read(inventory)).manufacturingOwners.map((m) => m.personId).sort(),
+  ).toEqual([people.Wes, people.Wyatt].sort());
+  await owner("Guard", "Manufacturing").selectOption(people.Ryan);
+  await expect(page.locator(".bulk-confirm")).toContainText(
+    "manufacturing owner to Ryan for 2 parts",
+  );
+  await expect(combo(page, "New owner")).toHaveValue(people.Ryan);
+  await button(page, "Transfer").click();
+  await expect(notice).toContainText(
+    "Manufacturing owner set to Ryan for 2 parts",
+  );
+  await page.reload();
+  for (const name of ["Plate", "Guard"])
+    await expect(owner(name, "Manufacturing")).toHaveValue(people.Ryan);
+  await expect(owner("Bar", "Manufacturing")).toHaveValue("");
+  await button(page, "Bulk Select").click();
+  await all(page).check();
+  await owner("Guard", "Engineering").selectOption(people.Wyatt);
+  await expect(combo(page, "Owner field")).toHaveValue("owner");
+  await expect(page.locator(".bulk-confirm")).toContainText(
+    "engineering owner to Wyatt for 3 parts",
+  );
+  await pick("Guard").uncheck();
+  await expect(button(page, "Transfer")).toBeHidden();
+  await expect(owner("Guard", "Engineering")).toBeDisabled();
+  await owner("Bar", "Engineering").selectOption(people.Wes);
+  await expect(page.locator(".bulk-confirm")).toContainText(
+    "engineering owner to Wes for 2 parts",
+  );
+  await button(page, "Transfer").click();
+  await expect(notice).toContainText(
+    "Engineering owner set to Wes for 2 parts",
+  );
+  await page.reload();
+  for (const name of ["Plate", "Bar"])
+    await expect(owner(name, "Engineering")).toHaveValue(people.Wes);
+  await expect(owner("Guard", "Engineering")).toHaveValue("");
+  for (const name of ["Plate", "Guard"])
+    await expect(owner(name, "Manufacturing")).toHaveValue(people.Ryan);
 });

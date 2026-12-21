@@ -76,7 +76,7 @@ export function createBulkOwners({
     controls = new Map();
   let people = [];
   const toggle = button(
-    "Select",
+    "Bulk Select",
     () => {
       if (saving) return;
       setMode(!active);
@@ -128,7 +128,7 @@ export function createBulkOwners({
 
   function setMode(next) {
     active = next;
-    toggle.textContent = next ? "Done" : "Select";
+    toggle.textContent = next ? "Done" : "Bulk Select";
     toggle.setAttribute("aria-pressed", String(next));
     bar.hidden = !next;
     chosen.clear();
@@ -152,9 +152,13 @@ export function createBulkOwners({
     all.checked = chosen.size > 0 && chosen.size === filtered.size;
     all.indeterminate = chosen.size > 0 && chosen.size < filtered.size;
     all.disabled = saving || !filtered.size;
-    for (const [box, key] of controls) {
-      box.checked = chosen.has(key);
-      box.disabled = saving;
+    for (const [control, key] of controls) {
+      if (control.type === "checkbox") {
+        control.checked = chosen.has(key);
+        control.disabled = saving;
+      } else {
+        control.disabled = saving || !chosen.has(key);
+      }
     }
     const same = chosen.size && person.value && !targets().length;
     count.textContent =
@@ -214,7 +218,7 @@ export function createBulkOwners({
     people = (state?.team?.people || []).filter((p) => !p.archived);
     const prior = person.value;
     person.replaceChildren(
-      new Option(people.length ? "Choose person" : "No active people", ""),
+      new Option(people.length ? "Choose new owner" : "No active people", ""),
       ...people.map((p) => new Option(p.name, p.id)),
     );
     if (people.some((p) => p.id === prior)) person.value = prior;
@@ -236,6 +240,30 @@ export function createBulkOwners({
     };
     return box;
   }
+  function bindOwner(select, item, field) {
+    const key = keyOf(item);
+    // Display the saved name until Transfer succeeds. A separate display
+    // option lets the user choose this row's current owner for the other rows.
+    if (select.value) {
+      const current = new Option(select.selectedOptions[0].text, "");
+      current.disabled = current.hidden = true;
+      select.add(current, 0);
+      select.selectedIndex = 0;
+    }
+    select.disabled = saving || !chosen.has(key);
+    select.title = "Change this owner for all checked parts";
+    controls.set(select, key);
+    select.onchange = () => {
+      const next = select.value;
+      select.selectedIndex = 0;
+      if (!active || saving || !chosen.has(key) || !next) return;
+      role.value = field;
+      person.value = next;
+      edit();
+      if (!review.disabled) preview();
+      bar.scrollIntoView({ block: "nearest" });
+    };
+  }
   function preview() {
     const receiver = people.find((p) => p.id === person.value);
     const rows = targets();
@@ -255,7 +283,7 @@ export function createBulkOwners({
         ? " Pending work may release. Current operators stay assigned."
         : "");
     reflect();
-    transfer.focus();
+    transfer.focus({ preventScroll: true });
   }
   async function submit() {
     if (!change || saving) return;
@@ -302,6 +330,7 @@ export function createBulkOwners({
     toggle,
     bar,
     checkbox,
+    bindOwner,
     update,
     reset: () => setMode(false),
     get active() {

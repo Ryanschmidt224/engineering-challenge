@@ -16,9 +16,9 @@ Open **My Work → Engineering → Responsibilities** or follow a person’s lin
 
 ## Change owners for several parts
 
-1. Open **Parts** and choose **Select**. In **Manufacturing**, use **Setup → Select** for the full parts list. **Work orders** and **To make** also offer selection when they have linked parts.
+1. Open **Parts** and choose **Bulk Select**. In **Manufacturing**, use **Setup → Bulk Select** for the full parts list. **Work orders** and **To make** also offer selection when they have linked parts.
 2. Check individual parts or use **Select all filtered** to include every matching part, even beyond the first page. Filtering out a part removes it from the selection. Multiple work orders for one part count once.
-3. In Parts, choose **Manufacturing owner** or **Engineering owner**. Manufacturing edits only the manufacturing owner. Choose an active person and select **Review**.
+3. On any checked row, choose the new person under **Manufacturing owner** or **Engineering owner**. This opens a review for all checked parts. Manufacturing shows only the manufacturing owner. You can also use the bulk toolbar and choose **Review** when a column is hidden.
 4. Check the affected count and choose **Transfer**. Parts already assigned to that person are skipped. A manufacturing change can release pending work with approved revisions and available material. Existing jobs keep their current operators.
 5. **Cancel** returns to the selection. **Done** clears the selection and hides the checkboxes. If an assignment changed elsewhere, refresh and review the latest owners before trying again.
 
