@@ -93,7 +93,10 @@ test("My tasks follows released work orders independently and never advances a s
     step("Mill", "Ryan"),
     {
       ...step("Inspect", "Wes"),
-      details: [{ id: id(), kind: "note", value: "Private fixture note" }],
+      details: [
+        { id: id(), kind: "note", value: "Private fixture note" },
+        { id: id(), kind: "procedure", value: "Check datum A." },
+      ],
     },
   ];
   const plan = {
@@ -162,7 +165,10 @@ test("My tasks follows released work orders independently and never advances a s
   const scope = await read(member);
   assert.equal(scope.length, 2);
   assert.ok(scope.every((r) => r.bucket === "upcoming" && !r.action));
-  assert.doesNotMatch(JSON.stringify(scope), /Mill|Ryan|Private fixture note/);
+  assert.doesNotMatch(
+    JSON.stringify(scope),
+    /Mill|Ryan|Private fixture note|Check datum A/,
+  );
   const command = (t) => ({
     action: "advanceWorkOrder",
     opId: t.opId,
@@ -186,6 +192,15 @@ test("My tasks follows released work orders independently and never advances a s
   );
   await advanceWorkOrderTask(db, admin, command(ready[0]));
   const mine = await read(member);
+  const operation = mine.find((row) => row.bucket === "ready").setup
+    .operations[0];
+  assert.equal(operation.title, "Inspect");
+  assert.deepEqual(
+    operation.details.map((d) => d.value),
+    ["Check datum A."],
+  );
+  assert.doesNotMatch(JSON.stringify(mine), /Mill|Ryan|Private fixture note/);
+  assert.equal(mine.find((row) => row.bucket === "upcoming").setup, undefined);
   assert.equal(
     mine.find((row) => row.bucket === "ready").workOrderId,
     first.workOrderId,

@@ -3,7 +3,7 @@ import { statement } from "./project-state.js";
 export function libraryStockQuery(db, ownerId) {
   return statement(
     db,
-    `SELECT
+    `SELECT id AS stockId,
     json_extract(payload,'$.partId') AS partId,
     json_extract(payload,'$.projectId') AS projectId,
     json_extract(payload,'$.itemId') AS itemId,
@@ -54,7 +54,10 @@ export function attachLibraryStock(definitions, items, key, balances) {
   // many placements use its source. Match unit spelling like matchStock and
   // accumulate on-hand values in inventory's fixed four decimal places.
   const totals = new Map();
-  function add(item, { unit, quantity }) {
+  function add(item, { unit, quantity, stockId }) {
+    // Stable ledger IDs let Parts join availability and order commitments
+    // without repeating the selection, unit or pin matching rules.
+    (item.stockIds ??= []).push(stockId);
     const normalized = unit.normalize("NFKC").trim().toLowerCase();
     if (!totals.has(item)) totals.set(item, new Map());
     const units = totals.get(item);

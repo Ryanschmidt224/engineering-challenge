@@ -1,3 +1,4 @@
+import {afterProductionDecision} from "./recheck-production.js";
 import {revisionQueue} from "./revision-queue.js";
 import {changeQueue,partChanges,saveChange} from "./part-changes.js";
 import {releasePart,approveOperation,releaseDetail,listReleases} from "./part-releases.js";
@@ -107,9 +108,9 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   if(project.archived_at&&method!=="GET")guardArchivedGroup(area,id,action);
   if(area==="items"&&uuid(id)){
    if(path.length===4&&method==="POST"){
-    if(action==="changes")return engineJSON(await saveChange(env,input,project,id,body,owner));
-    if(action==="releases")return engineJSON(await releasePart(db,input,project,id,body,owner,env));
-    if(action==="approvals")return engineJSON(await approveOperation(db,input,project,id,body,owner,env));
+    if(action==="changes")return engineJSON(await afterProductionDecision(await saveChange(env,input,project,id,body,owner),env,owner.id,projectId,id));
+    if(action==="releases")return engineJSON(await afterProductionDecision(await releasePart(db,input,project,id,body,owner,env),env,owner.id,projectId,id));
+    if(action==="approvals")return engineJSON(await afterProductionDecision(await approveOperation(db,input,project,id,body,owner,env),env,owner.id,projectId,id));
     if(action==="conversations")return engineJSON(await logConversation(db,input,project,id,body,owner));
    }
    if(method==="GET"){

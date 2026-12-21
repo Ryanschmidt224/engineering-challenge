@@ -5,7 +5,7 @@ import { lineTitle } from "./purchase-dialog.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { isNewTask, isOrder } from "./task-client.js";
 import { featureVisibility } from "./feature-visibility.js";
-import { changeHref } from "./change-client.js";
+import { setupInstructions } from "./manufacturing/setup-instructions.js";
 import { manufacturingHref } from "./part-links.js";
 
 const { button } = window.BSUI;
@@ -34,6 +34,13 @@ function workLink(task, text) {
         ...(task.vendorUpdate && { portal: "1" }),
       }) +
       "#orders";
+    return link;
+  }
+  if (task.source === "release-check") {
+    link.href =
+      "/inventory.html?make=" +
+      encodeURIComponent(task.stockId) +
+      "#manufacturing";
     return link;
   }
   if (task.source === "development-test") {
@@ -69,7 +76,8 @@ function stepDetail(task) {
           date.toLocaleDateString(undefined, { dateStyle: "medium" })
       : "";
   }
-  if (task.source === "development-test") return "";
+  if (task.source === "development-test" || task.source === "release-check")
+    return "";
   if (task.bucket === "upcoming") {
     return task.waitingFor
       ? "Waiting for " + task.waitingFor
@@ -191,17 +199,53 @@ function draftAction(data, task, operation, update) {
   return create;
 }
 
-function taskRow(data, task, update) {
+function productionSummary(task, expanded) {
+  const summary = node("button", "", "tasks-summary");
+  summary.type = "button";
+  summary.setAttribute("aria-expanded", String(expanded.has(task.opId)));
+  const state = task.canClaim
+    ? "Claim"
+    : task.label === "Upcoming"
+      ? "Waiting"
+      : task.label;
+  summary.append(
+    node("strong", task.partNumber || "—"),
+    node("span", task.title),
+    node("span", task.quantity),
+    node("span", state, "tasks-state"),
+  );
+  if (task.blocked) summary.classList.add("tasks-held");
+  return summary;
+}
+
+function taskRow(data, task, update, expanded, engineering) {
   const row = node("li", "", "tasks-row");
   row.dataset.taskId = task.opId;
+  const body = node("div", "", "tasks-body");
+  if (!engineering) {
+    const summary = productionSummary(task, expanded);
+    body.hidden = !expanded.has(task.opId);
+    summary.onclick = () => {
+      body.hidden = !body.hidden;
+      if (body.hidden) expanded.delete(task.opId);
+      else expanded.add(task.opId);
+      summary.setAttribute("aria-expanded", String(!body.hidden));
+    };
+    row.append(summary);
+  }
+  row.append(body);
   const part = node("div", "", "tasks-part");
   const purchase = isOrder(task);
   const subject = purchase
     ? task.partNumber
-    : [task.workOrderNumber, partName(task)].filter(Boolean).join(" · ");
+    : engineering
+      ? partName(task)
+      : task.partNumber || "Open part";
   part.append(
     data.admin ? workLink(task, subject) : node("strong", subject),
-    node("span", purchase ? task.vendor : projectName(task)),
+    ...(engineering
+      ? [node("span", purchase ? task.vendor : projectName(task))]
+      : []),
   );
   if (task.releaseLevel || task.draftLevel)
     part.append(
@@ -212,33 +256,10 @@ function taskRow(data, task, update) {
           : "Prototype · Draft " + revisionLetter(task.draftLevel),
       ),
     );
-  if (data.admin && !purchase && task.partId) {
-    part.append(
-      button(
-        "Request a change",
-        () =>
-          location.assign(
-            changeHref(task.partId, {
-              newChange: "request",
-              ...(task.opId && { opId: task.opId }),
-            }),
-          ),
-        { variant: "quiet", small: true },
-      ),
-    );
-  }
   if (purchase && task.reference)
     part.append(node("span", "Ref. " + task.reference));
 
-  if (task.batchId)
-    part.append(
-      node(
-        "span",
-        [task.lot && "Lot " + task.lot, task.orderNumber]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    );
+  if (task.batchId && task.lot) part.append(node("span", "Lot " + task.lot));
 
   const operation = node("div", "", "tasks-operation");
   const title = node("strong", task.title);
@@ -247,8 +268,7 @@ function taskRow(data, task, update) {
   }
   operation.append(title);
   if (purchase) operation.append(orderItems(task));
-  else if (task.source === "development-test") {
-  } else if (task.batchId) {
+  else if (task.batchId) {
     operation.append(
       node(
         "span",
@@ -269,7 +289,10 @@ function taskRow(data, task, update) {
       );
       operation.append(instructions);
     }
-  } else {
+  } else if (
+    task.source !== "development-test" &&
+    task.source !== "release-check"
+  ) {
     const source =
       task.source === "outside" ? task.vendor || "Outside vendor" : "In-house";
     operation.append(
@@ -287,30 +310,53 @@ function taskRow(data, task, update) {
       ),
     );
   }
-  row.append(part, operation);
+  body.append(part, operation);
+  if (task.materials?.length) {
+    for (const material of task.materials)
+      operation.append(
+        node(
+          "span",
+          [
+            material.name || "Material",
+            material.location,
+            material.required + " " + material.unit,
+            material.consumed >= material.required
+              ? "Issued"
+              : material.reserved + material.consumed >= material.required
+                ? "Reserved"
+                : "Needs material",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+  }
+
   if (data.admin) {
     const department = node("div", "", "tasks-person");
     department.append(
       node("span", "Department · "),
       task.department || "Direct",
     );
-    row.append(department);
+    body.append(department);
     const person = node("div", "", "tasks-person");
     if (task.assignee) person.append(node("span", "Assigned to "));
     person.append(task.assignee || "Unassigned");
     if (task.assignee && !task.assigneeId) person.append(" (unlinked)");
-    row.append(person);
+    body.append(person);
   } else if (task.department)
     operation.append(
       node("span", task.department + (task.canClaim ? " queue" : "")),
     );
-  row.append(progress(task));
+  body.append(progress(task));
   const actions = node("div", "", "tasks-actions");
+  if (task.source === "release-check")
+    actions.append(workLink(task, "Release checks"));
   if (task.canAssign) {
     actions.append(
       button(
         task.assignee ? "Edit assignment" : "Assign person",
-        () => editAssignment(data, task, row, update),
+        () => editAssignment(data, task, body, update),
         { small: true, variant: "quiet" },
       ),
     );
@@ -369,25 +415,41 @@ function taskRow(data, task, update) {
       button(task.undoLabel, () => update(task, true), { variant: "quiet" }),
     );
   }
-  row.append(actions);
+  body.append(actions);
+  if (task.setup) {
+    const instructions = node("details", "", "tasks-setup");
+    instructions.append(node("summary", "Open manufacturing setup"));
+    instructions.ontoggle = () => {
+      if (instructions.open && instructions.childElementCount === 1)
+        instructions.append(
+          setupInstructions({
+            ...task.setup,
+            scope: "order:" + task.workOrderId,
+          }),
+        );
+    };
+    body.append(instructions);
+  }
   return row;
 }
 
-export function taskList(data, visible, title, update) {
+export function taskList(data, visible, title, update, expanded, engineering) {
   const list = node(
     "div",
     "",
     data.admin ? "tasks-list" : "tasks-list tasks-list--member",
   );
-  const header = node("div", "", "tasks-row tasks-labels");
+  if (!engineering) list.classList.add("tasks-production");
+  const header = node("div", "", "tasks-labels");
   const labels = visible.some(isOrder)
-    ? [visible.every(isOrder) ? "Order / vendor" : "Part / order", "Task"]
-    : ["Part / project", "Operation"];
+    ? ["Part", "Task"]
+    : ["Part", "Operation"];
   if (data.admin) labels.push("Department", "Person");
   labels.push("Status", "Action");
   if (
     !visible.some(
       (task) =>
+        task.source === "release-check" ||
         task.canAssign ||
         task.canClaim ||
         task.blocked ||
@@ -398,10 +460,14 @@ export function taskList(data, visible, title, update) {
   ) {
     list.classList.add("tasks-list--readonly");
   }
-  for (const label of labels) header.append(node("span", label));
+  for (const label of engineering
+    ? labels
+    : ["Part", "Operation", "Qty", "Status"])
+    header.append(node("span", label));
   const rows = node("ul");
   rows.setAttribute("aria-label", title + " tasks");
-  for (const task of visible) rows.append(taskRow(data, task, update));
+  for (const task of visible)
+    rows.append(taskRow(data, task, update, expanded, engineering));
   list.append(header, rows);
   return list;
 }

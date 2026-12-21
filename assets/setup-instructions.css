@@ -1,0 +1,107 @@
+.setup-instructions {
+  min-width: 0;
+  padding: var(--space-3);
+  container-type: inline-size;
+}
+.setup-instructions .wi-grid {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.setup-instructions.wi-checklist-view .wi-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.setup-instructions .wi-list {
+  width: 13rem;
+  max-width: 38cqw;
+  min-width: 8rem;
+  resize: horizontal;
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--color-border);
+}
+.setup-instructions .wi-instruction-pane {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.setup-instructions .wi-checklist-pane {
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+/* Manufacturing form fields fill their row. Leave room beside each check. */
+.setup-instructions .wi-checklist-row input {
+  width: 18px;
+  min-height: 18px;
+  padding: 0;
+}
+.setup-instructions .wi-instruction-pane summary {
+  min-height: 2.4rem;
+}
+.setup-instructions .wi-instruction-pane summary > .muted {
+  margin-left: auto;
+  font-size: var(--text-small);
+}
+.setup-instructions .wi-toolbar {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  margin-bottom: var(--space-1);
+}
+.setup-instructions > p {
+  margin: var(--space-2) 0 0;
+}
+.setup-instructions .wi-checklist-title {
+  color: var(--color-accent);
+}
+.setup-instructions .wi-checklist-done .wi-checklist-title {
+  color: var(--color-text-muted);
+}
+.setup-instructions .wi-entry-body p {
+  margin-bottom: var(--space-2);
+}
+.setup-step-editor {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.setup-step-editor label {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+.setup-step-editor input,
+.setup-instructions .setup-step-editor textarea {
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-small);
+  width: 100%;
+  min-width: 0;
+}
+.setup-step-editor textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+.setup-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+@container (max-width: 38rem) {
+  .setup-instructions .wi-grid,
+  .setup-step-editor label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-instructions .wi-list {
+    width: 100%;
+    max-width: 100%;
+    border-right: 0;
+    max-height: 7rem;
+    resize: none;
+  }
+  .setup-instructions .wi-tools {
+    width: 100%;
+    gap: var(--space-1);
+  }
+  .setup-instructions .wi-step-body,
+  .setup-instructions .wi-entry-body {
+    padding: var(--space-2);
+  }
+}

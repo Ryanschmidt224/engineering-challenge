@@ -1,13 +1,22 @@
+import { revisionLetter } from "./project-presentation.js";
 import { itemNameKey } from "./project-identity.js";
 import { itemTypeLabel } from "./system-labels.js";
 
 export const itemColumns = [
   ["number", "Item number"],
   ["name", "Name"],
+  ["owner", "Owner"],
+  ["mfg", "Manufacturing owner"],
   ["type", "Type"],
   ["revision", "Latest rev"],
   ["qty", "Qty"],
+  ["available", "Available"],
   ["where", "Where used"],
+  ["committed", "Committed"],
+  ["producing", "In production"],
+  ["bin", "Bin"],
+  ["manufacturer", "Manufacturer"],
+  ["mpn", "MPN"],
 ];
 
 const names = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -16,16 +25,21 @@ const format = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
 
 // One inventory balance per unit, independent of where an item is placed.
 // A missing balance means untracked. Zero means an empty, tracked bin.
-function onHand(item) {
+function balance(item, field = "quantity") {
+  const stock = item.balances || item.stock;
   const empty = { qty: null, quantity: "—" };
-  if (item.kind === "code" || item.kind === "document" || !item.stock?.length)
+  if (item.kind === "code" || item.kind === "document" || !stock?.length)
     return empty;
   const totals = new Map();
-  for (const { quantity, unit = "pcs" } of item.stock) {
+  for (const entry of stock) {
+    const { unit = "pcs" } = entry,
+      quantity = entry[field];
     if (!Number.isFinite(quantity)) return empty;
-    totals.set(unit, (totals.get(unit) || 0) + quantity);
+    totals.set(unit, (totals.get(unit) || 0) + Math.round(quantity * 10000));
   }
-  const groups = [...totals].sort(([left], [right]) => compare(left, right));
+  const groups = [...totals]
+    .map(([unit, n]) => [unit, n / 10000])
+    .sort(([left], [right]) => compare(left, right));
   return {
     qty: groups.length === 1 ? groups[0][1] : null,
     quantity: groups
@@ -61,6 +75,11 @@ export function directoryRows(
     projectId = "",
     filter = "",
     type = "",
+    scope = "",
+    owner = "",
+    mfg = "",
+    stock = "",
+    rev = "",
     search = "",
     selected = null,
     projectName = (use) => use.projectName,
@@ -86,7 +105,25 @@ export function directoryRows(
     const projects = new Map(
       item.uses.map((use) => [use.projectId, use.projectName]),
     );
+    const revisionLabel = catalogOnly(item)
+      ? String(item.revision_level)
+      : revisionLetter(item.revision_level || 1);
     if (!selected) {
+      if (owner && owner !== (item.owner?.id || "unassigned")) continue;
+      if (mfg && mfg !== (item.mfg?.id || "unassigned")) continue;
+      if (rev && rev !== revisionLabel) continue;
+      if (scope === "unused" && projects.size !== 0) continue;
+      if (scope === "one" && projects.size !== 1) continue;
+      if (scope === "multiple" && projects.size < 2) continue;
+      if (stock) {
+        const bins = item.balances || item.stock;
+        const status = !bins?.length
+          ? "untracked"
+          : bins.some((s) => s.quantity > 0)
+            ? "in"
+            : "empty";
+        if (stock !== status) continue;
+      }
       if (projectId && !projects.has(projectId)) continue;
       if (type && type !== itemTypeLabel(item)) continue;
       if (filter === "workshop" && !workshopListed(item)) continue;
@@ -105,6 +142,9 @@ export function directoryRows(
             item.productName,
             item.familyName,
             item.manufacturer,
+            item.owner?.name,
+            item.mfg?.name,
+            item.bin,
             item.mpn && "MPN " + item.mpn,
             itemTypeLabel(item),
             item.kind,
@@ -118,6 +158,9 @@ export function directoryRows(
       }
     }
     const labels = [...projects.values()].sort(compare);
+    const available = balance(item, "available"),
+      committed = balance(item, "committed"),
+      producing = balance(item, "producing");
     rows.push({
       item,
       number: item.part_number,
@@ -125,7 +168,19 @@ export function directoryRows(
       type: itemTypeLabel(item),
       revision: item.revision_level || 1,
       where: labels.join(", ") || "No project",
-      ...onHand(item),
+      ...balance(item),
+      revisionLabel,
+      owner: item.owner?.name || "",
+      mfg: item.mfg?.name || "",
+      bin: item.bin || "",
+      manufacturer: item.manufacturer || "",
+      mpn: item.mpn || "",
+      available: available.qty,
+      committed: committed.qty,
+      producing: producing.qty,
+      availableLabel: available.quantity,
+      committedLabel: committed.quantity,
+      producingLabel: producing.quantity,
     });
   }
   return rows;
@@ -133,17 +188,24 @@ export function directoryRows(
 
 export function sortDirectory(rows, column, descending = false) {
   const direction = descending ? -1 : 1;
+  const numeric = [
+    "qty",
+    "available",
+    "committed",
+    "producing",
+    "revision",
+  ].includes(column);
   return rows.sort((a, b) => {
     // Keep mixed units and untracked items after sortable on-hand balances.
-    if (column === "qty" && (a.qty === null) !== (b.qty === null))
-      return a.qty === null ? 1 : -1;
+    const emptyA = a[column] === null || a[column] === "",
+      emptyB = b[column] === null || b[column] === "";
+    if (emptyA !== emptyB) return emptyA ? 1 : -1;
     // Manufacturer references are separate from assigned item numbers.
     if (column === "number" && catalogOnly(a.item) !== catalogOnly(b.item))
       return catalogOnly(a.item) ? 1 : -1;
-    const order =
-      column === "qty" || column === "revision"
-        ? a[column] - b[column]
-        : compare(a[column], b[column]);
+    const order = numeric
+      ? a[column] - b[column]
+      : compare(a[column], b[column]);
     return (
       direction * order ||
       compare(a.number, b.number) ||

@@ -7,6 +7,7 @@ export function createReferenceTable(mount) {
   const byId = (id) => mount.querySelector("#" + id);
   const dimensionTooltip = byId("dimension-tooltip");
   let tooltipOwner = null;
+  let anchor;
   function hideDimensionTooltip() {
     tooltipOwner?.removeAttribute("aria-describedby");
     if (dimensionTooltip) dimensionTooltip.hidden = true;
@@ -20,7 +21,7 @@ export function createReferenceTable(mount) {
       button.setAttribute("aria-describedby", dimensionTooltip.id);
       dimensionTooltip.replaceChildren(typeof tip === "function" ? tip() : tip);
       dimensionTooltip.hidden = false;
-      const anchor = button.getBoundingClientRect();
+      anchor = button.getBoundingClientRect();
       const left = Math.max(
         8,
         Math.min(anchor.left, innerWidth - dimensionTooltip.offsetWidth - 8),
@@ -70,7 +71,14 @@ export function createReferenceTable(mount) {
       if (tooltipOwner && !tooltipOwner.contains(event.target))
         hideDimensionTooltip();
     });
-    document.addEventListener("scroll", hideDimensionTooltip, true);
+    function hideIfMoved() {
+      // Focus may have already scrolled the button into view before this event.
+      if (!tooltipOwner) return;
+      const rect = tooltipOwner.getBoundingClientRect();
+      if (rect.top !== anchor.top || rect.left !== anchor.left)
+        hideDimensionTooltip();
+    }
+    document.addEventListener("scroll", hideIfMoved, true);
     window.addEventListener("resize", hideDimensionTooltip);
   }
   function setFacts(id, rows2) {

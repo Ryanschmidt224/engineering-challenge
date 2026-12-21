@@ -6,6 +6,7 @@ import {
   guardPartKeys,
   partAliasesQuery,
 } from "./inventory-parts.js";
+import { reconcileDemand } from "./replenishment.js";
 import { reconcileMaterials } from "./work-materials.js";
 import { reconcileLocations } from "./stock-locations.js";
 import { decorateWork, guardWork } from "./work-holds.js";
@@ -34,7 +35,16 @@ const routeSchema = `CREATE TABLE IF NOT EXISTS inventory_routes(
 // these in the existing route ledger so old databases, the part-reference
 // guard, backups and the stock transaction share their existing boundaries.
 // Dispatch by record type before any legacy batch handler sees a row.
-const routeKinds = ["templates", "batches", "workOrders"];
+// Typed records keep stock, outbound commitments and their automatic work
+// orders in the same transaction, including on pre-upgrade installations.
+const routed = new Map([
+  ["workOrder", "workOrders"],
+  ["customerOrder", "customerOrders"],
+  ["manufacturingOwner", "manufacturingOwners"],
+  ["reorderMaterial", "reorderMaterials"],
+  ["replenishment", "replenishment"],
+]);
+const routeKinds = ["templates", "batches", ...routed.values()];
 const kinds = ["items", "orders", "movements", ...routeKinds];
 const routesInstalled = async (db) =>
   !!(await db
@@ -65,6 +75,10 @@ export async function loadInventory(db, ownerId, view = "all") {
     templates: [],
     batches: [],
     workOrders: [],
+    customerOrders: [],
+    manufacturingOwners: [],
+    reorderMaterials: [],
+    replenishment: [],
   };
   if (!(await installed(db))) return data;
   const filter =
@@ -109,9 +123,9 @@ export async function loadInventory(db, ownerId, view = "all") {
             db,
             "SELECT kind,payload FROM inventory_routes WHERE owner_id=? " +
               (view === "stock"
-                ? "AND kind='batches' AND json_extract(payload,'$.recordType')='workOrder' AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
+                ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
                 : view === "tasks"
-                  ? "AND kind='batches' "
+                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('customerOrder','manufacturingOwner','reorderMaterial','replenishment') "
                   : "") +
               "ORDER BY rowid",
             ownerId,
@@ -141,8 +155,8 @@ export async function loadInventory(db, ownerId, view = "all") {
     ]) {
       const row = JSON.parse(payload);
       const bucket =
-        kind === "batches" && row.recordType === "workOrder"
-          ? "workOrders"
+        kind === "batches" && routed.has(row.recordType)
+          ? routed.get(row.recordType)
           : kind;
       data[bucket].push(row);
     }
@@ -171,9 +185,14 @@ export async function commitInventory(db, identity, body, apply) {
     await db.batch(schema.map((sql) => db.prepare(sql)));
   }
   if (
-    ["saveTemplate", "startBatch", "releaseWorkOrder"].includes(
-      command.action,
-    ) &&
+    [
+      "saveTemplate",
+      "startBatch",
+      "releaseWorkOrder",
+      "recordCustomerOrder",
+      "setManufacturingOwner",
+      "setReorderMaterial",
+    ].includes(command.action) &&
     !(await routesInstalled(db))
   )
     await db.prepare(routeSchema).run();
@@ -233,6 +252,7 @@ export async function commitInventory(db, identity, body, apply) {
         revisions.set(batch.projectId, batch.sourceRevision);
     }
     await guardWork(db, identity, data, command, result, snapshot, revisions);
+    await reconcileDemand(db, identity, data, command, result, now, revisions);
     sync = await routeSync(
       db,
       identity,
@@ -301,7 +321,7 @@ export async function commitInventory(db, identity, body, apply) {
             gate +
             upsert,
           ownerId,
-          kind === "workOrders" ? "batches" : kind,
+          routeKinds.includes(kind) && kind !== "templates" ? "batches" : kind,
           entry.id,
           payload,
           ...gateValues,

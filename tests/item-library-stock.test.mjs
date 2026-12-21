@@ -108,6 +108,8 @@ test("Items returns only owner stock on hand, combining each native and linked b
   await f.change({ action: "place", orderId: order.orderId });
   const row = await f.entry(spool);
   assert.equal(row.uses.length, 5);
+  assert.equal(new Set(row.stockIds).size, 4);
+  assert.ok(row.stockIds.includes(stock.itemId));
   assert.deepEqual(
     row.stock.sort((a, b) => a.unit.localeCompare(b.unit)),
     [

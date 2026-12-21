@@ -111,31 +111,33 @@ async function setup({ context, request, baseURL }) {
       { personId: wyatt, opId, due: "manufacture", text: "Check the setup" },
     ],
   });
-  return { part, opId, changeId, apply, ryan, wyatt, wes };
+  return { part, itemId: item.itemId, opId, changeId, apply, ryan, wyatt, wes };
 }
 
-test("task links target a single person's question and open a request on the original part operation", async ({
+test("Inbox targets a single person's question and manufacturing links to the original part operation", async ({
   page,
   context,
   request,
   baseURL,
 }) => {
-  const { part, opId, wyatt, wes } = await setup({ context, request, baseURL });
+  const { part, itemId, opId, wyatt, wes } = await setup({
+    context,
+    request,
+    baseURL,
+  });
   await page.setViewportSize({ width: 390, height: 900 });
   const board = "/tasks.html?partId=" + part.id;
   await page.goto(board);
   await select(page, "Person").fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
-  const questions = link(page, "Questions");
-  await expect(questions).toHaveAttribute("aria-description", "1 open");
-  await expect(page.locator(".change-task-notification")).toContainText(
-    question,
-  );
-  await expect(page.locator(".change-task-notification")).not.toContainText(
-    second,
-  );
+  await expect(page.locator("main")).not.toContainText(question);
+  await expect(page.locator("main")).not.toContainText(second);
   await fits(page);
-  await questions.click();
+  await link(page, "Administrative / Engineering").click();
+  const inbox = link(page, "Inbox");
+  await expect(inbox).toHaveAttribute("aria-description", /Questions/);
+  await inbox.click();
+  await expect(select(page, "Inbox type")).toHaveValue("inbox");
   await expect(select(page, "Person")).toHaveValue(wyatt);
   await expect(page.getByText(question, { exact: true })).toBeVisible();
   await expect(page.locator("main")).not.toContainText(second);
@@ -144,14 +146,12 @@ test("task links target a single person's question and open a request on the ori
   await expect(page.locator("main")).toContainText(second);
   await expect(page.locator("main")).not.toContainText(question);
   await page.goto(board);
-  await button(page, "Request a change").click();
-  await expect(
-    page.getByLabel("Requested change", { exact: true }),
-  ).toBeVisible();
-  const params = new URL(page.url()).searchParams;
-  expect(params.get("partId")).toBe(part.id);
-  expect(params.get("newChange")).toBe("request");
-  expect(params.get("opId")).toBe(opId);
+  await page.locator(".tasks-summary").click();
+  await expect(button(page, "Request a change")).toHaveCount(0);
+  const destination = await page.locator(".tasks-part a").getAttribute("href");
+  const params = new URL(destination, page.url()).searchParams;
+  expect(params.get("item")).toBe(itemId);
+  expect(params.get("operation")).toBe(opId);
 });
 
 test("open requests follow transferred part ownership and decline is visibly distinct in the requester's queue", async ({
@@ -189,7 +189,7 @@ test("open requests follow transferred part ownership and decline is visibly dis
     new RegExp("view=questions&person=" + wes),
   );
   await expect(link(page, question)).toHaveCount(0);
-  await link(page, "Change requests").click();
+  await link(page, "Inbox").click();
   const row = page
     .locator(".change-task-row")
     .filter({ hasText: "Review request" });
@@ -210,16 +210,21 @@ test("open requests follow transferred part ownership and decline is visibly dis
     await page.goto("/tasks.html");
     await select(page, "Person").fill("Wyatt");
     await page.getByRole("option", { name: "Wyatt", exact: true }).click();
-    await expect(link(page, "Questions")).toHaveAttribute(
+    await link(page, "Administrative / Engineering").click();
+    await expect(link(page, "Inbox")).toHaveAttribute(
       "aria-description",
-      "1 open",
+      /Questions/,
     );
   };
   await findDecline();
-  await expect(page.locator(".change-task-decline-alert")).toContainText(
+  const unread = await link(page, "Inbox").innerText();
+  await link(page, "Inbox").click();
+  await expect(page.locator(".change-task-declined")).toContainText(
     "Request declined",
   );
-  await link(page, "Change requests").click();
+  await expect(page.locator(".change-task-links")).toContainText(question);
+  await select(page, "Inbox type").selectOption("changes");
+  await page.waitForURL(/view=changes/);
   await expect(page.locator(".change-task-declined")).toContainText(title);
   await expect(page.locator(".change-task-declined")).toContainText(
     "Needs more fixture clearance",
@@ -230,5 +235,5 @@ test("open requests follow transferred part ownership and decline is visibly dis
   );
   await expect(page.locator(".change-task-row")).toHaveCount(1);
   await findDecline();
-  await expect(page.locator(".change-task-decline-alert")).toHaveCount(0);
+  await expect(link(page, "Inbox")).not.toHaveText(unread);
 });

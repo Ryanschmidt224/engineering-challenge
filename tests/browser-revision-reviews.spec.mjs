@@ -150,6 +150,15 @@ test("operation owner can find, defer and resolve a review when a work order arr
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/tasks.html?view=inbox&person=" + f.ryan);
+  const inboxRow = page.locator(".change-task-row[href*='view=reviews']");
+  await expect(inboxRow).toHaveCount(1);
+  await expect(inboxRow).toHaveAttribute(
+    "href",
+    new RegExp("opId=" + f.mill.id),
+  );
+  await inboxRow.click();
+  await expect(row(page, f.mill)).toBeVisible();
   await page.goto(queue + "&person=" + f.ryan);
   const card = row(page, f.inspect);
   await expect(row(page, f.mill)).toBeVisible();

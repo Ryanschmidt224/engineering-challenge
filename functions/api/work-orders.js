@@ -13,6 +13,7 @@ import {
 } from "../../assets/manufacturing/workflow.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { stockPosition } from "../../assets/work-order-stock.js";
+import { changeMaterials } from "./work-materials.js";
 import { applyInventory } from "./inventory-model.js";
 import { productionDesign, productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
@@ -105,7 +106,16 @@ function operationsForRelease(plan, team) {
   });
 }
 
-async function release(db, identity, state, command, team, now, revisions) {
+async function release(
+  db,
+  identity,
+  state,
+  command,
+  team,
+  now,
+  revisions,
+  automatic = null,
+) {
   const { projectId, itemId, occurrenceId, fromParts } = await productionRef(
     db,
     identity.ownerId,
@@ -118,7 +128,10 @@ async function release(db, identity, state, command, team, now, revisions) {
   )
     fail("Choose a saved, active part placement.");
   const project = await ownedProject(db, projectId, identity.ownerId);
-  if (project.revision !== projectRevision)
+  if (
+    (!automatic && project.revision !== projectRevision) ||
+    (revisions.has(projectId) && revisions.get(projectId) !== project.revision)
+  )
     fail(
       "The project changed. Review the current setup before releasing work.",
       409,
@@ -157,10 +170,21 @@ async function release(db, identity, state, command, team, now, revisions) {
   const qty = quantity(command.quantity, unit);
   if (!qty) fail("Enter a quantity greater than zero.");
   const design = await productionDesign(db, project, item, revisions, command);
+  if (automatic && !design.release)
+    fail(
+      "Release the part revision and approve its operations before automatic production.",
+      409,
+    );
   const plan = design.release
     ? design.release.manufacturing
     : item.fields.manufacturing;
   const operations = operationsForRelease(plan, team);
+  if (automatic) {
+    // Only the initial operation is routed to the manufacturing owner.
+    // The signed setup and all subsequent handoffs retain their own assignments.
+    operations[0].assigneeId = automatic.id;
+    operations[0].assignee = automatic.name;
+  }
   if (design.release) {
     const approved = new Set(
       design.release.operations
@@ -182,6 +206,7 @@ async function release(db, identity, state, command, team, now, revisions) {
   // Work orders, including cancellations, are retained in this owner's ledger.
   const order = {
     id: crypto.randomUUID(),
+    ...(automatic && { autoRelease: true, manufacturingOwnerId: automatic.id }),
     number: "WO-" + (1001 + state.workOrders.length),
     projectId,
     itemId,
@@ -220,6 +245,60 @@ async function release(db, identity, state, command, team, now, revisions) {
   };
   state.workOrders.push(order);
   return { workOrderId: order.id };
+}
+
+// This path is internal to inventory admission. No client-supplied assignment,
+// release override, draft revision or acknowledgment can bypass review.
+export async function releaseForDemand(
+  db,
+  identity,
+  state,
+  stock,
+  person,
+  team,
+  now,
+  revisions,
+) {
+  return release(
+    db,
+    identity,
+    state,
+    {
+      action: "releaseWorkOrder",
+      partId: stock.partId,
+      stockId: stock.id,
+      quantity: stock.reorderQty,
+      suggested: true,
+    },
+    team,
+    now,
+    revisions,
+    person,
+  );
+}
+
+function issueReserved(state, order, op, team, now) {
+  if (
+    !order.autoRelease ||
+    op !== current(order) ||
+    !order.materials?.some((line) => line.reserved > 0)
+  )
+    fail("There is no reserved material for this operation.", 409);
+  for (const line of order.materials) {
+    if (!line.reserved) continue;
+    changeMaterials(
+      state,
+      {
+        workOrderId: order.id,
+        stockId: line.stockId,
+        kind: "consume",
+        quantity: line.reserved,
+        location: line.location,
+      },
+      team,
+      now,
+    );
+  }
 }
 
 // An operation may be on a shared PO. A completed line stays received even
@@ -407,9 +486,18 @@ export async function applyWorkOrder(
       changeAssignment(identity, op, command, op === current(order));
     } else if (action === "editWorkOrder")
       edit(state, order, op, command, team);
-    else if (action === "advanceWorkOrder")
-      advance(state, order, op, command, team, now);
-    else fail("Unknown work order action.");
+    else if (action === "advanceWorkOrder") {
+      if (command.transition === "issue")
+        issueReserved(state, order, op, team, now);
+      else {
+        if (
+          order.autoRelease &&
+          order.materials?.some((line) => line.required > line.consumed)
+        )
+          fail("Record material use before advancing this operation.", 409);
+        advance(state, order, op, command, team, now);
+      }
+    } else fail("Unknown work order action.");
   }
   order.updatedAt = now;
   const next = open(order) && current(order);

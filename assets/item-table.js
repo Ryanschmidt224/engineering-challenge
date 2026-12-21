@@ -1,9 +1,9 @@
+import { ownerControl } from "./item-owners.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import { placementHref } from "./part-links.js";
 import {
   catalogOnly,
-  itemColumns,
   sortDirectory,
   workshopListed,
 } from "./item-directory.js";
@@ -99,65 +99,94 @@ function addButton(item, ctx) {
   return add;
 }
 
-function renderRow(row, ctx, inventoryVisible) {
+function renderRow(row, ctx, columns) {
   const { item } = row;
   const tr = el("tr");
-  const number = tr.insertCell(),
-    name = tr.insertCell(),
-    type = tr.insertCell(),
-    rev = tr.insertCell(),
-    qty = inventoryVisible ? tr.insertCell() : null,
-    where = tr.insertCell();
+  const cells = new Map();
+  for (const [key] of columns) {
+    const cell = tr.insertCell();
+    cell.dataset.field = key;
+    cells.set(key, cell);
+    if (key === "owner") {
+      cell.textContent = row.owner || "Unassigned";
+      if (!row.owner) cell.className = "muted";
+      if (item.owner?.archived) cell.append(el("span", " (archived)", "muted"));
+    } else if (key === "mfg") {
+      if (!item.partId || item.archived || !ctx.people.length)
+        cell.textContent = row.mfg || "—";
+      else cell.append(ownerControl(row, ctx));
+    } else if (["available", "committed", "producing"].includes(key))
+      cell.textContent = row[key + "Label"];
+    else if (["manufacturer", "mpn", "bin"].includes(key))
+      cell.textContent = row[key] || "—";
+  }
+  const number = cells.get("number"),
+    name = cells.get("name"),
+    type = cells.get("type"),
+    rev = cells.get("revision"),
+    qty = cells.get("qty"),
+    where = cells.get("where");
   const href = ctx.href(item);
   const product = catalogOnly(item);
-  if (!product) number.append(link(row.number, href));
-  else if (item.mpn) number.append(link("MPN " + item.mpn, href));
-  else number.append(el("span", "Unassigned", "muted"));
-  const title = link(row.name, href);
-  if (item.short_name && item.short_name !== row.name)
-    title.title = item.short_name;
-  name.append(title);
-  if (item.productId) {
-    const info = el("div", "", "item-product muted");
-    const label = workshopListed(item) ? "Workshop" : "Not in Workshop";
-    if (product) info.append(label);
-    else info.append(link(label, ctx.workshop(item)));
-    if (item.manufacturer) info.append(" · " + item.manufacturer);
-    if (!product && item.mpn) info.append(" · MPN " + item.mpn);
-    name.append(info);
+  if (number) {
+    if (!product) number.append(link(row.number, href));
+    else if (item.mpn) number.append(link("MPN " + item.mpn, href));
+    else if (name) number.append(el("span", "Unassigned", "muted"));
+    else number.append(link(row.name, href));
   }
-  if (item.archived || item.numberConflict) {
-    const flags = [
-      item.archived && "Archived original",
-      item.numberConflict && "Duplicate number",
-      item.sourceProjectName,
-    ].filter(Boolean);
-    name.append(
-      el(
-        "div",
-        flags.join(" · "),
-        item.numberConflict ? "item-number-warning" : "muted",
+  if (name) {
+    const title = link(row.name, href);
+    if (item.short_name && item.short_name !== row.name)
+      title.title = item.short_name;
+    name.append(title);
+    if (item.productId) {
+      const info = el("div", "", "item-product muted");
+      const label = workshopListed(item) ? "Workshop" : "Not in Workshop";
+      if (product) info.append(label);
+      else info.append(link(label, ctx.workshop(item)));
+      if (item.manufacturer) info.append(" · " + item.manufacturer);
+      if (!product && item.mpn) info.append(" · MPN " + item.mpn);
+      name.append(info);
+    }
+    if (item.archived || item.numberConflict) {
+      const flags = [
+        item.archived && "Archived original",
+        item.numberConflict && "Duplicate number",
+        item.sourceProjectName,
+      ].filter(Boolean);
+      name.append(
+        el(
+          "div",
+          flags.join(" · "),
+          item.numberConflict ? "item-number-warning" : "muted",
+        ),
+      );
+    }
+  }
+  if (type) {
+    const label = el("span", "", "item-type");
+    label.append(
+      itemIcon(
+        item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind,
       ),
+      row.type,
     );
+    type.append(label);
   }
-  const label = el("span", "", "item-type");
-  label.append(
-    itemIcon(item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind),
-    row.type,
-  );
-  type.append(label);
-  rev.textContent = product ? row.revision : revisionLetter(row.revision);
-  if (product) rev.title = "Workshop product revision";
-  else if (item.release) {
-    const approved = link(
-      "Released " + revisionLetter(item.release.level),
-      href + "&release=" + encodeURIComponent(item.release.releaseId),
-    );
-    approved.title = "View the released design";
-    rev.replaceChildren(
-      approved,
-      el("div", "Draft " + revisionLetter(row.revision), "muted"),
-    );
+  if (rev) {
+    rev.textContent = row.revisionLabel;
+    if (product) rev.title = "Workshop product revision";
+    else if (item.release) {
+      const approved = link(
+        "Released " + revisionLetter(item.release.level),
+        href + "&release=" + encodeURIComponent(item.release.releaseId),
+      );
+      approved.title = "View the released design";
+      rev.replaceChildren(
+        approved,
+        el("div", "Draft " + revisionLetter(row.revision), "muted"),
+      );
+    }
   }
   if (qty) {
     qty.textContent = row.quantity;
@@ -166,23 +195,28 @@ function renderRow(row, ctx, inventoryVisible) {
         ? "On hand in inventory"
         : "Inventory not tracked";
   }
-  const usage = el("div", "", "item-usage");
-  usage.append(locations(row, ctx));
   const add = addButton(item, ctx);
-  if (add) usage.append(add);
-  where.append(usage);
+  if (where || add) {
+    const host = where || tr.lastElementChild;
+    const usage = el("div", "", "item-usage");
+    if (where) usage.append(locations(row, ctx));
+    else {
+      const content = el("div");
+      content.append(...host.childNodes);
+      usage.append(content);
+    }
+    if (add) usage.append(add);
+    host.append(usage);
+  }
   return tr;
 }
 
 export function createItemTable(
   head,
   body,
-  { onSort, column, descending, inventoryVisible = true },
+  { onSort, column, descending, columns, sizing },
 ) {
-  const columns = itemColumns.filter(
-    ([key]) => inventoryVisible || key !== "qty",
-  );
-  let active = columns.some(([key]) => key === column) ? column : "number";
+  let active = columns.some(([key]) => key === column) ? column : columns[0][0];
   let reverse = active === column && !!descending;
   const headers = new Map();
   head.replaceChildren();
@@ -190,7 +224,13 @@ export function createItemTable(
     const th = el("th"),
       button = el("button", label);
     th.scope = "col";
+    th.dataset.field = key;
+    th.setAttribute("aria-label", label);
     button.type = "button";
+    button.replaceChildren(el("span", label));
+    if (key === "committed")
+      button.title =
+        "Manual commitments plus unfulfilled customer and internal orders";
     if (key === "qty") button.title = "Quantity on hand in inventory";
     button.onclick = () => {
       reverse = key === active ? !reverse : false;
@@ -201,6 +241,7 @@ export function createItemTable(
     headers.set(key, th);
     head.append(th);
   }
+  sizing.setup(columns);
   return (rows, ctx) => {
     for (const [key, th] of headers) {
       if (key === active)
@@ -211,7 +252,7 @@ export function createItemTable(
     body.replaceChildren();
     function more(start) {
       const slice = rows.slice(start, start + (start ? 100 : ctx.pageSize));
-      body.append(...slice.map((row) => renderRow(row, ctx, inventoryVisible)));
+      body.append(...slice.map((row) => renderRow(row, ctx, columns)));
       const next = start + slice.length;
       if (next >= rows.length) return;
       const row = body.insertRow(),
@@ -221,7 +262,7 @@ export function createItemTable(
       button.onclick = () => {
         row.remove();
         more(next);
-        body.rows[next].querySelector("a").focus();
+        body.rows[next].querySelector("a, button, select")?.focus();
       };
       cell.colSpan = columns.length;
       cell.append(button);

@@ -1,8 +1,10 @@
 import { node } from "./workshop-ui.js";
 
 export const workTitles = {
-  tasks: "Tasks",
+  tasks: "Manufacturing",
+  admin: "Tasks",
   responsibilities: "Responsibilities",
+  inbox: "Inbox",
   questions: "Questions",
   changes: "Change requests",
   reviews: "Revision Reviews",
@@ -17,28 +19,70 @@ export function workPath(view, person, rest = {}) {
   return "/tasks.html" + (params.size ? "?" + params : "");
 }
 
-// Each tab has its own address. Switching keeps the selected person but
-// leaves a part, project, department or individual question in its own view.
-export function workTabs(view) {
-  const nav = node("nav", "", "ui-section-nav work-tabs");
-  nav.setAttribute("aria-label", "My Work");
-  nav.dataset.sectionNav = "tasks";
+// The two paths share one person. Scope and filters belong to the selected
+// page. Keep direct question and review URLs accessible inside Inbox.
+export function workTabs(view, admin = true) {
+  const nav = node("div", "", "work-tabs");
+  const paths = node("nav", "", "ui-section-nav");
+  paths.setAttribute("aria-label", "My Work");
+  paths.dataset.sectionNav = "tasks";
   const links = {};
-  for (const [key, name] of Object.entries(workTitles)) {
-    const link = node("a", name);
+  function add(container, key, title, current) {
+    const link = node("a", title);
     links[key] = link;
     link.dataset.section = key;
     link.href = workPath(key);
-    if (key === view) link.setAttribute("aria-current", "page");
-    nav.append(link);
+    if (current) link.setAttribute("aria-current", "page");
+    container.append(link);
+  }
+  const engineering = view !== "tasks";
+  add(paths, "tasks", workTitles.tasks, !engineering);
+  add(paths, "engineering", "Administrative / Engineering", engineering);
+  nav.append(paths);
+  if (admin && engineering) {
+    const tabs = node("nav", "", "work-direction");
+    tabs.setAttribute("aria-label", "Administrative and engineering");
+    const tab = ["admin", "responsibilities"].includes(view) ? view : "inbox";
+    for (const key of ["admin", "responsibilities", "inbox"])
+      add(tabs, key, workTitles[key], key === tab);
+    nav.append(tabs);
   }
   function setPerson(selected, active) {
-    links.tasks.href = workPath("tasks", selected);
+    links.tasks.href = workPath(
+      "tasks",
+      selected,
+      engineering ? { view: "tasks" } : {},
+    );
+    links.engineering.href = workPath("admin", selected);
+    if (!links.inbox) return;
+    links.admin.href = workPath("admin", selected);
     links.responsibilities.href = workPath("responsibilities", selected);
-    links.questions.href = workPath("questions", active);
-    links.changes.href = workPath("changes", active);
-    links.reviews.href = workPath("reviews", selected || active);
+    links.inbox.href = workPath("inbox", active);
   }
+  setPerson();
   document.title = workTitles[view] + " · My Work — Building Schmidt";
   return { nav, links, setPerson };
+}
+
+export function headingPerson(heading, person) {
+  person.classList.add("work-person");
+  person.setAttribute("aria-label", "Person");
+  heading.querySelector("h1").after(person);
+}
+
+export function inboxType(view, person, sent) {
+  const type = node("select", "", "ui-control");
+  type.setAttribute("aria-label", "Inbox type");
+  for (const key of ["inbox", "questions", "changes", "reviews"])
+    type.add(new Option(key === "inbox" ? "All types" : workTitles[key], key));
+  type.value = view;
+  type.onchange = () =>
+    location.assign(
+      workPath(
+        type.value,
+        ["all", "unassigned"].includes(person.value) ? null : person.value,
+        sent?.() && type.value !== "reviews" ? { sent: "1" } : {},
+      ),
+    );
+  return type;
 }

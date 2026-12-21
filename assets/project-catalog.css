@@ -21,9 +21,13 @@
 .project-catalog .ui-directory-toolbar select {
   max-width: 100%;
 }
-.project-catalog .ui-directory-toolbar [aria-pressed="true"] {
-  background: var(--color-selected);
-  border-color: var(--color-accent);
+.project-catalog-view {
+  display: flex;
+  flex: 0 0 100%;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
 }
 .project-catalog-toggle {
   display: inline-flex;
@@ -32,8 +36,11 @@
   font-size: var(--text-small);
   cursor: pointer;
 }
-.ui-toolbar-field + .project-catalog-toggle {
-  margin-inline-start: auto;
+.project-catalog-toggle input {
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-accent);
 }
 .project-catalog-footer {
   display: flex;
@@ -329,8 +336,12 @@ td:first-child > .project-catalog-link {
     padding-inline: var(--space-1);
     min-width: 0;
   }
-  .ui-toolbar-field + .project-catalog-toggle {
-    margin-inline-start: 0;
+  .project-catalog-view {
+    gap: var(--space-2);
+  }
+  .project-catalog-toggle {
+    min-height: var(--control-height);
+    flex: 1 1 45%;
   }
   .project-catalog-list table {
     width: 45rem;

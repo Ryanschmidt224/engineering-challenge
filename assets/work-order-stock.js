@@ -3,12 +3,23 @@
 const scale = 10000;
 const units = (n) => Math.round((n ?? 0) * scale);
 
+// Trigger at the minimum itself. Order only whole lots until projected
+// stock exceeds the minimum, using the same units as the inventory ledger.
+export function replenishmentQuantity(item, projected) {
+  const lot = units(item.reorderQty);
+  const gap = units(item.minStock) - units(projected);
+  return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
+}
+
 export function buildStockTotals(state) {
   const incoming = new Map(),
     ordered = new Map(),
     producing = new Map(),
     reserved = new Map(),
     required = new Map(),
+    customerDemand = new Map(),
+    customerReserved = new Map(),
+    allocations = new Map(),
     drafts = new Map();
   function add(map, id, amount) {
     map.set(id, (map.get(id) ?? 0) + amount);
@@ -29,14 +40,49 @@ export function buildStockTotals(state) {
     }
   }
   for (const job of state.workOrders ?? []) {
-    if (job.completedAt || job.cancelledAt) continue;
+    if (job.completedAt || job.cancelledAt || job.scrappedAt) continue;
     if (job.stockId) add(producing, job.stockId, units(job.quantity));
     for (const line of job.materials ?? []) {
       add(reserved, line.stockId, units(line.reserved));
       add(required, line.stockId, units(line.required) - units(line.consumed));
     }
   }
-  return { incoming, ordered, producing, reserved, required, drafts };
+  // A work order already holding material keeps it. Assign the remaining
+  // physical stock to outbound orders in receipt order. Sequence survives
+  // backup restoration even when rows are reinserted in UUID order.
+  if (state.customerOrders?.length) {
+    const available = new Map(
+      (state.items || []).map((item) => [
+        item.id,
+        Math.max(0, units(item.onHand) - (reserved.get(item.id) ?? 0)),
+      ]),
+    );
+    for (const order of [...state.customerOrders].sort(
+      (a, b) => a.sequence - b.sequence,
+    )) {
+      const id = order.stockId;
+      const open =
+        units(order.quantity) - units(order.fulfilled) - units(order.cancelled);
+      if (open <= 0) continue;
+      const allocated = Math.min(open, available.get(id) ?? 0);
+      add(customerDemand, id, open);
+      add(customerReserved, id, allocated);
+      add(reserved, id, allocated);
+      available.set(id, (available.get(id) ?? 0) - allocated);
+      allocations.set(order.id, allocated / scale);
+    }
+  }
+  return {
+    incoming,
+    ordered,
+    producing,
+    reserved,
+    required,
+    drafts,
+    customerDemand,
+    customerReserved,
+    allocations,
+  };
 }
 
 export function stockPosition(state, item, totals = buildStockTotals(state)) {
@@ -47,6 +93,7 @@ export function stockPosition(state, item, totals = buildStockTotals(state)) {
     incoming +
     inProduction -
     units(item.committed) -
+    (totals.customerDemand.get(item.id) ?? 0) -
     (totals.required.get(item.id) ?? 0);
   return {
     inProduction: inProduction / scale,
@@ -73,6 +120,8 @@ export function inventoryPosition(
     ...position,
     onOrder: (totals.ordered.get(item.id) ?? 0) / scale,
     reserved: reserved / scale,
+    customerDemand: (totals.customerDemand.get(item.id) ?? 0) / scale,
+    customerReserved: (totals.customerReserved.get(item.id) ?? 0) / scale,
     required: (totals.required.get(item.id) ?? 0) / scale,
     available: (units(item.onHand) - reserved) / scale,
     shortage: Math.max(0, -position.projected),

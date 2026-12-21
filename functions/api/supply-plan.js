@@ -60,7 +60,8 @@ export function supplyPlan(state, demand) {
     else row.stockId = item.id;
     byStock.set(item.id, row);
     row.onHand += units(item.onHand);
-    row.committed += units(item.committed);
+    row.committed +=
+      units(item.committed) + (totals.customerDemand.get(item.id) ?? 0);
     row.onOrder += totals.ordered.get(item.id) ?? 0;
     row.inProduction += totals.producing.get(item.id) ?? 0;
     row.draftQty += totals.drafts.get(item.id) ?? 0;

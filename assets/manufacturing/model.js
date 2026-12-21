@@ -97,9 +97,17 @@ function detail(value) {
   const { id: key, kind, value: content } = object(value);
   const row = { id: id(key), kind };
   if (kind === "photo" || kind === "instructions") row.value = id(content);
-  else if (kind === "procedure")
-    row.value = text(content, 4000, "Operation instructions", true);
-  else if (["fixture", "tool", "note"].includes(kind))
+  else if (kind === "procedure") {
+    if (value.title !== undefined) {
+      const title = text(value.title, 120, "Step title");
+      if (title) row.title = title;
+    }
+    if (value.checklistNote !== undefined) {
+      const note = text(value.checklistNote, 50, "Checklist note");
+      if (note) row.checklistNote = note;
+    }
+    row.value = text(content, 4000, "Operation instructions", !row.title);
+  } else if (["fixture", "tool", "note"].includes(kind))
     row.value = text(content, kind === "note" ? 2000 : 180, kind);
   else if (kind === "document") {
     const link = text(content, 2048, "Document URL", true);

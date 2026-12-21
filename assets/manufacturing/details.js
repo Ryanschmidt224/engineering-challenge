@@ -86,6 +86,8 @@ export function operationDetails(
       existing,
       kind,
       name: existing?.name || "",
+      title: existing?.title || "",
+      checklistNote: existing?.checklistNote || "",
       value: existing?.value || "",
       photoIds: [...(existing?.photoIds || [])],
       photos: [],
@@ -105,6 +107,13 @@ export function operationDetails(
       kind: state.kind,
     };
     detail.value = value;
+    if (state.kind === "procedure") {
+      for (const key of ["title", "checklistNote"]) {
+        const text = state[key].trim();
+        if (text) detail[key] = text;
+        else delete detail[key];
+      }
+    }
     if (state.kind === "document") {
       const name = state.name.trim();
       if (name) detail.name = name;
@@ -193,6 +202,11 @@ export function operationDetails(
           photos.append(photoLink(id, "Setup photo " + (index + 1)));
         value.append(photos);
       }
+    } else if (detail.kind === "procedure") {
+      if (detail.title) value.append(node("strong", detail.title));
+      if (detail.checklistNote) value.append(node("div", detail.checklistNote));
+      if (detail.value)
+        value.append(node("div", detail.value, "mfg-note-text"));
     } else if (detail.kind === "photo") {
       value.append(
         photoLink(
@@ -357,7 +371,7 @@ export function operationDetails(
           ? {
               kind: "textarea",
               max: state.kind === "note" ? 2000 : 4000,
-              required: true,
+              required: state.kind === "note",
             }
           : state.kind === "document"
             ? { kind: "url", max: 2048, required: true }
@@ -367,6 +381,20 @@ export function operationDetails(
       control.addEventListener("input", () => {
         state.value = control.value;
       });
+      if (state.kind === "procedure") {
+        for (const [key, label, max] of [
+          ["title", "Step title", 120],
+          ["checklistNote", "Checklist Note", 50],
+        ]) {
+          const input = field(label, state[key], null, { max });
+          input.placeholder = label;
+          input.oninput = () => {
+            state[key] = input.value;
+          };
+          fields.append(input);
+        }
+        control.placeholder = "Detailed Note";
+      }
       fields.append(control);
       if (state.kind === "document") {
         control.placeholder = "https://";
@@ -407,9 +435,13 @@ export function operationDetails(
         return;
       }
       let value = state.value.trim();
-      if (!value) {
+      if (!value && !(state.kind === "procedure" && state.title.trim())) {
         message.textContent =
-          state.kind === "photo" ? "Choose a photo." : "Enter a value.";
+          state.kind === "photo"
+            ? "Choose a photo."
+            : state.kind === "procedure"
+              ? "Enter a step title or a detailed note."
+              : "Enter a value.";
         return;
       }
       if (state.kind === "document") {

@@ -65,6 +65,18 @@
             </label>
           </div>
           <select
+            id="items-owner"
+            class="ui-control"
+            aria-label="Owner"
+            disabled
+          ></select>
+          <select
+            id="items-mfg"
+            class="ui-control"
+            aria-label="Manufacturing owner"
+            hidden
+          ></select>
+          <select
             id="items-type"
             aria-label="Item type"
             class="ui-control"
@@ -84,7 +96,7 @@
             class="ui-control"
             disabled
           >
-            <option value="">All items</option>
+            <option value="">All projects</option>
             <option value="workshop">Workshop products</option>
             <option value="unused">No project</option>
             <option value="one">One project</option>
@@ -92,14 +104,122 @@
             <option value="repeated">Repeated names</option>
             <optgroup id="items-projects" label="Projects"></optgroup>
           </select>
+          <select id="items-scope" class="ui-control" aria-label="Usage" hidden>
+            <option value="">All usage</option>
+            <option value="one">One project</option>
+            <option value="multiple">Multiple projects</option>
+            <option value="unused">No project</option>
+          </select>
+          <select id="items-stock" class="ui-control" aria-label="Stock" hidden>
+            <option value="">All stock</option>
+            <option value="in">In stock</option>
+            <option value="empty">Out of stock</option>
+            <option value="untracked">Not tracked</option>
+          </select>
+          <select
+            id="items-rev"
+            class="ui-control"
+            aria-label="Latest rev"
+            hidden
+          ></select>
           <span
             class="muted ui-toolbar-count"
             id="items-count"
             role="status"
           ></span>
-          <span class="muted" id="items-qty-note" hidden
-            >Qty shows inventory on hand</span
-          >
+          <div class="item-options-actions">
+            <button
+              type="button"
+              class="ui-button ui-button--quiet"
+              id="items-clear"
+              hidden
+            >
+              Clear filters
+            </button>
+            <button
+              type="button"
+              class="ui-button"
+              id="items-criteria"
+              aria-controls="items-criteria-panel"
+              aria-expanded="false"
+              disabled
+            >
+              Filters<span id="items-active"></span>
+            </button>
+            <button
+              type="button"
+              class="ui-button"
+              id="items-columns"
+              aria-controls="items-columns-panel"
+              aria-expanded="false"
+              disabled
+            >
+              Columns
+            </button>
+          </div>
+        </div>
+        <div
+          class="item-options"
+          role="group"
+          aria-label="Show filters"
+          id="items-criteria-panel"
+          hidden
+        >
+          <strong>Show filters on the toolbar</strong>
+          <div class="item-options-choices" id="items-criteria-choices"></div>
+          <div class="item-options-actions">
+            <span class="muted">Hiding a filter clears its selection.</span>
+            <button
+              type="button"
+              class="ui-button ui-button--quiet"
+              id="items-criteria-reset"
+            >
+              Restore defaults
+            </button>
+            <button
+              type="button"
+              class="ui-button ui-button--primary"
+              id="items-criteria-done"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+        <div
+          class="item-options"
+          role="group"
+          aria-label="Show columns"
+          id="items-columns-panel"
+          hidden
+        >
+          <strong>Show columns</strong>
+          <div class="item-options-choices" id="items-columns-choices"></div>
+          <div class="item-options-actions">
+            <span class="muted"
+              >Drag a divider to resize. Double-click to fit.</span
+            >
+            <button
+              type="button"
+              class="ui-button ui-button--quiet"
+              id="items-fit"
+            >
+              Fit all
+            </button>
+            <button
+              type="button"
+              class="ui-button ui-button--quiet"
+              id="items-columns-reset"
+            >
+              Restore defaults
+            </button>
+            <button
+              type="button"
+              class="ui-button ui-button--primary"
+              id="items-columns-done"
+            >
+              Done
+            </button>
+          </div>
         </div>
         <p id="items-error" role="alert"></p>
         <div
@@ -117,6 +237,9 @@
         </div>
         <p id="items-empty" class="muted" hidden></p>
       </section>
+      <p class="muted" id="items-qty-note" hidden>
+        Qty shows inventory on hand
+      </p>
     </main>
     <dialog class="dialog" id="item-editor" aria-labelledby="item-heading">
       <h2 id="item-heading"></h2>

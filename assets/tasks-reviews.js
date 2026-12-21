@@ -1,3 +1,4 @@
+import { headingPerson, inboxType, workPath } from "./work-tabs.js";
 import { beginActivity } from "./activity-feedback.js";
 import { departmentKey, departmentNames } from "./manufacturing/departments.js";
 import { designLabel } from "./manufacturing/job-design.js";
@@ -217,6 +218,62 @@ function field(filters, name, input = node("select")) {
   return input;
 }
 
+export const loadInboxReviews = async () => inboxReviews(await get("reviews"));
+
+function inboxReviews(data) {
+  function select(id, term = "") {
+    const matches = (row) =>
+      row.ownerId === id &&
+      (!term ||
+        join(
+          partName(row),
+          row.title,
+          row.department,
+          row.whatChanged,
+          row.revisionHold?.whatChanged,
+        )
+          .toLocaleLowerCase()
+          .includes(term));
+    const rows = data.reviews.filter(
+      (row) => matches(row) && bucket(row) === "open",
+    );
+    const holds = data.dispositions.filter(
+      (row) => row.revisionHold?.blocked && matches(row),
+    );
+    return { rows, holds };
+  }
+  function count(id) {
+    const { rows, holds } = select(id);
+    return rows.length + holds.length;
+  }
+  function render(results, id, term) {
+    const { rows, holds } = select(id, term);
+    if (holds.length) results.append(dispositionList(holds));
+    if (!rows.length) return;
+    const section = node("section", "", "change-task-section");
+    section.append(node("h2", "Revision Reviews · Open · " + rows.length));
+    for (const row of rows) {
+      const link = node("a", "", "change-task-row");
+      link.href = workPath("reviews", id, {
+        partId: row.partId,
+        opId: row.opId,
+        releaseId: row.releaseId,
+      });
+      link.append(
+        node("strong", join(partName(row), rev(row.level), row.title)),
+        node(
+          "span",
+          row.whatChanged ||
+            data.histories[row.partId]?.[row.historyIndex]?.whatChanged,
+        ),
+      );
+      section.append(link);
+    }
+    results.append(section);
+  }
+  return { count, render };
+}
+
 export async function showReviews(main) {
   main.classList.add("tasks-changes");
   window.addEventListener("pagehide", (event) => {
@@ -232,7 +289,9 @@ export async function showReviews(main) {
   );
   const shortcuts = changeShortcuts("reviews");
   const filters = node("div", "", "change-task-filters review-filters");
-  const person = field(filters, "Person");
+  const person = node("select", "", "ui-control");
+  headingPerson(heading, person);
+  filters.append(inboxType("reviews", person));
   const dept = field(filters, "Department");
   const search = field(filters, "Search reviews", node("input"));
   search.type = "search";
@@ -282,7 +341,7 @@ export async function showReviews(main) {
   }
 
   function render() {
-    shortcuts.render(person.value);
+    shortcuts.render(person.value, inboxReviews(data));
     const visible = data.reviews.filter(
       (row) =>
         limits.every(

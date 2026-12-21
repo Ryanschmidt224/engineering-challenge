@@ -1,6 +1,7 @@
 import { sameStockSource } from "../../assets/inventory-client.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
-import { applyInventory } from "./inventory-model.js";
+import { inventoryPosition } from "../../assets/work-order-stock.js";
+import { adjust } from "./inventory-model.js";
 
 const scale = 10000;
 const units = (n) => Math.round(n * scale);
@@ -70,7 +71,7 @@ function issue(state, job, item, command, team, now) {
   );
   if (!bin || units(bin.quantity) < units(command.quantity))
     fail("Not enough material at the selected location.");
-  applyInventory(
+  adjust(
     state,
     {
       action: "adjust",
@@ -80,6 +81,7 @@ function issue(state, job, item, command, team, now) {
     },
     team,
     now,
+    true,
   );
   const movement = state.movements.at(-1);
   Object.assign(movement, {
@@ -129,12 +131,7 @@ export function changeMaterials(state, command, team, now) {
   } else if (kind === "reserve") {
     if (reserved + consumed + change > units(line.required))
       fail("Increase the material requirement before reserving more.");
-    let available = units(item.onHand);
-    for (const order of state.workOrders) {
-      if (closed(order)) continue;
-      const other = order.materials?.find((row) => row.stockId === stockId);
-      if (other) available -= units(other.reserved);
-    }
+    const available = units(inventoryPosition(state, item).available);
     if (change > available) fail("Not enough unreserved stock for this order.");
     line.reserved = (reserved + change) / scale;
   } else {

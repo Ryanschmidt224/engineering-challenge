@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [1440, 390, 320]) {
   test(
-    "Four main tabs keep Workshop, inventory and Knowledge reachable at " +
+    "Main navigation keeps the production workspaces, Parts and Knowledge reachable at " +
       width,
     async ({ page, context, request, baseURL }, testInfo) => {
       await page.setViewportSize({ width, height: 890 });
@@ -19,10 +19,13 @@ for (const width of [1440, 390, 320]) {
       const main = nav("Main navigation");
       const link = (area, name) =>
         area.getByRole("link", { name, exact: true });
-      async function check(pageName, section) {
+      async function check(pageName, section, subnav = pageName) {
         await expect(main.getByRole("link")).toHaveText([
           "Parts",
           "Projects",
+          "Orders",
+          "Inventory",
+          "Manufacturing",
           "My Work",
           "Knowledge",
         ]);
@@ -30,11 +33,14 @@ for (const width of [1440, 390, 320]) {
           pageName,
         );
         if (section) {
-          await expect(
-            nav(pageName).locator('[aria-current="page"]'),
-          ).toHaveText(section);
-        } else await expect(page.locator("[data-section-nav]")).toHaveCount(0);
-        for (const bar of section ? [main, nav(pageName)] : [main]) {
+          await expect(nav(subnav).locator('[aria-current="page"]')).toHaveText(
+            section,
+          );
+        } else
+          await expect(page.locator("[data-section-nav]:visible")).toHaveCount(
+            0,
+          );
+        for (const bar of section ? [main, nav(subnav)] : [main]) {
           const box = await bar.boundingBox();
           expect(box.x).toBeGreaterThanOrEqual(0);
           expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
@@ -45,6 +51,16 @@ for (const width of [1440, 390, 320]) {
       }
       await page.goto("/items.html");
       await check("Parts", "All items");
+      for (const [label, target] of [
+        ["Orders", "customer-orders"],
+        ["Inventory", "stock"],
+        ["Manufacturing", "manufacturing"],
+      ]) {
+        await expect(link(main, label)).toHaveAttribute(
+          "href",
+          "/inventory.html#" + target,
+        );
+      }
       const parts = nav("Parts");
       await expect(parts.getByRole("link")).toHaveText([
         "All items",
@@ -69,14 +85,22 @@ for (const width of [1440, 390, 320]) {
       await check("Parts", "Purchase orders");
       await expect(page.locator("#orders")).toBeVisible();
       await link(parts, "Inventory").click();
-      await check("Parts", "Inventory");
+      await check("Inventory", "Inventory", "Parts");
       await expect(page.locator("#stock")).toBeVisible();
       await page.goBack();
       await check("Parts", "Purchase orders");
+      await link(main, "Orders").click();
+      await check("Orders");
+      await link(main, "Manufacturing").click();
+      await check("Manufacturing");
+      await link(main, "Inventory").click();
+      await check("Inventory", "Inventory", "Parts");
+      await page.goBack();
+      await check("Manufacturing");
       await link(main, "Projects").click();
       await check("Projects");
       await link(main, "My Work").click();
-      await check("My Work", "Tasks");
+      await check("My Work", "Manufacturing");
       await link(main, "Knowledge").click();
       await check("Knowledge", "All knowledge");
       await expect(
@@ -114,3 +138,59 @@ for (const width of [1440, 390, 320]) {
     },
   );
 }
+
+test("Disabling inventory hides the production navigation but keeps vendor purchasing available", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: baseURL, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const endpoint = "/api/project-engine/settings";
+  const current = await (await context.request.get(endpoint)).json();
+  const saved = await context.request.patch(endpoint, {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      expectedRevision: current.revision,
+      value: { ...current, showInventory: false, showPurchasing: true },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const main = page.getByRole("navigation", { name: "Main navigation" });
+  for (const path of [
+    "/items.html",
+    "/workshop.html",
+    "/tasks.html",
+    "/inventory.html#orders",
+    "/website-settings.html",
+    "/knowledge.html",
+    "/calculators.html",
+    "/project-signin.html",
+    "/project.html",
+  ]) {
+    await page.goto(path);
+    await expect(main.getByRole("link")).toHaveText([
+      "Parts",
+      "Projects",
+      "My Work",
+      "Knowledge",
+    ]);
+    if (path === "/items.html") {
+      const parts = page.getByRole("navigation", {
+        name: "Parts",
+        exact: true,
+      });
+      await expect(parts.getByRole("link")).toHaveText([
+        "All items",
+        "Workshop",
+        "Purchase orders",
+      ]);
+    }
+  }
+});

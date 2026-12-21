@@ -1,16 +1,33 @@
-# Inventory and purchase orders
+# Inventory, orders and production
 
 ## Start with stock
 
-- Open **Parts → Inventory → Add item** to add an item, opening count, unit, shelf or bin, preferred vendor, unit price and minimum stock. Only the name and unit are required for a new manual item.
+- Open **Inventory → Add item** to add an item, opening count, unit, shelf or bin, preferred vendor, unit price and minimum stock. Only the name and unit are required for a new manual item.
 - For a project part or Workshop product, start with its **Inventory** link. This keeps the stock attached to the right item. Project placements of the same company part or Workshop product can share a stock balance. A pinned product keeps its own selection. Different units have separate balances. The SKU is a label and must be unique if supplied.
 - The project BOM offers **On hand**, **Reserved**, **Available**, **On order**, **In production** and **Shortage** in Columns. Row shortage subtracts available stock, outstanding orders and work in production from that row’s quantity. Each row is a separate estimate. Use **Plan supply** for the combined requirement.
 - The low-stock filter compares physical stock to the minimum, including equality. Use **Adjust stock** to record issues, returns and corrections with a reason. A count cannot go below zero. Click the item name to see each change, its date and actor, the resulting balance and linked orders.
 - Archive an item when empty and free of open orders. Its history stays available. A unit cannot change after a movement or purchase order.
 
+## Record an order
+
+Use **Orders** for customer and internal requests. Each entry has one stock item, quantity and reference. Recording the order reserves available pieces immediately. On-hand stock stays the same until you ship to a customer or issue to an internal requester. Unfilled quantities wait for stock in the order received. Open the entry to ship or issue part of the quantity, choose a bin or cancel the balance. Cancellation frees unissued stock and removes any remaining shortage from the calculation. Check already released work orders separately before stopping production.
+
+Use **Purchase orders** for incoming purchases. Receiving a purchase adds stock.
+
+## Set up automatic replenishment
+
+1. In **Parts**, use **Columns** to display **Owner** and **Manufacturing owner**. Select who should receive new production for this part. Engineering ownership stays independent.
+2. Use the part's Inventory link for a made item. Set minimum stock and a positive reorder quantity. Set the quantity to zero to disable automatic release.
+3. In **Manufacturing → Setup**, review the operation sequence and owner. If the job needs tracked material, choose the material stock and amount per finished unit. Release the design and approve each operation. Draft changes do not replace instructions on an open order.
+4. Record the customer's or internal order. When projected stock reaches or falls below minimum, the system releases full batches until projected stock exceeds minimum. It counts committed demand, orders, remaining material requirements, incoming purchases and existing production once. Ten pieces on hand and a request for six leave four available. With a minimum of four and batch size of four, one new job raises projected stock to eight.
+5. Open **Manufacturing → To make** to see any reason for a hold. A missing manufacturing owner, unapproved revision, missing setup or shortage of configured material keeps the quantity pending. Approval and inventory changes retry pending work. **Recheck release** runs this check on demand. Each update releases up to twelve batches and leaves any excess pending.
+6. The manufacturing owner receives the first operation under **My Work → Manufacturing**. Issue the reserved material from its bin before advancing. Each later operation follows its own assignment. The last operation adds the accepted quantity to finished stock.
+
+A batch requires its configured material in one bin. A setup without a material selection has no tracked material requirement. Updating the site alone never releases existing low-stock items.
+
 ## Plan supply across projects
 
-Open **Parts → Inventory → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All demand** to include covered needs.
+Open **Inventory → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All demand** to include covered needs.
 
 - Each open physical part placement contributes its quantity multiplied by its parent quantities. A completed or removed assembly closes that branch. Archived projects, tools and nonphysical items are excluded. Project demand describes the current build. Mark placements complete when their demand ends.
 - Add remaining work order inputs and any other committed demand. Enter these only for quantities additional to the project BOM. A reservation is part of its work order requirement and counts once.

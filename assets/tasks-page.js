@@ -1,4 +1,5 @@
 import { departmentNames, departmentKey } from "./manufacturing/departments.js";
+import { workTabs } from "./work-tabs.js";
 import { changeShortcuts, showChangeTasks } from "./tasks-changes.js";
 import { taskFilter } from "./task-routing.js";
 import { node } from "./workshop-ui.js";
@@ -30,7 +31,7 @@ const main = document.querySelector("main");
 const byId = (id) => document.getElementById(id);
 const buckets = {
   ready: "Ready",
-  upcoming: "Upcoming",
+  upcoming: "Waiting",
   completed: "Completed",
 };
 const denied = (error) => error.status === 401 || error.status === 403;
@@ -39,24 +40,43 @@ const denied = (error) => error.status === 401 || error.status === 403;
 // appear in searches, filter choices, counts or the displayed task rows.
 function visibleTasks(data) {
   applyFeatureVisibility(data.visibility);
-  if (featureVisibility().purchasing) return data.tasks;
-  return data.tasks
+  const tasks = data.tasks.concat(
+    (data.releaseChecks || []).map((check) => ({
+      ...check,
+      source: "release-check",
+      opId: check.stockId,
+      assigneeId: data.personId,
+      assignee: data.displayName,
+      title: check.reason || "Check manufacturing release",
+      projectName: "Manufacturing",
+      projectId: "replenishment",
+      bucket: "ready",
+      label: "Needs attention",
+    })),
+  );
+  if (featureVisibility().purchasing) return tasks;
+  return tasks
     .filter((task) => !isOrder(task))
     .map((task) =>
       task.batchId ? { ...task, orderNumber: "", paperwork: "" } : task,
     );
 }
 
-function emptyHint(admin) {
-  const { purchasing, inventory } = featureVisibility();
-  if (!admin)
-    return purchasing
-      ? "Assigned manufacturing steps and purchase orders will appear here."
-      : "Assigned manufacturing steps will appear here.";
-  if (!purchasing) return "Release a work order in Manufacturing.";
-  return inventory
-    ? "Release a work order in Manufacturing or assign a purchase order in Inventory."
-    : "Release a work order in Manufacturing or assign a buyer in Purchase orders.";
+const administrative = (task) =>
+  isOrder(task) ||
+  task.source === "development-test" ||
+  task.source === "release-check";
+const taskBucket = (task) =>
+  task.bucket === "ready" && task.blocked && !administrative(task)
+    ? "upcoming"
+    : task.bucket;
+function emptyHint(admin, engineering) {
+  if (engineering)
+    return featureVisibility().purchasing
+      ? "Purchase orders and development tests assigned to you will appear here."
+      : "Development tests assigned to you will appear here.";
+  if (!admin) return "Assigned manufacturing steps will appear here.";
+  return "Release a work order in Manufacturing.";
 }
 
 function confirmation(task) {
@@ -112,6 +132,8 @@ function completeProduction(task, save) {
 }
 
 function outcome(task, undo, next, receipt) {
+  if (task.action === "issue")
+    return "Material use recorded · " + task.partNumber;
   if (task.action === "claim")
     return "Assigned to you · " + task.title + " · " + partName(task);
   if (task.action === "assign")
@@ -144,7 +166,7 @@ function outcome(task, undo, next, receipt) {
     : { order: "Ordered", receive: "Received", complete: "Completed" }[
         task.action
       ];
-  const subject = [summary, task.workOrderNumber, task.title, partName(task)]
+  const subject = [summary, task.title, task.partNumber]
     .filter(Boolean)
     .join(" · ");
   if (task.workOrderId && task.action === "complete") {
@@ -185,31 +207,65 @@ function showBoard(initial) {
   const defaultPlaceholder = search.placeholder;
   let partId = url.searchParams.get("partId") || "",
     itemId = partId ? "" : url.searchParams.get("item") || "";
+  const orderId =
+    url.searchParams.get("workOrder") || url.searchParams.get("workOrderId");
+  const operation = url.searchParams.get("operation");
+  const view = url.searchParams.get("view");
+  const allTasks = visibleTasks(initial);
+  const engineering =
+    view === "admin" ||
+    url.searchParams.get("project") === "purchasing" ||
+    (!view &&
+      !orderId &&
+      !itemId &&
+      !partId &&
+      allTasks.length > 0 &&
+      allTasks.every(administrative));
+  const inPath = (task) => administrative(task) === engineering;
+  const filter = byId("task-filter"),
+    filterPanel = byId("task-filters");
+  const expanded = new Set();
   let data = initial,
-    tasks = visibleTasks(data),
+    tasks = allTasks.filter(inPath),
     bucket = "ready",
     refreshing = false,
     saving = false,
     stale = false;
   let generation = 0,
     feedbackTimer;
-  const links = data.admin ? changeShortcuts("tasks") : null;
+  const links =
+    data.admin && engineering
+      ? changeShortcuts("admin")
+      : workTabs(engineering ? "admin" : "tasks", data.admin);
   const personId = () => person.selectedId;
+  main.querySelector(".tasks-heading").after(links.nav);
   if (data.admin) {
-    main.querySelector("h1").textContent = "My Work";
-    main.querySelector(".tasks-heading").after(links.nav, links.notification);
-    links.refresh(personId);
+    links.refresh?.(personId);
     initSiteHeader();
   } else {
     byId("person").parentElement.remove();
     teamHeader(data.displayName || "Team member");
   }
+  function displayFilters(open) {
+    filterPanel.hidden = !open;
+    filter.setAttribute("aria-expanded", String(open));
+  }
+  filter.onclick = () => displayFilters(filterPanel.hidden);
+  filterPanel.onkeydown = (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented) {
+      displayFilters(false);
+      filter.focus();
+    }
+  };
 
   function setFilters(projectId, personId) {
     const { purchasing } = featureVisibility();
-    search.placeholder = purchasing
-      ? defaultPlaceholder
-      : "Part, operation or vendor";
+    links.nav.hidden =
+      !data.admin && !visibleTasks(data).some((t) => !inPath(t));
+    search.placeholder =
+      purchasing && engineering
+        ? defaultPlaceholder
+        : "Part, operation or vendor";
     if (!purchasing && projectId === "purchasing") {
       projectId = "";
       writeScope(projectId);
@@ -244,6 +300,7 @@ function showBoard(initial) {
     // The server replaces a linked operation with its ordering task until
     // delivery. Give its owner a way back even when the queue is empty.
     if (
+      !engineering &&
       !purchasing &&
       data.tasks.some((task) => task.routeOrder && task.bucket === "ready")
     )
@@ -257,7 +314,11 @@ function showBoard(initial) {
       scope.append(
         node(
           "strong",
-          part ? partName(part) : orders ? "Selected order" : "Selected part",
+          part
+            ? part.partNumber || "Selected part"
+            : orders
+              ? "Selected order"
+              : "Selected part",
         ),
         button(
           orders ? "Show all orders" : "Show all parts",
@@ -352,18 +413,30 @@ function showBoard(initial) {
   }
 
   function render() {
-    links?.render(personId());
+    if (links.render) links.render(personId());
+    else links.setPerson(personId() || "all");
+    const activeFilters = [
+      department.active,
+      project.value,
+      search.value.trim(),
+      itemId || partId,
+    ].filter(Boolean).length;
+    filter.textContent = activeFilters ? "Filter · " + activeFilters : "Filter";
     const mine = tasks.filter(
       (task) => task.assigneeId === data.personId && isNewTask(data, task),
     ).length;
     document.title =
       (mine ? "(" + mine + ") " : "") +
-      (data.admin ? "Tasks · My Work" : "My tasks") +
+      (data.admin
+        ? engineering
+          ? "Tasks · My Work"
+          : "Manufacturing · My Work"
+        : "My tasks") +
       " — Building Schmidt";
     const query = search.value.trim().toLocaleLowerCase();
     const groups = { ready: [], upcoming: [], completed: [] };
     for (const task of tasks) {
-      if (matches(task, query)) groups[task.bucket].push(task);
+      if (matches(task, query)) groups[taskBucket(task)].push(task);
     }
     clear.hidden = !(
       person.active ||
@@ -410,7 +483,9 @@ function showBoard(initial) {
     }
     const visible = groups[bucket];
     if (visible.length) {
-      results.replaceChildren(taskList(data, visible, buckets[bucket], update));
+      results.replaceChildren(
+        taskList(data, visible, buckets[bucket], update, expanded, engineering),
+      );
     } else {
       const empty = node("div", "", "tasks-empty");
       empty.append(
@@ -419,11 +494,9 @@ function showBoard(initial) {
       if (!clear.hidden)
         empty.append(node("span", "Try changing your filters."));
       else if (bucket === "ready" && groups.upcoming.length) {
-        empty.append(
-          node("span", "See Upcoming for work waiting on another step."),
-        );
+        empty.append(node("span", "See Waiting for blocked or upcoming work."));
       } else if (!tasks.length) {
-        empty.append(node("span", emptyHint(data.admin)));
+        empty.append(node("span", emptyHint(data.admin, engineering)));
       }
       results.replaceChildren(empty);
     }
@@ -432,7 +505,9 @@ function showBoard(initial) {
 
   function setButtons() {
     refresh.disabled = refreshing || saving;
-    for (const control of results.querySelectorAll("button"))
+    for (const control of results.querySelectorAll(
+      "button:not(.setup-instructions button)",
+    ))
       control.disabled = saving || stale;
   }
 
@@ -470,14 +545,14 @@ function showBoard(initial) {
         latest.personId !== data.personId
       )
         return resetSession();
-      links?.refresh(personId);
+      links.refresh?.(personId);
       stale = false;
       error.textContent = "";
       if (manual || JSON.stringify(data) !== JSON.stringify(latest)) {
         if (!latest.admin && data.displayName !== latest.displayName)
           teamHeader(latest.displayName || "Team member");
         data = latest;
-        tasks = visibleTasks(data);
+        tasks = visibleTasks(data).filter(inPath);
         setFilters(project.value);
         render();
       }
@@ -608,15 +683,13 @@ function showBoard(initial) {
       finish?.();
     }
     await reload(true);
-    if (
-      !failure &&
-      !stale &&
-      task.action === "draftBatches" &&
-      (project.value || partId || itemId || search.value)
-    ) {
+    if (!failure && !stale && task.action === "draftBatches") {
       // A new draft belongs to Purchase orders, outside the originating project.
       search.value = "";
-      changeScope("purchasing");
+      location.assign(
+        "/tasks.html?view=admin&project=purchasing" +
+          (personId() ? "&person=" + encodeURIComponent(personId()) : ""),
+      );
     }
     if (failure)
       error.textContent = [failure, error.textContent]
@@ -645,10 +718,27 @@ function showBoard(initial) {
   setFilters(
     projectId,
     url.searchParams.get("person") ||
-      (projectId || partId || itemId || tasks.some((task) => task.department)
+      (orderId ||
+      projectId ||
+      partId ||
+      itemId ||
+      tasks.some((task) => task.department)
         ? ""
         : data.personId || ""),
   );
+  if (orderId) {
+    const candidates = tasks.filter(
+      (t) => t.workOrderId === orderId && (!operation || t.opId === operation),
+    );
+    const target =
+      candidates.find((t) => t.bucket === "ready") || candidates.at(-1);
+    if (target && matches(target, "")) {
+      expanded.add(target.opId);
+      bucket = taskBucket(target);
+    } else
+      error.textContent =
+        "This operation is unavailable for the selected person.";
+  }
   search.oninput = render;
   project.onchange = () => changeScope(project.value);
   clear.onclick = () => {
@@ -661,6 +751,10 @@ function showBoard(initial) {
   };
   refresh.onclick = () => reload(true);
   render();
+  if (orderId)
+    results
+      .querySelector(".tasks-summary[aria-expanded=true]")
+      ?.scrollIntoView({ block: "center" });
   const poll = () => {
     if (!document.hidden) reload();
   };
@@ -715,7 +809,7 @@ async function start() {
     finish();
   }
   const view = new URLSearchParams(location.search).get("view");
-  if (data.admin && ["questions", "changes"].includes(view)) {
+  if (data.admin && ["inbox", "questions", "changes"].includes(view)) {
     initSiteHeader();
     applyFeatureVisibility(data.visibility);
     return showChangeTasks(main, view);

@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4173";
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
 
-async function setup(context, request) {
+async function setup(context, request, baseURL) {
+  const origin = new URL(baseURL).origin;
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
   ).json();
@@ -97,10 +97,12 @@ test("a buyer can place a purchase order and receive partial shipments without i
   context,
   browser,
   request,
+  baseURL,
 }, testInfo) => {
   const { buyerId, orderId, blockedId, write, inventory } = await setup(
     context,
     request,
+    baseURL,
   );
   await page.goto("/tasks.html");
   const blocked = page.locator('[data-task-id="' + blockedId + '"]');
@@ -110,6 +112,7 @@ test("a buyer can place a purchase order and receive partial shipments without i
   ).toHaveAttribute("href", "/inventory.html?order=" + blockedId + "#orders");
   await page.getByRole("combobox", { name: "Person" }).fill("Wes");
   await page.getByRole("option", { name: "Wes", exact: true }).click();
+  await page.locator("#task-filter").click();
   await page
     .getByLabel("Project", { exact: true })
     .selectOption({ label: "Purchase orders" });
@@ -128,7 +131,7 @@ test("a buyer can place a purchase order and receive partial shipments without i
     email: "wes@example.test",
   });
   const member = await browser.newContext({
-    baseURL: origin,
+    baseURL,
     viewport: { width: 390, height: 844 },
   });
   try {
@@ -207,8 +210,13 @@ test("receipt retries preserve quantities and prevent duplicate stock after a lo
   page,
   context,
   request,
+  baseURL,
 }) => {
-  const { buyerId, orderId, write, inventory } = await setup(context, request);
+  const { buyerId, orderId, write, inventory } = await setup(
+    context,
+    request,
+    baseURL,
+  );
   await write("/api/inventory", { action: "place", orderId });
   await page.goto("/tasks.html");
   await page.getByRole("combobox", { name: "Person" }).fill("Wes");

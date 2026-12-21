@@ -22,10 +22,29 @@
   background: var(--color-accent);
   border-color: var(--color-accent);
 }
-@media (max-width: 28rem) {
-  .work-tabs > a {
-    flex-basis: 50%;
-  }
+
+.work-direction {
+  flex-wrap: wrap;
+}
+.work-tabs .work-direction {
+  margin-top: var(--space-3);
+}
+.work-tabs .work-direction a {
+  text-decoration: none;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--color-text);
+}
+.work-tabs .work-direction a:hover,
+.work-tabs .work-direction a[aria-current] {
+  background: var(--color-selected);
+  color: var(--color-accent-hover);
+}
+.work-tabs .work-direction a[aria-current] {
+  font-weight: var(--font-semibold);
+}
+.change-task-filters > .ui-control {
+  max-width: 15rem;
 }
 .change-task-filters {
   display: flex;
@@ -88,27 +107,11 @@
 .change-task-declined {
   border-color: var(--color-danger);
 }
-.change-task-declined h2,
-.change-task-decline-alert {
+.change-task-declined h2 {
   color: var(--color-danger);
   background: var(--color-danger-soft);
 }
 .change-task-links {
   display: grid;
   gap: var(--space-1);
-}
-.change-task-notification {
-  display: flex;
-  gap: var(--space-2) var(--space-4);
-  flex-wrap: wrap;
-  padding-block: var(--space-2);
-}
-.change-task-notification:empty {
-  display: none;
-}
-.change-task-notification a {
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }

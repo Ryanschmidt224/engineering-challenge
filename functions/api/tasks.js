@@ -1,3 +1,4 @@
+import { taskSetup } from "./task-setup.js";
 import {
   developmentTasks,
   updateDevelopmentTask,
@@ -59,6 +60,7 @@ const personFor = (directory, op) =>
 const displayName = ({ personId, directory }) =>
   directory.people.find((entry) => entry.id === personId)?.name || "Owner";
 const actions = {
+  issue: "Record material use",
   order: "Mark ordered",
   receive: "Mark received",
   complete: "Complete",
@@ -210,9 +212,39 @@ export async function listTasks(db, identity, inventory) {
           order && !admin
             ? history.map(({ stage, at }) => ({ stage, at }))
             : history;
+        // Only the operator of a released task receives that operation's
+        // instructions. Stock identifiers, pricing and other operations stay private.
+        const assigned =
+          admin || (!person?.archived && person?.id === personId);
+        const showSetup =
+          order &&
+          assigned &&
+          !hold &&
+          !op.awaitingApproval &&
+          status.bucket !== "upcoming";
+        const materials =
+          order?.autoRelease && assigned && !hold && status.bucket === "ready"
+            ? (order.materials || []).map(
+                ({ required, reserved, consumed, unit, name, location }) => ({
+                  required,
+                  reserved,
+                  consumed,
+                  unit,
+                  name,
+                  location,
+                }),
+              )
+            : [];
+        const shortage = materials.some(
+          (m) => Math.round((m.required - m.consumed - m.reserved) * 10000) > 0,
+        );
+        const issue = materials.some((m) => m.required > m.consumed);
         const problem =
-          hold || (status.bucket === "completed" || queued(op) ? "" : blocked);
-        const action = problem || queued(op) ? null : status.action;
+          hold ||
+          (shortage ? "Waiting for material to be reserved." : "") ||
+          (status.bucket === "completed" || queued(op) ? "" : blocked);
+        const action =
+          problem || queued(op) ? null : issue ? "issue" : status.action;
         const previous = ops[i - 1]?.progress?.events.at(-1)?.at || "";
         const quantity = order
           ? order.quantity + " " + order.unit
@@ -220,6 +252,9 @@ export async function listTasks(db, identity, inventory) {
         tasks.push({
           ...(order && {
             ...taskHold(order, op, admin),
+            ...(showSetup &&
+              !problem && { setup: taskSetup(op, order.templates || []) }),
+            ...(materials.length && { materials }),
             workOrderId: order.id,
             workOrderNumber: order.number,
             ...(order.releaseId
@@ -253,19 +288,21 @@ export async function listTasks(db, identity, inventory) {
           ...status,
           label: hold
             ? "Revision hold"
-            : queued(op) && status.bucket === "ready"
-              ? "In queue"
-              : problem && status.bucket === "ready"
-                ? !person || person.archived
-                  ? "Needs assignee"
-                  : "Needs vendor"
-                : status.label,
+            : shortage
+              ? "Needs material"
+              : queued(op) && status.bucket === "ready"
+                ? "In queue"
+                : problem && status.bucket === "ready"
+                  ? !person || person.archived
+                    ? "Needs assignee"
+                    : "Needs vendor"
+                  : status.label,
           action,
           actionLabel: actions[action] || "",
           blocked:
             hold && !admin
               ? "Contact the owner about the revision hold."
-              : admin
+              : admin || shortage
                 ? problem
                 : problem
                   ? "Contact the owner to update this assignment."
@@ -474,6 +511,29 @@ export async function updateTask(db, identity, body) {
     };
   });
 }
+// Pending demand is an owner's administrative check, never a released
+// operation. Keep the full customer order and material ledger out of My Work.
+async function releaseChecks(db, identity) {
+  if (
+    !(await db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_routes'",
+      )
+      .first())
+  )
+    return [];
+  return rows(
+    db,
+    `SELECT s.id AS stockId, json_extract(s.payload,'$.sku') AS partNumber,
+    json_extract(s.payload,'$.name') AS partName, json_extract(r.payload,'$.reason') AS reason
+    FROM inventory_routes r
+    JOIN inventory_records s ON s.owner_id=r.owner_id AND s.kind='items' AND s.id=json_extract(r.payload,'$.stockId')
+    WHERE r.owner_id=? AND r.kind='batches' AND json_extract(r.payload,'$.recordType')='replenishment'
+      AND json_extract(r.payload,'$.quantity')>0
+    ORDER BY partNumber`,
+    identity.ownerId,
+  );
+}
 export async function handleTasks(request, env) {
   if (!["GET", "POST"].includes(request.method))
     return json({ error: "Method not allowed" }, 405);
@@ -499,6 +559,8 @@ export async function handleTasks(request, env) {
       ]);
       data.visibility = visibleFeatures(settings);
       data.tasks.push(...purchases);
+      if (identity.admin && schemaReady && data.visibility.inventory)
+        data.releaseChecks = await releaseChecks(db, identity);
       return json(data);
     }
     const raw = await request.text();
@@ -548,7 +610,7 @@ export async function handleTasks(request, env) {
       } = body;
       if (
         ![workOrderId, opId, operationId, expectedRevision].every(uuid) ||
-        !["order", "receive", "complete"].includes(transition)
+        !["order", "receive", "complete", "issue"].includes(transition)
       )
         fail(400, "Choose a work order and a valid action.");
       const result = await advanceWorkOrderTask(db, identity, {

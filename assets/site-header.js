@@ -26,12 +26,20 @@ function markCurrent(links, key, current) {
   }
 }
 
-// The Inventory page can switch sections without a page load.
+// Purchase orders stay under Parts. The other inventory workspaces have
+// their own top-level links and can switch without reloading the page.
 export function setPartsSection(section) {
+  const nav = document.querySelector('[data-section-nav="items"]');
+  const dedicated =
+    section === "customer-orders" || section === "manufacturing";
+  if (nav) {
+    nav.hidden = dedicated;
+    markCurrent(nav.children, "section", section);
+  }
   markCurrent(
-    document.querySelectorAll('[data-section-nav="items"] a'),
-    "section",
-    section,
+    document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
+    "page",
+    dedicated || section === "inventory" ? section : "items",
   );
 }
 
@@ -76,8 +84,8 @@ function sectionNavigation(page) {
     }
     window.addEventListener("feature-visibility-changed", showSections);
     showSections();
-    if (page === "items") void loadFeatureVisibility();
-    setPartsSection(page);
+    markCurrent(nav.children, "section", page);
+    if (page === "inventory") return "inventory";
   } else {
     const params = new URLSearchParams(location.search);
     let section = page;
@@ -120,9 +128,18 @@ export function initSiteHeader() {
   brand.append(make("span", "", "SCHMIDT"));
   const nav = make("nav", "ui-site-nav");
   nav.setAttribute("aria-label", "Main navigation");
+  const inventoryLinks = [];
   for (const [id, label, href, icon] of [
     ["items", "Parts", "/items.html", "part"],
     ["home", "Projects", projectHref, "folder"],
+    ["customer-orders", "Orders", "/inventory.html#customer-orders", "orders"],
+    ["inventory", "Inventory", "/inventory.html#stock", "inventory"],
+    [
+      "manufacturing",
+      "Manufacturing",
+      "/inventory.html#manufacturing",
+      "manufacturing",
+    ],
     ["tasks", "My Work", "/tasks.html", "tasks"],
     ["knowledge", "Knowledge", "/knowledge.html", "book"],
   ]) {
@@ -131,7 +148,22 @@ export function initSiteHeader() {
     item.href = href;
     item.prepend(itemIcon(icon));
     nav.append(item);
+    if (href.startsWith("/inventory.html")) inventoryLinks.push(item);
   }
+  function showInventory() {
+    for (const link of inventoryLinks)
+      link.hidden = !featureVisibility().inventory;
+  }
+  window.addEventListener("feature-visibility-changed", showInventory);
+  showInventory();
+  // Project pages and the sign-in page share "home". Their concurrent
+  // settings reads share a request. My Work uses its own visibility flags.
+  if (
+    ["home", "items", "knowledge", "calculators"].includes(
+      header.dataset.siteHeader,
+    )
+  )
+    void loadFeatureVisibility();
   const account =
     header.querySelector(".ui-site-account") ||
     make("a", "ui-button ui-site-account", "Account");

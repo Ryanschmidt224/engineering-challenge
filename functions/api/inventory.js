@@ -1,3 +1,5 @@
+import { changeCustomerOrder } from "./customer-orders.js";
+import { changeProductionSettings } from "./replenishment.js";
 import { changeMaterials } from "./work-materials.js";
 import { transferStock } from "./stock-locations.js";
 import { projectDemand } from "./project-demand.js";
@@ -47,7 +49,7 @@ function memberName({ directory, personId }) {
     directory.people.find((person) => person.id === personId)?.name || "Owner"
   );
 }
-function summary(state, identity, brief) {
+function summary(state, identity, brief, directory) {
   const totals = buildStockTotals(state);
   const items = state.items.map((item) => ({
     ...item,
@@ -63,6 +65,10 @@ function summary(state, identity, brief) {
   if (brief)
     return {
       revision: state.revision,
+      ...(directory && {
+        manufacturingOwners: state.manufacturingOwners,
+        team: { people: people.map(entry) },
+      }),
       items,
       orders: [],
       movements: [],
@@ -71,6 +77,7 @@ function summary(state, identity, brief) {
     };
   return {
     ...state,
+    replenishment: state.replenishment.filter((row) => row.quantity > 0),
     items,
     team: {
       people: people.map(entry),
@@ -277,6 +284,22 @@ async function change(db, identity, body, fromTasks = false) {
           );
       }
       switch (command.action) {
+        case "recordCustomerOrder":
+        case "fulfillCustomerOrder":
+        case "cancelCustomerOrder":
+          return changeCustomerOrder(state, command, team, now);
+        case "setManufacturingOwner":
+        case "setReorderMaterial":
+        case "recheckReplenishment":
+          return changeProductionSettings(
+            db,
+            identity,
+            state,
+            command,
+            team,
+            now,
+            revisions,
+          );
         case "workMaterial":
           return changeMaterials(state, command, team, now);
         case "transferStock":
@@ -535,7 +558,11 @@ export async function handleInventory(request, env) {
       };
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));
-    return json({ ...result, ...summary(data, identity, brief), source });
+    return json({
+      ...result,
+      ...summary(data, identity, brief, params.get("directory") === "1"),
+      source,
+    });
   } catch (error) {
     if ([400, 404, 409, 413].includes(error.status))
       return json({ error: error.message }, error.status);

@@ -7,7 +7,8 @@ const person = (page) =>
   page.getByRole("combobox", { name: "Person", exact: true });
 const work = (page) =>
   page.getByRole("navigation", { name: "My Work", exact: true });
-const tab = (page, name) => work(page).getByRole("link", { name, exact: true });
+const tab = (page, name) =>
+  page.locator(".work-tabs").getByRole("link", { name, exact: true });
 const mode = (page, name) => page.getByRole("button", { name, exact: true });
 const row = (page, prompt) =>
   page.locator(".change-task-row").filter({ hasText: prompt });
@@ -86,7 +87,23 @@ async function active(page, title) {
   await expect(
     page.getByRole("heading", { level: 1, name: "My Work", exact: true }),
   ).toBeVisible();
-  await expect(work(page).getByRole("link")).toHaveCount(5);
+  await expect(work(page).getByRole("link")).toHaveCount(2);
+  if (title !== "Manufacturing") {
+    await expect(tab(page, "Administrative / Engineering")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      page
+        .getByRole("navigation", { name: "Administrative and engineering" })
+        .getByRole("link"),
+    ).toHaveCount(3);
+  }
+  await expect(
+    page
+      .locator(".tasks-heading")
+      .getByRole("combobox", { name: "Person", exact: true }),
+  ).toBeVisible();
   await expect(tab(page, title)).toHaveAttribute("aria-current", "page");
   await expect(work(page).locator('[aria-current="page"]')).toHaveCount(1);
   await expect
@@ -109,18 +126,28 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/tasks.html");
-  await active(page, "Tasks");
+  await active(page, "Manufacturing");
   await person(page).fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
 
+  await tab(page, "Administrative / Engineering").click();
+  await active(page, "Tasks");
   await tab(page, "Responsibilities").click();
   await active(page, "Responsibilities");
   await expect(person(page)).toHaveValue(wyatt);
-  await tab(page, "Revision Reviews").click();
-  await active(page, "Revision Reviews");
+  await tab(page, "Inbox").click();
+  await active(page, "Inbox");
+  const type = () => page.getByRole("combobox", { name: "Inbox type" });
+  await expect(type()).toHaveValue("inbox");
+  await type().selectOption("reviews");
+  await page.waitForURL(/view=reviews/);
+  await active(page, "Inbox");
+  await expect(type()).toHaveValue("reviews");
   await expect(person(page)).toHaveValue(wyatt);
-  await tab(page, "Questions").click();
-  await active(page, "Questions");
+  await type().selectOption("questions");
+  await page.waitForURL(/view=questions/);
+  await active(page, "Inbox");
+  await expect(type()).toHaveValue("questions");
   await expect(person(page)).toHaveValue(wyatt);
   await expect(mode(page, "For me")).toHaveAttribute("aria-pressed", "true");
   await expect(row(page, inquiry)).toHaveCount(0);
@@ -141,8 +168,10 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   await mode(page, "For me").click();
   await expect(row(page, inquiry)).toHaveCount(0);
 
-  await tab(page, "Change requests").click();
-  await active(page, "Change requests");
+  await type().selectOption("changes");
+  await page.waitForURL(/view=changes/);
+  await active(page, "Inbox");
+  await expect(type()).toHaveValue("changes");
   await expect(person(page)).toHaveValue(wyatt);
   await mode(page, "Sent").click();
   await expect(row(page, requestTitle)).toHaveCount(1);
@@ -155,8 +184,10 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   await mode(page, "For me").click();
   await expect(row(page, requestTitle)).toContainText("Review request");
   await page.setViewportSize({ width: 1440, height: 960 });
-  await tab(page, "Questions").click();
-  await active(page, "Questions");
+  await type().selectOption("questions");
+  await page.waitForURL(/view=questions/);
+  await active(page, "Inbox");
+  await expect(type()).toHaveValue("questions");
   await expect(person(page)).toHaveValue(ryan);
   await expect(row(page, inquiry)).toHaveCount(1);
   await person(page).selectOption(wes);
@@ -166,6 +197,8 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   await tab(page, "Tasks").click();
   await active(page, "Tasks");
   await expect(person(page)).toHaveValue("Wes");
+  await expect(page.locator("#task-filters")).toBeHidden();
+  await page.locator("#task-filter").click();
   await expect(
     page.getByRole("combobox", { name: "Department", exact: true }),
   ).toHaveValue("");
