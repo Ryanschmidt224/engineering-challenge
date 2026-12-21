@@ -47,6 +47,7 @@ function quantity(value, unit, max = 1e9) {
 }
 
 function stockForRelease(state, source, command, team, now) {
+  if (team.features?.inventory === false) return "";
   const stock = matchStock(state, source, true, command.stockId);
   if (stock?.archived)
     fail("Restore the stock item before releasing work.", 409);
@@ -114,6 +115,16 @@ function operationsForRelease(plan, team, releasedAt) {
         op[field + "Id"] = entry.id;
         op[field] = entry.name;
       }
+    }
+    if (team.features?.team === false) {
+      const person = team.people.find(
+        (p) => p.id === team.ownerPersonId && !p.archived,
+      );
+      if (!person)
+        fail("Choose an active workspace owner before releasing work.", 409);
+      op.assigneeId = person.id;
+      op.assignee = person.name;
+      delete op.department;
     }
     return op;
   });

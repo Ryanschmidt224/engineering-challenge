@@ -40,7 +40,12 @@ const categories = [
   ["code", "Software"],
 ];
 
-export function partsToolbar(body, session, render, { inventory, purchasing }) {
+export function partsToolbar(
+  body,
+  session,
+  render,
+  { inventory, purchasing, production },
+) {
   const { button } = window.BSUI;
   const bar = node("div", "", "project-bom-toolbar"),
     scope = node("select", "", "ui-control"),
@@ -66,7 +71,9 @@ export function partsToolbar(body, session, render, { inventory, purchasing }) {
   // Keep saved stock columns when editing unrelated preferences while hidden.
   const available = (label) =>
     !stockColumns.includes(label) ||
-    (inventory && (label !== "On order" || purchasing));
+    (inventory &&
+      (label !== "On order" || purchasing) &&
+      (label !== "In production" || production));
   let photos = saved?.photos === true;
   const names = () => [
     "Part number",

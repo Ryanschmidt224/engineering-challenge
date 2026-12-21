@@ -50,5 +50,5 @@ export async function handleProjectEngine(request, env, ctx) {
   }
   if (!env.WORKSHOP_DB)
     return json({ error: "Project D1 binding is not configured" }, 503);
-  return handleProjectWorkspace(request, env, owner, ctx);
+  return handleProjectWorkspace(request, env, owner, ctx, "simple");
 }

@@ -495,13 +495,15 @@ export function editItem(
       else details.fields.purchase_type = value;
       updateSource();
     },
-    { options: partSourceChoices(currentSource) },
+    {
+      options: partSourceChoices(currentSource, featureVisibility().purchasing),
+    },
   );
   source
     .querySelector('option[value="purchased"]')
     ?.setAttribute("disabled", "");
   const purchase = editorGroup(
-    featureVisibility().purchasing ? "Purchasing" : "Supplier and cost",
+    featureVisibility().purchasing ? "Purchasing" : "Cost",
     purchaseFields(details.fields),
   );
   const importRow = node("div", "", "field-row");
@@ -655,10 +657,13 @@ export function editItem(
       sharedIdentity.append(
         sharedField(
           "Part source",
-          partSourceLabel({
-            ...before.fields,
-            supply: itemSupply(copyFrom, selection),
-          }),
+          partSourceLabel(
+            {
+              ...before.fields,
+              supply: itemSupply(copyFrom, selection),
+            },
+            featureVisibility().purchasing,
+          ),
         ),
       );
     sharedIdentity.append(

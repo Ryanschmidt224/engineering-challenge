@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { beginActivity } from "./activity-feedback.js";
 import { getTeam, updateTeam } from "./team-client.js";
 import { node } from "./workshop-ui.js";
@@ -367,8 +368,8 @@ function renderGroup(group, directory, save) {
     node(
       "p",
       people
-        ? "Use the same person for project ownership, engineering, manufacturing and purchasing. Invite them to see their assignments in My Work."
-        : "Vendors handle outside work. Assign a team member to track it in My Work.",
+        ? "Use the same people across projects and parts. Invite them to see their assignments in My Work."
+        : "Vendors handle outside work and supply parts for purchase orders.",
       "muted",
     ),
     status,
@@ -474,6 +475,15 @@ export function initTeamSettings(anchor) {
     return { ...group, kind, status };
   });
 
+  function visibility() {
+    const { team, purchasing } = featureVisibility();
+    for (const { root, kind } of groups) {
+      root.hidden = kind === "people" ? !team : !purchasing;
+      if (root.hidden) root.open = false;
+    }
+  }
+  window.addEventListener("feature-visibility-changed", visibility);
+  visibility();
   function display(latest) {
     directory = latest;
     for (const group of groups) {
@@ -538,7 +548,7 @@ export function initTeamSettings(anchor) {
     const target = groups.find(
       (group) => location.hash === "#" + group.kind,
     )?.root;
-    if (!target) return;
+    if (!target || target.hidden) return;
     target.open = true;
     requestAnimationFrame(() => target.scrollIntoView());
   };

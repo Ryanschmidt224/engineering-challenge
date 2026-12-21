@@ -1,3 +1,5 @@
+import { orderDependencies } from "./inventory-features.js";
+import { startTracking } from "./track-parts.js";
 import { changeCustomerOrder } from "./customer-orders.js";
 import { purchaseNeeds } from "./purchase-replenishment.js";
 import { changeProductionSettings } from "./replenishment.js";
@@ -106,8 +108,9 @@ function blockedOrder(order, directory) {
 // orders enter a team member's task list.
 export async function orderTasks(db, identity, state) {
   const { directory, ownerId, personId, admin } = identity;
-  const { orders, revision, workOrders } =
-    state ?? (await loadInventory(db, ownerId, "tasks"));
+  const data = state ?? (await loadInventory(db, ownerId, "tasks"));
+  const { orders, revision, workOrders } = data;
+  const paused = orderDependencies(directory.features, data);
   const [waiting, progress] = await Promise.all([
     waitingDrafts(db, identity, orders, workOrders),
     orders.some((order) => ["ordered", "partial"].includes(order.status))
@@ -118,6 +121,7 @@ export async function orderTasks(db, identity, state) {
     .filter(
       (order) =>
         order.status !== "cancelled" &&
+        !paused(order) &&
         (admin || order.buyerId === personId) &&
         (!order.routeOrder ||
           ["draft", "received"].includes(order.status) ||
@@ -244,7 +248,8 @@ async function change(db, identity, body, fromTasks = false) {
     db,
     identity,
     body,
-    async (state, command, now, revisions) => {
+    async (state, command, now, revisions, features) => {
+      team.features = features;
       if (fromTasks) {
         const order = state.orders.find(
           (order) => order.id === command.orderId,
@@ -288,6 +293,16 @@ async function change(db, identity, body, fromTasks = false) {
           );
       }
       switch (command.action) {
+        case "startTracking":
+          return startTracking(
+            db,
+            identity,
+            state,
+            command,
+            team,
+            now,
+            revisions,
+          );
         case "recordCustomerOrder":
         case "fulfillCustomerOrder":
         case "cancelCustomerOrder":
@@ -463,8 +478,16 @@ export async function advanceWorkOrderTask(db, identity, body) {
       operationId,
       expectedRevision,
     },
-    (state, command, now, revisions) =>
-      applyWorkOrder(db, identity, state, command, team, now, revisions),
+    (state, command, now, revisions, features) =>
+      applyWorkOrder(
+        db,
+        identity,
+        state,
+        command,
+        { ...team, features },
+        now,
+        revisions,
+      ),
   );
   return {
     revision: result.revision,

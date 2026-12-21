@@ -1,8 +1,8 @@
 import { costEditor } from "./cost-editor.js";
 import { workshopCost, unitCost } from "./cost-model.js";
 import { panel, field, node, button } from "./workshop-ui.js";
-export function supplierLinksEditor(record, mark, repaint) {
-  const ordering = panel("Supplier links");
+export function supplierLinksEditor(record, mark, repaint, purchasing = true) {
+  const ordering = panel(purchasing ? "Supplier links" : "Part cost");
   ordering.append(
     costEditor(workshopCost(record), (cost) => {
       Object.assign(record, {
@@ -14,6 +14,7 @@ export function supplierLinksEditor(record, mark, repaint) {
       mark();
     }),
   );
+  if (!purchasing) return ordering;
   record.supplier_links.forEach((supplier, index) => {
     const row = node("fieldset", "", "supplier-reference");
     row.append(node("legend", "Supplier " + (index + 1)));

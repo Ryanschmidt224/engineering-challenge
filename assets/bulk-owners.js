@@ -1,5 +1,6 @@
 import { requestResult } from "./request-result.js";
 import { node } from "./workshop-ui.js";
+import { featureVisibility } from "./feature-visibility.js";
 
 // A part can occur on multiple jobs, or have only a Workshop identity.
 // Keep these namespaces separate and never count a job as a second part.
@@ -62,6 +63,7 @@ function selector(name) {
 
 export function createBulkOwners({
   engineering = false,
+  trackingReview,
   onModeChange,
   saveManufacturing,
   onSaved,
@@ -70,6 +72,8 @@ export function createBulkOwners({
   const { button } = window.BSUI;
   let active = false,
     saving = false,
+    tracking = null,
+    visibility = featureVisibility(),
     change = null;
   const chosen = new Set(),
     filtered = new Map(),
@@ -98,6 +102,27 @@ export function createBulkOwners({
   if (engineering) role.add(new Option("Engineering owner", "owner"));
   const person = selector("New owner");
   const review = button("Review", preview, { small: true, variant: "primary" });
+  const track = button(
+    "Track inventory",
+    () => {
+      if (!trackingReview || !visibility.inventory || !chosen.size || saving)
+        return;
+      edit();
+      tracking = trackingReview(
+        Array.from(chosen, (key) => filtered.get(key).item),
+        (command) => submitTracking(command),
+        () => {
+          edit();
+          track.focus();
+        },
+      );
+      bar.after(tracking);
+      reflect();
+      tracking.scrollIntoView({ block: "nearest" });
+      tracking.querySelector("input, button")?.focus({ preventScroll: true });
+    },
+    { small: true },
+  );
   const reviewLine = node("div", "", "bulk-confirm");
   const summary = node("span");
   summary.setAttribute("aria-live", "polite");
@@ -122,6 +147,7 @@ export function createBulkOwners({
     engineering ? role : node("span", "Manufacturing owner"),
     person,
     review,
+    track,
     reviewLine,
     problem,
   );
@@ -167,13 +193,19 @@ export function createBulkOwners({
     role.disabled = saving;
     toggle.disabled = saving;
     review.disabled = saving || !chosen.size || !person.value || !!same;
-    review.hidden = !!change;
+    role.hidden = person.hidden = !visibility.team || !!tracking;
+    review.hidden = !!change || person.hidden;
+    track.hidden =
+      !trackingReview || !visibility.inventory || !!tracking || !!change;
+    track.disabled = saving || !chosen.size;
     reviewLine.hidden = !change;
     transfer.disabled = cancel.disabled = saving;
     transfer.textContent = saving ? "Saving…" : "Transfer";
   }
   function edit() {
     change = null;
+    tracking?.remove();
+    tracking = null;
     problem.textContent = "";
     reflect();
   }
@@ -183,8 +215,15 @@ export function createBulkOwners({
     edit();
   };
   role.onchange = person.onchange = edit;
-  function update(items, state) {
+  function update(items, state, features = featureVisibility()) {
     if (saving && active) return;
+    visibility = features;
+    toggle.hidden =
+      !visibility.team && !(trackingReview && visibility.inventory);
+    bar.setAttribute(
+      "aria-label",
+      visibility.team ? "Bulk edit owners" : "Bulk inventory",
+    );
     filtered.clear();
     controls.clear();
     const owners = new Map(
@@ -202,6 +241,7 @@ export function createBulkOwners({
       )
         continue;
       filtered.set(key, {
+        item,
         ref: item.partId
           ? { partId: item.partId }
           : {
@@ -279,22 +319,31 @@ export function createBulkOwners({
       partCount(rows.length) +
       "?" +
       (skipped ? " " + skipped + " already assigned." : "") +
-      (change.role === "mfg"
-        ? " Pending work may release. Current operators stay assigned."
+      (change.role === "mfg" && visibility.production
+        ? (visibility.inventory && visibility.automation
+            ? " Pending work may release."
+            : "") + " Current operators stay assigned."
         : "");
     reflect();
     transfer.focus({ preventScroll: true });
   }
-  async function submit() {
-    if (!change || saving) return;
-    const confirmed = change;
+  function submit() {
+    if (change) return save(change);
+  }
+  function submitTracking(command) {
+    if (tracking && visibility.inventory) return save(command);
+  }
+  async function save(confirmed) {
+    if (saving) return;
     saving = true;
     problem.textContent = "";
     reflect();
     onSaving?.(true);
     try {
       let saved = null;
-      if (confirmed.role === "owner") await assignEngineering(confirmed);
+      const isStock = confirmed.action === "startTracking";
+      if (isStock) saved = await saveManufacturing(confirmed);
+      else if (confirmed.role === "owner") await assignEngineering(confirmed);
       else
         saved = await saveManufacturing({
           action: "setManufacturingOwners",
@@ -302,18 +351,21 @@ export function createBulkOwners({
           targets: confirmed.targets,
         });
       const released = saved?.releasedWorkOrderIds?.length || 0;
-      const message =
-        (confirmed.role === "owner" ? "Engineering" : "Manufacturing") +
-        " owner set to " +
-        confirmed.person.name +
-        " for " +
-        partCount(confirmed.targets.length) +
-        "." +
-        (released
-          ? " Released " +
-            released +
-            (released === 1 ? " work order." : " work orders.")
-          : "");
+      const message = isStock
+        ? "Started inventory tracking for " +
+          partCount(saved.trackedCount) +
+          "."
+        : (confirmed.role === "owner" ? "Engineering" : "Manufacturing") +
+          " owner set to " +
+          confirmed.person.name +
+          " for " +
+          partCount(confirmed.targets.length) +
+          "." +
+          (released
+            ? " Released " +
+              released +
+              (released === 1 ? " work order." : " work orders.")
+            : "");
       setMode(false);
       await onSaved(message, saved);
     } catch (error) {

@@ -50,13 +50,18 @@ function remember(view, target, id) {
   history.replaceState(history.state, "", url);
 }
 export function renderManufacturing(host, context) {
-  const { state } = context;
+  const { state, features } = context;
   const query = new URLSearchParams(location.search);
-  const jobs = state.workOrders.map((job) => jobRow(job, state));
+  const jobs = state.workOrders.map((job) => jobRow(job, state, features));
   const selected = jobs.find((row) => row.job.id === query.get("job"));
   const open = jobs.filter((row) => !row.closed);
   const done = jobs.filter((row) => row.closed);
-  const pending = new Map(state.replenishment.map((row) => [row.stockId, row]));
+  const pending = new Map(
+    (features.automation ? state.replenishment : []).map((row) => [
+      row.stockId,
+      row,
+    ]),
+  );
   const plan = state.items.filter(
     (item) => !item.archived && (pending.has(item.id) || item.needsReorder),
   );
@@ -78,7 +83,7 @@ export function renderManufacturing(host, context) {
   }
   for (const [key, label, count] of [
     ["open", "Work orders", open.length],
-    ["plan", "To make", plan.length],
+    ...(features.inventory ? [["plan", "To make", plan.length]] : []),
     ["setup", "Setup"],
     ["done", "Completed", done.length],
   ]) {
@@ -108,10 +113,12 @@ export function renderManufacturing(host, context) {
       : query.has("setup")
         ? "setup"
         : query.get("shop");
-  show(["setup", "plan", "done"].includes(view) ? view : "open");
+  show(
+    [...tabs.children].some((tab) => tab.dataset.view === view) ? view : "open",
+  );
 }
 
-function jobRow(job, state) {
+function jobRow(job, state, features) {
   const op =
     job.operations.find((o) => o.progress?.stage !== "completed") ||
     job.operations.at(-1);
@@ -121,6 +128,8 @@ function jobRow(job, state) {
     op,
     person,
     assignee: person?.name || op.assignee || routedTo(op),
+    stockPaused:
+      !features.inventory && !!(job.stockId || job.materials?.length),
   };
   if (job.completedAt || job.cancelledAt || job.scrappedAt)
     return {
@@ -140,6 +149,11 @@ function jobRow(job, state) {
   });
   if (op.reviewHold || job.reviewHold)
     return waiting("Revision hold", op.reviewHold || job.reviewHold);
+  if (row.stockPaused)
+    return waiting(
+      "Paused",
+      "Enable Inventory to continue this stock-linked work order.",
+    );
   if (job.materials?.some((m) => unreserved(m) > 0))
     return waiting(
       "Needs material",
@@ -150,24 +164,29 @@ function jobRow(job, state) {
     const line = po?.lines.find((l) => l.opId === op.id);
     if (
       (line && line.received < line.quantity) ||
-      op.progress?.stage === "ordered"
+      (features.purchasing && op.progress?.stage === "ordered")
     )
-      return waiting(
-        po?.status === "draft" ? "Draft purchase order" : "Awaiting receipt",
-        "Complete the outside order and record the receipt.",
-      );
+      return !features.purchasing
+        ? waiting("Paused", "Enable Purchasing to finish this linked order.")
+        : waiting(
+            po?.status === "draft"
+              ? "Draft purchase order"
+              : "Awaiting receipt",
+            "Complete the outside order and record the receipt.",
+          );
     const vendor = resolveEntry(state.team.vendors, op.vendorId, op.vendor);
     if (
-      !op.vendor?.trim() ||
-      (op.vendorId && !vendor) ||
-      (!op.progress && vendor?.archived)
+      features.purchasing &&
+      (!op.vendor?.trim() ||
+        (op.vendorId && !vendor) ||
+        (!op.progress && vendor?.archived))
     )
       return waiting(
         "Needs vendor",
         "Assign an active vendor to this operation.",
       );
   }
-  if ((!person || person.archived) && !queued(op))
+  if (features.team && (!person || person.archived) && !queued(op))
     return waiting(
       "Needs assignment",
       "Assign this operation to an active team member.",
@@ -175,19 +194,21 @@ function jobRow(job, state) {
   return {
     ...row,
     group: "Ready",
-    status: queued(op)
-      ? "Ready to claim"
-      : operationStatus(job.operations, op).label,
+    status:
+      features.team && queued(op)
+        ? "Ready to claim"
+        : operationStatus(job.operations, op).label,
   };
 }
 
-function jobDetail({ job, op, person, closed, reason }, context) {
-  const { state, openStock } = context;
+function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
+  const { state, openStock, features } = context;
   const panel = node("div", "", "shop-detail");
   const work = manufacturingHref({ ...job, workOrderId: job.id, opId: op.id });
   const stock = (id) => state.items.find((s) => s.id === id);
   const route = job.operations
     .map((step) => {
+      if (!features.team) return step.title;
       const person = resolveEntry(
         state.team.people,
         step.assigneeId,
@@ -208,7 +229,7 @@ function jobDetail({ job, op, person, closed, reason }, context) {
   if (reason) panel.append(fact("Waiting on", reason));
   else if (!closed && job.operations.some((step) => step.reviewHold))
     panel.append(fact("Revision hold", "A later operation needs review."));
-  for (const m of job.materials || []) {
+  for (const m of features.inventory ? job.materials || [] : []) {
     const item = stock(m.stockId);
     const detail = title(
       item ? stockLabel(item) : "Material",
@@ -254,7 +275,7 @@ function jobDetail({ job, op, person, closed, reason }, context) {
     }
     panel.append(fact("Material", material));
   }
-  const destination = stock(job.stockId);
+  const destination = features.inventory && stock(job.stockId);
   if (job.completedAt)
     panel.append(
       fact(
@@ -283,11 +304,22 @@ function jobDetail({ job, op, person, closed, reason }, context) {
           small: true,
         }),
       );
-  } else if (!closed && ((person && !person.archived) || queued(op)))
+  } else if (
+    !closed &&
+    !stockPaused &&
+    ((person && !person.archived) || queued(op))
+  )
     actions.append(
       link(
-        person ? "View " + person.name + "’s task" : "View department task",
-        workPath("tasks", person?.id, { workOrder: job.id, operation: op.id }),
+        !features.team
+          ? "View task"
+          : person
+            ? "View " + person.name + "’s task"
+            : "View department task",
+        workPath("tasks", features.team ? person?.id : null, {
+          workOrder: job.id,
+          operation: op.id,
+        }),
       ),
     );
   actions.append(link("Open work order", work));
@@ -327,6 +359,7 @@ function jobDetail({ job, op, person, closed, reason }, context) {
 }
 
 function drawOrders(host, context, rows, view) {
+  const { team } = context.features;
   const selected = new URLSearchParams(location.search).get("job");
   let active = selected,
     stage = "All";
@@ -362,15 +395,15 @@ function drawOrders(host, context, rows, view) {
       toolbar.append(b);
       buttons.set(label, b);
     }
-  toolbar.append(dept);
+  if (team) toolbar.append(dept);
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
   host.append(toolbar, orders);
   const bulk =
-    view === "open" && rows.some(({ job }) => job.partId)
+    team && view === "open" && rows.some(({ job }) => job.partId)
       ? shopSelection(toolbar, context, orders)
       : null;
-  if (view === "open" && !bulk) toolbar.append(selectInSetup());
+  if (team && view === "open" && !bulk) toolbar.append(selectInSetup());
   if (selected && !rows.some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
   function render() {
@@ -404,7 +437,7 @@ function drawOrders(host, context, rows, view) {
       "Part",
       "Qty",
       "Operation",
-      "Assigned to",
+      ...(team ? ["Assigned to"] : []),
       "Status",
     ])
       heading.append(node("span", field));
@@ -440,7 +473,7 @@ function drawOrders(host, context, rows, view) {
             : amount(job.quantity, job.unit),
         ),
         node("span", op.title),
-        node("span", assignee),
+        ...(team ? [node("span", assignee)] : []),
         badge,
       );
       const open = (value) => {
@@ -505,13 +538,14 @@ function drawPlan(host, context, plan, pending, show) {
       host.append(
         node("div", "No parts are due for replenishment.", "shop-empty"),
       );
-    host.append(selectInSetup());
+    if (context.features.team) host.append(selectInSetup());
     return;
   }
   const toolbar = node("div", "", "shop-actions");
   const panels = node("div", "", "shop-sheet");
-  host.append(toolbar, panels);
-  if (plan.some((item) => item.partId)) {
+  if (context.features.team) host.append(toolbar);
+  host.append(panels);
+  if (context.features.team && plan.some((item) => item.partId)) {
     const bulk = shopSelection(toolbar, context, panels);
     bulk(
       plan.map((item) => ({
@@ -602,7 +636,8 @@ function field(label, control) {
 }
 
 function productionSettings(context, partId) {
-  const { state } = context;
+  const { state, features } = context;
+  const automate = features.inventory && features.automation;
   const owner =
     state.manufacturingOwners.find((row) => row.partId === partId)?.personId ||
     "";
@@ -629,8 +664,9 @@ function productionSettings(context, partId) {
   }
   selectExisting(people, owner);
   const made = state.items.filter(
-    (row) => row.made && !row.archived && row.partId === partId,
+    (row) => automate && row.made && !row.archived && row.partId === partId,
   );
+  if (!features.team && !made.length) return null;
   const stock = selector("Finished stock");
   for (const item of made)
     stock.add(new Option(title(stockLabel(item), item.unit), item.id));
@@ -650,20 +686,28 @@ function productionSettings(context, partId) {
   const name = people.selectedOptions[0].text;
   const summary = node(
     "summary",
-    title("Manufacturing owner", name, "Release settings"),
+    title(
+      features.team && "Manufacturing owner",
+      features.team && name,
+      automate && "Release settings",
+    ),
   );
   const form = node("form", "", "shop-actions");
-  form.append(field("Manufacturing owner", people));
+  if (features.team) form.append(field("Manufacturing owner", people));
   if (made.length > 1) form.append(field("Finished stock", stock));
   if (made.length) form.append(field("Required material", material), unit);
   form.append(btn);
   const help = node(
     "p",
-    made.length
-      ? "Saving can release pending orders. The owner receives the first operation. Each release reserves the required material."
-      : "The owner receives the first operation of automatically released orders. Track the finished part in inventory to set required material.",
+    !automate
+      ? "Choose who is responsible for manufacturing this part."
+      : made.length
+        ? features.team
+          ? "Saving can release pending orders. The owner receives the first operation. Each release reserves the required material."
+          : "Saving can release pending orders and reserve the required material."
+        : "The owner receives the first operation of automatically released orders. Track the finished part in inventory to set required material.",
   );
-  if (owner)
+  if (features.team && owner)
     help.append(
       " Choose a replacement for new work. Open jobs keep their assignments.",
     );
@@ -679,7 +723,9 @@ function productionSettings(context, partId) {
       ? "Per piece (" + item.unit + ")"
       : "Per piece";
     btn.disabled =
-      (!!owner && (!people.value || people.selectedOptions[0]?.disabled)) ||
+      (features.team &&
+        !!owner &&
+        (!people.value || people.selectedOptions[0]?.disabled)) ||
       (!materialChanged() && people.value === owner);
     stock.disabled = materialChanged();
   }
@@ -744,7 +790,7 @@ async function drawSetup(host, context) {
       (row) => row.kind === "part" && canAssignOwner(row),
     );
     const parts = selectable.filter((row) => row.partId);
-    if (!selectable.length) {
+    if (!selectable.length || (!parts.length && !context.features.team)) {
       loading.textContent = "Create a part in Parts to set up manufacturing.";
       return;
     }
@@ -774,7 +820,8 @@ async function drawSetup(host, context) {
       parts[0].partId;
     const picker = field("Part", select);
     toolbar.append(picker);
-    shopSelection(toolbar, context, sheet, picker)(selectable);
+    if (context.features.team)
+      shopSelection(toolbar, context, sheet, picker)(selectable);
     select.onchange = async () => {
       const part = parts.find((p) => p.partId === select.value);
       if (!part) {
@@ -784,7 +831,8 @@ async function drawSetup(host, context) {
       remember("setup", "setup", part.partId);
       const view = node("div", "", "shop-panel");
       view.append(node("p", "Loading setup…"));
-      sheet.replaceChildren(productionSettings(context, part.partId), view);
+      const settings = productionSettings(context, part.partId);
+      sheet.replaceChildren(...(settings ? [settings, view] : [view]));
       try {
         const state = await createProjectClient().load(part.projectId);
         if (!view.isConnected) return;

@@ -55,13 +55,15 @@ function selection() {
   const stockId = features.inventory && url.searchParams.get("stock");
   if (features.purchasing && url.hash === "#receiving")
     return { tab: "receiving" };
+  if (url.hash === "#manufacturing")
+    return { tab: features.production ? "manufacturing" : "paused" };
   if (
-    features.inventory &&
-    ["#customer-orders", "#internal-orders", "#manufacturing"].includes(
-      url.hash,
-    )
+    ["#customer-orders", "#internal-orders"].includes(url.hash) &&
+    features.production &&
+    features.inventory
   )
     return { tab: url.hash.slice(1) };
+  if (!features.inventory && !features.purchasing) return { tab: "paused" };
   if (features.inventory && url.hash === "#planning")
     return { tab: "planning" };
   return {
@@ -77,8 +79,20 @@ function selection() {
 }
 
 function render(extra = {}) {
-  if (!features?.inventory && !features?.purchasing) return;
+  if (!features) return;
   const { tab, orderId, stockId } = selection();
+  refreshButton.hidden = tab === "paused";
+  byId("inventory-hidden").hidden = tab !== "paused";
+  if (tab === "paused") {
+    state = null;
+    document.title = "Features — Building Schmidt";
+    document.querySelector(".inventory-heading h1").textContent = "Features";
+    setPartsSection("inventory");
+    stock.replaceChildren();
+    orders.replaceChildren();
+    stock.hidden = orders.hidden = true;
+    return;
+  }
   const orderTitle = {
     "customer-orders": "Customer orders",
     "internal-orders": "Internal orders",
@@ -106,12 +120,11 @@ function render(extra = {}) {
     "aria-label",
     orderTitle || (tab === "manufacturing" ? "Manufacturing" : "Stock"),
   );
-  if (tab === "planning" && !state?.planning) {
+  if (!state || (tab === "planning" && !state.planning)) {
     stock.replaceChildren();
     if (!reading && !saving) void refresh();
     return;
   }
-  if (!state) return;
   // Bind a write to the state used to open its editor, even after a refresh.
   const snapshot = state;
   const context = {
@@ -185,8 +198,7 @@ function syncVisibility() {
   if (
     reading ||
     saving ||
-    (features?.inventory === next.inventory &&
-      features.purchasing === next.purchasing)
+    (features && Object.keys(next).every((key) => features[key] === next[key]))
   )
     return;
   // Keep unsaved drafts intact if another tab changes Website Settings.
@@ -204,24 +216,11 @@ function syncVisibility() {
     return;
   }
   features = next;
-  const { inventory, purchasing } = features;
-  const enabled = inventory || purchasing;
-  refreshButton.hidden = !enabled;
-  byId("inventory-hidden").hidden = enabled;
-  if (!inventory) stock.replaceChildren();
-  if (!purchasing) orders.replaceChildren();
+  stock.replaceChildren();
+  orders.replaceChildren();
   notice.textContent = "";
   error.replaceChildren();
-  if (!enabled) {
-    document.title = "Inventory — Building Schmidt";
-    state = null;
-    document.querySelector(".inventory-heading h1").textContent = "Inventory";
-    setPartsSection("inventory");
-    stock.hidden = orders.hidden = true;
-    return;
-  }
   render();
-  if (!state) void refresh();
 }
 
 async function refresh() {
@@ -235,7 +234,9 @@ async function refresh() {
       selection().tab,
     )
       ? "Loading orders…"
-      : "Loading inventory…",
+      : selection().tab === "manufacturing"
+        ? "Loading manufacturing…"
+        : "Loading inventory…",
   );
   try {
     const requested = location.href;
@@ -282,7 +283,11 @@ async function save(snapshot, command) {
   error.replaceChildren();
   const finish = beginActivity(
     document.querySelector("dialog[open]") || refreshButton,
-    features.inventory ? "Saving inventory…" : "Saving order…",
+    selection().tab === "manufacturing"
+      ? "Saving manufacturing…"
+      : features.inventory
+        ? "Saving inventory…"
+        : "Saving order…",
   );
   try {
     const updated = await changeInventory(snapshot, command);

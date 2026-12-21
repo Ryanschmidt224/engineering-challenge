@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { changeHref } from "./change-client.js";
 import { beginActivity } from "./activity-feedback.js";
 import { action, control, editor } from "./change-part-controls.js";
@@ -72,10 +73,18 @@ function detailRows(release, op, group) {
 }
 
 function operationRows(release, op) {
+  const { team, purchasing } = featureVisibility();
   const rows = [
-    ["Source", op.source === "outside" ? "Outside vendor" : "In house"],
-    ["Assigned at release", op.assignee],
-    ["Vendor", op.vendor],
+    [
+      "Source",
+      op.source === "outside"
+        ? purchasing
+          ? "Outside vendor"
+          : "Outside"
+        : "In house",
+    ],
+    ...(team ? [["Assigned at release", op.assignee]] : []),
+    ...(purchasing ? [["Vendor", op.vendor]] : []),
     ["Setup (min)", op.setup],
     ["Machine (min)", op.machine],
     ["Labor (min)", op.labor],
@@ -130,7 +139,12 @@ export function reviewEvidence(release, review) {
   function notice(row, title, text, label) {
     if (row.opId && row.opId !== review.id) return;
     const line = window.BSUI.fieldRow(title, text);
-    if (!release.imported && release.partId && row.changeId) {
+    if (
+      featureVisibility().team &&
+      !release.imported &&
+      release.partId &&
+      row.changeId
+    ) {
       const link = node("a", label);
       link.href = changeHref(release.partId, {
         change: row.changeId,
@@ -146,7 +160,11 @@ export function reviewEvidence(release, review) {
     notice(action, "Before manufacture", action.text, "Open action");
   if (op) {
     const rows = operationRows(release, op);
-    if (review.ownerId && review.ownerId !== review.reviewerId)
+    if (
+      featureVisibility().team &&
+      review.ownerId &&
+      review.ownerId !== review.reviewerId
+    )
       rows.unshift(["Owner at release", review.owner]);
     if (review.instructionText)
       rows.push(["Shop instructions", review.instructionText]);
@@ -217,7 +235,10 @@ export function reviewFields(release, review, initial = "") {
   instructions.lastChild.rows = 4;
   instructions.lastChild.placeholder =
     "Add instructions for this operation only";
-  root.append(node("p", "Reviewer · " + (review.reviewer || "Administrator")));
+  if (featureVisibility().team)
+    root.append(
+      node("p", "Reviewer · " + (review.reviewer || "Administrator")),
+    );
   if (initial && review.note)
     root.append(window.BSUI.fieldRow("Previous note", review.note).root);
   if (!issued && review.orders?.length)

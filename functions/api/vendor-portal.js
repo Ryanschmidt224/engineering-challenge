@@ -1,3 +1,4 @@
+import { workspaceFeatures } from "./workspace-features.js";
 import { accountUser } from "./accounts.js";
 import { readDirectory } from "./team-directory.js";
 import { accessHash, changeRelease, publicOrder } from "./vendor-release.js";
@@ -80,7 +81,16 @@ async function route(request, env, admin) {
     )
       reject(403, "Invalid request origin.");
     const load = await identity(request, env, admin, url);
+    const features = await workspaceFeatures(env.WORKSHOP_DB);
+    if (!features.purchasing) {
+      if (!admin) invalidLink();
+      reject(
+        409,
+        "Turn on Purchasing in Website settings to access vendor orders.",
+      );
+    }
     const ctx = await load();
+    ctx.settingsRevision = features.revision;
     if (request.method === "POST") {
       const body = await command(request);
       if (

@@ -325,6 +325,13 @@ for (const automaticMode of [false, true])
           fileId: prepared.fileId,
           caption: "Recovery photo",
         });
+        // Turn on the operational features for this recovery fixture.
+        const firstUse = await json(source, "/api/project-engine/settings");
+        assert.equal(firstUse.showInventory, false);
+        await json(source, "/api/project-engine/settings", "PATCH", {
+          expectedRevision: firstUse.revision,
+          value: { ...firstUse, showInventory: true, showPurchasing: true, showProduction: true, showTeam: true },
+        });
         // Populate both order ledgers through the same commands used by the UI.
         const occurrenceId = (await json(source, base + "/state"))
           .occurrences[0].id;

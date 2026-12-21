@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { changeHref } from "./change-client.js";
 import { label } from "./change-part-view.js";
 import { conversationEntry } from "./part-conversations.js";
@@ -27,7 +28,7 @@ function releaseRow(source, row) {
   else if (current) {
     line.append(node("strong", "Current"));
     const pending = row.operations.filter((op) => !op.approvedAt).length;
-    if (row.operations.length) {
+    if (featureVisibility().production && row.operations.length) {
       const reviews = node(
         "a",
         pending
@@ -100,7 +101,8 @@ function topicRow(source, record, imported) {
     ...(imported && { imported: "1" }),
   });
   link.setAttribute("aria-label", "Open " + record.what);
-  row.append(info, link);
+  row.append(info);
+  if (featureVisibility().team) row.append(link);
   const notes = node("div");
   notes.dataset.topicNotes = record.id;
   root.append(row, notes);
@@ -166,6 +168,7 @@ export function appendPartTimeline(ctx, item, panel, source) {
       for (const record of records) {
         topics.set(record.id, { imported });
         if (
+          featureVisibility().team &&
           !imported &&
           !["closed", "declined", "released"].includes(record.state)
         )

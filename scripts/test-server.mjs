@@ -84,7 +84,7 @@ async function commandProof(request, bound) {
 let env, cookie;
 const active = new Map(),
   retired = new Set();
-async function reset(role = "admin") {
+async function reset(role = "admin", fresh = false) {
   const previous = env;
   if (previous) {
     if (active.get(previous)) retired.add(previous);
@@ -96,6 +96,10 @@ async function reset(role = "admin") {
     admin_password: "disposable-test-server-secret",
     ASSETS: { fetch: asset },
   };
+  // Most workflows exercise an existing full workspace. A fresh fixture
+  // takes the exact first-use path through the deployed Worker.
+  if (!fresh && role === "admin")
+    await initializeProjectEngine(env.WORKSHOP_DB);
   const origin = "http://127.0.0.1:" + port;
   const login = await provisionTestAccount(
     new Request(origin + "/api/accounts", {
@@ -126,6 +130,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/__test__/reset" && req.method === "POST") {
       const token = await reset(
         url.searchParams.get("role") === "member" ? "member" : "admin",
+        url.searchParams.get("simple") === "1",
       );
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ cookie: token }));

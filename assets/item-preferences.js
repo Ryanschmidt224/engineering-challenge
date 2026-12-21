@@ -74,8 +74,11 @@ export function itemPreferences(onFilter, onColumns) {
     } catch {}
   }
   const sizing = itemSizing(find("table"), prefs, save);
-  let inventoryVisible = true;
-  const available = (k) => inventoryVisible || !stockFields.has(k);
+  let features = {};
+  const available = (k) =>
+    (features.inventory || !stockFields.has(k)) &&
+    (features.team || !["owner", "mfg"].includes(k)) &&
+    (features.production || k !== "producing");
   const columns = () =>
     itemColumns.filter(([k]) => available(k) && prefs.columns.has(k));
   const groups = [
@@ -94,7 +97,7 @@ export function itemPreferences(onFilter, onColumns) {
       el.hidden = !available(k) || !prefs.criteria.has(k);
       if (el.hidden) el.value = "";
     }
-    find("qty-note").hidden = !inventoryVisible || !prefs.columns.has("qty");
+    find("qty-note").hidden = !features.inventory || !prefs.columns.has("qty");
   }
   function choices(id, fields) {
     const target = find(id + "-choices");
@@ -173,7 +176,7 @@ export function itemPreferences(onFilter, onColumns) {
     read,
     clear,
     setup(items, people, visible, params) {
-      inventoryVisible = visible;
+      features = visible;
       const choicesById = new Map(people.map((p) => [p.id, p]));
       for (const item of items)
         if (item.owner && !choicesById.has(item.owner.id))
@@ -211,8 +214,10 @@ export function itemPreferences(onFilter, onColumns) {
         if (control.selectedIndex < 0) control.value = "";
         if (control.value && available(k)) prefs.criteria.add(k);
       }
-      if (params.get("assign") === "manufacturing") prefs.columns.add("mfg");
-      if (params.get("assign") === "engineering") prefs.columns.add("owner");
+      if (features.team && params.get("assign") === "manufacturing")
+        prefs.columns.add("mfg");
+      if (features.team && params.get("assign") === "engineering")
+        prefs.columns.add("owner");
       for (const [id, fields] of groups) choices(id, fields);
       sync();
     },

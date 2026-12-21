@@ -56,7 +56,7 @@ function parentLabel(tree, uses) {
   return parent ? tree.definitions.get(parent.item_id).name : "Top level";
 }
 
-function describe(row, tree, selection) {
+function describe(row, tree, selection, purchasing) {
   const { item } = row,
     fields = item.fields || {},
     uses = row.placements.map((id) => usage(tree, id)),
@@ -72,7 +72,10 @@ function describe(row, tree, selection) {
       : "mixed",
     source:
       item.kind === "part" && !item.is_assembly
-        ? partSourceLabel({ ...fields, supply: itemSupply(item, selection) })
+        ? partSourceLabel(
+            { ...fields, supply: itemSupply(item, selection) },
+            purchasing,
+          )
         : "",
     manufacturer: showManufacturer ? fields.manufacturer || "" : "",
     mpn: showManufacturer ? fields.mpn || "" : "",
@@ -94,6 +97,7 @@ function describe(row, tree, selection) {
 export function bomModel(
   { items, occurrences, selections = [] },
   scope = null,
+  { purchasing = true } = {},
 ) {
   const tree = projectTree(items, occurrences),
     selected = new Map(selections.map((entry) => [entry.id, entry])),
@@ -101,7 +105,7 @@ export function bomModel(
     rows = [
       ...projectBOM(items, occurrences, scope),
       ...extraRows(tree, placements),
-    ].map((row) => describe(row, tree, selected.get(row.item.id)));
+    ].map((row) => describe(row, tree, selected.get(row.item.id), purchasing));
   return { tree, rows: rows.sort(byNumber) };
 }
 

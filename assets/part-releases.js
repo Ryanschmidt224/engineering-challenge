@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { checklistEditor } from "./change-checklist.js";
 import { loadChanges, personName } from "./change-client.js";
 import { appendPartTimeline } from "./part-timeline.js";
@@ -39,10 +40,13 @@ export async function releaseDialog(ctx, item, source, trigger) {
     );
     return;
   }
+  const { production, team } = featureVisibility();
   const manufacturing = item.fields.manufacturing;
   if (manufacturing?.operations?.length && !manufacturing.workOrders) {
     ctx.notify(
-      "In Manufacturing, select Use work orders before releasing this part.",
+      production
+        ? "In Manufacturing, select Use work orders before releasing this part."
+        : "In Manufacturing, select Save reusable setup before releasing this part.",
     );
     return;
   }
@@ -72,6 +76,10 @@ export async function releaseDialog(ctx, item, source, trigger) {
   const needsDecision = scope.records.some((record) =>
     ["requested", "details"].includes(record.state),
   );
+  if (!team && (needsDecision || accepted.length))
+    return ctx.notify(
+      "Turn on Team management in Website settings to finish pending changes before release.",
+    );
   if (!accepted.length && needsDecision)
     return ctx.notify("Review the pending change requests before releasing.");
   if (accepted.length && !scope.checklist)
@@ -281,7 +289,7 @@ export async function releaseDialog(ctx, item, source, trigger) {
         next +
         ". Your name and the date are recorded.",
     ),
-    ...(manufacturing?.operations?.length
+    ...(production && manufacturing?.operations?.length
       ? [
           node(
             "p",
@@ -307,7 +315,9 @@ export function appendReleaseHistory(ctx, item, panel) {
     const block = node("div", "", "part-release-history"),
       line = node("div", "", "part-release-line"),
       action = window.BSUI.button(
-        item.kind === "code" ? "Release revision" : "Release for manufacture",
+        item.kind === "code" || !featureVisibility().production
+          ? "Release revision"
+          : "Release for manufacture",
         () => releaseDialog(ctx, item, source, action),
       );
     action.dataset.pageEdit = "";

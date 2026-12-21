@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { projectNumber } from "./project-identity.js";
 import { customPrefixError } from "./project-numbering.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
@@ -66,7 +67,8 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
       const owner = websiteSettings().ownerPeople?.find(
         (person) => person.name === draft.owner_name,
       );
-      if (owner) data.ownerPersonId = owner.id;
+      if (!featureVisibility().team) delete data.owner_name;
+      else if (owner) data.ownerPersonId = owner.id;
       if (create) data.automaticPrefix = automaticPrefix;
       if (!automaticPrefix)
         data.prefix = checkPrefix(prefix) ? prefix.trim() : prefix;
@@ -170,7 +172,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
           })),
     },
   );
-  if (ownerUnavailable) {
+  if (featureVisibility().team && ownerUnavailable) {
     ownerField.querySelector("select").disabled = true;
     ownerField.append(
       node(
@@ -258,7 +260,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
         })),
       },
     ),
-    ownerField,
+    ...(featureVisibility().team ? [ownerField] : []),
   );
   if (create) {
     prefix.hidden = prefixInput.disabled = true;

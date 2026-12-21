@@ -2,6 +2,8 @@
 
 December 21, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**[Simple Mode](INVENTORY.md#simple-mode)** starts new workspaces with Parts, Projects and Knowledge. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
+
 **[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
 
 **[Bulk owner changes](COMPANY_WORKSPACE.md#change-owners-for-several-parts)** are available from Parts and Manufacturing. Use **Bulk Select** to reveal checkboxes and **Done** to clear them. The confirmation counts each affected part once.

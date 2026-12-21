@@ -138,7 +138,7 @@ function groupOptions(batch, peers, chosen, total) {
   return root;
 }
 
-function handoff(batch, context, editRoute) {
+function handoff(batch, context, editRoute, requirement) {
   const { state, change } = context;
   const root = node("div", "", "route-now");
   const step = stepOf(batch);
@@ -163,7 +163,6 @@ function handoff(batch, context, editRoute) {
       );
     return root;
   }
-  const requirement = routeRequirement([step]);
   if (requirement) {
     root.append(node("span", requirement));
     return root;
@@ -249,8 +248,10 @@ function batchHeader(b) {
 function run(root, b, context, ui) {
   const { state, redraw, plan, purchase, change } = context;
   const operation = plan.operations.find((op) => op.id === b.opId);
-  const label = [b.templateName, b.vendor].filter(Boolean).join(" · ");
   const { purchasing } = featureVisibility();
+  const label = [b.templateName, purchasing && b.vendor]
+    .filter(Boolean)
+    .join(" · ");
   const info = [b.lot, qty(b), purchasing && b.orderNumber]
     .filter(Boolean)
     .join(" · ");
@@ -289,9 +290,15 @@ function run(root, b, context, ui) {
     ui.tab = "Handoffs";
     redraw();
   }
-  if (!ui.edit) root.append(handoff(b, context, editRoute));
+  const requirement = routeRequirement(b.steps, b.vendorId || b.vendor);
+  if (!ui.edit) root.append(handoff(b, context, editRoute, requirement));
   const buy = stepOf(b)?.kind === "buy";
-  if (purchasing && ((buy && !b.reviewHold) || b.orderId) && !ui.edit) {
+  if (
+    !requirement &&
+    purchasing &&
+    ((buy && !b.reviewHold) || b.orderId) &&
+    !ui.edit
+  ) {
     const panel = node("div");
     root.append(panel);
     purchase(panel, operation, b);
@@ -311,7 +318,8 @@ function run(root, b, context, ui) {
     tabs.append(open);
   }
   const right = node("div", "", "route-flex");
-  if (!b.completedAt && !ui.edit) right.append(action("Edit route", editRoute));
+  if (!requirement && !b.completedAt && !ui.edit)
+    right.append(action("Edit route", editRoute));
   if (ui.edit) right.append(node("span", "This batch only"));
   const row = bar(tabs, right);
   row.classList.add("route-nav");

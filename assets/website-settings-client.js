@@ -6,6 +6,7 @@ import {
   defaultWebsiteSettings,
   visibleFeatures,
   independentSettingKeys,
+  featureKeys,
 } from "./website-settings-model.js";
 
 // Deduplicate only requests that are still running. A settled request must not
@@ -122,13 +123,34 @@ export async function saveWebsiteSetting(key, value, baseline) {
       ),
       { status: 409 },
     );
+  return patchSettings(current, { [key]: value });
+}
+
+// Pause or restore the five switches in one revision. Preserve concurrent
+// edits to unrelated sections, but never silently replace a newer preset.
+export async function saveFeatureSettings(patch, baseline) {
+  const keys = [...featureKeys, "previousFeatures"];
+  if (!patch || Object.keys(patch).some((k) => !keys.includes(k)))
+    throw Error("Choose valid features.");
+  const current = await loadWebsiteSettings();
+  if (
+    keys.some((k) => JSON.stringify(baseline[k]) !== JSON.stringify(current[k]))
+  )
+    throw Object.assign(
+      Error("Features changed elsewhere. Review the current selections."),
+      { status: 409 },
+    );
+  return patchSettings(current, patch);
+}
+
+async function patchSettings(current, patch) {
   const response = await fetch("/api/project-engine/settings", {
     method: "PATCH",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       expectedRevision: current.revision,
-      value: { ...current, [key]: value },
+      value: { ...current, ...patch },
     }),
   });
   const data = await response.json();

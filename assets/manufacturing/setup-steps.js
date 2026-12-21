@@ -1,3 +1,5 @@
+import { featureVisibility } from "../feature-visibility.js";
+
 // Shape saved operation details for the same checklist renderer used by
 // assembly instructions. IDs are scoped because copied and legacy setups can
 // contain details with the same local ID in different groups.
@@ -58,7 +60,9 @@ export function setupSteps(operations, templates = []) {
     return {
       id: op.id,
       title: op.title || "Operation",
-      checklistNote: op.assignee || op.department || "",
+      checklistNote: featureVisibility().team
+        ? op.assignee || op.department || ""
+        : "",
       source: op,
       entries,
     };

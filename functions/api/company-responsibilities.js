@@ -1,3 +1,4 @@
+import { workspaceFeatures } from "./workspace-features.js";
 import { partHref } from "../../assets/part-links.js";
 import { projectNameKey } from "../../assets/project-identity.js";
 import { readDirectory } from "./team-directory.js";
@@ -216,6 +217,11 @@ function prepare(body, { personId, people, records }) {
 export async function responsibilities(request, env, administrator) {
   if (!["GET", "POST"].includes(request.method))
     throw Object.assign(Error("Method not allowed"), { status: 405 });
+  if (
+    request.method === "POST" &&
+    !(await workspaceFeatures(env.WORKSHOP_DB)).team
+  )
+    throw new CommandConflict("Team management is off in Website settings.");
   const current = await load(env, administrator);
   // Parts only needs the selected definition and the concurrency token.
   // Keep flags, private notes, activity and unrelated assignments off that page.

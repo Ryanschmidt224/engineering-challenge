@@ -1,3 +1,4 @@
+import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
@@ -121,6 +122,7 @@ test("invalid or ambiguous transfers leave stock and movement history unchanged"
 
 async function setup(t, location = "Store") {
   const db = new TestD1();
+  await initializeProjectEngine(db);
   t.after(() => db.close());
   const env = {
     WORKSHOP_DB: db,

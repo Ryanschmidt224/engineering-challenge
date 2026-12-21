@@ -50,7 +50,7 @@ export async function commandBody(request,max=256000,membership=false){
 }
 // A replay is resolved before domain reads (including number allocation). The
 // route and target are fingerprinted so another action cannot reuse a receipt.
-export async function handleProjectWorkspace(request,env,owner,ctx){
+export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset){
  const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
  const reviews=url.pathname==="/api/project-engine/reviews";
  const changes=url.pathname==="/api/project-engine/changes";
@@ -61,16 +61,16 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
  try{
   if(partId){
    if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
-   await initializeProjectEngine(db);
+   await initializeProjectEngine(db,initialPreset);
    return engineJSON(await resolveCompanyPart(db,owner.id,partId));
   }
   if(changes||reviews){
    if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
-   await initializeProjectEngine(db);
+   await initializeProjectEngine(db,initialPreset);
    return engineJSON(reviews?await revisionQueue(env,owner.id):await changeQueue(env,owner));
   }
   if(company){
-   await initializeProjectEngine(db);
+   await initializeProjectEngine(db,initialPreset);
    return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||""});
   }
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
@@ -82,7 +82,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   if(path.length&&!uuid(path[0]))throw new ProjectNotFound();
   // Reading a file never creates or migrates a project. Authorize and find it in one query.
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
-  await initializeProjectEngine(db);
+  await initializeProjectEngine(db,initialPreset);
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
   if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));

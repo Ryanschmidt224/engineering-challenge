@@ -54,7 +54,7 @@ export function stockQuantities(
 
 // Keep one snapshot per open BOM. Updating just the stock cells preserves
 // scroll, column resizing, expanded locations and photo loading.
-export function bomInventory(projectId, { purchasing }) {
+export function bomInventory(projectId, { purchasing, production }) {
   const note = node("div", "", "project-bom-stock"),
     status = node("span", "", "muted"),
     refresh = window.BSUI.button("Refresh", load, {
@@ -75,10 +75,11 @@ export function bomInventory(projectId, { purchasing }) {
     const item = lookup?.(row);
     const values =
       lookup &&
-      stockQuantities(
-        row.quantity,
-        purchasing ? item : { ...item, onOrder: 0 },
-      );
+      stockQuantities(row.quantity, {
+        ...item,
+        ...(!purchasing && { onOrder: 0 }),
+        ...(!production && { inProduction: 0 }),
+      });
     for (const [label, cell] of Object.entries(cells)) {
       const value = values?.[label];
       const text = String(value ?? (failed ? "—" : "…"));
@@ -102,9 +103,15 @@ export function bomInventory(projectId, { purchasing }) {
       : !lookup
         ? "Loading inventory…"
         : (columns.includes("Shortage")
-            ? purchasing
-              ? "Row shortage subtracts available stock, orders and production. "
-              : "Row shortage subtracts available stock and production. "
+            ? "Row shortage subtracts available stock" +
+              (purchasing && production
+                ? ", orders and production"
+                : purchasing
+                  ? " and orders"
+                  : production
+                    ? " and production"
+                    : "") +
+              ". "
             : "Stock is shown per row and unit. ") +
           "Viewing this BOM does not reserve stock.";
     refresh.textContent = failed ? "Retry" : "Refresh";

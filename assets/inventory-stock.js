@@ -31,7 +31,13 @@ const label = (location) => location || "Unassigned";
 const shortage = (item) => item.shortage > 0;
 // Match supply planning when purchasing is hidden. Inbound purchase
 // quantities may include operation work, so derive this from physical supply.
-function visiblePosition(item, purchasing) {
+function visiblePosition(item, { production, purchasing }) {
+  if (!production) {
+    const projected = Number(
+      (item.available + (purchasing ? item.onOrder : 0)).toFixed(4),
+    );
+    return { ...item, projected, shortage: Math.max(0, -projected) };
+  }
   if (purchasing || !item.onOrder) return item;
   const units = (value) => Math.round((value ?? 0) * 10000);
   const projected =
@@ -82,10 +88,11 @@ function empty(title, message) {
   return box;
 }
 
-function productionLink(item) {
+function productionLink(item, production) {
   const target = { ...item, occurrenceId: item.productionOccurrenceId };
-  const link = node("a", item.needsReorder ? "Review work order" : "Open part");
-  link.href = item.needsReorder
+  const review = production && item.needsReorder;
+  const link = node("a", review ? "Review work order" : "Open part");
+  link.href = review
     ? partHref(target) + "&" + new URLSearchParams({ reorder: item.id })
     : partHref(target);
   return link;
@@ -107,7 +114,8 @@ function actions(ctx, item, detail = false) {
       controls.append(
         action("Transfer stock", () => transferEditor(ctx, item)),
       );
-    if (item.made) controls.append(productionLink(item));
+    if (item.made)
+      controls.append(productionLink(item, ctx.features.production));
     else if (ctx.features.purchasing)
       controls.append(action("Reorder", () => ctx.reorder(item.id)));
     if (detail)
@@ -134,25 +142,29 @@ function stockList(host, ctx) {
     results = node("div"),
     controls = node("div", "", "stock-filters");
   search.type = "search";
-  search.placeholder = purchasing
-    ? "Name, SKU, location, work order or vendor"
-    : "Name, SKU, location or work order";
+  search.placeholder = ctx.features.production
+    ? purchasing
+      ? "Name, SKU, location, work order or vendor"
+      : "Name, SKU, location or work order"
+    : purchasing
+      ? "Name, SKU, location or vendor"
+      : "Name, SKU or location";
   search.setAttribute("aria-label", "Search stock");
   search.value = filters.search;
   searchLabel.append(search);
   count.setAttribute("role", "status");
   controls.setAttribute("role", "group");
   controls.setAttribute("aria-label", "Filter stock");
-  const items = state.items.map((item) => visiblePosition(item, purchasing));
+  const items = state.items.map((item) => visiblePosition(item, ctx.features));
   const active = items.filter((item) => !item.archived);
   const held = new Map(
-    (purchasing ? (state.purchaseNeeds ?? []) : []).map((row) => [
-      row.stockId,
-      row,
-    ]),
+    (purchasing && ctx.features.automation
+      ? (state.purchaseNeeds ?? [])
+      : []
+    ).map((row) => [row.stockId, row]),
   );
   const jobs = new Map();
-  for (const job of state.workOrders || []) {
+  for (const job of ctx.features.production ? state.workOrders || [] : []) {
     const refs = [
       job.stockId,
       ...(job.materials || []).map((line) => line.stockId),
@@ -166,18 +178,23 @@ function stockList(host, ctx) {
   const views = {
     "All stock": active,
     "Low stock": active.filter(low),
-    "Order shortages": active.filter(shortage),
-    Reserved: active.filter((item) => item.reserved > 0),
+    ...(ctx.features.production && {
+      "Order shortages": active.filter(shortage),
+    }),
+    ...((ctx.features.production || active.some((item) => item.reserved)) && {
+      Reserved: active.filter((item) => item.reserved > 0),
+    }),
     ...(purchasing && {
       "On order": active.filter((item) => item.onOrder > 0),
       ...(held.size && {
         "Purchase holds": active.filter((item) => held.has(item.id)),
       }),
     }),
-    ...(active.some((item) => item.made) && {
-      "To make": active.filter((item) => item.needsReorder),
-      "In production": active.filter((item) => item.inProduction > 0),
-    }),
+    ...(ctx.features.production &&
+      active.some((item) => item.made) && {
+        "To make": active.filter((item) => item.needsReorder),
+        "In production": active.filter((item) => item.inProduction > 0),
+      }),
     Archived: items.filter((item) => item.archived),
   };
   if (!Object.hasOwn(views, filters.view)) filters.view = "All stock";
@@ -226,7 +243,7 @@ function stockList(host, ctx) {
           ...stockLocations(item).map((bin) => label(bin.location)),
           ...(jobs.get(item.id) || []),
           purchasing ? vendorName(state, item) : "",
-          purchasing ? buyerName(state, item) : "",
+          purchasing && ctx.features.team ? buyerName(state, item) : "",
           item.notes,
         ]
           .join(" ")
@@ -262,21 +279,23 @@ function stockList(host, ctx) {
       results.replaceChildren(box);
       return;
     }
-    const production = active.some(
-      (item) => item.made || item.inProduction > 0,
-    );
+    const production =
+      ctx.features.production &&
+      active.some((item) => item.made || item.inProduction > 0);
+    const reserved =
+      ctx.features.production || active.some((item) => item.reserved);
+    const projected = ctx.features.production || purchasing;
     const listing = table(
       "Stock items",
       [
         "Item",
         "Location",
         "On hand",
-        "Reserved",
+        ...(reserved ? ["Reserved"] : []),
         "Available",
         ...(purchasing ? ["On order"] : []),
         ...(production ? ["In production"] : []),
-        "Projected",
-        "Shortage",
+        ...(projected ? ["Projected", "Shortage"] : []),
         "Actions",
       ],
       "items",
@@ -298,7 +317,7 @@ function stockList(host, ctx) {
       if (low(item)) title.append(node("span", "Low stock", "stock-low"));
       if (held.has(item.id))
         title.append(node("span", "Purchase on hold", "stock-low"));
-      if (item.needsReorder)
+      if (ctx.features.production && item.needsReorder)
         title.append(
           node("span", "Make " + amount(item.reorderQty, item.unit)),
         );
@@ -340,7 +359,7 @@ function stockList(host, ctx) {
         title,
         locations,
         count,
-        amount(item.reserved, item.unit),
+        ...(reserved ? [amount(item.reserved, item.unit)] : []),
         node("strong", amount(item.available, item.unit)),
         ...(purchasing ? [amount(item.onOrder, item.unit)] : []),
         ...(production
@@ -350,8 +369,12 @@ function stockList(host, ctx) {
                 : "—",
             ]
           : []),
-        amount(item.projected, item.unit),
-        shortageAmount(item.shortage, item),
+        ...(projected
+          ? [
+              amount(item.projected, item.unit),
+              shortageAmount(item.shortage, item),
+            ]
+          : []),
         actions(ctx, item),
       );
     }
@@ -375,7 +398,13 @@ function history(ctx, item) {
     );
   const listing = table(
     "Stock history",
-    ["When", "Change", "Balance", "Reason", "By"],
+    [
+      "When",
+      "Change",
+      "Balance",
+      "Reason",
+      ...(ctx.features.team ? ["By"] : []),
+    ],
     "history",
   );
   for (const entry of rows) {
@@ -392,7 +421,7 @@ function history(ctx, item) {
         }),
       );
     const transfer = entry.kind === "transfer";
-    if (entry.workOrderId) {
+    if (entry.workOrderId && ctx.features.production) {
       const job = ctx.state.workOrders?.find(
         (row) => row.id === entry.workOrderId,
       );
@@ -421,7 +450,7 @@ function history(ctx, item) {
         : (entry.delta > 0 ? "+" : "") + amount(entry.delta, item.unit),
       amount(entry.balance, item.unit),
       reason,
-      entry.by || "—",
+      ...(ctx.features.team ? [entry.by || "—"] : []),
     );
   }
   return listing.root;
@@ -557,16 +586,18 @@ function itemDetail(host, ctx, id) {
   const combined = stockForDisplay(ctx.state, item);
   if (combined?.items)
     fact("Combined on hand", amount(combined.onHand, item.unit));
-  fact("Reserved", amount(item.reserved, item.unit));
+  if (ctx.features.production || item.reserved)
+    fact("Reserved", amount(item.reserved, item.unit));
   fact("Available", amount(item.available, item.unit));
   if (ctx.features.purchasing)
     fact("On order", amount(item.onOrder, item.unit));
-  if (item.made || item.inProduction > 0)
+  if (ctx.features.production && (item.made || item.inProduction > 0))
     fact("In production", amount(item.inProduction, item.unit));
-  fact("Still required", amount(item.required, item.unit));
-  if (item.made || item.committed)
+  if (ctx.features.production)
+    fact("Still required", amount(item.required, item.unit));
+  if (ctx.features.production && (item.made || item.committed))
     fact("Committed demand", amount(item.committed ?? 0, item.unit));
-  if (item.customerDemand) {
+  if (ctx.features.production && item.customerDemand) {
     fact(
       "Customer and internal orders",
       amount(item.customerDemand, item.unit),
@@ -577,12 +608,14 @@ function itemDetail(host, ctx, id) {
       amount(item.customerDemand - item.customerReserved, item.unit),
     );
   }
-  const position = visiblePosition(item, ctx.features.purchasing);
-  fact("Projected", amount(position.projected, item.unit));
-  fact("Shortage", amount(position.shortage, item.unit));
-  if (shortage(position))
-    fields.lastChild.lastChild.classList.add("stock-shortage");
-  if (item.made || item.inProduction > 0) {
+  const position = visiblePosition(item, ctx.features);
+  if (ctx.features.production || ctx.features.purchasing) {
+    fact("Projected", amount(position.projected, item.unit));
+    fact("Shortage", amount(position.shortage, item.unit));
+    if (shortage(position))
+      fields.lastChild.lastChild.classList.add("stock-shortage");
+  }
+  if (ctx.features.production && (item.made || item.inProduction > 0)) {
     fact("Reorder point", amount(item.minStock, item.unit));
     fact(
       "Reorder quantity",
@@ -596,8 +629,13 @@ function itemDetail(host, ctx, id) {
   fact("SKU", item.sku);
   if (ctx.features.purchasing) {
     fact("Preferred vendor", vendorName(ctx.state, item));
-    if (!item.made && (!item.projectId || item.purchased)) {
-      fact("Purchasing owner", buyerName(ctx.state, item));
+    if (
+      ctx.features.automation &&
+      !item.made &&
+      (!item.projectId || item.purchased)
+    ) {
+      if (ctx.features.team)
+        fact("Purchasing owner", buyerName(ctx.state, item));
       fact(
         "Purchase quantity",
         item.purchaseQty ? amount(item.purchaseQty, item.unit) : "Off",
@@ -608,6 +646,7 @@ function itemDetail(host, ctx, id) {
   panel.append(heading, fields);
   const held =
     ctx.features.purchasing &&
+    ctx.features.automation &&
     ctx.state.purchaseNeeds?.find((row) => row.stockId === item.id);
   if (held)
     panel.append(
@@ -620,7 +659,10 @@ function itemDetail(host, ctx, id) {
         "stock-preview",
       ),
     );
-  if (item.required || item.committed || item.customerDemand)
+  if (
+    ctx.features.production &&
+    (item.required || item.committed || item.customerDemand)
+  )
     panel.append(
       node(
         "p",
@@ -628,7 +670,7 @@ function itemDetail(host, ctx, id) {
         "stock-explanation muted",
       ),
     );
-  if (item.made && !item.archived) {
+  if (ctx.features.production && item.made && !item.archived) {
     if (item.needsReorder)
       panel.append(
         node(
@@ -692,7 +734,7 @@ function itemDetail(host, ctx, id) {
   if (links.childElementCount) panel.append(links);
   host.append(panel);
   locations(host, item);
-  workOrders(host, ctx, item);
+  if (ctx.features.production) workOrders(host, ctx, item);
   const orders = ctx.features.purchasing && relatedOrders(ctx, item);
   if (orders) host.append(node("h3", "Purchase orders"), orders);
   host.append(node("h3", "Stock history"), history(ctx, item));

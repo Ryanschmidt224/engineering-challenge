@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { dataTable } from "./data-table.js";
 import { node, field } from "./workshop-ui.js";
 import { editable } from "./project-editors.js";
@@ -71,7 +72,7 @@ function previousTestFields(test) {
 async function testEditor(ctx, existing = null) {
   const project = ctx.client.state.project,
     id = existing ? project.id : crypto.randomUUID();
-  const team = await getTeam();
+  const team = featureVisibility().team ? await getTeam() : null;
   const draft = existing
     ? structuredClone(existing)
     : {
@@ -93,7 +94,7 @@ async function testEditor(ctx, existing = null) {
         prefix: project.prefix,
         digits: project.digits,
         ...(usesExtendedNumbers(project) && { extendedNumbering: true }),
-        owner_name: project.owner_name,
+        ...(featureVisibility().team && { owner_name: project.owner_name }),
       }),
     }),
     async (data, token) => {
@@ -135,29 +136,33 @@ async function testEditor(ctx, existing = null) {
         label: testStatusLabel(v),
       })),
     }),
-    department,
-    field("Assigned to", draft.assigneeId, (v) => (draft.assigneeId = v), {
-      options: [
-        { value: "", label: "Unassigned" },
-        ...team.people
-          .filter((p) => !p.archived || p.id === draft.assigneeId)
-          .map((p) => ({
-            value: p.id,
-            label: p.name + (p.archived ? " (archived)" : ""),
-          })),
-      ],
-    }),
   );
-  const input = department.querySelector("input");
-  const choices = node("datalist");
-  choices.id = "test-departments-" + id;
-  for (const v of departmentNames(team.people, [draft])) {
-    const option = node("option");
-    option.value = v;
-    choices.append(option);
+  if (team) {
+    editor.fields.append(
+      department,
+      field("Assigned to", draft.assigneeId, (v) => (draft.assigneeId = v), {
+        options: [
+          { value: "", label: "Unassigned" },
+          ...team.people
+            .filter((p) => !p.archived || p.id === draft.assigneeId)
+            .map((p) => ({
+              value: p.id,
+              label: p.name + (p.archived ? " (archived)" : ""),
+            })),
+        ],
+      }),
+    );
+    const input = department.querySelector("input");
+    const choices = node("datalist");
+    choices.id = "test-departments-" + id;
+    for (const v of departmentNames(team.people, [draft])) {
+      const option = node("option");
+      option.value = v;
+      choices.append(option);
+    }
+    input.setAttribute("list", choices.id);
+    editor.fields.append(choices);
   }
-  input.setAttribute("list", choices.id);
-  editor.fields.append(choices);
   editor.fields.classList.add("project-details-editor");
   const overview = existing
     ? normalizeOverview(project.overview)
@@ -270,8 +275,8 @@ export async function renderDevelopment(ctx, main, list = false) {
   const actions = node("div", "", "ui-actions");
   section.body.append(actions);
   if (test) {
-    const team = await getTeam();
-    const person = team.people.find((p) => p.id === test.assigneeId);
+    const team = featureVisibility().team ? await getTeam() : null;
+    const person = team?.people.find((p) => p.id === test.assigneeId);
     if (!project.archived_at)
       actions.append(
         button(
@@ -314,8 +319,8 @@ export async function renderDevelopment(ctx, main, list = false) {
     const overview = normalizeOverview(project.overview);
     for (const [label, value] of [
       ["Status", testStatusLabel(test.status)],
-      ["Department", test.department || "Direct"],
-      ["Assigned to", person?.name || "Unassigned"],
+      ["Department", team && (test.department || "Direct")],
+      ["Assigned to", team && (person?.name || "Unassigned")],
       ["Short description", overview.shortSummary],
       ["Description", overview.description],
       ["Tags", overview.tags.join(", ")],
@@ -355,18 +360,22 @@ export async function renderDevelopment(ctx, main, list = false) {
       section.body.append(node("p", "No tests yet.", "muted"));
       return;
     }
+    const team = featureVisibility().team ? await getTeam() : null;
     const table = dataTable(
       "Development tests",
-      ["Test", "Department", "Assigned to", "Status"],
+      ["Test", ...(team ? ["Department", "Assigned to"] : []), "Status"],
       { striped: true },
     );
-    const team = await getTeam();
     for (const row of children)
       table.append([
         link(ctx, row.id, projectLabel(row)),
-        row.test.department || "Direct",
-        team.people.find((p) => p.id === row.test.assigneeId)?.name ||
-          "Unassigned",
+        ...(team
+          ? [
+              row.test.department || "Direct",
+              team.people.find((p) => p.id === row.test.assigneeId)?.name ||
+                "Unassigned",
+            ]
+          : []),
         testStatusLabel(row.test.status),
       ]);
     section.body.append(table.root);

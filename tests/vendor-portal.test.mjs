@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
+import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { TestD1 } from "./helpers/d1.mjs";
 import { TestR2 } from "./helpers/r2.mjs";
 import { provisionTestAccount } from "./helpers/accounts.mjs";
@@ -63,6 +64,8 @@ async function setup(t) {
       admin_password: "synthetic-portal-test-key",
     };
   t.after(() => db.close());
+  // This scenario uses an existing workspace with all features configured.
+  await initializeProjectEngine(db);
   const account = async (email, role = "admin") => {
     const response = await provisionTestAccount(
       request("/api/accounts", {
@@ -556,4 +559,29 @@ test("a vendor update in flight cannot be committed after the buyer closes the P
   assert.equal(latest.revision, issued.revision);
   assert.equal(latest.portal.active, false);
   assert.deepEqual(latest.portal.events, issued.portal.events);
+});
+
+test("Pausing purchasing suspends active vendor links and messages without erasing the order or issuing another link", async (t) => {
+  const f = await setup(t);
+  await initializeProjectEngine(f.db);
+  const live = await ok(f.buyer(f.issue));
+  const before = await ok(f.vendor());
+  const toggle = (enabled) =>
+    f.db.sqlite
+      .prepare(
+        "UPDATE website_settings SET revision=?, value=json_set(value,'$.showPurchasing',json(?)) WHERE id='global'",
+      )
+      .run(crypto.randomUUID(), JSON.stringify(enabled));
+  toggle(false);
+  await rejected(f.buyer(), [409]);
+  await rejected(f.vendor());
+  await rejected(
+    f.vendor(command(live.revision, { action: "note", text: "Received." })),
+  );
+  toggle(true);
+  assert.deepEqual(await ok(f.vendor()), before);
+  const sent = await ok(
+    f.vendor(command(live.revision, { action: "note", text: "Received." })),
+  );
+  assert.notEqual(sent.revision, live.revision);
 });

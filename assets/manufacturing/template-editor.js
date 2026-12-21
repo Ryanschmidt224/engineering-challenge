@@ -1,3 +1,5 @@
+import { batchesAvailable } from "./display.js";
+import { routeRequirement } from "./visibility.js";
 import { getWorkflow } from "../inventory-client.js";
 import { getTeam, addTeamName } from "../team-client.js";
 import { node } from "../workshop-ui.js";
@@ -28,6 +30,7 @@ export function initTemplates(anchor) {
   notice.setAttribute("role", "status");
   status.setAttribute("role", "alert");
   section.body.append(status, host, notice);
+  section.root.hidden = !batchesAvailable();
   anchor.before(section.root);
 
   let store,
@@ -86,6 +89,14 @@ export function initTemplates(anchor) {
       );
     } else if (problem) {
       const { field, kind, name, template, item, archived } = problem;
+      const requirement = routeRequirement(
+        template.steps,
+        template.vendorId || template.vendor,
+      );
+      if (requirement) {
+        status.textContent = requirement;
+        return;
+      }
       const display = field === "owner" ? "People" : "Vendors";
       const prefix =
         templateName(template) +
@@ -184,17 +195,21 @@ export function initTemplates(anchor) {
       await read();
   }
   const locate = () => {
-    if (location.hash !== "#" + section.root.id) return;
+    if (section.root.hidden || location.hash !== "#" + section.root.id) return;
     section.root.open = true;
     requestAnimationFrame(() => section.root.scrollIntoView());
   };
   section.root.ontoggle = () => {
-    if (section.root.open && !store) void read();
+    if (section.root.open && !section.root.hidden && !store) void read();
     if (!section.root.open && store?.dirty) void store.flush();
   };
   window.addEventListener("hashchange", locate);
   window.addEventListener("feature-visibility-changed", () => {
-    if (store) draw();
+    section.root.hidden = !batchesAvailable();
+    if (store && !section.root.hidden) {
+      draw();
+      store.status();
+    }
   });
   window.addEventListener("beforeunload", (event) => {
     if (store?.dirty) {
@@ -207,7 +222,7 @@ export function initTemplates(anchor) {
     try {
       const team = await getTeam();
       store.refreshTeam(team);
-      if (t) {
+      if (t && host.querySelector(".tpl-pane")) {
         suggestions(host, store);
         syncTemplates(host, t, ed);
         for (const key of ["vendor", "owner"]) {

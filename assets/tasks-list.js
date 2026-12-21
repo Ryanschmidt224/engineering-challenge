@@ -294,7 +294,11 @@ function taskRow(data, task, update, expanded, engineering) {
     task.source !== "release-check"
   ) {
     const source =
-      task.source === "outside" ? task.vendor || "Outside vendor" : "In-house";
+      task.source === "outside"
+        ? featureVisibility().purchasing
+          ? task.vendor || "Outside vendor"
+          : "Outside operation"
+        : "In-house";
     operation.append(
       node(
         "span",
@@ -332,7 +336,7 @@ function taskRow(data, task, update, expanded, engineering) {
       );
   }
 
-  if (data.admin) {
+  if (data.admin && featureVisibility().team) {
     const department = node("div", "", "tasks-person");
     department.append(
       node("span", "Department · "),
@@ -344,7 +348,7 @@ function taskRow(data, task, update, expanded, engineering) {
     person.append(task.assignee || "Unassigned");
     if (task.assignee && !task.assigneeId) person.append(" (unlinked)");
     body.append(person);
-  } else if (task.department)
+  } else if (featureVisibility().team && task.department)
     operation.append(
       node("span", task.department + (task.canClaim ? " queue" : "")),
     );
@@ -378,6 +382,7 @@ function taskRow(data, task, update, expanded, engineering) {
       );
     } else if (
       data.admin &&
+      featureVisibility().team &&
       (!task.canAssign || task.blocked.toLowerCase().includes("vendor"))
     )
       actions.append(
@@ -437,14 +442,17 @@ export function taskList(data, visible, title, update, expanded, engineering) {
   const list = node(
     "div",
     "",
-    data.admin ? "tasks-list" : "tasks-list tasks-list--member",
+    data.admin && featureVisibility().team
+      ? "tasks-list"
+      : "tasks-list tasks-list--member",
   );
   if (!engineering) list.classList.add("tasks-production");
   const header = node("div", "", "tasks-labels");
   const labels = visible.some(isOrder)
     ? ["Part", "Task"]
     : ["Part", "Operation"];
-  if (data.admin) labels.push("Department", "Person");
+  if (data.admin && featureVisibility().team)
+    labels.push("Department", "Person");
   labels.push("Status", "Action");
   if (
     !visible.some(

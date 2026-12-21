@@ -95,10 +95,14 @@ function meta(t) {
   return group(
     "tpl-meta",
     labeled("Template name", control("name", t.name, "e.g. Black oxide", 80)),
-    labeled(
-      "Default vendor",
-      control("vendor", t.vendor, "Optional", 180, "vendors"),
-    ),
+    ...(featureVisibility().purchasing
+      ? [
+          labeled(
+            "Default vendor",
+            control("vendor", t.vendor, "Optional", 180, "vendors"),
+          ),
+        ]
+      : []),
     action("Copy template", "copy", ""),
   );
 }
@@ -342,7 +346,7 @@ export function drawTemplates(root, store, t, ed) {
     );
     return;
   }
-  const requirement = routeRequirement(t.steps);
+  const requirement = routeRequirement(t.steps, t.vendorId || t.vendor);
   if (requirement) {
     root.replaceChildren(
       group(

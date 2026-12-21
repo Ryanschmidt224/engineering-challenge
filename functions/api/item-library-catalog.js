@@ -1,4 +1,5 @@
 import { libraryStockQuery } from "./item-library-stock.js";
+import { visibleFeatures } from "../../assets/website-settings-model.js";
 
 // Both subsystems install their own tables lazily. Check the schema in the
 // same round trip without installing or upgrading Workshop on an Items read.
@@ -6,7 +7,7 @@ export async function directorySources(db, ownerId) {
   const [site, columns] = await db.batch([
     db.prepare(
       `SELECT
-    coalesce(json_extract(value,'$.showInventory'),1) AS enabled,
+    value AS settings,
     EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_records') AS inventory,
     (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN('company_workspaces','company_activity','company_records')) AS company,
     (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN('workshop_products','workshop_families')) AS catalog
@@ -21,9 +22,11 @@ export async function directorySources(db, ownerId) {
     ["library_project_id", "library_item_id", "listed"].every((name) =>
       names.has(name),
     );
-  const inventoryVisible = !!settings?.enabled;
+  const visibility = visibleFeatures(JSON.parse(settings?.settings || "null"));
+  const inventoryVisible = visibility.inventory;
   return {
     inventoryVisible,
+    visibility,
     membership,
     // Part ownership follows explicit transfers only. Do not inherit the
     // project's owner or the operation assignee. Avoid installing company
@@ -46,7 +49,7 @@ export async function directorySources(db, ownerId) {
             .bind(ownerId)
         : null,
     balances:
-      inventoryVisible && settings.inventory
+      inventoryVisible && settings?.inventory
         ? libraryStockQuery(db, ownerId)
         : null,
     // The Workshop catalog is site-wide. Project uses and stock are always

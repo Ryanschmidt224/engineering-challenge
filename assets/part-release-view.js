@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { savedChecklist } from "./change-checklist.js";
 import {
   reviewStatus,
@@ -195,28 +196,38 @@ function recordReview(ctx, release, review, status, label) {
 
 function reviews(ctx, release) {
   const area = node("section", "", "project-stack part-release-reviews");
+  const { production, team } = featureVisibility();
   area.id = "operation-reviews";
-  area.append(node("h2", "Manufacturing reviews", "project-part-title"));
+  area.append(
+    node(
+      "h2",
+      production ? "Manufacturing reviews" : "Manufacturing setup",
+      "project-part-title",
+    ),
+  );
   const opId = new URLSearchParams(location.search).get("opId");
   for (const [index, review] of release.operations.entries()) {
     const title = index + 1 + ". " + review.title,
       state = release.imported ? "Imported" : reviewStatus(review),
       entry = window.BSUI.section({
-        title:
-          title +
-          " · " +
-          (state === reviewLabels.pending ? "Review required" : state),
+        title: !production
+          ? title
+          : title +
+            " · " +
+            (state === reviewLabels.pending ? "Review required" : state),
         role: "release-operation",
         open: review.id === opId,
       });
-    entry.aside.textContent = review.reviewer
-      ? "Reviewer · " + review.reviewer
-      : review.owner
-        ? (review.ownerId ? "Owner at release · " : "Assigned · ") +
-          review.owner
-        : "Unassigned";
+    if (team && production)
+      entry.aside.textContent = review.reviewer
+        ? "Reviewer · " + review.reviewer
+        : review.owner
+          ? (review.ownerId ? "Owner at release · " : "Assigned · ") +
+            review.owner
+          : "Unassigned";
     entry.body.append(reviewEvidence(release, review));
     if (
+      production &&
       !release.imported &&
       release.manufacturing?.operations.some((op) => op.id === review.id)
     ) {
@@ -243,7 +254,7 @@ function reviews(ctx, release) {
         releaseId: release.releaseId,
         opId: review.id,
       });
-      buttons.append(changes);
+      if (team) buttons.append(changes);
       entry.body.append(buttons);
     }
     area.append(entry.root);

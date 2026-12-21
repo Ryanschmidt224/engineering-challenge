@@ -1,3 +1,4 @@
+import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TestD1 } from "./helpers/d1.mjs";
@@ -29,6 +30,8 @@ const check = async (db, plan) => {
 async function setup(t) {
   const db = new TestD1();
   t.after(() => db.close());
+  // This scenario uses an existing workspace with all features configured.
+  await initializeProjectEngine(db);
   const empty = await inventoryDuties(db, owner, from, to);
   assert.equal(empty.count, 0);
   assert.equal(empty.writes.length, 0);

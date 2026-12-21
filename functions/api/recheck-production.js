@@ -1,6 +1,7 @@
 // Approval and inventory use separate revision ledgers. Re-read the order
 // demand after an approval, then let the inventory transaction fence the
 // approved design again. A failed retry cannot undo the engineering decision.
+import { workspaceFeatures } from "./workspace-features.js";
 import { commitInventory } from "./inventory-store.js";
 import { readDirectory } from "./team-directory.js";
 import { statement } from "./project-state.js";
@@ -75,6 +76,10 @@ export async function afterProductionDecision(
     for (let attempt = 0; attempt < 2; attempt++) {
       const head = await pending(db, ownerId, projectId, itemId, result);
       if (!head) break;
+      const features = await workspaceFeatures(db);
+      if (!features.inventory || !features.production || !features.automation)
+        break;
+      if (head.outsideApproval && !features.purchasing) break;
       const directory = await readDirectory(env, ownerId);
       const identity = {
         admin: true,

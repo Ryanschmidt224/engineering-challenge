@@ -24,18 +24,29 @@ const defaults = {
   phone: ["assignee", "task", "location"],
 };
 
+export const batchesAvailable = () =>
+  featureVisibility().production && featureVisibility().team;
 export const showBatches = () =>
-  websiteSettings().manufacturingBatches === true;
+  batchesAvailable() && websiteSettings().manufacturingBatches === true;
+
+function available(key) {
+  const flags = featureVisibility();
+  if (["source", "cost"].includes(key)) return flags.purchasing;
+  if (key === "po") return flags.purchasing && batchesAvailable();
+  if (key === "assignee") return flags.team;
+  if (["task", "location"].includes(key)) return batchesAvailable();
+  return true;
+}
 
 // Keep existing per-width choices when moving from an inline editor to a dialog.
 export function displayFields(width = window.innerWidth) {
   const layout = websiteSettings().manufacturingDisplay ?? defaults;
-  if (profiles.includes(width)) return new Set(layout[width]);
+  if (profiles.includes(width)) return new Set(layout[width].filter(available));
   const rem =
     parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const profile =
     width <= 36 * rem ? "phone" : width <= 52 * rem ? "tablet" : "desktop";
-  return new Set(layout[profile]);
+  return new Set(layout[profile].filter(available));
 }
 
 export function initManufacturingDisplay(anchor, initial) {
@@ -69,6 +80,7 @@ export function initManufacturingDisplay(anchor, initial) {
   for (const size of profiles) head.append(node("th", captions[size]));
   const body = table.createTBody();
   const checks = [];
+  const rows = new Map();
   let baseline = initial,
     saving = false;
   const layout = () => baseline.manufacturingDisplay ?? defaults;
@@ -77,13 +89,7 @@ export function initManufacturingDisplay(anchor, initial) {
     const label = node("th", name);
     label.scope = "row";
     row.append(label);
-    if (key === "po") {
-      const update = () => {
-        row.hidden = !featureVisibility().purchasing;
-      };
-      window.addEventListener("feature-visibility-changed", update);
-      update();
-    }
+    rows.set(key, row);
     for (const size of profiles) {
       const input = node("input");
       input.type = "checkbox";
@@ -101,13 +107,20 @@ export function initManufacturingDisplay(anchor, initial) {
   }
   status.setAttribute("role", "status");
   footer.append(reset, status);
+  const batchGuide = node(
+    "p",
+    "Track separate quantities of a part through manufacturing. Hiding Batches keeps existing batch records.",
+    "of-note",
+  );
+  function visibility() {
+    show.hidden = batchGuide.hidden = !batchesAvailable();
+    for (const [key, row] of rows) row.hidden = !available(key);
+  }
+  window.addEventListener("feature-visibility-changed", visibility);
+  visibility();
   host.append(
     show,
-    node(
-      "p",
-      "Track separate quantities of a part through manufacturing. Hiding Batches keeps existing batch records.",
-      "of-note",
-    ),
+    batchGuide,
     node(
       "p",
       "Choose which fields appear first on the General tab of each operation. The remaining fields stay available in the operation.",

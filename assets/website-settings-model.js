@@ -7,13 +7,24 @@ import {
   defaultBackupReminder,
 } from "./backup-reminder-model.js";
 import { projectOwners } from "./project-owners.js";
+export const featureKeys = [
+  "showInventory",
+  "showPurchasing",
+  "showTeam",
+  "showProduction",
+  "automaticReplenishment",
+];
+export const simpleFeatures = Object.fromEntries(
+  featureKeys.map((key) => [key, false]),
+);
+
 // These settings save independently of the project owner and tag form.
 export const independentSettingKeys = [
   "operationFields",
   "manufacturingDisplay",
   "manufacturingBatches",
-  "showInventory",
-  "showPurchasing",
+  ...featureKeys,
+  "previousFeatures",
 ];
 
 export const defaultWebsiteSettings = () => ({
@@ -26,6 +37,10 @@ export const defaultWebsiteSettings = () => ({
   manufacturingBatches: false,
   showInventory: true,
   showPurchasing: true,
+  showTeam: true,
+  showProduction: true,
+  automaticReplenishment: true,
+  previousFeatures: null,
 });
 export function normalizeWebsiteSettings(value) {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -80,18 +95,36 @@ export function normalizeWebsiteSettings(value) {
   )
     throw Error("Choose whether to show Manufacturing batches.");
   result.manufacturingBatches = value.manufacturingBatches === true;
-  for (const key of ["showInventory", "showPurchasing"]) {
+  for (const key of featureKeys) {
     if (value[key] !== undefined && typeof value[key] !== "boolean")
-      throw Error("Choose whether to show inventory or purchasing.");
+      throw Error(
+        "Choose whether to show inventory or purchasing and use true or false for each feature.",
+      );
     result[key] = value[key] !== false;
+  }
+  const prior = value.previousFeatures;
+  result.previousFeatures = null;
+  if (prior != null) {
+    if (
+      typeof prior !== "object" ||
+      Array.isArray(prior) ||
+      !featureKeys.every((key) => typeof prior[key] === "boolean")
+    )
+      throw Error("Invalid previous feature selection.");
+    result.previousFeatures = Object.fromEntries(
+      featureKeys.map((key) => [key, prior[key]]),
+    );
   }
   return result;
 }
 
-// Only these two flags may be included in the task-only response.
+// Only these flags may be included in the task-only response.
 export const visibleFeatures = (settings) => ({
   inventory: settings?.showInventory !== false,
   purchasing: settings?.showPurchasing !== false,
+  team: settings?.showTeam !== false,
+  production: settings?.showProduction !== false,
+  automation: settings?.automaticReplenishment !== false,
 });
 
 function normalizeDisplay(value) {

@@ -541,7 +541,12 @@ function renderProductEditor(form, record, set) {
       (value) => set("part_source", value),
       {
         options: [
-          { value: "purchased", label: "Purchased from outside vendor" },
+          {
+            value: "purchased",
+            label: featureVisibility().purchasing
+              ? "Purchased from outside vendor"
+              : "Purchased",
+          },
           { value: "made", label: "Made in house" },
         ],
       },
@@ -601,7 +606,14 @@ function renderProductEditor(form, record, set) {
     }),
   );
   form.append(specs);
-  form.append(supplierLinksEditor(record, mark, renderDetail));
+  form.append(
+    supplierLinksEditor(
+      record,
+      mark,
+      renderDetail,
+      featureVisibility().purchasing,
+    ),
+  );
   const notes = panel("Notes");
   notes.append(
     field("Notes", record.notes, (value) => set("notes", value), {
@@ -823,7 +835,9 @@ function renderInstanceRead(entity, record, selected) {
     "Part source",
     record.part_source === "made"
       ? "Made in house"
-      : "Purchased from outside vendor",
+      : featureVisibility().purchasing
+        ? "Purchased from outside vendor"
+        : "Purchased",
   );
   detail.append(identity);
   detail.append(productPhotos(record));
@@ -861,15 +875,16 @@ function renderInstanceRead(entity, record, selected) {
     specs.append(row);
   }
   if (count) detail.append(specs);
+  const purchasing = featureVisibility().purchasing;
   if (
-    record.supplier_links.length ||
+    (purchasing && record.supplier_links.length) ||
     (record.unit_price !== null && record.unit_price !== undefined)
   ) {
-    const suppliers = panel("Supplier links");
+    const suppliers = panel(purchasing ? "Supplier links" : "Part cost");
     if (record.unit_price !== null && record.unit_price !== undefined)
       for (const [label, value] of costRows(workshopCost(record)))
         appendRead(suppliers, label, value);
-    for (const supplier of record.supplier_links) {
+    for (const supplier of purchasing ? record.supplier_links : []) {
       appendRead(suppliers, "Supplier", supplier.supplier);
       appendRead(suppliers, "Supplier part number", supplier.part_number);
       appendRead(suppliers, "Order URL", supplier.url, { url: true });
@@ -1126,6 +1141,9 @@ async function startWorkshop() {
   }
   newItem.href = newItemUrl(selectedFamily);
   await Promise.all([loadCatalog(), loadFeatureVisibility()]);
+  window.addEventListener("feature-visibility-changed", () => {
+    if (!editing && !busy) renderDetail();
+  });
   const product = data.products.find(
     (product) => product.id === selectedProduct,
   );

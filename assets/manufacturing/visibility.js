@@ -12,7 +12,8 @@ export function orderAction() {
 
 export function hiddenAction(kind) {
   const { inventory, purchasing } = featureVisibility();
-  if (kind === "buy" && !purchasing) return "Show purchasing";
+  if (!purchasing && ["buy", "deliver", "ready", "pickup"].includes(kind))
+    return "Show purchasing";
   if (kind === "stock" && !inventory) return "Show inventory";
 }
 
@@ -20,10 +21,11 @@ export function stepLabel(step) {
   return hiddenAction(step.kind) ? "Hidden step" : step.label;
 }
 
-export function routeRequirement(steps) {
+export function routeRequirement(steps, vendor) {
   const needed = new Set(
     steps.map((step) => hiddenAction(step.kind)).filter(Boolean),
   );
+  if (vendor && !featureVisibility().purchasing) needed.add("Show purchasing");
   return needed.size
     ? "Turn on " +
         [...needed].join(" and ") +

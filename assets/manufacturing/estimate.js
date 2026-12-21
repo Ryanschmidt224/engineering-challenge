@@ -1,3 +1,4 @@
+import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { action, compactTime, edit, field, labeled } from "./controls.js";
 import { icon } from "./icons.js";
@@ -55,6 +56,9 @@ export function operationMeasures({ op, draft, state, updateTotals }) {
 }
 
 function vendorCost(op, state, commit) {
+  const costLabel = featureVisibility().purchasing
+    ? "Vendor cost"
+    : "Outside cost";
   // A price is stored in one field only. Remember the selected unit locally
   // while the amount is blank, including across row and tab changes.
   state.basis ??= new Map();
@@ -66,15 +70,15 @@ function vendorCost(op, state, commit) {
     read = node("strong", "", "mfg-value"),
     switcher = edit(node("div", "", "mfg-cost-basis"));
   const price = () => (batch ? op.batchCost : op.partCost);
-  const input = numberEditor("Vendor cost", price(), savePrice);
-  input.setAttribute("aria-description", "Vendor cost in US dollars");
+  const input = numberEditor(costLabel, price(), savePrice);
+  input.setAttribute("aria-description", costLabel + " in US dollars");
   amount.append(node("span", "$"), input);
   const partButton = action("Per part", () => choose(false)),
     batchButton = action("Per batch", () => choose(true));
   switcher.setAttribute("role", "group");
-  switcher.setAttribute("aria-label", "Vendor cost basis");
+  switcher.setAttribute("aria-label", costLabel + " basis");
   switcher.append(partButton, batchButton);
-  wrap.append(node("span", "Vendor cost"), amount, switcher, read);
+  wrap.append(node("span", costLabel), amount, switcher, read);
 
   function sync() {
     state.basis.set(op.id, batch);
@@ -198,7 +202,11 @@ export function renderEstimate({ content, draft, defaultQuantity, state }) {
       " per part " +
       perPart +
       (outsideOnly ? " (outside cost only)" : "") +
-      (summary.missingVendorCost ? " · Some vendor prices are missing" : "");
+      (summary.missingVendorCost
+        ? featureVisibility().purchasing
+          ? " · Some vendor prices are missing"
+          : " · Some outside costs are missing"
+        : "");
   }
   expand(!!state.open);
   updateTotals();

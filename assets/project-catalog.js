@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { projectLabel, projectNumber } from "./project-identity.js";
 import { node } from "./workshop-ui.js";
@@ -116,7 +117,8 @@ function description(project, key, full = false) {
 }
 function metadata(p) {
   const dl = node("dl");
-  dl.append(node("dt", "Owner"), node("dd", p.owner_name));
+  if (featureVisibility().team)
+    dl.append(node("dt", "Owner"), node("dd", p.owner_name));
   if (p.archived_at)
     dl.append(
       node("dt", "Archived"),
@@ -132,6 +134,7 @@ function metadata(p) {
 
 export function projectCatalog(ctx, projects, create = null) {
   const { button } = window.BSUI;
+  const { team } = featureVisibility();
   const archived = projects.filter((p) => p.archived_at);
   const archivedIds = new Set(archived.map((p) => p.id));
   // A test keeps its parent link. Surface it here only while its parent is archived.
@@ -225,7 +228,7 @@ export function projectCatalog(ctx, projects, create = null) {
     search,
     ...(archived.length ? [visibility] : []),
     filter,
-    owner,
+    ...(team ? [owner] : []),
     sort,
     viewOptions,
   );
@@ -373,7 +376,9 @@ export function projectCatalog(ctx, projects, create = null) {
     card.dataset.catalogId = project.id;
     link.setAttribute("aria-label", "Open " + title(project));
     if (thumbs.input.checked) main.append(photo(project));
-    info.append(link, numberLine(tile ? number : null, project.owner_name));
+    info.append(link);
+    if (team) info.append(numberLine(tile ? number : null, project.owner_name));
+    else if (tile) info.append(number);
     if (project.deletion_state) info.prepend(node("strong", "Deleting — "));
     main.append(info);
     if (tile)
@@ -458,12 +463,12 @@ export function projectCatalog(ctx, projects, create = null) {
       terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean),
       results = sorted(
         visible.filter((p) => {
-          if (owner.value && owner.value !== p.owner_name) return false;
+          if (team && owner.value && owner.value !== p.owner_name) return false;
           if (filter.value && filter.value !== category(p)) return false;
           const text = [
             projectLabel(p),
             category(p),
-            p.owner_name,
+            team ? p.owner_name : "",
             p.short_summary,
             p.description,
           ]
@@ -477,7 +482,7 @@ export function projectCatalog(ctx, projects, create = null) {
     cards = new Map();
     list.dataset.view = mode.select.value;
     list.replaceChildren();
-    clear.hidden = !(terms.length || owner.value || filter.value);
+    clear.hidden = !(terms.length || (team && owner.value) || filter.value);
     clear.textContent = showingArchive
       ? "Show all archived projects"
       : "Show all projects";

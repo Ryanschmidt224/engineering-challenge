@@ -8,6 +8,7 @@ import { automaticBackupStatus } from "./automatic-backup-status.js";
 import { backupAllDataButton } from "./site-data-backup.js";
 import { node, field, actions } from "./workshop-ui.js";
 import { initSiteHeader } from "./site-header.js";
+import { featureVisibility } from "./feature-visibility.js";
 import { initTeamSettings } from "./team-settings.js";
 import { initManufacturingDisplay } from "./manufacturing/display.js";
 import { initOperationFields } from "./manufacturing/field-settings.js";
@@ -24,6 +25,7 @@ const root = document.querySelector("[data-website-settings]"),
   button = (...args) => window.BSUI.button(...args);
 let baseline,
   syncOwners,
+  syncOwnerVisibility,
   syncDisplay,
   syncVisibility,
   settingsMounted = false;
@@ -31,6 +33,9 @@ let draft,
   dirty = false;
 window.addEventListener("bs-owner-choices", (event) =>
   syncOwners?.(event.detail),
+);
+window.addEventListener("feature-visibility-changed", () =>
+  syncOwnerVisibility?.(),
 );
 const backup = window.BSUI.section({
   title: "Data backup",
@@ -127,8 +132,6 @@ restore.body.append(
   }),
 );
 backup.root.after(restore.root);
-// Keep People available even when there is no eligible default owner.
-initTeamSettings(root);
 
 async function read() {
   const finishActivity = beginActivity(root.parentElement, "Loading settings…");
@@ -138,8 +141,9 @@ async function read() {
     baseline = data;
     dirty = false;
     if (!settingsMounted) {
+      initTeamSettings(root);
       const people = document.getElementById("people");
-      syncVisibility = initVisibilitySettings(people, draft);
+      syncVisibility = initVisibilitySettings(people, data);
       initCadHelperSettings(people);
       initTemplates(root);
       const templates = document.getElementById("manufacturing-templates");
@@ -147,7 +151,7 @@ async function read() {
       initOperationFields(templates, draft.operationFields);
       settingsMounted = true;
     } else {
-      syncVisibility(draft);
+      syncVisibility(data);
       syncDisplay(draft);
     }
     render();
@@ -178,6 +182,11 @@ function render() {
     { options: [], required: true },
   );
   const select = defaultField.querySelector("select");
+  let hasOwners = false;
+  syncOwnerVisibility = () => {
+    owners.root.hidden = !featureVisibility().team;
+    select.disabled = owners.root.hidden || !hasOwners;
+  };
   // Update just the selector. Keep tag drafts, focus and an unsaved owner
   // selection intact when the same person is renamed in People.
   syncOwners = (data) => {
@@ -185,8 +194,9 @@ function render() {
     if (!changed) originalOwner = data.defaultOwnerId ?? "";
     const selected = changed ? select.value : originalOwner;
     const people = data.ownerPeople ?? [];
-    select.disabled = !people.length;
-    if (select.disabled) {
+    hasOwners = people.length > 0;
+    syncOwnerVisibility();
+    if (!hasOwners) {
       select.replaceChildren(new Option("Add or rename a person first", ""));
       return;
     }
@@ -280,10 +290,11 @@ function render() {
     try {
       // Always resolve the chosen ID against the current directory. Names
       // can change while this form is open, but a different owner is a conflict.
+      const editingOwner = !select.disabled && select.value !== originalOwner;
       const latest = await loadWebsiteSettings();
       const tagsChanged =
         JSON.stringify(draft.tags) !== JSON.stringify(baseline.tags);
-      const ownerChanged = select.value !== originalOwner;
+      const ownerChanged = latest.showTeam && editingOwner;
       if (
         (tagsChanged &&
           JSON.stringify(latest.tags) !== JSON.stringify(baseline.tags)) ||
@@ -294,12 +305,16 @@ function render() {
         throw Error(
           "Website settings changed. Reload and review before saving.",
         );
-      const person = latest.ownerPeople?.find(({ id }) => id === select.value);
-      if (!person) throw Error("Choose an active project owner.");
+      // Saving tags while Team is off must not submit a hidden owner draft.
+      const person = ownerChanged
+        ? latest.ownerPeople?.find(({ id }) => id === select.value)
+        : null;
+      if (ownerChanged && !person)
+        throw Error("Choose an active project owner.");
       const value = normalizeWebsiteSettings({
           ...latest,
           tags: tagsChanged ? draft.tags : latest.tags,
-          defaultOwner: person.name,
+          defaultOwner: person?.name ?? latest.defaultOwner,
         }),
         response = await fetch("/api/project-engine/settings", {
           method: "PATCH",
@@ -307,7 +322,10 @@ function render() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             expectedRevision: latest.revision,
-            value: { ...value, defaultOwnerId: person.id },
+            value: {
+              ...value,
+              defaultOwnerId: person?.id ?? latest.defaultOwnerId,
+            },
           }),
         }),
         data = await response.json();

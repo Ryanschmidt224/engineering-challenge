@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { node } from "./workshop-ui.js";
 
 export const workTitles = {
@@ -38,8 +39,9 @@ export function workTabs(view, admin = true) {
   const engineering = view !== "tasks";
   add(paths, "tasks", workTitles.tasks, !engineering);
   add(paths, "engineering", "Engineering", engineering);
+  links.tasks.hidden = !featureVisibility().production;
   nav.append(paths);
-  if (admin && engineering) {
+  if (admin && engineering && featureVisibility().team) {
     const tabs = node("nav", "", "work-direction");
     tabs.setAttribute("aria-label", "Engineering");
     const tab = ["admin", "responsibilities"].includes(view) ? view : "inbox";

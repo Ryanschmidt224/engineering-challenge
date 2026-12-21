@@ -2,11 +2,14 @@ import { requestResult } from "./request-result.js";
 import { changeInventory } from "./inventory-client.js";
 import { stockLocations } from "./stock-locations.js";
 import { catalogOnly } from "./item-directory.js";
+import { featureVisibility } from "./feature-visibility.js";
 
 // Join by the original definition and ledger IDs, never by a label or by a
 // placement's project. Keep all directory and order data out of local storage.
-export function attachItemContext(items, state) {
-  const people = new Map(state?.team?.people.map((p) => [p.id, p]));
+export function attachItemContext(items, state, showTeam = true) {
+  const people = new Map(
+    showTeam ? state?.team?.people.map((p) => [p.id, p]) : [],
+  );
   const assignments = new Map(),
     productAssignments = new Map();
   for (const { partId, productId, personId } of state?.manufacturingOwners ||
@@ -16,12 +19,14 @@ export function attachItemContext(items, state) {
   }
   const balances = new Map(state?.items.map((i) => [i.id, i]));
   for (const item of items) {
-    const owner = item.partOwner;
+    const owner = showTeam && item.partOwner;
     // Inventory resolves a unique first placement to its numbered part.
     // Never copy an assignment across parts that share a Workshop listing.
-    const assignment = item.partId
-      ? assignments.get(item.partId)
-      : productAssignments.get(item.productId);
+    const assignment = !showTeam
+      ? null
+      : item.partId
+        ? assignments.get(item.partId)
+        : productAssignments.get(item.productId);
     item.owner = owner && (people.get(owner.id) || owner);
     item.mfg =
       assignment &&
@@ -97,7 +102,9 @@ export function ownerControl(item, ctx, key) {
   select.title =
     key === "owner"
       ? "Engineering responsibility for this part"
-      : "New work is released to the manufacturing owner";
+      : featureVisibility().production
+        ? "New work is released to the manufacturing owner"
+        : "Manufacturing responsibility for this part";
   select.onchange = () => ctx.assign(select, item, key);
   return select;
 }

@@ -102,7 +102,9 @@ function sectionNavigation(page) {
     function showSections() {
       const features = featureVisibility();
       for (const [id, , , feature] of orders)
-        links.get(id).hidden = !features[feature];
+        links.get(id).hidden =
+          !features[feature] ||
+          (feature === "inventory" && !features.production);
     }
     window.addEventListener("feature-visibility-changed", showSections);
     showSections();
@@ -167,17 +169,21 @@ export function initSiteHeader() {
     item.href = href;
     item.prepend(itemIcon(icon));
     nav.append(item);
-    if (href.startsWith("/inventory.html")) inventoryLinks.push(item);
+    if (id === "tasks" || href.startsWith("/inventory.html"))
+      inventoryLinks.push(item);
   }
   function showInventory() {
-    const { inventory, purchasing } = featureVisibility();
+    const { inventory, purchasing, team, production } = featureVisibility();
+    const demand = inventory && production;
     for (const link of inventoryLinks) {
       if (link.dataset.page === "orders") {
-        link.hidden = !inventory && !purchasing;
-        link.href = inventory
+        link.hidden = !demand && !purchasing;
+        link.href = demand
           ? "/inventory.html#customer-orders"
           : "/inventory.html#orders";
-      } else link.hidden = !inventory;
+      } else
+        link.hidden =
+          link.dataset.page === "tasks" ? !production && !team : !production;
     }
   }
   window.addEventListener("feature-visibility-changed", showInventory);

@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { partHref } from "./part-links.js";
 import { revisionLetter } from "./project-presentation.js";
 import { node } from "./workshop-ui.js";
@@ -33,9 +34,11 @@ export function draftIdentity(ctx, item) {
   if (source?.release) {
     const link = node("a", "Released " + revisionLetter(source.release.level));
     link.href = releaseHref(source, source.release.releaseId);
-    link.title = "View the current release and manufacturing reviews";
+    link.title = featureVisibility().production
+      ? "View the current release and manufacturing reviews"
+      : "View the current release";
     label.append(" · ", link);
-    if (source.release.approved === false) {
+    if (featureVisibility().production && source.release.approved === false) {
       const review = node("a", "Review operations");
       review.href = link.href + "#operation-reviews";
       label.append(" · ", review);

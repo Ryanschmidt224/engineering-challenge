@@ -63,7 +63,7 @@ function action(form, label, ctx, value) {
   return b;
 }
 
-function purchasePreview(rules, state, item, projected, drafts) {
+function purchasePreview(rules, { state, features }, item, projected, drafts) {
   const buyer = state.team.people.find(
     (person) => person.id === item.buyerId && !person.archived,
   );
@@ -97,15 +97,21 @@ function purchasePreview(rules, state, item, projected, drafts) {
   rules.append(
     node(
       "strong",
-      buyer && vendor
-        ? "A draft PO for " +
+      !features.team
+        ? vendor
+          ? "Review a draft PO for " + qty + " from " + vendor.name + "."
+          : "Choose an active vendor in Inventory to draft a PO for " +
+            qty +
+            "."
+        : buyer && vendor
+          ? "A draft PO for " +
             qty +
             " from " +
             vendor.name +
             " will go to " +
             buyer.name +
             " for review."
-        : "Choose an active purchasing owner and vendor in Inventory to draft a PO for " +
+          : "Choose an active purchasing owner and vendor in Inventory to draft a PO for " +
             qty +
             ".",
     ),
@@ -162,7 +168,9 @@ function orderForm(ctx, items, source, drafts, onClose) {
     if (!item || !quantity.validity.valid) {
       explanation.textContent = item
         ? "Enter a valid quantity to see the stock impact."
-        : "Choose a part to preview its stock and reorder point.";
+        : ctx.features.automation
+          ? "Choose a part to preview its stock and reorder point."
+          : "Choose a part to preview its stock.";
       return;
     }
     const figures = node("div", "", "customer-figures");
@@ -180,6 +188,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
     fact("On hand", item.onHand);
     fact("Available", item.available, round(item.available - reserve));
     const purchasing =
+      ctx.features.automation &&
       ctx.features.purchasing &&
       !item.made &&
       (!item.projectId || item.purchased) &&
@@ -191,8 +200,8 @@ function orderForm(ctx, items, source, drafts, onClose) {
     if (item.location)
       rules.append(node("span", "Default bin · " + item.location, "muted"));
     rules.append(link("Open inventory", stockLink(item.id)));
-    if (purchasing) purchasePreview(rules, state, item, projected, drafts);
-    else if (item.made && item.reorderQty) {
+    if (purchasing) purchasePreview(rules, ctx, item, projected, drafts);
+    else if (ctx.features.automation && item.made && item.reorderQty) {
       const partId =
         item.partId || state.partAliases?.[item.projectId + "/" + item.itemId];
       const personId =
@@ -210,28 +219,33 @@ function orderForm(ctx, items, source, drafts, onClose) {
             " · Batch size " +
             number(item.reorderQty),
         ),
-        link(
-          "Manufacturing owner · " + (person?.name || "Unassigned"),
-          shopLink("make", item.id),
-        ),
       );
+      if (ctx.features.team)
+        rules.append(
+          link(
+            "Manufacturing owner · " + (person?.name || "Unassigned"),
+            shopLink("make", item.id),
+          ),
+        );
       const toMake = replenishmentQuantity(item, projected);
       if (toMake) {
         const qty = number(toMake) + " " + item.unit;
         rules.append(
           node(
             "strong",
-            person
-              ? "Release " +
+            !ctx.features.team
+              ? "Release " + qty + " when material and revision checks pass."
+              : person
+                ? "Release " +
                   qty +
                   " to " +
                   person.name +
                   " when material and revision checks pass."
-              : "Assign a manufacturing owner to release " + qty + ".",
+                : "Assign a manufacturing owner to release " + qty + ".",
           ),
         );
       }
-    } else if (item.made) {
+    } else if (ctx.features.automation && item.made) {
       rules.append(
         node(
           "span",
@@ -258,6 +272,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
 
 function releaseStatus({ state, features }, stockId) {
   const box = node("div", "", "customer-release");
+  if (!features.automation) return box;
   const released = new Set(state.releasedWorkOrderIds || []);
   const jobs = (state.workOrders || []).filter(
     (job) => released.has(job.id) && job.stockId === stockId,
@@ -279,7 +294,10 @@ function releaseStatus({ state, features }, stockId) {
       for (const job of related) routed.add(job.id);
       box.append(
         link(
-          order.number + " · Draft for " + order.buyer + " to review →",
+          order.number +
+            (features.team
+              ? " · Draft for " + order.buyer + " to review →"
+              : " · Review draft →"),
           "/inventory.html?order=" + encodeURIComponent(order.id) + "#orders",
         ),
       );
@@ -302,13 +320,13 @@ function releaseStatus({ state, features }, stockId) {
           " " +
           job.unit +
           " released" +
-          (op?.assignee ? " to " + op.assignee : ""),
+          (features.team && op?.assignee ? " to " + op.assignee : ""),
         shopLink("job", job.id),
       ),
     );
     if (routed.has(job.id)) continue;
     const params = new URLSearchParams({ workOrderId: job.id });
-    if (op?.assigneeId) params.set("person", op.assigneeId);
+    if (features.team && op?.assigneeId) params.set("person", op.assigneeId);
     box.append(link("My Work →", "/tasks.html?" + params));
   }
   const held = state.replenishment?.find(
@@ -336,7 +354,9 @@ function fulfillment(order, item, reserved, ctx) {
           number(due(order)) +
           " " +
           order.unit +
-          "? Review existing work orders and purchase orders separately.",
+          (ctx.features.purchasing
+            ? "? Review existing work orders and purchase orders separately."
+            : "? Review existing work orders separately."),
       );
       const keep = button("Keep order", () => {
         form.replaceChildren(...controls);
