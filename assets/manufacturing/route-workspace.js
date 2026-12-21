@@ -28,8 +28,22 @@ export function resumeWorkflow(ctx) {
   // setup behind it, even if both contain the same operation ID.
   const workOrder = query.get("workOrder");
   if (workOrder !== null)
-    return uuid(workOrder) ? { workOrder, orderOperation: operation } : null;
-  if (uuid(query.get("reorder"))) return { reorder: query.get("reorder") };
+    return uuid(workOrder)
+      ? {
+          workOrder,
+          orderOperation: operation,
+          materialStockId: query.get("materials"),
+        }
+      : null;
+  if (uuid(query.get("reorder"))) {
+    const shortage = Number(query.get("shortage"));
+    return {
+      reorder: query.get("reorder"),
+      ...(Number.isFinite(shortage) &&
+        shortage > 0 &&
+        shortage <= 1e9 && { shortage }),
+    };
+  }
   if (uuid(batch)) return { batch };
   if (uuid(operation)) return { operation };
   return null;

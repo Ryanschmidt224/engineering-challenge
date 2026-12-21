@@ -198,7 +198,7 @@ export function workOrderSection({
     }
   }
 
-  function open(order, operationId = null) {
+  function open(order, operationId = null, materialStockId = null) {
     if (host.querySelector("dialog[open]")) return;
     const state = routes.state;
     const live = state?.workOrders.find((o) => o.id === order.id);
@@ -215,12 +215,13 @@ export function workOrderSection({
       state,
       order: live,
       operationId,
+      materialStockId,
       refresh: routes.refresh,
       change: (command, snapshot) => routes.changeJob(host, command, snapshot),
     });
   }
 
-  function releaseForm(state, stock, suggested, target) {
+  function releaseForm(state, stock, suggested, target, shortage = 0) {
     if (design.blocked || !canOrder()) {
       problem(
         Error(
@@ -232,13 +233,22 @@ export function workOrderSection({
     }
     editing = true;
     const form = edit(node("form", "", "wo-release"));
+    const pieces = occurrence.unit.toLowerCase() === "pcs";
+    const planned = pieces ? Math.ceil(shortage) : shortage;
+    if (planned)
+      form.append(
+        node(
+          "span",
+          "Supply shortage · " + qty(shortage, occurrence.unit),
+          "mfg-secondary",
+        ),
+      );
     const count = field(
       "Order quantity",
-      stock?.reorderQty || design.plan.quantity || defaultQuantity,
+      planned || stock?.reorderQty || design.plan.quantity || defaultQuantity,
       null,
       { kind: "number", required: true },
     );
-    const pieces = occurrence.unit.toLowerCase() === "pcs";
     count.min = count.step = pieces ? "1" : "0.0001";
     count.max = "1000000000";
     const label = node("label", "Order quantity");
@@ -335,6 +345,10 @@ export function workOrderSection({
             ...(design.holds.length && { allowReviewHolds: true }),
             quantity: count.valueAsNumber,
             suggested,
+            ...(planned && {
+              planShortage: shortage,
+              excludePurchases: !featureVisibility().purchasing,
+            }),
             trackStock: track.checked,
             ...(stock ? { stockId: stock.id } : {}),
           },
@@ -523,7 +537,8 @@ export function workOrderSection({
         if (!host.isConnected) return;
         if (initial.workOrder) {
           const order = rows.find((o) => o.id === initial.workOrder);
-          if (order) open(order, initial.orderOperation);
+          if (order)
+            open(order, initial.orderOperation, initial.materialStockId);
           else
             problem(
               Error("This work order is not available for the selected part."),
@@ -534,8 +549,12 @@ export function workOrderSection({
               "Turn on Show inventory in Website Settings to review reorders.",
             ),
           );
-        } else if (needed && stock.id === initial.reorder) {
-          releaseForm(state, stock, true, form);
+        } else if (
+          (needed || initial.shortage) &&
+          stock?.id === initial.reorder &&
+          !stock.archived
+        ) {
+          releaseForm(state, stock, !initial.shortage, form, initial.shortage);
           if (!section.root.closest(".is-editing"))
             problem(
               Error("Choose Edit page to review and release this work order."),

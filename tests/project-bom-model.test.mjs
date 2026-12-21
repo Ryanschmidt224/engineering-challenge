@@ -174,9 +174,28 @@ test("shortages respect each row, fractional quantities and excess stock", () =>
   const stock = { onHand: 1.1, onOrder: 0.2 };
   assert.deepEqual(stockQuantities(2, stock), {
     "On hand": 1.1,
+    Reserved: 0,
+    Available: 1.1,
+    "In production": 0,
     "On order": 0.2,
     Shortage: 0.7,
   });
+  assert.deepEqual(
+    stockQuantities(10, {
+      onHand: 8,
+      reserved: 6,
+      inProduction: 2,
+      onOrder: 1,
+    }),
+    {
+      "On hand": 8,
+      Reserved: 6,
+      Available: 2,
+      "In production": 2,
+      "On order": 1,
+      Shortage: 5,
+    },
+  );
   assert.equal(stockQuantities(2, stock).Shortage, 0.7);
   assert.equal(stockQuantities(1, stock).Shortage, 0);
   assert.equal(stockQuantities(0, stock).Shortage, 0);

@@ -252,7 +252,7 @@ function orderLines(body, items, existing, inventory) {
   };
 }
 
-export function editOrder(ctx, order, stock) {
+export function editOrder(ctx, order, stock, suggestedQuantity) {
   const { team, items } = ctx.state;
   const body = node("div", "", "purchase-editor");
   const info = node("div", "", "purchase-fields");
@@ -298,7 +298,7 @@ export function editOrder(ctx, order, stock) {
               stockId: stock.id,
               unit: stock.unit,
               unitCents: stock.unitCents,
-              quantity: shortfall > 0 ? shortfall : 1,
+              quantity: suggestedQuantity ?? (shortfall > 0 ? shortfall : 1),
             },
           ]
         : null),

@@ -1,3 +1,7 @@
+import { changeMaterials } from "./work-materials.js";
+import { transferStock } from "./stock-locations.js";
+import { projectDemand } from "./project-demand.js";
+import { supplyPlan } from "./supply-plan.js";
 import { decideWork, decorateWork } from "./work-holds.js";
 import { vendorProgress } from "./vendor-store.js";
 import { taskIdentity } from "./team.js";
@@ -22,7 +26,7 @@ import {
   resolveProductionStock,
 } from "./inventory-source.js";
 import {
-  stockPosition,
+  inventoryPosition,
   buildStockTotals,
 } from "../../assets/work-order-stock.js";
 import { applyWorkOrder } from "./work-orders.js";
@@ -44,22 +48,10 @@ function memberName({ directory, personId }) {
   );
 }
 function summary(state, identity, brief) {
-  const open = new Map();
-  for (const order of state.orders) {
-    if (!["ordered", "partial"].includes(order.status)) continue;
-    for (const line of order.lines)
-      if (line.stockId)
-        open.set(
-          line.stockId,
-          (open.get(line.stockId) ?? 0) +
-            Math.round((line.quantity - line.received) * 10000),
-        );
-  }
   const totals = buildStockTotals(state);
   const items = state.items.map((item) => ({
     ...item,
-    ...stockPosition(state, item, totals),
-    onOrder: (open.get(item.id) ?? 0) / 10000,
+    ...inventoryPosition(state, item, totals),
   }));
   const { people, vendors, ownerPersonId } = identity.directory;
   const entry = ({ id, name, archived, departments }) => ({
@@ -259,7 +251,36 @@ async function change(db, identity, body, fromTasks = false) {
           state,
           command.item,
         );
+      if (
+        command.action === "releaseWorkOrder" &&
+        command.planShortage !== undefined
+      ) {
+        const plan = supplyPlan(
+          state,
+          await projectDemand(db, identity.ownerId, state),
+        );
+        const target = plan.find(
+          (row) => row.stockId === command.stockId && !row.multiple,
+        );
+        const remaining =
+          command.excludePurchases === true
+            ? target?.shortageNoPurchasing
+            : target?.shortage;
+        if (
+          !target?.stockId ||
+          !remaining ||
+          command.planShortage !== remaining
+        )
+          fail(
+            409,
+            "This shortage changed. Refresh Plan supply and review the new quantity.",
+          );
+      }
       switch (command.action) {
+        case "workMaterial":
+          return changeMaterials(state, command, team, now);
+        case "transferStock":
+          return transferStock(state, command, team, now);
         case "decideWork":
           return decideWork(db, identity, state, command, team, now, revisions);
         case "releaseWorkOrder":
@@ -508,6 +529,10 @@ export async function handleInventory(request, env) {
       await resolveProductionStock(db, ownerId, data, source);
       await decorateWork(db, ownerId, data);
     }
+    if (request.method === "GET" && params.get("view") === "planning")
+      result = {
+        planning: supplyPlan(data, await projectDemand(db, ownerId, data)),
+      };
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));
     return json({ ...result, ...summary(data, identity, brief), source });

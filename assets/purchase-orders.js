@@ -435,7 +435,11 @@ function detail(root, ctx, order) {
   if (order.receipts.length) root.append(receiptHistory(order));
 }
 
-export function renderOrders(root, ctx, { orderId, stockId, newOrder } = {}) {
+export function renderOrders(
+  root,
+  ctx,
+  { orderId, stockId, newOrder, quantity } = {},
+) {
   root.replaceChildren();
   if (orderId) {
     const order = ctx.state.orders.find((entry) => entry.id === orderId);
@@ -453,5 +457,6 @@ export function renderOrders(root, ctx, { orderId, stockId, newOrder } = {}) {
       ctx,
       null,
       ctx.state.items.find((item) => item.id === stockId && !item.archived),
+      quantity,
     );
 }

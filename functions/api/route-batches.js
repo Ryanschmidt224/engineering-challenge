@@ -456,7 +456,7 @@ function putAway(state, b, s, team, now) {
     item = state.items.find((i) => i.id === saved.itemId);
   }
   if (item.archived) fail("Restore this stock item before putaway.", 409);
-  if (!item.onHand || !item.location) item.location = s.place;
+  if (!item.onHand) item.location = s.place;
   applyInventory(
     state,
     {
@@ -468,6 +468,7 @@ function putAway(state, b, s, team, now) {
     team,
     now,
   );
+  state.movements.at(-1).location = s.place;
   b.stockId = item.id;
 }
 

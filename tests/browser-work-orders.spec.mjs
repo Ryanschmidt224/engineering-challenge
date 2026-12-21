@@ -765,3 +765,48 @@ test("a shared PO can still receive the released line while a second job waits f
   await expect(button(page, "Receive items")).toBeHidden();
   expect(f.errors).toEqual([]);
 });
+
+test("A project shortage proposes a job without a reorder point and rechecks the plan at release", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, request, context, baseURL });
+  const inventory = "/api/inventory";
+  const stock = await f.write(inventory, (await f.inventory()).revision, {
+    action: "saveItem",
+    item: {
+      name: "Bearing mount",
+      sku: "BM-01",
+      projectId: f.project,
+      itemId: f.itemId,
+      unit: "pcs",
+      committed: 4,
+    },
+  });
+  const planning = "/inventory.html#planning";
+  await page.goto(planning);
+  const make = page.getByRole("link", { name: "Make 5 pcs", exact: true });
+  await expect(make).toBeVisible();
+  const url = await make.getAttribute("href");
+  await make.click();
+  const input = f.view.getByLabel("Order quantity", { exact: true });
+  await expect(input).toHaveValue("5");
+  await button(f.view, "Release work order").click();
+  await expect(f.dialog).toBeVisible();
+  const after = await f.inventory();
+  expect(after.workOrders).toHaveLength(1);
+  expect(after.workOrders[0].stockId).toBe(stock.itemId);
+  expect(after.items[0].inProduction).toBe(5);
+  await page.goto(planning);
+  await expect(
+    page.getByText("No shortages for this selection."),
+  ).toBeVisible();
+  await page.goto(url);
+  await expect(input).toHaveValue("5");
+  await button(f.view, "Release work order").click();
+  await expect(f.view).toContainText("This shortage changed");
+  expect((await f.inventory()).workOrders).toHaveLength(1);
+  expect(f.errors).toEqual([]);
+});

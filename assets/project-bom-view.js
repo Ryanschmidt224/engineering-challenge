@@ -156,6 +156,9 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
       case "Unit":
         return row.material ? row.unit : "—";
       case "On hand":
+      case "Reserved":
+      case "Available":
+      case "In production":
       case "On order":
       case "Shortage":
         return stock?.[label] ?? "—";
