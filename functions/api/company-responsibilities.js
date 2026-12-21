@@ -221,6 +221,26 @@ export async function responsibilities(request, env, administrator) {
   // Keep flags, private notes, activity and unrelated assignments off that page.
   const params = new URL(request.url).searchParams;
   const respond = ({ result }) => {
+    if (params.get("view") === "part-owner-index") {
+      // Resolve a filtered Parts selection with one request and a shared
+      // version. Exclude projects, operations, private notes and history.
+      return {
+        revision: result.revision,
+        records: result.records
+          .filter(
+            (r) =>
+              r.kind === "part" &&
+              (r.partId || (r.workshopOnly && r.projectRevision)),
+          )
+          .map((r) => ({
+            id: r.id,
+            ownerId: r.ownerId,
+            ...(r.partId
+              ? { partId: r.partId }
+              : { productId: r.productId, sourceRevision: r.projectRevision }),
+          })),
+      };
+    }
     if (params.get("view") !== "part-owners") return result;
     const record = result.records.find(
       (row) =>
@@ -265,6 +285,12 @@ export async function responsibilities(request, env, administrator) {
     throw new CommandConflict(
       "Responsibilities changed. Reload and review your selection.",
     );
+  if (params.get("view") === "part-owner-index") {
+    if (body.action !== "transfer") invalid("Choose an engineering owner.");
+    const eligible = new Set(respond(current).records.map((r) => r.id));
+    if (!Array.isArray(body.ids) || !body.ids.every((id) => eligible.has(id)))
+      invalid("Choose only current parts for this transfer.");
+  }
   const { event, projectIds } = prepare(body, current.result);
   await saveActivity(
     env.WORKSHOP_DB,

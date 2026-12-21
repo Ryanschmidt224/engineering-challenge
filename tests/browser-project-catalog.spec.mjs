@@ -59,19 +59,32 @@ test("project directory previews, groups and filters saved categories while keep
   const pane = panel.getByRole("checkbox", { name: "Preview pane" });
   await expect(pane).toBeChecked();
   const controls = [
+    byTitle("New project"),
+    panel.getByLabel("Search projects"),
+    filter,
+    panel.getByLabel("Filter projects by owner"),
+    panel.getByLabel("Project sort order"),
     view,
     panel.getByLabel("Group by category"),
     thumbnails,
     pane,
   ];
-  const boxes = await Promise.all(
-    controls.map((control) => control.boundingBox()),
-  );
-  for (const [i, box] of boxes.entries()) {
-    if (i) expect(box.x).toBeGreaterThan(boxes[i - 1].x + boxes[i - 1].width);
+  for (const width of [1013, 1440]) {
+    await page.setViewportSize({ width, height: 970 });
+    const boxes = await Promise.all(
+      controls.map((control) => control.boundingBox()),
+    );
+    for (const [i, box] of boxes.entries()) {
+      if (i) expect(box.x).toBeGreaterThan(boxes[i - 1].x + boxes[i - 1].width);
+      expect(
+        Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2),
+      ).toBeLessThan(2);
+    }
     expect(
-      Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2),
-    ).toBeLessThan(2);
+      await panel
+        .locator(".ui-directory-toolbar")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
   }
   await pane.uncheck();
   await expect(preview).toBeHidden();

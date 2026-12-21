@@ -23,7 +23,6 @@
 }
 .project-catalog-view {
   display: flex;
-  flex: 0 0 100%;
   min-width: 0;
   align-items: center;
   flex-wrap: wrap;
@@ -309,6 +308,45 @@ td:first-child > .project-catalog-link {
 .project-preview-details p {
   white-space: pre-wrap;
 }
+@media (min-width: 62.5rem) {
+  .project-catalog .ui-directory-toolbar,
+  .project-catalog-view {
+    flex-wrap: nowrap;
+  }
+  .project-catalog .ui-directory-toolbar > .ui-button {
+    white-space: nowrap;
+  }
+  .project-catalog .ui-directory-toolbar > select {
+    min-width: 0;
+    max-width: 10rem;
+  }
+  .project-catalog .ui-directory-toolbar [type="search"] {
+    flex-basis: 6rem;
+    min-width: 6rem;
+  }
+  .project-catalog-view {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    padding-inline-start: var(--space-2);
+  }
+}
+@media (min-width: 62.5rem) and (max-width: 82.5rem) {
+  .project-catalog .ui-directory-toolbar {
+    --text-small: var(--text-caption);
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+  .project-catalog .ui-directory-toolbar :is(.ui-button, .ui-control) {
+    padding-inline: var(--space-1);
+  }
+  .project-catalog .ui-directory-toolbar > select {
+    field-sizing: content;
+    max-width: 8rem;
+  }
+  .project-catalog-view {
+    gap: var(--space-2);
+  }
+}
 @media (max-width: 900px) {
   .project-catalog-split {
     grid-template-columns: minmax(0, 1fr);
@@ -337,6 +375,7 @@ td:first-child > .project-catalog-link {
     min-width: 0;
   }
   .project-catalog-view {
+    flex-basis: 100%;
     gap: var(--space-2);
   }
   .project-catalog-toggle {

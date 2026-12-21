@@ -1,8 +1,6 @@
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
-import { projectEngineSchemaReady } from "./project-engine-migrations.js";
-import { resolveCompanyPart } from "./company-parts.js";
-import { ownedProject } from "./project-state.js";
+import { assignManufacturingOwners } from "./inventory-owners.js";
 import { releaseForDemand } from "./work-orders.js";
 import { changeMaterials } from "./work-materials.js";
 import {
@@ -34,68 +32,18 @@ export async function changeProductionSettings(
   revisions,
 ) {
   if (!identity.admin) blocked("Owner sign-in required.", 403);
-  const { action, personId, partId, stockId, materialStockId, perPiece } =
-    command;
+  const { action, personId, stockId, materialStockId, perPiece } = command;
   const stamp = { updatedAt: now, by: team.actorName };
-  if (action === "setManufacturingOwner") {
-    if (
-      personId !== "" &&
-      !team.people.some((p) => p.id === personId && !p.archived)
-    )
-      blocked("Choose an active manufacturing owner.", 400);
-    if (command.productId !== undefined) {
-      const { productId, expectedProductRevision } = command;
-      if (
-        partId !== undefined ||
-        !personId ||
-        typeof productId !== "string" ||
-        !productId.trim() ||
-        productId.length > 180 ||
-        !Number.isSafeInteger(expectedProductRevision) ||
-        expectedProductRevision < 1
-      )
-        blocked(
-          "Choose a Workshop product and an active manufacturing owner.",
-          400,
-        );
-      if (
-        !(await projectEngineSchemaReady(db)) ||
-        !(
-          await db.prepare("PRAGMA table_info(workshop_products)").all()
-        ).results.some((c) => c.name === "library_project_id")
-      )
-        blocked("Reopen Parts to load the Workshop listing.");
-      put(state.manufacturingOwners, "productId", {
-        recordType: "manufacturingOwner",
-        productId,
-        personId,
-        ...stamp,
-      });
-      return { productId };
-    }
-    if (typeof partId !== "string" || !/^[a-f0-9]{32}$/.test(partId))
-      blocked("Choose a company part.", 400);
-    if (
-      !personId &&
-      state.manufacturingOwners.some(
-        (entry) => entry.partId === partId && entry.personId,
-      )
-    )
-      blocked(
-        "Choose a replacement manufacturing owner to transfer this responsibility.",
-        400,
-      );
-    const source = await resolveCompanyPart(db, identity.ownerId, partId);
-    const project = await ownedProject(db, source.projectId, identity.ownerId);
-    revisions.set(project.id, project.revision);
-    put(state.manufacturingOwners, "partId", {
-      recordType: "manufacturingOwner",
-      partId,
-      personId,
-      ...stamp,
-    });
-    return { partId };
-  }
+  if (action === "setManufacturingOwner" || action === "setManufacturingOwners")
+    return assignManufacturingOwners(
+      db,
+      identity.ownerId,
+      state,
+      command,
+      team,
+      stamp,
+      revisions,
+    );
   if (action === "recheckReplenishment") return {};
   const product = findStock(state, stockId),
     material = findStock(state, materialStockId);
@@ -321,8 +269,15 @@ export async function reconcileDemand(
   )
     targets.add(completed.stockId);
   const ids = [];
+  // A bulk transfer can unblock selected parts. Leave unrelated pending
+  // work alone, including jobs waiting for a manual recheck.
+  const selected =
+    action === "setManufacturingOwners"
+      ? new Set(command.targets.map((t) => t.partId).filter(Boolean))
+      : null;
   for (const stockId of targets) {
     const stock = findStock(state, stockId);
+    if (selected && !selected.has(stock?.partId)) continue;
     const outstanding = () => {
       if (
         !stock?.reorderQty ||

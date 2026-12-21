@@ -1,3 +1,5 @@
+import { canAssignOwner } from "./item-owners.js";
+import { shopSelection } from "./shop-selection.js";
 import { node } from "./workshop-ui.js";
 import { workPath } from "./work-tabs.js";
 import { manufacturingHref, partHref } from "./part-links.js";
@@ -361,7 +363,14 @@ function drawOrders(host, context, rows, view) {
       buttons.set(label, b);
     }
   toolbar.append(dept);
-  host.append(toolbar, list, footer);
+  const orders = node("div", "", "shop-sheet");
+  orders.append(list, footer);
+  host.append(toolbar, orders);
+  const bulk =
+    view === "open" && rows.some(({ job }) => job.partId)
+      ? shopSelection(toolbar, context, orders)
+      : null;
+  if (view === "open" && !bulk) toolbar.append(selectInSetup());
   if (selected && !rows.some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
   function render() {
@@ -379,6 +388,13 @@ function drawOrders(host, context, rows, view) {
       b.setAttribute("aria-pressed", String(stage === label));
     }
     const visible = byStage(stage);
+    bulk?.(
+      visible.map(({ job }) => ({
+        partId: job.partId,
+        part_number: job.partNumber,
+        name: job.partName,
+      })),
+    );
     footer.hidden = !visible.length;
     count.textContent =
       visible.length + (visible.length === 1 ? " work order" : " work orders");
@@ -472,6 +488,12 @@ async function save(context, command, success) {
   }
 }
 
+function selectInSetup() {
+  return link(
+    "Assign owners in Setup",
+    "/inventory.html?shop=setup#manufacturing",
+  );
+}
 function drawPlan(host, context, plan, pending, show) {
   const id = new URLSearchParams(location.search).get("make");
   if (id && !plan.some((item) => item.id === id))
@@ -483,8 +505,22 @@ function drawPlan(host, context, plan, pending, show) {
       host.append(
         node("div", "No parts are due for replenishment.", "shop-empty"),
       );
+    host.append(selectInSetup());
     return;
   }
+  const toolbar = node("div", "", "shop-actions");
+  const panels = node("div", "", "shop-sheet");
+  host.append(toolbar, panels);
+  if (plan.some((item) => item.partId)) {
+    const bulk = shopSelection(toolbar, context, panels);
+    bulk(
+      plan.map((item) => ({
+        partId: item.partId,
+        part_number: item.sku,
+        name: item.name,
+      })),
+    );
+  } else toolbar.append(selectInSetup());
   for (const item of [...plan].sort(
     (a, b) => Number(b.id === id) - Number(a.id === id),
   )) {
@@ -555,7 +591,7 @@ function drawPlan(host, context, plan, pending, show) {
       }),
     );
     panel.append(actions);
-    host.append(panel);
+    panels.append(panel);
   }
 }
 
@@ -704,11 +740,25 @@ async function drawSetup(host, context) {
       credentials: "same-origin",
     });
     if (!loading.isConnected) return;
-    const parts = items.filter(
-      (row) => row.partId && row.kind === "part" && !row.archived,
+    const selectable = items.filter(
+      (row) => row.kind === "part" && canAssignOwner(row),
     );
-    if (!parts.length) {
+    const parts = selectable.filter((row) => row.partId);
+    if (!selectable.length) {
       loading.textContent = "Create a part in Parts to set up manufacturing.";
+      return;
+    }
+    const toolbar = node("div", "", "shop-actions"),
+      sheet = node("div", "", "shop-sheet");
+    host.replaceChildren(toolbar, sheet);
+    if (!parts.length) {
+      sheet.append(
+        node(
+          "p",
+          "Select Workshop parts to assign manufacturing owners. A numbered part is needed for setup instructions.",
+        ),
+      );
+      shopSelection(toolbar, context, sheet)(selectable);
       return;
     }
     const select = selector("Part", "Choose a part");
@@ -722,10 +772,9 @@ async function drawSetup(host, context) {
       requested ||
       parts.find((p) => p.partId === firstStock?.partId)?.partId ||
       parts[0].partId;
-    const toolbar = node("div", "", "shop-actions"),
-      sheet = node("div", "", "shop-sheet");
-    toolbar.append(field("Part", select));
-    host.replaceChildren(toolbar, sheet);
+    const picker = field("Part", select);
+    toolbar.append(picker);
+    shopSelection(toolbar, context, sheet, picker)(selectable);
     select.onchange = async () => {
       const part = parts.find((p) => p.partId === select.value);
       if (!part) {

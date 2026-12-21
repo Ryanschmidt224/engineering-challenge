@@ -8,6 +8,7 @@ import {
   linkWorkshopOwners,
   partAliasesQuery,
 } from "./inventory-parts.js";
+import { ownerWrites, guardOwnerDirectory } from "./inventory-owners.js";
 import { draftPurchases, projectedBefore } from "./purchase-replenishment.js";
 import { draftOutsideOrders } from "./outside-purchasing.js";
 import { readWebsiteSettings } from "./website-settings.js";
@@ -72,7 +73,7 @@ const installed = async (db) =>
       "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_heads'",
     )
     .first());
-export async function loadInventory(db, ownerId, view = "all") {
+export async function loadInventory(db, ownerId, view = "all", ownerGuard) {
   const data = {
     revision: initial,
     nextNumber: 1001,
@@ -173,7 +174,7 @@ export async function loadInventory(db, ownerId, view = "all") {
   data.movements.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   attachPartKeys(data);
   if (withPartKeys)
-    await linkWorkshopOwners(db, ownerId, data.manufacturingOwners);
+    await linkWorkshopOwners(db, ownerId, data.manufacturingOwners, ownerGuard);
   if (view === "tasks") await decorateWork(db, ownerId, data);
   return data;
 }
@@ -199,6 +200,7 @@ export async function commitInventory(db, identity, body, apply) {
       "startBatch",
       "releaseWorkOrder",
       "recordCustomerOrder",
+      "setManufacturingOwners",
       "setManufacturingOwner",
       "setReorderMaterial",
     ].includes(command.action) &&
@@ -222,10 +224,17 @@ export async function commitInventory(db, identity, body, apply) {
   const previous = await replay();
   if (previous) return previous;
   // Only new movements can be appended. Historical rows are never rewritten.
+  const ownerGuard = { guard: "", values: [] };
+  if (
+    command.action === "setManufacturingOwners" ||
+    command.action === "setManufacturingOwner"
+  )
+    await guardOwnerDirectory(db, identity, ownerGuard);
   const data = await loadInventory(
     db,
     ownerId,
     command.action === "saveItem" ? "all" : "workflow",
+    command.action === "setManufacturingOwners" ? ownerGuard : undefined,
   );
   if (data.revision !== expectedRevision) {
     const retry = await replay();
@@ -322,6 +331,8 @@ export async function commitInventory(db, identity, body, apply) {
     );
     guardPartKeys(sync, ownerId, data, snapshot);
     guardWorkshopOwner(sync, ownerId, command);
+    sync.guard += ownerGuard.guard;
+    sync.values.push(...ownerGuard.values);
   } catch (error) {
     if (error.status === 409 || error.status === 404) {
       const retry = await replay();
@@ -358,7 +369,13 @@ export async function commitInventory(db, identity, body, apply) {
       ...gateValues,
     ),
   ];
-  for (const kind of kinds)
+  for (const kind of kinds) {
+    if (kind === "manufacturingOwners") {
+      writes.push(
+        ...ownerWrites(db, ownerId, data[kind], snapshot, gate, gateValues),
+      );
+      continue;
+    }
     for (const entry of data[kind]) {
       if (kind === "workOrders") entry.recordType = "workOrder";
       const payload = JSON.stringify(entry);
@@ -385,6 +402,7 @@ export async function commitInventory(db, identity, body, apply) {
         ),
       );
     }
+  }
   const [admission] = await db.batch([...writes, ...sync.writes]);
   if (admission.meta.changes) return result;
   const retry = await replay();

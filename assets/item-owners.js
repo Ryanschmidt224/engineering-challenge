@@ -1,6 +1,7 @@
 import { requestResult } from "./request-result.js";
 import { changeInventory } from "./inventory-client.js";
 import { stockLocations } from "./stock-locations.js";
+import { catalogOnly } from "./item-directory.js";
 
 // Join by the original definition and ledger IDs, never by a label or by a
 // placement's project. Keep all directory and order data out of local storage.
@@ -57,6 +58,10 @@ export const ownerLabel = (key) =>
 
 export const ownerPart = (item) =>
   item.part_number && item.part_number !== "—" ? item.part_number : item.name;
+
+export const canAssignOwner = (item) =>
+  !item.archived &&
+  (item.partId || (catalogOnly(item) && item.membershipRevision));
 
 export function ownerControl(row, ctx, key) {
   const { item } = row;

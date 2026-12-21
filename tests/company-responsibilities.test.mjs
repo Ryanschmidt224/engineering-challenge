@@ -13,9 +13,9 @@ async function setup(t) {
   const f = await engineFixture();
   t.after(() => f.db.close());
   const part = await f.add("Bearing carrier", { quantity: 3 });
-  const call = async (data, owner = f.owner) => {
+  const call = async (data, owner = f.owner, query = "") => {
     const request = new Request(
-      engineOrigin + "/api/project-engine/responsibilities",
+      engineOrigin + "/api/project-engine/responsibilities" + query,
       {
         method: data ? "POST" : "GET",
         headers: { origin: engineOrigin, "content-type": "application/json" },
@@ -384,4 +384,60 @@ test("issued operation evidence separates responsibility, operator, signer and t
   const third = await get(await release());
   assert.deepEqual([third.instructionLevel, third.toolingLevel], [2, 2]);
   assert.deepEqual(await get(firstPath), issued);
+});
+
+test("Parts bulk transfers resolve one directory revision without exposing notes or changing projects", async (t) => {
+  const { f, read, call, write } = await setup(t);
+  const { initializeWorkshop } =
+    await import("../functions/api/workshop-db.js");
+  await initializeWorkshop(f.db);
+  f.db.sqlite
+    .exec(`INSERT INTO workshop_families(id,name) VALUES('sleeves','Sleeves');
+    INSERT INTO workshop_products(id,family_id,name) VALUES('legacy-sleeve','sleeves','Test sleeve');`);
+  const indexed = (data) => call(data, f.owner, "?view=part-owner-index");
+  const initial = await read();
+  const flagged = await write(
+    command(initial, "flag", {
+      id: first(initial, "part").id,
+      level: "info",
+      note: "Check drawing",
+    }),
+  );
+  const index = ok(await indexed());
+  assert.deepEqual(Object.keys(index).sort(), [
+    "accountName",
+    "records",
+    "revision",
+  ]);
+  assert.equal(index.records.length, 2);
+  assert.deepEqual(Object.keys(index.records.find((r) => r.partId)).sort(), [
+    "id",
+    "ownerId",
+    "partId",
+  ]);
+  const product = index.records.find((r) => r.productId);
+  assert.equal(product.sourceRevision, "legacy-sleeve:1");
+  assert.equal(index.revision, flagged.revision);
+  const project = first(flagged, "project");
+  const ids = index.records.map((r) => r.id);
+  const mixed = transfer(flagged, [...ids, project.id], "Wyatt");
+  assert.equal((await indexed(mixed)).status, 400);
+  const move = transfer(flagged, ids, "Wes");
+  const together = ok(await indexed(move));
+  assert(
+    together.records.every((row) => row.ownerId === person(flagged, "Wes")),
+  );
+  assert.deepEqual(ok(await indexed(move)), together);
+  assert.equal((await indexed(transfer(flagged, ids, "Wyatt"))).status, 409);
+  const final = await read();
+  assert.deepEqual(record(final, project.id), project);
+  for (const id of ids) {
+    const part = record(final, id);
+    assert.equal(part.ownerName, "Wes");
+    assert.deepEqual(part.flags, record(flagged, id).flags);
+    assert.equal(
+      part.activity.filter((a) => a.action === "transfer").length,
+      1,
+    );
+  }
 });
