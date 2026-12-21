@@ -1,5 +1,10 @@
 import { createBulkOwners } from "./bulk-owners.js";
-import { attachItemContext, canAssignOwner, ownerPart } from "./item-owners.js";
+import {
+  attachItemContext,
+  canAssignOwner,
+  ownerControl,
+  ownerPart,
+} from "./item-owners.js";
 import { itemNameKey } from "./project-identity.js";
 import { node } from "./workshop-ui.js";
 
@@ -64,19 +69,19 @@ export function shopSelection(toolbar, context, ...normal) {
     const head = node("div", "", "shop-part-heading");
     head.append(node("span", "Part"), node("span", "Manufacturing owner"));
     list.append(head);
+    const owners = { people: state.team.people, bulk };
     for (const item of visible) {
-      const label = node("label", "", "shop-part-choice");
+      const row = node("div", "", "shop-part-choice");
+      const label = node("label");
       const checkbox = bulk.checkbox(item, ownerPart(item));
       if (!checkbox) continue;
       const title = node("span");
       if (item.part_number && item.part_number !== "—")
         title.append(node("strong", item.part_number), " · ");
       title.append(item.name);
-      const current = item.mfg
-        ? item.mfg.name + (item.mfg.archived ? " (archived)" : "")
-        : "Unassigned";
-      label.append(checkbox, title, node("span", current));
-      list.append(label);
+      label.append(checkbox, title);
+      row.append(label, ownerControl(item, owners, "mfg"));
+      list.append(row);
     }
   }
   search.oninput = owner.onchange = render;

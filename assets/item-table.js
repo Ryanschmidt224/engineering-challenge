@@ -109,9 +109,7 @@ function renderRow(row, ctx, columns) {
     cells.set(key, cell);
     if (key === "owner" || key === "mfg") {
       if (canAssignOwner(item) && ctx.people.length) {
-        const select = ownerControl(row, ctx, key);
-        select.disabled = ctx.bulk.active;
-        cell.append(select);
+        cell.append(ownerControl(item, ctx, key));
       } else {
         cell.textContent = row[key] || "—";
         if (!row[key]) cell.className = "muted";

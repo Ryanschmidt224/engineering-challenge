@@ -7,10 +7,45 @@
   gap: var(--space-2);
 }
 .bulk-owners {
+  position: sticky;
+  top: var(--site-header-height, 4rem);
+  z-index: 5;
+  scroll-margin-top: var(--site-header-height, 4rem);
   min-width: 0;
   background: var(--color-accent-soft);
   padding: var(--space-2) var(--space-3);
   font-size: var(--text-small);
+}
+.items-panel .item-owner,
+.shop-part-choice .item-owner {
+  border: 1px solid transparent;
+  background-color: transparent;
+  padding: var(--space-1);
+  color: var(--color-accent);
+  min-width: 0;
+  width: 100%;
+  border-radius: var(--radius-small);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.items-panel .item-owner:disabled,
+.shop-part-choice .item-owner:disabled {
+  appearance: none;
+  color: var(--color-text-muted);
+  cursor: default;
+  opacity: 1;
+}
+.items-panel .item-owner:enabled:is(:focus-visible, :hover),
+.items-panel tr:has(.bulk-pick:checked) .item-owner,
+.shop-part-choice .item-owner:enabled {
+  border-color: var(--color-border-strong);
+  background-color: var(--color-surface);
+}
+@media (max-height: 520px) {
+  .bulk-owners {
+    position: static;
+  }
 }
 .bulk-owners label {
   cursor: pointer;

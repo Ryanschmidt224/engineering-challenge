@@ -4,7 +4,7 @@ December 21, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 **[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
 
-**[Bulk owner changes](COMPANY_WORKSPACE.md#change-owners-for-several-parts)** are available from Parts and Manufacturing. Use **Select** to reveal checkboxes and **Done** to clear them. The confirmation counts each affected part once.
+**[Bulk owner changes](COMPANY_WORKSPACE.md#change-owners-for-several-parts)** are available from Parts and Manufacturing. Use **Bulk Select** to reveal checkboxes and **Done** to clear them. The confirmation counts each affected part once.
 
 **[Orders and replenishment](INVENTORY.md#record-an-order)** reserve stock for customers and internal requests. At the reorder point, a made part can release approved manufacturing work and a purchased item can generate a draft PO. A ready outside step on a work order can also generate a draft. The buyer reviews and places the order. Manufacturing has a shop-wide queue and setup page with Checklist and Detailed instructions. The operator's checks are stored in this browser for the specific operation.
 

@@ -63,8 +63,7 @@ export const canAssignOwner = (item) =>
   !item.archived &&
   (item.partId || (catalogOnly(item) && item.membershipRevision));
 
-export function ownerControl(row, ctx, key) {
-  const { item } = row;
+export function ownerControl(item, ctx, key) {
   const current = item[key];
   const select = document.createElement("select");
   select.className = "item-owner";
@@ -91,6 +90,10 @@ export function ownerControl(row, ctx, key) {
     select.value = current.id;
   }
   select.dataset.part = item.partId || item.itemId;
+  if (ctx.bulk.active) {
+    ctx.bulk.bindOwner(select, item, key);
+    return select;
+  }
   select.title =
     key === "owner"
       ? "Engineering responsibility for this part"
