@@ -6,6 +6,7 @@ import {
   saveEngineeringOwner,
   saveManufacturingOwner,
   ownerLabel,
+  ownerPart,
 } from "./item-owners.js";
 import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -550,7 +551,7 @@ async function assign(select, item, key) {
     left = scroll.scrollLeft;
   const pageSize = Math.max(100, list.rows.length);
   const label = ownerLabel(key);
-  const part = item.part_number || item.name;
+  const part = ownerPart(item);
   assigning = true;
   panel.inert = true;
   success.replaceChildren();
@@ -579,13 +580,10 @@ async function assign(select, item, key) {
     if (key === "owner")
       item.partOwner = await saveEngineeringOwner(item, person.id);
     else {
-      inventory = await saveManufacturingOwner(
-        inventory,
-        item.partId,
-        person.id,
-      );
+      inventory = await saveManufacturingOwner(inventory, item, person.id);
       jobs = (inventory.workOrders || []).filter(
         (order) =>
+          item.partId &&
           order.partId === item.partId &&
           inventory.releasedWorkOrderIds?.includes(order.id),
       );

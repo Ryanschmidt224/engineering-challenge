@@ -1,3 +1,4 @@
+import { changeProductionSettings } from "../functions/api/replenishment.js";
 import { legacyStock } from "./helpers/legacy-stock.mjs";
 import { catalogDeletePreview } from "../functions/api/catalog-unused-delete.js";
 import assert from "node:assert/strict";
@@ -256,4 +257,95 @@ test("company parts and all active uses share a unit balance before Workshop lis
   assert.equal(matchStock(state, { partId, unit: "m" }), undefined);
   const other = await loadInventory(f.db, "another owner");
   assert.ok(!Object.values(other.partAliases || {}).includes(partId));
+});
+
+test("Workshop manufacturing owners stay scoped to a live product or its one numbered original", async (t) => {
+  const f = await fixture(t);
+  const {
+    db,
+    owner: { id: ownerId },
+    read,
+  } = f;
+  const productId = "gauge-only";
+  db.sqlite.exec(
+    "INSERT INTO workshop_products(id,family_id,name) VALUES('gauge-only','gauges','Gauge')",
+  );
+  const id = crypto.randomUUID(),
+    directory = { people: [{ id, name: "Operator" }] };
+  const identity = { admin: true, ownerId, userId: ownerId, directory };
+  const assign = async (fields = {}) =>
+    commitInventory(
+      db,
+      identity,
+      {
+        operationId: crypto.randomUUID(),
+        expectedRevision: (await read()).revision,
+        action: "setManufacturingOwner",
+        productId,
+        personId: id,
+        expectedProductRevision: 1,
+        ...fields,
+      },
+      (state, command, now, versions) =>
+        changeProductionSettings(
+          db,
+          identity,
+          state,
+          command,
+          { ...directory, actorName: "Admin" },
+          now,
+          versions,
+        ),
+    );
+  await assert.rejects(assign({ personId: "" }), { status: 400 });
+  await assert.rejects(assign({ partId: "a".repeat(32) }), { status: 400 });
+  await assert.rejects(assign({ expectedProductRevision: 2 }), { status: 409 });
+  db.sqlite.exec("UPDATE workshop_families SET archived=1 WHERE id='gauges'");
+  await assert.rejects(assign(), { status: 409 });
+  db.sqlite.exec("UPDATE workshop_families SET archived=0 WHERE id='gauges'");
+  assert.deepEqual((await read()).manufacturingOwners, []);
+  await assign();
+  const saved = await read();
+  assert.equal(saved.items.length, 0);
+  assert.equal(saved.workOrders.length, 0);
+  assert.equal(saved.manufacturingOwners[0].productId, productId);
+  assert.equal(
+    (await catalogDeletePreview(db, "product", productId)).allowed,
+    false,
+  );
+  assert.deepEqual(
+    (await loadInventory(db, "other-owner")).manufacturingOwners,
+    [],
+  );
+  const select = async (prefix) => {
+    const target = await destination(f, f.owner, prefix);
+    const item = ok(
+      await target.call("/workshop-items", "POST", {
+        selection: {
+          familyId: "gauges",
+          productId,
+          expectedProductRevision: 1,
+          expectedFamilyRevision: 1,
+        },
+      }),
+    );
+    return (
+      await f.source({
+        projectId: target.projectId,
+        itemId: item.itemId,
+        productId,
+      })
+    ).partId;
+  };
+  const first = await select("GA");
+  await assert.rejects(assign(), { status: 409 });
+  const [projected] = (await read()).manufacturingOwners;
+  assert.equal(projected.partId, first);
+  assert.equal(projected.personId, id);
+  assert.equal(projected.id, saved.manufacturingOwners[0].id);
+  assert.notEqual(await select("GB"), first);
+  assert.deepEqual(
+    (await read()).manufacturingOwners,
+    saved.manufacturingOwners,
+  );
 });

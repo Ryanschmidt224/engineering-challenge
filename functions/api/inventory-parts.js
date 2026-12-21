@@ -126,3 +126,52 @@ export function guardPartKeys(sync, ownerId, state, snapshot) {
     WHERE json_extract(r.value,'$[3]')=0 OR a.archived_at IS NULL)=?`;
   sync.values.push(JSON.stringify(refs), ownerId, refs.length);
 }
+
+// A catalog product carries its own assignment until its first numbered
+// import. Project pins share their source. Independent originals must never
+// silently inherit an assignment when the product alone is ambiguous.
+const numberedProducts = `SELECT s.product_id AS productId, k.part_id AS partId
+ FROM engine_selections s JOIN engine_part_keys k
+ ON k.project_id=s.project_id AND k.item_id=s.id
+ WHERE k.project_id=k.source_project_id AND k.item_id=k.source_item_id
+ AND k.owner_id=?`;
+
+export async function linkWorkshopOwners(db, ownerId, owners) {
+  const catalog = owners.filter((row) => row.productId && !row.partId);
+  if (!catalog.length) return;
+  const { results } = await statement(
+    db,
+    `${numberedProducts}
+    AND s.product_id IN (SELECT value FROM json_each(?))
+    GROUP BY s.product_id HAVING count(*)=1`,
+    ownerId,
+    JSON.stringify(catalog.map((row) => row.productId)),
+  ).all();
+  const matches = new Map(results.map((row) => [row.productId, row.partId]));
+  const existing = new Set(owners.map((row) => row.partId));
+  for (const row of catalog) {
+    const partId = matches.get(row.productId);
+    if (!partId || existing.has(partId)) continue;
+    // This is a read projection. Saving a subsequent individual assignment
+    // updates the original ledger row by ID and binds it to that specific part.
+    row.partId = partId;
+    delete row.productId;
+  }
+}
+
+// Run this check inside the inventory command's existing conditional write.
+// Recheck the product revision, its active family and absence of a numbered
+// source in case another tab placed it while the picker was still open.
+export function guardWorkshopOwner(sync, ownerId, command) {
+  if (
+    command.action !== "setManufacturingOwner" ||
+    command.productId === undefined
+  )
+    return;
+  sync.guard += ` AND EXISTS (SELECT 1 FROM workshop_products w
+    JOIN workshop_families f ON w.family_id=f.id
+    WHERE w.id=? AND w.revision=? AND w.archived=0 AND f.archived=0
+      AND w.library_project_id IS NULL
+      AND NOT EXISTS(${numberedProducts} AND s.product_id=w.id))`;
+  sync.values.push(command.productId, command.expectedProductRevision, ownerId);
+}
