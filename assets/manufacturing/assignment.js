@@ -78,7 +78,22 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
     },
     current(kind, op) {
       const key = keyFor(kind);
-      return resolveEntry(team?.[kind] || [], op[key + "Id"], op[key]);
+      const entries = team?.[kind] || [];
+      let person = resolveEntry(entries, op[key + "Id"], op[key]);
+      // A setup may still be open in another tab when a person is archived.
+      // Follow their handoff for active work only. Never rewrite the draft here.
+      if (kind === "people" && op.progress?.stage !== "completed") {
+        const seen = new Set();
+        while (
+          person?.archived &&
+          person.transferredTo &&
+          !seen.has(person.id)
+        ) {
+          seen.add(person.id);
+          person = entries.find((p) => p.id === person.transferredTo);
+        }
+      }
+      return person;
     },
     blocker(op) {
       const person = directory.current("people", op);
@@ -189,7 +204,7 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
   const vendor = kind === "vendors";
   const inHouse = () => vendor && op.source === "in-house";
   const label = vendor ? "Vendor name" : "Assigned to";
-  const max = vendor ? 180 : 120;
+  const max = vendor ? 180 : 80;
   const input = field(label, "", null, { max, disabled: !!op.progress });
   const root = cell(label, input),
     reading = root.lastElementChild;

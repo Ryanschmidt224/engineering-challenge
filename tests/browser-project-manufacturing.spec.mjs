@@ -466,7 +466,7 @@ test("four mill setups retain independent entries and reopen after reload", asyn
     .toEqual([]);
 });
 
-test("typed suggestions preserve the existing assignment until chosen and track renamed people", async ({
+test("typed suggestions preserve assignments and follow renames and confirmed transfers", async ({
   page,
   context,
   request,
@@ -542,11 +542,35 @@ test("typed suggestions preserve the existing assignment until chosen and track 
   await expect(input).toHaveValue("R. Smith");
   expect((await f.plan()).operations[0]).toMatchObject({
     assigneeId: id,
-    assignee: "Reese",
+    assignee: "R. Smith",
   });
-  await change("archive", { id });
+  const team = await directory();
+  const recipient = team.people.find((p) => p.name === "Wyatt");
+  const blocked = await context.request.post("/api/team", {
+    headers: { origin },
+    data: {
+      action: "archive",
+      kind: "people",
+      id,
+      expectedRevision: team.revision,
+    },
+  });
+  expect(blocked.status()).toBe(409);
+  expect((await f.plan()).operations[0].assigneeId).toBe(id);
+  await change("archive", { id, transferTo: recipient.id });
   await page.evaluate(() => window.dispatchEvent(new Event("bs-team-changed")));
-  await expect(status).toHaveText("Needs assignee");
+  await expect(input).toHaveValue(recipient.name);
+  await expect(status).toHaveText("Ready");
+  expect((await f.plan()).operations[0]).toMatchObject({
+    assigneeId: recipient.id,
+    assignee: recipient.name,
+  });
+  // Reopen the new project revision before editing the operation again.
+  await page.reload();
+  await view.locator(":scope > summary").click();
+  await button(view, "Details for Inspect").click();
+  await button(workbook(view), "General").click();
+  await expect(input).toHaveValue(recipient.name);
   await input.fill("R");
   await expect(
     view.getByRole("option", { name: "R. Smith", exact: true }),
