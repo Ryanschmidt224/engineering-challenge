@@ -134,7 +134,7 @@ export function reconcileLocations(state, command, team, now, snapshot) {
     ledgers.set(id, entry);
     return entry;
   }
-  if (command.action === "saveItem" && command.item.id)
+  if (command.action === "saveItem" && command.item?.id)
     ledgerFor(command.item.id.trim());
   for (const movement of state.movements) {
     if (snapshot.has("movements" + movement.id)) continue;
