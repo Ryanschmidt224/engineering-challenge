@@ -1,3 +1,4 @@
+import { requestResult } from "./request-result.js";
 import { changeInventory } from "./inventory-client.js";
 import { stockLocations } from "./stock-locations.js";
 
@@ -43,25 +44,76 @@ export function attachItemContext(items, state) {
   return [...people.values()];
 }
 
-export function ownerControl(row, ctx) {
+export const ownerLabel = (key) =>
+  key === "owner" ? "Engineering owner" : "Manufacturing owner";
+
+export function ownerControl(row, ctx, key) {
   const { item } = row;
+  const current = item[key];
   const select = document.createElement("select");
-  select.className = "item-manufacturing-owner";
-  select.setAttribute("aria-label", "Manufacturing owner for " + row.number);
-  select.add(new Option("Unassigned", ""));
+  select.className = "item-owner";
+  select.setAttribute(
+    "aria-label",
+    ownerLabel(key) + " for " + (row.number || row.name),
+  );
+  if (!current) {
+    const placeholder = new Option("Unassigned", "");
+    placeholder.disabled = true;
+    select.add(placeholder);
+  }
   for (const p of ctx.people) {
     if (!p.archived) select.add(new Option(p.name, p.id));
   }
-  if (item.mfg?.archived) {
-    const opt = new Option(item.mfg.name + " (archived)", item.mfg.id);
+  select.value = current?.id || "";
+  if (current && select.selectedIndex < 0) {
+    const opt = new Option(
+      current.name + (current.archived ? " (archived)" : " (unavailable)"),
+      current.id,
+    );
     opt.disabled = true;
     select.add(opt);
+    select.value = current.id;
   }
-  select.value = item.mfg?.id || "";
-  select.dataset.part = item.partId;
-  select.title = "New work is released to the manufacturing owner";
-  select.onchange = () => ctx.assign(select, item);
+  select.dataset.part = item.partId || item.itemId;
+  select.title =
+    key === "owner"
+      ? "Engineering responsibility for this part"
+      : "New work is released to the manufacturing owner";
+  select.onchange = () => ctx.assign(select, item, key);
   return select;
+}
+
+// Resolve the stable company record only when editing. The operator's
+// original selection must still be current, even if a different tab has
+// already moved this responsibility.
+export async function saveEngineeringOwner(item, ownerId) {
+  const params = new URLSearchParams({
+    view: "part-owners",
+    project: item.projectId || "",
+    item: item.itemId,
+    ...(item.partId && { partId: item.partId }),
+  });
+  const endpoint = "/api/project-engine/responsibilities?" + params;
+  const current = await requestResult(endpoint, { cache: "no-store" });
+  const { record, revision } = current;
+  if (!record || record.ownerId !== (item.owner?.id ?? null))
+    throw Error(
+      "Engineering ownership changed. Refresh Parts before transferring this responsibility.",
+    );
+  const saved = await requestResult(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      revision,
+      operationId: crypto.randomUUID(),
+      action: "transfer",
+      ids: [record.id],
+      ownerId,
+    }),
+  });
+  if (saved.record?.id !== record.id || saved.record?.ownerId !== ownerId)
+    throw Error("Refresh Parts to check the current engineering owner.");
+  return { id: ownerId, name: saved.record.ownerName };
 }
 
 export async function saveManufacturingOwner(state, partId, personId) {

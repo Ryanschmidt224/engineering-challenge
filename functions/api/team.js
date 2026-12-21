@@ -1,3 +1,4 @@
+import { savePersonEdit } from "./person-handoff.js";
 import {
   departmentKey,
   departmentName,
@@ -92,11 +93,16 @@ export async function handleTeam(request, env) {
     if (activation) return json(await activate(env, body));
     const current = await loadDirectory(env, user.id);
     if (body.expectedRevision !== current.data.revision) throw staleDirectory();
+    const linked =
+      (body.kind ?? "people") === "people" &&
+      ["add", "restore", "rename", "archive", "setOwner"].includes(body.action);
+    const prior = linked && structuredClone(current.data);
     const result = await editDirectory(current.data, body, env, origin);
-    await saveDirectory(env, current);
+    if (linked) await savePersonEdit(env, current, prior, body);
+    else await saveDirectory(env, current);
     return json({ ...publicDirectory(current.data), ...result });
   } catch (error) {
-    if (error instanceof TeamError)
+    if (error instanceof TeamError || [400, 409].includes(error.status))
       return json({ error: error.message }, error.status);
     return json(
       { error: "The team directory is temporarily unavailable. Please retry." },
@@ -108,7 +114,7 @@ export async function handleTeam(request, env) {
 const normalized = (name) => name.normalize("NFKC").toLowerCase();
 
 function newName(entries, candidate, kind, previousId) {
-  const limit = kind === "people" ? 120 : 180;
+  const limit = kind === "people" ? 80 : 180;
   if (typeof candidate !== "string" || /[\x00-\x1f\x7f]/.test(candidate))
     throw new TeamError(400, "Choose a valid name.");
   const name = candidate.trim().replace(/\s+/g, " ");

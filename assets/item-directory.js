@@ -5,7 +5,7 @@ import { itemTypeLabel } from "./system-labels.js";
 export const itemColumns = [
   ["number", "Item number"],
   ["name", "Name"],
-  ["owner", "Owner"],
+  ["owner", "Engineering owner"],
   ["mfg", "Manufacturing owner"],
   ["type", "Type"],
   ["revision", "Latest rev"],

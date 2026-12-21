@@ -560,11 +560,17 @@ function fullRecord(scope, record, { participantId, onSave, full }) {
   const info = node("div");
   const opening = record.history.find((entry) => entry.action === "inquiry");
   const closing = record.history.find((entry) => entry.action === "close");
+  const active = record.kind === "inquiry" && record.state === "open";
+  const requester = personName(scope, record.requesterId);
+  const transferred =
+    active && opening && opening.participantId !== record.requesterId;
+  const sender =
+    active && opening && !transferred
+      ? { ...opening, participantName: requester }
+      : opening;
   const facts = [
-    [
-      "Requested by",
-      opening ? author(opening) : personName(scope, record.requesterId),
-    ],
+    ["Requested by", sender ? author(sender) : requester],
+    ["Current requester", transferred && requester],
     ["Part owner", personName(scope, scope.ownerId)],
     ["Revision at inquiry", identity(scope, record)],
     ["Proposed change", opening?.what || record.what],
@@ -580,7 +586,6 @@ function fullRecord(scope, record, { participantId, onSave, full }) {
   details.append(info);
   if (full || !opening?.question)
     marked(scope, details, opening?.fileIds ?? record.fileIds, true);
-  const active = record.kind === "inquiry" && record.state === "open";
   for (const question of record.questions) {
     const entry = history(scope, question, record.history);
     if (active && question.nextId)

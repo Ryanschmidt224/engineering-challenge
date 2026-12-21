@@ -214,6 +214,31 @@ test("Setup saves an owner and required material together and keeps the released
   expect(state.workOrders[0].operations[0].assignee).toBe("Ryan");
   await shop.locator("summary").click();
   await expect(shop.getByLabel("Per piece")).toHaveValue("1.5");
+  await expect(owner.locator('option[value=""]')).toBeDisabled();
+  await expect(shop).toContainText("Choose a replacement");
+  for (const command of [
+    { action: "setManufacturingOwner", partId: job.partId },
+    { action: "setReorderMaterial", stockId: job.stockId, materialStockId: "" },
+  ]) {
+    const result = await context.request.post("/api/inventory", {
+      headers: { origin: baseURL },
+      data: {
+        ...command,
+        operationId: uid(),
+        expectedRevision: state.revision,
+        personId: "",
+      },
+    });
+    expect(result.status()).toBe(400);
+    expect((await result.json()).error).toContain(
+      "replacement manufacturing owner",
+    );
+  }
+  expect((await inventory()).revision).toBe(state.revision);
+  await owner.selectOption({ label: "Wyatt" });
+  await button(shop, "Save settings").click();
+  await expect(shop.locator("summary")).toContainText("Wyatt");
+  expect((await inventory()).workOrders[0].operations[0].assignee).toBe("Ryan");
   await shop.getByRole("link", { name: "Edit setup" }).click();
   await expect(
     page.locator('[data-section="manufacturing"] .setup-instructions'),

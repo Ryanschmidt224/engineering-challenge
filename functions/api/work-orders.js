@@ -78,7 +78,9 @@ function stockForRelease(state, source, command, team, now) {
   ).itemId;
 }
 
-function operationsForRelease(plan, team) {
+// A released routing is immutable. Apply a later directory handoff when
+// copying an assignment into a new job, including older pinned revisions.
+function operationsForRelease(plan, team, releasedAt) {
   if (
     plan?.workOrders !== true ||
     !plan.operations.length ||
@@ -96,7 +98,18 @@ function operationsForRelease(plan, team) {
       ["assignee", team.people],
       ["vendor", team.vendors],
     ]) {
-      const entry = resolveEntry(entries, op[field + "Id"], op[field]);
+      let entry = resolveEntry(entries, op[field + "Id"], op[field]);
+      if (field === "assignee" && entry?.transferredTo) {
+        const visited = new Set();
+        while (
+          entry?.transferredTo &&
+          !visited.has(entry.id) &&
+          (entry.archived || (releasedAt && releasedAt <= entry.transferredAt))
+        ) {
+          visited.add(entry.id);
+          entry = entries.find((person) => person.id === entry.transferredTo);
+        }
+      }
       if (entry && !entry.archived) {
         op[field + "Id"] = entry.id;
         op[field] = entry.name;
@@ -178,7 +191,11 @@ async function release(
   const plan = design.release
     ? design.release.manufacturing
     : item.fields.manufacturing;
-  const operations = operationsForRelease(plan, team);
+  const operations = operationsForRelease(
+    plan,
+    team,
+    design.release?.createdAt,
+  );
   if (automatic) {
     // Only the initial operation is routed to the manufacturing owner.
     // The signed setup and all subsequent handoffs retain their own assignments.

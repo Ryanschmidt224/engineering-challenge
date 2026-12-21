@@ -26,6 +26,8 @@
 #items-success span {
   flex: 1 1 16rem;
   overflow-wrap: anywhere;
+}
+#items-success span[title] {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -62,7 +64,7 @@
 }
 .items-panel .ui-toolbar-search {
   position: relative;
-  width: 17rem;
+  width: 16rem;
   min-width: 0;
   flex: auto;
 }
@@ -87,7 +89,10 @@
   max-width: 100%;
 }
 .items-panel #items-type {
-  width: 10rem;
+  width: 9rem;
+}
+.items-panel #items-usage {
+  width: 11rem;
 }
 #items-qty-note {
   margin: var(--space-2) 0;
@@ -200,7 +205,7 @@
   top: 0;
   bottom: 0;
 }
-#items-table .item-manufacturing-owner {
+#items-table .item-owner {
   border: 1px solid transparent;
   background-color: transparent;
   padding: var(--space-1);
@@ -211,13 +216,11 @@
   font: inherit;
   text-overflow: ellipsis;
 }
-#items-table .item-manufacturing-owner:is(:focus-visible, :hover) {
+#items-table .item-owner:is(:focus-visible, :hover) {
   border-color: var(--color-border-strong);
   background-color: var(--color-surface);
 }
-#items-table td[data-field="owner"]:not(.muted) {
-  font-weight: var(--font-semibold);
-}
+
 .item-options {
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-border);
@@ -258,7 +261,10 @@
   border-color: var(--color-accent);
 }
 #items-owner {
-  width: 10rem;
+  width: 14rem;
+}
+#items-mfg {
+  width: 15rem;
 }
 #items-table td {
   padding: var(--space-2) var(--space-3);
@@ -417,7 +423,7 @@
 #item-editor [role="status"]:empty {
   display: none;
 }
-@media (min-width: 641px) and (max-width: 1375px) {
+@media (min-width: 641px) and (max-width: 1519px) {
   #items-table {
     font-size: var(--text-small);
   }
@@ -437,6 +443,10 @@
     min-width: 0;
     max-width: 100%;
   }
+  #items-owner,
+  #items-mfg {
+    flex-basis: 15rem;
+  }
   #items-table[data-pin="true"] tr > :first-child:not([colspan]) {
     position: sticky;
     z-index: 1;
@@ -447,7 +457,10 @@
     width: 2.5rem;
     height: 2.5rem;
   }
-  #items-table th[data-field="number"] button span {
+  #items-table
+    th:is([data-field="number"], [data-field="owner"], [data-field="mfg"])
+    button
+    span {
     white-space: normal;
     overflow-wrap: anywhere;
   }

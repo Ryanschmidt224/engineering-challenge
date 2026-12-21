@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {loadDirectory,saveDirectory} from '../functions/api/team-directory.js';
 import assert from 'node:assert/strict';
 import {TestD1} from './helpers/d1.mjs';
 import {TestR2} from './helpers/r2.mjs';
@@ -14,20 +15,29 @@ test('global choices require owner/origin, reject duplicates and stale writes, a
  assert.equal((await handleProjectEngine(settingsRequest(),env)).status,401);
  const login=await provisionTestAccount(new Request(origin+'/api/accounts',{method:'POST',headers:{origin},body:JSON.stringify({action:'register',email:'settings-owner@example.test',password:'synthetic-password'})}),env,{role:'admin'}),cookie=login.headers.get('set-cookie').split(';')[0],call=(method,data,headers={})=>handleProjectEngine(settingsRequest(method,data,{cookie,...headers}),env);
  const r2Before=[...env.PHOTOS.objects].map(([key,record])=>[key,[...record.bytes]]);
- const initial=await(await call('GET')).json(),value={tags:['Electronics','Custom tag'],owners:['Ryan','Wes','Wyatt','Alex'],defaultOwner:'Alex'},body={expectedRevision:initial.revision,value};
+ const initial=await(await call('GET')).json(),value={tags:['Electronics','Custom tag'],owners:initial.owners,defaultOwner:'Wes'},body={expectedRevision:initial.revision,value};
+ assert.deepEqual(initial.ownerPeople.map(person=>person.name),initial.owners);
+ assert.equal(initial.defaultOwnerId,initial.ownerPeople.find(p=>p.name==='Ryan').id);
+ assert.equal((await call('PATCH',{...body,value:{...value,owners:[...initial.owners,'Alex'],defaultOwner:'Alex'}})).status,409);
+ assert.equal((await call('PATCH',{...body,value:{...value,defaultOwnerId:initial.defaultOwnerId}})).status,409);
  assert.equal((await call('PATCH',body,{origin:'https://outside.test'})).status,403);
  assert.equal((await call('PATCH',{...body,value:{...value,tags:['Same','same']}})).status,400);
- const saved=await(await call('PATCH',body)).json();assert.equal(saved.defaultOwner,'Alex');assert.notEqual(saved.revision,initial.revision);assert.deepEqual(await(await call('PATCH',body)).json(),saved);
+ const saved=await(await call('PATCH',body)).json();assert.equal(saved.defaultOwner,'Wes');assert.equal(saved.defaultOwnerId,initial.ownerPeople.find(p=>p.name==='Wes').id);assert.notEqual(saved.revision,initial.revision);assert.deepEqual(await(await call('PATCH',body)).json(),saved);
  assert.equal((await call('PATCH',{...body,value:{...value,tags:[]}})).status,409);
  assert.equal((await call('PATCH',{...body,value:{...value,owners:[]}})).status,400);
  assert.deepEqual([...env.PHOTOS.objects].map(([key,record])=>[key,[...record.bytes]]),r2Before);
 });
 test('configured owners and tags apply to projects, preserve removed choices and round trip backups',async t=>{
- const f=await fixture();t.after(()=>f.db.close());const call=(method,data)=>handleProjectWorkspace(settingsRequest(method,data),f.env,f.owner),initial=await(await call('GET')).json();let value={tags:['Electronics','Custom'],owners:['Ryan','Wes','Wyatt','Alex'],defaultOwner:'Alex'};
+ const f=await fixture();t.after(()=>f.db.close());
+ const directory=await loadDirectory(f.env,f.owner.id), alex={id:id(),name:'Alex',aliases:[],archived:false};
+ directory.data.people.push(alex);
+ await saveDirectory(f.env,directory);
+ const call=(method,data)=>handleProjectWorkspace(settingsRequest(method,data),f.env,f.owner),initial=await(await call('GET')).json();let value={tags:['Electronics','Custom'],owners:initial.owners,defaultOwner:'Alex',defaultOwnerId:alex.id};
+ assert.deepEqual(initial.owners,['Ryan','Wes','Wyatt','Alex']);
  let response=await call('PATCH',{expectedRevision:initial.revision,value});assert.equal(response.status,200,await response.clone().text());let settings=await response.json();
  assert.equal((await f.call('','PATCH',{owner_name:'Alex'})).status,200);assert.equal((await f.call('/overview','PATCH',{action:'summary',shortSummary:'Selected tags',description:'',tags:['Custom']})).status,200);
  assert.equal((await f.call('/overview','PATCH',{action:'summary',shortSummary:'Invalid',description:'',tags:['Typed arbitrary tag']})).status,400);
- value={tags:[],owners:['Ryan'],defaultOwner:'Ryan'};assert.equal((await call('PATCH',{expectedRevision:settings.revision,value})).status,200);
+ value={tags:[],owners:settings.owners,defaultOwner:'Ryan'};assert.equal((await call('PATCH',{expectedRevision:settings.revision,value})).status,200);
  assert.equal((await f.call('','PATCH',{owner_name:'Alex',name:'Historic owner stays'})).status,200);assert.equal((await f.call('/overview','PATCH',{action:'summary',shortSummary:'Retained tag',description:'',tags:['Custom']})).status,200);
  assert.equal((await f.call('','PATCH',{owner_name:'Other'})).status,400);
  const backup=await(await handleProjectWorkspace(new Request(origin+'/api/project-engine/projects/'+f.projectId+'/export'),f.env,f.owner)).text(),target=id(),restored=await handleProjectWorkspace(new Request(origin+'/api/project-engine/projects/'+target+'/import-copy?name=Recovered',{method:'POST',headers:{origin,'x-operation-id':id(),'x-project-revision':'new'},body:backup}),f.env,f.owner);assert.equal(restored.status,200,await restored.clone().text());
@@ -44,4 +54,80 @@ test('v15 preserves existing owners and tags without rebuilding parent tables or
  const settings=JSON.parse((await db.prepare("SELECT value FROM website_settings WHERE id='global'").first()).value);assert.ok(settings.tags.includes('Custom legacy'));assert.equal(settings.tags.filter(tag=>tag.toLowerCase()==='electronics').length,1);
  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);await assert.rejects(db.prepare('UPDATE engine_projects SET owner_name=? WHERE id=?').bind('Alex',deleting).run(),/PROJECT_DELETING/);
  await db.prepare('UPDATE engine_projects SET owner_name=? WHERE id=?').bind('Alex',active).run();assert.equal((await db.prepare('SELECT owner_name FROM engine_projects WHERE id=?').bind(active).first()).owner_name,'Alex');
+});
+
+test("owner choices use active people and reserved aliases while rejecting stale and foreign identities", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const directory = await loadDirectory(f.env, f.owner.id);
+  const [ryan, wes, wyatt] = directory.data.people;
+  ryan.aliases.push(ryan.name);
+  ryan.name = "Ryan S.";
+  wes.archived = true;
+  directory.data.people.push({id: id(), name: "A".repeat(81), aliases: [], archived: false});
+  await saveDirectory(f.env, directory);
+
+  const read = async (owner) =>
+    (await handleProjectWorkspace(settingsRequest(), f.env, owner)).json();
+  const settings=await read(f.owner);
+  assert.equal(settings.defaultOwner,"Ryan S.");
+  assert.equal(settings.defaultOwnerId,ryan.id);
+  assert.deepEqual(settings.owners,["Ryan S.","Wyatt"]);
+  assert.deepEqual(settings.ownerPeople,[{id:ryan.id,name:"Ryan S."},{id:wyatt.id,name:"Wyatt"}]);
+  const foreign=await read({id:"another-owner"});
+  assert.notEqual(foreign.defaultOwnerId,ryan.id);
+  for(const invalid of [
+    {owner_name:"Wes"}, {ownerPersonId:wes.id}, {ownerPersonId:foreign.defaultOwnerId},
+    {ownerPersonId:wyatt.id,owner_name:"Ryan S."},
+  ])assert.equal((await f.call("","PATCH",invalid)).status,400);
+  assert.equal((await f.call("","PATCH",{ownerPersonId:wyatt.id})).status,200);
+  assert.equal((await f.call("/state")).result.project.owner_name, "Wyatt");
+  assert.equal((await f.call("","PATCH",{owner_name:"Ryan",ownerPersonId:ryan.id})).status,200);
+  assert.equal((await f.call("/state")).result.project.owner_name, "Ryan S.");
+});
+
+test("settings remain readable when no legacy name fits the project owner limit", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const directory = await loadDirectory(f.env, f.owner.id);
+  for (const person of directory.data.people) person.archived = true;
+  directory.data.people.push({
+    id: id(), name: "A".repeat(81), aliases: [], archived: false,
+  });
+  await saveDirectory(f.env, directory);
+  const response = await handleProjectWorkspace(settingsRequest(), f.env, f.owner);
+  assert.equal(response.status, 200);
+  const value = await response.json();
+  assert.deepEqual(value.ownerPeople, []);
+  assert.equal(value.defaultOwnerId, null);
+  assert.equal(value.defaultOwner, "Ryan");
+  const created = await handleProjectWorkspace(
+    new Request(origin + "/api/project-engine/projects/" + id(), {
+      method: "POST",
+      headers: {origin},
+      body: JSON.stringify({operationId: id(), expectedRevision: null, name: "Needs a person"}),
+    }),
+    f.env, f.owner,
+  );
+  assert.equal(created.status, 409);
+  assert.equal((await f.call("", "PATCH", {owner_name: "Wes"})).status, 400);
+});
+
+test("a directory change after validation cannot reassign a project to a former name", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const get = f.env.PHOTOS.get.bind(f.env.PHOTOS);
+  let changed = false;
+  f.env.PHOTOS.get = async (key, ...args) => {
+    const file = await get(key, ...args);
+    if (!changed && key.startsWith("team-directory/")) {
+      changed = true;
+      await f.db.prepare("UPDATE website_settings SET revision=? WHERE id='global'").bind(id()).run();
+    }
+    return file;
+  };
+  const attempted = await f.call("", "PATCH", {owner_name: "Wes"});
+  assert.equal(changed, true);
+  assert.equal(attempted.status, 409);
+  assert.equal((await f.call("/state")).result.project.owner_name, "Ryan");
 });

@@ -3,6 +3,15 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "tests/browser-people-handoff.spec.mjs",
+  "functions/api/change-duties.js",
+  "functions/api/directory-commit.js",
+  "functions/api/inventory-duties.js",
+  "functions/api/person-handoff.js",
+  "functions/api/project-duties.js",
+  "tests/change-duties.test.mjs",
+  "tests/inventory-duties.test.mjs",
+  "tests/project-duties.test.mjs",
   "functions/api/outside-purchasing.js",
   "functions/api/purchase-replenishment.js",
   "tests/browser-buy-settings.spec.mjs",

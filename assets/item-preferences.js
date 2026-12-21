@@ -4,7 +4,7 @@ import { revisionLetter } from "./project-presentation.js";
 import { checkbox } from "./workshop-ui.js";
 const storage = "bs-parts-directory-v1";
 const criteria = [
-  ["owner", "Owner"],
+  ["owner", "Engineering owner"],
   ["mfg", "Manufacturing owner"],
   ["type", "Type"],
   ["usage", "Project"],
@@ -181,7 +181,12 @@ export function itemPreferences(onFilter, onColumns) {
       for (const key of ["owner", "mfg"]) {
         const menu = find(key);
         menu.replaceChildren(
-          new Option(key === "owner" ? "All owners" : "All mfg. owners", ""),
+          new Option(
+            key === "owner"
+              ? "All engineering owners"
+              : "All manufacturing owners",
+            "",
+          ),
           new Option("Unassigned", "unassigned"),
         );
         for (const p of choicesById.values())
@@ -207,6 +212,7 @@ export function itemPreferences(onFilter, onColumns) {
         if (control.value && available(k)) prefs.criteria.add(k);
       }
       if (params.get("assign") === "manufacturing") prefs.columns.add("mfg");
+      if (params.get("assign") === "engineering") prefs.columns.add("owner");
       for (const [id, fields] of groups) choices(id, fields);
       sync();
     },

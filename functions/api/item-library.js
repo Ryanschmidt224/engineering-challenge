@@ -299,7 +299,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
 
 // A private storage namespace keeps native files, drawings, revisions, and
 // backups available even when the part has never belonged to a project.
-export async function standaloneSpace(db, ownerId) {
+export async function standaloneSpace(db, ownerId, env) {
   const lookup = () =>
     statement(
       db,
@@ -309,7 +309,7 @@ export async function standaloneSpace(db, ownerId) {
   let space = await lookup();
   if (!space) {
     const projectId = crypto.randomUUID(),
-      owner_name = await configuredOwner(db);
+      owner = await configuredOwner(db, env, ownerId);
     try {
       await commitProjectCommand(
         db,
@@ -321,6 +321,7 @@ export async function standaloneSpace(db, ownerId) {
           payload: { type: "create-library" },
         },
         (w) => {
+          owner.guard(w);
           w.require(
             "NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE owner_id=?)",
             ownerId,
@@ -331,7 +332,7 @@ export async function standaloneSpace(db, ownerId) {
             name: "Items",
             prefix: "IT",
             digits: 4,
-            owner_name,
+            owner_name: owner.name,
             revision: w.revision,
             created_at: w.createdAt,
           });
@@ -351,7 +352,7 @@ export async function standaloneSpace(db, ownerId) {
   return ownedProject(db, space.project_id, ownerId);
 }
 
-export async function createStandalone(db, ownerId, body) {
+export async function createStandalone(db, ownerId, body, env) {
   const { operationId, expectedRevision, ...data } = body;
   if (
     expectedRevision !== null ||
@@ -360,7 +361,7 @@ export async function createStandalone(db, ownerId, body) {
     data.details.is_assembly
   )
     throw Error("Create a standalone item without a project or parent.");
-  const project = await standaloneSpace(db, ownerId),
+  const project = await standaloneSpace(db, ownerId, env),
     projectId = project.id;
   const input = {
     projectId,

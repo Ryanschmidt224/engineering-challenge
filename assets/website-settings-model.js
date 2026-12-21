@@ -33,14 +33,14 @@ export function normalizeWebsiteSettings(value) {
   const result = {};
   for (const [key, max, length] of [
     ["tags", 100, 60],
-    ["owners", 50, 80],
+    ["owners", 500, 80],
   ]) {
     if (
       !Array.isArray(value[key]) ||
       value[key].length > max ||
       (key === "owners" && !value[key].length)
     )
-      throw Error("Choose 1–50 owners and at most 100 tags.");
+      throw Error("Choose 1–500 owners and at most 100 tags.");
     const seen = new Set();
     result[key] = value[key].map((name) => {
       if (

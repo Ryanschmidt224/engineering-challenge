@@ -570,7 +570,14 @@ function productionSettings(context, partId) {
   const owner =
     state.manufacturingOwners.find((row) => row.partId === partId)?.personId ||
     "";
-  const people = selector("Manufacturing owner", "Unassigned");
+  const people = selector(
+    "Manufacturing owner",
+    owner ? "Choose a replacement" : "Unassigned",
+  );
+  if (owner) {
+    people.options[0].disabled = true;
+    people.required = true;
+  }
   for (const person of state.team.people)
     if (!person.archived) people.add(new Option(person.name, person.id));
   function selectExisting(select, value) {
@@ -620,6 +627,10 @@ function productionSettings(context, partId) {
       ? "Saving can release pending orders. The owner receives the first operation. Each release reserves the required material."
       : "The owner receives the first operation of automatically released orders. Track the finished part in inventory to set required material.",
   );
+  if (owner)
+    help.append(
+      " Choose a replacement for new work. Open jobs keep their assignments.",
+    );
   box.append(summary, help, form);
   let rule;
   const materialChanged = () =>
@@ -631,7 +642,9 @@ function productionSettings(context, partId) {
     unit.firstChild.textContent = item
       ? "Per piece (" + item.unit + ")"
       : "Per piece";
-    btn.disabled = !materialChanged() && people.value === owner;
+    btn.disabled =
+      (!!owner && (!people.value || people.selectedOptions[0]?.disabled)) ||
+      (!materialChanged() && people.value === owner);
     stock.disabled = materialChanged();
   }
   function loadMaterial() {

@@ -25,19 +25,35 @@ function validQuestions({ history, questions, kind, recipients, fileIds }) {
     return false;
   if (opening.question === undefined)
     return questions.every((q) => text(q.question));
-  // Conversion may replace the formal recipients. Check reply slots against
-  // the original inquiry audience, which remains fixed throughout the thread.
+  // Conversion may replace the formal recipients. Only an explicit,
+  // traceable handoff can route an original reply slot to another person.
+  if (!Array.isArray(opening.recipients)) return false;
+  const assigned = [...opening.recipients];
+  for (const entry of history) {
+    if (entry.action !== "transfer" || !entry.questionIds) continue;
+    if (
+      !Array.isArray(entry.questionIds) ||
+      !id(entry.fromId) ||
+      !id(entry.toId)
+    )
+      return false;
+    for (const slot of entry.questionIds) {
+      const i = questions.findIndex((q) => q.id === slot);
+      if (i < 0 || assigned[i] !== entry.fromId) return false;
+      assigned[i] = entry.toId;
+    }
+  }
+  const audience = [...new Set(assigned)];
   return (
     opening.action === "inquiry" &&
     text(opening.question) &&
     typeof opening.dimensions === "string" &&
     Array.isArray(opening.fileIds) &&
-    Array.isArray(opening.recipients) &&
     opening.recipients.length === questions.length &&
     questions.length <= 50 &&
     (kind !== "inquiry" ||
-      (recipients.length === questions.length &&
-        recipients.every((person, i) => person === opening.recipients[i]) &&
+      (recipients.length === audience.length &&
+        recipients.every((person, i) => person === audience[i]) &&
         fileIds.length === opening.fileIds.length &&
         fileIds.every((file, i) => file === opening.fileIds[i]))) &&
     new Set(opening.recipients).size === questions.length &&
@@ -46,7 +62,7 @@ function validQuestions({ history, questions, kind, recipients, fileIds }) {
       (q, i) =>
         id(q.id) &&
         text(q.personId) &&
-        q.personId === opening.recipients[i] &&
+        q.personId === assigned[i] &&
         q.opId === opening.opId &&
         q.operation === opening.operation &&
         q.question === undefined &&

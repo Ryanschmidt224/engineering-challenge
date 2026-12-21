@@ -63,6 +63,10 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     create ? "Create project" : "Save settings",
     () => {
       const { prefix, ...data } = draft;
+      const owner = websiteSettings().ownerPeople?.find(
+        (person) => person.name === draft.owner_name,
+      );
+      if (owner) data.ownerPersonId = owner.id;
       if (create) data.automaticPrefix = automaticPrefix;
       if (!automaticPrefix)
         data.prefix = checkPrefix(prefix) ? prefix.trim() : prefix;
@@ -147,6 +151,36 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     };
   preview.dataset.numberPreview = "";
   preview.setAttribute("aria-live", "polite");
+  const ownerUnavailable = websiteSettings().ownerPeople?.length === 0;
+  const ownerField = field(
+    "Project owner",
+    create && ownerUnavailable ? "" : draft.owner_name,
+    (value) => (draft.owner_name = value),
+    {
+      options: ownerUnavailable
+        ? [
+            {
+              value: create ? "" : draft.owner_name,
+              label: create ? "No active owner" : draft.owner_name,
+            },
+          ]
+        : ownerChoices([draft.owner_name]).map((value) => ({
+            value,
+            label: value,
+          })),
+    },
+  );
+  if (ownerUnavailable) {
+    ownerField.querySelector("select").disabled = true;
+    ownerField.append(
+      node(
+        "p",
+        "Add a person with a name up to 80 characters in Website settings.",
+        "muted",
+      ),
+    );
+    if (create) editor.saveButton.disabled = true;
+  }
   editor.fields.append(
     node(
       "p",
@@ -224,17 +258,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
         })),
       },
     ),
-    field(
-      "Project owner",
-      draft.owner_name,
-      (value) => (draft.owner_name = value),
-      {
-        options: ownerChoices([draft.owner_name]).map((value) => ({
-          value,
-          label: value,
-        })),
-      },
-    ),
+    ownerField,
   );
   if (create) {
     prefix.hidden = prefixInput.disabled = true;

@@ -407,12 +407,18 @@ for (const automaticMode of [false, true])
           sourceOccurrenceId: shared.occurrenceId,
           build: { quantity: 3, unit: "pcs" },
         });
+        await json(source, "/api/team", "POST", {
+          action: "add",
+          kind: "people",
+          name: "Alex",
+          expectedRevision: (await json(source, "/api/team")).revision,
+        });
         const settings = await json(source, "/api/project-engine/settings");
         await json(source, "/api/project-engine/settings", "PATCH", {
           expectedRevision: settings.revision,
           value: {
             tags: ["Electronics", "Recovery"],
-            owners: ["Ryan", "Wes", "Wyatt", "Alex"],
+            owners: settings.owners,
             defaultOwner: "Alex",
           },
         });
