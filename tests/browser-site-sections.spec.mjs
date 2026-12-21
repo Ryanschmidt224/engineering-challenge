@@ -92,12 +92,24 @@ for (const width of [1440, 390, 320]) {
       }
       await link(main, "Parts").click();
       await check("Parts", "All items");
-      await expect(
-        page.getByRole("button", { name: "New item", exact: true }),
-      ).toBeEnabled();
+      const create = page.getByRole("button", {
+        name: "New item",
+        exact: true,
+      });
+      const search = page.getByRole("searchbox", { name: "Search items" });
+      await expect(create).toBeEnabled();
+      await expect(search).toBeEditable();
+      const buttonBox = await create.boundingBox(),
+        searchBox = await search.boundingBox();
+      expect(buttonBox.x + buttonBox.width).toBeLessThan(searchBox.x);
+      expect(Math.abs(buttonBox.y - searchBox.y)).toBeLessThan(1);
+      expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(width);
       await page.screenshot({
         path: testInfo.outputPath("parts-" + width + ".png"),
       });
+      await create.focus();
+      await page.keyboard.press("Tab");
+      await expect(search).toBeFocused();
       expect(errors).toEqual([]);
     },
   );
