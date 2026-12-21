@@ -1,4 +1,4 @@
-import { ownerControl } from "./item-owners.js";
+import { canAssignOwner, ownerControl, ownerPart } from "./item-owners.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import { placementHref } from "./part-links.js";
@@ -108,11 +108,11 @@ function renderRow(row, ctx, columns) {
     cell.dataset.field = key;
     cells.set(key, cell);
     if (key === "owner" || key === "mfg") {
-      const assignable =
-        item.partId || (catalogOnly(item) && item.membershipRevision);
-      if (assignable && !item.archived && ctx.people.length)
-        cell.append(ownerControl(row, ctx, key));
-      else {
+      if (canAssignOwner(item) && ctx.people.length) {
+        const select = ownerControl(row, ctx, key);
+        select.disabled = ctx.bulk.active;
+        cell.append(select);
+      } else {
         cell.textContent = row[key] || "—";
         if (!row[key]) cell.className = "muted";
         if (item[key]?.archived)
@@ -198,7 +198,20 @@ function renderRow(row, ctx, columns) {
         ? "On hand in inventory"
         : "Inventory not tracked";
   }
-  const add = addButton(item, ctx);
+  // Use the existing first visible field so saved widths, resizing and the
+  // mobile pinned column apply exactly as they do outside selection mode.
+  if (ctx.bulk.active) {
+    const box = ctx.bulk.checkbox(item, ownerPart(item));
+    if (box) {
+      const cell = tr.cells[0];
+      const choice = el("div", "", "item-choice");
+      const content = el("div");
+      content.append(...cell.childNodes);
+      choice.append(box, content);
+      cell.append(choice);
+    }
+  }
+  const add = ctx.bulk.active ? null : addButton(item, ctx);
   if (where || add) {
     const host = where || tr.lastElementChild;
     const usage = el("div", "", "item-usage");
@@ -265,7 +278,7 @@ export function createItemTable(
       button.onclick = () => {
         row.remove();
         more(next);
-        body.rows[next].querySelector("a, button, select")?.focus();
+        body.rows[next].querySelector("input, a, button, select")?.focus();
       };
       cell.colSpan = columns.length;
       cell.append(button);

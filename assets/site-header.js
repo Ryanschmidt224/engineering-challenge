@@ -150,9 +150,9 @@ export function initSiteHeader() {
   nav.setAttribute("aria-label", "Main navigation");
   const inventoryLinks = [];
   for (const [id, label, href, icon] of [
-    ["home", "Projects", projectHref, "folder"],
-    ["items", "Parts", "/items.html", "part"],
     ["orders", "Orders", "/inventory.html#customer-orders", "orders"],
+    ["items", "Parts", "/items.html", "part"],
+    ["home", "Projects", projectHref, "folder"],
     [
       "manufacturing",
       "Manufacturing",

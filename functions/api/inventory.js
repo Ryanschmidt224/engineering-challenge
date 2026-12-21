@@ -8,6 +8,7 @@ import { supplyPlan } from "./supply-plan.js";
 import { decideWork, decorateWork } from "./work-holds.js";
 import { vendorProgress } from "./vendor-store.js";
 import { taskIdentity } from "./team.js";
+import { readDirectory } from "./team-directory.js";
 import { saveTemplate } from "./route-templates.js";
 import {
   routeCandidates,
@@ -291,6 +292,7 @@ async function change(db, identity, body, fromTasks = false) {
         case "fulfillCustomerOrder":
         case "cancelCustomerOrder":
           return changeCustomerOrder(state, command, team, now);
+        case "setManufacturingOwners":
         case "setManufacturingOwner":
         case "setReorderMaterial":
         case "recheckReplenishment":
@@ -530,6 +532,8 @@ export async function handleInventory(request, env) {
       }
       if (!body || Array.isArray(body) || typeof body !== "object")
         fail(400, "Use a valid inventory request.");
+      if (body.action === "setManufacturingOwners")
+        identity.refreshPeople = () => readDirectory(env, ownerId);
       result = await change(db, identity, body);
     } else if (
       !workflow &&

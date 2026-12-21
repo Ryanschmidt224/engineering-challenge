@@ -57,6 +57,8 @@
   align-items: center;
   gap: inherit;
   min-width: 0;
+  flex: 1 0 18rem;
+  max-width: max-content;
 }
 .items-search-actions .ui-button {
   flex: none;
@@ -256,7 +258,7 @@
   margin-right: auto;
   font-size: var(--text-small);
 }
-.item-options-actions [aria-expanded="true"] {
+.item-options-actions :is([aria-expanded="true"], [aria-pressed="true"]) {
   background: var(--color-accent-soft);
   border-color: var(--color-accent);
 }
@@ -281,6 +283,17 @@
 }
 #items-table tbody tr:is(:hover, :focus-within) td {
   background: var(--color-selected);
+}
+#items-table tbody tr:has(.item-choice input:checked) td {
+  background: var(--color-accent-soft);
+}
+.item-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.item-choice > div {
+  min-width: 0;
 }
 #items-table td a {
   color: var(--color-accent);
@@ -434,6 +447,7 @@
   }
   .items-search-actions {
     flex-basis: 100%;
+    max-width: none;
   }
   .items-panel .ui-toolbar-search {
     max-width: none;

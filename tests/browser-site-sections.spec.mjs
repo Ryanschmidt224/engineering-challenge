@@ -21,9 +21,9 @@ for (const width of [1440, 390, 320]) {
         area.getByRole("link", { name, exact: true });
       async function check(pageName, section, subnav = pageName) {
         await expect(main.getByRole("link")).toHaveText([
-          "Projects",
-          "Parts",
           "Orders",
+          "Parts",
+          "Projects",
           "Manufacturing",
           "My Work",
           "Knowledge",
@@ -194,9 +194,9 @@ test("Disabling inventory hides the production navigation but keeps vendor purch
   ]) {
     await page.goto(path);
     await expect(main.getByRole("link")).toHaveText([
-      "Projects",
-      "Parts",
       "Orders",
+      "Parts",
+      "Projects",
       "My Work",
       "Knowledge",
     ]);

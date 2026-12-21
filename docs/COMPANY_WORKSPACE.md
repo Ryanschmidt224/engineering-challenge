@@ -14,6 +14,14 @@ Open **My Work → Engineering → Responsibilities** or follow a person’s lin
 - Transfer a project on its own or explicitly include parts held by its outgoing owner. Check the affected projects for each shared part. For a bulk transfer, review every selected row, including selections made on another tab. Flags stay on the record. Completed transfers retain the former and new owner, actor, date and optional note.
 - Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. [Design releases and operation approvals](PART_RELEASES.md) are available on the part. Filter by **Open changes** or **Open inquiries** to find [part changes](PART_CHANGES.md). Pending owner decisions follow a transfer. Earlier decisions retain the recorded participant.
 
+## Change owners for several parts
+
+1. Open **Parts** and choose **Select**. In **Manufacturing**, use **Setup → Select** for the full parts list. **Work orders** and **To make** also offer selection when they have linked parts.
+2. Check individual parts or use **Select all filtered** to include every matching part, even beyond the first page. Filtering out a part removes it from the selection. Multiple work orders for one part count once.
+3. In Parts, choose **Manufacturing owner** or **Engineering owner**. Manufacturing edits only the manufacturing owner. Choose an active person and select **Review**.
+4. Check the affected count and choose **Transfer**. Parts already assigned to that person are skipped. A manufacturing change can release pending work with approved revisions and available material. Existing jobs keep their current operators.
+5. **Cancel** returns to the selection. **Done** clears the selection and hides the checkboxes. If an assignment changed elsewhere, refresh and review the latest owners before trying again.
+
 ## Parts and projects
 
 Open **Parts** to edit a design, its drawings, manufacturing setup or history. Save this link to return to the same original. **Add to → Project** creates a use of the part. **Where used** opens the selected build with its own quantity, status and revision. A project that already uses a saved revision keeps that revision when the original changes. Inventory shows stock on hand.

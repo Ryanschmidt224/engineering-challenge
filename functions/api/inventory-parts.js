@@ -136,18 +136,21 @@ const numberedProducts = `SELECT s.product_id AS productId, k.part_id AS partId
  WHERE k.project_id=k.source_project_id AND k.item_id=k.source_item_id
  AND k.owner_id=?`;
 
-export async function linkWorkshopOwners(db, ownerId, owners) {
+export async function linkWorkshopOwners(db, ownerId, owners, guard) {
   const catalog = owners.filter((row) => row.productId && !row.partId);
   if (!catalog.length) return;
-  const { results } = await statement(
-    db,
-    `${numberedProducts}
-    AND s.product_id IN (SELECT value FROM json_each(?))
-    GROUP BY s.product_id HAVING count(*)=1`,
-    ownerId,
-    JSON.stringify(catalog.map((row) => row.productId)),
-  ).all();
-  const matches = new Map(results.map((row) => [row.productId, row.partId]));
+  // A second numbered import can make a legacy assignment ambiguous without
+  // changing the inventory revision. Recheck the projection in the write.
+  const projection = `SELECT json_group_object(productId,partId) AS value FROM (
+      ${numberedProducts} AND s.product_id IN (SELECT value FROM json_each(?))
+      GROUP BY s.product_id HAVING count(*)=1 ORDER BY s.product_id)`;
+  const products = JSON.stringify(catalog.map((row) => row.productId));
+  const { value } = await statement(db, projection, ownerId, products).first();
+  if (guard) {
+    guard.guard += ` AND (${projection})=?`;
+    guard.values.push(ownerId, products, value);
+  }
+  const matches = new Map(Object.entries(JSON.parse(value)));
   const existing = new Set(owners.map((row) => row.partId));
   for (const row of catalog) {
     const partId = matches.get(row.productId);
@@ -163,15 +166,21 @@ export async function linkWorkshopOwners(db, ownerId, owners) {
 // Recheck the product revision, its active family and absence of a numbered
 // source in case another tab placed it while the picker was still open.
 export function guardWorkshopOwner(sync, ownerId, command) {
-  if (
-    command.action !== "setManufacturingOwner" ||
-    command.productId === undefined
-  )
-    return;
-  sync.guard += ` AND EXISTS (SELECT 1 FROM workshop_products w
+  const targets =
+    command.action === "setManufacturingOwners"
+      ? command.targets
+      : command.action === "setManufacturingOwner"
+        ? [command]
+        : [];
+  const products = targets
+    .filter((t) => t.productId !== undefined)
+    .map((t) => [t.productId, t.expectedProductRevision]);
+  if (!products.length) return;
+  sync.guard += ` AND (WITH numbered AS (${numberedProducts})
+    SELECT count(*) FROM json_each(?) r JOIN workshop_products w ON w.id=json_extract(r.value,'$[0]')
     JOIN workshop_families f ON w.family_id=f.id
-    WHERE w.id=? AND w.revision=? AND w.archived=0 AND f.archived=0
+    WHERE w.revision=json_extract(r.value,'$[1]') AND w.archived=0 AND f.archived=0
       AND w.library_project_id IS NULL
-      AND NOT EXISTS(${numberedProducts} AND s.product_id=w.id))`;
-  sync.values.push(command.productId, command.expectedProductRevision, ownerId);
+      AND w.id NOT IN (SELECT productId FROM numbered WHERE productId IS NOT NULL))=?`;
+  sync.values.push(ownerId, JSON.stringify(products), products.length);
 }

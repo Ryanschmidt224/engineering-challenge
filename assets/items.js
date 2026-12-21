@@ -1,4 +1,5 @@
-import { getInventory } from "./inventory-client.js";
+import { changeInventory, getInventory } from "./inventory-client.js";
+import { createBulkOwners } from "./bulk-owners.js";
 import { itemPreferences } from "./item-preferences.js";
 import "./team-client.js";
 import {
@@ -7,6 +8,7 @@ import {
   saveManufacturingOwner,
   ownerLabel,
   ownerPart,
+  canAssignOwner,
 } from "./item-owners.js";
 import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -35,6 +37,7 @@ const { button } = window.BSUI,
   client = createProjectClient(),
   endpoint = "/api/project-engine/library",
   list = document.querySelector("#items-list"),
+  panel = list.closest(".items-panel"),
   search = document.querySelector("#items-search"),
   usage = document.querySelector("#items-usage"),
   count = document.querySelector("#items-count"),
@@ -65,6 +68,34 @@ let inventory,
   inventoryVisible,
   items = [],
   projects = new Map();
+const loadedCount = () =>
+  Math.max(
+    100,
+    list.querySelectorAll("tr > td:first-child:not([colspan])").length,
+  );
+const bulk = createBulkOwners({
+  engineering: true,
+  onModeChange() {
+    if (bulk.active) success.replaceChildren();
+    render(loadedCount());
+  },
+  saveManufacturing: (command) => changeInventory(inventory, command),
+  onSaving(busy) {
+    panel.inert = busy;
+    if (!busy && list.inert) bulk.toggle.disabled = true;
+    if (!busy && refreshOwners) {
+      refreshOwners = false;
+      void load();
+    }
+  },
+  async onSaved(message) {
+    refreshOwners = false;
+    await load();
+    confirmation(message);
+  },
+});
+document.querySelector("#items-columns").after(bulk.toggle);
+error.before(bulk.bar);
 
 function workshop({ familyId, productId }) {
   return (
@@ -117,7 +148,11 @@ function render(pageSize = 100) {
     visible.length + (visible.length === 1 ? " item" : " items");
   if (selected)
     count.prepend(button("All items", prefs.clear, { small: true }), " ");
+  // Include every matching original, even when Show more has not rendered it.
+  bulk.update(visible.map((row) => row.item).filter(canAssignOwner), inventory);
+  create.disabled = bulk.active;
   table(visible, {
+    bulk,
     projectName,
     expanded: !!selected,
     pageSize,
@@ -170,14 +205,12 @@ function showError(region, problem) {
 let loadId = 0;
 async function load() {
   const id = ++loadId;
+  bulk.reset();
   list.inert = true;
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
   // Keep the existing page of a long directory visible after a placement.
-  const pageSize = Math.max(
-    100,
-    list.querySelectorAll("tr > td:first-child:not([colspan])").length,
-  );
+  const pageSize = loadedCount();
   const controls = [
     ...document.querySelectorAll(
       ".items-panel .ui-directory-toolbar :is(input,select,button)",
@@ -216,8 +249,8 @@ async function load() {
     search.value = params.get("q") || "";
     prefs.setup(items, people, inventoryVisible, params);
     setupTable(params);
-    render(pageSize);
     for (const control of controls) control.disabled = false;
+    render(pageSize);
     openRequestedEditor(params);
     list.inert = false;
     const assign = params.get("assign");
@@ -235,6 +268,7 @@ async function load() {
     return true;
   } catch (problem) {
     if (id !== loadId) return false;
+    if (bulk.saving) list.replaceChildren();
     showError(error, problem);
     error.append(button("Retry", load));
   } finally {
@@ -546,8 +580,7 @@ async function assign(select, item, key) {
     select.value = previous?.id || "";
     return;
   }
-  const panel = list.closest(".items-panel"),
-    scroll = panel.querySelector(".items-scroll"),
+  const scroll = panel.querySelector(".items-scroll"),
     left = scroll.scrollLeft;
   const pageSize = Math.max(100, list.rows.length);
   const label = ownerLabel(key);
@@ -630,13 +663,15 @@ async function assign(select, item, key) {
   }
 }
 window.addEventListener("bs-team-changed", () => {
-  if (assigning) refreshOwners = true;
+  if (assigning || bulk.saving) refreshOwners = true;
   else void load();
 });
 create.onclick = () => newItem();
 search.oninput = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {
-  if (table && detail.inventory !== inventoryVisible) void load();
+  if (!table || detail.inventory === inventoryVisible) return;
+  if (assigning || bulk.saving) refreshOwners = true;
+  else void load();
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) void load();

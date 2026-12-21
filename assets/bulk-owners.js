@@ -1,0 +1,314 @@
+import { requestResult } from "./request-result.js";
+import { node } from "./workshop-ui.js";
+
+// A part can occur on multiple jobs, or have only a Workshop identity.
+// Keep these namespaces separate and never count a job as a second part.
+const keyOf = (row) =>
+  row.partId
+    ? "part:" + row.partId
+    : row.productId
+      ? "product:" + row.productId
+      : null;
+const partCount = (n) => n + (n === 1 ? " part" : " parts");
+const endpoint = "/api/project-engine/responsibilities?view=part-owner-index";
+
+// Use the same guarded transfer and audit history as Responsibilities. Resolve
+// IDs once for the whole set. A stale row prevents the entire handoff.
+async function assignEngineering(change) {
+  if (!change.body) {
+    const current = await requestResult(endpoint, { cache: "no-store" });
+    const byKey = new Map(current.records.map((r) => [keyOf(r), r]));
+    const ids = change.targets.map((target) => {
+      const r = byKey.get(keyOf(target));
+      if (
+        !r ||
+        r.ownerId !== target.expectedOwnerId ||
+        (!target.partId &&
+          r.sourceRevision !==
+            target.productId + ":" + target.expectedProductRevision)
+      )
+        throw Error(
+          "Engineering ownership changed. Refresh Parts and review the selection.",
+        );
+      return r.id;
+    });
+    change.body = {
+      revision: current.revision,
+      operationId: crypto.randomUUID(),
+      action: "transfer",
+      ownerId: change.person.id,
+      ids,
+    };
+  }
+  const saved = await requestResult(
+    endpoint,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(change.body),
+    },
+    { valid: (r) => Array.isArray(r?.records) },
+  );
+  const confirmed = new Map(saved.records.map((r) => [r.id, r.ownerId]));
+  if (!change.body.ids.every((id) => confirmed.get(id) === change.person.id))
+    throw Error("Refresh Parts to check the latest engineering owners.");
+}
+
+function selector(name) {
+  const select = node("select", "", "ui-control");
+  select.setAttribute("aria-label", name);
+  return select;
+}
+
+export function createBulkOwners({
+  engineering = false,
+  onModeChange,
+  saveManufacturing,
+  onSaved,
+  onSaving,
+}) {
+  const { button } = window.BSUI;
+  let active = false,
+    saving = false,
+    change = null;
+  const chosen = new Set(),
+    filtered = new Map(),
+    controls = new Map();
+  let people = [];
+  const toggle = button(
+    "Select",
+    () => {
+      if (saving) return;
+      setMode(!active);
+      onModeChange();
+    },
+    { small: true },
+  );
+  const bar = node("div", "", "bulk-owners");
+  bar.setAttribute("role", "group");
+  bar.setAttribute("aria-label", "Bulk edit owners");
+  const all = node("input");
+  all.type = "checkbox";
+  const label = node("label");
+  label.append(all, "Select all filtered");
+  const count = node("span", "", "bulk-count");
+  count.setAttribute("role", "status");
+  const role = selector("Owner field");
+  role.add(new Option("Manufacturing owner", "mfg"));
+  if (engineering) role.add(new Option("Engineering owner", "owner"));
+  const person = selector("New owner");
+  const review = button("Review", preview, { small: true, variant: "primary" });
+  const reviewLine = node("div", "", "bulk-confirm");
+  const summary = node("span");
+  summary.setAttribute("aria-live", "polite");
+  const transfer = button("Transfer", submit, {
+    small: true,
+    variant: "primary",
+  });
+  const cancel = button(
+    "Cancel",
+    () => {
+      edit();
+      review.focus();
+    },
+    { small: true },
+  );
+  const problem = node("div", "", "bulk-error");
+  problem.setAttribute("role", "alert");
+  reviewLine.append(summary, transfer, cancel);
+  bar.append(
+    label,
+    count,
+    engineering ? role : node("span", "Manufacturing owner"),
+    person,
+    review,
+    reviewLine,
+    problem,
+  );
+
+  function setMode(next) {
+    active = next;
+    toggle.textContent = next ? "Done" : "Select";
+    toggle.setAttribute("aria-pressed", String(next));
+    bar.hidden = !next;
+    chosen.clear();
+    controls.clear();
+    role.value = "mfg";
+    person.value = "";
+    edit();
+  }
+
+  function targets() {
+    const list = [];
+    for (const key of chosen) {
+      const row = filtered.get(key);
+      const expectedOwnerId = row[role.value];
+      if (expectedOwnerId !== person.value)
+        list.push({ ...row.ref, expectedOwnerId });
+    }
+    return list;
+  }
+  function reflect() {
+    all.checked = chosen.size > 0 && chosen.size === filtered.size;
+    all.indeterminate = chosen.size > 0 && chosen.size < filtered.size;
+    all.disabled = saving || !filtered.size;
+    for (const [box, key] of controls) {
+      box.checked = chosen.has(key);
+      box.disabled = saving;
+    }
+    const same = chosen.size && person.value && !targets().length;
+    count.textContent =
+      chosen.size + " selected" + (same ? " · Already assigned" : "");
+    person.disabled = saving || !people.length;
+    role.disabled = saving;
+    toggle.disabled = saving;
+    review.disabled = saving || !chosen.size || !person.value || !!same;
+    review.hidden = !!change;
+    reviewLine.hidden = !change;
+    transfer.disabled = cancel.disabled = saving;
+    transfer.textContent = saving ? "Saving…" : "Transfer";
+  }
+  function edit() {
+    change = null;
+    problem.textContent = "";
+    reflect();
+  }
+  all.onchange = () => {
+    chosen.clear();
+    if (all.checked) for (const key of filtered.keys()) chosen.add(key);
+    edit();
+  };
+  role.onchange = person.onchange = edit;
+  function update(items, state) {
+    if (saving && active) return;
+    filtered.clear();
+    controls.clear();
+    const owners = new Map(
+      (state?.manufacturingOwners || []).map((row) => [
+        keyOf(row),
+        row.personId,
+      ]),
+    );
+    for (const item of items) {
+      const key = keyOf(item);
+      if (
+        !key ||
+        item.archived ||
+        (!item.partId && !Number.isSafeInteger(item.expectedProductRevision))
+      )
+        continue;
+      filtered.set(key, {
+        ref: item.partId
+          ? { partId: item.partId }
+          : {
+              productId: item.productId,
+              expectedProductRevision: item.expectedProductRevision,
+            },
+        owner: item.owner?.id || null,
+        mfg: owners.get(key) || null,
+      });
+    }
+    // All filtered rows are eligible, including pages not yet drawn. No
+    // hidden selection survives narrowing a filter or entering a new list.
+    for (const key of chosen) if (!filtered.has(key)) chosen.delete(key);
+    people = (state?.team?.people || []).filter((p) => !p.archived);
+    const prior = person.value;
+    person.replaceChildren(
+      new Option(people.length ? "Choose person" : "No active people", ""),
+      ...people.map((p) => new Option(p.name, p.id)),
+    );
+    if (people.some((p) => p.id === prior)) person.value = prior;
+    edit();
+  }
+  function checkbox(item, text) {
+    const key = keyOf(item);
+    if (!active || !filtered.has(key)) return null;
+    const box = node("input", "", "bulk-pick");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "Select " + text);
+    box.checked = chosen.has(key);
+    box.disabled = saving;
+    controls.set(box, key);
+    box.onchange = () => {
+      if (box.checked) chosen.add(key);
+      else chosen.delete(key);
+      edit();
+    };
+    return box;
+  }
+  function preview() {
+    const receiver = people.find((p) => p.id === person.value);
+    const rows = targets();
+    if (!receiver || !rows.length || saving) return;
+    change = { person: receiver, targets: rows, role: role.value };
+    const skipped = chosen.size - rows.length;
+    summary.textContent =
+      "Set " +
+      role.selectedOptions[0].text.toLowerCase() +
+      " to " +
+      receiver.name +
+      " for " +
+      partCount(rows.length) +
+      "?" +
+      (skipped ? " " + skipped + " already assigned." : "") +
+      (change.role === "mfg"
+        ? " Pending work may release. Current operators stay assigned."
+        : "");
+    reflect();
+    transfer.focus();
+  }
+  async function submit() {
+    if (!change || saving) return;
+    const confirmed = change;
+    saving = true;
+    problem.textContent = "";
+    reflect();
+    onSaving?.(true);
+    try {
+      let saved = null;
+      if (confirmed.role === "owner") await assignEngineering(confirmed);
+      else
+        saved = await saveManufacturing({
+          action: "setManufacturingOwners",
+          personId: confirmed.person.id,
+          targets: confirmed.targets,
+        });
+      const released = saved?.releasedWorkOrderIds?.length || 0;
+      const message =
+        (confirmed.role === "owner" ? "Engineering" : "Manufacturing") +
+        " owner set to " +
+        confirmed.person.name +
+        " for " +
+        partCount(confirmed.targets.length) +
+        "." +
+        (released
+          ? " Released " +
+            released +
+            (released === 1 ? " work order." : " work orders.")
+          : "");
+      setMode(false);
+      await onSaved(message, saved);
+    } catch (error) {
+      problem.textContent = error.message;
+    } finally {
+      saving = false;
+      reflect();
+      onSaving?.(false);
+      if (!active && toggle.isConnected) toggle.focus({ preventScroll: true });
+    }
+  }
+  setMode(false);
+  return {
+    toggle,
+    bar,
+    checkbox,
+    update,
+    reset: () => setMode(false),
+    get active() {
+      return active;
+    },
+    get saving() {
+      return saving;
+    },
+  };
+}

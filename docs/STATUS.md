@@ -1,8 +1,10 @@
 # BuildingSchmidt — current status
 
-December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 21, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
 **[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
+
+**[Bulk owner changes](COMPANY_WORKSPACE.md#change-owners-for-several-parts)** are available from Parts and Manufacturing. Use **Select** to reveal checkboxes and **Done** to clear them. The confirmation counts each affected part once.
 
 **[Orders and replenishment](INVENTORY.md#record-an-order)** reserve stock for customers and internal requests. At the reorder point, a made part can release approved manufacturing work and a purchased item can generate a draft PO. A ready outside step on a work order can also generate a draft. The buyer reviews and places the order. Manufacturing has a shop-wide queue and setup page with Checklist and Detailed instructions. The operator's checks are stored in this browser for the specific operation.
 
@@ -24,7 +26,7 @@ Item numbers and names in Parts, part references in Knowledge, Open part in inve
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-The main navigation follows Projects, Parts, Orders, Manufacturing, My Work and Knowledge. Parts holds All items and Workshop. Qty is on hand. Where used shows project requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
+The main navigation follows Orders, Parts, Projects, Manufacturing, My Work and Knowledge. Parts holds All items and Workshop. Qty is on hand. Where used shows project requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 
