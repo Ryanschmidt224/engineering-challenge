@@ -908,13 +908,7 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   await noAmount();
 });
 
-test("Workshop stock has one directory row before and after project placement", async ({
-  request,
-  context,
-  baseURL,
-  page,
-}) => {
-  const { read, project, add } = await fixture({ request, context, baseURL });
+async function workshopBearing(context, baseURL) {
   const post = async (path, data) => {
     const response = await context.request.post(path, {
       headers: { origin: new URL(baseURL).origin },
@@ -943,6 +937,115 @@ test("Workshop stock has one directory row before and after project placement", 
       field_values: {},
     },
   });
+  return { familyId, productId, post };
+}
+
+test("Manufacturing ownership can be assigned and transferred before a Workshop product has a company part number", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project } = await fixture({ request, context, baseURL });
+  const { productId } = await workshopBearing(context, baseURL);
+  const product = async () =>
+    (await read(library)).items.find((item) => item.productId === productId);
+  const listing = await product();
+  expect(listing.partId).toBeFalsy();
+  const { people } = await read("/api/team");
+  const wes = people.find((person) => person.name === "Wes").id;
+  const wyatt = people.find((person) => person.name === "Wyatt").id;
+  await page.goto("/items.html");
+  const row = page
+    .locator("#items-list tr")
+    .filter({ hasText: "Axial bearing" });
+  const engineering = row.getByRole("combobox", { name: /Engineering owner/ });
+  const manufacturing = row.getByRole("combobox", {
+    name: /Manufacturing owner/,
+  });
+  await expect(manufacturing).toHaveValue("");
+  await expect(engineering).toHaveValue("");
+  const choices = (select) =>
+    select
+      .locator("option:enabled")
+      .evaluateAll((options) => options.map((p) => p.value));
+  expect(await choices(manufacturing)).toEqual(await choices(engineering));
+  async function assign(personId, transfer = false) {
+    const receipt = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/inventory") && r.request().method() === "POST",
+    );
+    await manufacturing.selectOption(personId);
+    if (transfer) await button(page, "Transfer").click();
+    const result = await receipt;
+    expect(result.ok(), await result.text()).toBe(true);
+    await expect(page.locator(".items-panel")).not.toHaveAttribute("inert");
+    await expect(manufacturing).toHaveValue(personId);
+    return result.request().postDataJSON();
+  }
+  const first = await assign(wes);
+  expect(first).toMatchObject({
+    action: "setManufacturingOwner",
+    productId,
+    expectedProductRevision: listing.expectedProductRevision,
+    personId: wes,
+  });
+  expect(first).not.toHaveProperty("partId");
+  await page.reload();
+  await expect(manufacturing).toHaveValue(wes);
+  await manufacturing.selectOption(wyatt);
+  await expect(page.locator("#items-success")).toContainText(
+    "from Wes to Wyatt",
+  );
+  await button(page, "Cancel").click();
+  await expect(manufacturing).toHaveValue(wes);
+  await assign(wyatt, true);
+  const assigned = (await read("/api/inventory")).manufacturingOwners.filter(
+    (m) => m.productId === productId,
+  );
+  expect(assigned).toHaveLength(1);
+  expect(assigned[0].personId).toBe(wyatt);
+  expect(assigned[0]).not.toHaveProperty("partId");
+  expect((await product()).partId).toBeFalsy();
+  const id = await project("Roller Drive");
+  await page.reload();
+  await expect(manufacturing).toHaveValue(wyatt);
+  await expect(engineering).toHaveValue("");
+  await engineering.selectOption(wes);
+  await expect(page.locator(".items-panel")).not.toHaveAttribute("inert");
+  await expect(engineering).toHaveValue(wes);
+  await chooseDestination(page, row, "Add to project");
+  await savePlacement(
+    page,
+    page.getByRole("dialog", { name: "Add to project" }),
+    id,
+  );
+  const { partId } = await product();
+  expect(partId).toBeTruthy();
+  await expect(manufacturing).toHaveValue(wyatt);
+  await expect(engineering).toHaveValue(wes);
+  const next = await assign(wes, true);
+  expect(next.partId).toBe(partId);
+  expect(next).not.toHaveProperty("productId");
+  await page.reload();
+  await expect(manufacturing).toHaveValue(wes);
+  await expect(engineering).toHaveValue(wes);
+  await engineering.selectOption(wyatt);
+  await button(page, "Transfer").click();
+  await expect(page.locator(".items-panel")).not.toHaveAttribute("inert");
+  await page.reload();
+  await expect(engineering).toHaveValue(wyatt);
+  await expect(manufacturing).toHaveValue(wes);
+});
+
+test("Workshop stock has one directory row before and after project placement", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const { familyId, productId, post } = await workshopBearing(context, baseURL);
   await post("/api/inventory", {
     action: "saveItem",
     expectedRevision: (await read("/api/inventory")).revision,

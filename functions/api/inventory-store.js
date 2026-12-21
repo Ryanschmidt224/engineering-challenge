@@ -4,6 +4,8 @@
 import {
   attachPartKeys,
   guardPartKeys,
+  guardWorkshopOwner,
+  linkWorkshopOwners,
   partAliasesQuery,
 } from "./inventory-parts.js";
 import { draftPurchases, projectedBefore } from "./purchase-replenishment.js";
@@ -170,6 +172,8 @@ export async function loadInventory(db, ownerId, view = "all") {
   // Display the original stock timeline without rewriting its evidence.
   data.movements.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   attachPartKeys(data);
+  if (withPartKeys)
+    await linkWorkshopOwners(db, ownerId, data.manufacturingOwners);
   if (view === "tasks") await decorateWork(db, ownerId, data);
   return data;
 }
@@ -317,6 +321,7 @@ export async function commitInventory(db, identity, body, apply) {
       revisions,
     );
     guardPartKeys(sync, ownerId, data, snapshot);
+    guardWorkshopOwner(sync, ownerId, command);
   } catch (error) {
     if (error.status === 409 || error.status === 404) {
       const retry = await replay();

@@ -220,12 +220,45 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     if (!represented.has(id)) items.set(key(null, id), catalogItem(product));
   }
   if (sources?.transfers) {
+    const unplaced = new Map();
     for (const { ref, id, name } of extra.shift().results) {
       const [, project, itemId] = JSON.parse(ref);
       const item = items.get(key(project || null, itemId));
       // A site-wide Workshop listing can reference another owner's part.
       if (item && (project || item.membershipRevision))
         item.partOwner = { id, name };
+      else if (!project && !item) unplaced.set(itemId, { id, name });
+    }
+    // The first placement can be viewed before Responsibilities indexes
+    // its new source key. Mirror that handoff only for one unclaimed original.
+    if (unplaced.size) {
+      const matches = Map.groupBy(
+        [...items.values()].filter(
+          (item) => item.projectId && unplaced.has(item.productId),
+        ),
+        (item) => item.productId,
+      );
+      const candidates = [...matches.values()]
+        .filter((rows) => rows.length === 1 && !rows[0].partOwner)
+        .map(([item]) => item);
+      if (candidates.length) {
+        const refs = candidates.map((item) =>
+          JSON.stringify(["part", item.projectId, item.itemId, ""]),
+        );
+        const { results } = await statement(
+          db,
+          `SELECT r.source_key FROM company_records r
+          JOIN company_workspaces w ON w.id=r.workspace_id
+          WHERE w.administrator_id=? AND r.source_key IN (SELECT value FROM json_each(?))`,
+          ownerId,
+          JSON.stringify(refs),
+        ).all();
+        const indexed = new Set(results.map((r) => r.source_key));
+        candidates.forEach((item, i) => {
+          if (!indexed.has(refs[i]))
+            item.partOwner = unplaced.get(item.productId);
+        });
+      }
     }
   }
   for (const placement of locations.results) {

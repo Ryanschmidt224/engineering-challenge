@@ -6,13 +6,21 @@ import { stockLocations } from "./stock-locations.js";
 // placement's project. Keep all directory and order data out of local storage.
 export function attachItemContext(items, state) {
   const people = new Map(state?.team?.people.map((p) => [p.id, p]));
-  const assignments = new Map(
-    state?.manufacturingOwners?.map((m) => [m.partId, m.personId]),
-  );
+  const assignments = new Map(),
+    productAssignments = new Map();
+  for (const { partId, productId, personId } of state?.manufacturingOwners ||
+    []) {
+    if (partId) assignments.set(partId, personId);
+    else if (productId) productAssignments.set(productId, personId);
+  }
   const balances = new Map(state?.items.map((i) => [i.id, i]));
   for (const item of items) {
     const owner = item.partOwner;
-    const assignment = assignments.get(item.partId);
+    // Inventory resolves a unique first placement to its numbered part.
+    // Never copy an assignment across parts that share a Workshop listing.
+    const assignment = item.partId
+      ? assignments.get(item.partId)
+      : productAssignments.get(item.productId);
     item.owner = owner && (people.get(owner.id) || owner);
     item.mfg =
       assignment &&
@@ -47,6 +55,9 @@ export function attachItemContext(items, state) {
 export const ownerLabel = (key) =>
   key === "owner" ? "Engineering owner" : "Manufacturing owner";
 
+export const ownerPart = (item) =>
+  item.part_number && item.part_number !== "—" ? item.part_number : item.name;
+
 export function ownerControl(row, ctx, key) {
   const { item } = row;
   const current = item[key];
@@ -54,7 +65,7 @@ export function ownerControl(row, ctx, key) {
   select.className = "item-owner";
   select.setAttribute(
     "aria-label",
-    ownerLabel(key) + " for " + (row.number || row.name),
+    ownerLabel(key) + " for " + ownerPart(item),
   );
   if (!current) {
     const placeholder = new Option("Unassigned", "");
@@ -116,10 +127,15 @@ export async function saveEngineeringOwner(item, ownerId) {
   return { id: ownerId, name: saved.record.ownerName };
 }
 
-export async function saveManufacturingOwner(state, partId, personId) {
+export async function saveManufacturingOwner(state, item, personId) {
   return changeInventory(state, {
     action: "setManufacturingOwner",
-    partId,
+    ...(item.partId
+      ? { partId: item.partId }
+      : {
+          productId: item.productId,
+          expectedProductRevision: item.expectedProductRevision,
+        }),
     personId,
   });
 }

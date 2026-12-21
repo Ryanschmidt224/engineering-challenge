@@ -109,8 +109,7 @@ function renderRow(row, ctx, columns) {
     cells.set(key, cell);
     if (key === "owner" || key === "mfg") {
       const assignable =
-        item.partId ||
-        (key === "owner" && catalogOnly(item) && item.membershipRevision);
+        item.partId || (catalogOnly(item) && item.membershipRevision);
       if (assignable && !item.archived && ctx.people.length)
         cell.append(ownerControl(row, ctx, key));
       else {

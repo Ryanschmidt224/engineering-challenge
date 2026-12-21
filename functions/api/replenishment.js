@@ -1,5 +1,6 @@
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
+import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { resolveCompanyPart } from "./company-parts.js";
 import { ownedProject } from "./project-state.js";
 import { releaseForDemand } from "./work-orders.js";
@@ -42,6 +43,36 @@ export async function changeProductionSettings(
       !team.people.some((p) => p.id === personId && !p.archived)
     )
       blocked("Choose an active manufacturing owner.", 400);
+    if (command.productId !== undefined) {
+      const { productId, expectedProductRevision } = command;
+      if (
+        partId !== undefined ||
+        !personId ||
+        typeof productId !== "string" ||
+        !productId.trim() ||
+        productId.length > 180 ||
+        !Number.isSafeInteger(expectedProductRevision) ||
+        expectedProductRevision < 1
+      )
+        blocked(
+          "Choose a Workshop product and an active manufacturing owner.",
+          400,
+        );
+      if (
+        !(await projectEngineSchemaReady(db)) ||
+        !(
+          await db.prepare("PRAGMA table_info(workshop_products)").all()
+        ).results.some((c) => c.name === "library_project_id")
+      )
+        blocked("Reopen Parts to load the Workshop listing.");
+      put(state.manufacturingOwners, "productId", {
+        recordType: "manufacturingOwner",
+        productId,
+        personId,
+        ...stamp,
+      });
+      return { productId };
+    }
     if (typeof partId !== "string" || !/^[a-f0-9]{32}$/.test(partId))
       blocked("Choose a company part.", 400);
     if (
@@ -308,7 +339,7 @@ export async function reconcileDemand(
     let previous,
       reason = "";
     const owner = state.manufacturingOwners.find(
-      (r) => r.partId === stock?.partId,
+      (r) => !!stock?.partId && r.partId === stock.partId,
     );
     const person = team.people?.find(
       (p) => p.id === owner?.personId && !p.archived,
