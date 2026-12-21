@@ -2,7 +2,7 @@
 
 ## Start with stock
 
-- Open **Inventory → Stock** to add an item, opening count, unit, shelf or bin, preferred vendor, unit price and minimum stock. Only the name and unit are required for a new manual item.
+- Open **Parts → Inventory → Add item** to add an item, opening count, unit, shelf or bin, preferred vendor, unit price and minimum stock. Only the name and unit are required for a new manual item.
 - For a project part or Workshop product, start with its **Inventory** link. This keeps the stock attached to the right item. Project placements of the same company part or Workshop product can share a stock balance. A pinned product keeps its own selection. Different units have separate balances. The SKU is a label and must be unique if supplied.
 - The project BOM offers **On hand**, **Reserved**, **Available**, **On order**, **In production** and **Shortage** in Columns. Row shortage subtracts available stock, outstanding orders and work in production from that row’s quantity. Each row is a separate estimate. Use **Plan supply** for the combined requirement.
 - The low-stock filter compares physical stock to the minimum, including equality. Use **Adjust stock** to record issues, returns and corrections with a reason. A count cannot go below zero. Click the item name to see each change, its date and actor, the resulting balance and linked orders.
@@ -10,7 +10,7 @@
 
 ## Plan supply across projects
 
-Open **Parts → Inventory → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All items** to include covered needs.
+Open **Parts → Inventory → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All demand** to include covered needs.
 
 - Each open physical part placement contributes its quantity multiplied by its parent quantities. A completed or removed assembly closes that branch. Archived projects, tools and nonphysical items are excluded. Project demand describes the current build. Mark placements complete when their demand ends.
 - Add remaining work order inputs and any other committed demand. Enter these only for quantities additional to the project BOM. A reservation is part of its work order requirement and counts once.
