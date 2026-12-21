@@ -16,54 +16,54 @@
   <body>
     <header class="ui-site-header" data-site-header="items"></header>
     <main class="ui-page items-page">
-      <div class="items-heading">
-        <h1>Parts</h1>
-        <button
-          class="ui-button ui-button--primary"
-          type="button"
-          id="new-item"
-          disabled
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            aria-hidden="true"
-          >
-            <path d="M12 4v16M4 12h16" />
-          </svg>
-          New item
-        </button>
-      </div>
+      <h1 class="items-heading">Parts</h1>
       <noscript>Enable JavaScript to use this page.</noscript>
       <div id="items-success" role="status"></div>
       <section class="items-panel" aria-label="Item directory">
         <div class="ui-directory-toolbar">
-          <label class="ui-toolbar-search">
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              aria-hidden="true"
-            >
-              <circle cx="10" cy="10" r="7" />
-              <path d="m15.2 15.2 6.3 6.3" />
-            </svg>
-            <input
-              class="ui-control"
-              id="items-search"
+          <div class="items-search-actions">
+            <button
+              class="ui-button ui-button--primary"
+              type="button"
+              id="new-item"
               disabled
-              type="search"
-              aria-label="Search items"
-              placeholder="Name, number or MPN…"
-            />
-          </label>
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M12 4v16M4 12h16" />
+              </svg>
+              New item
+            </button>
+            <label class="ui-toolbar-search">
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15.2 15.2 6.3 6.3" />
+              </svg>
+              <input
+                class="ui-control"
+                id="items-search"
+                disabled
+                type="search"
+                aria-label="Search items"
+                placeholder="Name, number or MPN…"
+              />
+            </label>
+          </div>
           <select
             id="items-type"
             aria-label="Item type"
