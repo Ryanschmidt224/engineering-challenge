@@ -30,6 +30,7 @@ import {
   directoryRows,
   membershipTarget,
 } from "./item-directory.js";
+import { partsView } from "./item-view.js";
 import { createItemTable } from "./item-table.js";
 import { partHref, placementHref } from "./part-links.js";
 import { node, field, checkbox } from "./workshop-ui.js";
@@ -38,7 +39,7 @@ initSiteHeader();
 const { button } = window.BSUI,
   client = createProjectClient(),
   endpoint = "/api/project-engine/library",
-  list = document.querySelector("#items-list"),
+  list = document.querySelector(".items-scroll"),
   panel = list.closest(".items-panel"),
   search = document.querySelector("#items-search"),
   usage = document.querySelector("#items-usage"),
@@ -60,9 +61,10 @@ const { button } = window.BSUI,
     },
   });
 
+const view = partsView(list, () => render(loadedCount()));
 const prefs = itemPreferences(filter, () => {
   setupTable(new URLSearchParams(location.search));
-  render();
+  render(loadedCount());
 });
 let inventory,
   people = [],
@@ -71,10 +73,7 @@ let inventory,
   items = [],
   projects = new Map();
 const loadedCount = () =>
-  Math.max(
-    100,
-    list.querySelectorAll("tr > td:first-child:not([colspan])").length,
-  );
+  Math.max(100, list.querySelectorAll("[data-catalog-id]").length);
 const bulk = createBulkOwners({
   engineering: true,
   trackingReview,
@@ -85,7 +84,7 @@ const bulk = createBulkOwners({
   saveManufacturing: (command) => changeInventory(inventory, command),
   onSaving(busy) {
     panel.inert = busy;
-    if (!busy && list.inert) bulk.toggle.disabled = true;
+    if (!busy && view.shell.inert) bulk.toggle.disabled = true;
     if (!busy && refreshOwners) {
       refreshOwners = false;
       void load();
@@ -116,19 +115,24 @@ function projectName(use) {
 }
 
 function setupTable(params) {
-  table = createItemTable(document.querySelector("#items-head"), list, {
-    columns: prefs.columns(),
-    sizing: prefs.sizing,
-    column: params.get("sort") || "number",
-    descending: params.get("dir") === "desc",
-    onSort(column, descending) {
-      const url = new URL(location.href);
-      url.searchParams.set("sort", column);
-      url.searchParams.set("dir", descending ? "desc" : "asc");
-      history.replaceState(null, "", url);
-      render();
+  table = createItemTable(
+    document.querySelector("#items-head"),
+    document.querySelector("#items-list"),
+    {
+      tiles: document.querySelector("#items-tiles"),
+      columns: prefs.columns(),
+      sizing: prefs.sizing,
+      column: params.get("sort") || "number",
+      descending: params.get("dir") === "desc",
+      onSort(column, descending) {
+        const url = new URL(location.href);
+        url.searchParams.set("sort", column);
+        url.searchParams.set("dir", descending ? "desc" : "asc");
+        history.replaceState(null, "", url);
+        render();
+      },
     },
-  });
+  );
 }
 
 function render(pageSize = 100) {
@@ -166,8 +170,13 @@ function render(pageSize = 100) {
   bulk.update(selectable, inventory, features);
   if (!inventory) bulk.toggle.disabled = true;
   create.disabled = bulk.active;
+  document.querySelector("#items-fit").hidden = view.tiles;
+  document.querySelector("#items-sizing-note").hidden = view.tiles;
   table(visible, {
+    view,
+    features,
     bulk,
+    showMore: render,
     projectName,
     expanded: !!selected,
     pageSize,
@@ -192,6 +201,7 @@ function render(pageSize = 100) {
   }
 }
 function filter() {
+  view.collapsed.clear();
   const params = new URLSearchParams(location.search);
   for (const key of [
     "q",
@@ -221,7 +231,7 @@ let loadId = 0;
 async function load() {
   const id = ++loadId;
   bulk.reset();
-  list.inert = true;
+  view.shell.inert = true;
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
   // Keep the existing page of a long directory visible after a placement.
@@ -274,7 +284,7 @@ async function load() {
     for (const control of controls) control.disabled = false;
     render(pageSize);
     openRequestedEditor(params);
-    list.inert = false;
+    view.shell.inert = false;
     const assign = params.get("assign");
     if (
       params.has("partId") &&
@@ -290,7 +300,12 @@ async function load() {
     return true;
   } catch (problem) {
     if (id !== loadId) return false;
-    if (bulk.saving) list.replaceChildren();
+    if (bulk.saving) {
+      view.start();
+      list.querySelector("#items-list").replaceChildren();
+      list.querySelector("#items-tiles").replaceChildren();
+      view.finish();
+    }
     showError(error, problem);
     error.append(button("Retry", load));
   } finally {
@@ -566,11 +581,10 @@ async function onPlaced(result) {
   const open = node("a", "Open project");
   open.href = placementHref(result);
   confirmation(result.message, open);
-  const scroll = list.closest(".items-scroll");
-  const left = scroll.scrollLeft;
-  list.inert = true;
+  const left = list.scrollLeft;
+  view.shell.inert = true;
   if (await load()) client.acknowledge(result.projectId);
-  scroll.scrollLeft = left;
+  list.scrollLeft = left;
 }
 
 function handoff(message) {
@@ -602,9 +616,8 @@ async function assign(select, item, key) {
     select.value = previous?.id || "";
     return;
   }
-  const scroll = panel.querySelector(".items-scroll"),
-    left = scroll.scrollLeft;
-  const pageSize = Math.max(100, list.rows.length);
+  const left = list.scrollLeft;
+  const pageSize = loadedCount();
   const label = ownerLabel(key);
   const part = ownerPart(item);
   assigning = true;
@@ -658,7 +671,7 @@ async function assign(select, item, key) {
           : ""),
     );
     render(pageSize);
-    scroll.scrollLeft = left;
+    list.scrollLeft = left;
   } catch (problem) {
     select.value = previous?.id || "";
     showError(error, problem);

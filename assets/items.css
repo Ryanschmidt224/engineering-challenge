@@ -57,7 +57,7 @@
   align-items: center;
   gap: inherit;
   min-width: 0;
-  flex: 1 0 18rem;
+  flex: 1 0 16rem;
   max-width: max-content;
 }
 .items-search-actions .ui-button {
@@ -97,13 +97,13 @@
   width: 11rem;
 }
 #items-qty-note {
-  margin: var(--space-2) 0;
+  margin-inline-start: auto;
   text-align: right;
   font-size: var(--text-small);
 }
 .items-panel .ui-toolbar-count {
   margin-inline-start: 0;
-  font-size: var(--text-body);
+  font-size: var(--text-small);
 }
 .items-page [role="alert"]:empty,
 #item-editor [role="alert"]:empty {
@@ -114,7 +114,9 @@
   margin: var(--space-3);
 }
 .items-scroll {
-  overflow-x: auto;
+  min-width: 0;
+  max-height: max(21rem, calc(100dvh - 17rem));
+  overflow: auto;
 }
 .items-scroll:focus-visible {
   outline: 2px solid var(--color-focus);
@@ -147,7 +149,7 @@
   align-items: center;
   min-height: 2.8rem;
   border: 0;
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   font: inherit;
   color: inherit;
   text-align: start;
@@ -157,9 +159,9 @@
   color: var(--color-accent-hover);
   background: var(--color-hover);
 }
-#items-table th button::after {
+#items-table thead th button::after {
   content: "";
-  display: inline-block;
+  display: none;
   width: 0.38rem;
   height: 0.38rem;
   border: solid currentColor;
@@ -167,10 +169,10 @@
   opacity: 0;
   transform: translateY(18%) rotate(225deg);
 }
-#items-table th button:is(:hover, :focus-visible)::after {
-  opacity: 0.55;
-}
+
 #items-table th[aria-sort] button::after {
+  display: inline-block;
+  flex: none;
   opacity: 1;
 }
 #items-table th[aria-sort="descending"] button::after {
@@ -179,7 +181,7 @@
 #items-table th button span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 #items-table .item-divider {
   position: absolute;
@@ -253,7 +255,7 @@
   width: 15rem;
 }
 #items-table td {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2);
   height: 2.9rem;
   vertical-align: middle;
   overflow-wrap: anywhere;
@@ -279,16 +281,17 @@
 .item-choice > div {
   min-width: 0;
 }
-#items-table td a {
+.items-panel .project-preview-details h2 a,
+.items-scroll a {
   color: var(--color-accent);
   font-weight: var(--font-semibold);
   text-decoration: none;
 }
-#items-table a:hover,
-#items-table summary:hover {
+.items-scroll a:hover,
+.items-scroll summary:hover {
   text-decoration: underline;
 }
-#items-table svg {
+.items-scroll svg {
   display: block;
   width: 1.15rem;
   height: 1.15rem;
@@ -314,7 +317,7 @@
 .item-usage > * {
   min-width: 0;
 }
-#items-table .item-add {
+.items-scroll .item-add {
   flex: none;
   color: var(--color-accent);
   border: 0;
@@ -326,13 +329,13 @@
   height: 1.875rem;
   padding: 0;
 }
-#items-table .item-add[aria-haspopup] {
+.items-scroll .item-add[aria-haspopup] {
   display: flex;
   justify-content: center;
   gap: var(--space-1);
   width: 2.5rem;
 }
-#items-table .item-add[aria-haspopup]::after {
+.items-scroll .item-add[aria-haspopup]::after {
   content: "";
   width: 0.35rem;
   height: 0.35rem;
@@ -341,20 +344,20 @@
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
-#items-table .item-add:is(:hover, [aria-expanded="true"]) {
+.items-scroll .item-add:is(:hover, [aria-expanded="true"]) {
   background: var(--color-accent-soft);
 }
-#items-table summary {
+.items-scroll summary {
   display: flex;
   align-items: center;
   list-style: none;
   color: var(--color-text);
   cursor: pointer;
 }
-#items-table summary::-webkit-details-marker {
+.items-scroll summary::-webkit-details-marker {
   display: none;
 }
-#items-table summary::after {
+.items-scroll summary::after {
   display: inline-block;
   flex: none;
   content: "";
@@ -366,10 +369,10 @@
   border-width: 0 1px 1px 0;
   transform: rotate(45deg);
 }
-#items-table details[open] summary::after {
+.items-scroll details[open] summary::after {
   transform: rotate(225deg);
 }
-#items-table .item-location {
+.items-scroll .item-location {
   margin-top: var(--space-2);
   font-size: var(--text-small);
 }
@@ -451,7 +454,7 @@
     left: 0;
     box-shadow: 1px 0 var(--color-border);
   }
-  #items-table .item-add {
+  .items-scroll .item-add {
     width: 2.5rem;
     height: 2.5rem;
   }
@@ -507,4 +510,163 @@
   min-width: 0;
   min-height: var(--toolbar-control-height);
   padding-block: var(--space-1);
+}
+
+/* Use the same controls and split pane as the project directory. Keep the
+   item table's user-sized columns independent of the preview width. */
+.items-panel .ui-directory-toolbar .item-options-actions {
+  margin-inline-start: 0;
+}
+.items-panel .project-catalog-view select {
+  width: auto;
+  min-width: 0;
+}
+.project-catalog-split #items-table {
+  font-size: var(--text-small);
+}
+#items-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+#items-table tbody th {
+  background: var(--color-surface-muted);
+}
+#items-table .project-catalog-group {
+  justify-content: flex-start;
+  min-height: var(--control-height);
+}
+#items-table .project-catalog-project {
+  gap: var(--space-2);
+  min-width: 0;
+}
+#items-table .project-catalog-project > div {
+  min-width: 0;
+}
+#items-table .project-row-photo {
+  width: 2.5rem;
+  max-width: 42%;
+}
+.items-scroll [data-catalog-id] {
+  cursor: pointer;
+}
+#items-table .item-usage summary span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#items-table td[data-field="where"] .item-usage > div {
+  overflow: hidden;
+}
+.items-scroll[data-view="list"] #items-table .project-row-photo {
+  width: var(--control-height-small);
+}
+
+.items-scroll[data-view="list"] #items-table td {
+  padding-block: var(--space-1);
+  height: var(--control-height-small);
+}
+.items-scroll[data-view="list"] .item-product {
+  display: inline;
+  margin-inline-start: var(--space-2);
+}
+#items-tiles {
+  overflow: visible;
+  max-height: none;
+  border-top: 1px solid var(--color-border);
+}
+#items-tiles article {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#items-tiles .project-row-photo {
+  margin-bottom: var(--space-2);
+}
+#items-tiles dl {
+  margin-bottom: 0;
+  align-items: center;
+  grid-template-columns: minmax(0, max-content) minmax(45%, 1fr);
+}
+#items-tiles .item-type {
+  justify-content: end;
+}
+.item-tile-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.item-tile-title > div {
+  min-width: 0;
+  flex: 1;
+}
+.item-tile-title [data-field="name"] {
+  font-size: var(--text-body);
+}
+.items-panel .project-catalog-split #items-table .project-catalog-selected td {
+  background: var(--color-selected);
+}
+.items-panel
+  .project-catalog-split
+  #items-table
+  .project-catalog-selected
+  td:first-child {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+#items-tiles article:has(.bulk-pick:checked) {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+@media (min-width: 62.5rem) and (max-width: 110rem) {
+  .items-panel .ui-directory-toolbar {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+  .items-panel .ui-directory-toolbar :is(.ui-button, .ui-control) {
+    font-size: var(--text-small);
+  }
+  .items-panel .ui-directory-toolbar :is(.ui-button, select) {
+    padding-inline: var(--space-2);
+  }
+  .items-panel .ui-directory-toolbar > select.ui-control,
+  .items-panel
+    .ui-directory-toolbar
+    :is(#items-type, #items-usage, #items-owner, #items-mfg) {
+    field-sizing: content;
+    max-width: 14rem;
+    width: auto;
+  }
+  .items-panel .ui-directory-toolbar .item-options-actions {
+    gap: var(--space-1);
+  }
+  .items-search-actions {
+    flex-basis: 15rem;
+    max-width: 23rem;
+  }
+  .items-panel .project-catalog-view {
+    gap: var(--space-2);
+  }
+}
+@media (min-width: 62.5rem) and (max-width: 89rem) {
+  .items-panel .ui-directory-toolbar {
+    --text-small: var(--text-caption);
+  }
+  .items-panel .ui-directory-toolbar :is(.ui-button, select) {
+    padding-inline: var(--space-1);
+  }
+  .items-search-actions {
+    flex-basis: 13rem;
+  }
+}
+@media (max-width: 900px) {
+  .project-catalog-split .items-scroll {
+    max-height: 45dvh;
+  }
+}
+@media (max-width: 640px) {
+  .items-panel .project-catalog-view .ui-toolbar-field {
+    flex: 1 1 45%;
+  }
+  #items-table[data-pin="true"] thead tr > th:first-child {
+    z-index: 3;
+  }
 }

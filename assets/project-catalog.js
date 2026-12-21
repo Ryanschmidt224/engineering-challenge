@@ -2,7 +2,7 @@ import { featureVisibility } from "./feature-visibility.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { projectLabel, projectNumber } from "./project-identity.js";
 import { node } from "./workshop-ui.js";
-import { viewMode } from "./view-mode.js";
+import { catalogPhoto, catalogView } from "./catalog-view.js";
 import { ownerChoices } from "./website-settings-client.js";
 import { showProjectDeletion } from "./project-delete.js";
 import { projectCategories } from "./project-overview-model.js";
@@ -75,34 +75,16 @@ function select(label, entries, selected) {
     control.value = selected;
   return control;
 }
-function toggle(label, checked) {
-  const outer = node("label", "", "project-catalog-toggle");
-  const input = node("input");
-  input.type = "checkbox";
-  input.checked = checked;
-  outer.append(input, label);
-  return { outer, input };
-}
 function photo(project, preview = false) {
-  const box = node(
-    "span",
-    preview ? "No project photo" : project.name.trim().charAt(0).toUpperCase(),
-    preview ? "project-preview-photo" : "project-row-photo",
-  );
-  if (project.cover_file_id && !project.deletion_state) {
-    const image = node("img");
-    image.alt = "";
-    image.loading = preview ? "eager" : "lazy";
-    image.src = projectPhotoUrl(
+  const src =
+    project.cover_file_id &&
+    !project.deletion_state &&
+    projectPhotoUrl(
       project.id,
       project.cover_file_id,
       preview ? "preview" : "thumb",
     );
-    image.onload = () => box.replaceChildren(image);
-    image.onerror = () => image.remove();
-    box.append(image);
-  }
-  return box;
+  return catalogPhoto(project.name, src, preview, "No project photo");
 }
 function description(project, key, full = false) {
   if (key === "part_qty")
@@ -190,39 +172,26 @@ export function projectCatalog(ctx, projects, create = null) {
       }),
       saved?.sort || "modified_desc",
     ),
-    mode = viewMode({
-      label: "Project view",
-      storageKey: "bs-engine-project-view",
-      onChange: () => render(),
-    }),
-    viewOptions = node("div", "", "project-catalog-view"),
-    thumbs = toggle("Thumbnails", saved?.thumbnails !== false),
-    grouped = toggle("Group by category", !!saved?.grouped),
-    pane = toggle(
-      "Preview pane",
-      typeof saved?.preview === "boolean"
-        ? saved.preview
-        : matchMedia("(min-width: 1050px)").matches,
-    ),
-    shell = node("div", "", "project-catalog-body"),
     list = node("div", "", "project-catalog-list"),
-    preview = node("aside", "", "project-preview"),
-    handle = node("div", "", "project-catalog-handle"),
     status = node("span", "", "muted"),
     footer = node("div", "", "project-catalog-footer"),
-    collapsed = new Set();
-  let width = saved?.width,
-    selected = saved?.selected,
-    cards = new Map();
+    view = catalogView({
+      label: "Project view",
+      storageKey: "bs-engine-project-view",
+      groupLabel: "Group by category",
+      previewLabel: "Project preview",
+      list,
+      saved,
+      remember,
+      render,
+    });
   root.dataset.projectCatalog = "";
   search.type = "search";
   search.placeholder = "Search projects…";
   search.setAttribute("aria-label", "Search projects");
   if (typeof saved?.q === "string") search.value = saved.q;
   sort.title = "Sort by";
-  preview.setAttribute("aria-label", "Project preview");
   status.setAttribute("aria-live", "polite");
-  viewOptions.append(mode.root, grouped.outer, thumbs.outer, pane.outer);
   toolbar.append(
     ...(create ? [create] : []),
     search,
@@ -230,9 +199,8 @@ export function projectCatalog(ctx, projects, create = null) {
     filter,
     ...(team ? [owner] : []),
     sort,
-    viewOptions,
+    view.controls,
   );
-  shell.append(list, handle, preview);
   const clear = button(
     "Show all projects",
     () => {
@@ -243,7 +211,7 @@ export function projectCatalog(ctx, projects, create = null) {
     { variant: "quiet", small: true },
   );
   footer.append(status, clear);
-  root.append(toolbar, shell, footer);
+  root.append(toolbar, view.shell, footer);
 
   function remember() {
     try {
@@ -254,55 +222,10 @@ export function projectCatalog(ctx, projects, create = null) {
           owner: owner.value,
           category: filter.value,
           sort: sort.value,
-          thumbnails: thumbs.input.checked,
-          grouped: grouped.input.checked,
-          preview: pane.input.checked,
-          width,
-          selected,
+          ...view.settings(),
         }),
       );
     } catch {}
-  }
-  function resize(value) {
-    width = Math.min(45, Math.max(23, Math.round(value)));
-    shell.style.setProperty("--catalog-preview-width", width + "%");
-    handle.setAttribute("aria-valuenow", String(width));
-    handle.setAttribute("aria-valuetext", width + "%");
-  }
-  handle.tabIndex = 0;
-  handle.setAttribute("role", "separator");
-  handle.setAttribute("aria-orientation", "vertical");
-  handle.setAttribute("aria-label", "Preview width");
-  handle.setAttribute("aria-valuemin", "23");
-  handle.setAttribute("aria-valuemax", "45");
-  resize(Number.isFinite(width) ? width : 28);
-  handle.onpointerdown = (event) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    handle.focus();
-    handle.setPointerCapture(event.pointerId);
-  };
-  handle.onpointermove = (event) => {
-    if (!handle.hasPointerCapture(event.pointerId)) return;
-    const rect = shell.getBoundingClientRect();
-    resize((100 * (rect.right - event.clientX)) / rect.width);
-  };
-  handle.onlostpointercapture = remember;
-  handle.onkeydown = (event) => {
-    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    event.preventDefault();
-    resize(width + (event.key === "ArrowLeft" ? 2 : -2));
-    remember();
-  };
-  pane.input.onchange = () => {
-    updatePreview();
-    remember();
-  };
-  function closePreview() {
-    pane.input.checked = false;
-    updatePreview();
-    remember();
-    pane.input.focus();
   }
   function open(project) {
     if (project.deletion_state) return showProjectDeletion(ctx, project);
@@ -319,19 +242,8 @@ export function projectCatalog(ctx, projects, create = null) {
     line.append(caption);
     return line;
   }
-  function updatePreview() {
-    const project = cards.get(selected)?.project;
-    const show = pane.input.checked && !!project;
-    shell.classList.toggle("project-catalog-split", show);
-    handle.hidden = preview.hidden = !show;
-    preview.replaceChildren();
-    preview.scrollTop = 0;
-    if (!show) return;
-    const header = node("div", "", "project-preview-heading"),
-      close = button("×", closePreview, { variant: "quiet", small: true }),
-      details = node("div", "", "project-preview-details");
-    close.setAttribute("aria-label", "Close preview");
-    header.append("Preview", close);
+  function preview(project) {
+    const details = node("div", "", "project-preview-details");
     const heading = node("h2"),
       number = openButton(project, projectNumber(project));
     heading.append(openButton(project, project.name));
@@ -353,19 +265,7 @@ export function projectCatalog(ctx, projects, create = null) {
         { variant: "primary" },
       ),
     );
-    preview.append(header, photo(project, true), details);
-  }
-  function choose(id, focus = null) {
-    const next = cards.get(id);
-    if (!next) return;
-    if (selected !== id) {
-      cards.get(selected)?.card.classList.remove("project-catalog-selected");
-      selected = id;
-      next.card.classList.add("project-catalog-selected");
-      updatePreview();
-      remember();
-    }
-    if (focus) next[focus].focus();
+    return [photo(project, true), details];
   }
   function addCard(project, container, tile) {
     const card = node(tile ? "article" : "tr", "", "ui-project-card"),
@@ -375,7 +275,7 @@ export function projectCatalog(ctx, projects, create = null) {
       number = openButton(project, projectNumber(project));
     card.dataset.catalogId = project.id;
     link.setAttribute("aria-label", "Open " + title(project));
-    if (thumbs.input.checked) main.append(photo(project));
+    if (view.thumbnails) main.append(photo(project));
     info.append(link);
     if (team) info.append(numberLine(tile ? number : null, project.owner_name));
     else if (tile) info.append(number);
@@ -396,27 +296,14 @@ export function projectCatalog(ctx, projects, create = null) {
         if (key.endsWith("_at")) td.title = description(project, key, true);
       }
     }
-    card.onclick = (e) => {
-      if (!e.target.closest("button")) choose(project.id, "link");
-    };
-    card.ondblclick = (e) => {
-      if (!e.target.closest("button")) open(project);
-    };
-    link.onfocus = number.onfocus = () => choose(project.id);
-    card.onkeydown = (e) => {
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
-      e.preventDefault();
-      const ids = [...cards.keys()];
-      const i =
-        e.key === "Home"
-          ? 0
-          : e.key === "End"
-            ? ids.length - 1
-            : ids.indexOf(project.id) + (e.key === "ArrowUp" ? -1 : 1);
-      choose(ids[i], e.target === number ? "number" : "link");
-    };
+    view.register(project.id, {
+      card,
+      link,
+      number,
+      open: () => open(project),
+      preview: () => preview(project),
+    });
     container.append(card);
-    cards.set(project.id, { card, project, link, number });
   }
   function createTable() {
     const table = node("table"),
@@ -478,9 +365,8 @@ export function projectCatalog(ctx, projects, create = null) {
         }),
         sort.value,
       ),
-      tiles = mode.select.value === "tiles";
-    cards = new Map();
-    list.dataset.view = mode.select.value;
+      tiles = view.tiles;
+    view.start();
     list.replaceChildren();
     clear.hidden = !(terms.length || (team && owner.value) || filter.value);
     clear.textContent = showingArchive
@@ -507,7 +393,7 @@ export function projectCatalog(ctx, projects, create = null) {
       );
     else {
       const content = tiles ? list : createTable();
-      const groups = grouped.input.checked
+      const groups = view.grouped
         ? Map.groupBy(results, category)
         : new Map([["", results]]);
       const ordered = [...groups.keys()];
@@ -521,46 +407,30 @@ export function projectCatalog(ctx, projects, create = null) {
             heading.colSpan = columns.length;
             content.insertRow().append(heading);
           }
-          const fold = button(
+          const fold = view.group(
+            name,
             name +
               " · " +
               rows.length +
               (rows.length === 1 ? " project · " : " projects · ") +
               count(rows),
-            () => {
-              if (collapsed.has(name)) collapsed.delete(name);
-              else collapsed.add(name);
-              const last = list.scrollTop;
-              render();
-              list.scrollTop = last;
-              [...list.querySelectorAll(".project-catalog-group")]
-                .find((b) => b.dataset.group === name)
-                ?.focus();
-            },
-            { variant: "quiet" },
           );
-          fold.dataset.group = name;
-          fold.classList.add("project-catalog-group");
-          fold.setAttribute("aria-expanded", String(!collapsed.has(name)));
           heading.append(fold);
         }
-        if (!collapsed.has(name))
+        if (!view.collapsed.has(name))
           for (const p of rows) addCard(p, content, tiles);
       }
     }
-    if (!cards.has(selected)) selected = cards.keys().next().value;
-    cards.get(selected)?.card.classList.add("project-catalog-selected");
-    updatePreview();
-    remember();
+    view.finish();
   }
   function changed() {
-    collapsed.clear();
+    view.collapsed.clear();
     render();
   }
   search.oninput = changed;
   visibility.onchange = changed;
-  owner.onchange = filter.onchange = grouped.input.onchange = changed;
-  sort.onchange = thumbs.input.onchange = render;
+  owner.onchange = filter.onchange = changed;
+  sort.onchange = render;
   render();
   return root;
 }

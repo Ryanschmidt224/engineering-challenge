@@ -16,6 +16,24 @@ import { configuredOwner } from "./website-settings.js";
 
 const visible = `p.owner_id=? AND p.restore_job_id IS NULL
   AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`;
+// Follow the part gallery in index order (photos before legacy pictures).
+// A copied Workshop selection is a private project file, even after the source
+// listing changes. CROSS JOIN walks the short document list first so each file
+// uses a primary-key lookup instead of scanning the project's full file list.
+const displayable = `f.state='ready' AND f.content_type IN
+  ('image/jpeg','image/png','image/webp','image/gif','image/avif')`;
+const partCover = `CASE WHEN l.source_item_id IS NULL THEN coalesce(
+  (SELECT m.file_id FROM engine_media m
+   JOIN engine_files f ON f.project_id=m.project_id AND f.id=m.file_id
+   WHERE m.project_id=i.project_id AND m.item_id=i.id
+     AND m.role IN ('photo','picture') AND m.active=1 AND ${displayable}
+   ORDER BY m.role,m.sort_order,m.id LIMIT 1),
+  CASE WHEN s.snapshot IS NOT NULL THEN
+    (SELECT f.id FROM json_each(s.snapshot,'$.documents') d CROSS JOIN engine_files f
+     WHERE d.type='object' AND json_extract(d.value,'$.kind')='photo'
+       AND f.project_id=i.project_id AND f.id=json_extract(d.value,'$.file_id') AND ${displayable}
+     ORDER BY d.key LIMIT 1)
+  END) END AS cover_file_id`;
 const projectsSQL = `SELECT p.id,p.name,p.revision,p.prefix,p.digits,n.project_number,
   (SELECT archived_at FROM engine_project_archives a WHERE a.project_id=p.id) AS archived_at,
   EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id) AS space
@@ -82,7 +100,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id AND e.item_id=i.id AND e.type='part_release_imported') AS imported,
       ${
         sources
-          ? `s.product_id,s.family_id,
+          ? `s.product_id,s.family_id,${partCover},
         coalesce(json_extract(i.fields,'$.manufacturer'),'') AS manufacturer,
         coalesce(json_extract(i.fields,'$.mpn'),'') AS mpn,`
           : ""
@@ -120,7 +138,9 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     for (const row of definitions.results)
       if (row.library_product_id && !row.source_item_id)
         local.add(row.library_product_id);
-    for (const { hasSource, ...product } of extra.shift().results) {
+    const products = extra.shift().results;
+    for (const { hasSource, attachment_id, ...product } of products) {
+      if (attachment_id) product.coverAttachmentId = attachment_id;
       product.workshopListed = !!product.workshopListed;
       if (!hasSource || local.has(product.productId))
         product.membershipRevision =
@@ -156,6 +176,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       imported,
       product_id,
       family_id,
+      cover_file_id,
       library_product_id,
       ...item
     } = row;
@@ -208,6 +229,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     items.set(key(item.projectId, id), {
       ...item,
       itemId: id,
+      ...(cover_file_id && { coverFileId: cover_file_id }),
       ...(changes.has(key(item.projectId, id)) && {
         changeCounts: changes.get(key(item.projectId, id)),
       }),

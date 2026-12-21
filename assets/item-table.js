@@ -1,4 +1,5 @@
 import { canAssignOwner, ownerControl, ownerPart } from "./item-owners.js";
+import { itemPhoto, partPreview } from "./item-view.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import { placementHref } from "./part-links.js";
@@ -24,8 +25,9 @@ function link(text, href) {
 function locations(row, ctx) {
   if (!row.item.uses.length) return el("span", "No project", "muted");
   const panel = el("details"),
-    summary = el("summary", row.where);
-  summary.title = "Show project requirements and revisions";
+    summary = el("summary");
+  summary.append(el("span", row.where));
+  summary.title = row.where + " · Show project requirements and revisions";
   panel.open = ctx.expanded;
   panel.append(summary);
   for (const use of row.item.uses) {
@@ -101,10 +103,11 @@ function addButton(item, ctx) {
 
 function renderRow(row, ctx, columns) {
   const { item } = row;
-  const tr = el("tr");
+  const tile = ctx.view.tiles;
+  const card = el(tile ? "article" : "tr");
   const cells = new Map();
   for (const [key] of columns) {
-    const cell = tr.insertCell();
+    const cell = tile ? el("div") : card.insertCell();
     cell.dataset.field = key;
     cells.set(key, cell);
     if (key === "owner" || key === "mfg") {
@@ -196,39 +199,67 @@ function renderRow(row, ctx, columns) {
         ? "On hand in inventory"
         : "Inventory not tracked";
   }
-  // Use the existing first visible field so saved widths, resizing and the
-  // mobile pinned column apply exactly as they do outside selection mode.
-  if (ctx.bulk.active) {
-    const box = ctx.bulk.checkbox(item, ownerPart(item));
-    if (box) {
-      const cell = tr.cells[0];
-      const choice = el("div", "", "item-choice");
+  const add = ctx.bulk.active ? null : addButton(item, ctx);
+  const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));
+  const thumb = ctx.view.thumbnails && itemPhoto(item);
+  const nameLink = name?.querySelector("a");
+  const numberLink = number?.querySelector("a");
+  if (where) where.append(locations(row, ctx));
+  if (tile) {
+    // Use the very same owner controls, placement links and bulk checkboxes.
+    // The user's chosen columns also determine the fields on each tile.
+    card.className = "ui-project-card";
+    const title = el("div", "", "item-tile-title"),
+      identity = el("div");
+    if (name) identity.append(name);
+    if (number) identity.append(number);
+    if (box) title.append(box);
+    title.append(identity);
+    if (add) title.append(add);
+    if (thumb) card.append(thumb);
+    card.append(title);
+    const metadata = el("dl");
+    for (const [key, label] of columns) {
+      if (key === "name" || key === "number") continue;
+      const value = el("dd");
+      value.append(cells.get(key));
+      metadata.append(el("dt", label), value);
+    }
+    if (metadata.childElementCount) card.append(metadata);
+  } else {
+    function wrap(cell, style, before, after) {
+      const group = el("div", "", style);
       const content = el("div");
       content.append(...cell.childNodes);
-      choice.append(box, content);
-      cell.append(choice);
+      if (before) group.append(before);
+      group.append(content);
+      if (after) group.append(after);
+      cell.append(group);
     }
+    if (thumb) wrap(name || number, "project-catalog-project", thumb);
+    if (box) wrap(card.cells[0], "item-choice", box);
+    if (add) wrap(where || card.lastElementChild, "item-usage", null, add);
   }
-  const add = ctx.bulk.active ? null : addButton(item, ctx);
-  if (where || add) {
-    const host = where || tr.lastElementChild;
-    const usage = el("div", "", "item-usage");
-    if (where) usage.append(locations(row, ctx));
-    else {
-      const content = el("div");
-      content.append(...host.childNodes);
-      usage.append(content);
-    }
-    if (add) usage.append(add);
-    host.append(usage);
-  }
-  return tr;
+  const id = item.partId
+    ? "part:" + item.partId
+    : product
+      ? "product:" + item.productId
+      : item.projectId + "/" + item.itemId;
+  card.dataset.catalogId = id;
+  ctx.view.register(id, {
+    card,
+    link: nameLink,
+    number: numberLink,
+    open: () => location.assign(href),
+    preview: () => partPreview(row, ctx),
+  });
+  return card;
 }
 
 export function createItemTable(
   head,
   body,
-  { onSort, column, descending, columns, sizing },
+  { onSort, column, descending, columns, sizing, tiles },
 ) {
   let active = columns.some(([key]) => key === column) ? column : columns[0][0];
   let reverse = active === column && !!descending;
@@ -263,24 +294,67 @@ export function createItemTable(
       else th.removeAttribute("aria-sort");
     }
     if (active) sortDirectory(rows, active, reverse);
+    const { view } = ctx;
+    view.start();
+    const table = body.closest("table");
+    table.hidden = view.tiles;
+    tiles.hidden = !view.tiles;
+    const content = view.tiles ? tiles : body;
     body.replaceChildren();
-    function more(start) {
-      const slice = rows.slice(start, start + (start ? 100 : ctx.pageSize));
-      body.append(...slice.map((row) => renderRow(row, ctx, columns)));
-      const next = start + slice.length;
-      if (next >= rows.length) return;
-      const row = body.insertRow(),
-        cell = row.insertCell(),
-        button = el("button", "Show more items", "ui-button");
-      button.type = "button";
-      button.onclick = () => {
-        row.remove();
-        more(next);
-        body.rows[next].querySelector("input, a, button, select")?.focus();
-      };
-      cell.colSpan = columns.length;
-      cell.append(button);
+    tiles.replaceChildren();
+    const groups = view.grouped
+      ? Map.groupBy(rows, (row) => row.type)
+      : new Map([["", rows]]);
+    const names = [...groups.keys()];
+    if (active !== "type") names.sort((a, b) => a.localeCompare(b));
+    // Page the visible rows, keeping each heading and its full count intact
+    // when a group spans multiple pages. Folding a group frees those slots.
+    let remaining = ctx.pageSize;
+    for (const name of names) {
+      const members = groups.get(name);
+      if (name) {
+        const heading = el(view.tiles ? "div" : "th");
+        if (view.tiles) content.append(heading);
+        else {
+          heading.colSpan = columns.length;
+          body.insertRow().append(heading);
+        }
+        heading.append(
+          view.group(
+            name,
+            name +
+              " · " +
+              members.length +
+              (members.length === 1 ? " item" : " items"),
+          ),
+        );
+      }
+      if (view.collapsed.has(name)) continue;
+      const slice = members.slice(0, remaining);
+      content.append(...slice.map((row) => renderRow(row, ctx, columns)));
+      remaining -= slice.length;
+      if (
+        slice.length < members.length ||
+        (!remaining && names.at(-1) !== name)
+      ) {
+        const more = el("button", "Show more items", "ui-button");
+        more.type = "button";
+        const container = view.tiles
+          ? el("div")
+          : body.insertRow().insertCell();
+        if (view.tiles) content.append(container);
+        else container.colSpan = columns.length;
+        container.append(more);
+        more.onclick = () => {
+          ctx.showMore(ctx.pageSize + 100);
+          content
+            .querySelectorAll("[data-catalog-id]")
+            [ctx.pageSize]?.querySelector("input, a, button, select")
+            ?.focus();
+        };
+        break;
+      }
     }
-    more(0);
+    view.finish();
   };
 }

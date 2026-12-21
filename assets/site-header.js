@@ -100,7 +100,7 @@ function sectionNavigation(page) {
   if (parent === "orders") {
     nav.hidden = true;
     function showSections() {
-      const features = featureVisibility();
+      const features = featureVisibility({});
       for (const [id, , , feature] of orders)
         links.get(id).hidden =
           !features[feature] ||
@@ -173,7 +173,7 @@ export function initSiteHeader() {
       inventoryLinks.push(item);
   }
   function showInventory() {
-    const { inventory, purchasing, team, production } = featureVisibility();
+    const { inventory, purchasing, team, production } = featureVisibility({});
     const demand = inventory && production;
     for (const link of inventoryLinks) {
       if (link.dataset.page === "orders") {

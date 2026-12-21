@@ -86,3 +86,83 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   ).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("Only core tabs are visible while a new page waits for its actual workspace settings", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1&simple=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: baseURL, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const core = ["Parts", "Projects", "Knowledge"];
+  const nav = page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link");
+  const settings = "/api/project-engine/settings";
+  const initial = await (await context.request.get(settings)).json();
+  for (const destination of ["Parts", "Projects", "Knowledge", "Parts"]) {
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const delayed = async (route) => {
+      await pending;
+      await route.continue();
+    };
+    await page.route("**" + settings, delayed);
+    const requested = page.waitForRequest(
+      (r) => new URL(r.url()).pathname === settings,
+    );
+    const ready = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === settings,
+    );
+    try {
+      if (page.url() === "about:blank")
+        await page.goto("/items.html", { waitUntil: "domcontentloaded" });
+      else await nav.filter({ hasText: destination }).click();
+      await requested;
+      await expect(nav.first()).toBeVisible();
+      // Check the real in-flight state without waiting for a final render.
+      expect(await nav.allTextContents()).toEqual(core);
+    } finally {
+      release();
+    }
+    expect((await ready).ok()).toBe(true);
+    await page.unroute("**" + settings, delayed);
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-production",
+      "off",
+    );
+    await expect(nav).toHaveText(core);
+  }
+  const result = await context.request.patch(settings, {
+    headers: { origin: baseURL },
+    data: {
+      expectedRevision: initial.revision,
+      value: {
+        ...initial,
+        showInventory: true,
+        showPurchasing: true,
+        showProduction: true,
+        showTeam: true,
+        automaticReplenishment: true,
+      },
+    },
+  });
+  expect(result.ok(), await result.text()).toBe(true);
+  await page.reload();
+  await expect(nav).toHaveText([
+    "Orders",
+    "Parts",
+    "Projects",
+    "Manufacturing",
+    "My Work",
+    "Knowledge",
+  ]);
+});
