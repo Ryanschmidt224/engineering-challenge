@@ -295,8 +295,12 @@ export async function guardWork(
   revisions,
 ) {
   const { action } = command;
+  const issuing = action === "workMaterial" && command.kind === "consume";
   let targets;
-  if (["advanceWorkOrder", "claim", "cancelWorkOrder"].includes(action))
+  if (
+    issuing ||
+    ["advanceWorkOrder", "claim", "cancelWorkOrder"].includes(action)
+  )
     targets = [command];
   else if (action === "advanceBatch")
     targets = command.batchIds.map((batchId) => ({ batchId }));
@@ -323,6 +327,13 @@ export async function guardWork(
     if (!before) fail("Refresh and review the current job.");
     jobs.set(id, JSON.parse(before));
   }
+  if (issuing)
+    await validateRouteSources(
+      db,
+      identity.ownerId,
+      [...jobs.values()],
+      revisions,
+    );
   await decorateWork(
     db,
     identity.ownerId,
@@ -335,8 +346,10 @@ export async function guardWork(
       if (job.revisionHold?.blocked) fail(decisionMessage);
       continue;
     }
+    // Material leaves stock against the current step. A caller cannot
+    // substitute a later, approved step to sidestep a production hold.
     const step = workOrderId
-      ? job.operations.find((op) => op.id === opId)
+      ? job.operations.find(issuing ? pending : (op) => op.id === opId)
       : job;
     if (!step || !open(job)) fail("Refresh and review the current job.");
     if (step.reviewHold)
@@ -348,7 +361,7 @@ export async function guardWork(
     if (!workOrderId) continue;
     const actual = state.workOrders
       .find((row) => row.id === workOrderId)
-      .operations.find((op) => op.id === opId);
+      .operations.find((op) => op.id === step.id);
     if (actual.awaitingApproval && !step.awaitingApproval) {
       // Freeze the first approval in the job, retaining any handoff just made.
       actual.details = step.details;

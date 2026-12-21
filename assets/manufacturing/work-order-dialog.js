@@ -16,6 +16,7 @@ import { action, cell, edit, field, select } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { renderRoutePO } from "./route-po.js";
 import { linkedOrder } from "./route-po-model.js";
+import { workMaterials } from "./work-materials.js";
 import { setupWindow } from "./traveler.js";
 import { operationStatus, resolveEntry } from "./workflow.js";
 
@@ -32,6 +33,7 @@ const member = (team, op) =>
 const source = (team, op) => resolveEntry(team.vendors, op.vendorId, op.vendor);
 const general = "General";
 const purchase = "Purchase order";
+const materials = "Materials";
 
 function property(parent, label, value) {
   const row = node("div", "", "mfg-property");
@@ -267,12 +269,13 @@ export function openWorkOrder({
   state,
   order,
   operationId,
+  materialStockId = null,
   change,
   refresh,
 }) {
   const workOrderId = order.id;
   let selected = operationId || (current(order) || order.operations[0]).id;
-  let page = general,
+  let page = materialStockId !== null ? materials : general,
     pending = false,
     dirty = false,
     confirming = false;
@@ -424,7 +427,12 @@ export function openWorkOrder({
     const closed = !!(order.completedAt || order.cancelledAt);
     const phase = operationStatus(ops, op);
     const { inventory, purchasing } = featureVisibility();
-    if (!purchasing && page === purchase) page = general;
+    const reserved = inventory && order.materials?.some((row) => row.reserved);
+    if (
+      (!purchasing && page === purchase) ||
+      (!inventory && page === materials)
+    )
+      page = general;
     const editable = !closed && phase.bucket !== "completed";
     const person = member(state.team, op),
       vendor = source(state.team, op);
@@ -499,6 +507,7 @@ export function openWorkOrder({
       pages.append(control);
     }
     tab(general);
+    if (inventory) tab(materials);
     if (outside && purchasing) tab(purchase);
     for (const [i, setup] of (op.setups || []).entries())
       tab("Setup " + (i + 1), setup.id);
@@ -539,6 +548,9 @@ export function openWorkOrder({
             order.unit +
             (inventory && order.stockId ? " added to stock · " : " good · ") +
             stamp(order.completedAt);
+    } else if (page === materials) {
+      hint.textContent =
+        "Record use first. Finishing the order releases unused reservations.";
     } else if (op !== active) {
       hint.append(
         "Current operation ",
@@ -574,7 +586,11 @@ export function openWorkOrder({
           node("span", order.unit + (order.stockId ? " to stock" : "")),
         );
         footer.insertBefore(label, done);
-        hint.textContent = "Last operation";
+        if (reserved) {
+          hint.classList.add("wo-confirmation");
+          hint.textContent =
+            "Record use in Materials first. Completion releases unused reservations.";
+        } else hint.textContent = "Last operation";
       } else {
         hint.textContent =
           "Next · " + next.title + " · " + entries[ops.indexOf(next)].owner;
@@ -626,7 +642,8 @@ export function openWorkOrder({
           "?" +
           (inventory && order.stockId
             ? " No finished parts will be added to stock."
-            : ""),
+            : "") +
+          (reserved ? " Unused reservations will be released." : ""),
         "mfg-hint wo-confirmation",
       );
       footer.replaceChildren(explanation, keep, confirm);
@@ -648,7 +665,7 @@ export function openWorkOrder({
       );
       form.querySelector("select").focus();
     }
-    if (op.reviewHold && !needsDecision(order, op)) {
+    if (page !== materials && op.reviewHold && !needsDecision(order, op)) {
       const notice = node("div", "", "wo-decision");
       const actions = node("div", "", "wo-inline");
       actions.append(
@@ -661,7 +678,27 @@ export function openWorkOrder({
       sheet.append(notice);
       if (op === active) hint.textContent = "On hold · Review required";
     }
-    if (page === purchase) {
+    if (page === materials) {
+      workMaterials(sheet, {
+        state,
+        order,
+        active,
+        stockId: materialStockId,
+        start() {
+          if (!canLeave()) return false;
+          dirty = true;
+          dialog.dataset.unsavedPageEdit = "";
+          clearNotice();
+          return true;
+        },
+        save(command) {
+          materialStockId = command.stockId;
+          return submit({ action: "workMaterial", workOrderId, ...command });
+        },
+        cancel: draw,
+        refresh: () => submit(null),
+      });
+    } else if (page === purchase) {
       const container = node("div", "", "wo-purchase");
       sheet.append(container);
       if ((editable && !op.reviewHold) || linked) {

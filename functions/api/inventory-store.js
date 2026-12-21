@@ -6,6 +6,8 @@ import {
   guardPartKeys,
   partAliasesQuery,
 } from "./inventory-parts.js";
+import { reconcileMaterials } from "./work-materials.js";
+import { reconcileLocations } from "./stock-locations.js";
 import { decorateWork, guardWork } from "./work-holds.js";
 import { stockAliasesQuery } from "./inventory-source.js";
 import { routeSync } from "./route-sync.js";
@@ -214,6 +216,13 @@ export async function commitInventory(db, identity, body, apply) {
   let result, sync;
   try {
     result = { ...(await apply(data, command, now, revisions)), revision };
+    const actor = {
+      actorName:
+        identity.directory?.people?.find((p) => p.id === identity.personId)
+          ?.name || "Owner",
+    };
+    reconcileMaterials(data, command, actor, now);
+    reconcileLocations(data, command, actor, now, snapshot);
     attachPartKeys(data);
     if (command.action === "startBatch") {
       const batch = data.batches.find((b) => b.id === result.batchId);

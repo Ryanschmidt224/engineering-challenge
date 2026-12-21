@@ -80,8 +80,7 @@ export function stockForDisplay(state, source) {
   if (!state.stockAliases && !state.partAliases && !source.partId)
     return matchStock(state, source);
   const unit = unitKey(source.unit);
-  let onHand = 0,
-    onOrder = 0;
+  const totals = { onHand: 0, onOrder: 0, reserved: 0, inProduction: 0 };
   const items = state.items.filter(
     (item) =>
       !item.archived &&
@@ -90,10 +89,12 @@ export function stockForDisplay(state, source) {
   );
   if (items.length < 2) return items[0];
   for (const item of items) {
-    onHand += Math.round(item.onHand * 10000);
-    onOrder += Math.round((item.onOrder || 0) * 10000);
+    for (const field of Object.keys(totals))
+      totals[field] += Math.round((item[field] || 0) * 10000);
   }
-  return { onHand: onHand / 10000, onOrder: onOrder / 10000, items };
+  const available = (totals.onHand - totals.reserved) / 10000;
+  for (const field of Object.keys(totals)) totals[field] /= 10000;
+  return { ...totals, available, items };
 }
 
 async function request(query, body) {
@@ -141,7 +142,8 @@ export function getWorkflow(projectId) {
   if (projectId) query.set("project", projectId);
   return request("?" + query);
 }
-export function getInventory({ includeSource = true } = {}) {
+export function getInventory({ includeSource = true, planning = false } = {}) {
+  if (planning) return request("?view=planning");
   const url = new URL(location.href),
     query = new URLSearchParams();
   if (/^\/inventory(?:\.html|\/)?$/.test(url.pathname)) {

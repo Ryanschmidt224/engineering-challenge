@@ -1,7 +1,14 @@
 import { getInventory, stockForDisplay } from "./inventory-client.js";
 import { node } from "./workshop-ui.js";
 
-export const stockColumns = ["On hand", "On order", "Shortage"];
+export const stockColumns = [
+  "On hand",
+  "Reserved",
+  "Available",
+  "On order",
+  "In production",
+  "Shortage",
+];
 
 export function inventoryLink(projectId, row) {
   const link = node("a", "Inventory"),
@@ -18,13 +25,18 @@ export function inventoryLink(projectId, row) {
 
 // The same physical stock can appear on more than one BOM row. No display
 // calculation reserves stock or deducts it from a later row.
-export function stockQuantities(required, { onHand = 0, onOrder = 0 } = {}) {
+export function stockQuantities(
+  required,
+  { onHand = 0, reserved = 0, inProduction = 0, onOrder = 0 } = {},
+) {
   // Stock uses four decimal places. Preserve finer BOM quantities while
   // avoiding a false shortage from e.g. 0.1 + 0.2 units of demand.
   const scale = 10000,
     demand = required * scale,
     whole = Math.round(demand),
-    available = Math.round(onHand * scale) + Math.round(onOrder * scale),
+    free = Math.round(onHand * scale) - Math.round(reserved * scale),
+    available =
+      free + Math.round(onOrder * scale) + Math.round(inProduction * scale),
     shortage =
       Number.isSafeInteger(whole) &&
       Math.abs(demand - whole) <= Number.EPSILON * demand * 4
@@ -32,6 +44,9 @@ export function stockQuantities(required, { onHand = 0, onOrder = 0 } = {}) {
         : required - available / scale;
   return {
     "On hand": onHand,
+    Reserved: reserved,
+    Available: free / scale,
+    "In production": inProduction,
     "On order": onOrder,
     Shortage: Math.max(0, shortage),
   };
@@ -48,7 +63,9 @@ export function bomInventory(projectId, { purchasing }) {
     }),
     visible = new Map();
   status.setAttribute("role", "status");
-  note.append(status, refresh);
+  const plan = node("a", "Plan supply across projects");
+  plan.href = "/inventory.html#planning";
+  note.append(status, plan, refresh);
   let columns = [],
     lookup = null,
     loading = false,
@@ -60,7 +77,7 @@ export function bomInventory(projectId, { purchasing }) {
       lookup &&
       stockQuantities(
         row.quantity,
-        purchasing ? item : { onHand: item?.onHand },
+        purchasing ? item : { ...item, onOrder: 0 },
       );
     for (const [label, cell] of Object.entries(cells)) {
       const value = values?.[label];
@@ -86,9 +103,10 @@ export function bomInventory(projectId, { purchasing }) {
         ? "Loading inventory…"
         : (columns.includes("Shortage")
             ? purchasing
-              ? "Row shortage = required − on hand − on order (minimum 0). "
-              : "Row shortage = required − on hand (minimum 0). "
-            : "Stock is shown per row and unit. ") + "No stock is reserved.";
+              ? "Row shortage subtracts available stock, orders and production. "
+              : "Row shortage subtracts available stock and production. "
+            : "Stock is shown per row and unit. ") +
+          "Viewing this BOM does not reserve stock.";
     refresh.textContent = failed ? "Retry" : "Refresh";
     refresh.setAttribute("aria-label", refresh.textContent + " inventory");
     refresh.disabled = loading;

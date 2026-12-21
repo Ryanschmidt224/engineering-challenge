@@ -1,0 +1,85 @@
+.planning-filters {
+  margin-top: var(--space-3);
+}
+.planning-filters > .ui-control {
+  flex: 1 1 12rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 24rem;
+}
+.planning-table th:first-child {
+  width: 24%;
+}
+.planning-table th:last-child {
+  width: 12rem;
+}
+.planning-table :is(th, td):not(:first-child, :last-child) {
+  text-align: end;
+}
+.planning-table .planning-item {
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  text-align: start;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.planning-item::before {
+  content: "";
+  flex: none;
+  height: 0.42rem;
+  width: 0.42rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.planning-item[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.planning-table .planning-breakdown[hidden] {
+  display: none;
+}
+.planning-next {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+.planning-breakdown td {
+  background: var(--color-surface-muted);
+}
+.planning-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-2);
+}
+.planning-detail section > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+.planning-detail strong {
+  text-align: end;
+}
+@media (max-width: 1024px) {
+  .planning-table td:first-child,
+  .planning-table td:last-child {
+    grid-column: 1/-1;
+  }
+  .planning-table td:is(:first-child, :last-child)::before {
+    display: none;
+  }
+  .planning-table :is(th, td):not(:first-child, :last-child) {
+    text-align: start;
+  }
+  .planning-table .planning-breakdown {
+    padding: 0;
+  }
+  .planning-next {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}

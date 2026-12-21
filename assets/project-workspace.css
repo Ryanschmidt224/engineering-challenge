@@ -697,6 +697,9 @@
   :is(
     [data-column="Total quantity"],
     [data-column="On hand"],
+    [data-column="Reserved"],
+    [data-column="Available"],
+    [data-column="In production"],
     [data-column="On order"],
     [data-column="Shortage"]
   ) {
@@ -706,6 +709,9 @@
   td:is(
     [data-column="Total quantity"],
     [data-column="On hand"],
+    [data-column="Reserved"],
+    [data-column="Available"],
+    [data-column="In production"],
     [data-column="On order"],
     [data-column="Shortage"]
   ) {

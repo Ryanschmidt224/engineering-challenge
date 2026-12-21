@@ -3,10 +3,34 @@
 ## Start with stock
 
 - Open **Inventory → Stock** to add an item, opening count, unit, shelf or bin, preferred vendor, unit price and minimum stock. Only the name and unit are required for a new manual item.
-- For a project part or Workshop product, start with its **Inventory** link. This keeps the stock attached to the right item. A Workshop product can share a stock balance across projects. Custom parts use project plus part identity. Different units have separate balances. The SKU is a label and must be unique if supplied.
-- The BOM offers **On hand**, **On order** and **Shortage** in Columns. A row shows the quantity still needed after subtracting on-hand stock and outstanding orders, with zero as the minimum. Each row uses the full matching balance. No quantity is reserved, allocated across projects or automatically issued.
+- For a project part or Workshop product, start with its **Inventory** link. This keeps the stock attached to the right item. Project placements of the same company part or Workshop product can share a stock balance. A pinned product keeps its own selection. Different units have separate balances. The SKU is a label and must be unique if supplied.
+- The project BOM offers **On hand**, **Reserved**, **Available**, **On order**, **In production** and **Shortage** in Columns. Row shortage subtracts available stock, outstanding orders and work in production from that row’s quantity. Each row is a separate estimate. Use **Plan supply** for the combined requirement.
 - The low-stock filter compares physical stock to the minimum, including equality. Use **Adjust stock** to record issues, returns and corrections with a reason. A count cannot go below zero. Click the item name to see each change, its date and actor, the resulting balance and linked orders.
 - Archive an item when empty and free of open orders. Its history stays available. A unit cannot change after a movement or purchase order.
+
+## Plan supply across projects
+
+Open **Parts → Inventory → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All items** to include covered needs.
+
+- Each open physical part placement contributes its quantity multiplied by its parent quantities. A completed or removed assembly closes that branch. Archived projects, tools and nonphysical items are excluded. Project demand describes the current build. Mark placements complete when their demand ends.
+- Add remaining work order inputs and any other committed demand. Enter these only for quantities additional to the project BOM. A reservation is part of its work order requirement and counts once.
+- Subtract on-hand stock, outstanding purchase quantities and open production once for each source and unit. For example, two projects needing 10 pieces each with 10 in stock leave a shortage of 10. Hiding purchasing omits purchase quantities from the estimate.
+- **Make** opens a work order with the shortage filled in. Check the setup, quantity and holds before releasing. A changed shortage requires a fresh review. **Draft PO** opens a proposed order. Draft quantities reduce the suggested purchase to avoid duplicate drafts. Only placed orders count as incoming. Nothing is ordered or sent by opening the plan.
+- Use **Add stock item** to connect an untracked project part. Check the source for an unresolved supply type or multiple historical stock records. Viewing a plan never merges balances or writes a reservation.
+
+## Reserve and consume materials
+
+Open a work order in **Manufacturing → Materials**. Use **Add material** for each stock input and enter the total quantity for this job. Existing jobs need no setup to keep running.
+
+1. **Reserve** sets aside available stock for the job across its bins. Other jobs cannot reserve it. On hand stays the same.
+2. **Consume** posts the actual use from the selected bin and reduces both on-hand and reserved quantities. A revision hold on the current step blocks consumption. **Release** makes unused material available again. Reduce the required quantity separately if demand changed.
+3. Record use before finishing. Completion, cancellation or scrap releases any unused reservation. Stock already consumed remains issued. Open the stock item or work order to review its history.
+
+**Available** is physically on hand less all open reservations. **Projected** adds incoming finished supply and subtracts remaining job requirements and separate commitments. **Order shortages** covers the latter demand. **Plan supply** also includes project demand.
+
+## Track bins
+
+Each existing location starts with the full recorded balance. Use **Transfer stock** to move all or part of it. Choose the location when adjusting counts. Negative adjustments must leave enough stock for all reservations and cannot overdraw a bin. Transfers keep the stock total unchanged and record both resulting bin counts. Ordinary receipts and completed jobs go to the default location. A batch putaway uses its named destination.
 
 ## Place and receive orders
 
@@ -43,4 +67,4 @@ The owner manages invitations and approvals. Vendor messages and approvals leave
 
 The owner-scoped D1 tables are created on the first inventory change. Reads never seed quantities. One atomic database batch updates the PO, stock movements, balances, revision and command receipt. Reusing a request ID with the same input is safe after a lost response. A conflicting edit requires a refresh and review.
 
-The shared inventory and PO ledger belongs to whole-site backups. Restoring a single project cannot duplicate stock or purchase orders. A copy retains its Workshop links, while its custom part identities belong to the new project.
+The shared inventory and PO ledger belongs to whole-site backups. Work order material histories, location balances and movement details use the existing ledger records. After the first reservation or transfer, use a compatible Worker for any rollback so these balances remain enforced. Restoring a single project cannot duplicate stock or purchase orders. A copy retains its Workshop links, while its custom part identities belong to the new project.

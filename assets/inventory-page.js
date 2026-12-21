@@ -9,6 +9,7 @@ import {
   changeInventory,
   stockForLink,
 } from "./inventory-client.js";
+import { renderPlanning } from "./supply-planning.js";
 import { renderStock } from "./inventory-stock.js";
 import { renderOrders } from "./purchase-orders.js";
 
@@ -49,6 +50,8 @@ function selection() {
   const url = new URL(location.href);
   const orderId = features.purchasing && url.searchParams.get("order");
   const stockId = features.inventory && url.searchParams.get("stock");
+  if (features.inventory && url.hash === "#planning")
+    return { tab: "planning" };
   return {
     tab:
       !features.inventory ||
@@ -66,10 +69,18 @@ function render(extra = {}) {
   const { tab, orderId, stockId } = selection();
   setPartsSection(tab === "orders" ? "orders" : "inventory");
   document.title =
-    (tab === "orders" ? "Purchase orders" : "Inventory") +
-    " · Parts — Building Schmidt";
+    (tab === "orders"
+      ? "Purchase orders"
+      : tab === "planning"
+        ? "Supply planning"
+        : "Inventory") + " · Parts — Building Schmidt";
   orders.hidden = tab !== "orders";
-  stock.hidden = tab !== "stock";
+  stock.hidden = tab === "orders";
+  if (tab === "planning" && !state?.planning) {
+    stock.replaceChildren();
+    if (!reading && !saving) void refresh();
+    return;
+  }
   if (!state) return;
   // Bind a write to the state used to open its editor, even after a refresh.
   const snapshot = state;
@@ -82,7 +93,8 @@ function render(extra = {}) {
     save: (command) => save(snapshot, command),
     openOrder: (id) => navigate("orders", id),
     openStock: (id) => navigate("stock", id),
-    reorder: (id) => navigate("orders", null, { stockId: id, newOrder: true }),
+    reorder: (id, quantity) =>
+      navigate("orders", null, { stockId: id, newOrder: true, quantity }),
     async refreshTeam() {
       const team = await getTeam();
       if (state === snapshot) state.team = team;
@@ -90,6 +102,7 @@ function render(extra = {}) {
     },
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
+  else if (tab === "planning") renderPlanning(stock, context);
   else renderStock(stock, context, { stockId, ...extra });
 }
 
@@ -125,7 +138,11 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   navigate(link.dataset.section === "inventory" ? "stock" : "orders");
 });
-window.addEventListener("popstate", () => render());
+window.addEventListener("popstate", () => {
+  if (!features) return;
+  if (selection().tab === "planning" && state) delete state.planning;
+  render();
+});
 
 function syncVisibility() {
   const next = featureVisibility();
@@ -173,13 +190,20 @@ async function refresh() {
   if (saving || reading) return state;
   refreshButton.disabled = reading = true;
   error.replaceChildren();
+  const loadingPlan = selection().tab === "planning";
   const finish = beginActivity(
     refreshButton,
-    selection().tab === "stock" ? "Loading inventory…" : "Loading orders…",
+    selection().tab === "orders" ? "Loading orders…" : "Loading inventory…",
   );
   try {
     const requested = location.href;
-    state = await getInventory({ includeSource: selection().tab === "stock" });
+    const tab = selection().tab;
+    state = await getInventory({
+      includeSource: tab === "stock",
+      planning: tab === "planning",
+    });
+    if (tab === "planning" && !Array.isArray(state.planning))
+      throw Error("Supply planning could not load. Refresh and try again.");
     const { source } = state;
     // A slow stock lookup must not steal focus after the user switches pages.
     if (source && requested === location.href && selection().tab === "stock") {
@@ -197,6 +221,13 @@ async function refresh() {
     refreshButton.disabled = reading = false;
     finish();
     syncVisibility();
+    if (
+      !loadingPlan &&
+      selection().tab === "planning" &&
+      !state?.planning &&
+      !error.textContent
+    )
+      void refresh();
   }
 }
 

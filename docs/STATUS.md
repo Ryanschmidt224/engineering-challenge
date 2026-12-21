@@ -2,6 +2,8 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**Parts → Inventory → [Plan supply](INVENTORY.md#plan-supply-across-projects)** combines open project quantities, work order inputs and commitments against shared stock, purchase orders and production. Review shortages before starting a job or drafting a PO. Work orders now support reservations and actual issues through **Materials**. Inventory records quantities by location. The project BOM still shows individual row estimates.
+
 **My Work → [Revision Reviews](PART_RELEASES.md#review-a-manufacturing-operation)** lists the changes since each operation’s last approval. A deferred review returns when a job opens. Shop instructions can advance independently. A newer design requires a recorded decision on affected work already in production.
 
 [Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **My Work → Questions** or **My Work → Change requests**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
