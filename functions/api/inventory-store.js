@@ -147,6 +147,9 @@ export async function loadInventory(db, ownerId, view = "all") {
       data[bucket].push(row);
     }
   }
+  // A restored database can assign new rowids in primary-key order.
+  // Display the original stock timeline without rewriting its evidence.
+  data.movements.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   attachPartKeys(data);
   if (view === "tasks") await decorateWork(db, ownerId, data);
   return data;

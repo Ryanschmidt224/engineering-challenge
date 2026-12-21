@@ -291,3 +291,29 @@ test("receipts, putaway and material issues share the same location accounting w
     [7, 7, 0],
   );
 });
+
+test("stock history follows recorded times when restore changes physical row order", async (t) => {
+  const { db, write, read, itemId } = await setup(t);
+  await write({ ...move, itemId, fromLocation: "Store", quantity: 4 });
+  await write({
+    action: "adjust",
+    itemId,
+    location: "Mill rack",
+    delta: -2,
+    reason: "Issue",
+  });
+  db.sqlite.exec(`UPDATE inventory_records
+ SET payload=json_set(payload,'$.at',strftime('%Y-%m-%dT%H:%M:%fZ','2026-01-01','+'||rowid||' seconds'))
+ WHERE kind='movements'`);
+  const before = await read();
+  db.sqlite.exec(
+    "UPDATE inventory_records SET rowid=-rowid WHERE kind='movements'",
+  );
+  const restored = await read();
+  assert.deepEqual(restored.movements, before.movements);
+  assert.deepEqual(
+    restored.movements.map((m) => m.reason),
+    ["Opening balance", "Stock transfer", "Issue"],
+  );
+  assert.deepEqual(restored.items, before.items);
+});
