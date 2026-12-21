@@ -2,6 +2,8 @@
 
 December 20, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
+
 **[Orders and replenishment](INVENTORY.md#record-an-order)** reserve stock for customers and internal requests. At the reorder point, a made part can release approved manufacturing work and a purchased item can generate a draft PO. A ready outside step on a work order can also generate a draft. The buyer reviews and places the order. Manufacturing has a shop-wide queue and setup page with Checklist and Detailed instructions. The operator's checks are stored in this browser for the specific operation.
 
 **[Plan supply](INVENTORY.md#plan-supply-across-projects)** combines open project quantities, work order inputs and commitments against shared stock, purchase orders and production. Review shortages before starting a job or drafting a PO. Work orders now support reservations and actual issues through **Materials**. Inventory records quantities by location. The project BOM still shows individual row estimates.

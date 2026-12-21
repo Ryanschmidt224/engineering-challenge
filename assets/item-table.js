@@ -107,14 +107,18 @@ function renderRow(row, ctx, columns) {
     const cell = tr.insertCell();
     cell.dataset.field = key;
     cells.set(key, cell);
-    if (key === "owner") {
-      cell.textContent = row.owner || "Unassigned";
-      if (!row.owner) cell.className = "muted";
-      if (item.owner?.archived) cell.append(el("span", " (archived)", "muted"));
-    } else if (key === "mfg") {
-      if (!item.partId || item.archived || !ctx.people.length)
-        cell.textContent = row.mfg || "—";
-      else cell.append(ownerControl(row, ctx));
+    if (key === "owner" || key === "mfg") {
+      const assignable =
+        item.partId ||
+        (key === "owner" && catalogOnly(item) && item.membershipRevision);
+      if (assignable && !item.archived && ctx.people.length)
+        cell.append(ownerControl(row, ctx, key));
+      else {
+        cell.textContent = row[key] || "—";
+        if (!row[key]) cell.className = "muted";
+        if (item[key]?.archived)
+          cell.append(el("span", " (archived)", "muted"));
+      }
     } else if (["available", "committed", "producing"].includes(key))
       cell.textContent = row[key + "Label"];
     else if (["manufacturer", "mpn", "bin"].includes(key))

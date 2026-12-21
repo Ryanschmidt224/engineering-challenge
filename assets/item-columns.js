@@ -1,15 +1,15 @@
 // Keep widths attached to fields, even when the user changes visible columns.
 // Pinned widths are independent of the space distributed to automatic columns.
 const widths = {
-  number: 147,
-  name: 167,
-  owner: 106,
+  number: 136,
+  name: 153,
+  owner: 178,
   mfg: 198,
-  type: 131,
+  type: 126,
   revision: 117,
   qty: 70,
-  available: 110,
-  where: 190,
+  available: 107,
+  where: 155,
   committed: 140,
   producing: 165,
   bin: 140,
@@ -82,7 +82,11 @@ export function itemSizing(table, prefs, save) {
         const first = rows[1].cells[i];
         pen.font = getComputedStyle(first.querySelector("a") || first).font;
         const padding =
-          key === "where" ? 98 : ["type", "mfg"].includes(key) ? 64 : 32;
+          key === "where"
+            ? 98
+            : ["type", "owner", "mfg"].includes(key)
+              ? 64
+              : 32;
         for (let r = 1; r < rows.length; r++) {
           const cell = rows[r].cells[i];
           const label =

@@ -56,7 +56,9 @@ function timelines(records, events, directory) {
           row.ownerName = to.name;
         }
         summary =
-          "Ownership transferred from " +
+          (event.rename === true && to.id === target.ownerId
+            ? "Name updated from "
+            : "Ownership transferred from ") +
           (target.name || "Unassigned") +
           " to " +
           to.name;
@@ -215,7 +217,30 @@ export async function responsibilities(request, env, administrator) {
   if (!["GET", "POST"].includes(request.method))
     throw Object.assign(Error("Method not allowed"), { status: 405 });
   const current = await load(env, administrator);
-  if (request.method === "GET") return current.result;
+  // Parts only needs the selected definition and the concurrency token.
+  // Keep flags, private notes, activity and unrelated assignments off that page.
+  const params = new URL(request.url).searchParams;
+  const respond = ({ result }) => {
+    if (params.get("view") !== "part-owners") return result;
+    const record = result.records.find(
+      (row) =>
+        row.kind === "part" &&
+        row.projectId === params.get("project") &&
+        row.itemId === params.get("item") &&
+        (!params.has("partId") || row.partId === params.get("partId")),
+    );
+    return {
+      revision: result.revision,
+      record: record
+        ? {
+            id: record.id,
+            ownerId: record.ownerId,
+            ownerName: record.ownerName,
+          }
+        : null,
+    };
+  };
+  if (request.method === "GET") return respond(current);
   const raw = await request.text();
   if (raw.length > 256000) invalid("Choose a smaller selection.");
   let body;
@@ -234,7 +259,7 @@ export async function responsibilities(request, env, administrator) {
       throw new CommandConflict(
         "This request was already used for a different change.",
       );
-    return current.result;
+    return respond(current);
   }
   if (body.revision !== current.result.revision)
     throw new CommandConflict(
@@ -250,5 +275,5 @@ export async function responsibilities(request, env, administrator) {
     fingerprint,
     projectIds,
   );
-  return (await load(env, administrator)).result;
+  return respond(await load(env, administrator));
 }

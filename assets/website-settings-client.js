@@ -17,8 +17,19 @@ const changeKey = "buildingschmidt:website-settings-changed";
 export const websiteSettings = () => settings;
 
 function acceptSettings(data) {
+  const previous = settings;
   settings = data;
   applyFeatureVisibility(visibleFeatures(settings));
+  if (
+    typeof window !== "undefined" &&
+    (previous.defaultOwnerId !== settings.defaultOwnerId ||
+      JSON.stringify(previous.ownerPeople) !==
+        JSON.stringify(settings.ownerPeople))
+  ) {
+    window.dispatchEvent(
+      new CustomEvent("bs-owner-choices", { detail: settings }),
+    );
+  }
 }
 
 export async function loadFeatureVisibility() {
@@ -77,6 +88,13 @@ function refresh() {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("focus", refresh);
+  // People are also the project-owner directory. Discard any request
+  // started before the change, including a save from a different tab.
+  window.addEventListener("bs-team-changed", () => {
+    generation++;
+    pending = null;
+    refresh();
+  });
   window.addEventListener("storage", (event) => {
     if (event.key === changeKey) {
       generation++;

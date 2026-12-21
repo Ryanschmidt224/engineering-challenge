@@ -88,7 +88,7 @@ function captureSource(project, item, occurrence, selected) {
     ...props(fields.variant || {}),
   };
 }
-async function derive(db, input, project, item, occurrence, data) {
+async function derive(db, input, project, item, occurrence, data, env) {
   const modification = data.action === "modify",
     base = item.fields.variant || {};
   if (!modification && !base.familyId)
@@ -99,7 +99,7 @@ async function derive(db, input, project, item, occurrence, data) {
     !["in_house", "vendor"].includes(data.modifiedBy)
   )
     throw Error("Choose who will modify this part.");
-  const creatingIn = await standaloneSpace(db, input.actorId);
+  const creatingIn = await standaloneSpace(db, input.actorId, env);
   const local = creatingIn.id === project.id;
   // The request originates at a project, but its new definition is created
   // in Items with no BOM placement. Keep the originating revision in the
@@ -197,7 +197,7 @@ async function derive(db, input, project, item, occurrence, data) {
   );
   return resultFor(result);
 }
-export async function changeVariant(db, input, project, itemId, data) {
+export async function changeVariant(db, input, project, itemId, data, env) {
   const { item, occurrence } = await itemContext(db, project.id, itemId, {
     occurrenceId: data.occurrenceId,
     requireOccurrence: true,
@@ -216,7 +216,7 @@ export async function changeVariant(db, input, project, itemId, data) {
       "Open the original item to change its configurations.",
     );
   if (["add", "modify"].includes(data.action))
-    return derive(db, input, project, item, occurrence, data);
+    return derive(db, input, project, item, occurrence, data, env);
   const before = item.fields.variant;
   let variant;
   if (data.action === "enable" && !before?.familyId) {

@@ -1,5 +1,6 @@
 // One conditional write covers the directory, outstanding invitations and active
 // memberships. Logins and task requests always consult this same object.
+import { resolvedVersion } from "./directory-commit.js";
 import { projectOwners } from "../../assets/project-owners.js";
 
 export class TeamError extends Error {
@@ -38,36 +39,69 @@ async function defaultPerson(ownerId, name) {
   return { id, name, aliases: [], archived: false };
 }
 
+// Resolve legacy owner labels once, without creating an account, granting
+// access, or writing anything on read. An earlier name is still reserved by
+// its directory ID, including after an archive.
+const normalized = (name) =>
+  name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+async function linkLegacyOwners(db, data) {
+  if (!db || data.linkedOwners) return;
+  if (
+    !(await db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='website_settings'",
+      )
+      .first())
+  )
+    return;
+  const row = await db
+    .prepare("SELECT value FROM website_settings WHERE id='global'")
+    .first();
+  if (!row) return;
+  const labels = JSON.parse(row.value).owners;
+  const seen = new Set(
+    data.people.flatMap((p) => [p.name, ...(p.aliases || [])].map(normalized)),
+  );
+  for (const raw of labels || []) {
+    const label = raw.trim().replace(/\s+/g, " ");
+    if (!label || label.length > 80 || seen.has(normalized(label))) continue;
+    data.people.push(await defaultPerson(data.ownerId, label));
+    seen.add(normalized(label));
+  }
+  data.linkedOwners = true;
+}
 export async function loadDirectory(env, ownerId) {
   const key = directoryKey(ownerId);
   const file = await env.PHOTOS.get(key);
+  let data;
   if (!file) {
     const people = await Promise.all(
       projectOwners.map((name) => defaultPerson(ownerId, name)),
     );
-    return {
-      key,
-      etag: null,
-      data: {
-        ownerId,
-        revision: "initial-v1",
-        ownerPersonId: people.find((p) => p.name === "Ryan")?.id ?? null,
-        people,
-        vendors: [],
-      },
+    data = {
+      ownerId,
+      revision: "initial-v1",
+      ownerPersonId: people.find((p) => p.name === "Ryan")?.id ?? null,
+      people,
+      vendors: [],
     };
+  } else {
+    data = await resolvedVersion(
+      env.WORKSHOP_DB,
+      JSON.parse(await file.text()),
+    );
+    if (
+      !file.etag ||
+      data.ownerId !== ownerId ||
+      typeof data.revision !== "string" ||
+      !data.revision ||
+      !Array.isArray(data.people) ||
+      !Array.isArray(data.vendors)
+    )
+      throw Error("Invalid team directory");
   }
-  const data = JSON.parse(await file.text());
-  if (
-    !file.etag ||
-    data.ownerId !== ownerId ||
-    typeof data.revision !== "string" ||
-    !data.revision ||
-    !Array.isArray(data.people) ||
-    !Array.isArray(data.vendors)
-  )
-    throw Error("Invalid team directory");
-  return { key, etag: file.etag, data };
+  await linkLegacyOwners(env.WORKSHOP_DB, data);
+  return { key, etag: file?.etag ?? null, data };
 }
 
 export async function saveDirectory(env, { key, etag, data }) {
@@ -91,6 +125,10 @@ export function publicDirectory({ revision, ownerPersonId, people, vendors }) {
     ownerPersonId,
     people: people.map((person) => {
       const entry = publicEntry(person);
+      if (person.transferredTo) {
+        entry.transferredTo = person.transferredTo;
+        entry.transferredAt = person.transferredAt;
+      }
       if (typeof person.position === "string" && person.position)
         entry.position = person.position;
       if (person.departments?.length) entry.departments = person.departments;
@@ -111,7 +149,8 @@ export function publicDirectory({ revision, ownerPersonId, people, vendors }) {
 export async function readDirectory(env, ownerId) {
   try {
     return publicDirectory((await loadDirectory(env, ownerId)).data);
-  } catch {
+  } catch (error) {
+    if (error.status === 409) throw staleDirectory();
     // Manufacturing command errors can be returned to a browser. Keep raw
     // storage and JSON parser diagnostics inside this boundary.
     throw new TeamError(

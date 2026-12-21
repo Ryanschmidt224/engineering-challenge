@@ -39,13 +39,13 @@ for (const width of [390, 1440]) test("unavailable or failed backup status canno
   const backup = page.locator('[data-section="website-backup"]');
   await backup.locator('[data-section="project-backup-checks"] > summary').click();
   await expect(backup).toContainText("Protection is unconfirmed");
-  const owner = page.getByLabel("Owner 1", { exact: true }); await owner.fill("Unsent owner name");
+  const tag = page.getByLabel("Tag 1", { exact: true }); await tag.fill("Unsent tag");
   unavailable = false;
   await backup.getByRole("button", { name: "Refresh backup status", exact: true }).click();
   await expect(backup).toContainText("Nightly project backup failed");
   await expect(backup).toContainText("Nov 26, 2026");
   await expect(backup).toContainText("0 saved · 0 unchanged · 1 failed");
-  await expect(owner).toHaveValue("Unsent owner name");
+  await expect(tag).toHaveValue("Unsent tag");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await backup.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("backup-status-failed.png"), fullPage: true });

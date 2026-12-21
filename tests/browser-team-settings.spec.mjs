@@ -1,11 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4173";
 const button = (where, name) =>
   where.getByRole("button", { name, exact: true });
 const row = (where, name) => where.getByRole("group", { name, exact: true });
 
-test.beforeEach(async ({ page, context, request }) => {
+test.beforeEach(async ({ page, context, request, baseURL }) => {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
   ).json();
@@ -14,7 +13,7 @@ test.beforeEach(async ({ page, context, request }) => {
     {
       name: cookie.slice(0, at),
       value: cookie.slice(at + 1),
-      url: origin,
+      url: baseURL,
       httpOnly: true,
       sameSite: "Strict",
     },
@@ -22,7 +21,7 @@ test.beforeEach(async ({ page, context, request }) => {
   await page.goto("/website-settings.html#people");
 });
 
-test("people and vendors save independently of project owner choices", async ({
+test("People are linked project owners and vendors stay separate", async ({
   page,
 }) => {
   const people = page.locator("#people"),
@@ -32,21 +31,37 @@ test("people and vendors save independently of project owner choices", async ({
     myName = people.getByRole("combobox", { name: "My name", exact: true });
   await expect(row(people, "Ryan")).toContainText("You");
   await expect(button(row(people, "Ryan"), "Invite")).toHaveCount(0);
-  await page.getByLabel("Owner 1", { exact: true }).fill("Unsubmitted change");
+  const firstTag = page.getByLabel("Tag 1", { exact: true });
+  const savedTag = await firstTag.inputValue();
+  await firstTag.fill("Unsubmitted change");
   await button(people, "Add person").click();
   await name.fill("Taylor");
   await name.press("Enter");
   await expect(row(people, "Taylor")).toBeVisible();
+  const defaultOwner = page.getByLabel("Default project owner", {
+    exact: true,
+  });
+  await defaultOwner.selectOption({ label: "Taylor" });
+  const taylor = await defaultOwner.inputValue();
   await myName.selectOption({ label: "Taylor" });
+  await button(dialog, "Cancel").click();
+  await expect(row(people, "Ryan")).toContainText("You");
+  await myName.selectOption({ label: "Taylor" });
+  await button(dialog, "Transfer and change").click();
   await expect(row(people, "Taylor")).toContainText("You");
   await expect(button(row(people, "Taylor"), "Archive")).toHaveCount(0);
   await myName.selectOption({ label: "Ryan" });
+  await button(dialog, "Transfer and change").click();
   await expect(row(people, "Ryan")).toContainText("You");
   await button(row(people, "Taylor"), "Rename").click();
   await name.fill("Taylor Walker");
   await button(dialog, "Save").click();
   await expect(row(people, "Taylor Walker")).toBeVisible();
-  await expect(page.getByLabel("Owner 1", { exact: true })).toHaveValue(
+  await expect(defaultOwner).toHaveValue(taylor);
+  await expect(defaultOwner.locator("option:checked")).toHaveText(
+    "Taylor Walker",
+  );
+  await expect(page.getByLabel("Tag 1", { exact: true })).toHaveValue(
     "Unsubmitted change",
   );
   await vendors.locator(":scope > summary").click();
@@ -59,19 +74,121 @@ test("people and vendors save independently of project owner choices", async ({
   await expect(button(vendor, "Position")).toHaveCount(0);
   await expect(vendor.getByRole("link")).toHaveCount(0);
   await expect(row(people, "Outside Fabrication")).toHaveCount(0);
+  await expect(
+    defaultOwner.locator("option", { hasText: "Outside Fabrication" }),
+  ).toHaveCount(0);
   await button(vendor, "Archive").click();
   await button(dialog, "Archive").click();
   await vendors.getByText("Archived (1)", { exact: true }).click();
   await button(vendor, "Restore").click();
   await expect(button(vendor, "Archive")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Owner 1", { exact: true })).toHaveValue("Ryan");
+  await expect(firstTag).toHaveValue(savedTag);
   await expect(row(people, "Taylor Walker")).toBeVisible();
+});
+
+test("a project and its default owner follow a rename and require a handoff before archiving", async ({
+  page,
+  context,
+}) => {
+  const people = page.locator("#people"),
+    dialog = page.getByRole("dialog"),
+    owner = page.getByLabel("Default project owner", { exact: true }),
+    selected = owner.locator("option:checked");
+  await owner.selectOption({ label: "Wes" });
+  const id = await owner.inputValue();
+  await button(page, "Save settings").click();
+  await expect(page.locator("[data-notice]")).toHaveText(
+    "Website settings saved.",
+  );
+  const project = await context.newPage();
+  await project.goto("/project.html");
+  await button(project, "New project").click();
+  await expect(
+    project.getByLabel("Project owner", { exact: true }),
+  ).toHaveValue("Wes");
+  await project
+    .getByLabel("Project name", { exact: true })
+    .fill("Fixture handoff");
+  await button(project, "Create project").click();
+  await expect(project).toHaveURL(/project=[a-z0-9-]+/);
+  const projectId = new URL(project.url()).searchParams.get("project");
+  const currentOwner = async () =>
+    (
+      await (
+        await context.request.get(
+          "/api/project-engine/projects/" + projectId + "/state",
+        )
+      ).json()
+    ).project.owner_name;
+  expect(await currentOwner()).toBe("Wes");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await button(row(people, "Wes"), "Rename").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Wesley");
+  await button(dialog, "Save").click();
+  await expect(selected).toHaveText("Wesley");
+  await expect(owner).toHaveValue(id);
+  expect(await currentOwner()).toBe("Wesley");
+
+  const person = row(people, "Wesley"),
+    transfer = person.getByRole("combobox", {
+      name: "Transfer duties to",
+      exact: true,
+    });
+  await button(person, "Archive").click();
+  await expect(transfer.locator("option", { hasText: "Wesley" })).toHaveCount(
+    0,
+  );
+  await button(person, "Archive person").click();
+  await expect(person.getByRole("alert")).toContainText(/transfer/i);
+  expect(await currentOwner()).toBe("Wesley");
+  await transfer.selectOption({ label: "Wyatt" });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await button(person, "Transfer and archive").click();
+  await expect(selected).toHaveText("Wyatt");
+  await expect(person).toHaveCount(0);
+  expect(await currentOwner()).toBe("Wyatt");
+  await project.reload();
+  await button(project, "Project settings").click();
+  await expect(
+    project.getByLabel("Project owner", { exact: true }),
+  ).toHaveValue("Wyatt");
+});
+
+test("People can restore project owner choices when nobody is eligible", async ({
+  page,
+}) => {
+  const settingsRoute = "**/api/project-engine/settings";
+  await page.route(settingsRoute, async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...data, ownerPeople: [], defaultOwnerId: null },
+    });
+  });
+  await page.reload();
+  const owner = page.getByLabel("Default project owner", { exact: true });
+  await expect(owner).toBeDisabled();
+  await page.unroute(settingsRoute);
+  await button(page.locator("#people"), "Add person").click();
+  const name = page.getByRole("dialog").getByLabel("Name", { exact: true });
+  await expect(name).toHaveAttribute("maxlength", "80");
+  await name.fill("Alex");
+  await name.press("Enter");
+  await expect(owner).toBeEnabled();
+  await expect(owner.locator("option:checked")).toHaveText("Ryan");
+  await owner.selectOption({ label: "Alex" });
 });
 
 test("invitation link appears once inside the owner dialog and can be replaced or revoked", async ({
   page,
   context,
+  baseURL: origin,
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], {
     origin,
@@ -142,10 +259,15 @@ test("a second tab refreshing people never replaces a rename draft or overwrites
       .getByLabel("Name", { exact: true })
       .fill(value);
   };
+  const selected = page.getByLabel("Default project owner", { exact: true });
+  await selected.selectOption({ label: "Wes" });
+  const id = await selected.inputValue();
   await rename(page, "Unsubmitted name");
   await rename(second, "Wesley");
   await button(second.getByRole("dialog"), "Save").click();
   await expect(page.locator("#people")).toContainText("Wesley");
+  await expect(selected.locator("option:checked")).toHaveText("Wesley");
+  await expect(selected).toHaveValue(id);
   const draft = page.getByRole("dialog");
   await expect(draft.getByLabel("Name", { exact: true })).toHaveValue(
     "Unsubmitted name",
@@ -153,12 +275,18 @@ test("a second tab refreshing people never replaces a rename draft or overwrites
   await button(draft, "Save").click();
   await expect(draft.getByRole("alert")).toContainText("list changed");
   await button(draft, "Cancel").click();
+  await button(page, "Save settings").click();
+  await expect(page.locator("[data-notice]")).toHaveText(
+    "Website settings saved.",
+  );
   await page.reload();
   await expect(row(page.locator("#people"), "Wesley")).toBeVisible();
+  await expect(selected).toHaveValue(id);
 });
 
 test("responsibilities links keep the person's ID after a rename and archive and open separately from settings drafts", async ({
   page,
+  baseURL: origin,
 }) => {
   const people = page.locator("#people"),
     dialog = page.getByRole("dialog"),
@@ -167,7 +295,7 @@ test("responsibilities links keep the person's ID after a rename and archive and
         name: "View responsibilities for " + name,
         exact: true,
       }),
-    draft = page.getByLabel("Owner 1", { exact: true });
+    draft = page.getByLabel("Tag 1", { exact: true });
   await expect(link("Wes")).toBeVisible();
   const id = await people
     .locator("option", { hasText: "Wes" })
@@ -187,8 +315,13 @@ test("responsibilities links keep the person's ID after a rename and archive and
   await button(dialog, "Save").click();
   await expect(link("Wesley")).toHaveAttribute("href", href);
   await button(row(people, "Wesley"), "Archive").click();
-  await button(dialog, "Archive").click();
+  await button(row(people, "Wesley"), "Archive person").click();
   await people.getByText("Archived (1)", { exact: true }).click();
+  await expect(
+    page
+      .getByLabel("Default project owner", { exact: true })
+      .locator("option", { hasText: "Wesley" }),
+  ).toHaveCount(0);
   await expect(link("Wesley")).toHaveAttribute("href", href);
   await expect(draft).toHaveValue("Unsaved draft");
 });

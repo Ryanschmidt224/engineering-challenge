@@ -137,8 +137,9 @@ export function refreshChange(scope, prior) {
       (change.state === "released" && task.due !== "manufacture")
     )
       continue;
-    const target = task.originalPersonId || task.personId;
-    if (!people.has(target)) {
+    // originalPersonId records provenance. A later explicit transfer to
+    // another active person must survive a refresh after the original leaves.
+    if (!people.has(task.personId)) {
       task.originalPersonId ??= task.personId;
       task.originalPersonName ??= task.personName;
       task.personId = scope.ownerId;

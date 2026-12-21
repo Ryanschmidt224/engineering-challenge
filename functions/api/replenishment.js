@@ -44,6 +44,16 @@ export async function changeProductionSettings(
       blocked("Choose an active manufacturing owner.", 400);
     if (typeof partId !== "string" || !/^[a-f0-9]{32}$/.test(partId))
       blocked("Choose a company part.", 400);
+    if (
+      !personId &&
+      state.manufacturingOwners.some(
+        (entry) => entry.partId === partId && entry.personId,
+      )
+    )
+      blocked(
+        "Choose a replacement manufacturing owner to transfer this responsibility.",
+        400,
+      );
     const source = await resolveCompanyPart(db, identity.ownerId, partId);
     const project = await ownedProject(db, source.projectId, identity.ownerId);
     revisions.set(project.id, project.revision);

@@ -22,15 +22,16 @@ initSiteHeader();
 const root = document.querySelector("[data-website-settings]"),
   notice = document.querySelector("[data-notice]"),
   button = (...args) => window.BSUI.button(...args);
-const choicesKey = ({ tags, owners, defaultOwner }) =>
-  JSON.stringify({ tags, owners, defaultOwner });
-let baselineChoices,
+let baseline,
+  syncOwners,
   syncDisplay,
   syncVisibility,
-  teamMounted = false;
+  settingsMounted = false;
 let draft,
-  revision,
   dirty = false;
+window.addEventListener("bs-owner-choices", (event) =>
+  syncOwners?.(event.detail),
+);
 const backup = window.BSUI.section({
   title: "Data backup",
   role: "website-backup",
@@ -126,24 +127,25 @@ restore.body.append(
   }),
 );
 backup.root.after(restore.root);
+// Keep People available even when there is no eligible default owner.
+initTeamSettings(root);
 
 async function read() {
   const finishActivity = beginActivity(root.parentElement, "Loading settings…");
   try {
     const data = await loadWebsiteSettings();
     draft = normalizeWebsiteSettings(data);
-    revision = data.revision;
-    baselineChoices = choicesKey(data);
+    baseline = data;
     dirty = false;
-    if (!teamMounted) {
-      syncVisibility = initVisibilitySettings(root, draft);
-      initCadHelperSettings(root);
-      initTeamSettings(root);
+    if (!settingsMounted) {
+      const people = document.getElementById("people");
+      syncVisibility = initVisibilitySettings(people, draft);
+      initCadHelperSettings(people);
       initTemplates(root);
       const templates = document.getElementById("manufacturing-templates");
       syncDisplay = initManufacturingDisplay(templates, draft);
       initOperationFields(templates, draft.operationFields);
-      teamMounted = true;
+      settingsMounted = true;
     } else {
       syncVisibility(draft);
       syncDisplay(draft);
@@ -166,86 +168,96 @@ function render() {
       role: "website-tags",
       open: true,
     });
+  let originalOwner = baseline.defaultOwnerId ?? "";
   const defaultField = field(
     "Default project owner",
-    draft.defaultOwner,
-    (value) => {
-      draft.defaultOwner = value;
+    originalOwner,
+    () => {
       dirty = true;
     },
-    { options: draft.owners.map((value) => ({ value, label: value })) },
+    { options: [], required: true },
   );
-  const updateDefault = () => {
-    const select = defaultField.querySelector("select");
-    select.replaceChildren();
-    for (const value of draft.owners) {
-      const option = node("option", value);
-      option.value = value;
-      select.append(option);
+  const select = defaultField.querySelector("select");
+  // Update just the selector. Keep tag drafts, focus and an unsaved owner
+  // selection intact when the same person is renamed in People.
+  syncOwners = (data) => {
+    const changed = select.options.length && select.value !== originalOwner;
+    if (!changed) originalOwner = data.defaultOwnerId ?? "";
+    const selected = changed ? select.value : originalOwner;
+    const people = data.ownerPeople ?? [];
+    select.disabled = !people.length;
+    if (select.disabled) {
+      select.replaceChildren(new Option("Add or rename a person first", ""));
+      return;
     }
-    select.value = draft.defaultOwner;
-  };
-  const list = (key, section, label, max) => {
-    const rows = node("div", "", "ui-settings-list");
-    section.body.append(rows);
-    const draw = () => {
-      rows.replaceChildren();
-      draft[key].forEach((value, index) => {
-        const row = node("div", "", "ui-settings-row"),
-          input = node("input", "", "ui-control");
-        input.value = value;
-        input.maxLength = max;
-        input.required = true;
-        input.setAttribute("aria-label", label + " " + (index + 1));
-        input.oninput = () => {
-          if (key === "owners" && draft.defaultOwner === draft[key][index])
-            draft.defaultOwner = input.value;
-          draft[key][index] = input.value;
-          dirty = true;
-          if (key === "owners") updateDefault();
-        };
-        row.append(
-          input,
-          button(
-            "Remove",
-            () => {
-              if (key === "owners" && draft.owners.length === 1) {
-                report("Keep at least one project owner.");
-                return;
-              }
-              const removed = draft[key].splice(index, 1)[0];
-              if (key === "owners" && draft.defaultOwner === removed)
-                draft.defaultOwner = draft.owners[0];
-              dirty = true;
-              draw();
-              if (key === "owners") updateDefault();
-            },
-            { variant: "quiet", small: true },
-          ),
-        );
-        rows.append(row);
-      });
-    };
-    draw();
-    section.body.append(
-      button("Add " + label.toLowerCase(), () => {
-        draft[key].push("");
-        dirty = true;
-        draw();
-        rows.lastElementChild.querySelector("input").focus();
-      }),
+    select.replaceChildren(
+      ...people.map(({ id, name }) => new Option(name, id)),
     );
+    select.value = selected;
+    if (select.selectedIndex < 0) {
+      select.prepend(new Option("Choose an active person", ""));
+      select.value = "";
+      report(
+        "The selected person is no longer available. Choose an active project owner.",
+      );
+    }
   };
-  list("owners", owners, "Owner", 80);
-  owners.body.append(
-    defaultField,
-    node(
-      "p",
-      "Project owners label projects and do not grant sign-in access. New projects start with the default owner.",
-      "muted",
-    ),
+  syncOwners(baseline);
+  const manage = node("a", "Manage people");
+  manage.href = "#people";
+  manage.onclick = () => {
+    const people = document.getElementById("people");
+    people.open = true;
+    people.scrollIntoView();
+  };
+  const guide = node(
+    "p",
+    "New projects start with this person. Choose an active person with a name of up to 80 characters. ",
+    "muted",
   );
-  list("tags", tags, "Tag", 60);
+  guide.append(manage);
+  owners.body.append(defaultField, guide);
+
+  const rows = node("div", "", "ui-settings-list"),
+    tagLabel = "Tag";
+  const drawTags = () => {
+    rows.replaceChildren();
+    draft.tags.forEach((value, index) => {
+      const row = node("div", "", "ui-settings-row"),
+        input = node("input", "", "ui-control");
+      input.value = value;
+      input.maxLength = 60;
+      input.required = true;
+      input.setAttribute("aria-label", tagLabel + " " + (index + 1));
+      input.oninput = () => {
+        draft.tags[index] = input.value;
+        dirty = true;
+      };
+      row.append(
+        input,
+        button(
+          "Remove",
+          () => {
+            draft.tags.splice(index, 1);
+            dirty = true;
+            drawTags();
+          },
+          { variant: "quiet", small: true },
+        ),
+      );
+      rows.append(row);
+    });
+  };
+  drawTags();
+  tags.body.append(
+    rows,
+    button("Add " + tagLabel.toLowerCase(), () => {
+      draft.tags.push("");
+      dirty = true;
+      drawTags();
+      rows.lastElementChild.querySelector("input").focus();
+    }),
+  );
   const save = button("Save settings", () => form.requestSubmit(), {
       variant: "primary",
     }),
@@ -259,55 +271,51 @@ function render() {
       )
         void read().catch((error) => report(error.message));
     });
-  form.append(
-    node(
-      "p",
-      "Changing project owners or tags here leaves existing projects unchanged.",
-      "muted",
-    ),
-    owners.root,
-    tags.root,
-    actions(save, reload),
-  );
+  form.append(owners.root, tags.root, actions(save, reload));
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
     save.disabled = true;
     const finishActivity = beginActivity(form, "Saving settings…");
     try {
-      // Other panels save independently. Retain their latest values while
-      // still rejecting a concurrent edit to the same owner/tag choices.
-      const latestResponse = await fetch("/api/project-engine/settings", {
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      const latest = await latestResponse.json();
-      if (!latestResponse.ok)
-        throw Error(latest.error || "Settings could not be loaded.");
+      // Always resolve the chosen ID against the current directory. Names
+      // can change while this form is open, but a different owner is a conflict.
+      const latest = await loadWebsiteSettings();
+      const tagsChanged =
+        JSON.stringify(draft.tags) !== JSON.stringify(baseline.tags);
+      const ownerChanged = select.value !== originalOwner;
       if (
-        latest.revision !== revision &&
-        choicesKey(latest) === baselineChoices
+        (tagsChanged &&
+          JSON.stringify(latest.tags) !== JSON.stringify(baseline.tags)) ||
+        (ownerChanged &&
+          latest.defaultOwnerId !== originalOwner &&
+          latest.defaultOwnerId !== select.value)
       )
-        revision = latest.revision;
+        throw Error(
+          "Website settings changed. Reload and review before saving.",
+        );
+      const person = latest.ownerPeople?.find(({ id }) => id === select.value);
+      if (!person) throw Error("Choose an active project owner.");
       const value = normalizeWebsiteSettings({
           ...latest,
-          tags: draft.tags,
-          owners: draft.owners,
-          defaultOwner: draft.defaultOwner,
+          tags: tagsChanged ? draft.tags : latest.tags,
+          defaultOwner: person.name,
         }),
         response = await fetch("/api/project-engine/settings", {
           method: "PATCH",
           credentials: "same-origin",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedRevision: revision, value }),
+          body: JSON.stringify({
+            expectedRevision: latest.revision,
+            value: { ...value, defaultOwnerId: person.id },
+          }),
         }),
         data = await response.json();
       if (!response.ok)
         throw Error(data.error || "Settings could not be saved.");
       settingsSaved(data);
       draft = normalizeWebsiteSettings(data);
-      revision = data.revision;
-      baselineChoices = choicesKey(data);
+      baseline = data;
       dirty = false;
       render();
       report("Website settings saved.");

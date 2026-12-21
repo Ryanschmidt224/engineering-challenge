@@ -44,6 +44,7 @@ const protectedTables = [
   "workshop_uses",
   "workshop_attachments",
   "inventory_heads",
+  "team_directory_commits",
   "inventory_commands",
   "inventory_records",
   "inventory_routes",

@@ -38,8 +38,7 @@ test("per-operation fields keep defaults, order and PO visibility independent of
   const editor = await setup(page, context, request, baseURL);
   const rows = editor.getByRole("group");
   await expect(field(rows.first(), "Field name")).toHaveValue("Material type");
-  await button(page, "Add owner").click();
-  await field(page, "Owner 4").fill("Operator");
+  await field(page, "Default project owner").selectOption({ label: "Wes" });
   await field(rows.first(), "Default value").fill("Aluminum");
   await field(rows.nth(4), "Default value").fill("10");
   await field(rows.nth(6), "Default value").selectOption("yes");
@@ -57,7 +56,7 @@ test("per-operation fields keep defaults, order and PO visibility independent of
   await button(rows.last(), "Remove").click();
   await save(editor);
   const data = await read(context);
-  expect(data.owners).not.toContain("Operator");
+  expect(data.defaultOwner).toBe("Ryan");
   const [material, anodize] = data.operationFields;
   expect(material.fields[0].defaultValue).toBe("Aluminum");
   expect(material.fields[4].defaultValue).toBe("10");
@@ -73,7 +72,7 @@ test("per-operation fields keep defaults, order and PO visibility independent of
     "Website settings saved.",
   );
   const latest = await read(context);
-  expect(latest.owners).toContain("Operator");
+  expect(latest.defaultOwner).toBe("Wes");
   expect(latest.operationFields).toEqual(data.operationFields);
   await page.reload();
   await field(editor, "Operation").selectOption("Anodize");

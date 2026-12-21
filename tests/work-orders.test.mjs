@@ -1287,3 +1287,32 @@ test("an unassigned outside operation waits for an active buyer and a vendor", a
   assert.equal(orders[0].buyerId, team.ownerPersonId);
   assert.equal(orders[0].vendorId, vendor.id);
 });
+
+test("released instructions retain evidence while the next job follows the current directory handoff", async (t) => {
+  const { plan, issue, approve, read, release, team } = await shop(t);
+  const { releaseId } = await issue();
+  for (const op of plan.operations) await approve(releaseId, op);
+  const previous = team.people.find((p) => p.name === "Wes");
+  const incoming = team.people.find((p) => p.name === "Wyatt");
+  await release({ expectedReleaseId: releaseId });
+  Object.assign(previous, {
+    transferredTo: incoming.id,
+    transferredAt: "9999-01-01T00:00:00.000Z",
+    archived: true,
+  });
+  await release({ expectedReleaseId: releaseId });
+  previous.archived = false;
+  await release({ expectedReleaseId: releaseId });
+  previous.transferredAt = "1970-01-01T00:00:00.000Z";
+  await release({ expectedReleaseId: releaseId });
+  const { workOrders } = await read();
+  assert.deepEqual(
+    workOrders.map((job) => job.operations[1].assigneeId),
+    [previous.id, incoming.id, incoming.id, previous.id],
+  );
+  assert.deepEqual(
+    workOrders.map((job) => job.operations[1].assignee),
+    ["Wes", "Wyatt", "Wyatt", "Wes"],
+  );
+  assert.ok(workOrders.every((job) => job.releaseId === releaseId));
+});

@@ -84,9 +84,9 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db);
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
-  if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body));
+  if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
-  if(settings)return engineJSON(await websiteSettingsResponse(db,body));
+  if(settings)return engineJSON(await websiteSettingsResponse(db,body,env,owner.id));
   if(maintenance)return engineJSON(await inventoryProjectOrphans(db,env.PHOTOS,owner.id,url.searchParams));
   if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await projectDirectory(db,owner.id)});}
   const projectId=path[0];
@@ -99,7 +99,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    if(await deletionJob(db,projectId))throw new ProjectNotFound("This project is being permanently deleted.");
    const replay=await replayProjectCommand(db,input);if(replay){if(path.length===4&&path[1]==="steps"&&path[3]==="delete"&&method==="POST")await finishInstructionDeletion(env,projectId,owner.id,operationId);return engineJSON(replay.result);}
    body=data;
-   if(path.length===1&&method==="POST")return engineJSON(await commands.createProject(db,input,body));
+   if(path.length===1&&method==="POST")return engineJSON(await commands.createProject(db,input,body,env));
   }
   const project=await ownedProject(db,projectId,owner.id);
   if(input)expectedProject(project,input);
@@ -161,7 +161,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
    }
    if(area==="switch-part"&&path.length===2&&method==="POST")return engineJSON(await switchPart(db,input,project,body));
    if(area==="link-duplicate"&&path.length===2&&method==="POST")return engineJSON(await linkDuplicate(db,input,project,body));
-   if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body));
+   if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body,env));
    if(area==="library-items"&&path.length===2&&method==="POST")return engineJSON(await useLibraryItem(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));
    if(area==="occurrences"){
@@ -176,7 +176,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx){
     if(path.length===3&&id==="prepare")return engineJSON(await prepareFile(db,input,project,body));
     if(path.length===4&&action==="admit")return engineJSON(await admitFile(db,env,input,project,id,body));
    }
-   if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body));
+   if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body,env));
    if(area==="items"){
     if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body,env));
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));

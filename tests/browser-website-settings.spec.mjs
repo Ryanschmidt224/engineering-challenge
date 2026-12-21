@@ -1,9 +1,19 @@
 import {openWebsiteSettings} from "./browser-navigation-helpers.mjs";
 import {test,expect} from '@playwright/test';
 const origin='http://127.0.0.1:4173';
+async function addOwner(page,name) {
+ const dialog=page.getByRole("dialog");
+ await expect(page.getByRole("button",{name:"Add owner",exact:true})).toHaveCount(0);
+ await page.getByRole('link',{name:'Manage people',exact:true}).click();
+ await page.getByRole('button',{name:'Add person',exact:true}).click();
+ await dialog.getByLabel("Name",{exact:true}).fill(name);
+ await dialog.getByRole("button",{name:"Add person",exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await page.getByLabel('Default project owner',{exact:true}).selectOption({label:name});
+}
 test('website settings supply discrete tags and default owners, and header edits remain quiet and discoverable',async({page,request,context},testInfo)=>{
  const {cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.goto('/project.html');await openWebsiteSettings(page);
- await page.getByRole('button',{name:'Add owner',exact:true}).click();await page.getByLabel('Owner 4',{exact:true}).fill('Alex');await page.getByLabel('Default project owner',{exact:true}).selectOption('Alex');await page.getByRole('button',{name:'Add tag',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).fill('Bench test');await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.screenshot({path:testInfo.outputPath('website-settings.png'),fullPage:true});
+ await addOwner(page,'Alex');await page.getByRole('button',{name:'Add tag',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).fill('Bench test');await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.screenshot({path:testInfo.outputPath('website-settings.png'),fullPage:true});
  await page.getByRole('link',{name:'Back to projects',exact:true}).click();await page.getByRole('button',{name:'New project',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Alex');await page.getByLabel('Project name',{exact:true}).fill('Settings choices');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();const projectId=new URL(page.url()).searchParams.get('project');
  const summary=page.locator('[data-section="summary-details"]');
  await summary.locator(':scope > summary').click();
@@ -16,7 +26,7 @@ test('website settings supply discrete tags and default owners, and header edits
  await expect(summary.locator('[data-section="summary-intent"]')).toContainText('Test this behavior');
  const cost=page.locator('[data-section="summary-cost"]');await cost.locator(':scope > summary').click();await expect(cost.locator(':scope > summary').getByRole('button',{name:'Edit project prices',exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('summary-header-edits.png'),fullPage:true});
  await page.getByRole('button',{name:'All projects',exact:true}).click();await page.getByLabel('Filter projects by owner',{exact:true}).selectOption('Alex');await expect(page.getByRole('button',{name:/^Open P\d+ — Settings choices$/,exact:true})).toBeVisible();
- await openWebsiteSettings(page);await page.getByLabel('Owner 4',{exact:true}).locator('..').getByRole('button',{name:'Remove',exact:true}).click();await page.getByLabel('Tag 6',{exact:true}).locator('..').getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.getByRole('link',{name:'Back to projects',exact:true}).click();await page.getByLabel('Filter projects by owner',{exact:true}).selectOption('Alex');await page.getByRole('button',{name:/^Open P\d+ — Settings choices$/,exact:true}).click();await page.getByRole('button',{name:'Project settings',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Alex');
+ await openWebsiteSettings(page);await page.getByLabel('Default project owner',{exact:true}).selectOption({label:'Wes'});await page.getByLabel('Tag 6',{exact:true}).locator('..').getByRole('button',{name:'Remove',exact:true}).click();await page.getByRole('button',{name:'Save settings',exact:true}).click();await expect(page.locator('[data-notice]')).toHaveText('Website settings saved.');await page.getByRole('link',{name:'Back to projects',exact:true}).click();await page.getByLabel('Filter projects by owner',{exact:true}).selectOption('Alex');await page.getByRole('button',{name:/^Open P\d+ — Settings choices$/,exact:true}).click();await page.getByRole('button',{name:'Project settings',exact:true}).click();await expect(page.getByLabel('Project owner',{exact:true})).toHaveValue('Alex');
  const state=await(await context.request.get('/api/project-engine/projects/'+projectId+'/state')).json();expect(JSON.parse(state.project.overview).tags).toEqual(['Bench test']);
 });
 test('identity-name shortcut defaults on, can be disabled, and never links manufacturer or description',async({page,request,context})=>{
@@ -34,9 +44,7 @@ test('settings refresh across tabs without replacing an open project draft',asyn
  await page.getByRole('button',{name:'New project',exact:true}).click();
  await page.getByLabel('Project name',{exact:true}).fill('Unsent project draft');
  const settingsPage=await context.newPage();await settingsPage.goto('/website-settings.html');
- await settingsPage.getByRole('button',{name:'Add owner',exact:true}).click();
- await settingsPage.getByLabel('Owner 4',{exact:true}).fill('Alex');
- await settingsPage.getByLabel('Default project owner',{exact:true}).selectOption('Alex');
+ await addOwner(settingsPage,'Alex');
  await settingsPage.getByRole('button',{name:'Add tag',exact:true}).click();
  await settingsPage.getByLabel('Tag 6',{exact:true}).fill('Bench test');
  const refreshed=page.waitForResponse(response=>response.url().endsWith('/api/project-engine/settings')&&response.ok());

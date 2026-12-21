@@ -97,6 +97,8 @@ const notices = {
   flag: "Operation flagged",
   checklist: "Checklist updated",
   release: "Revision released",
+  transfer: "Duties transferred",
+  rename: "Person renamed",
 };
 function timeline(model, record) {
   const { ctx, scope } = model;
@@ -123,6 +125,21 @@ function timeline(model, record) {
   return panel.root;
 }
 
+function requesterRows({ scope, imported }, record) {
+  const live =
+    !imported && ["requested", "details", "accepted"].includes(record.state);
+  const opening = record.history[0];
+  const current = personName(scope, record.requesterId);
+  const transferred = live && opening?.participantId !== record.requesterId;
+  return [
+    [
+      "Requested by",
+      live && !transferred ? current : opening?.participantName || current,
+    ],
+    ...(transferred ? [["Current requester", current]] : []),
+  ];
+}
+
 function recordView(model, record) {
   const { ctx, scope, source, imported } = model;
   const recipients = record.recipients
@@ -132,11 +149,7 @@ function recordView(model, record) {
     (record.releaseId ? "Released " : "Draft ") + revisionLetter(record.level);
   const rows = [
     ["Reason", record.why],
-    [
-      "Requested by",
-      record.history[0]?.participantName ||
-        personName(scope, record.requesterId),
-    ],
+    ...requesterRows(model, record),
     [
       imported ? "Owner at request" : "Part owner",
       scope.ownerId && personName(scope, scope.ownerId),
@@ -340,11 +353,7 @@ export function changeDetails(model, record) {
     area.append(
       information("Review request", [
         ["Why", record.why],
-        [
-          "Requested by",
-          record.history[0]?.participantName ||
-            personName(scope, record.requesterId),
-        ],
+        ...requesterRows(model, record),
         ["Images", photos(ctx, record.fileIds)],
       ]),
     );

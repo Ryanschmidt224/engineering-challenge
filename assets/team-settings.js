@@ -98,7 +98,7 @@ function editField(kind, entry, save, fallback, key = "name") {
         "p",
         "Give " +
           entry.name +
-          " access to My tasks. You'll share the link yourself." +
+          " access to My Work. You'll share the link yourself." +
           (entry.access
             ? " Creating a new link immediately ends their current access and cancels any previous link."
             : ""),
@@ -106,7 +106,21 @@ function editField(kind, entry, save, fallback, key = "name") {
     );
   }
   input.type = invite ? "email" : "text";
-  input.maxLength = invite ? 254 : kind === "people" ? 120 : 180;
+  input.maxLength = invite
+    ? 254
+    : kind === "vendors"
+      ? 180
+      : key === "name"
+        ? 80
+        : 120;
+  if (entry && kind === "people" && key === "name") {
+    content.append(
+      node(
+        "p",
+        "Rename this person everywhere they have an active assignment. To replace them, transfer their duties instead.",
+      ),
+    );
+  }
   input.autocomplete = "off";
   input.required = !optional;
   if (key === "departments") {
@@ -190,7 +204,77 @@ function personStatus(entry, self) {
   return status + " · " + entry.email;
 }
 
-function teamRow(entry, group, self, save, apply) {
+function archivePerson(item, trigger, entry, people, save, status) {
+  const form = node("form", "", "team-handoff"),
+    label = node("label", "Transfer duties to"),
+    recipient = node("select", "", "ui-control"),
+    submit = button("Archive person", null, {
+      small: true,
+      variant: "primary",
+    }),
+    cancel = button(
+      "Cancel",
+      () => {
+        form.remove();
+        trigger.disabled = false;
+        trigger.focus();
+      },
+      { small: true, variant: "quiet" },
+    ),
+    error = node("p", "", "team-error");
+  error.setAttribute("role", "alert");
+  recipient.add(new Option("No assigned duties", ""));
+  for (const person of people)
+    if (person.id !== entry.id)
+      recipient.add(new Option(person.name, person.id));
+  recipient.onchange = () => {
+    error.textContent = "";
+    submit.textContent = recipient.value
+      ? "Transfer and archive"
+      : "Archive person";
+  };
+  label.append(recipient);
+  submit.type = "submit";
+  form.append(
+    node(
+      "p",
+      "Choose who will take over " +
+        entry.name +
+        "’s active assignments. You can archive someone without a transfer only if they have no duties." +
+        (entry.access
+          ? " Archiving ends their sign-in access and cancels any invitation."
+          : ""),
+    ),
+    label,
+    submit,
+    cancel,
+    error,
+  );
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    error.textContent = "";
+    submit.disabled = true;
+    const finish = beginActivity(form, "Saving…");
+    try {
+      await save({
+        action: "archive",
+        id: entry.id,
+        ...(recipient.value && { transferTo: recipient.value }),
+      });
+    } catch (reason) {
+      (form.isConnected ? error : status).textContent = reason.message;
+    } finally {
+      finish();
+      submit.disabled = false;
+    }
+  };
+  trigger.disabled = true;
+  item.append(form);
+  recipient.focus();
+}
+
+function teamRow(entry, group, self, save, apply, current) {
   const { id, name, access } = entry,
     { kind, header } = group,
     item = node("div", "", "team-row"),
@@ -225,18 +309,12 @@ function teamRow(entry, group, self, save, apply) {
     const revoke = action === "revoke";
     if (
       await window.BSConfirmation.open({
-        title: revoke ? "Revoke access?" : "Archive " + noun(kind) + "?",
+        title: revoke ? "Revoke access?" : "Archive vendor?",
         message: revoke
           ? name +
-            " will lose access to My tasks immediately. Their assignments will stay in place."
+            " will lose access to My Work immediately. Their assignments will stay in place."
           : name +
-            " will no longer appear in suggestions. " +
-            (kind === "people"
-              ? "Their unfinished tasks will pause until you reassign them or restore this person."
-              : "New work with this vendor will pause until you change or restore the vendor.") +
-            (access
-              ? " This also ends their sign-in access and cancels any invitation."
-              : ""),
+            " will no longer appear in suggestions. New work with this vendor will pause until you change or restore the vendor.",
         confirmLabel: revoke ? "Revoke" : "Archive",
         danger: true,
       })
@@ -266,7 +344,14 @@ function teamRow(entry, group, self, save, apply) {
     }
   }
   item.append(action("Rename", () => editField(kind, entry, save, header)));
-  if (!self) item.append(action("Archive", () => confirm("archive")));
+  if (!self) {
+    const archive = action("Archive", () =>
+      kind === "people"
+        ? archivePerson(item, archive, entry, current, save, group.status)
+        : confirm("archive"),
+    );
+    item.append(archive);
+  }
   return item;
 }
 
@@ -282,8 +367,8 @@ function renderGroup(group, directory, save) {
     node(
       "p",
       people
-        ? "People appear under Assigned to in Manufacturing. Invite each person to see their own work in My tasks."
-        : "Vendors handle outside work. Assign a team member to track it in My tasks.",
+        ? "Use the same person for project ownership, engineering, manufacturing and purchasing. Invite them to see their assignments in My Work."
+        : "Vendors handle outside work. Assign a team member to track it in My Work.",
       "muted",
     ),
     status,
@@ -322,8 +407,29 @@ function renderGroup(group, directory, save) {
       ownerSelect.append(option);
     }
     ownerSelect.value = directory.ownerPersonId || "";
-    ownerSelect.onchange = () =>
-      apply({ action: "setOwner", id: ownerSelect.value || null });
+    ownerSelect.onchange = async () => {
+      const id = ownerSelect.value || null;
+      const previous = current.find((p) => p.id === directory.ownerPersonId);
+      if (!previous || !id) return apply({ action: "setOwner", id });
+      const target = current.find((p) => p.id === id);
+      ownerSelect.value = previous.id;
+      if (
+        target &&
+        (await window.BSConfirmation.open({
+          title: "Transfer duties and change My name?",
+          message:
+            "Move active assignments from " +
+            previous.name +
+            " to " +
+            target.name +
+            " and use " +
+            target.name +
+            " for this account. Their sign-in credentials stay separate.",
+          confirmLabel: "Transfer and change",
+        }))
+      )
+        await apply({ action: "setOwner", id, transferTo: id });
+    };
     label.append(ownerSelect);
     sectionActions(body, { primary: add, secondary: [label] });
   } else sectionActions(body, { primary: add });
@@ -335,6 +441,7 @@ function renderGroup(group, directory, save) {
       people && entry.id === directory.ownerPersonId,
       save,
       apply,
+      current,
     );
   for (const item of current) list.append(row(item));
   if (archived.length) {

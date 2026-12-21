@@ -33,8 +33,9 @@ test("Website settings save Batches and General fields independently of project 
   await expect(batches).not.toBeChecked();
   await expect(desktop).toBeChecked();
   await expect(phone).not.toBeChecked();
-  await page.getByRole("button", { name: "Add owner", exact: true }).click();
-  await page.getByLabel("Owner 4", { exact: true }).fill("Operator");
+  await page
+    .getByLabel("Default project owner", { exact: true })
+    .selectOption({ label: "Wes" });
   await batches.check();
   await saved();
   await desktop.uncheck();
@@ -51,7 +52,7 @@ test("Website settings save Batches and General fields independently of project 
     ),
   ).toBe(true);
   const data = await read();
-  expect(data.owners).not.toContain("Operator");
+  expect(data.defaultOwner).toBe("Ryan");
   expect(data.manufacturingBatches).toBe(true);
   expect(data.manufacturingDisplay.desktop).not.toContain("setup");
   expect(data.manufacturingDisplay.phone).toContain("source");
@@ -73,7 +74,7 @@ test("Website settings save Batches and General fields independently of project 
   await batches.uncheck();
   await saved();
   const final = await read();
-  expect(final.owners).toContain("Operator");
+  expect(final.defaultOwner).toBe("Wes");
   expect(final.manufacturingBatches).toBe(false);
   expect(final.manufacturingDisplay).toBeNull();
 });

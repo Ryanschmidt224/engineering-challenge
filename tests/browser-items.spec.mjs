@@ -741,7 +741,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(table.getByRole("columnheader")).toHaveText([
     "Item number",
     "Name",
-    "Owner",
+    "Engineering owner",
     "Manufacturing owner",
     "Type",
     "Latest rev",
@@ -1496,19 +1496,31 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   );
   await page.goto("/items.html");
   const rows = page.locator("#items-list tr");
-  const owner = rows.locator('td[data-field="owner"]');
-  await expect(owner).toHaveText(["Wes", "Unassigned"]);
+  const owner = page.getByRole("combobox", {
+    name: "Engineering owner for AP5",
+    exact: true,
+  });
+  const second = page.getByRole("combobox", {
+    name: "Engineering owner for AP6",
+    exact: true,
+  });
+  await expect(owner).toHaveValue(wes);
+  await expect(second).toHaveValue("");
+  await expect(
+    page.getByRole("combobox", { name: "Engineering owner", exact: true }),
+  ).toBeVisible();
   const assign = page.getByRole("combobox", {
     name: "Manufacturing owner for AP5",
     exact: true,
   });
   await expect(assign).toHaveValue("");
-  async function change(id) {
+  async function change(id, transfer = false) {
     const receipt = page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/inventory") && r.request().method() === "POST",
     );
     await assign.selectOption(id);
+    if (transfer) await button(page, "Transfer").click();
     const result = await receipt;
     expect(result.ok(), await result.text()).toBe(true);
     await expect(page.locator(".items-panel")).not.toHaveAttribute("inert");
@@ -1520,7 +1532,8 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   );
   await page.reload();
   await expect(assign).toHaveValue(wyatt);
-  await expect(owner).toHaveText(["Wes", "Unassigned"]);
+  await expect(owner).toHaveValue(wes);
+  await expect(second).toHaveValue("");
   await expect(page.locator("#items-mfg")).toBeHidden();
   await page.locator("#items-criteria").click();
   await page.locator('#items-criteria-choices [data-field="mfg"]').check();
@@ -1542,10 +1555,130 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   await page.goto("/items.html?partId=" + partId + "&assign=manufacturing");
   await expect(rows).toHaveCount(1);
   await expect(assign).toBeFocused();
-  await change("");
+  await expect(assign.locator('option[value=""]')).toHaveCount(0);
+  await expect(owner.locator('option[value=""]')).toHaveCount(0);
+  await assign.selectOption(wes);
+  await button(page, "Cancel").click();
+  await expect(assign).toHaveValue(wyatt);
+  await change(wes, true);
   await page.reload();
-  await expect(assign).toHaveValue("");
-  await expect(owner).toHaveText(["Wes"]);
+  await expect(assign).toHaveValue(wes);
+  await expect(owner).toHaveValue(wes);
+  await page.locator("#items-columns").click();
+  await page.locator('#items-columns-choices [data-field="owner"]').uncheck();
+  await expect(owner).toHaveCount(0);
+  await page.goto("/items.html?partId=" + partId + "&assign=engineering");
+  await expect(owner).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 720 });
+  await owner.selectOption(wyatt);
+  await expect(page.locator("#items-success")).toContainText(
+    "from Wes to Wyatt",
+  );
+  await button(page, "Cancel").press("Escape");
+  await expect(owner).toHaveValue(wes);
+  const transfer = page.waitForResponse(
+    (r) =>
+      r.url().includes(path + "?view=part-owners") &&
+      r.request().method() === "POST",
+  );
+  await owner.selectOption(wyatt);
+  await button(page, "Transfer").click();
+  const result = await transfer;
+  expect(result.ok()).toBeTruthy();
+  expect(await result.text()).not.toContain("Internal briefing");
+  await expect(page.locator("#items-success")).toContainText(
+    "Engineering owner for AP5 transferred from Wes to Wyatt.",
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.reload();
+  await expect(owner).toHaveValue(wyatt);
+  const current = (await read(path)).records.find((r) => r.id === target.id);
+  expect(current.ownerId).toBe(wyatt);
+  expect(current.activity[0].summary).toContain(
+    "Ownership transferred from Wes to Wyatt",
+  );
+  await page.goto("/items.html");
+  await expect(assign).toHaveValue(wes);
+  await page.locator("#items-columns").click();
+  await page.locator('#items-columns-choices [data-field="owner"]').check();
+  await page.locator("#items-columns-done").click();
+  await expect(second).toHaveValue("");
+  await second.selectOption(wes);
+  await expect(page.locator("#items-success")).toContainText(
+    "Engineering owner for AP6 set to Wes.",
+  );
+  await expect(owner).toHaveValue(wyatt);
+  await page.reload();
+  await expect(second).toHaveValue(wes);
+  const directoryBefore = await read("/api/team");
+  const renamed = await context.request.post("/api/team", {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      action: "rename",
+      id: wes,
+      name: "Wesley",
+      kind: "people",
+      expectedRevision: directoryBefore.revision,
+    },
+  });
+  expect(renamed.ok(), await renamed.text()).toBeTruthy();
+  // A settings tab invalidates the existing directory when a name changes.
+  const settings = await context.newPage();
+  await settings.goto("/items.html");
+  await settings.evaluate(
+    (revision) => {
+      localStorage.setItem("buildingschmidt:team-changed", revision);
+    },
+    (await renamed.json()).revision,
+  );
+  await expect(second.locator("option:checked")).toHaveText("Wesley");
+  await expect(assign.locator("option:checked")).toHaveText("Wesley");
+  await page.reload();
+  await expect(second).toHaveValue(wes);
+  await expect(assign).toHaveValue(wes);
+  await expect(owner).toHaveValue(wyatt);
+  await page.selectOption("#items-owner", wes);
+  await expect(rows).toHaveCount(1);
+  await expect(second).toHaveValue(wes);
+});
+
+test("A stale Parts tab cannot overwrite an engineering assignment made in another tab", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { project, add } = await fixture({ request, context, baseURL });
+  await add(await project("Pump"), "/items", {
+    assignNumber: false,
+    details: { name: "Cover", part_number: "AP6" },
+  });
+  const other = await context.newPage();
+  const owner = (tab) =>
+    tab.getByRole("combobox", {
+      name: "Engineering owner for AP6",
+      exact: true,
+    });
+  for (const tab of [page, other]) {
+    await tab.goto("/items.html");
+    await expect(owner(tab)).toHaveValue("");
+  }
+  await owner(other).selectOption({ label: "Wes" });
+  await expect(other.locator("#items-success")).toContainText("set to Wes.");
+  await owner(page).selectOption({ label: "Wyatt" });
+  await expect(page.locator("#items-error")).toContainText(
+    "Engineering ownership changed.",
+  );
+  await button(page.locator("#items-error"), "Refresh").click();
+  await expect(owner(page).locator("option:checked")).toHaveText("Wes");
+  await expect(
+    page.getByRole("combobox", {
+      name: "Manufacturing owner for AP6",
+      exact: true,
+    }),
+  ).toHaveValue("");
 });
 
 test("Parts saves column visibility and sizes, supports mouse, keyboard and fit, and keeps a part link on mobile", async ({

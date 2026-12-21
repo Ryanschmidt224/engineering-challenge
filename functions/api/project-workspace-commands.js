@@ -38,8 +38,8 @@ async function reservePrefix(db,input,prefix){
  if(error)throw Error(error);
  return w=>w.require("NOT EXISTS(SELECT 1 FROM engine_projects WHERE owner_id=? AND id<>? AND trim(prefix)=? COLLATE NOCASE)",input.actorId,input.projectId,prefix);
 }
-export async function createProject(db,input,data){
- const name=text(data.name,180,"Project name",true),prefix=text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner_name=await configuredOwner(db,data.owner_name);
+export async function createProject(db,input,data,env){
+ const name=text(data.name,180,"Project name",true),prefix=text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?3:data.digits,owner=await configuredOwner(db,env,input.actorId,data),owner_name=owner.name;
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  if(input.expectedRevision!==null)throw Error("A new project requires expectedRevision: null.");
  const automatic=data.automaticPrefix===undefined?data.prefix===undefined:data.automaticPrefix;
@@ -51,19 +51,19 @@ export async function createProject(db,input,data){
  const initial=extended?JSON.stringify(normalizeOverview({extendedNumbering:true})):"{}";
  const plan=await developmentPlan(db,input,withCategory(initial,data.category),data.developmentTest,data.projectDetails),overview=plan.overview;
  return commitProjectCommand(db,input,w=>{
-  guard?.(w);plan.guard(w);
+  guard?.(w);owner.guard(w);plan.guard(w);
   w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});
   if(automatic)w.setProjectPrefix();
   return {projectId:input.projectId};
  });
 }
-export async function editProject(db,input,project,data){
- const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner_name=await configuredOwner(db,data.owner_name===undefined?project.owner_name:data.owner_name,project.owner_name);
+export async function editProject(db,input,project,data,env){
+ const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner=await configuredOwner(db,env,input.actorId,data,project.owner_name),owner_name=owner.name;
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  const guard=prefix!==project.prefix?await reservePrefix(db,input,prefix):null;
  const plan=await developmentPlan(db,input,withCategory(project.overview,data.category),data.developmentTest,data.projectDetails),overview=plan.overview;
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
- return commitProjectCommand(db,input,w=>{guard?.(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
+ return commitProjectCommand(db,input,w=>{guard?.(w);owner.guard(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
  const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);

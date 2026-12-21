@@ -20,10 +20,10 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
    try{await initializeProjectEngine(binding);}catch(e){if(e.message!=='Stop at v14')throw e;}
    return Response.json({ok:true});
   }
-  return handleProjectWorkspace(request,{WORKSHOP_DB:env.DB},{id:'runtime-owner'});
+  return handleProjectWorkspace(request,{WORKSHOP_DB:env.DB,PHOTOS:env.PHOTOS},{id:'runtime-owner'});
  }};`;
  const bundled=await build({stdin:{contents:entry,resolveDir:root},bundle:true,write:false,format:'esm',platform:'browser'});
- const options={modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-07-30',d1Databases:{DB:'runtime-migration'},d1Persist:directory,log:new Log(LogLevel.ERROR)};
+ const options={modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-07-30',r2Buckets:["PHOTOS"],d1Databases:{DB:'runtime-migration'},d1Persist:directory,log:new Log(LogLevel.ERROR)};
  let runtime=new Miniflare(options);
  try{
   assert.equal((await runtime.dispatchFetch('https://fixture.test/setup-v14')).status,200);

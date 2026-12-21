@@ -1,6 +1,12 @@
 import { getInventory } from "./inventory-client.js";
 import { itemPreferences } from "./item-preferences.js";
-import { attachItemContext, saveManufacturingOwner } from "./item-owners.js";
+import "./team-client.js";
+import {
+  attachItemContext,
+  saveEngineeringOwner,
+  saveManufacturingOwner,
+  ownerLabel,
+} from "./item-owners.js";
 import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
@@ -160,7 +166,10 @@ function showError(region, problem) {
   if (problem.status === 401)
     region.append(button("Log in again", () => signIn()));
 }
+let loadId = 0;
 async function load() {
+  const id = ++loadId;
+  list.inert = true;
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
   // Keep the existing page of a long directory visible after a placement.
@@ -186,9 +195,10 @@ async function load() {
       ),
       getInventory({ directory: true }).catch((problem) => ({ problem })),
     ]);
+    if (id !== loadId) return false;
     inventory = state.problem ? null : state;
     if (state.problem) {
-      error.textContent = "Inventory and manufacturing owners could not load. ";
+      error.textContent = "Inventory and owner choices could not load. ";
       error.append(button("Retry", load));
     }
     items = result.items;
@@ -209,10 +219,21 @@ async function load() {
     for (const control of controls) control.disabled = false;
     openRequestedEditor(params);
     list.inert = false;
-    if (params.has("partId") && params.get("assign") === "manufacturing")
-      list.querySelector(".item-manufacturing-owner")?.focus();
+    const assign = params.get("assign");
+    if (
+      params.has("partId") &&
+      ["engineering", "manufacturing"].includes(assign)
+    )
+      list
+        .querySelector(
+          assign === "engineering"
+            ? '[data-field="owner"] .item-owner'
+            : '[data-field="mfg"] .item-owner',
+        )
+        ?.focus();
     return true;
   } catch (problem) {
+    if (id !== loadId) return false;
     showError(error, problem);
     error.append(button("Retry", load));
   } finally {
@@ -495,57 +516,125 @@ async function onPlaced(result) {
   scroll.scrollLeft = left;
 }
 
-async function assign(select, item) {
+function handoff(message) {
+  return new Promise((resolve) => {
+    const accept = button("Transfer", () => done(true), {
+      small: true,
+      variant: "primary",
+    });
+    const cancel = button("Cancel", () => done(false), { small: true });
+    function done(confirmed) {
+      success.onkeydown = null;
+      success.replaceChildren();
+      resolve(confirmed);
+    }
+    success.onkeydown = (event) => {
+      if (event.key === "Escape") done(false);
+    };
+    success.replaceChildren(node("span", message), accept, cancel);
+    cancel.focus({ preventScroll: true });
+  });
+}
+
+let assigning = false,
+  refreshOwners = false;
+async function assign(select, item, key) {
+  const previous = item[key];
+  const person = people.find((p) => p.id === select.value && !p.archived);
+  if (!person || assigning || person.id === previous?.id) {
+    select.value = previous?.id || "";
+    return;
+  }
   const panel = list.closest(".items-panel"),
-    left = panel.querySelector(".items-scroll").scrollLeft;
+    scroll = panel.querySelector(".items-scroll"),
+    left = scroll.scrollLeft;
   const pageSize = Math.max(100, list.rows.length);
+  const label = ownerLabel(key);
+  const part = item.part_number || item.name;
+  assigning = true;
   panel.inert = true;
   success.replaceChildren();
-  const finish = beginActivity(list, "Saving manufacturing owner…");
   error.replaceChildren();
+  let finish, refresh;
   try {
-    inventory = await saveManufacturingOwner(
-      inventory,
-      item.partId,
-      select.value,
-    );
+    if (
+      previous &&
+      !(await handoff(
+        "Transfer " +
+          label.toLowerCase() +
+          " for " +
+          part +
+          " from " +
+          previous.name +
+          " to " +
+          person.name +
+          "?",
+      ))
+    ) {
+      select.value = previous.id;
+      return;
+    }
+    finish = beginActivity(list, "Saving " + label.toLowerCase() + "…");
+    let jobs = [];
+    if (key === "owner")
+      item.partOwner = await saveEngineeringOwner(item, person.id);
+    else {
+      inventory = await saveManufacturingOwner(
+        inventory,
+        item.partId,
+        person.id,
+      );
+      jobs = (inventory.workOrders || []).filter(
+        (order) =>
+          order.partId === item.partId &&
+          inventory.releasedWorkOrderIds?.includes(order.id),
+      );
+    }
     people = attachItemContext(items, inventory);
-    const jobs = inventory.workOrders?.filter(
-      (order) =>
-        order.partId === item.partId &&
-        inventory.releasedWorkOrderIds?.includes(order.id),
-    );
-    const message = item.mfg
-      ? "Manufacturing owner for " +
-        item.part_number +
-        " set to " +
-        item.mfg.name +
-        "."
-      : "Manufacturing owner cleared for " + item.part_number + ".";
+    const message =
+      label +
+      " for " +
+      part +
+      (previous ? " transferred from " + previous.name + " to " : " set to ") +
+      item[key].name +
+      ".";
     confirmation(
       message +
-        (jobs?.length
+        (jobs.length
           ? " Released " + jobs.map((j) => j.number).join(", ") + "."
           : ""),
     );
     render(pageSize);
-    panel.querySelector(".items-scroll").scrollLeft = left;
+    scroll.scrollLeft = left;
   } catch (problem) {
-    select.value = item.mfg?.id || "";
+    select.value = previous?.id || "";
     showError(error, problem);
-    error.append(button("Refresh", load));
+    refresh = button("Refresh", load);
+    error.append(refresh);
   } finally {
-    panel.inert = false;
-    finish();
-    list
-      .querySelector(
-        '.item-manufacturing-owner[data-part="' +
-          CSS.escape(item.partId) +
-          '"]',
-      )
-      ?.focus({ preventScroll: true });
+    panel.inert = assigning = false;
+    finish?.();
+    if (refreshOwners) {
+      refreshOwners = false;
+      await load();
+    }
+    if (refresh?.isConnected) refresh.focus();
+    else
+      list
+        .querySelector(
+          '[data-field="' +
+            key +
+            '"] .item-owner[data-part="' +
+            CSS.escape(select.dataset.part) +
+            '"]',
+        )
+        ?.focus({ preventScroll: true });
   }
 }
+window.addEventListener("bs-team-changed", () => {
+  if (assigning) refreshOwners = true;
+  else void load();
+});
 create.onclick = () => newItem();
 search.oninput = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {

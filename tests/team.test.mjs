@@ -548,3 +548,172 @@ test("unreadable directory data cannot leak through manufacturing or be overwrit
   assert.equal(failed.status, 503);
   assert.equal(await (await env.PHOTOS.get(key)).text(), corrupt);
 });
+
+async function linkedFixture(t) {
+  const { TestD1 } = await import("./helpers/d1.mjs");
+  const { initializeProjectEngine } =
+    await import("../functions/api/project-engine-migrations.js");
+  const db = new TestD1();
+  t.after(() => db.close());
+  await initializeProjectEngine(db);
+  const env = { ...fixture(), WORKSHOP_DB: db };
+  const admin = await owner(env);
+  const record = await directory(env, admin);
+  const [, wes, wyatt] = record.people;
+  const id = crypto.randomUUID();
+  db.sqlite
+    .prepare(
+      "INSERT INTO engine_projects(id,owner_id,name,revision,owner_name,created_at) VALUES(?,?,?,?,?,?)",
+    )
+    .run(id, admin.user.id, "Mount", crypto.randomUUID(), wes.name, "today");
+  const project = () =>
+    db.sqlite
+      .prepare("SELECT owner_name,revision FROM engine_projects WHERE id=?")
+      .get(id);
+  const settings = () =>
+    JSON.parse(
+      db.sqlite
+        .prepare("SELECT value FROM website_settings WHERE id='global'")
+        .get().value,
+    );
+  return { env, admin, db, id, project, settings, record, wes, wyatt };
+}
+
+test("linked directory rename, archive and default ownership require a real, active handoff", async (t) => {
+  const { env, admin, db, project, record, wes, wyatt, settings } =
+    await linkedFixture(t);
+  const change = (directory, action, args) =>
+    edit(env, admin, directory, action, args);
+  const initial = project();
+  assert.equal((await change(record, "archive", { id: wes.id })).status, 409);
+  assert.equal(
+    (await change(record, "archive", { id: wes.id, transferTo: wes.id }))
+      .status,
+    409,
+  );
+  assert.equal(
+    (await change(record, "archive", { id: wes.id, transferTo: "unknown" }))
+      .status,
+    409,
+  );
+  assert.deepEqual(initial, project());
+  assert.equal((await directory(env, admin)).revision, record.revision);
+  const renamed = await ok(
+    await change(record, "rename", { id: wes.id, name: "Wesley" }),
+  );
+  assert.equal(renamed.people[1].id, wes.id);
+  assert.equal(project().owner_name, "Wesley");
+  assert.notEqual(project().revision, initial.revision);
+  assert.deepEqual(settings().owners, ["Ryan", "Wesley", "Wyatt"]);
+  assert.equal(
+    (await change(record, "archive", { id: wes.id, transferTo: wyatt.id }))
+      .status,
+    409,
+  );
+  const archived = await ok(
+    await change(renamed, "archive", { id: wes.id, transferTo: wyatt.id }),
+  );
+  assert.equal(archived.people[1].transferredTo, wyatt.id);
+  assert.equal(archived.people[1].archived, true);
+  assert.equal(project().owner_name, "Wyatt");
+  assert.deepEqual(settings().owners, ["Ryan", "Wyatt"]);
+  assert.equal(
+    (await change(archived, "setOwner", { id: wyatt.id })).status,
+    409,
+  );
+  const changed = await ok(
+    await change(archived, "setOwner", { id: wyatt.id, transferTo: wyatt.id }),
+  );
+  assert.equal(changed.ownerPersonId, wyatt.id);
+  assert.equal(settings().defaultOwner, "Wyatt");
+  assert.equal(
+    db.sqlite
+      .prepare(
+        "SELECT COUNT(*) AS n FROM team_directory_commits WHERE applied=1",
+      )
+      .get().n,
+    3,
+  );
+});
+
+test("a concurrent project change aborts every duty write and restores the prior directory", async (t) => {
+  const { env, admin, db, id, project, record, wes, wyatt, settings } =
+    await linkedFixture(t);
+  const newer = crypto.randomUUID();
+  const put = env.PHOTOS.put.bind(env.PHOTOS);
+  env.PHOTOS.put = async (key, raw, options) => {
+    if (key.startsWith("team-directory/") && JSON.parse(raw).pendingChange)
+      db.sqlite
+        .prepare("UPDATE engine_projects SET revision=? WHERE id=?")
+        .run(newer, id);
+    return put(key, raw, options);
+  };
+  const result = await edit(env, admin, record, "archive", {
+    id: wes.id,
+    transferTo: wyatt.id,
+  });
+  assert.equal(result.status, 409);
+  assert.deepEqual(await directory(env, admin), record);
+  assert.equal(project().owner_name, wes.name);
+  assert.equal(project().revision, newer);
+  assert.ok(settings().owners.includes(wes.name));
+  env.PHOTOS.put = put;
+  assert.equal(
+    (
+      await edit(env, admin, record, "archive", {
+        id: wes.id,
+        transferTo: wyatt.id,
+      })
+    ).status,
+    200,
+  );
+});
+
+test("a lost directory finalization uses the committed handoff and a subsequent edit can recover", async (t) => {
+  const { env, admin, project, record, wes, wyatt } = await linkedFixture(t);
+  const put = env.PHOTOS.put.bind(env.PHOTOS);
+  env.PHOTOS.put = async (key, raw, options) => {
+    if (key.startsWith("team-directory/") && !JSON.parse(raw).pendingChange)
+      throw Error("interrupted final write");
+    return put(key, raw, options);
+  };
+  const updated = await update(env, admin, record, "archive", {
+    id: wes.id,
+    transferTo: wyatt.id,
+  });
+  assert.deepEqual(await directory(env, admin), updated);
+  assert.equal(project().owner_name, wyatt.name);
+  env.PHOTOS.put = put;
+  const newName = await update(env, admin, updated, "rename", {
+    id: wyatt.id,
+    name: "Shop lead",
+  });
+  assert.equal(project().owner_name, "Shop lead");
+  assert.deepEqual(await directory(env, admin), newName);
+});
+
+test("legacy project owners become stable people without creating credentials or persisting on read", async (t) => {
+  const { env, admin, db, settings } = await linkedFixture(t);
+  const old = settings();
+  old.owners.push("Inventory Lead");
+  old.defaultOwner = "Inventory Lead";
+  db.sqlite
+    .prepare("UPDATE website_settings SET value=? WHERE id='global'")
+    .run(JSON.stringify(old));
+  const first = await directory(env, admin),
+    again = await directory(env, admin);
+  assert.deepEqual(first, again);
+  const lead = first.people.find((p) => p.name === "Inventory Lead");
+  assert.ok(lead?.id);
+  assert.equal(lead.access, undefined);
+  assert.equal(
+    await env.PHOTOS.get("team-directory/v1/" + admin.user.id + ".json"),
+    null,
+  );
+  const renamed = await update(env, admin, first, "rename", {
+    id: lead.id,
+    name: "Buyer",
+  });
+  assert.equal(settings().defaultOwner, "Buyer");
+  assert.equal(renamed.people.find((p) => p.name === "Buyer").id, lead.id);
+});

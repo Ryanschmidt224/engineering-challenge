@@ -24,7 +24,7 @@ Review the draft under **Orders → Purchase orders**. The buyer still needs to 
 
 ### Made parts
 
-1. In **Parts**, use **Columns** to display **Owner** and **Manufacturing owner**. Select who should receive new production for this part. Engineering ownership stays independent.
+1. In **Parts**, choose the **Manufacturing owner** who should receive new production for this part. Set the **Engineering owner** independently in the same row. Both selectors use [People](COMPANY_WORKSPACE.md#ownership). Use **Columns** to show either field if hidden.
 2. Use the made part’s **Inventory** link. Set **Reorder point** and a positive **Reorder quantity**. Set the quantity to zero to disable automatic release.
 3. In **Manufacturing → Setup**, review the operation sequence and owner. If the job needs tracked material, choose the material stock and amount per finished unit. Release the design and approve each operation. Draft changes do not replace instructions on an open order.
 4. Record the customer's or internal order. When projected stock reaches or falls below minimum, the system releases full batches until projected stock exceeds minimum. It counts committed demand, orders, remaining material requirements, incoming purchases and existing production once. Ten pieces on hand and a request for six leave four available. With a minimum of four and batch size of four, one new job raises projected stock to eight.
