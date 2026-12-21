@@ -120,6 +120,7 @@ export function workOrderSection({
   nav,
   content,
   defaultQuantity,
+  showOperations,
   resume,
 }) {
   const { projectId } = ctx;
@@ -143,13 +144,60 @@ export function workOrderSection({
   error.setAttribute("role", "alert");
   error.hidden = true;
   top.after(error);
+  const setupHelp = node("p", "", "mfg-secondary");
+  setupHelp.hidden = true;
+  top.after(setupHelp);
   let rendered,
     requested = resume,
     editing = false,
+    beginOrder,
     releaseButton,
     heldButton,
     creating = false,
     converted = false;
+  if (jobs && !archivedPlacement) {
+    const create = node("button", "Create work order", "ui-button");
+    create.type = "button";
+    ctx.pageActions.append(create);
+    create.onclick = async () => {
+      if (!showOperations()) return;
+      create.disabled = true;
+      try {
+        // Opening Manufacturing refreshes the workflow. Wait for that read
+        // before starting the form so it can't discard the entered quantity.
+        if (!section.root.open) {
+          await new Promise((resolve) => {
+            section.root.addEventListener("toggle", resolve, { once: true });
+            section.root.open = true;
+          });
+        }
+        if (!routes.ready) await routes.refresh();
+        if (!section.root.isConnected || !section.root.open) return;
+        if (!ready()) throw Error("Wait for changes to save and try again.");
+        if (design.blocked) throw Error(design.blocked);
+        error.hidden = true;
+        if (!canOrder()) {
+          const choose = section.root.closest(".is-editing")
+            ? "Choose "
+            : "Choose Edit page, then ";
+          setupHelp.textContent = !production
+            ? choose + "Use work orders to convert this single build first."
+            : design.managed
+              ? "Release a manufacturing setup with a named operation first."
+              : choose +
+                "Add operation to set up manufacturing before creating a work order.";
+          setupHelp.hidden = false;
+          return;
+        }
+        beginOrder(true);
+      } catch (e) {
+        problem(e);
+      } finally {
+        create.disabled = false;
+        section.root.scrollIntoView({ block: "start" });
+      }
+    };
+  }
   function ready() {
     return (
       routes.ready &&
@@ -496,17 +544,25 @@ export function workOrderSection({
       top.append(bar);
       return;
     }
-    function beginOrder() {
+    beginOrder = (fromPart = false) => {
       if (!ready()) return;
       if (editing) form.querySelector("input")?.focus();
       else releaseForm(state, stock, needed, form);
-    }
+      if (fromPart) {
+        // A job can be released without unlocking the part's design fields.
+        for (const control of form.querySelectorAll("form, button, input")) {
+          delete control.dataset.pageEdit;
+          control.dataset.pageRead = "";
+        }
+        form.querySelector("input")?.focus({ preventScroll: true });
+      }
+    };
     releaseButton = action(
       needed ? "Review work order" : "New work order",
-      beginOrder,
+      () => beginOrder(),
     );
     if (design.allHeld && !design.blocked && !archivedPlacement && canOrder()) {
-      heldButton = action("Create on hold", beginOrder);
+      heldButton = action("Create on hold", () => beginOrder());
       bar.append(heldButton);
     }
     releaseButton.classList.add("mfg-add");
@@ -583,6 +639,7 @@ export function workOrderSection({
     }
   }
   function update(view) {
+    if (view !== "operations" || canOrder()) setupHelp.hidden = true;
     top.hidden = view !== "operations";
     if (view !== "operations" || converted) return;
     const state = routes.state;

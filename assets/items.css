@@ -650,6 +650,8 @@
   .items-panel .ui-directory-toolbar {
     --text-small: var(--text-caption);
   }
+}
+@media (min-width: 62.5rem) and (max-width: 96rem) {
   .items-panel .ui-directory-toolbar :is(.ui-button, select) {
     padding-inline: var(--space-1);
   }

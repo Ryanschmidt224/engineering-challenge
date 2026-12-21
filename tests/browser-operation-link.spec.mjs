@@ -122,7 +122,7 @@ for (const orders of [false, true]) {
         : f.operations[1].id;
       const row = page.locator('[data-task-id="' + opId + '"]');
       await row.locator(".tasks-summary").click();
-      await row.getByRole("link").click();
+      await row.locator(".tasks-part").getByRole("link").click();
       await expectInspection(
         page,
         orders ? "Work order WO-1002" : "Manufacturing setup",

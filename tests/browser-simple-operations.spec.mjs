@@ -91,6 +91,7 @@ test("Simple mode supports manufacturing notes, time and revisions without jobs 
   await saveTime(view);
   expect(await f.first()).toMatchObject({ title: "Mill", machine: 15 });
   await expect(button(view, "New work order")).toHaveCount(0);
+  await expect(button(page, "Create work order")).toHaveCount(0);
   await button(view, "Setup instructions").click();
   const steps = view.locator(".setup-instructions");
   await expect(steps).toContainText("Mill");
@@ -120,6 +121,51 @@ test("Simple mode supports manufacturing notes, time and revisions without jobs 
   await expect(operation).toContainText("Mill");
   await expect(operation).toContainText("Use soft jaws.");
   await expect(operation).not.toContainText(/Reviewer|Assigned to|Work order/i);
+});
+
+test("Create work order on a part guides setup and releases a specific quantity in view mode", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL }, false);
+  await page.goto(f.url);
+  const view = page.locator('[data-section="manufacturing"]');
+  const create = button(page, "Create work order");
+  await create.click();
+  await expect(view).toContainText("Add operation to set up manufacturing");
+  await button(view, "Add operation").click();
+  await button(view.locator(".mfg-choices"), "Mill").click();
+  await expect(view.locator(".mfg-content")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await button(
+    view.getByRole("dialog", { name: "Manufacturing setup" }),
+    "Close",
+  ).click();
+  await button(page, "Done editing").click();
+  await page.reload();
+  await expect(view).toHaveJSProperty("open", false);
+  await create.click();
+  const quantity = view.getByLabel("Order quantity", { exact: true });
+  await expect(quantity).toBeFocused();
+  await quantity.fill("7");
+  await button(view, "Cancel").click();
+  await expect(quantity).toHaveCount(0);
+  await create.click();
+  await quantity.fill("9");
+  await button(view, "Release work order").click();
+  const dialog = view.locator(".wo-dialog-host dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("WO-1001");
+  await button(dialog, "Close").click();
+  await expect(button(page, "Edit page")).toBeVisible();
+  await expect(button(view, "Add operation")).toBeHidden();
+  const jobs = (await f.read("/api/inventory")).workOrders;
+  expect(jobs).toHaveLength(1);
+  expect(jobs[0]).toMatchObject({ itemId: f.part.itemId, quantity: 9 });
 });
 
 test("Solo production keeps existing assignments while saving setup and releasing without inventory", async ({

@@ -29,6 +29,12 @@ Open **Manufacturing → Operations → Display settings**. Choose the fields fo
 
 The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **My Work → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
 
+## Create and find a work order
+
+With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
+
+In **My Work → Manufacturing**, use the **Work order** number to distinguish jobs for the same part. The owner can open the exact order and operation. Task-only operators can expand the assigned operation and instructions in My Work.
+
 ## Set up a reusable process
 
 1. Open **Website settings → Manufacturing templates**. Choose **New template**, **Use anodize starter** or **Copy template**. The starter provides sample shelf names. Assign your own people, vendor and final stock bin.
