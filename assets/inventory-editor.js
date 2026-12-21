@@ -14,6 +14,15 @@ const amount = {
   step: 0.0001,
 };
 
+function draftNotice(state) {
+  const ids = state.draftOrderIds;
+  if (!ids?.length) return "";
+  const numbers = state.orders
+    .filter((order) => ids.includes(order.id))
+    .map((order) => order.number);
+  return numbers.length ? " Draft for review · " + numbers.join(", ") : "";
+}
+
 function editor(title, submitLabel) {
   const dialog = node("dialog", "", "stock-editor"),
     form = node("form"),
@@ -138,7 +147,7 @@ export function itemEditor(ctx, item, source) {
     );
   }
   const purchasingFields = ctx.features.purchasing
-    ? vendorFields(ctx, current, content, field)
+    ? vendorFields(ctx, current, content, field, unit)
     : () => ({
         vendorId: current.vendorId ?? "",
         unitCents: current.unitCents ?? null,
@@ -159,6 +168,7 @@ export function itemEditor(ctx, item, source) {
       ...(current.made && {
         reorderQty: reorderQty.valueAsNumber,
         committed: committed.valueAsNumber,
+        ...(current.purchaseQty && { purchaseQty: 0, buyerId: "" }),
       }),
       ...purchasingFields(),
       notes: notes.value.trim(),
@@ -169,12 +179,12 @@ export function itemEditor(ctx, item, source) {
     };
     if (adding) entry.initialQuantity = initial.valueAsNumber;
     else entry.id = item.id;
-    await ctx.save({ action: "saveItem", item: entry });
-    ctx.notify(adding ? "Item added." : "Item saved.");
+    const state = await ctx.save({ action: "saveItem", item: entry });
+    ctx.notify((adding ? "Item added." : "Item saved.") + draftNotice(state));
   });
 }
 
-function vendorFields(ctx, current, content, field) {
+function vendorFields(ctx, current, content, field, unit) {
   const vendor = field("Preferred vendor", "", {}, "select");
   vendor.append(new Option("None", ""));
   for (const entry of ctx.state.team.vendors) {
@@ -216,8 +226,55 @@ function vendorFields(ctx, current, content, field) {
     current.unitCents == null ? "" : (current.unitCents / 100).toFixed(2),
     { type: "number", min: 0, step: 0.01 },
   );
+  let purchaseQty, buyer, stopPurchasing;
+  if (!current.made && (!current.projectId || current.purchased)) {
+    purchaseQty = field("Purchase quantity", current.purchaseQty ?? 0, amount);
+    buyer = field("Purchasing owner", "", {}, "select");
+    buyer.append(new Option("Unassigned", ""));
+    for (const person of ctx.state.team.people) {
+      if (!person.archived || person.id === current.buyerId) {
+        buyer.append(
+          new Option(
+            person.name + (person.archived ? " (archived)" : ""),
+            person.id,
+          ),
+        );
+      }
+    }
+    buyer.value = current.buyerId || "";
+    const sync = () => {
+      purchaseQty.step =
+        unit.value.trim().toLowerCase() === "pcs" ? "1" : "0.0001";
+      vendor.required = buyer.required = purchaseQty.valueAsNumber > 0;
+    };
+    purchaseQty.oninput = unit.oninput = sync;
+    sync();
+    content.append(
+      node(
+        "p",
+        "When projected stock reaches the minimum or falls below it, a draft PO goes to the purchasing owner in multiples of this quantity. Set it to zero for manual purchasing.",
+        "muted",
+      ),
+    );
+  } else if (!current.made && current.purchaseQty) {
+    content.append(
+      node(
+        "p",
+        "Automatic purchasing is on hold until this part is available again.",
+        "muted",
+      ),
+    );
+    stopPurchasing = field("Turn off automatic purchasing", "", {
+      type: "checkbox",
+    });
+  }
   return () => ({
     vendorId: vendor.value,
+    ...(purchaseQty && {
+      purchaseQty: purchaseQty.valueAsNumber,
+      buyerId: buyer.value,
+    }),
+    ...(stopPurchasing?.checked && { purchaseQty: 0 }),
     unitCents:
       price.value === "" ? null : Math.round(price.valueAsNumber * 100),
   });
@@ -445,14 +502,21 @@ export function adjustEditor(ctx, item) {
       throw Error("Check the quantity and try again.");
     if (balance() < item.reserved)
       throw Error("Release reserved material on the work order first.");
-    await ctx.save({
+    const state = await ctx.save({
       action: "adjust",
       itemId: item.id,
       location: selected(),
       delta: delta(),
       reason: action.value + " · " + reason.value.trim(),
     });
-    ctx.notify("Stock updated. " + balance() + " " + item.unit + " on hand.");
+    ctx.notify(
+      "Stock updated. " +
+        balance() +
+        " " +
+        item.unit +
+        " on hand." +
+        draftNotice(state),
+    );
   });
 }
 

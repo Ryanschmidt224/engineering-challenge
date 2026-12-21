@@ -81,9 +81,7 @@ async function fixture({ context, request, baseURL }) {
 
 async function open(page) {
   await page.goto("/tasks.html");
-  await page
-    .getByRole("link", { name: "Administrative / Engineering" })
-    .click();
+  await page.getByRole("link", { name: "Engineering" }).click();
   await page
     .getByRole("link", { name: "Responsibilities", exact: true })
     .click();

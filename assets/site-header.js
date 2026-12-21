@@ -7,9 +7,23 @@ import { itemIcon } from "./item-icon.js";
 
 const parts = [
   ["items", "All items", "/items.html"],
-  ["inventory", "Inventory", "/inventory.html#stock"],
   ["commonparts", "Workshop", "/workshop.html"],
-  ["orders", "Purchase orders", "/inventory.html#orders"],
+];
+const orders = [
+  [
+    "customer-orders",
+    "Customer orders",
+    "/inventory.html#customer-orders",
+    "inventory",
+  ],
+  [
+    "internal-orders",
+    "Internal orders",
+    "/inventory.html#internal-orders",
+    "inventory",
+  ],
+  ["orders", "Purchase orders", "/inventory.html#orders", "purchasing"],
+  ["receiving", "Receiving", "/inventory.html#receiving", "purchasing"],
 ];
 const knowledge = [
   ["knowledge", "All knowledge", "/knowledge.html"],
@@ -26,33 +40,40 @@ function markCurrent(links, key, current) {
   }
 }
 
-// Purchase orders stay under Parts. The other inventory workspaces have
-// their own top-level links and can switch without reloading the page.
+// Stock and planning are part tools. Orders and Manufacturing share their
+// document but have distinct main links, including on deep links and history.
 export function setPartsSection(section) {
-  const nav = document.querySelector('[data-section-nav="items"]');
-  const dedicated =
-    section === "customer-orders" || section === "manufacturing";
+  const nav = document.querySelector('[data-section-nav="orders"]');
+  const inOrders = orders.some(([id]) => id === section);
   if (nav) {
-    nav.hidden = dedicated;
+    nav.hidden = !inOrders;
     markCurrent(nav.children, "section", section);
   }
   markCurrent(
     document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
     "page",
-    dedicated || section === "inventory" ? section : "items",
+    inOrders ? "orders" : section === "inventory" ? "items" : section,
   );
 }
 
 function sectionNavigation(page) {
-  const isParts = parts.some(([id]) => id === page);
-  if (!isParts && !knowledge.some(([id]) => id === page)) return page;
-  const parent = isParts ? "items" : "knowledge";
+  const group = [
+    ["items", "Parts", parts],
+    ["knowledge", "Knowledge", knowledge],
+    ["orders", "Orders", orders],
+  ].find(([id, , sections]) =>
+    id === "orders"
+      ? page === "inventory"
+      : sections.some(([key]) => key === page),
+  );
+  if (!group) return page;
+  const [parent, label, sections] = group;
   const nav = document.createElement("nav");
   nav.className = "ui-section-nav";
   nav.dataset.sectionNav = parent;
-  nav.setAttribute("aria-label", isParts ? "Parts" : "Knowledge");
+  nav.setAttribute("aria-label", label);
   const links = new Map();
-  for (const [id, title, href] of isParts ? parts : knowledge) {
+  for (const [id, title, href] of sections) {
     const link = document.createElement("a");
     link.href = href;
     link.textContent = title;
@@ -76,28 +97,27 @@ function sectionNavigation(page) {
     heading.after(row);
   }
 
-  if (isParts) {
+  if (parent === "orders") {
+    nav.hidden = true;
     function showSections() {
-      const { inventory, purchasing } = featureVisibility();
-      links.get("inventory").hidden = !inventory;
-      links.get("orders").hidden = !purchasing;
+      const features = featureVisibility();
+      for (const [id, , , feature] of orders)
+        links.get(id).hidden = !features[feature];
     }
     window.addEventListener("feature-visibility-changed", showSections);
     showSections();
-    markCurrent(nav.children, "section", page);
-    if (page === "inventory") return "inventory";
-  } else {
-    const params = new URLSearchParams(location.search);
-    let section = page;
-    if (
-      page === "knowledge" &&
-      (params.has("bit") || params.get("view") === "lessons")
-    )
-      section = "lessons";
-    if (page === "calculators" && params.get("view") === "reference")
-      section = "reference";
-    markCurrent(nav.children, "section", section);
+    return "items";
   }
+  const params = new URLSearchParams(location.search);
+  let section = page;
+  if (
+    page === "knowledge" &&
+    (params.has("bit") || params.get("view") === "lessons")
+  )
+    section = "lessons";
+  if (page === "calculators" && params.get("view") === "reference")
+    section = "reference";
+  markCurrent(nav.children, "section", section);
   return parent;
 }
 
@@ -130,10 +150,9 @@ export function initSiteHeader() {
   nav.setAttribute("aria-label", "Main navigation");
   const inventoryLinks = [];
   for (const [id, label, href, icon] of [
-    ["items", "Parts", "/items.html", "part"],
     ["home", "Projects", projectHref, "folder"],
-    ["customer-orders", "Orders", "/inventory.html#customer-orders", "orders"],
-    ["inventory", "Inventory", "/inventory.html#stock", "inventory"],
+    ["items", "Parts", "/items.html", "part"],
+    ["orders", "Orders", "/inventory.html#customer-orders", "orders"],
     [
       "manufacturing",
       "Manufacturing",
@@ -151,8 +170,15 @@ export function initSiteHeader() {
     if (href.startsWith("/inventory.html")) inventoryLinks.push(item);
   }
   function showInventory() {
-    for (const link of inventoryLinks)
-      link.hidden = !featureVisibility().inventory;
+    const { inventory, purchasing } = featureVisibility();
+    for (const link of inventoryLinks) {
+      if (link.dataset.page === "orders") {
+        link.hidden = !inventory && !purchasing;
+        link.href = inventory
+          ? "/inventory.html#customer-orders"
+          : "/inventory.html#orders";
+      } else link.hidden = !inventory;
+    }
   }
   window.addEventListener("feature-visibility-changed", showInventory);
   showInventory();

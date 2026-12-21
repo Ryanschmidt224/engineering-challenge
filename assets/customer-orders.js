@@ -63,20 +63,70 @@ function action(form, label, ctx, value) {
   return b;
 }
 
-function orderForm(ctx, items, onClose) {
+function purchasePreview(rules, state, item, projected, drafts) {
+  const buyer = state.team.people.find(
+    (person) => person.id === item.buyerId && !person.archived,
+  );
+  const vendor = state.team.vendors.find(
+    (entry) => entry.id === item.vendorId && !entry.archived,
+  );
+  // A draft reduces the next proposal, never the projected stock balance.
+  const pending = (drafts.get(item.id) || 0) / 10000;
+  const toBuy = replenishmentQuantity(
+    { minStock: item.minStock, reorderQty: item.purchaseQty },
+    round(projected + pending),
+  );
+  rules.append(
+    node(
+      "span",
+      "Reorder point " +
+        number(item.minStock) +
+        " · Purchase quantity " +
+        number(item.purchaseQty),
+    ),
+  );
+  if (pending)
+    rules.append(
+      link(
+        number(pending) + " " + item.unit + " in draft POs",
+        "/inventory.html#orders",
+      ),
+    );
+  if (!toBuy) return;
+  const qty = number(toBuy) + " " + item.unit;
+  rules.append(
+    node(
+      "strong",
+      buyer && vendor
+        ? "A draft PO for " +
+            qty +
+            " from " +
+            vendor.name +
+            " will go to " +
+            buyer.name +
+            " for review."
+        : "Choose an active purchasing owner and vendor in Inventory to draft a PO for " +
+            qty +
+            ".",
+    ),
+  );
+}
+
+function orderForm(ctx, items, source, drafts, onClose) {
   const { state } = ctx;
   const form = node("form", "", "customer-card");
-  const heading = node("h2", "New order", "customer-head");
+  const heading = node(
+    "h2",
+    source === "internal" ? "New internal order" : "New customer order",
+    "customer-head",
+  );
   const controls = node("div", "", "customer-fields");
-  const source = input(controls, "Source", [
-    ["customer", "Customer"],
-    ["internal", "Internal"],
-  ]);
-  const name = input(controls, "Customer", null, 120);
-  source.onchange = () => {
-    name.parentNode.firstChild.textContent =
-      source.value === "internal" ? "Requested by" : "Customer";
-  };
+  const name = input(
+    controls,
+    source === "internal" ? "Requested by" : "Customer",
+    null,
+    120,
+  );
   const reference = input(controls, "Reference", null, 80);
   const stock = input(controls, "Stock item", [
     ["", "Select a stock item…"],
@@ -90,7 +140,7 @@ function orderForm(ctx, items, onClose) {
   const actions = node("div", "", "customer-actions");
   const save = action(form, "Record order", ctx, () => ({
     action: "recordCustomerOrder",
-    source: source.value,
+    source,
     name: name.value,
     reference: reference.value,
     stockId: stock.value,
@@ -125,17 +175,24 @@ function orderForm(ctx, items, onClose) {
       group.append(node("span", caption, "muted"), value);
       figures.append(group);
     }
-    const reserve = Math.min(q, item.available);
+    const reserve = Math.min(q, Math.max(0, item.available));
     const projected = round(item.projected - q);
     fact("On hand", item.onHand);
     fact("Available", item.available, round(item.available - reserve));
-    fact("In production", item.inProduction);
+    const purchasing =
+      ctx.features.purchasing &&
+      !item.made &&
+      (!item.projectId || item.purchased) &&
+      item.purchaseQty > 0;
+    if (purchasing) fact("On order", item.onOrder);
+    else fact("In production", item.inProduction);
     fact("Projected", item.projected, projected);
     const rules = node("div", "", "customer-rules");
     if (item.location)
       rules.append(node("span", "Default bin · " + item.location, "muted"));
     rules.append(link("Open inventory", stockLink(item.id)));
-    if (item.made && item.reorderQty) {
+    if (purchasing) purchasePreview(rules, state, item, projected, drafts);
+    else if (item.made && item.reorderQty) {
       const partId =
         item.partId || state.partAliases?.[item.projectId + "/" + item.itemId];
       const personId =
@@ -191,7 +248,7 @@ function orderForm(ctx, items, onClose) {
       " " +
       item.unit +
       ". On hand changes when " +
-      (source.value === "internal" ? "issued." : "shipped.");
+      (source === "internal" ? "issued." : "shipped.");
   }
   form.addEventListener("input", impact);
   form.addEventListener("change", impact);
@@ -199,11 +256,43 @@ function orderForm(ctx, items, onClose) {
   return form;
 }
 
-function releaseStatus(state, stockId) {
+function releaseStatus({ state, features }, stockId) {
   const box = node("div", "", "customer-release");
-  const jobs = new Set(state.releasedWorkOrderIds || []);
-  for (const job of state.workOrders || []) {
-    if (!jobs.has(job.id) || job.stockId !== stockId) continue;
+  const released = new Set(state.releasedWorkOrderIds || []);
+  const jobs = (state.workOrders || []).filter(
+    (job) => released.has(job.id) && job.stockId === stockId,
+  );
+  const routed = new Set();
+  if (features.purchasing) {
+    const drafts = new Set(state.draftOrderIds || []);
+    for (const order of state.orders) {
+      if (!drafts.has(order.id)) continue;
+      // Outside services point to a work order instead of finished stock.
+      const related = jobs.filter((job) =>
+        order.lines.some((line) => line.workOrderId === job.id),
+      );
+      if (
+        !related.length &&
+        !order.lines.some((line) => line.stockId === stockId)
+      )
+        continue;
+      for (const job of related) routed.add(job.id);
+      box.append(
+        link(
+          order.number + " · Draft for " + order.buyer + " to review →",
+          "/inventory.html?order=" + encodeURIComponent(order.id) + "#orders",
+        ),
+      );
+    }
+    const missing = state.purchaseNeeds?.find(
+      (row) => row.stockId === stockId && row.quantity > 0,
+    );
+    if (missing)
+      box.append(
+        link("Purchase pending · " + missing.reason + " →", stockLink(stockId)),
+      );
+  }
+  for (const job of jobs) {
     const op = job.operations[0];
     box.append(
       link(
@@ -217,6 +306,7 @@ function releaseStatus(state, stockId) {
         shopLink("job", job.id),
       ),
     );
+    if (routed.has(job.id)) continue;
     const params = new URLSearchParams({ workOrderId: job.id });
     if (op?.assigneeId) params.set("person", op.assigneeId);
     box.append(link("My Work →", "/tasks.html?" + params));
@@ -246,7 +336,7 @@ function fulfillment(order, item, reserved, ctx) {
           number(due(order)) +
           " " +
           order.unit +
-          "? Released work orders will stay open.",
+          "? Review existing work orders and purchase orders separately.",
       );
       const keep = button("Keep order", () => {
         form.replaceChildren(...controls);
@@ -348,17 +438,9 @@ function orderEntry(ctx, order, allocated, items) {
     s.dataset.label = caption;
     return s;
   }
-  const customer = node("span", order.name);
-  customer.append(
-    node(
-      "small",
-      order.source === "internal" ? "Internal" : "Customer",
-      "muted",
-    ),
-  );
   summary.append(
     node("strong", order.reference),
-    customer,
+    node("span", order.name),
     node("span", ref(order)),
     value(order.quantity, "Qty"),
     value(allocated, "Reserved"),
@@ -406,22 +488,23 @@ function orderEntry(ctx, order, allocated, items) {
   return root;
 }
 
-export function renderCustomerOrders(host, ctx) {
+export function renderCustomerOrders(host, ctx, source) {
   const { state } = ctx;
-  const orders = [...(state.customerOrders || [])].sort(
-    (a, b) => b.sequence - a.sequence,
-  );
+  const orders = (state.customerOrders || [])
+    .filter((o) => o.source === source)
+    .sort((a, b) => b.sequence - a.sequence);
   const items = state.items
     .filter((i) => !i.archived)
     .sort((a, b) => ref(a).localeCompare(ref(b), undefined, { numeric: true }));
   const byId = new Map(items.map((i) => [i.id, i]));
-  const { allocations } = buildStockTotals(state);
+  // Stock allocation is FIFO across both tabs, even when search hides rows.
+  const { allocations, drafts } = buildStockTotals(state);
   const editor = node("div");
   const add = button(
     "New order",
     () => {
       open(true);
-      editor.querySelector("select, a")?.focus();
+      editor.querySelector("input, a")?.focus();
     },
     { variant: "primary" },
   );
@@ -437,7 +520,7 @@ export function renderCustomerOrders(host, ctx) {
       return;
     }
     editor.append(
-      orderForm(ctx, items, () => {
+      orderForm(ctx, items, source, drafts, () => {
         open(false);
         add.focus();
       }),
@@ -474,7 +557,7 @@ export function renderCustomerOrders(host, ctx) {
     const header = node("div", "", "customer-line customer-head");
     for (const label of [
       "Reference",
-      "Requested by",
+      source === "internal" ? "Requested by" : "Customer",
       "Stock item",
       "Qty",
       "Reserved",
@@ -494,7 +577,7 @@ export function renderCustomerOrders(host, ctx) {
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
     if (row) {
-      const status = releaseStatus(state, row.stockId);
+      const status = releaseStatus(ctx, row.stockId);
       if (status.childElementCount) host.append(status);
     }
   }

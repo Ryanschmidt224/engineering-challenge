@@ -257,3 +257,121 @@ test(
     }
   },
 );
+
+test("customer demand counts incoming orders and buyer drafts once through retries, partial receipts and issues", async (t) => {
+  const f = await setup(t),
+    stockId = f.stock.itemId;
+  const { buyerId, vendorId } = f.ordered.orders[0];
+  const stock = {
+    id: stockId,
+    name: "Bearing holder",
+    unit: "pcs",
+    vendorId,
+    buyerId,
+    minStock: 4,
+    purchaseQty: 4,
+    unitCents: 1500,
+  };
+  const configured = await f.write({ action: "saveItem", item: stock });
+  assert.equal(configured.items[0].projected, 8);
+  assert.equal(configured.orders.length, 1);
+  const request = f.command({
+    action: "recordCustomerOrder",
+    source: "customer",
+    name: "North",
+    reference: "C-1",
+    stockId,
+    quantity: 4,
+  });
+  const released = await f.ok(await f.api(request));
+  const retried = await f.ok(await f.api(request));
+  assert.equal(released.orders.length, 2);
+  const po = released.orders.find((o) => o.id !== f.orderId);
+  assert.deepEqual(retried.draftOrderIds, [po.id]);
+  assert.equal(retried.orders.length, 2);
+  assert.equal(po.status, "draft");
+  assert.equal(po.buyerId, buyerId);
+  assert.equal(po.vendorId, vendorId);
+  assert.equal(po.lines[0].quantity, 4);
+  assert.equal(po.lines[0].unitCents, 1500);
+  assert.equal(retried.items[0].onHand, 2);
+  assert.equal(retried.items[0].onOrder, 6);
+  assert.equal(retried.items[0].projected, 4);
+  assert.equal(retried.items[0].available, 0);
+  const received = await f.ok(
+    await f.api(
+      f.command(
+        {
+          action: "receive",
+          orderId: f.orderId,
+          lines: [{ lineId: f.lines[0].id, quantity: 3 }],
+        },
+        retried.revision,
+      ),
+    ),
+  );
+  assert.equal(received.items[0].onHand, 5);
+  assert.equal(received.items[0].onOrder, 3);
+  assert.equal(received.items[0].projected, 4);
+  const issued = await f.ok(
+    await f.api(
+      f.command(
+        {
+          action: "fulfillCustomerOrder",
+          customerOrderId: released.customerOrderId,
+          quantity: 4,
+          location: "",
+        },
+        received.revision,
+      ),
+    ),
+  );
+  assert.equal(issued.items[0].onHand, 1);
+  assert.equal(issued.items[0].projected, 4);
+  assert.equal(issued.orders.length, 2);
+  assert.deepEqual(issued.purchaseNeeds, []);
+});
+
+test("a cancellation stays cancelled through unrelated stock edits and the next issue drafts full lots", async (t) => {
+  const f = await setup(t);
+  const { buyerId, vendorId } = f.ordered.orders[0];
+  const item = {
+    name: "Shims",
+    unit: "pcs",
+    vendorId,
+    buyerId,
+    minStock: 10,
+    purchaseQty: 5,
+    initialQuantity: 12,
+  };
+  const { itemId } = await f.write({ action: "saveItem", item });
+  const depleted = await f.write({
+    action: "adjust",
+    itemId,
+    delta: -8,
+    reason: "Setup",
+  });
+  assert.equal(depleted.orders.length, 2);
+  assert.equal(depleted.orders[1].lines[0].quantity, 10);
+  assert.equal(depleted.orders[1].lines[0].unitCents, null);
+  const orderId = depleted.orders[1].id;
+  const cancelled = await f.write({ action: "cancel", orderId });
+  assert.equal(cancelled.orders.length, 2);
+  assert.equal(cancelled.purchaseNeeds[0].quantity, 10);
+  const moved = await f.write({
+    action: "saveItem",
+    item: { ...item, initialQuantity: 0, id: itemId, notes: "Restock review" },
+  });
+  assert.equal(moved.orders.length, 2);
+  const next = await f.write({
+    action: "adjust",
+    itemId,
+    delta: -4,
+    reason: "Assembly",
+  });
+  assert.equal(next.orders.length, 3);
+  assert.equal(next.orders[2].lines[0].quantity, 15);
+  assert.equal(next.orders[2].status, "draft");
+  assert.equal(next.orders[1].status, "cancelled");
+  assert.deepEqual(next.purchaseNeeds, []);
+});

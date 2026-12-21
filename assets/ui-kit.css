@@ -314,7 +314,11 @@ summary.ui-button::-webkit-details-marker {
   }
   .ui-site-nav > .ui-site-nav__item {
     min-width: max-content;
-    flex-basis: 21%;
+    flex-basis: var(--site-link-width, 21%);
+  }
+  /* Keep the six main links on two balanced rows. */
+  .ui-site-nav:has(> [data-page="manufacturing"]:not([hidden])) {
+    --site-link-width: 27%;
   }
   .ui-section-nav > a {
     font-size: var(--text-caption);

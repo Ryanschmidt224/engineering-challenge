@@ -463,3 +463,48 @@ test("only creation can attach a source and project stock keeps its verified uni
   const catalog = item({ productId: "catalog" });
   assert.equal(item({ ...catalog, unit: "m" }).unit, "m");
 });
+
+test("purchase setup requires an active buyer, supplier and valid batch size and survives edits with purchasing hidden", () => {
+  const { item, reject } = fixture();
+  const setup = {
+    unit: "pcs",
+    vendorId: "vendor",
+    buyerId: "buyer",
+    purchaseQty: 8,
+  };
+  const invalid = (fields, status = 400) =>
+    reject(
+      { action: "saveItem", item: { name: "Fastener", ...setup, ...fields } },
+      status,
+    );
+  invalid({ buyerId: "" });
+  invalid({ vendorId: "" });
+  invalid({ buyerId: "oldBuyer" }, 409);
+  invalid({ buyerId: "missing" }, 409);
+  invalid({ vendorId: "oldVendor" }, 409);
+  invalid({ made: true });
+  invalid({ projectId: "a", itemId: "b" });
+  for (const purchaseQty of [-1, 1.5, "4", 1e9 + 1, null])
+    invalid({ purchaseQty });
+  const bolt = item(setup);
+  const edited = item({
+    id: bolt.id,
+    vendorId: "vendor",
+    unit: "pcs",
+    name: "Bolt",
+  });
+  assert.equal(edited.purchaseQty, 8);
+  assert.equal(edited.buyerId, "buyer");
+  const manual = item({ ...edited, purchaseQty: 0, buyerId: "", vendorId: "" });
+  assert.equal(manual.purchaseQty, 0);
+  assert.equal(manual.buyerId, "");
+  assert.equal(
+    item({ ...setup, unit: "ft", purchaseQty: 1.125 }).purchaseQty,
+    1.125,
+  );
+  assert.equal(
+    item({ ...setup, projectId: "a", itemId: "b", purchased: true })
+      .purchaseQty,
+    8,
+  );
+});

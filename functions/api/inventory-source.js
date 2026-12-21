@@ -216,8 +216,9 @@ const productionSources = `WITH RECURSIVE
     SELECT key, json_extract(value,'$[0]'), json_extract(value,'$[1]'),
       json_extract(value,'$[2]'), json_extract(value,'$[3]') FROM json_each(?)
   ),
-  parents(idx, project_id, placement, parent_id) AS (
-    SELECT r.idx, i.project_id, o.id, CASE WHEN detached.part_id IS NULL THEN o.parent_id END FROM requested r
+  parents(idx, project_id, placement, parent_id, supply, revision) AS (
+    SELECT r.idx, i.project_id, o.id, CASE WHEN detached.part_id IS NULL THEN o.parent_id END,
+      COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END),p.revision FROM requested r
     JOIN engine_projects p ON p.id=r.project_id AND p.owner_id=? AND p.restore_job_id IS NULL
     JOIN engine_items i ON i.project_id=p.id AND i.id=r.item_id
     LEFT JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
@@ -228,21 +229,27 @@ const productionSources = `WITH RECURSIVE
         AND EXISTS(SELECT 1 FROM engine_company_parts c WHERE c.storage_id=p.id AND c.item_id=i.id)
         AND NOT EXISTS(SELECT 1 FROM engine_occurrences x WHERE x.project_id=p.id AND x.item_id=i.id)))
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
-      AND COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
       AND COALESCE(s.product_id,'')=r.product_id
     UNION
-    SELECT a.idx, a.project_id, a.placement, o.parent_id FROM parents a
+    SELECT a.idx, a.project_id, a.placement, o.parent_id, a.supply, a.revision FROM parents a
     JOIN engine_occurrences o ON o.project_id=a.project_id AND o.id=a.parent_id
     WHERE o.removed_at IS NULL
   )
-  SELECT idx, MIN(placement) AS placement FROM parents WHERE parent_id IS NULL GROUP BY idx`;
+  SELECT idx, MIN(placement) AS placement, supply, revision FROM parents WHERE parent_id IS NULL GROUP BY idx`;
 
-export async function resolveProductionStock(db, ownerId, data, source) {
+export async function resolveProductionStock(
+  db,
+  ownerId,
+  data,
+  source,
+  revisions,
+) {
   const linked = data.items.filter((item) => item.projectId && item.itemId);
   if (source?.projectId) linked.push(source);
   if (!linked.length) return;
   for (const item of linked) {
     item.made = false;
+    delete item.purchased;
     delete item.productionOccurrenceId;
   }
   if (!(await projectEngineSchemaReady(db))) return;
@@ -258,13 +265,29 @@ export async function resolveProductionStock(db, ownerId, data, source) {
     JSON.stringify(refs),
     ownerId,
   ).all();
-  for (const { idx, placement } of results) {
-    linked[idx].made = true;
-    linked[idx].productionOccurrenceId = placement;
+  for (const { idx, placement, supply, revision } of results) {
+    const item = linked[idx];
+    if (supply === "made") {
+      item.made = true;
+      item.productionOccurrenceId = placement;
+    } else if (supply === "purchased") {
+      item.purchased = true;
+      if (revisions) {
+        const prior = revisions.get(item.projectId);
+        if (prior && prior !== revision) unavailable();
+        revisions.set(item.projectId, revision);
+      }
+    }
   }
 }
 
-export async function validateReorderSettings(db, ownerId, state, item) {
+export async function validateReorderSettings(
+  db,
+  ownerId,
+  state,
+  item,
+  revisions,
+) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return;
   const prior = item.id && state.items.find((s) => s.id === item.id);
   if (prior && item.partId && item.partId !== prior.partId) unavailable();
@@ -279,9 +302,18 @@ export async function validateReorderSettings(db, ownerId, state, item) {
   // Do not trust a supply flag sent by a stock editor. Existing archived
   // links can still be relabeled or have planning turned off.
   item.made = false;
-  if (item.reorderQty || item.committed) {
+  delete item.purchased;
+  const buy = item.purchaseQty ?? prior?.purchaseQty;
+  if (item.reorderQty || item.committed || buy) {
     const ref = { ...(prior || item) };
-    await resolveProductionStock(db, ownerId, { items: [ref] });
+    await resolveProductionStock(
+      db,
+      ownerId,
+      { items: [ref] },
+      undefined,
+      buy ? revisions : undefined,
+    );
+    if (ref.purchased === true && ref.projectId) item.purchased = true;
     item.made = ref.made === true;
   }
 }

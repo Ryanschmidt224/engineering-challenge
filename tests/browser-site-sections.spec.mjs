@@ -21,10 +21,9 @@ for (const width of [1440, 390, 320]) {
         area.getByRole("link", { name, exact: true });
       async function check(pageName, section, subnav = pageName) {
         await expect(main.getByRole("link")).toHaveText([
-          "Parts",
           "Projects",
+          "Parts",
           "Orders",
-          "Inventory",
           "Manufacturing",
           "My Work",
           "Knowledge",
@@ -53,7 +52,6 @@ for (const width of [1440, 390, 320]) {
       await check("Parts", "All items");
       for (const [label, target] of [
         ["Orders", "customer-orders"],
-        ["Inventory", "stock"],
         ["Manufacturing", "manufacturing"],
       ]) {
         await expect(link(main, label)).toHaveAttribute(
@@ -64,9 +62,7 @@ for (const width of [1440, 390, 320]) {
       const parts = nav("Parts");
       await expect(parts.getByRole("link")).toHaveText([
         "All items",
-        "Inventory",
         "Workshop",
-        "Purchase orders",
       ]);
       await link(parts, "Workshop").click();
       await check("Parts", "Workshop");
@@ -81,20 +77,42 @@ for (const width of [1440, 390, 320]) {
       await page.screenshot({
         path: testInfo.outputPath("workshop-" + width + ".png"),
       });
-      await link(parts, "Purchase orders").click();
-      await check("Parts", "Purchase orders");
+      await link(main, "Orders").click();
+      const orders = nav("Orders");
+      await check("Orders", "Customer orders");
+      await expect(orders.getByRole("link")).toHaveText([
+        "Customer orders",
+        "Internal orders",
+        "Purchase orders",
+        "Receiving",
+      ]);
+      for (const [title, hash] of [
+        ["Internal orders", "internal-orders"],
+        ["Purchase orders", "orders"],
+        ["Receiving", "receiving"],
+        ["Customer orders", "customer-orders"],
+        ["Purchase orders", "orders"],
+      ]) {
+        await link(orders, title).click();
+        await expect(page).toHaveURL("/inventory.html#" + hash);
+        await check("Orders", title);
+      }
       await expect(page.locator("#orders")).toBeVisible();
-      await link(parts, "Inventory").click();
-      await check("Inventory", "Inventory", "Parts");
+      await link(main, "Orders").click();
+      await check("Orders", "Customer orders");
+      await page
+        .getByRole("link", { name: "Open inventory", exact: true })
+        .click();
+      await check("Parts");
       await expect(page.locator("#stock")).toBeVisible();
       await page.goBack();
-      await check("Parts", "Purchase orders");
-      await link(main, "Orders").click();
-      await check("Orders");
+      await check("Orders", "Customer orders");
+      await page.goBack();
+      await check("Orders", "Purchase orders");
       await link(main, "Manufacturing").click();
       await check("Manufacturing");
-      await link(main, "Inventory").click();
-      await check("Inventory", "Inventory", "Parts");
+      await page.goto("/inventory.html#planning");
+      await check("Parts");
       await page.goBack();
       await check("Manufacturing");
       await link(main, "Projects").click();
@@ -176,11 +194,22 @@ test("Disabling inventory hides the production navigation but keeps vendor purch
   ]) {
     await page.goto(path);
     await expect(main.getByRole("link")).toHaveText([
-      "Parts",
       "Projects",
+      "Parts",
+      "Orders",
       "My Work",
       "Knowledge",
     ]);
+    await expect(
+      main.getByRole("link", { name: "Orders", exact: true }),
+    ).toHaveAttribute("href", "/inventory.html#orders");
+    if (path === "/inventory.html#orders") {
+      await expect(
+        page
+          .getByRole("navigation", { name: "Orders", exact: true })
+          .getByRole("link"),
+      ).toHaveText(["Purchase orders", "Receiving"]);
+    }
     if (path === "/items.html") {
       const parts = page.getByRole("navigation", {
         name: "Parts",
@@ -189,7 +218,6 @@ test("Disabling inventory hides the production navigation but keeps vendor purch
       await expect(parts.getByRole("link")).toHaveText([
         "All items",
         "Workshop",
-        "Purchase orders",
       ]);
     }
   }

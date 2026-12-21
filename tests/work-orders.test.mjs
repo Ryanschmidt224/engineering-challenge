@@ -263,13 +263,14 @@ test("Manual outside work requires ordered, received, and complete, and a linked
   await release();
   const state = await read();
   const [order] = state.workOrders;
-  const link = {
-    opId: order.operations[0].id,
-    workOrderId: order.id,
-    quantity: 10,
-    received: 3,
-  };
-  state.orders.push({ status: "partial", lines: [link] });
+  const [draft] = state.orders;
+  const [link] = draft.lines;
+  assert.equal(draft.status, "draft");
+  assert.equal(link.workOrderId, order.id);
+  assert.equal(link.opId, order.operations[0].id);
+  // Simulate a partial receipt only on this local copy.
+  draft.status = "partial";
+  link.received = 3;
   const act = (cmd) =>
     applyWorkOrder(
       f.db,
@@ -292,6 +293,8 @@ test("Manual outside work requires ordered, received, and complete, and a linked
     vendorId: "",
   };
   await assert.rejects(act(edit), conflict);
+  await assert.rejects(write(step(order, 0, "order")), conflict);
+  await write({ action: "cancel", orderId: draft.id });
   await assert.rejects(write(step(order)), conflict);
   await write(step(order, 0, "order"));
   await assert.rejects(write(edit), conflict);
@@ -1110,6 +1113,7 @@ test("a service PO draft cannot bypass a revision decision through placement, re
   const command = {
     action: "saveRouteOrder",
     order: {
+      id: line.orderId,
       vendorId: line.vendorId,
       buyerId: identity.personId,
       lines: [{ ...line, quantity: 10, unitCents: 100, service: true }],
@@ -1195,4 +1199,91 @@ test("a second change racing a decision invalidates both the inventory receipt a
     view.workOrders[0].revisionHold.changes.map((row) => row.level),
     [1, 2],
   );
+});
+
+test("outside work drafts on handoff with the frozen cost and buyer, retaining a buyer's edits and cancellations", async (t) => {
+  const { read, write, release, plan, save, team, identity } = await shop(t);
+  const vendor = team.vendors.at(-1);
+  Object.assign(plan.operations[1], {
+    title: "Anodize",
+    source: "outside",
+    vendor: vendor.name,
+    partCost: 3.25,
+  });
+  await save();
+  const first = await release();
+  let state = await read();
+  assert.equal(state.orders.length, 0);
+  const job = state.workOrders[0];
+  const member = {
+    ...identity,
+    admin: false,
+    personId: job.operations[0].assigneeId,
+    userId: "worker",
+  };
+  const handoff = {
+    ...step(job),
+    expectedRevision: state.revision,
+    operationId: id(),
+  };
+  const result = await write(handoff, member);
+  assert.deepEqual(await write(handoff, member), result);
+  state = await read();
+  const [po] = state.orders;
+  assert.equal(po.status, "draft");
+  assert.equal(po.autoOutside, true);
+  assert.equal(po.vendorId, vendor.id);
+  assert.equal(po.buyerId, job.operations[1].assigneeId);
+  assert.equal(po.lines[0].quantity, 10);
+  assert.equal(po.lines[0].unitCents, 325);
+  assert.equal(po.lines[0].service, true);
+  assert.equal(po.lines[0].workOrderId, first.workOrderId);
+  assert.equal(po.lines[0].opId, job.operations[1].id);
+  assert.deepEqual(result.draftOrderIds, [po.id]);
+  assert.equal(state.movements.length, 0);
+  assert.equal(state.workOrders[0].operations[1].progress, undefined);
+  await write({
+    action: "saveRouteOrder",
+    order: { ...po, notes: "Keep this delivery separate." },
+  });
+  await release();
+  await write(step((await read()).workOrders[1]));
+  state = await read();
+  assert.equal(state.orders.length, 2);
+  assert.equal(state.orders[0].lines.length, 1);
+  assert.equal(state.orders[0].notes, "Keep this delivery separate.");
+  assert.equal(state.orders[0].autoOutside, undefined);
+  await write({ action: "cancel", orderId: po.id });
+  await write({
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[1].id,
+    note: "Contact supplier.",
+  });
+  assert.equal((await read()).orders.length, 2);
+});
+
+test("an unassigned outside operation waits for an active buyer and a vendor", async (t) => {
+  const { read, write, release, plan, save, team } = await shop(t, {
+    outside: true,
+  });
+  plan.operations[0].assignee = "";
+  plan.operations[0].vendor = "";
+  await save();
+  await release();
+  const job = (await read()).workOrders[0];
+  assert.equal((await read()).orders.length, 0);
+  const edit = {
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+  };
+  await write({ ...edit, assigneeId: team.ownerPersonId });
+  assert.equal((await read()).orders.length, 0);
+  const vendor = team.vendors.at(-1);
+  await write({ ...edit, vendorId: vendor.id });
+  const orders = (await read()).orders;
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].buyerId, team.ownerPersonId);
+  assert.equal(orders[0].vendorId, vendor.id);
 });

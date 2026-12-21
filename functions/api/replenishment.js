@@ -1,4 +1,4 @@
-// A customer order activates replenishment for its own stock record. Existing
+// New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
 import { resolveCompanyPart } from "./company-parts.js";
 import { ownedProject } from "./project-state.js";
@@ -229,14 +229,33 @@ export async function reconcileDemand(
   result,
   now,
   revisions,
+  before = new Map(),
 ) {
-  if (!state.customerOrders.length) return;
+  if (
+    !state.customerOrders.length &&
+    !state.manufacturingOwners.length &&
+    !state.replenishment.length
+  )
+    return;
   const { action } = command;
   const team = { ...identity.directory, actorName: "Automatic replenishment" };
   const targets = new Set(
     state.replenishment.filter((r) => r.quantity > 0).map((r) => r.stockId),
   );
   if (action === "recordCustomerOrder") targets.add(result.stockId);
+  // Material requirements and stock issues can create demand without a
+  // customer order. Respect deliberate cancellations and existing releases.
+  if (
+    action !== "cancel" &&
+    action !== "cancelWorkOrder" &&
+    state.manufacturingOwners.length
+  ) {
+    for (const item of state.items) {
+      if (!item.reorderQty || item.archived || !before.has(item.id)) continue;
+      if (before.get(item.id) > inventoryPosition(state, item).projected)
+        targets.add(item.id);
+    }
+  }
   if (action === "saveItem" || action === "recheckReplenishment") {
     const stockId = action === "saveItem" ? result.itemId : command.stockId;
     if (

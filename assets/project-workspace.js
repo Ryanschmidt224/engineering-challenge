@@ -496,7 +496,7 @@ export function initProjectWorkspace(root = document) {
         node("h2", containerName(item), "project-part-title"),
         draftIdentity(context, item),
       );
-      nameLine.append(reference.usage);
+      nameLine.append(...reference.links);
       identity.append(nameLine);
       if (item.short_name && item.short_name !== item.name)
         identity.append(node("p", item.name, "project-part-subtitle"));

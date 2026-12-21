@@ -89,22 +89,21 @@ test("Inventory and purchasing are independently optional and preserve an open o
   });
   const [order] = placed.orders;
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  const parts = page.getByRole("navigation", { name: "Parts", exact: true });
-  const link = (name) => parts.getByRole("link", { name, exact: true });
-  const openParts = () =>
-    nav.getByRole("link", { name: "Parts", exact: true }).click();
+  const orders = page.getByRole("navigation", { name: "Orders", exact: true });
+  const link = (name) => nav.getByRole("link", { name, exact: true });
+  const po = orders.getByRole("link", { name: "Purchase orders", exact: true });
   const main = page.getByRole("main");
   const stockURL = "/inventory.html?stock=" + item.itemId + "#stock";
   const orderURL = "/inventory.html?order=" + order.id + "#orders";
   await page.goto(settings);
   await expect(f.inventory).toBeChecked();
   await expect(f.purchasing).toBeChecked();
-  await openParts();
-  await link("Inventory").click();
-  await expect(link("Inventory")).toHaveAttribute("aria-current", "page");
-  await expect(link("Purchase orders")).toBeVisible();
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Parts");
-  await expect(page).toHaveTitle(/Inventory · Parts/);
+  await page.goto("/inventory.html#stock");
+  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
+  await expect(link("Orders")).toBeVisible();
+  await expect(orders).toBeHidden();
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Inventory");
+  await expect(page).toHaveTitle(/Inventory — Building Schmidt/);
   await expect(page.getByRole("tablist")).toHaveCount(0);
   await expect(button(main, "Reorder")).toBeVisible();
 
@@ -120,10 +119,16 @@ test("Inventory and purchasing are independently optional and preserve an open o
   );
   await page.goto(orderURL);
   await expect(button(main, "Adjust stock")).toBeVisible();
-  await expect(link("Inventory")).toHaveAttribute("aria-current", "page");
-  await expect(link("Purchase orders")).toBeHidden();
+  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
+  await expect(po).toBeHidden();
   await expect(button(main, "Reorder")).toBeHidden();
   await expect(main).not.toContainText("On order");
+  await link("Orders").click();
+  await expect(orders.getByRole("link")).toHaveText([
+    "Customer orders",
+    "Internal orders",
+  ]);
+  await expect(po).toBeHidden();
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
   await expect(main).not.toContainText(order.number);
@@ -136,18 +141,22 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(
     main.getByRole("link", { name: /website settings/i }),
   ).toBeVisible();
-  await expect(link("All items")).toBeVisible();
+  await expect(link("Parts")).toBeVisible();
+  await expect(link("Orders")).toBeHidden();
   await expect(link("Inventory")).toBeHidden();
-  await expect(link("Purchase orders")).toBeHidden();
+  await expect(po).toBeHidden();
   await expect(main).not.toContainText(order.number);
   await expect(main).not.toContainText("Bearing holder");
 
   await f.show(false, true);
-  await openParts();
-  await link("Purchase orders").click();
+  await link("Orders").click();
+  await expect(orders.getByRole("link")).toHaveText([
+    "Purchase orders",
+    "Receiving",
+  ]);
   await expect(button(main, "New purchase order")).toBeVisible();
   await expect(link("Inventory")).toBeHidden();
-  await expect(link("Purchase orders")).toHaveAttribute("aria-current", "page");
+  await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto(stockURL);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
   await expect(button(main, "Adjust stock")).toBeHidden();
@@ -161,22 +170,26 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await page.goto(orderURL);
   const detail = main.getByRole("heading", { name: order.number, exact: true });
   await expect(detail).toBeVisible();
-  await expect(page).toHaveTitle(/Purchase orders · Parts/);
-  await expect(link("Purchase orders")).toHaveAttribute("aria-current", "page");
-  await link("Inventory").click();
+  await expect(page).toHaveTitle(/Purchase orders · Orders/);
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Orders");
+  await expect(po).toHaveAttribute("aria-current", "page");
+  await page.goto("/inventory.html#stock");
   await expect(page).toHaveURL(/inventory\.html#stock$/);
-  await expect(link("Inventory")).toHaveAttribute("aria-current", "page");
+  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
   await expect(button(main, "Adjust stock")).toBeVisible();
   await page.goBack();
   await expect(detail).toBeVisible();
-  await expect(link("Purchase orders")).toHaveAttribute("aria-current", "page");
+  await expect(po).toHaveAttribute("aria-current", "page");
   await page.goForward();
-  await expect(link("Inventory")).toHaveAttribute("aria-current", "page");
+  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
-  await link("Purchase orders").click();
+  await link("Orders").click();
+  await po.click();
   await expect(page).toHaveURL(/inventory\.html#orders$/);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/inventory\.html#customer-orders$/);
   await page.goBack();
   await expect(button(main, "Edit item")).toBeVisible();
   const restored = await f.stock();
@@ -267,9 +280,20 @@ test("Hidden features leave manual production usable and protect work awaiting a
   await f.show(true, true);
   await openPart();
   await release(true);
+  const drafted = await f.stock();
+  expect(drafted.orders).toHaveLength(1);
+  expect(drafted.orders[0]).toMatchObject({
+    buyerId: f.team.ownerPersonId,
+    vendorId: f.team.addedId,
+    status: "draft",
+    lines: [
+      { workOrderId: drafted.workOrders.find((row) => !row.completedAt).id },
+    ],
+  });
   await purchase.click();
   const po = dialog.locator(".route-po");
-  await button(po, "Create PO").click();
+  await expect(po).toContainText(drafted.orders[0].number);
+  await expect(button(po, "Create PO")).toHaveCount(0);
   await button(po, "Review PO").click();
   await button(po, "Place order").click();
   await expect(button(po, "Receive items")).toBeVisible();

@@ -1061,7 +1061,7 @@ test("Workshop stock has one directory row before and after project placement", 
     page.getByRole("searchbox", { name: "Search items" }),
   ).toHaveValue("Acme AB-23");
   await expect(qty).toHaveText("7");
-  await parts.getByRole("link", { name: "Inventory", exact: true }).click();
+  await page.goto("/inventory.html#stock");
   await expect(page.locator("#stock")).toContainText("7 pcs");
 });
 
