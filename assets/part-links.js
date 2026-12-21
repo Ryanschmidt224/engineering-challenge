@@ -11,7 +11,20 @@ export function placementHref({ projectId, itemId, occurrenceId }) {
 function filters(search) {
   const result = new URLSearchParams();
   for (const [key, value] of new URLSearchParams(search)) {
-    if (["q", "type", "usage", "sort", "dir"].includes(key))
+    if (
+      [
+        "q",
+        "type",
+        "usage",
+        "sort",
+        "dir",
+        "owner",
+        "mfg",
+        "stock",
+        "rev",
+        "scope",
+      ].includes(key)
+    )
       result.set(key, value);
   }
   return result.toString();

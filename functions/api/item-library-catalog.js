@@ -8,6 +8,7 @@ export async function directorySources(db, ownerId) {
       `SELECT
     coalesce(json_extract(value,'$.showInventory'),1) AS enabled,
     EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_records') AS inventory,
+    (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN('company_workspaces','company_activity','company_records')) AS company,
     (SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN('workshop_products','workshop_families')) AS catalog
     FROM website_settings WHERE id='global'`,
     ),
@@ -24,6 +25,26 @@ export async function directorySources(db, ownerId) {
   return {
     inventoryVisible,
     membership,
+    // Part ownership follows explicit transfers only. Do not inherit the
+    // project's owner or the operation assignee. Avoid installing company
+    // tables or returning activity, flags and private notes to the directory.
+    transfers:
+      settings?.company === 3
+        ? db
+            .prepare(
+              `SELECT r.source_key AS ref,
+      json_extract(a.payload,'$.to.id') AS id,
+      json_extract(a.payload,'$.to.name') AS name
+      FROM company_workspaces w
+      JOIN company_activity a ON a.workspace_id=w.id AND a.sequence<=w.version
+      JOIN json_each(a.payload,'$.targets') t
+      JOIN company_records r ON r.workspace_id=w.id AND r.record_id=json_extract(t.value,'$.id')
+      WHERE w.administrator_id=? AND json_extract(a.payload,'$.action')='transfer'
+      AND json_extract(r.source_key,'$[0]')='part'
+      ORDER BY a.sequence`,
+            )
+            .bind(ownerId)
+        : null,
     balances:
       inventoryVisible && settings.inventory
         ? libraryStockQuery(db, ownerId)

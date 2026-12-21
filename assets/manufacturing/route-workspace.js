@@ -46,6 +46,8 @@ export function resumeWorkflow(ctx) {
   }
   if (uuid(batch)) return { batch };
   if (uuid(operation)) return { operation };
+  if (query.get("show") === "manufacturing")
+    return { instructions: query.get("instructions") === "1" };
   return null;
 }
 

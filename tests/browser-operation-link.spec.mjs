@@ -105,7 +105,7 @@ test("a responsibility opens the specified setup on the part and an obsolete ope
 
 for (const orders of [false, true]) {
   test(
-    "Upcoming task opens the requested operation without advancing " +
+    "Waiting task opens the requested operation without advancing " +
       (orders ? "either released work order" : "the single build"),
     async ({ page, request, context, baseURL }) => {
       const f = await fixture({ request, context, baseURL }, orders);
@@ -116,10 +116,12 @@ for (const orders of [false, true]) {
       const before = await f.state();
       const { workOrders } = await f.inventory();
       await page.goto("/tasks.html");
-      await page.getByRole("button", { name: "Upcoming", exact: true }).click();
-      const row = page
-        .locator("li.tasks-row")
-        .filter({ hasText: orders ? "WO-1002" : "Inspect" });
+      await page.getByRole("button", { name: "Waiting", exact: true }).click();
+      const opId = orders
+        ? workOrders.find((o) => o.number === "WO-1002").operations[1].id
+        : f.operations[1].id;
+      const row = page.locator('[data-task-id="' + opId + '"]');
+      await row.locator(".tasks-summary").click();
       await row.getByRole("link").click();
       await expectInspection(
         page,

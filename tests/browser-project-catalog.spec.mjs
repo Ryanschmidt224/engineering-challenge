@@ -56,6 +56,27 @@ test("project directory previews, groups and filters saved categories while keep
   const numbers = rows.locator("td:first-child");
   const numberHeader = table.getByRole("columnheader").first();
   const view = panel.getByLabel("Project view");
+  const pane = panel.getByRole("checkbox", { name: "Preview pane" });
+  await expect(pane).toBeChecked();
+  const controls = [
+    view,
+    panel.getByLabel("Group by category"),
+    thumbnails,
+    pane,
+  ];
+  const boxes = await Promise.all(
+    controls.map((control) => control.boundingBox()),
+  );
+  for (const [i, box] of boxes.entries()) {
+    if (i) expect(box.x).toBeGreaterThan(boxes[i - 1].x + boxes[i - 1].width);
+    expect(
+      Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2),
+    ).toBeLessThan(2);
+  }
+  await pane.uncheck();
+  await expect(preview).toBeHidden();
+  await pane.check();
+  await expect(preview).toBeVisible();
   await byTitle("Project number").click();
   await expect(numberHeader).toHaveAttribute("aria-sort", "ascending");
   await expect(numbers).toHaveText(["P1001", "P1002", "P1003"]);
@@ -111,6 +132,8 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(preview.getByRole("heading")).toHaveText("Bench frame");
   await byTitle("Close preview").click();
   await expect(preview).toBeHidden();
+  await expect(pane).not.toBeChecked();
+  await expect(pane).toBeFocused();
   await expect(table.locator(".project-row-photo")).toHaveCount(3);
   await thumbnails.uncheck();
   await byTitle("Category").click();
@@ -124,6 +147,7 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(numbers).toHaveText(["P1003"]);
   await expect(filter).toHaveValue("Simple Stuff");
   await expect(thumbnails).not.toBeChecked();
+  await expect(pane).not.toBeChecked();
   await expect(table.locator(".project-row-photo")).toHaveCount(0);
   await expect(preview).toBeHidden();
   await byTitle("Show all projects").click();
@@ -134,6 +158,9 @@ test("project directory previews, groups and filters saved categories while keep
   await group.click();
   await expect(rows).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 860 });
+  await pane.check();
+  await expect(preview).toBeVisible();
+  await pane.uncheck();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);

@@ -1,3 +1,6 @@
+import { getInventory } from "./inventory-client.js";
+import { itemPreferences } from "./item-preferences.js";
+import { attachItemContext, saveManufacturingOwner } from "./item-owners.js";
 import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
@@ -27,7 +30,6 @@ const { button } = window.BSUI,
   list = document.querySelector("#items-list"),
   search = document.querySelector("#items-search"),
   usage = document.querySelector("#items-usage"),
-  typeFilter = document.querySelector("#items-type"),
   count = document.querySelector("#items-count"),
   empty = document.querySelector("#items-empty"),
   error = document.querySelector("#items-error"),
@@ -46,7 +48,13 @@ const { button } = window.BSUI,
     },
   });
 
-let table,
+const prefs = itemPreferences(filter, () => {
+  setupTable(new URLSearchParams(location.search));
+  render();
+});
+let inventory,
+  people = [],
+  table,
   inventoryVisible,
   items = [],
   projects = new Map();
@@ -67,7 +75,8 @@ function projectName(use) {
 
 function setupTable(params) {
   table = createItemTable(document.querySelector("#items-head"), list, {
-    inventoryVisible,
+    columns: prefs.columns(),
+    sizing: prefs.sizing,
     column: params.get("sort") || "number",
     descending: params.get("dir") === "desc",
     onSort(column, descending) {
@@ -90,9 +99,9 @@ function render(pageSize = 100) {
           projectId: params.get("project"),
         };
   const visible = directoryRows(items, {
+    ...prefs.read(),
     projectId: projects.has(usage.value) ? usage.value : "",
     filter: usage.value,
-    type: typeFilter.value,
     search: search.value,
     selected,
     projectName,
@@ -100,17 +109,7 @@ function render(pageSize = 100) {
   count.textContent =
     visible.length + (visible.length === 1 ? " item" : " items");
   if (selected)
-    count.prepend(
-      button(
-        "All items",
-        () => {
-          search.value = usage.value = typeFilter.value = "";
-          filter();
-        },
-        { small: true },
-      ),
-      " ",
-    );
+    count.prepend(button("All items", prefs.clear, { small: true }), " ");
   table(visible, {
     projectName,
     expanded: !!selected,
@@ -119,6 +118,8 @@ function render(pageSize = 100) {
     workshop,
     add: projects.size ? addToProject : null,
     membership: editMembership,
+    people,
+    assign,
   });
   empty.hidden = visible.length > 0;
   empty.textContent = selected
@@ -135,11 +136,18 @@ function render(pageSize = 100) {
 }
 function filter() {
   const params = new URLSearchParams(location.search);
-  for (const key of ["q", "usage", "type", "item", "project", "partId"])
+  for (const key of [
+    "q",
+    "usage",
+    "type",
+    "item",
+    "project",
+    "partId",
+    "assign",
+  ])
     params.delete(key);
   if (search.value) params.set("q", search.value);
-  if (typeFilter.value) params.set("type", typeFilter.value);
-  if (usage.value) params.set("usage", usage.value);
+  prefs.write(params);
   history.replaceState(
     null,
     "",
@@ -160,18 +168,31 @@ async function load() {
     100,
     list.querySelectorAll("tr > td:first-child:not([colspan])").length,
   );
-  const controls = [search, usage, typeFilter, create];
+  const controls = [
+    ...document.querySelectorAll(
+      ".items-panel .ui-directory-toolbar :is(input,select,button)",
+    ),
+  ];
   for (const control of controls) control.disabled = true;
   try {
-    const result = await requestResult(
-      endpoint,
-      { cache: "no-store" },
-      {
-        valid: (value) =>
-          Array.isArray(value?.items) && Array.isArray(value.projects),
-      },
-    );
+    const [result, state] = await Promise.all([
+      requestResult(
+        endpoint,
+        { cache: "no-store" },
+        {
+          valid: (value) =>
+            Array.isArray(value?.items) && Array.isArray(value.projects),
+        },
+      ),
+      getInventory({ directory: true }).catch((problem) => ({ problem })),
+    ]);
+    inventory = state.problem ? null : state;
+    if (state.problem) {
+      error.textContent = "Inventory and manufacturing owners could not load. ";
+      error.append(button("Retry", load));
+    }
     items = result.items;
+    people = attachItemContext(items, inventory);
     projects = new Map(
       result.projects.filter((p) => !p.deletion_state).map((p) => [p.id, p]),
     );
@@ -181,17 +202,15 @@ async function load() {
       group.append(new Option(projectLabel(project), project.id));
     const params = new URLSearchParams(location.search);
     inventoryVisible = result.inventoryVisible !== false;
-    document.querySelector("#items-qty-note").hidden = !inventoryVisible;
-    setupTable(params);
-    typeFilter.value = params.get("type") || "";
-    if (typeFilter.selectedIndex < 0) typeFilter.value = "";
-    usage.value = params.get("usage") || "";
-    if (usage.selectedIndex < 0) usage.value = "";
     search.value = params.get("q") || "";
+    prefs.setup(items, people, inventoryVisible, params);
+    setupTable(params);
     render(pageSize);
     for (const control of controls) control.disabled = false;
     openRequestedEditor(params);
     list.inert = false;
+    if (params.has("partId") && params.get("assign") === "manufacturing")
+      list.querySelector(".item-manufacturing-owner")?.focus();
     return true;
   } catch (problem) {
     showError(error, problem);
@@ -454,17 +473,21 @@ function addToProject(item) {
   });
 }
 
+function confirmation(message, ...links) {
+  const dismiss = button("Dismiss", () => success.replaceChildren(), {
+    small: true,
+  });
+  const summary = node("span", message);
+  summary.title = message;
+  success.replaceChildren(summary, ...links, dismiss);
+}
+
 async function onPlaced(result) {
   // Show a confirmed write independently of the refresh. If the refresh
   // fails, Retry only reads the directory and never adds the item twice.
   const open = node("a", "Open project");
   open.href = placementHref(result);
-  const dismiss = button("Dismiss", () => success.replaceChildren(), {
-    small: true,
-  });
-  const summary = node("span", result.message);
-  summary.title = result.message;
-  success.replaceChildren(summary, open, dismiss);
+  confirmation(result.message, open);
   const scroll = list.closest(".items-scroll");
   const left = scroll.scrollLeft;
   list.inert = true;
@@ -472,8 +495,59 @@ async function onPlaced(result) {
   scroll.scrollLeft = left;
 }
 
+async function assign(select, item) {
+  const panel = list.closest(".items-panel"),
+    left = panel.querySelector(".items-scroll").scrollLeft;
+  const pageSize = Math.max(100, list.rows.length);
+  panel.inert = true;
+  success.replaceChildren();
+  const finish = beginActivity(list, "Saving manufacturing owner…");
+  error.replaceChildren();
+  try {
+    inventory = await saveManufacturingOwner(
+      inventory,
+      item.partId,
+      select.value,
+    );
+    people = attachItemContext(items, inventory);
+    const jobs = inventory.workOrders?.filter(
+      (order) =>
+        order.partId === item.partId &&
+        inventory.releasedWorkOrderIds?.includes(order.id),
+    );
+    const message = item.mfg
+      ? "Manufacturing owner for " +
+        item.part_number +
+        " set to " +
+        item.mfg.name +
+        "."
+      : "Manufacturing owner cleared for " + item.part_number + ".";
+    confirmation(
+      message +
+        (jobs?.length
+          ? " Released " + jobs.map((j) => j.number).join(", ") + "."
+          : ""),
+    );
+    render(pageSize);
+    panel.querySelector(".items-scroll").scrollLeft = left;
+  } catch (problem) {
+    select.value = item.mfg?.id || "";
+    showError(error, problem);
+    error.append(button("Refresh", load));
+  } finally {
+    panel.inert = false;
+    finish();
+    list
+      .querySelector(
+        '.item-manufacturing-owner[data-part="' +
+          CSS.escape(item.partId) +
+          '"]',
+      )
+      ?.focus({ preventScroll: true });
+  }
+}
 create.onclick = () => newItem();
-search.oninput = usage.onchange = typeFilter.onchange = filter;
+search.oninput = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {
   if (table && detail.inventory !== inventoryVisible) void load();
 });

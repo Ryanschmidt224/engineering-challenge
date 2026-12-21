@@ -98,6 +98,9 @@ test("private invitation, two projects, a vendor handoff and revocation across i
   });
   const ownerTasks = async () =>
     (await context.request.get("/api/tasks")).json();
+  const turn = (await ownerTasks()).tasks.find((t) => t.title === "Turn");
+  const turnRow = (page) =>
+    page.locator('[data-task-id="' + turn.opId + '"] .tasks-summary strong');
   const { inviteUrl } = await team("invite", wes.id, {
     email: "wes@example.test",
   });
@@ -115,20 +118,20 @@ test("private invitation, two projects, a vendor handoff and revocation across i
       .fill("disposable-wes-test");
     await user.getByLabel("Confirm password").fill("disposable-wes-test");
     await button(user, "Activate account").click();
-    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     expect(user.url()).not.toContain("invite=");
     await user.goto("/project.html");
     await expect(user).toHaveURL(/\/tasks\.html$/);
-    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     await user.goto("/tasks.html?view=changes&sent=1&person=" + wes.id);
-    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     await expect(user.getByRole("navigation")).toHaveCount(0);
     await expect(
       user.getByRole("link", { name: "Change requests" }),
     ).toHaveCount(0);
     await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
     await user.goto("/tasks.html?view=reviews&person=" + wes.id);
-    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     await expect(user.getByRole("navigation")).toHaveCount(0);
     await expect(
       user.getByRole("link", { name: "Revision Reviews" }),
@@ -175,15 +178,18 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     ).toBe(403);
     await button(user, "Mark as read").click();
     await user.reload();
-    await expect(user.getByText(/Base plate$/)).toBeVisible();
+    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     await expect(button(user, "Mark as read")).toHaveCount(0);
-    await button(user, "Upcoming").click();
+    await button(user, "Waiting").click();
     const row = user.locator('[data-task-id="' + coat.id + '"]');
     await expect(row).toContainText("Waiting for");
     await page.goto("/tasks.html");
     await expect(page.getByRole("combobox", { name: "Person" })).toHaveValue(
       "Ryan",
     );
+    await page
+      .locator('[data-task-id="' + mill.id + '"] .tasks-summary')
+      .click();
     await button(page, "Complete").click();
     await expect(page.locator("#feedback")).toContainText("Wes · Anodize");
     await button(user, "Refresh").click();
@@ -191,6 +197,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await expect(row).toContainText("New");
     await expect(row).toContainText("Valley Anodizing");
     await expect(row).toContainText("Ready to order");
+    await row.locator(".tasks-summary").click();
     await expect
       .poll(() => user.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(390);
@@ -214,6 +221,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await page.getByRole("combobox", { name: "Person" }).clear();
     await button(page, "Completed").click();
     const done = page.locator('[data-task-id="' + coat.id + '"]');
+    await done.locator(".tasks-summary").click();
     await expect(done).toContainText("Wes");
     await page.screenshot({ path: testInfo.outputPath("owner.png") });
     await button(done, "Reopen").click();

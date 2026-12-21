@@ -249,3 +249,26 @@ test("an order held for review takes its first approval, even if later instructi
     ["Reamer", "Use fixture 1.", "Use soft jaws."],
   );
 });
+
+test("a checklist change versions the setup without retroactively changing a job", async (t) => {
+  const { op, save, issue, review, order, ledger, read } = await shop(t);
+  const step = op.details[1];
+  step.title = "Locate the part";
+  step.checklistNote = "Datum A";
+  await save();
+  const first = await issue();
+  ok(await review(first));
+  await order(first);
+  step.checklistNote = "Datum B";
+  await save();
+  const next = await issue();
+  assert.equal((await read(next)).operations[0].instructionLevel, 2);
+  assert.equal(
+    (await read(next)).manufacturing.operations[0].details[1].checklistNote,
+    "Datum B",
+  );
+  assert.equal(
+    (await ledger()).workOrders[0].operations[0].details[1].checklistNote,
+    "Datum A",
+  );
+});

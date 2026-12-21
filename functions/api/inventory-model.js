@@ -4,6 +4,7 @@ import {
   sameStockSource,
   exactStockSource,
 } from "../../assets/inventory-client.js";
+import { inventoryPosition } from "../../assets/work-order-stock.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 
 const SCALE = 10000;
@@ -180,6 +181,7 @@ function saveItem(state, input, team, now) {
     prior &&
     unit !== prior.unit &&
     (state.movements.some((m) => m.itemId === prior.id) ||
+      state.customerOrders?.some((order) => order.stockId === prior.id) ||
       state.orders.some((order) =>
         order.lines.some((line) => line.stockId === prior.id),
       ))
@@ -246,12 +248,20 @@ function nextBalance(item, change) {
   return balance / SCALE;
 }
 
-function adjust(state, command, team, now) {
+export function adjust(state, command, team, now, reservedIssue = false) {
   const item = active(state.items, command.itemId, "stock item");
   const change = units(command.delta, true);
   if (!change) fail("Enter an amount to add or remove.");
   const reason = text(command.reason, "a reason", 500, true, true);
   const balance = nextBalance(item, change);
+  if (change < 0 && !reservedIssue && state.customerOrders?.length) {
+    const position = inventoryPosition(state, item);
+    if (position.customerReserved && -change > units(position.available))
+      fail(
+        "This stock is reserved. Fulfill or cancel the order before removing it.",
+        409,
+      );
+  }
   state.movements.push(
     movement(item, command.delta, balance, reason, now, actor(team)),
   );
@@ -265,6 +275,18 @@ function archive(state, command) {
   if (item.archived === archived)
     fail("The item status has already changed.", 409);
   if (archived) {
+    if (
+      state.customerOrders?.some(
+        (order) =>
+          order.stockId === item.id &&
+          units(order.quantity) >
+            units(order.fulfilled) + units(order.cancelled),
+      )
+    )
+      fail(
+        "Close open customer or internal orders before archiving this item.",
+        409,
+      );
     if (producing(state, item.id))
       fail(
         "Finish or cancel open work orders before archiving this item.",

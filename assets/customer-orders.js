@@ -1,0 +1,502 @@
+// Outbound orders are distinct from purchase orders. Only the signed-in
+// owner receives the ledger or can record a shipment.
+import { node } from "./workshop-ui.js";
+import { buildStockTotals, replenishmentQuantity } from "./work-order-stock.js";
+import { stockLocations } from "./stock-locations.js";
+
+const { button } = window.BSUI;
+const fmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+const number = (n) => fmt.format(n);
+const round = (n) => Math.round(n * 10000) / 10000;
+const due = (order) =>
+  round(order.quantity - order.fulfilled - order.cancelled);
+const unitStep = (unit) =>
+  unit.normalize("NFKC").trim().toLowerCase() === "pcs" ? "1" : "0.0001";
+const date = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const stamp = (value) => date.format(new Date(value));
+const ref = (item) =>
+  [item.sku, item.description || item.name].filter(Boolean).join(" · ");
+const stockLink = (id) =>
+  "/inventory.html?stock=" + encodeURIComponent(id) + "#stock";
+const shopLink = (key, id) =>
+  "/inventory.html?" + new URLSearchParams({ [key]: id }) + "#manufacturing";
+
+function link(title, href) {
+  const a = node("a", title);
+  a.href = href;
+  return a;
+}
+function input(host, label, choices, length) {
+  const field = node("label", label),
+    control = node(choices ? "select" : "input", "", "ui-control");
+  if (choices) for (const [k, v] of choices) control.add(new Option(v, k));
+  if (length) control.maxLength = length;
+  control.required = true;
+  field.append(control);
+  host.append(field);
+  return control;
+}
+function qtyInput(host, label, unit, max = 1e9) {
+  const inputQty = input(host, label);
+  inputQty.type = "number";
+  inputQty.min = inputQty.step = unitStep(unit);
+  inputQty.max = String(max);
+  return inputQty;
+}
+function action(form, label, ctx, value) {
+  const b = button(label, null, { variant: "primary" });
+  b.type = "submit";
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity() || b.disabled) return;
+    b.disabled = true;
+    try {
+      await ctx.save(value());
+    } catch (error) {
+      ctx.showError(error);
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+
+function orderForm(ctx, items, onClose) {
+  const { state } = ctx;
+  const form = node("form", "", "customer-card");
+  const heading = node("h2", "New order", "customer-head");
+  const controls = node("div", "", "customer-fields");
+  const source = input(controls, "Source", [
+    ["customer", "Customer"],
+    ["internal", "Internal"],
+  ]);
+  const name = input(controls, "Customer", null, 120);
+  source.onchange = () => {
+    name.parentNode.firstChild.textContent =
+      source.value === "internal" ? "Requested by" : "Customer";
+  };
+  const reference = input(controls, "Reference", null, 80);
+  const stock = input(controls, "Stock item", [
+    ["", "Select a stock item…"],
+    ...items.map((item) => [item.id, ref(item) + " · " + item.unit]),
+  ]);
+  if (items.length === 1) stock.value = items[0].id;
+  const quantity = qtyInput(controls, "Qty", "pcs");
+  quantity.value = "1";
+  const detail = node("div", "", "customer-impact");
+  detail.setAttribute("aria-live", "polite");
+  const actions = node("div", "", "customer-actions");
+  const save = action(form, "Record order", ctx, () => ({
+    action: "recordCustomerOrder",
+    source: source.value,
+    name: name.value,
+    reference: reference.value,
+    stockId: stock.value,
+    quantity: quantity.valueAsNumber,
+  }));
+  const explanation = node("span", "", "customer-prediction");
+  actions.append(
+    explanation,
+    button("Cancel", onClose, { variant: "quiet" }),
+    save,
+  );
+  form.append(heading, controls, detail, actions);
+  function impact() {
+    const item = items.find((row) => row.id === stock.value);
+    detail.replaceChildren();
+    detail.hidden = !item;
+    if (item) quantity.min = quantity.step = unitStep(item.unit);
+    const q = quantity.valueAsNumber;
+    if (!item || !quantity.validity.valid) {
+      explanation.textContent = item
+        ? "Enter a valid quantity to see the stock impact."
+        : "Choose a part to preview its stock and reorder point.";
+      return;
+    }
+    const figures = node("div", "", "customer-figures");
+    function fact(caption, before, after = before) {
+      const group = node("div"),
+        value = node("strong");
+      if (after !== before)
+        value.append(node("span", number(before) + " → ", "muted"));
+      value.append(number(after));
+      group.append(node("span", caption, "muted"), value);
+      figures.append(group);
+    }
+    const reserve = Math.min(q, item.available);
+    const projected = round(item.projected - q);
+    fact("On hand", item.onHand);
+    fact("Available", item.available, round(item.available - reserve));
+    fact("In production", item.inProduction);
+    fact("Projected", item.projected, projected);
+    const rules = node("div", "", "customer-rules");
+    if (item.location)
+      rules.append(node("span", "Default bin · " + item.location, "muted"));
+    rules.append(link("Open inventory", stockLink(item.id)));
+    if (item.made && item.reorderQty) {
+      const partId =
+        item.partId || state.partAliases?.[item.projectId + "/" + item.itemId];
+      const personId =
+        partId &&
+        state.manufacturingOwners?.find((row) => row.partId === partId)
+          ?.personId;
+      const person = state.team.people.find(
+        (p) => p.id === personId && !p.archived,
+      );
+      rules.append(
+        node(
+          "span",
+          "Reorder point " +
+            number(item.minStock) +
+            " · Batch size " +
+            number(item.reorderQty),
+        ),
+        link(
+          "Manufacturing owner · " + (person?.name || "Unassigned"),
+          shopLink("make", item.id),
+        ),
+      );
+      const toMake = replenishmentQuantity(item, projected);
+      if (toMake) {
+        const qty = number(toMake) + " " + item.unit;
+        rules.append(
+          node(
+            "strong",
+            person
+              ? "Release " +
+                  qty +
+                  " to " +
+                  person.name +
+                  " when material and revision checks pass."
+              : "Assign a manufacturing owner to release " + qty + ".",
+          ),
+        );
+      }
+    } else if (item.made) {
+      rules.append(
+        node(
+          "span",
+          "Set a reorder quantity in Inventory to enable replenishment.",
+          "muted",
+        ),
+      );
+    }
+    detail.append(figures, rules);
+    explanation.textContent =
+      "Reserve " +
+      number(reserve) +
+      (q > reserve ? " · Backorder " + number(round(q - reserve)) : "") +
+      " " +
+      item.unit +
+      ". On hand changes when " +
+      (source.value === "internal" ? "issued." : "shipped.");
+  }
+  form.addEventListener("input", impact);
+  form.addEventListener("change", impact);
+  impact();
+  return form;
+}
+
+function releaseStatus(state, stockId) {
+  const box = node("div", "", "customer-release");
+  const jobs = new Set(state.releasedWorkOrderIds || []);
+  for (const job of state.workOrders || []) {
+    if (!jobs.has(job.id) || job.stockId !== stockId) continue;
+    const op = job.operations[0];
+    box.append(
+      link(
+        job.number +
+          " · " +
+          number(job.quantity) +
+          " " +
+          job.unit +
+          " released" +
+          (op?.assignee ? " to " + op.assignee : ""),
+        shopLink("job", job.id),
+      ),
+    );
+    const params = new URLSearchParams({ workOrderId: job.id });
+    if (op?.assigneeId) params.set("person", op.assigneeId);
+    box.append(link("My Work →", "/tasks.html?" + params));
+  }
+  const held = state.replenishment?.find(
+    (row) => row.stockId === stockId && row.quantity > 0,
+  );
+  if (held)
+    box.append(
+      link(
+        number(held.quantity) + " awaiting release · " + held.reason + " →",
+        shopLink("make", stockId),
+      ),
+    );
+  return box;
+}
+
+function fulfillment(order, item, reserved, ctx) {
+  const internal = order.source === "internal";
+  const form = node("form", "", "customer-actions");
+  const cancel = button(
+    order.fulfilled ? "Cancel remaining quantity" : "Cancel order",
+    () => {
+      const warning = node(
+        "span",
+        "Cancel " +
+          number(due(order)) +
+          " " +
+          order.unit +
+          "? Released work orders will stay open.",
+      );
+      const keep = button("Keep order", () => {
+        form.replaceChildren(...controls);
+        cancel.focus();
+      });
+      const confirm = button(
+        "Confirm cancellation",
+        async () => {
+          keep.disabled = confirm.disabled = true;
+          try {
+            await ctx.save({
+              action: "cancelCustomerOrder",
+              customerOrderId: order.id,
+            });
+          } catch (error) {
+            ctx.showError(error);
+            keep.disabled = confirm.disabled = false;
+          }
+        },
+        { variant: "danger" },
+      );
+      form.replaceChildren(warning, keep, confirm);
+      keep.focus();
+    },
+    { variant: "quiet" },
+  );
+  if (reserved && item) {
+    const bins = stockLocations(item).filter((b) => b.quantity > 0);
+    // An unnamed default bin is valid. Bind options by their original index.
+    const bin = input(
+      form,
+      "From location",
+      bins.map((b, i) => [
+        i,
+        (b.location || "Default") +
+          " · " +
+          number(b.quantity) +
+          " " +
+          item.unit,
+      ]),
+    );
+    const quantity = qtyInput(
+      form,
+      internal ? "Issue qty" : "Ship qty",
+      order.unit,
+    );
+    function setMax() {
+      const max = Math.min(reserved, bins[Number(bin.value)]?.quantity ?? 0);
+      quantity.max = quantity.value = String(max);
+    }
+    bin.onchange = setMax;
+    setMax();
+    const submit = action(
+      form,
+      internal ? "Issue stock" : "Ship order",
+      ctx,
+      () => ({
+        action: "fulfillCustomerOrder",
+        customerOrderId: order.id,
+        quantity: quantity.valueAsNumber,
+        location: bins[Number(bin.value)].location,
+      }),
+    );
+    form.append(submit);
+  } else
+    form.append(
+      node(
+        "span",
+        "Waiting for stock. Older orders receive stock first.",
+        "muted",
+      ),
+    );
+  form.append(cancel);
+  const controls = [...form.children];
+  return form;
+}
+
+function orderEntry(ctx, order, allocated, items) {
+  const item = items.get(order.stockId);
+  const root = node("details", "", "customer-entry");
+  const remaining = due(order);
+  const waiting = round(remaining - allocated);
+  const status = order.cancelled
+    ? "Cancelled"
+    : !remaining
+      ? order.source === "internal"
+        ? "Issued"
+        : "Shipped"
+      : waiting
+        ? "Backordered"
+        : order.fulfilled
+          ? "Partial"
+          : "Reserved";
+  const statusLabel = node("span", status);
+  if (waiting) statusLabel.className = "customer-waiting";
+  const summary = node("summary", "", "customer-line");
+  function value(n, caption) {
+    const s = node("span", number(n));
+    s.dataset.label = caption;
+    return s;
+  }
+  const customer = node("span", order.name);
+  customer.append(
+    node(
+      "small",
+      order.source === "internal" ? "Internal" : "Customer",
+      "muted",
+    ),
+  );
+  summary.append(
+    node("strong", order.reference),
+    customer,
+    node("span", ref(order)),
+    value(order.quantity, "Qty"),
+    value(allocated, "Reserved"),
+    value(waiting, "Backorder"),
+    value(order.fulfilled, "Fulfilled"),
+    statusLabel,
+  );
+  const body = node("div", "", "customer-body");
+  const info = node("div", "", "customer-rules");
+  info.append(
+    node(
+      "span",
+      stamp(order.createdAt) +
+        " · " +
+        order.by +
+        " · " +
+        number(remaining) +
+        " " +
+        order.unit +
+        " open",
+    ),
+    link("Open inventory", stockLink(order.stockId)),
+  );
+  body.append(info);
+  if (remaining) body.append(fulfillment(order, item, allocated, ctx));
+  const past = { issue: "Issued", ship: "Shipped", cancel: "Cancelled" };
+  for (const event of order.history) {
+    body.append(
+      node(
+        "div",
+        [
+          stamp(event.at),
+          past[event.kind] + " " + number(event.quantity) + " " + order.unit,
+          event.location,
+          event.by,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        "muted",
+      ),
+    );
+  }
+  root.append(summary, body);
+  root.open = ctx.state.customerOrderId === order.id;
+  return root;
+}
+
+export function renderCustomerOrders(host, ctx) {
+  const { state } = ctx;
+  const orders = [...(state.customerOrders || [])].sort(
+    (a, b) => b.sequence - a.sequence,
+  );
+  const items = state.items
+    .filter((i) => !i.archived)
+    .sort((a, b) => ref(a).localeCompare(ref(b), undefined, { numeric: true }));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const { allocations } = buildStockTotals(state);
+  const editor = node("div");
+  const add = button(
+    "New order",
+    () => {
+      open(true);
+      editor.querySelector("select, a")?.focus();
+    },
+    { variant: "primary" },
+  );
+  function open(yes) {
+    add.hidden = yes;
+    editor.replaceChildren();
+    if (!yes) return;
+    if (!items.length) {
+      editor.append(
+        node("p", "Add an inventory item before recording an order."),
+        link("Open inventory", "/inventory.html#stock"),
+      );
+      return;
+    }
+    editor.append(
+      orderForm(ctx, items, () => {
+        open(false);
+        add.focus();
+      }),
+    );
+  }
+  open(!orders.length);
+  const title = node("div", "", "customer-toolbar");
+  const filter = node("input", "", "ui-control");
+  filter.type = "search";
+  filter.placeholder = "Reference, name or item…";
+  filter.setAttribute("aria-label", "Search orders");
+  title.append(node("h2", "Order history"), filter, add);
+  const ledger = node("div", "", "customer-card");
+  function draw() {
+    const search = filter.value.trim().toLowerCase();
+    const rows = orders.filter((o) =>
+      [o.name, o.reference, o.sku, o.description]
+        .join(" ")
+        .toLowerCase()
+        .includes(search),
+    );
+    if (!rows.length) {
+      ledger.replaceChildren(
+        node(
+          "div",
+          orders.length
+            ? "No matching orders."
+            : "No orders yet. The oldest open order receives stock first.",
+          "customer-body",
+        ),
+      );
+      return;
+    }
+    const header = node("div", "", "customer-line customer-head");
+    for (const label of [
+      "Reference",
+      "Requested by",
+      "Stock item",
+      "Qty",
+      "Reserved",
+      "Backorder",
+      "Fulfilled",
+      "Status",
+    ])
+      header.append(node("span", label));
+    ledger.replaceChildren(
+      header,
+      ...rows.map((o) => orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId)),
+    );
+  }
+  filter.oninput = draw;
+  draw();
+  host.replaceChildren(editor);
+  if (state.customerOrderId) {
+    const row = orders.find((o) => o.id === state.customerOrderId);
+    if (row) {
+      const status = releaseStatus(state, row.stockId);
+      if (status.childElementCount) host.append(status);
+    }
+  }
+  host.append(title, ledger);
+}

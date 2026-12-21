@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="assets/confirmation-dialog.css" />
     <link rel="stylesheet" href="assets/backup-reminder.css" />
     <link rel="stylesheet" href="assets/photo-viewer.css" />
+    <link rel="stylesheet" href="assets/instructions.css" />
+    <link rel="stylesheet" href="assets/setup-instructions.css" />
     <link rel="stylesheet" href="assets/tasks.css" />
     <link rel="stylesheet" href="assets/change-inquiry.css" />
     <link rel="stylesheet" href="assets/tasks-changes.css" />
@@ -29,10 +31,38 @@
     </main>
     <template id="task-board">
       <div class="tasks-heading">
-        <h1>My tasks</h1>
+        <h1>My Work</h1>
+        <div class="tasks-combo work-person">
+          <label for="person" class="ui-sr-only">Person</label>
+          <input
+            type="search"
+            autocomplete="off"
+            class="ui-control"
+            id="person"
+            placeholder="All people"
+          />
+        </div>
         <button type="button" class="ui-button" id="refresh">Refresh</button>
       </div>
-      <div class="tasks-filters">
+      <div class="tasks-scope" id="item-scope"></div>
+      <div class="tasks-notices">
+        <p role="alert" id="error" class="tasks-error"></p>
+        <p role="status" id="feedback" class="tasks-feedback"></p>
+      </div>
+      <div class="tasks-toolbar">
+        <div id="buckets" role="group" aria-label="Task status"></div>
+        <div id="unread" role="status"></div>
+        <button
+          type="button"
+          class="ui-button"
+          id="task-filter"
+          aria-controls="task-filters"
+          aria-expanded="false"
+        >
+          Filter
+        </button>
+      </div>
+      <div class="tasks-filters" id="task-filters" hidden>
         <div class="tasks-combo">
           <label for="department">Department</label>
           <input
@@ -41,16 +71,6 @@
             class="ui-control"
             id="department"
             placeholder="All departments"
-          />
-        </div>
-        <div class="tasks-combo">
-          <label for="person">Person</label>
-          <input
-            type="search"
-            autocomplete="off"
-            class="ui-control"
-            id="person"
-            placeholder="All people"
           />
         </div>
         <label
@@ -70,15 +90,6 @@
         <button type="button" class="ui-button ui-button--quiet" id="clear">
           Clear filters
         </button>
-      </div>
-      <div class="tasks-scope" id="item-scope"></div>
-      <div class="tasks-notices">
-        <p role="alert" id="error" class="tasks-error"></p>
-        <p role="status" id="feedback" class="tasks-feedback"></p>
-      </div>
-      <div class="tasks-toolbar">
-        <div id="buckets" role="group" aria-label="Task status"></div>
-        <div id="unread" role="status"></div>
       </div>
       <div id="results"></div>
     </template>

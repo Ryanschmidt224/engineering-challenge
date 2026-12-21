@@ -1,4 +1,5 @@
 import test from "node:test";
+import { attachItemContext } from "../assets/item-owners.js";
 import assert from "node:assert/strict";
 import {
   directoryRows,
@@ -201,4 +202,84 @@ test("Workshop filtering ignores unlisted products while membership links still 
   assert.equal(membershipTarget(all, "real", "source"), unlisted);
   assert.equal(membershipTarget(all, "copy", "Assembly"), unlisted);
   assert.equal(membershipTarget(all, "real", "other"), undefined);
+});
+
+test("owner, production, usage and stock filters use original IDs, active ledgers and current names", () => {
+  const parts = [
+    {
+      ...item(8, "Bracket", [use("Bench", 1), use("Mill", 2)], 2),
+      partId: "p1",
+      partOwner: { id: "e", name: "Earlier name" },
+      stockIds: ["s", "t", "old"],
+    },
+    { ...item(16, "Bracket", [use("Bench", 1)]), partId: "p2" },
+  ];
+  const state = {
+    team: {
+      people: [
+        { id: "e", name: "Ellie", archived: true },
+        { id: "m", name: "Max" },
+      ],
+    },
+    manufacturingOwners: [{ partId: "p1", personId: "m" }],
+    items: [
+      {
+        id: "s",
+        unit: "PCS",
+        onHand: 10,
+        available: 8,
+        committed: 1,
+        customerDemand: 2,
+        inProduction: 2,
+        location: "A",
+        locations: [{ location: "B", quantity: 2 }],
+      },
+      { id: "t", unit: "pcs", onHand: 2, available: 1, location: "B" },
+      { id: "old", archived: true, unit: "pcs", onHand: 80 },
+      { id: "other", name: "Bracket", unit: "pcs", onHand: 99 },
+    ],
+  };
+  attachItemContext(parts, state);
+  const matching = directoryRows(parts, {
+    owner: "e",
+    mfg: "m",
+    stock: "in",
+    scope: "multiple",
+    projectId: "Bench",
+    rev: "B",
+    search: "ellie max",
+  });
+  assert.equal(matching.length, 1);
+  const [row] = matching;
+  assert.equal(row.number, "IT8");
+  assert.equal(row.owner, "Ellie");
+  assert.equal(row.item.owner.archived, true);
+  assert.equal(row.mfg, "Max");
+  assert.equal(row.bin, "A, B");
+  assert.equal(row.quantity, "12");
+  assert.equal(row.availableLabel, "9");
+  assert.equal(row.committedLabel, "3");
+  assert.equal(row.producingLabel, "2");
+  assert.deepEqual(
+    order(
+      directoryRows(parts, {
+        owner: "unassigned",
+        mfg: "unassigned",
+        stock: "untracked",
+      }),
+      "owner",
+    ),
+    ["IT16"],
+  );
+  assert.deepEqual(order(directoryRows(parts), "available", true), [
+    "IT8",
+    "IT16",
+  ]);
+  assert.equal(directoryRows(parts, { owner: "m" }).length, 0);
+  assert.equal(directoryRows(parts, { mfg: "e" }).length, 0);
+  attachItemContext(parts, { ...state, items: [], manufacturingOwners: [] });
+  const [cleared] = directoryRows(parts);
+  assert.equal(cleared.mfg, "");
+  assert.equal(cleared.bin, "");
+  assert.equal(cleared.availableLabel, "—");
 });

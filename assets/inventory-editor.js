@@ -75,6 +75,7 @@ export function itemEditor(ctx, item, source) {
       item.required > 0 ||
       item.reserved > 0 ||
       ctx.state.movements.some((row) => row.itemId === item.id) ||
+      ctx.state.customerOrders?.some((order) => order.stockId === item.id) ||
       ctx.state.orders.some((order) =>
         order.lines.some((line) => line.stockId === item.id),
       ));
@@ -131,7 +132,7 @@ export function itemEditor(ctx, item, source) {
     content.append(
       node(
         "p",
-        "Set reorder quantity to zero to turn off suggestions. Enter only commitments outside work orders. Material requirements are counted automatically.",
+        "Set reorder quantity to zero to turn off automatic releases and suggestions. Enter only additional commitments. Customer orders, internal orders and work order materials count automatically.",
         "muted",
       ),
     );

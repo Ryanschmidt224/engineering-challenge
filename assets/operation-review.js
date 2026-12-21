@@ -57,7 +57,13 @@ function detailRows(release, op, group) {
         procedure: "Instructions",
         note: "Note",
       }[detail.kind];
-      if (label) rows.push([label, detail.value]);
+      if (label)
+        rows.push([
+          label,
+          [detail.title, detail.checklistNote, detail.value]
+            .filter(Boolean)
+            .join(" · "),
+        ]);
     }
     for (const id of detail.photoIds || [])
       rows.push(["Photo", download(release, id)]);

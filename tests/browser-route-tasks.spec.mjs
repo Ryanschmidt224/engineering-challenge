@@ -96,6 +96,7 @@ test("My tasks hands work to the owner and lets an assigned buyer combine lots i
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("A1 · Milled → B1 · Packed");
     await expect(row).toContainText("ABC-1");
+    await row.locator(".tasks-summary").click();
     await row.getByText("Instructions", { exact: true }).click();
     await expect(row).toContainText("Label every bag.");
     await expect(row.getByRole("link")).toHaveCount(0);
@@ -109,6 +110,7 @@ test("My tasks hands work to the owner and lets an assigned buyer combine lots i
     await row.getByRole("button", { name: "Confirm on B1" }).click();
     await expect(row).toHaveCount(0);
     await page.goto("/tasks.html");
+    await page.locator(".tasks-summary").click();
     const link = page.getByRole("link", { name: "Create PO" });
     await expect(link).toHaveAttribute("href", new RegExp("batch=" + batchId));
     await expect(page.locator("li.tasks-row")).toContainText("B1 · Packed");
@@ -159,8 +161,10 @@ test("My tasks hands work to the owner and lets an assigned buyer combine lots i
     });
     await user.reload();
     await expect(row).toHaveCount(2);
+    await user.locator("#task-filter").click();
     await user.getByLabel("Search tasks").fill("ABC-2");
     await expect(row).toHaveCount(1);
+    await row.locator(".tasks-summary").click();
     await row.getByText("Include other batches (1)").click();
     await row.getByRole("checkbox", { name: /Saddle.*ABC-3/ }).check();
     expect(

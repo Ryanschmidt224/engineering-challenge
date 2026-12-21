@@ -44,7 +44,7 @@ test("Workshop and Knowledge return to current Projects",async({page})=>{
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Parts","Projects","My Work","Knowledge"]);
+ await expect(nav.getByRole("link")).toHaveText(["Parts","Projects","Orders","Inventory","Manufacturing","My Work","Knowledge"]);
  await expect(page.getByRole("heading",{name:"Knowledge",exact:true})).toBeVisible();
  const sections=page.getByRole("navigation",{name:"Knowledge",exact:true});
  await expect(sections.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference","Calculators"]);
@@ -154,6 +154,8 @@ test("bolt and tap charts use plain OSG data and keep searches and reference sel
  await page.getByRole("button", { name: "About drill tip angle", exact: true }).click();
  await expect(tooltip.getByRole("img")).toBeVisible();
  await expect(tooltip).toContainText("The 118° point extends farther");
+ await page.evaluate(() => window.scrollBy(0, window.scrollY > 0 ? -100 : 100));
+ await expect(tooltip).toBeHidden();
  await angle.selectOption("135");
  await expect(page.locator("#feed-equation")).toHaveText("153 rev/min × 0.05 in/rev = 7.65 in/min");
  const rpm = page.getByLabel("Spindle speed (RPM)", { exact: true });

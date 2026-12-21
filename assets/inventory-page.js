@@ -13,6 +13,9 @@ import { renderPlanning } from "./supply-planning.js";
 import { renderStock } from "./inventory-stock.js";
 import { renderOrders } from "./purchase-orders.js";
 
+import { renderManufacturing } from "./manufacturing-page.js";
+import { renderCustomerOrders } from "./customer-orders.js";
+
 initSiteHeader();
 
 const byId = (id) => document.getElementById(id),
@@ -50,6 +53,11 @@ function selection() {
   const url = new URL(location.href);
   const orderId = features.purchasing && url.searchParams.get("order");
   const stockId = features.inventory && url.searchParams.get("stock");
+  if (
+    features.inventory &&
+    ["#customer-orders", "#manufacturing"].includes(url.hash)
+  )
+    return { tab: url.hash.slice(1) };
   if (features.inventory && url.hash === "#planning")
     return { tab: "planning" };
   return {
@@ -67,13 +75,22 @@ function selection() {
 function render(extra = {}) {
   if (!features?.inventory && !features?.purchasing) return;
   const { tab, orderId, stockId } = selection();
-  setPartsSection(tab === "orders" ? "orders" : "inventory");
+  const section =
+    tab === "manufacturing"
+      ? "Manufacturing"
+      : tab === "customer-orders"
+        ? "Orders"
+        : "";
+  setPartsSection(section ? tab : tab === "orders" ? "orders" : "inventory");
+  document.querySelector(".inventory-heading h1").textContent =
+    section || "Parts";
   document.title =
     (tab === "orders"
       ? "Purchase orders"
       : tab === "planning"
         ? "Supply planning"
         : "Inventory") + " · Parts — Building Schmidt";
+  if (section) document.title = section + " — Building Schmidt";
   orders.hidden = tab !== "orders";
   stock.hidden = tab === "orders";
   if (tab === "planning" && !state?.planning) {
@@ -103,6 +120,8 @@ function render(extra = {}) {
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
   else if (tab === "planning") renderPlanning(stock, context);
+  else if (tab === "customer-orders") renderCustomerOrders(stock, context);
+  else if (tab === "manufacturing") renderManufacturing(stock, context);
   else renderStock(stock, context, { stockId, ...extra });
 }
 
@@ -179,6 +198,8 @@ function syncVisibility() {
   if (!enabled) {
     document.title = "Parts — Building Schmidt";
     state = null;
+    document.querySelector(".inventory-heading h1").textContent = "Parts";
+    setPartsSection("items");
     stock.hidden = orders.hidden = true;
     return;
   }

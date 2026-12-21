@@ -192,9 +192,15 @@ export function projectCatalog(ctx, projects, create = null) {
       storageKey: "bs-engine-project-view",
       onChange: () => render(),
     }),
+    viewOptions = node("div", "", "project-catalog-view"),
     thumbs = toggle("Thumbnails", saved?.thumbnails !== false),
     grouped = toggle("Group by category", !!saved?.grouped),
-    pane = button("Preview pane", togglePreview),
+    pane = toggle(
+      "Preview pane",
+      typeof saved?.preview === "boolean"
+        ? saved.preview
+        : matchMedia("(min-width: 1050px)").matches,
+    ),
     shell = node("div", "", "project-catalog-body"),
     list = node("div", "", "project-catalog-list"),
     preview = node("aside", "", "project-preview"),
@@ -202,11 +208,7 @@ export function projectCatalog(ctx, projects, create = null) {
     status = node("span", "", "muted"),
     footer = node("div", "", "project-catalog-footer"),
     collapsed = new Set();
-  let showPreview =
-      typeof saved?.preview === "boolean"
-        ? saved.preview
-        : matchMedia("(min-width: 1050px)").matches,
-    width = saved?.width,
+  let width = saved?.width,
     selected = saved?.selected,
     cards = new Map();
   root.dataset.projectCatalog = "";
@@ -217,6 +219,7 @@ export function projectCatalog(ctx, projects, create = null) {
   sort.title = "Sort by";
   preview.setAttribute("aria-label", "Project preview");
   status.setAttribute("aria-live", "polite");
+  viewOptions.append(mode.root, grouped.outer, thumbs.outer, pane.outer);
   toolbar.append(
     ...(create ? [create] : []),
     search,
@@ -224,10 +227,7 @@ export function projectCatalog(ctx, projects, create = null) {
     filter,
     owner,
     sort,
-    mode.root,
-    grouped.outer,
-    thumbs.outer,
-    pane,
+    viewOptions,
   );
   shell.append(list, handle, preview);
   const clear = button(
@@ -253,7 +253,7 @@ export function projectCatalog(ctx, projects, create = null) {
           sort: sort.value,
           thumbnails: thumbs.input.checked,
           grouped: grouped.input.checked,
-          preview: showPreview,
+          preview: pane.input.checked,
           width,
           selected,
         }),
@@ -291,11 +291,15 @@ export function projectCatalog(ctx, projects, create = null) {
     resize(width + (event.key === "ArrowLeft" ? 2 : -2));
     remember();
   };
-  function togglePreview() {
-    showPreview = !showPreview;
+  pane.input.onchange = () => {
     updatePreview();
     remember();
-    pane.focus();
+  };
+  function closePreview() {
+    pane.input.checked = false;
+    updatePreview();
+    remember();
+    pane.input.focus();
   }
   function open(project) {
     if (project.deletion_state) return showProjectDeletion(ctx, project);
@@ -313,16 +317,15 @@ export function projectCatalog(ctx, projects, create = null) {
     return line;
   }
   function updatePreview() {
-    pane.setAttribute("aria-pressed", String(showPreview));
     const project = cards.get(selected)?.project;
-    const show = showPreview && !!project;
+    const show = pane.input.checked && !!project;
     shell.classList.toggle("project-catalog-split", show);
     handle.hidden = preview.hidden = !show;
     preview.replaceChildren();
     preview.scrollTop = 0;
     if (!show) return;
     const header = node("div", "", "project-preview-heading"),
-      close = button("×", togglePreview, { variant: "quiet", small: true }),
+      close = button("×", closePreview, { variant: "quiet", small: true }),
       details = node("div", "", "project-preview-details");
     close.setAttribute("aria-label", "Close preview");
     header.append("Preview", close);

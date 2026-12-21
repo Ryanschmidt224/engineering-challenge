@@ -1,3 +1,5 @@
+import { setupInstructions } from "./setup-instructions.js";
+import { focusStepEditor } from "./step-editor.js";
 import { revisionLetter } from "../project-presentation.js";
 import { workOrderSection } from "./work-orders.js";
 import { featureVisibility } from "../feature-visibility.js";
@@ -74,6 +76,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       read: true,
     },
   );
+  const instructions = action(
+    "Setup instructions",
+    () => switchView("instructions"),
+    { read: true },
+  );
   const batches = action("Batches", () => switchView("batches"), {
     read: true,
   });
@@ -87,7 +94,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   add.setAttribute("aria-expanded", "false");
   const nav = node("div", "", "mfg-toolbar");
 
-  tabs.append(operations, batches);
+  tabs.append(operations, instructions, batches);
   if (!setupOnly) tabs.append(builds);
   nav.append(tabs, add);
   const panel = node("div");
@@ -109,7 +116,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     syncChain,
     controls,
     syncGeneral,
-    view = resume?.batch ? "batches" : "operations";
+    view = resume?.batch
+      ? "batches"
+      : steps.length && resume?.instructions
+        ? "instructions"
+        : "operations";
   section.body.append(nav, status, content);
   content.append(panel, dialog);
   function reflectBatches() {
@@ -171,6 +182,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   function switchView(next) {
     if (view === next || routes.busy) return;
+    if (focusStepEditor(panel.querySelector(".setup-step-editor"))) return;
     view = next;
     render();
   }
@@ -200,10 +212,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     reflectBatches();
     for (const [button, key] of [
       [operations, "operations"],
+      [instructions, "instructions"],
       [batches, "batches"],
       [builds, "records"],
     ])
       button.setAttribute("aria-pressed", String(view === key));
+    instructions.hidden = !steps.length;
     add.hidden =
       pinned ||
       (production.design.managed && !setupOnly) ||
@@ -211,7 +225,17 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       steps.length >= MAX_OPERATIONS;
     panel.replaceChildren();
     panel.classList.toggle("mfg-records", view === "records");
-    if (view === "records") {
+    if (view === "instructions") {
+      panel.append(
+        setupInstructions({
+          operations: steps,
+          templates: draft.templates,
+          projectId: ctx.projectId,
+          scope: "draft:" + ctx.projectId + ":" + item.id,
+          onSave: setupOnly && !pinned ? () => draft.save() : undefined,
+        }),
+      );
+    } else if (view === "records") {
       renderBuilds(panel, draft, render);
       completedSteps(panel, entries(), routes.team);
     } else if (view === "batches") routes.mountBatches();

@@ -109,6 +109,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       changeCounts(db, ownerId),
       ...(sources?.balances ? [sources.balances] : []),
       ...(sources?.catalog ? [sources.catalog] : []),
+      ...(sources?.transfers ? [sources.transfers] : []),
     ]);
   const changes = countIndex(openChanges.results);
   const releases = releaseLookup(released.results);
@@ -217,6 +218,15 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   }
   for (const [id, product] of catalog) {
     if (!represented.has(id)) items.set(key(null, id), catalogItem(product));
+  }
+  if (sources?.transfers) {
+    for (const { ref, id, name } of extra.shift().results) {
+      const [, project, itemId] = JSON.parse(ref);
+      const item = items.get(key(project || null, itemId));
+      // A site-wide Workshop listing can reference another owner's part.
+      if (item && (project || item.membershipRevision))
+        item.partOwner = { id, name };
+    }
   }
   for (const placement of locations.results) {
     const {

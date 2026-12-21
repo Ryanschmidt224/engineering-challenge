@@ -82,6 +82,9 @@ async function fixture({ context, request, baseURL }) {
 async function open(page) {
   await page.goto("/tasks.html");
   await page
+    .getByRole("link", { name: "Administrative / Engineering" })
+    .click();
+  await page
     .getByRole("link", { name: "Responsibilities", exact: true })
     .click();
   await expect(
@@ -115,7 +118,7 @@ test("an operation responsibility opens its own setup and links back to the part
     "/tasks.html?partId=" + part.id,
   );
   await taskLink.click();
-  await expect(page.locator("#item-scope")).toContainText(part.name);
+  await expect(page.locator("#item-scope")).toContainText(part.number);
   await expect(page.locator("li.tasks-row").first()).toContainText("Mill");
   await button(page, "Show all parts").click();
   await expect(page).toHaveURL("/tasks.html");

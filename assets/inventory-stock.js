@@ -36,7 +36,8 @@ function visiblePosition(item, purchasing) {
     (units(item.onHand) +
       units(item.inProduction) -
       units(item.required) -
-      units(item.committed)) /
+      units(item.committed) -
+      units(item.customerDemand)) /
     10000;
   return { ...item, projected, shortage: Math.max(0, -projected) };
 }
@@ -551,6 +552,17 @@ function itemDetail(host, ctx, id) {
   fact("Still required", amount(item.required, item.unit));
   if (item.made || item.committed)
     fact("Committed demand", amount(item.committed ?? 0, item.unit));
+  if (item.customerDemand) {
+    fact(
+      "Customer and internal orders",
+      amount(item.customerDemand, item.unit),
+    );
+    fact("Reserved for orders", amount(item.customerReserved, item.unit));
+    fact(
+      "Backordered",
+      amount(item.customerDemand - item.customerReserved, item.unit),
+    );
+  }
   const position = visiblePosition(item, ctx.features.purchasing);
   fact("Projected", amount(position.projected, item.unit));
   fact("Shortage", amount(position.shortage, item.unit));
@@ -573,7 +585,7 @@ function itemDetail(host, ctx, id) {
     fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
   }
   panel.append(heading, fields);
-  if (item.required || item.committed)
+  if (item.required || item.committed || item.customerDemand)
     panel.append(
       node(
         "p",

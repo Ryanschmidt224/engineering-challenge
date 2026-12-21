@@ -13,6 +13,8 @@ import {
 } from "./change-queue.js";
 import {
   workTabs,
+  headingPerson,
+  inboxType,
   workPath as path,
   workTitles as titles,
 } from "./work-tabs.js";
@@ -83,85 +85,59 @@ function newNotices(rows, person, mark = false) {
 
 // Keep task assignment and engineering counts independent. A failed changes
 // request must never hide manufacturing tasks or clear their read markers.
-export function changeShortcuts(view, initial) {
+const loadReviews = () =>
+  import("./tasks-reviews.js")
+    .then((module) => module.loadInboxReviews())
+    .catch(() => null);
+
+export function changeShortcuts(view, initial, reviews) {
   const { nav, links, setPerson } = workTabs(view);
-  const { questions, changes } = links;
-  const notification = node("div", "", "change-task-notification");
   let latest = initial;
   let generation = 0;
-  function render(personId) {
+  function render(personId, currentReviews = reviews) {
+    reviews = currentReviews;
     const person =
       personId && personId !== "unassigned" && personId !== "all"
         ? personId
         : latest?.personId;
     setPerson(personId, person);
-    notification.replaceChildren();
+
     const openRows = (rows) => rows.filter((row) => row.status === "open");
     const asked =
       latest && person ? openRows(questionRows(latest.scopes, person)) : [];
     const rows = latest && person ? changeRows(latest.scopes, person) : [];
     const pending = openRows(rows);
     const notices = person ? newNotices(rows, person) : [];
-    countLink(questions, asked.length);
-    countLink(changes, pending.length);
-    if (
-      view !== "tasks" ||
-      (!asked.length && !pending.length && !notices.length)
-    )
-      return;
-    notification.append(node("span", personName(latest, person), "muted"));
-    for (const row of [asked[0], pending[0], notices[0]].filter(Boolean)) {
-      const prompt = [
-        row.scope.part_number,
-        row.question ? "Question" : row.label,
-        row.prompt,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const shortcut = link(
-        prompt,
-        destination(row, person),
-        row.status === "declined" ? "change-task-decline-alert" : "",
-      );
-      if (row.noticeId)
-        shortcut.addEventListener("click", () => {
-          const unread = new Set(notices);
-          newNotices(
-            rows.filter((r) => r === row || !unread.has(r)),
-            person,
-            true,
-          );
-        });
-      notification.append(shortcut);
-    }
+    const count =
+      asked.length +
+      pending.length +
+      notices.length +
+      (reviews?.count(person) || 0);
+    countLink(
+      links.inbox,
+      count,
+      count + " open or new · Questions, changes and reviews",
+    );
   }
   async function refresh(getPerson) {
     const stamp = ++generation;
     try {
-      const next = await changeQueue();
+      const [next, pendingReviews] = await Promise.all([
+        changeQueue(),
+        view === "reviews" ? null : loadReviews(),
+      ]);
       if (stamp !== generation) return;
       latest = next;
+      if (view !== "reviews") reviews = pendingReviews;
       render(getPerson());
       return next;
     } catch {
       if (stamp !== generation) return;
       latest = null;
       render(getPerson());
-      notification.append(
-        node(
-          "span",
-          "Open Questions or Change requests to retry loading counts.",
-          "muted",
-        ),
-      );
     }
   }
-  return {
-    nav,
-    notification,
-    render,
-    refresh,
-  };
+  return { nav, render, refresh };
 }
 
 function rowHeading(row) {
@@ -218,7 +194,7 @@ function unavailable(main, view) {
   );
 }
 
-async function showQuestion(main, data, person, id) {
+async function showQuestion(main, data, person, id, reviews) {
   const params = new URLSearchParams(location.search);
   const rows = questionRows(data.scopes, person);
   const row = rows.find(
@@ -229,7 +205,7 @@ async function showQuestion(main, data, person, id) {
   );
   if (!row) return unavailable(main, "questions");
   const { inquiryView } = await import("./change-inquiry.js");
-  const shortcuts = changeShortcuts("questions", data);
+  const shortcuts = changeShortcuts("questions", data, reviews);
   shortcuts.render(person);
   const back = link("Back to questions", path("questions", person));
   const header = titleBar(back);
@@ -261,29 +237,37 @@ async function showQuestion(main, data, person, id) {
   );
 }
 
-function showList(main, data, view, personId, feedback) {
+function showList(main, data, view, personId, feedback, reviews) {
   const person = node("select", "", "ui-control");
   if (!personId) person.add(new Option("Choose a person", ""));
   for (const entry of data.people)
     if (!entry.archived) person.add(new Option(entry.name, entry.id));
   person.value = personId || "";
-  const label = node("label", "Person");
-  label.append(person);
+
   const text = node("input", "", "ui-control");
   text.type = "search";
   text.placeholder = "Part number, name or operation";
   const search = node(
     "label",
-    view === "questions" ? "Search questions" : "Search changes",
+    view === "inbox"
+      ? "Search inbox"
+      : view === "questions"
+        ? "Search questions"
+        : "Search changes",
   );
   search.append(text);
   const filters = node("div", "", "change-task-filters");
-  filters.append(label, search);
+
   const results = node("div", "", "change-task-links");
-  const shortcuts = changeShortcuts(view, data);
+  const shortcuts = changeShortcuts(view, data, reviews);
   const heading = titleBar(button("Refresh", () => location.reload()));
   const info = node("p", "", "muted");
   let sent = new URLSearchParams(location.search).get("sent") === "1";
+  headingPerson(heading, person);
+  filters.append(
+    inboxType(view, person, () => sent),
+    search,
+  );
   const directions = node("div", "", "work-direction");
   directions.setAttribute("role", "group");
   directions.setAttribute("aria-label", titles[view]);
@@ -314,47 +298,81 @@ function showList(main, data, view, personId, feedback) {
     info.textContent = (selected.departments || []).join(" · ");
     info.hidden = !info.textContent;
     const term = text.value.trim().toLocaleLowerCase();
-    const source = sent
-      ? sentRows(data.scopes, id, view)
-      : (view === "questions" ? questionRows : changeRows)(data.scopes, id);
-    const rows = source.filter(
-      (r) =>
-        !term ||
-        [rowHeading(r), r.prompt, r.record.what]
-          .join(" ")
-          .toLocaleLowerCase()
-          .includes(term),
-    );
     results.replaceChildren();
-    for (const [status, label] of Object.entries(
-      (sent ? sentLabels : labels)[view],
-    )) {
-      const visible = rows.filter((row) => row.status === status);
-      if (!visible.length && (sent || status !== "open")) continue;
-      const section = renderSection(label, visible, id, status);
-      if (!visible.length)
-        section.append(
+    const combined = view === "inbox";
+    for (const type of combined ? ["questions", "changes"] : [view]) {
+      const source = sent
+        ? sentRows(data.scopes, id, type)
+        : (type === "questions" ? questionRows : changeRows)(data.scopes, id);
+      const rows = source.filter(
+        (r) =>
+          !term ||
+          [rowHeading(r), r.prompt, r.record.what]
+            .join(" ")
+            .toLocaleLowerCase()
+            .includes(term),
+      );
+
+      for (const [status, label] of Object.entries(
+        (sent ? sentLabels : labels)[type],
+      )) {
+        const visible = rows.filter((row) => row.status === status);
+        if (!visible.length && (combined || sent || status !== "open"))
+          continue;
+        const section = renderSection(
+          combined ? titles[type] + " · " + label : label,
+          visible,
+          id,
+          status,
+        );
+        if (!visible.length)
+          section.append(
+            node(
+              "p",
+              term
+                ? "No matches."
+                : type === "questions"
+                  ? "No open questions."
+                  : "No changes need your attention.",
+              "muted",
+            ),
+          );
+        results.append(section);
+      }
+      if (!combined && sent && !rows.length)
+        results.append(
           node(
             "p",
             term
               ? "No matches."
-              : view === "questions"
-                ? "No open questions."
-                : "No changes need your attention.",
-            "muted",
+              : "No " + titles[type].toLowerCase() + " sent.",
+            "tasks-empty",
           ),
         );
-      results.append(section);
+      if (type === "changes" && !sent && !term) newNotices(rows, id, true);
     }
-    if (sent && !rows.length)
+    if (combined && !sent) {
+      if (reviews) reviews.render(results, id, term);
+      else
+        results.append(
+          link(
+            "Could not load reviews. Open Revision Reviews to retry.",
+            path("reviews", id),
+          ),
+        );
+    }
+    if (!results.childElementCount)
       results.append(
         node(
           "p",
-          term ? "No matches." : "No " + titles[view].toLowerCase() + " sent.",
+          term
+            ? "No matches."
+            : sent
+              ? "Nothing sent."
+              : "Your inbox is empty.",
           "tasks-empty",
         ),
       );
-    if (view === "changes" && !sent && !term) newNotices(rows, id, true);
   };
   function choose(outbound) {
     sent = outbound;
@@ -385,14 +403,20 @@ export async function showChangeTasks(main, view, feedback = "") {
     "Loading " + titles[view].toLowerCase() + "…",
   );
   try {
-    const data = await changeQueue();
+    const [data, reviews] = await Promise.all([changeQueue(), loadReviews()]);
     const params = new URLSearchParams(location.search);
     const person = params.get("person") || data.personId;
     if (person && !data.people.some((p) => !p.archived && p.id === person))
       return unavailable(main, view);
     if (view === "questions" && params.has("question"))
-      return await showQuestion(main, data, person, params.get("question"));
-    showList(main, data, view, person, feedback);
+      return await showQuestion(
+        main,
+        data,
+        person,
+        params.get("question"),
+        reviews,
+      );
+    showList(main, data, view, person, feedback, reviews);
   } catch (error) {
     if ([401, 403].includes(error.status))
       return location.replace("/tasks.html");

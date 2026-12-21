@@ -7,6 +7,9 @@ const paths = {
   folder: "M2 19V5h8l2 3h10v11z M2 10h20",
   tasks: "M5 3h14v18H5zM8 8l1.5 1.5 3-3M15 8h1M8 15l1.5 1.5 3-3M15 15h1",
   book: "M12 6C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 2ZM12 6v15",
+  orders: "M4 3h16v18l-4-2-4 2-4-2-4 2zM8 8h8M8 12h8M8 16h4",
+  inventory: "M3 4h18v5H3zM5 9v11h14V9M10 13h4",
+  manufacturing: "M3 21V4h4l1 9 6-5v5l7-5v13zM8 17h1m3 0h1m3 0h1",
   add: "M5 12h14M12 5v14",
 };
 export function itemIcon(kind) {

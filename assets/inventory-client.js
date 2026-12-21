@@ -142,7 +142,12 @@ export function getWorkflow(projectId) {
   if (projectId) query.set("project", projectId);
   return request("?" + query);
 }
-export function getInventory({ includeSource = true, planning = false } = {}) {
+export function getInventory({
+  includeSource = true,
+  planning = false,
+  directory = false,
+} = {}) {
+  if (directory) return request("?view=stock&directory=1");
   if (planning) return request("?view=planning");
   const url = new URL(location.href),
     query = new URLSearchParams();

@@ -1,3 +1,4 @@
+import { headingPerson } from "./work-tabs.js";
 import { beginActivity } from "./activity-feedback.js";
 import { attachChanges } from "./change-queue.js";
 import { changeShortcuts } from "./tasks-changes.js";
@@ -100,7 +101,7 @@ export async function showResponsibilities(main) {
   body.append(board);
 
   const filters = node("div", "", "responsibility-filters"),
-    person = node("select"),
+    person = node("select", "", "ui-control"),
     project = node("select"),
     flags = node("select"),
     search = node("input");
@@ -150,8 +151,8 @@ export async function showResponsibilities(main) {
     )[0];
     kind = first?.kind || "part";
   }
+  headingPerson(heading, person);
   filters.append(
-    control("Person", person),
     control("Project", project),
     control("Flags", flags),
     control("Search responsibilities", search),

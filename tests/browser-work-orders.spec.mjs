@@ -418,6 +418,7 @@ test("Department queues and direct assignments stay independent across work orde
   const person = page.getByRole("combobox", { name: "Person", exact: true });
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("In queue");
+  await page.locator("#task-filter").click();
   await department.fill("mi");
   await department.press("ArrowDown");
   await department.press("Enter");
@@ -429,6 +430,7 @@ test("Department queues and direct assignments stay independent across work orde
   await person.press("Enter");
   await expect(rows).toHaveCount(1);
   await button(page, "Clear filters").click();
+  await rows.first().locator(".tasks-summary").click();
   await button(rows.first(), "Assign person").click();
   const route = page.getByRole("form", { name: "Assign Mill" });
   await expect(button(route, "Through department")).toHaveAttribute(
@@ -445,7 +447,11 @@ test("Department queues and direct assignments stay independent across work orde
   await department.fill("Mill");
   await department.press("Enter");
   await page.screenshot({ path: info.outputPath("task-department.png") });
-  await expect(rows.first()).toContainText("WO-1001");
+  await expect(rows.first()).toHaveAttribute(
+    "data-task-id",
+    (await f.inventory()).workOrders.find((o) => o.number === "WO-1001")
+      .operations[0].id,
+  );
   await button(rows.first(), "Edit assignment").click();
   await button(route, "Direct to person").click();
   await button(route, "Save assignment").click();
@@ -636,6 +642,8 @@ test("a deferred inspection holds only inspection and opens the right operation 
   });
   const tasks = await context.newPage();
   await tasks.goto("/tasks.html?person=all");
+  await button(tasks, "Waiting").click();
+  await tasks.locator(".tasks-summary").first().click();
   await expect(
     tasks
       .locator("li.tasks-row")
@@ -673,11 +681,13 @@ test("decisions keep active work on its issued design and scrap only the selecte
   await f.close();
   await issue(f, "Move the bearing seat");
   await page.goto("/tasks.html");
-  await page
-    .locator("li.tasks-row")
-    .filter({ hasText: "WO-1001" })
-    .getByRole("link", { name: "Review decision" })
-    .click();
+  await button(page, "Waiting").click();
+  const opId = (await f.inventory()).workOrders.find(
+    (o) => o.number === "WO-1001",
+  ).operations[0].id;
+  const decision = page.locator('[data-task-id="' + opId + '"]');
+  await decision.locator(".tasks-summary").click();
+  await decision.getByRole("link", { name: "Review decision" }).click();
   await expect(dialog).toContainText("Move the bearing seat");
   await expect(finish).toBeDisabled();
   await dialog.screenshot({ path: info.outputPath("release-decision.png") });

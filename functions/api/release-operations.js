@@ -70,7 +70,7 @@ export async function operationVersions(db, project, item, frozen) {
       title: group.title,
       details: group.details
         .filter((row) => !tooling(row))
-        .map(({ kind, value, photoIds }) => [
+        .map(({ kind, value, photoIds, title, checklistNote }) => [
           kind,
           kind === "instructions"
             ? templates.get(value)
@@ -78,6 +78,8 @@ export async function operationVersions(db, project, item, frozen) {
               ? files.get(value)
               : value,
           (photoIds || []).map((id) => files.get(id)),
+          // Preserve prior digests when optional setup metadata is absent.
+          ...(title || checklistNote ? [title || "", checklistNote || ""] : []),
         ]),
     }));
     const documents = frozen.external

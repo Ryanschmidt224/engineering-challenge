@@ -164,7 +164,7 @@ test("An item can start outside any project and show its exact project placement
   const used = page
     .locator("#items-list")
     .getByRole("link", { name: /Lift arm/ });
-  await expect(page.locator("#items-list td").nth(4)).toHaveText("—");
+  await expect(page.locator("#items-list td[data-field=qty]")).toHaveText("—");
   await expect(page.locator(".item-location")).toContainText("Requires 3 ea");
   await expect(used).toHaveAttribute(
     "href",
@@ -562,7 +562,7 @@ test("An existing quantity or a new placement applies only to the chosen subasse
     current.find((use) => use.occurrenceId === original.occurrenceId),
   ).toMatchObject({ quantity: 3, unit: "pcs" });
   await expect(page).toHaveURL(url);
-  await expect(row.getByRole("cell").nth(4)).toHaveText("—");
+  await expect(row.locator("td[data-field=qty]")).toHaveText("—");
 });
 
 test("The row Add to menu supports keyboard choice and cancellation before listing a tool", async ({
@@ -711,6 +711,21 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
     });
     expect(response.ok(), await response.text()).toBe(true);
   }
+  const ledger = await read("/api/inventory");
+  const orderReceipt = await context.request.post("/api/inventory", {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      action: "recordCustomerOrder",
+      expectedRevision: ledger.revision,
+      operationId: crypto.randomUUID(),
+      source: "customer",
+      name: "Sample customer",
+      stockId: ledger.items.find((i) => i.itemId === part.itemId).id,
+      reference: "Order A",
+      quantity: 5,
+    },
+  });
+  expect(orderReceipt.ok(), await orderReceipt.text()).toBe(true);
   await page.goto("/items.html");
   const table = page.getByRole("table", { name: "Items" });
   const numbers = table.locator("tbody tr td:first-child a");
@@ -726,16 +741,19 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(table.getByRole("columnheader")).toHaveText([
     "Item number",
     "Name",
+    "Owner",
+    "Manufacturing owner",
     "Type",
     "Latest rev",
     "Qty",
+    "Available",
     "Where used",
   ]);
   await expect(
     table.getByRole("link", { name: /^(Open item|CAD files)$/ }),
   ).toHaveCount(0);
   const shaft = table.getByRole("row").nth(1);
-  await expect(shaft.getByRole("cell")).toHaveCount(6);
+  await expect(shaft.getByRole("cell")).toHaveCount(9);
   await expect(button(shaft.getByRole("cell").last(), "Add to")).toBeVisible();
   await expect(shaft.getByRole("button")).toHaveCount(1);
   await expect(
@@ -748,8 +766,13 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
     "href",
     sourceURL,
   );
-  const quantities = table.locator("tbody td:nth-child(5)");
+  const quantities = table.locator("tbody td[data-field=qty]");
   await expect(quantities).toHaveText(["12", "2", "—"]);
+  await expect(table.locator("tbody td[data-field=available]")).toHaveText([
+    "7",
+    "2",
+    "—",
+  ]);
   await expect(header("Qty").getByRole("button")).toHaveAttribute(
     "title",
     "Quantity on hand in inventory",
@@ -804,7 +827,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(header("Qty")).toHaveCount(0);
   await expect(page.getByText("Qty shows inventory on hand")).toBeHidden();
   await expect(header("Item number")).toHaveAttribute("aria-sort", "ascending");
-  await expect(shaft.getByRole("cell")).toHaveCount(5);
+  await expect(shaft.getByRole("cell")).toHaveCount(7);
   await shaft.locator("summary").click();
   await expect(shaft).toContainText("Requires 2 pcs");
 });
@@ -843,7 +866,7 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   await expect(
     page.getByRole("cell", { name: "Software", exact: true }),
   ).toBeVisible();
-  await expect(page.locator("#items-list td").nth(4)).toHaveText("—");
+  await expect(page.locator("#items-list td[data-field=qty]")).toHaveText("—");
   await button(page, "Add to project").click();
   const dialog = page.getByRole("dialog");
   const noAmount = async () => {
@@ -932,7 +955,7 @@ test("Workshop stock has one directory row before and after project placement", 
     .locator("#items-list tr")
     .filter({ hasText: "Axial bearing" });
   const title = rows.getByRole("link", { name: "Axial bearing", exact: true });
-  const qty = rows.getByRole("cell").nth(4);
+  const qty = rows.locator("td[data-field=qty]");
   await page.goto("/items.html");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("No project");
@@ -1425,4 +1448,166 @@ test("A failed directory refresh keeps the saved link and retries only the read"
   expect(
     (await read(library)).items[0].uses.filter((use) => use.projectId === id),
   ).toHaveLength(1);
+});
+
+test("Parts keeps engineering transfers separate from manufacturing assignments and supports filtering by both", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read, project, add } = await fixture({ request, context, baseURL });
+  const source = await project("Pump");
+  const part = await add(source, "/items", {
+    assignNumber: false,
+    details: { name: "Shaft", part_number: "AP5" },
+  });
+  await add(source, "/items", {
+    assignNumber: false,
+    details: { name: "Cover", part_number: "AP6" },
+  });
+  const path = "/api/project-engine/responsibilities";
+  const first = await read(path);
+  const target = first.records.find(
+    (r) => r.kind === "part" && r.itemId === part.itemId,
+  );
+  const wes = first.people.find((p) => p.name === "Wes").id;
+  const wyatt = first.people.find((p) => p.name === "Wyatt").id;
+  let revision = first.revision;
+  for (const ownerId of [wyatt, wes]) {
+    const response = await context.request.post(path, {
+      headers: { origin: new URL(baseURL).origin },
+      data: {
+        revision,
+        operationId: crypto.randomUUID(),
+        action: "transfer",
+        ids: [target.id],
+        ownerId,
+        note: "Internal briefing",
+      },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    revision = (await response.json()).revision;
+  }
+  const directory = await read(library);
+  expect(JSON.stringify(directory)).not.toContain("Internal briefing");
+  const { partId } = directory.items.find(
+    (item) => item.itemId === part.itemId,
+  );
+  await page.goto("/items.html");
+  const rows = page.locator("#items-list tr");
+  const owner = rows.locator('td[data-field="owner"]');
+  await expect(owner).toHaveText(["Wes", "Unassigned"]);
+  const assign = page.getByRole("combobox", {
+    name: "Manufacturing owner for AP5",
+    exact: true,
+  });
+  await expect(assign).toHaveValue("");
+  async function change(id) {
+    const receipt = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/inventory") && r.request().method() === "POST",
+    );
+    await assign.selectOption(id);
+    const result = await receipt;
+    expect(result.ok(), await result.text()).toBe(true);
+    await expect(page.locator(".items-panel")).not.toHaveAttribute("inert");
+    await expect(assign).toHaveValue(id);
+  }
+  await change(wyatt);
+  await expect(page.locator("#items-success")).toContainText(
+    "Manufacturing owner for AP5 set to Wyatt.",
+  );
+  await page.reload();
+  await expect(assign).toHaveValue(wyatt);
+  await expect(owner).toHaveText(["Wes", "Unassigned"]);
+  await expect(page.locator("#items-mfg")).toBeHidden();
+  await page.locator("#items-criteria").click();
+  await page.locator('#items-criteria-choices [data-field="mfg"]').check();
+  await page.locator("#items-criteria-done").click();
+  await page.selectOption("#items-mfg", wyatt);
+  await expect(rows).toHaveCount(1);
+  await page.selectOption("#items-owner", "unassigned");
+  await expect(rows).toHaveCount(0);
+  await page.selectOption("#items-owner", wes);
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator("#items-mfg")).toHaveValue(wyatt);
+  await expect(page.locator("#items-owner")).toHaveValue(wes);
+  await page.locator("#items-clear").click();
+  await expect(rows).toHaveCount(2);
+  await page.locator("#items-columns").click();
+  await page.locator('#items-columns-choices [data-field="mfg"]').uncheck();
+  await expect(assign).toHaveCount(0);
+  await page.goto("/items.html?partId=" + partId + "&assign=manufacturing");
+  await expect(rows).toHaveCount(1);
+  await expect(assign).toBeFocused();
+  await change("");
+  await page.reload();
+  await expect(assign).toHaveValue("");
+  await expect(owner).toHaveText(["Wes"]);
+});
+
+test("Parts saves column visibility and sizes, supports mouse, keyboard and fit, and keeps a part link on mobile", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { project, add } = await fixture({ request, context, baseURL });
+  await add(await project("Pump"), "/items", {
+    assignNumber: false,
+    details: { name: "Valve", part_number: "AP5" },
+  });
+  await page.goto("/items.html");
+  const resize = page.getByRole("separator", { name: "Resize Name column" });
+  const heading = page.getByRole("columnheader", { name: "Name", exact: true });
+  await expect(heading).toBeVisible();
+  const before = (await heading.boundingBox()).width;
+  const box = await resize.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 63, y, { steps: 3 });
+  await page.mouse.up();
+  await expect(resize).toHaveAttribute("aria-valuenow", String(before + 63));
+  expect((await heading.boundingBox()).width).toBe(before + 63);
+  await resize.press("ArrowRight");
+  await expect(resize).toHaveAttribute("aria-valuenow", String(before + 79));
+  await page.locator("#items-columns").click();
+  for (const k of ["qty", "number", "where"])
+    await page
+      .locator('#items-columns-choices [data-field="' + k + '"]')
+      .uncheck();
+  await expect(
+    page.locator('#items-columns-choices [data-field="name"]'),
+  ).toBeDisabled();
+  await page.locator('#items-columns-choices [data-field="committed"]').check();
+  await page.locator("#items-columns-done").click();
+  await page.reload();
+  await expect(resize).toHaveAttribute("aria-valuenow", String(before + 79));
+  expect((await heading.boundingBox()).width).toBe(before + 79);
+  await expect(page.locator('#items-list td[data-field="qty"]')).toHaveCount(0);
+  await expect(
+    page.locator('#items-list td[data-field="committed"]'),
+  ).toHaveCount(1);
+  await expect(button(page, "Add to")).toBeVisible();
+  await resize.dblclick();
+  expect((await heading.boundingBox()).width).toBeLessThan(before);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await expect(
+    page.getByRole("link", { name: "Valve", exact: true }),
+  ).toBeVisible();
+  await page.locator("#items-columns").click();
+  await page.locator("#items-fit").click();
+  await page.locator("#items-columns-reset").click();
+  await page.locator("#items-columns-done").click();
+  await expect(
+    page.getByRole("link", { name: "AP5", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#items-list td")).toHaveCount(9);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
 });

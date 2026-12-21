@@ -1,0 +1,306 @@
+import { test, expect } from "@playwright/test";
+
+const button = (root, name) => root.getByRole("button", { name, exact: true });
+const uid = () => crypto.randomUUID();
+
+async function setup({ page, context, request, baseURL }) {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const api = context.request;
+  const read = async (path) => (await api.get(path)).json();
+  async function write(path, expectedRevision, data, method = "POST") {
+    const res = await api.fetch(path, {
+      method,
+      headers: { origin },
+      data: { ...data, operationId: uid(), expectedRevision },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  }
+  const inventory = () => read("/api/inventory");
+  const post = async (data) =>
+    write("/api/inventory", (await inventory()).revision, data);
+  const project = uid();
+  const route = "/api/project-engine/projects/" + project;
+  const created = await write(route, null, { name: "Stock planning" });
+  const part = await write(route + "/items", created.revision, {
+    details: { name: "End plate", fields: { supply: "made" } },
+  });
+  const { itemId, occurrenceId } = part;
+  const opId = uid();
+  const { revision } = await write(
+    route + "/items/" + itemId + "/manufacturing",
+    part.revision,
+    {
+      occurrenceId,
+      plan: {
+        workOrders: true,
+        operations: [
+          {
+            id: opId,
+            title: "Mill",
+            department: "Mill",
+            source: "in-house",
+            assignee: "Ryan",
+            details: [],
+          },
+        ],
+        rate: null,
+        quantity: null,
+        builds: [],
+      },
+    },
+    "PATCH",
+  );
+  const { itemId: stockId } = await post({
+    action: "saveItem",
+    item: {
+      sku: "AL-02",
+      name: "Aluminum bar",
+      unit: "ft",
+      location: "A1",
+      initialQuantity: 8,
+    },
+  });
+  const release = async (quantity) => {
+    const result = await post({
+      action: "releaseWorkOrder",
+      projectId: project,
+      itemId,
+      occurrenceId,
+      projectRevision: revision,
+      quantity,
+    });
+    return result.workOrders.find((job) => job.id === result.workOrderId);
+  };
+  return {
+    release,
+    stockId,
+    errors,
+    inventory,
+    post,
+    project,
+    itemId,
+    occurrenceId,
+    read,
+    write,
+    route,
+    opId,
+  };
+}
+
+test("Manufacturing shows live ready and waiting operations and reopens each job’s setup and dialog", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { release, stockId, post, errors } = await setup({
+    page,
+    context,
+    request,
+    baseURL,
+  });
+  const ready = await release(4);
+  const waiting = await release(6);
+  await post({
+    action: "workMaterial",
+    workOrderId: waiting.id,
+    stockId,
+    kind: "require",
+    quantity: 3,
+  });
+  const closed = await release(2);
+  await post({
+    action: "advanceWorkOrder",
+    workOrderId: closed.id,
+    opId: closed.operations[0].id,
+    transition: "complete",
+    good: 1,
+  });
+  await page.goto("/inventory.html?job=" + ready.id + "#manufacturing");
+  const shop = page.locator(".shop-page");
+  await expect(shop).toBeVisible();
+  await expect(
+    shop.getByRole("link", { name: "View Ryan’s task" }),
+  ).toHaveAttribute(
+    "href",
+    new RegExp(
+      "person=" + ready.operations[0].assigneeId + ".*workOrder=" + ready.id,
+    ),
+  );
+  await expect(shop.getByRole("button", { name: /WO-1002/ })).toContainText(
+    "Needs material",
+  );
+  await expect(shop.getByRole("button", { name: /WO-1003/ })).toHaveCount(0);
+  await button(shop, "View setup").click();
+  await expect(button(shop, "Detailed")).toBeVisible();
+  await button(shop, "Waiting 1").click();
+  await expect(shop.getByRole("button", { name: /WO-1001/ })).toHaveCount(0);
+  await shop.getByRole("button", { name: /WO-1002/ }).click();
+  await expect(
+    shop.getByRole("link", { name: /Aluminum bar/ }),
+  ).toHaveAttribute("href", new RegExp("materials=" + stockId));
+  await button(shop, "Reserve 3 ft").click();
+  await expect(shop.getByRole("button", { name: /WO-1002/ })).toContainText(
+    "Ready",
+  );
+  await expect(shop).toContainText("3 reserved");
+  await shop.getByRole("link", { name: /Completed/ }).click();
+  await shop.getByRole("button", { name: /WO-1003/ }).click();
+  await expect(shop).toContainText("1 accepted · 1 rejected");
+  await shop.getByRole("link", { name: /Work orders/ }).click();
+  await shop.getByLabel("Department").selectOption({ label: "Mill" });
+  await button(shop, "Ready 2").click();
+  await shop.getByRole("button", { name: /WO-1001/ }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await shop.getByRole("link", { name: "Open work order" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Work order WO-1001" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("Setup saves an owner and required material together and keeps the released job unchanged", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { release, stockId, inventory, errors } = await setup({
+    page,
+    context,
+    request,
+    baseURL,
+  });
+  const job = await release(4);
+  await page.goto("/inventory.html?setup=" + job.partId + "#manufacturing");
+  const shop = page.locator(".shop-page");
+  await expect(button(shop, "Detailed")).toBeVisible();
+  await shop.locator("summary").click();
+  const owner = shop.getByLabel("Manufacturing owner", { exact: true });
+  await owner.selectOption({ label: "Wes" });
+  const selected = await owner.inputValue();
+  await shop.getByLabel("Required material").selectOption(stockId);
+  await shop.getByLabel("Per piece").fill("1.5");
+  await page.setViewportSize({ width: 390, height: 860 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await button(shop, "Save settings").click();
+  await expect(shop.locator("summary")).toContainText("Wes");
+  const state = await inventory();
+  expect(state.manufacturingOwners).toEqual([
+    expect.objectContaining({ partId: job.partId, personId: selected }),
+  ]);
+  expect(state.reorderMaterials).toEqual([
+    expect.objectContaining({
+      stockId: job.stockId,
+      materialStockId: stockId,
+      perPiece: 1.5,
+    }),
+  ]);
+  expect(state.workOrders[0].operations[0].assignee).toBe("Ryan");
+  await shop.locator("summary").click();
+  await expect(shop.getByLabel("Per piece")).toHaveValue("1.5");
+  await shop.getByRole("link", { name: "Edit setup" }).click();
+  await expect(
+    page.locator('[data-section="manufacturing"] .setup-instructions'),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+test("To make preserves manual review and automatically releases to the manufacturing owner only after approval", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const { itemId } = await f.post({
+    action: "saveItem",
+    item: {
+      sku: "EP",
+      name: "End plate",
+      projectId: f.project,
+      itemId: f.itemId,
+      unit: "pcs",
+      initialQuantity: 4,
+      minStock: 4,
+      reorderQty: 4,
+    },
+  });
+  const url = "/inventory.html?make=" + itemId + "#manufacturing";
+  await page.goto(url);
+  const shop = page.locator(".shop-page");
+  await shop.getByRole("link", { name: "Review work order" }).click();
+  await expect(page.getByLabel("Order quantity", { exact: true })).toHaveValue(
+    "4",
+  );
+  const order = await f.post({
+    action: "recordCustomerOrder",
+    stockId: itemId,
+    name: "Customer",
+    source: "customer",
+    reference: "PO-4",
+    quantity: 1,
+  });
+  expect(order.workOrders).toHaveLength(0);
+  await page.goto(url);
+  await expect(
+    shop.getByRole("link", { name: "Review work order" }),
+  ).toHaveCount(0);
+  await expect(shop).toContainText("manufacturing owner");
+  await button(shop, "View setup").click();
+  await shop.locator("summary").click();
+  const owner = shop.getByLabel("Manufacturing owner", { exact: true });
+  await owner.selectOption({ label: "Wes" });
+  await shop.getByLabel("Required material").selectOption(f.stockId);
+  await shop.getByLabel("Per piece").fill("1.5");
+  await button(shop, "Save settings").click();
+  await expect(shop.locator("summary")).toContainText("Wes");
+  await shop.getByRole("link", { name: /To make/ }).click();
+  await expect(shop).toContainText("Release the part revision");
+  const path = f.route + "/items/" + f.itemId;
+  const change = async (action, data) =>
+    f.write(
+      path + action,
+      (await f.read(f.route + "/state")).project.revision,
+      data,
+    );
+  const { releaseId } = await change("/releases", {
+    occurrenceId: f.occurrenceId,
+    whatChanged: "Plate",
+    whyChanged: "Fit",
+    fileIds: [],
+  });
+  await page.reload();
+  await expect(shop).toContainText("Review and approve");
+  await button(shop, "Recheck release").click();
+  await expect(page.locator("#inventory-notice")).toContainText(
+    "Checked pending orders.",
+  );
+  expect((await f.inventory()).workOrders).toHaveLength(0);
+  await change("/approvals", { releaseId, opId: f.opId, note: "Ready." });
+  await page.reload();
+  await expect(shop).toContainText("No parts are due");
+  await shop.getByRole("link", { name: /Work orders/ }).click();
+  await shop.getByRole("button", { name: /WO-1001/ }).click();
+  await expect(shop).toContainText("View Wes’s task");
+  await expect(shop).toContainText("6 reserved");
+  await shop.getByRole("link", { name: "Setup" }).click();
+  await expect(shop.getByLabel("Setup revision")).toHaveValue("release");
+  await expect(button(shop, "Checklist")).toBeVisible();
+  expect((await f.inventory()).workOrders).toHaveLength(1);
+  expect(f.errors).toEqual([]);
+});
