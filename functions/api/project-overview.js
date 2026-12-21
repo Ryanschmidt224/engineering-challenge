@@ -1,21 +1,78 @@
 import { readWebsiteSettings } from "./website-settings.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
-import { commitProjectCommand, CommandConflict } from "./project-command.js";
+import { commitProjectCommand } from "./project-command.js";
 import { readyFiles } from "./project-state.js";
 import { normalizeFieldAttentionTarget } from "../../assets/field-attention-model.js";
 import { normalizeAttentionDescription } from "../../assets/project-record-model.js";
-export async function editOverview(db, input, project, data) {
-  const summaryChange = ["summary", "details"].includes(data.action);
-  const intentChange =
-    data.action === "intent" ||
-    (data.action === "details" && data.record !== undefined);
-  const saved = normalizeOverview(project.overview || {}),
-    next = structuredClone(saved),
-    record = {
-      ...data.record,
-      id: crypto.randomUUID(),
-      createdAt: new Date().toISOString(),
+
+function newRecord(fields) {
+  return {
+    ...fields,
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+  };
+}
+
+// Direct edits and the test editor use the same validation and intent history.
+// Only the caller commits, so the test and its details share one revision.
+export async function withProjectDetails(db, saved, data, action = "details") {
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    throw Error("Provide project details.");
+  const next = { ...saved };
+  if (action !== "intent") {
+    next.shortSummary = data.shortSummary;
+    next.description = data.description;
+    next.tags = data.tags;
+  }
+  if (
+    action === "intent" ||
+    (action === "details" && data.record !== undefined)
+  ) {
+    if (saved.intent && !data.record?.reason?.trim())
+      throw Error("A reason is required when editing original intent.");
+    const versions =
+      saved.intent && !saved.intentVersions.length
+        ? [saved.intent]
+        : saved.intentVersions;
+    next.intent = {
+      ...newRecord(data.record),
+      preExistingMilestones: saved.milestones.length,
     };
+    next.intentVersions = [...versions, next.intent];
+  }
+  const clean = normalizeOverview(next);
+  const added = clean.tags.filter((tag) => !saved.tags.includes(tag));
+  if (added.length) {
+    const settings = await readWebsiteSettings(db);
+    if (added.some((tag) => !settings.tags.includes(tag)))
+      throw Error("Choose tags from Website settings.");
+  }
+  return clean;
+}
+
+export async function editOverview(db, input, project, data) {
+  const saved = normalizeOverview(project.overview || {});
+  const clean = ["details", "summary", "intent"].includes(data.action)
+    ? await withProjectDetails(db, saved, data, data.action)
+    : await otherOverviewChange(db, project, saved, data);
+  return commitProjectCommand(db, input, (w) => {
+    w.update(
+      "engine_projects",
+      { overview: JSON.stringify(clean) },
+      { id: project.id, owner_id: input.actorId },
+    );
+    return {
+      projectId: project.id,
+      ...(data.action === "milestone" && {
+        recordId: data.id || clean.milestones.at(-1).id,
+      }),
+    };
+  });
+}
+
+async function otherOverviewChange(db, project, saved, data) {
+  const next = structuredClone(saved),
+    record = newRecord(data.record);
   if (data.action === "field-attention") {
     const target = normalizeFieldAttentionTarget(data.target);
     const note = normalizeAttentionDescription(data.note);
@@ -44,10 +101,6 @@ export async function editOverview(db, input, project, data) {
     next.cadLinks = data.cadLinks;
   } else if (data.action === "cad-note") {
     next.cadNote = data.cadNote;
-  } else if (summaryChange) {
-    next.shortSummary = data.shortSummary;
-    next.description = data.description;
-    next.tags = data.tags;
   } else if (data.action === "milestone") {
     if (data.id) {
       const at = next.milestones.findIndex((entry) => entry.id === data.id);
@@ -74,25 +127,8 @@ export async function editOverview(db, input, project, data) {
     const at = next.notes.findIndex((v) => v.id === data.id);
     if (at < 0) throw Error("Note not found.");
     next.notes.splice(at, 1);
-  } else if (!intentChange) throw Error("Unknown overview action.");
-  if (intentChange) {
-    if (saved.intent && (!data.record?.reason || !data.record.reason.trim()))
-      throw Error("A reason is required when editing original intent.");
-    if (saved.intent && !next.intentVersions.length)
-      next.intentVersions.push(saved.intent);
-    next.intent = { ...record, preExistingMilestones: saved.milestones.length };
-    next.intentVersions.push(next.intent);
-  }
+  } else throw Error("Unknown overview action.");
   const clean = normalizeOverview(next);
-  if (summaryChange) {
-    const settings = await readWebsiteSettings(db);
-    if (
-      clean.tags.some(
-        (tag) => !settings.tags.includes(tag) && !saved.tags.includes(tag),
-      )
-    )
-      throw Error("Choose tags from Website settings.");
-  }
   if (data.action === "prices") {
     const ids = (
       await db
@@ -116,15 +152,5 @@ export async function editOverview(db, input, project, data) {
       project.id,
       clean.notes.find((v) => v.id === (data.id || record.id)).fileIds,
     );
-  return commitProjectCommand(db, input, (w) => {
-    w.update(
-      "engine_projects",
-      { overview: JSON.stringify(clean) },
-      { id: project.id, owner_id: input.actorId },
-    );
-    return {
-      projectId: project.id,
-      ...(data.action === "milestone" && { recordId: data.id || record.id }),
-    };
-  });
+  return clean;
 }

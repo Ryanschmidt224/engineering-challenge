@@ -1,3 +1,4 @@
+import { withProjectDetails } from "./project-overview.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
 import {
   developmentTest,
@@ -39,9 +40,15 @@ export async function developmentDirectory(db, ownerId, projectId) {
   });
 }
 
-export async function developmentPlan(db, input, raw, value) {
+export async function developmentPlan(db, input, raw, value, projectDetails) {
+  if (projectDetails !== undefined && !value)
+    throw Error("Choose a test to save project details.");
   if (value === undefined) return { overview: raw, guard() {} };
-  const overview = normalizeOverview(raw);
+  const saved = normalizeOverview(raw);
+  const overview =
+    projectDetails === undefined
+      ? saved
+      : await withProjectDetails(db, saved, projectDetails);
   if (value === null) {
     if (overview.developmentTest) overview.developmentTest.parentId = null;
     return { overview: JSON.stringify(overview), guard() {} };

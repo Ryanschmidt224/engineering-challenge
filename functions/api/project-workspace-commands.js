@@ -49,7 +49,7 @@ export async function createProject(db,input,data){
  const guard=data.automaticPrefix===false?await reservePrefix(db,input,prefix):null;
  const extended=digits===4&&(automatic||data.automaticPrefix===false||data.developmentTest&&data.extendedNumbering===true);
  const initial=extended?JSON.stringify(normalizeOverview({extendedNumbering:true})):"{}";
- const plan=await developmentPlan(db,input,withCategory(initial,data.category),data.developmentTest),overview=plan.overview;
+ const plan=await developmentPlan(db,input,withCategory(initial,data.category),data.developmentTest,data.projectDetails),overview=plan.overview;
  return commitProjectCommand(db,input,w=>{
   guard?.(w);plan.guard(w);
   w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});
@@ -61,7 +61,7 @@ export async function editProject(db,input,project,data){
  const name=data.name===undefined?project.name:text(data.name,180,"Project name",true),prefix=data.prefix===undefined?project.prefix:text(data.prefix,10,"Number prefix"),digits=data.digits===undefined?project.digits:data.digits,owner_name=await configuredOwner(db,data.owner_name===undefined?project.owner_name:data.owner_name,project.owner_name);
  if(!Number.isInteger(digits)||digits<1||digits>8)throw Error("Choose between 1 and 8 numbering digits.");
  const guard=prefix!==project.prefix?await reservePrefix(db,input,prefix):null;
- const plan=await developmentPlan(db,input,withCategory(project.overview,data.category),data.developmentTest),overview=plan.overview;
+ const plan=await developmentPlan(db,input,withCategory(project.overview,data.category),data.developmentTest,data.projectDetails),overview=plan.overview;
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
  return commitProjectCommand(db,input,w=>{guard?.(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }

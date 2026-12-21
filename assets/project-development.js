@@ -1,6 +1,12 @@
 import { dataTable } from "./data-table.js";
 import { node, field } from "./workshop-ui.js";
 import { editable } from "./project-editors.js";
+import {
+  appendDetailFields,
+  detailValues,
+  detailsGroup,
+} from "./project-details-fields.js";
+import { emptyOverview, normalizeOverview } from "./project-overview-model.js";
 import { projectLabel } from "./project-identity.js";
 import { usesExtendedNumbers } from "./project-numbering.js";
 import {
@@ -27,41 +33,39 @@ const link = (ctx, id, name) => {
   };
   return a;
 };
-export function developmentNavigation(ctx, host) {
+export function developmentPages(ctx, view) {
   const project = ctx.client.state.project,
     test = developmentTest(project);
-  const group = node("div", "", "project-development-tree ui-navigation-list");
-  host.append(group);
-  if (test) group.append(button("Test details", () => open(ctx, project.id)));
-  if (test?.parentId) {
-    const back = button("Parent project", () =>
-      open(ctx, test.parentId, "development-tests"),
-    );
-    group.append(back);
-    return;
-  }
-  group.append(
-    button("Tests & Development", () =>
-      open(ctx, project.id, "development-tests"),
-    ),
-  );
-  const children = node("div", "", "project-development-children");
-  group.append(children);
-  ctx.client
-    .request("/" + project.id + "/development")
-    .then(({ projects }) => {
-      for (const row of projects.filter((p) => p.id !== project.id))
-        children.append(
-          link(
-            ctx,
-            row.id,
-            row.name + " · " + testStatusLabel(row.test.status),
-          ),
-        );
-    })
-    .catch(() => {
-      /* The full test page offers a retry. */
-    });
+  const pages = [];
+  if (test)
+    pages.push([
+      button("Test details", () => open(ctx, project.id)),
+      view === "development",
+    ]);
+  if (test?.parentId)
+    pages.push([
+      button("Parent project", () =>
+        open(ctx, test.parentId, "development-tests"),
+      ),
+      false,
+    ]);
+  else
+    pages.unshift([
+      button("Tests & Development", () =>
+        open(ctx, project.id, "development-tests"),
+      ),
+      view === "development-tests" || (!test && view === "development"),
+    ]);
+  return pages;
+}
+
+// Keep independently recorded text on older tests, even when it differs
+// from the project's goal or plan. New tests use the project fields only.
+function previousTestFields(test) {
+  return [
+    ["objective", "Objective"],
+    ["procedure", "Test procedure"],
+  ].filter(([key]) => test[key]);
 }
 
 async function testEditor(ctx, existing = null) {
@@ -84,6 +88,7 @@ async function testEditor(ctx, existing = null) {
     () => ({
       name: name.value,
       developmentTest: draft,
+      ...(details.changed() && { projectDetails: details.collect() }),
       ...(!existing && {
         prefix: project.prefix,
         digits: project.digits,
@@ -113,6 +118,15 @@ async function testEditor(ctx, existing = null) {
   const nameField = field("Test name", name.value, (v) => (name.value = v), {
     required: true,
   });
+  nameField.querySelector("input").maxLength = 180;
+  const department = field(
+    "Department",
+    draft.department,
+    (v) => (draft.department = v),
+    {
+      placeholder: "Optional, e.g. Electrical",
+    },
+  );
   editor.fields.append(
     nameField,
     field("Status", draft.status, (v) => (draft.status = v), {
@@ -121,9 +135,7 @@ async function testEditor(ctx, existing = null) {
         label: testStatusLabel(v),
       })),
     }),
-    field("Department", draft.department, (v) => (draft.department = v), {
-      placeholder: "Optional, e.g. Electrical",
-    }),
+    department,
     field("Assigned to", draft.assigneeId, (v) => (draft.assigneeId = v), {
       options: [
         { value: "", label: "Unassigned" },
@@ -136,7 +148,7 @@ async function testEditor(ctx, existing = null) {
       ],
     }),
   );
-  const input = editor.fields.querySelectorAll("input")[1];
+  const input = department.querySelector("input");
   const choices = node("datalist");
   choices.id = "test-departments-" + id;
   for (const v of departmentNames(team.people, [draft])) {
@@ -146,17 +158,34 @@ async function testEditor(ctx, existing = null) {
   }
   input.setAttribute("list", choices.id);
   editor.fields.append(choices);
-  for (const [key, label] of [
-    ["objective", "Objective"],
-    ["procedure", "Test procedure"],
-    ["results", "Test results"],
-    ["conclusion", "Conclusion"],
-  ])
-    editor.fields.append(
-      field(label, draft[key] || "", (v) => (draft[key] = v), {
-        type: "textarea",
-      }),
-    );
+  editor.fields.classList.add("project-details-editor");
+  const overview = existing
+    ? normalizeOverview(project.overview)
+    : emptyOverview();
+  const details = appendDetailFields(editor.fields, detailValues(overview), {
+    forTest: true,
+  });
+  function testField(key, label) {
+    const row = field(label, draft[key] || "", (v) => (draft[key] = v), {
+      type: "textarea",
+    });
+    row.lastElementChild.maxLength = 12000;
+    row.lastElementChild.rows = 2;
+    return row;
+  }
+  const previous = previousTestFields(draft);
+  if (previous.length) {
+    const notes = detailsGroup("Original test notes", "test-notes");
+    for (const [key, label] of previous)
+      notes.body.append(testField(key, label));
+    editor.fields.append(notes.body);
+  }
+  const results = detailsGroup("Results", "test-results");
+  results.body.append(
+    testField("results", "Test results"),
+    testField("conclusion", "Conclusion"),
+  );
+  editor.fields.append(results.body);
 }
 async function attachExisting(ctx) {
   const parent = ctx.client.state.project;
@@ -282,17 +311,24 @@ export async function renderDevelopment(ctx, main, list = false) {
       button("Open project records", () => ctx.navigate(project.id)),
     );
     const info = node("dl");
+    const overview = normalizeOverview(project.overview);
     for (const [label, value] of [
       ["Status", testStatusLabel(test.status)],
       ["Department", test.department || "Direct"],
       ["Assigned to", person?.name || "Unassigned"],
-      ["Objective", test.objective],
-      ["Test procedure", test.procedure],
+      ["Short description", overview.shortSummary],
+      ["Description", overview.description],
+      ["Tags", overview.tags.join(", ")],
+      ["Goal", overview.intent?.goal],
+      ["Success criteria", overview.intent?.success],
+      ["Plan", overview.intent?.plan],
+      ...previousTestFields(test).map(([key, label]) => [label, test[key]]),
       ["Test results", test.results],
       ["Conclusion", test.conclusion],
     ]) {
+      if (!value) continue;
       const row = node("div", "", "field-row field-row--read");
-      const description = node("dd", value || "—");
+      const description = node("dd", value);
       description.style.whiteSpace = "pre-wrap";
       row.append(node("dt", label), description);
       info.append(row);

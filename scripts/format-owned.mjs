@@ -312,6 +312,7 @@ export const ownedModules = [
   "assets/project-delete.js",
   "assets/project-instruction-model.js",
   "assets/project-instruction-state.js",
+  "assets/project-details-fields.js",
   "assets/project-summary-content.js",
   "assets/project-client.js",
   "assets/project-item-model.js",

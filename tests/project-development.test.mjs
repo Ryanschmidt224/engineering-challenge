@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { engineFixture, engineOrigin } from "./helpers/project-engine.mjs";
 import { destination, ok } from "./helpers/project-destination.mjs";
 import { projectDirectory } from "../functions/api/project-directory.js";
+import { ownedProject, uuid } from "../functions/api/project-state.js";
 import { developmentTest } from "../assets/project-development-model.js";
+import { normalizeOverview } from "../assets/project-overview-model.js";
 import { readDirectory } from "../functions/api/team.js";
 import { listTasks } from "../functions/api/tasks.js";
 import { updateDevelopmentTask } from "../functions/api/project-development.js";
@@ -100,6 +102,131 @@ test("development conversion retains project identity, parts, history and BOM se
   assert.equal(ok(await f.call("/development")).projects.length, 1);
 });
 
+async function createTest(f, projectId, metadata, projectDetails) {
+  const response = await handleProjectWorkspace(
+    new Request(engineOrigin + "/api/project-engine/projects/" + projectId, {
+      method: "POST",
+      headers: { origin: engineOrigin, "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "New development test",
+        operationId: crypto.randomUUID(),
+        expectedRevision: null,
+        developmentTest: { parentId: f.projectId, ...metadata },
+        projectDetails,
+      }),
+    }),
+    f.env,
+    f.owner,
+  );
+  return { status: response.status, result: await response.json() };
+}
+
+test("new tests save their own project details atomically, with optional original intent", async (t) => {
+  const f = await engineFixture();
+  t.after(() => f.db.close());
+  const parent = ok(await f.call("/state")).project;
+  const id = crypto.randomUUID();
+  const summary = {
+    shortSummary: "Continuity",
+    description: "Check slip ring",
+    tags: ["Electronics"],
+  };
+  const record = {
+    goal: "Maintain contact",
+    success: "No dropouts",
+    plan: "Spin under load",
+  };
+  const metadata = {
+    department: "Electrical",
+    results: "Pass",
+    conclusion: "Keep design",
+  };
+  const invalid = await createTest(f, id, metadata, {
+    ...summary,
+    tags: ["Unknown tag"],
+  });
+  assert.equal(invalid.status, 400);
+  await assert.rejects(ownedProject(f.db, id, f.owner.id), { status: 404 });
+  const { revision } = ok(
+    await createTest(f, id, metadata, { ...summary, record }),
+  );
+  const saved = await ownedProject(f.db, id, f.owner.id);
+  assert.equal(saved.revision, revision);
+  const data = normalizeOverview(saved.overview);
+  assert.partialDeepStrictEqual(data, {
+    ...summary,
+    developmentTest: { ...metadata, parentId: f.projectId },
+    intent: record,
+  });
+  assert.ok(uuid(data.intent.id));
+  assert.ok(Number.isFinite(Date.parse(data.intent.createdAt)));
+  assert.deepEqual(data.intentVersions, [data.intent]);
+  for (const details of [
+    { ...summary, tags: [] },
+    { ...summary, shortSummary: "", description: "" },
+  ]) {
+    const child = crypto.randomUUID();
+    ok(await createTest(f, child, {}, details));
+    const overview = normalizeOverview(
+      (await ownedProject(f.db, child, f.owner.id)).overview,
+    );
+    assert.partialDeepStrictEqual(overview, details);
+    assert.equal(overview.intent, null);
+    assert.deepEqual(overview.intentVersions, []);
+  }
+  assert.deepEqual(ok(await f.call("/state")).project, parent);
+});
+
+test("editing test and project details preserves separate test data and versions changes to intent", async (t) => {
+  const f = await engineFixture();
+  t.after(() => f.db.close());
+  const child = await destination(f);
+  const read = async () =>
+    normalizeOverview((await child.state()).project.overview);
+  const legacy = {
+    parentId: f.projectId,
+    objective: "Original objective",
+    procedure: "Original procedure",
+    results: "Pass",
+    conclusion: "Keep",
+  };
+  ok(await child.call("", "PATCH", { developmentTest: legacy }));
+  const original = (await read()).developmentTest;
+  assert.partialDeepStrictEqual(original, legacy);
+  const summary = {
+    shortSummary: "Voltage",
+    description: "Test battery",
+    tags: ["Electronics"],
+  };
+  ok(
+    await child.call("/overview", "PATCH", {
+      action: "details",
+      ...summary,
+      record: { goal: "12 V" },
+    }),
+  );
+  const initial = await read();
+  assert.deepEqual(initial.developmentTest, original);
+  const update = (record) =>
+    child.call("", "PATCH", {
+      developmentTest: { ...original, results: "Repeat" },
+      projectDetails: { ...summary, description: "New battery", record },
+    });
+  assert.equal((await update({ goal: "24 V" })).status, 400);
+  assert.deepEqual(await read(), initial);
+  const change = { goal: "24 V", reason: "Larger supply" };
+  ok(await update(change));
+  const edited = await read();
+  assert.equal(edited.description, "New battery");
+  assert.deepEqual(edited.developmentTest, { ...original, results: "Repeat" });
+  assert.partialDeepStrictEqual(edited.intent, change);
+  assert.notEqual(edited.intent.id, initial.intent.id);
+  assert.deepEqual(edited.intentVersions, [initial.intent, edited.intent]);
+  const completed = { ...edited.developmentTest, status: "complete" };
+  ok(await child.call("", "PATCH", { developmentTest: completed }));
+  assert.deepEqual(await read(), { ...edited, developmentTest: completed });
+});
+
 test("new tests are independently numbered, routed through tasks, and guarded against unrelated completion", async (t) => {
   const f = await engineFixture();
   t.after(() => f.db.close());
@@ -114,25 +241,12 @@ test("new tests are independently numbered, routed through tasks, and guarded ag
     };
   const member = { ...admin, admin: false, userId: "member", personId: wes.id };
   const projectId = crypto.randomUUID();
-  const response = await handleProjectWorkspace(
-    new Request(engineOrigin + "/api/project-engine/projects/" + projectId, {
-      method: "POST",
-      headers: { origin: engineOrigin, "content-type": "application/json" },
-      body: JSON.stringify({
-        name: "New development test",
-        operationId: crypto.randomUUID(),
-        expectedRevision: null,
-        developmentTest: {
-          parentId: f.projectId,
-          assigneeId: wes.id,
-          department: "Electrical",
-        },
-      }),
+  ok(
+    await createTest(f, projectId, {
+      assigneeId: wes.id,
+      department: "Electrical",
     }),
-    f.env,
-    f.owner,
   );
-  assert.equal(response.status, 200, await response.clone().text());
   const task = (await listTasks(f.db, member)).tasks.find(
     (t) => t.source === "development-test",
   );

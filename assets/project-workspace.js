@@ -1,4 +1,4 @@
-import { renderDevelopment } from "./project-development.js";
+import { developmentPages, renderDevelopment } from "./project-development.js";
 import { libraryReference, savedItemPanel } from "./project-library-panel.js";
 import { partVariants } from "./part-variants.js";
 import {
@@ -841,10 +841,12 @@ export function initProjectWorkspace(root = document) {
       [summary, !itemId && view === "part"],
       [bom, view === "bom" || view === "parts"],
       [historyButton, view === "history"],
+      ...developmentPages(ctx(), view),
       [settings, view === "settings"],
-    ])
+    ]) {
       if (selected) control.setAttribute("aria-current", "page");
-    pages.append(summary, bom, historyButton, settings);
+      pages.append(control);
+    }
     pageActions.replaceChildren(
       button("All projects", () => navigate()),
       ...(["history", "bom", "parts", "settings"].includes(view)
