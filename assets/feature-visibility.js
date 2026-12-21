@@ -2,8 +2,11 @@
 const keys = ["inventory", "purchasing", "team", "production", "automation"];
 const flags = (value) =>
   Object.fromEntries(keys.map((key) => [key, value?.[key] !== false]));
-let current = flags();
-export const featureVisibility = () => current;
+// An unresolved request is different from a configured legacy workspace.
+// The header can wait for confirmation before exposing optional links.
+const defaults = flags();
+let current;
+export const featureVisibility = (pending = defaults) => current ?? pending;
 
 export function applyFeatureVisibility(value) {
   const next = flags(value);
@@ -11,7 +14,7 @@ export function applyFeatureVisibility(value) {
     for (const key of keys)
       document.documentElement.dataset[key] = next[key] ? "on" : "off";
   }
-  if (keys.every((key) => current[key] === next[key])) return;
+  if (current && keys.every((key) => current[key] === next[key])) return;
   current = next;
   if (typeof window !== "undefined")
     window.dispatchEvent(

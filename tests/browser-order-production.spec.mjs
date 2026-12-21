@@ -292,7 +292,12 @@ test("My Work lets the manufacturing owner issue the reserved material, then han
     const inspect = reviewer.locator("li.tasks-row");
     await expect(mill).toHaveCount(1);
     await expect(mill.locator(".tasks-summary")).toContainText("Mill");
-    await expect(mill).not.toContainText(job.number);
+    const order = mill.getByRole("button", { name: job.number, exact: true });
+    await expect(order).toBeVisible();
+    await expect(mill.getByRole("link")).toHaveCount(0);
+    expect(
+      await operator.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
     await expect(inspect).toHaveCount(0);
     const restricted = await (await operator.request.get("/api/tasks")).json();
     expect(restricted.tasks[0].materials[0]).toMatchObject({
@@ -302,7 +307,10 @@ test("My Work lets the manufacturing owner issue the reserved material, then han
       consumed: 0,
     });
     expect(JSON.stringify(restricted)).not.toContain(materialStockId);
-    await mill.locator(".tasks-summary").click();
+    await order.click();
+    await expect(order).toHaveAttribute("aria-expanded", "true");
+    await expect(mill.locator(".tasks-body")).toBeVisible();
+    await expect(mill).toContainText("Step 1 of 2");
     await expect(mill).toContainText("Blanks");
     await expect(mill).toContainText("A-02");
     const button = (root, name) =>

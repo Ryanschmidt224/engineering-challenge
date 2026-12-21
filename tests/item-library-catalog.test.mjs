@@ -5,6 +5,7 @@ import { handleProjectWorkspace } from "../functions/api/project-workspace-api.j
 import { initializeWorkshop } from "../functions/api/workshop-db.js";
 import { workshopSchema } from "../functions/api/workshop-schema.js";
 import { engineFixture, engineOrigin } from "./helpers/project-engine.mjs";
+import { upload } from "./helpers/project-workspace.mjs";
 import { destination, ok } from "./helpers/project-destination.mjs";
 
 async function fixture(t) {
@@ -21,6 +22,122 @@ async function fixture(t) {
   };
   return { ...f, list };
 }
+
+test("Parts covers follow the active gallery of the original, then its legacy picture", async (t) => {
+  const f = await fixture(t);
+  const { itemId, occurrenceId } = await f.add("Plate");
+  const image = async (name) =>
+    (
+      await upload(
+        f,
+        name,
+        new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+        "support",
+        {
+          contentType: "image/png",
+        },
+      )
+    ).fileId;
+  const picture = await image("picture.png"),
+    first = await image("front.png"),
+    last = await image("back.png");
+  const cover = async () =>
+    (await f.list()).find((item) => item.itemId === itemId)?.coverFileId;
+  assert.equal(await cover(), undefined);
+  const legacy = ok(
+    await f.call("/media", "POST", {
+      itemId,
+      role: "picture",
+      fileId: picture,
+    }),
+  );
+  assert.equal(await cover(), picture);
+  const {
+    mediaIds: [a, b],
+  } = ok(await f.call("/media", "POST", { itemId, fileIds: [first, last] }));
+  assert.equal(await cover(), first);
+  const other = await destination(f);
+  ok(
+    await other.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: itemId,
+      sourceOccurrenceId: occurrenceId,
+    }),
+  );
+  const [original] = await f.list();
+  assert.equal(original.uses.length, 2);
+  assert.equal(original.projectId, f.projectId);
+  const workspace = await libraryDirectory(f.db, f.owner.id, f.projectId);
+  assert.equal(Object.hasOwn(workspace.items[0], "coverFileId"), false);
+  assert.deepEqual((await libraryDirectory(f.db, "other-owner")).items, []);
+  ok(
+    await f.call("/media/reorder", "POST", {
+      itemId,
+      ids: [b, a, legacy.mediaIds[0]],
+    }),
+  );
+  assert.equal(await cover(), last);
+  ok(await f.call("/media/" + b + "/remove", "POST"));
+  assert.equal(await cover(), first);
+  ok(await f.call("/media/" + a + "/remove", "POST"));
+  assert.equal(await cover(), picture);
+  ok(await f.call("/media/" + legacy.mediaIds[0] + "/remove", "POST"));
+  assert.equal(await cover(), undefined);
+});
+
+test("Workshop covers prefer a stored product photo and a copied part keeps its own file", async (t) => {
+  const f = await fixture(t);
+  await initializeWorkshop(f.db);
+  f.db.sqlite.exec(`
+    INSERT INTO workshop_families(id,name) VALUES ('pins','Pins');
+    INSERT INTO workshop_products(id,family_id,name) VALUES ('pin','pins','10 mm pin');
+    INSERT INTO workshop_attachments(id,product_id,title,kind,url)
+      VALUES ('external','pin','External','photo','https://example.test/remote.jpg');
+    INSERT INTO workshop_attachments(id,product_id,title,kind,r2_key,media_type,size,archived) VALUES
+      ('old','pin','Old','photo','private/old','image/png',3,1),
+      ('photo-b','pin','Side','photo','private/side','image/png',3,0),
+      ('photo-a','pin','Top','photo','private/top','image/png',3,0);`);
+  const [catalog] = await f.list();
+  assert.equal(catalog.coverAttachmentId, "photo-a");
+  assert.doesNotMatch(JSON.stringify(catalog), /private|remote.jpg/);
+  for (const file of ["side", "top"]) {
+    await f.env.PHOTOS.put("private/" + file, new Uint8Array([1, 2, 3]), {
+      httpMetadata: { contentType: "image/png" },
+    });
+  }
+  const { itemId } = ok(
+    await f.call("/workshop-items", "POST", {
+      selection: {
+        familyId: "pins",
+        productId: "pin",
+        expectedFamilyRevision: 1,
+        expectedProductRevision: 1,
+      },
+    }),
+  );
+  const expected = ok(await f.call("/state")).files.find(
+    (file) => file.name === "Top",
+  );
+  const [copy] = await f.list();
+  assert.equal(copy.itemId, itemId);
+  assert.equal(copy.coverFileId, expected.id);
+  f.db.sqlite.exec(
+    "UPDATE workshop_attachments SET archived=1 WHERE id='photo-a'",
+  );
+  const [external] = (await libraryDirectory(f.db, "other-owner")).items;
+  assert.equal(external.coverAttachmentId, "photo-b");
+  assert.equal(Object.hasOwn(external, "coverFileId"), false);
+  assert.equal((await f.list())[0].coverFileId, copy.coverFileId);
+  f.db.sqlite.exec("UPDATE engine_media SET active=0");
+  assert.equal((await f.list())[0].coverFileId, expected.id);
+  f.db.sqlite.exec(
+    "UPDATE workshop_attachments SET archived=1 WHERE id='photo-b'",
+  );
+  assert.equal(
+    (await libraryDirectory(f.db, "other-owner")).items[0].coverAttachmentId,
+    undefined,
+  );
+});
 
 test("native originals carry the current project revision and manufacturer defaults without needing Workshop", async (t) => {
   const f = await fixture(t);

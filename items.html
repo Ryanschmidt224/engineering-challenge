@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="assets/dialog-system.css" />
     <link rel="stylesheet" href="assets/confirmation-dialog.css" />
     <link rel="stylesheet" href="assets/backup-reminder.css" />
+    <link rel="stylesheet" href="assets/project-catalog.css" />
     <link rel="stylesheet" href="assets/items.css" />
     <link rel="stylesheet" href="assets/bulk-owners.css" />
   </head>
@@ -61,7 +62,8 @@
                 disabled
                 type="search"
                 aria-label="Search items"
-                placeholder="Name, number or MPN…"
+                placeholder="Search…"
+                title="Name, number or MPN"
               />
             </label>
           </div>
@@ -124,20 +126,7 @@
             aria-label="Latest rev"
             hidden
           ></select>
-          <span
-            class="muted ui-toolbar-count"
-            id="items-count"
-            role="status"
-          ></span>
           <div class="item-options-actions">
-            <button
-              type="button"
-              class="ui-button ui-button--quiet"
-              id="items-clear"
-              hidden
-            >
-              Clear filters
-            </button>
             <button
               type="button"
               class="ui-button"
@@ -197,7 +186,7 @@
           <strong>Show columns</strong>
           <div class="item-options-choices" id="items-columns-choices"></div>
           <div class="item-options-actions">
-            <span class="muted"
+            <span id="items-sizing-note" class="muted"
               >Drag a divider to resize. Double-click to fit.</span
             >
             <button
@@ -236,12 +225,33 @@
             </thead>
             <tbody id="items-list"></tbody>
           </table>
+          <div
+            id="items-tiles"
+            class="project-catalog-list"
+            data-view="tiles"
+            hidden
+          ></div>
         </div>
         <p id="items-empty" class="muted" hidden></p>
+        <div class="project-catalog-footer">
+          <span
+            class="muted ui-toolbar-count"
+            id="items-count"
+            role="status"
+          ></span>
+          <button
+            type="button"
+            class="ui-button ui-button--quiet"
+            id="items-clear"
+            hidden
+          >
+            Clear filters
+          </button>
+          <span class="muted" id="items-qty-note" hidden
+            >Qty shows inventory on hand</span
+          >
+        </div>
       </section>
-      <p class="muted" id="items-qty-note" hidden>
-        Qty shows inventory on hand
-      </p>
     </main>
     <dialog class="dialog" id="item-editor" aria-labelledby="item-heading">
       <h2 id="item-heading"></h2>

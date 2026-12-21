@@ -169,6 +169,10 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     routes,
     nav,
     content,
+    showOperations() {
+      switchView("operations");
+      return view === "operations";
+    },
     defaultQuantity,
     resume,
   });

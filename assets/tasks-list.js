@@ -223,15 +223,37 @@ function taskRow(data, task, update, expanded, engineering) {
   row.dataset.taskId = task.opId;
   const body = node("div", "", "tasks-body");
   if (!engineering) {
+    const line = node("div", "", "tasks-line");
     const summary = productionSummary(task, expanded);
+    line.append(summary);
+    body.id = "task-details-" + task.opId;
+    summary.setAttribute("aria-controls", body.id);
     body.hidden = !expanded.has(task.opId);
+    let operatorToggle;
     summary.onclick = () => {
       body.hidden = !body.hidden;
       if (body.hidden) expanded.delete(task.opId);
       else expanded.add(task.opId);
       summary.setAttribute("aria-expanded", String(!body.hidden));
+      operatorToggle?.setAttribute("aria-expanded", String(!body.hidden));
     };
-    row.append(summary);
+    if (task.workOrderId && task.workOrderNumber) {
+      // The order link is a sibling of the disclosure, never a nested action.
+      // Operators can inspect only the released details for their own step.
+      const order = data.admin
+        ? workLink(task, task.workOrderNumber)
+        : node("button", task.workOrderNumber);
+      order.className = "tasks-work-order";
+      if (!data.admin) {
+        operatorToggle = order;
+        order.type = "button";
+        order.setAttribute("aria-controls", body.id);
+        order.setAttribute("aria-expanded", String(!body.hidden));
+        order.onclick = summary.onclick;
+      }
+      line.append(order);
+    }
+    row.append(line);
   }
   row.append(body);
   const part = node("div", "", "tasks-part");
@@ -247,6 +269,13 @@ function taskRow(data, task, update, expanded, engineering) {
       ? [node("span", purchase ? task.vendor : projectName(task))]
       : []),
   );
+  if (
+    !engineering &&
+    task.workOrderId &&
+    task.partName &&
+    task.partName !== subject
+  )
+    part.append(node("span", task.partName));
   if (task.releaseLevel || task.draftLevel)
     part.append(
       node(
@@ -472,6 +501,13 @@ export function taskList(data, visible, title, update, expanded, engineering) {
     ? labels
     : ["Part", "Operation", "Qty", "Status"])
     header.append(node("span", label));
+  if (
+    !engineering &&
+    visible.some((task) => task.workOrderId && task.workOrderNumber)
+  ) {
+    list.classList.add("tasks-with-orders");
+    header.append(node("span", "Work order"));
+  }
   const rows = node("ul");
   rows.setAttribute("aria-label", title + " tasks");
   for (const task of visible)

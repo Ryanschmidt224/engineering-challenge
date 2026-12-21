@@ -112,10 +112,10 @@ test("work released from Parts opens the exact order with no project, including 
     await page.goto("/tasks.html?partId=" + partId);
     const row = page.locator("li.tasks-row");
     await expect(row).toHaveCount(1);
-    await expect(row).not.toContainText(order);
+    const link = row.getByRole("link", { name: order, exact: true });
+    await expect(link).toBeVisible();
     await expect(row.locator(".tasks-body")).toBeHidden();
-    await row.locator(".tasks-summary").click();
-    await row.getByRole("link").click();
+    await link.click();
     await expect(page.locator(".wo-dialog-host dialog")).toContainText(order);
     const query = new URL(page.url()).searchParams;
     expect(query.get("partId")).toBe(partId);
@@ -196,13 +196,29 @@ test("simultaneous work orders can be completed from My tasks", async ({
   await page.goto("/tasks.html");
   const rows = page.locator("li.tasks-row");
   await expect(rows).toHaveCount(2);
-  await expect(rows.first()).not.toContainText("WO-1001");
+  await expect(
+    rows.first().getByRole("link", { name: "WO-1001" }),
+  ).toBeVisible();
   await expect(page.locator(".tasks-labels span")).toHaveText([
     "Part",
     "Operation",
     "Qty",
     "Status",
+    "Work order",
   ]);
+  const cells = rows.first().locator(".tasks-summary > *, .tasks-work-order");
+  const headers = page.locator(".tasks-labels > span");
+  for (let index = 0; index < 5; index++) {
+    const a = await cells.nth(index).boundingBox(),
+      b = await headers.nth(index).boundingBox();
+    expect(Math.abs(a.x - b.x)).toBeLessThan(2);
+  }
+  const second = (await inventory()).workOrders.find(
+    (o) => o.number === "WO-1002",
+  );
+  await expect(
+    rows.last().getByRole("link", { name: "WO-1002" }),
+  ).toHaveAttribute("href", new RegExp("workOrder=" + second.id));
   const job = (await inventory()).workOrders.find(
     (o) => o.number === "WO-1001",
   );
@@ -232,10 +248,9 @@ test("simultaneous work orders can be completed from My tasks", async ({
   await expect(
     (await inventory()).workOrders.find((o) => o.id === job.id),
   ).toEqual(job);
-  await expect(rows.first().getByRole("link")).toHaveAttribute(
-    "href",
-    new RegExp("workOrder=" + job.id),
-  );
+  await expect(
+    rows.first().locator(".tasks-part").getByRole("link"),
+  ).toHaveAttribute("href", new RegExp("workOrder=" + job.id));
   await page.locator("#task-filter").click();
   await page.getByLabel("Search tasks").fill("wo-1002");
   await expect(rows).toHaveCount(1);
@@ -255,7 +270,9 @@ test("simultaneous work orders can be completed from My tasks", async ({
   await expect(rows).toHaveCount(0);
   await page.getByLabel("Search tasks").clear();
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).not.toContainText("WO-1001");
+  await expect(
+    rows.first().getByRole("link", { name: "WO-1001" }),
+  ).toBeVisible();
   expect((await inventory()).items[0].onHand).toBe(8);
   await finish.click();
   await expect(rows.first()).toContainText("Inspect");

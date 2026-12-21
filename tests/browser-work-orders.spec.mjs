@@ -625,8 +625,11 @@ test("a deferred inspection holds only inspection and opens the right operation 
   const holds = view.locator(".wo-holds");
   await holds.locator("summary").click();
   await expect(holds).toContainText("Deferred until manufacture");
-  await button(view, "New work order").click();
+  await button(page, "Create work order").click();
   await expect(view.getByLabel(/Keep these operations/)).not.toBeChecked();
+  await button(view, "Release with holds").click();
+  await expect(dialog).toBeHidden();
+  expect((await f.inventory()).workOrders).toHaveLength(0);
   await view.getByLabel(/Keep these operations/).check();
   await button(view, "Release with holds").click();
   await expect(dialog).toBeVisible();

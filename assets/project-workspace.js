@@ -124,6 +124,7 @@ export function initProjectWorkspace(root = document) {
   });
   const ctx = () => ({
     client,
+    pageActions,
     projectId,
     itemId,
     partId,

@@ -2,7 +2,7 @@
 // Pinned widths are independent of the space distributed to automatic columns.
 const widths = {
   number: 136,
-  name: 153,
+  name: 193,
   owner: 178,
   mfg: 198,
   type: 126,
@@ -15,6 +15,20 @@ const widths = {
   bin: 140,
   manufacturer: 165,
   mpn: 160,
+};
+
+// At narrower widths give the part name enough space for its thumbnail.
+// Lower the automatic defaults only. An explicitly sized column stays put.
+const compact = {
+  number: 96,
+  name: 166,
+  owner: 132,
+  mfg: 132,
+  type: 86,
+  revision: 72,
+  qty: 68,
+  available: 94,
+  where: 146,
 };
 
 export function itemSizing(table, prefs, save) {
@@ -45,13 +59,16 @@ export function itemSizing(table, prefs, save) {
   function layout() {
     if (drag || !keys.length) return;
     const small = viewport.clientWidth < 640;
+    const compressed = !small && viewport.clientWidth < 1260;
     const auto = keys.map((k) => !Number.isFinite(prefs.widths[k]));
     const next = keys.map((k, i) =>
       !auto[i]
         ? clamp(prefs.widths[k], i)
         : small && k === "number"
           ? 108
-          : widths[k],
+          : compressed
+            ? (compact[k] ?? widths[k])
+            : widths[k],
     );
     let extra = viewport.clientWidth - next.reduce((n, w) => n + w, 0);
     let space = next.reduce((n, w, i) => n + (auto[i] ? w : 0), 0);
@@ -70,7 +87,9 @@ export function itemSizing(table, prefs, save) {
   function fit(indices) {
     const pen = document.createElement("canvas").getContext("2d");
     const rows = Array.from(table.rows).filter(
-      (r) => r.cells.length === keys.length,
+      (r) =>
+        r.cells.length === keys.length &&
+        r.cells[0]?.hasAttribute("data-field"),
     );
     const next = sizes.slice();
     for (const i of indices) {
@@ -93,7 +112,12 @@ export function itemSizing(table, prefs, save) {
             cell.querySelector("select")?.selectedOptions[0]?.textContent ??
             cell.querySelector("summary")?.textContent ??
             cell.textContent;
-          width = Math.max(width, pen.measureText(label).width + padding);
+          const photo = cell.querySelector(".project-row-photo");
+          const offset = photo ? photo.offsetWidth + 8 : 0;
+          width = Math.max(
+            width,
+            pen.measureText(label).width + padding + offset,
+          );
         }
       }
       next[i] = prefs.widths[key] = clamp(width, i);
