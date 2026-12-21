@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { costRows } from "./cost-model.js";
 import { recordedPrice } from "./cost-model.js";
@@ -81,10 +82,18 @@ export function configurationView(
             ["Mfg part number", fields.mpn, "mpn"],
           ]
         : []),
-      ["Part source", partSourceLabel(fields), "supply"],
-      ["Outside vendor", fields.vendor, "vendor"],
-      ["Supplier part number", fields.supplier_number, "supplier-number"],
-      ["Order website", fields.order_url, "order-url"],
+      [
+        "Part source",
+        partSourceLabel(fields, featureVisibility().purchasing),
+        "supply",
+      ],
+      ...(featureVisibility().purchasing
+        ? [
+            ["Outside vendor", fields.vendor, "vendor"],
+            ["Supplier part number", fields.supplier_number, "supplier-number"],
+            ["Order website", fields.order_url, "order-url"],
+          ]
+        : []),
       ...costRows(recordedPrice(item)).map(([label, value], index) => [
         label,
         value,

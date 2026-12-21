@@ -120,7 +120,9 @@ export function itemEditor(ctx, item, source) {
     }),
     initial = adding && field("Opening quantity", 0, amount),
     min = field(
-      current.made ? "Reorder point" : "Minimum stock",
+      current.made && ctx.features.production
+        ? "Reorder point"
+        : "Minimum stock",
       current.minStock ?? 0,
       amount,
     );
@@ -133,7 +135,7 @@ export function itemEditor(ctx, item, source) {
       ),
     );
   let reorderQty, committed;
-  if (current.made) {
+  if (current.made && ctx.features.production) {
     const count =
       unit.value.toLowerCase() === "pcs" ? { ...amount, step: 1 } : amount;
     reorderQty = field("Reorder quantity", current.reorderQty ?? 0, count);
@@ -141,17 +143,16 @@ export function itemEditor(ctx, item, source) {
     content.append(
       node(
         "p",
-        "Set reorder quantity to zero to turn off automatic releases and suggestions. Enter only additional commitments. Customer orders, internal orders and work order materials count automatically.",
+        ctx.features.automation
+          ? "Set reorder quantity to zero to turn off automatic releases and suggestions. Enter only additional commitments. Customer orders, internal orders and work order materials count automatically."
+          : "Reorder quantity sets the suggested work order size. Review and release work manually. Enter only additional commitments.",
         "muted",
       ),
     );
   }
   const purchasingFields = ctx.features.purchasing
     ? vendorFields(ctx, current, content, field, unit)
-    : () => ({
-        vendorId: current.vendorId ?? "",
-        unitCents: current.unitCents ?? null,
-      });
+    : () => ({});
   const notes = field(
     "Notes",
     current.notes,
@@ -165,10 +166,12 @@ export function itemEditor(ctx, item, source) {
       unit: unit.value.trim(),
       location: location.value.trim(),
       minStock: min.valueAsNumber,
-      ...(current.made && {
+      ...(reorderQty && {
         reorderQty: reorderQty.valueAsNumber,
         committed: committed.valueAsNumber,
-        ...(current.purchaseQty && { purchaseQty: 0, buyerId: "" }),
+        ...(current.purchaseQty &&
+          ctx.features.purchasing &&
+          ctx.features.automation && { purchaseQty: 0, buyerId: "" }),
       }),
       ...purchasingFields(),
       notes: notes.value.trim(),
@@ -227,36 +230,45 @@ function vendorFields(ctx, current, content, field, unit) {
     { type: "number", min: 0, step: 0.01 },
   );
   let purchaseQty, buyer, stopPurchasing;
-  if (!current.made && (!current.projectId || current.purchased)) {
+  if (
+    ctx.features.automation &&
+    !current.made &&
+    (!current.projectId || current.purchased)
+  ) {
     purchaseQty = field("Purchase quantity", current.purchaseQty ?? 0, amount);
-    buyer = field("Purchasing owner", "", {}, "select");
-    buyer.append(new Option("Unassigned", ""));
-    for (const person of ctx.state.team.people) {
-      if (!person.archived || person.id === current.buyerId) {
-        buyer.append(
-          new Option(
-            person.name + (person.archived ? " (archived)" : ""),
-            person.id,
-          ),
-        );
+    if (ctx.features.team) {
+      buyer = field("Purchasing owner", "", {}, "select");
+      buyer.append(new Option("Unassigned", ""));
+      for (const person of ctx.state.team.people) {
+        if (!person.archived || person.id === current.buyerId) {
+          buyer.append(
+            new Option(
+              person.name + (person.archived ? " (archived)" : ""),
+              person.id,
+            ),
+          );
+        }
       }
+      buyer.value = current.buyerId || "";
     }
-    buyer.value = current.buyerId || "";
     const sync = () => {
       purchaseQty.step =
         unit.value.trim().toLowerCase() === "pcs" ? "1" : "0.0001";
-      vendor.required = buyer.required = purchaseQty.valueAsNumber > 0;
+      vendor.required = purchaseQty.valueAsNumber > 0;
+      if (buyer) buyer.required = vendor.required;
     };
     purchaseQty.oninput = unit.oninput = sync;
     sync();
     content.append(
       node(
         "p",
-        "When projected stock reaches the minimum or falls below it, a draft PO goes to the purchasing owner in multiples of this quantity. Set it to zero for manual purchasing.",
+        ctx.features.team
+          ? "When projected stock reaches the minimum or falls below it, a draft PO goes to the purchasing owner in multiples of this quantity. Set it to zero for manual purchasing."
+          : "At or below the minimum, a draft PO is prepared in multiples of this quantity. Set it to zero for manual purchasing.",
         "muted",
       ),
     );
-  } else if (!current.made && current.purchaseQty) {
+  } else if (ctx.features.automation && !current.made && current.purchaseQty) {
     content.append(
       node(
         "p",
@@ -272,7 +284,7 @@ function vendorFields(ctx, current, content, field, unit) {
     vendorId: vendor.value,
     ...(purchaseQty && {
       purchaseQty: purchaseQty.valueAsNumber,
-      buyerId: buyer.value,
+      ...(buyer && { buyerId: buyer.value }),
     }),
     ...(stopPurchasing?.checked && { purchaseQty: 0 }),
     unitCents:

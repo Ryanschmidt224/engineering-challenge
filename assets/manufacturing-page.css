@@ -97,6 +97,11 @@ button.shop-grid[aria-expanded="true"]::after {
 .shop-grid strong {
   color: var(--color-accent);
 }
+@media (min-width: 761px) {
+  [data-team="off"] .shop-grid {
+    grid-template-columns: 1fr 1.2fr 0.6fr 1.4fr 1.45fr 1em;
+  }
+}
 .shop-grid small {
   font-weight: var(--font-normal);
   color: var(--color-text-muted);

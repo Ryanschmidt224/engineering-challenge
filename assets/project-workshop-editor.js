@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { controlledDraft } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -158,7 +159,9 @@ export function workshopPartEditor(
           "Part source",
           product?.part_source === "made"
             ? "Made in house"
-            : "Purchased from outside vendor",
+            : featureVisibility().purchasing
+              ? "Purchased from outside vendor"
+              : "Purchased",
         ],
         ["Manufacturer", product?.manufacturer],
         ["Manufacturer part number", product?.mpn],
@@ -420,13 +423,14 @@ export function workshopSourceView(ctx, item) {
       section.body.append(a);
     }
   }
-  for (const supplier of frozen.product?.supplier_links || [])
-    if (isWebUrl(supplier.url)) {
-      const a = node("a", supplier.supplier || "Order website");
-      a.href = supplier.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      section.body.append(a);
-    }
+  if (featureVisibility().purchasing)
+    for (const supplier of frozen.product?.supplier_links || [])
+      if (isWebUrl(supplier.url)) {
+        const a = node("a", supplier.supplier || "Order website");
+        a.href = supplier.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        section.body.append(a);
+      }
   return section.root;
 }

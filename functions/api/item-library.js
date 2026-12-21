@@ -190,6 +190,18 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         // Only a truly unlinked original can create a new catalog entry.
         item.membershipRevision = origin.revision;
       }
+      // Keep the actual selection distinct from a Workshop listing of the
+      // native part. Retired catalog sources need individual review.
+      if (
+        sources.inventoryVisible &&
+        (!product_id || product_id === item.productId)
+      )
+        item.tracking = {
+          revision: origin.revision,
+          unit: "pcs",
+          productId: product_id || "",
+          familyId: family_id || "",
+        };
     }
     const number = projectNumberKey(item.part_number);
     numbers.set(number, (numbers.get(number) || 0) + 1);
@@ -217,7 +229,12 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     });
   }
   for (const [id, product] of catalog) {
-    if (!represented.has(id)) items.set(key(null, id), catalogItem(product));
+    if (!represented.has(id)) {
+      const item = catalogItem(product);
+      if (sources.inventoryVisible && item.membershipRevision)
+        item.tracking = { revision: null, unit: "pcs", productId: id };
+      items.set(key(null, id), item);
+    }
   }
   if (sources?.transfers) {
     const unplaced = new Map();
@@ -284,6 +301,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     ) {
       item.occurrenceId = occurrenceId;
       item.archived = !active;
+      if (item.tracking) item.tracking.unit = unit;
     }
     const project = projects.get(projectId);
     if (active && !project.space && !project.archived_at) {
@@ -321,7 +339,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   if (balances.length)
     attachLibraryStock(definitions.results, items, key, balances);
   return {
-    ...(sources && { inventoryVisible: sources.inventoryVisible }),
+    ...(sources && {
+      inventoryVisible: sources.inventoryVisible,
+      visibility: sources.visibility,
+    }),
     items: [...items.values()],
     projects: destinations,
     libraryLinks: links,

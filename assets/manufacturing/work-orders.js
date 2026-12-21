@@ -39,9 +39,10 @@ function stepState(state, order, op) {
   if (line?.received) return "Partially received";
   if (op.progress?.stage === "received") return "Received";
   if (op.progress?.stage === "ordered") return "Awaiting vendor";
-  if (queued(op)) return "In queue";
-  if (!person || person.archived) return "Needs assignee";
-  if (op.source === "outside")
+  if (featureVisibility().team && queued(op)) return "In queue";
+  if (featureVisibility().team && (!person || person.archived))
+    return "Needs assignee";
+  if (op.source === "outside" && featureVisibility().purchasing)
     return op.vendor ? "Ready to order" : "Needs vendor";
   return op.minutes > 0 ? "In progress" : "Ready";
 }
@@ -50,8 +51,11 @@ function orderList(rows, state, open, past) {
   const headings = past
     ? ["Work order", "Qty", "Closed", "Good qty", "Status"]
     : ["Work order", "Qty", "Current operation", "Assigned to", "Status"];
+  const solo = !past && !featureVisibility().team;
+  if (solo) list.classList.add("wo-solo");
   function fill(row, values) {
     for (const [i, value] of values.entries()) {
+      if (solo && i === 3) continue;
       const span = node("span", value);
       span.dataset.label = headings[i];
       row.append(span);
@@ -86,7 +90,7 @@ function orderList(rows, state, open, past) {
       const owner = resolveEntry(state.team.people, op.assigneeId, op.assignee);
       values.push(
         order.operations.indexOf(op) + 1 + ". " + op.title,
-        routedTo(op, owner),
+        solo ? "" : routedTo(op, owner),
         order.revisionHold?.decision === "stop"
           ? "Stopped"
           : order.revisionHold?.decision === "rework"
@@ -96,7 +100,10 @@ function orderList(rows, state, open, past) {
               : stepState(state, order, op),
       );
     }
-    row.setAttribute("aria-description", values.join(", "));
+    row.setAttribute(
+      "aria-description",
+      values.filter((v) => v !== "").join(", "),
+    );
     fill(row, values);
   }
   return list;
@@ -119,6 +126,11 @@ export function workOrderSection({
   const archivedPlacement =
     !ctx.partId && !!ctx.client.state?.project.archived_at;
   const design = jobDesign(ctx, item, draft.plan);
+  const jobs = featureVisibility().production;
+  // A legacy single build must be explicitly converted before release.
+  // New parts already have a reusable setup and need no extra controls.
+  if (!jobs && (draft.plan.workOrders || design.pinned))
+    return { design, update() {} };
   const production = design.managed || !!draft.plan.workOrders;
   const canOrder = () =>
     design.plan?.workOrders && design.plan.operations.some((op) => op.title);
@@ -181,10 +193,11 @@ export function workOrderSection({
       const next = productionSetup(plan);
       if (
         !(await window.BSConfirmation.open({
-          title: "Use work orders?",
-          message:
-            "Keep this setup and its history. New work will appear in My tasks only after you release a work order. This change is permanent for this part.",
-          confirmLabel: "Use work orders",
+          title: jobs ? "Use work orders?" : "Save reusable setup?",
+          message: !jobs
+            ? "Keep the operations and completed build history for future revisions. This permanently converts the single build to a reusable setup. No work will be started."
+            : "Keep this setup and its history. New work will appear in My tasks only after you release a work order. This change is permanent for this part.",
+          confirmLabel: jobs ? "Use work orders" : "Save reusable setup",
         }))
       )
         return;
@@ -315,7 +328,7 @@ export function workOrderSection({
       form.append(
         node(
           "p",
-          "Before ordering, check required specifications and drawings for " +
+          "Before starting, check required specifications and drawings for " +
             incomplete.map((op) => op.title).join(", ") +
             ". A released order keeps this setup.",
           "mfg-secondary",
@@ -376,6 +389,12 @@ export function workOrderSection({
   function paint(state) {
     editing = false;
     top.replaceChildren();
+    if (!jobs) {
+      archive.hidden = true;
+      releaseButton = action("Save reusable setup", convert);
+      top.append(releaseButton);
+      return;
+    }
     const rows = (state.workOrders || []).filter(
       (o) => o.projectId === projectId && o.itemId === item.id,
     );
@@ -508,9 +527,9 @@ export function workOrderSection({
             "div",
             [
               op.title,
-              op.vendor,
-              op.department,
-              op.assignee,
+              featureVisibility().purchasing && op.vendor,
+              featureVisibility().team && op.department,
+              featureVisibility().team && op.assignee,
               day(event.at),
               event.by,
             ]
@@ -587,6 +606,12 @@ export function workOrderSection({
       paint(state);
     }
     if (releaseButton) {
+      if (!jobs) {
+        releaseButton.hidden =
+          archivedPlacement || !draft.plan.operations.length;
+        releaseButton.disabled = !ready();
+        return;
+      }
       const named = canOrder();
       releaseButton.hidden = archivedPlacement || (production && !named);
       releaseButton.disabled = !!design.blocked || design.allHeld || !ready();

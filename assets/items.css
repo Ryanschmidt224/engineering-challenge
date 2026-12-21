@@ -476,3 +476,35 @@
     overflow-wrap: anywhere;
   }
 }
+
+.tracking-review {
+  margin: var(--space-3);
+  font-size: var(--text-small);
+  max-width: 48rem;
+  scroll-margin-top: calc(var(--site-header-height, 4rem) + 10rem);
+}
+.tracking-review p {
+  margin-block: var(--space-2);
+}
+.tracking-review .ui-button {
+  margin-right: var(--space-2);
+}
+.tracking-rows {
+  margin-block: var(--space-3);
+  border-block: 1px solid var(--color-border);
+  overflow-y: auto;
+  max-height: 35vh;
+}
+.tracking-rows label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5.5rem, 24%) minmax(2rem, 12%);
+  padding-block: var(--space-1);
+  gap: var(--space-2);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.tracking-rows .ui-control {
+  min-width: 0;
+  min-height: var(--toolbar-control-height);
+  padding-block: var(--space-1);
+}

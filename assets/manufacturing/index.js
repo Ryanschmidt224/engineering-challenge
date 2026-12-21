@@ -45,7 +45,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   if (ctx.partsView) occurrence = { ...occurrence, quantity: 1 };
   const draft = manufacturingSession(ctx, item);
   const resume = resumeWorkflow(ctx);
-  const setupOnly = !!draft.plan.workOrders;
+  const features = featureVisibility();
+  // Older single-build routes retain their progress. With production or
+  // team controls off, edit the setup without exposing live handoffs.
+  const run = features.production && features.team;
+  const setupOnly = !run || !!draft.plan.workOrders;
   const section = window.BSUI.section({
     title: "Manufacturing",
     role: "manufacturing",
@@ -116,15 +120,16 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     syncChain,
     controls,
     syncGeneral,
-    view = resume?.batch
-      ? "batches"
-      : steps.length && resume?.instructions
-        ? "instructions"
-        : "operations";
+    view =
+      run && resume?.batch
+        ? "batches"
+        : steps.length && resume?.instructions
+          ? "instructions"
+          : "operations";
   section.body.append(nav, status, content);
   content.append(panel, dialog);
   function reflectBatches() {
-    batches.hidden = !showBatches() && view !== "batches";
+    batches.hidden = !run || (!showBatches() && view !== "batches");
   }
   section.root.addEventListener("toggle", reflectBatches);
   new MutationObserver(() => controls?.sync()).observe(sheet, {
@@ -169,7 +174,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   const pinned = production.design.managed && production.design.pinned;
   if (pinned)
-    operations.textContent = steps.length ? "Local setup" : "Work orders";
+    operations.textContent =
+      steps.length || !features.production ? "Local setup" : "Work orders";
   else if (production.design.managed)
     operations.textContent =
       "Draft setup " + revisionLetter(item.revision_level);
@@ -220,7 +226,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     instructions.hidden = !steps.length;
     add.hidden =
       pinned ||
-      (production.design.managed && !setupOnly) ||
+      (production.design.managed && !draft.plan.workOrders) ||
       view !== "operations" ||
       steps.length >= MAX_OPERATIONS;
     panel.replaceChildren();
@@ -315,7 +321,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
             id: crypto.randomUUID(),
             title,
             source:
-              title.toLowerCase() === "order material" ? "outside" : "in-house",
+              features.purchasing && title.toLowerCase() === "order material"
+                ? "outside"
+                : "in-house",
             details: [],
           });
       },
@@ -357,7 +365,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     tab = "General";
     draft.save();
     render();
-    focus(op, ".mfg-person input");
+    focus(op, features.team ? ".mfg-person input" : ".mfg-type");
   }
   function moveOperation(op, targetId, after) {
     const list = draft.plan.operations,
@@ -383,7 +391,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       (op.title && to <= list.findLastIndex((row) => row.progress))
     ) {
       ctx.notify(
-        "Undo progress in My tasks before moving work ahead of a started operation.",
+        run
+          ? "Undo progress in My tasks before moving work ahead of a started operation."
+          : "Keep started operations in their saved order.",
       );
       return;
     }
@@ -423,7 +433,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     } else {
       const head = node("div", "", "mfg-head");
       for (const title of setupOnly
-        ? ["Operation", "Source / vendor"]
+        ? ["Operation", features.purchasing ? "Source / vendor" : "Source"]
         : ["Operation", "Assigned to", "Status"])
         head.append(node("span", title));
       list.append(head);
@@ -455,9 +465,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           if (setupOnly) {
             const source =
               op.source === "outside"
-                ? directory.current("vendors", op)?.name ||
-                  op.vendor ||
-                  "Outside vendor"
+                ? !features.purchasing
+                  ? "Outside"
+                  : directory.current("vendors", op)?.name ||
+                    op.vendor ||
+                    "Outside vendor"
                 : "In house";
             reveal.lastElementChild.textContent = source;
             reveal.setAttribute("aria-description", source);
@@ -582,7 +594,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       );
       enable.classList.add("mfg-enable-edit");
       footer.replaceChildren(
-        node("span", "Changes apply to future orders.", "mfg-hint"),
+        node(
+          "span",
+          features.production ? "Changes apply to future orders." : "",
+          "mfg-hint",
+        ),
         enable,
         action("Close", closeBook, { read: true }),
       );
@@ -646,7 +662,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     });
     const labels =
       op.source === "outside"
-        ? [["cost", "Vendor cost"]]
+        ? [["cost", features.purchasing ? "Vendor cost" : "Outside cost"]]
         : [
             ["setup", "Setup / batch"],
             ["machine", "Machine / part"],
@@ -692,7 +708,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       draft.save();
       if (switchedVendor || (op.source === "outside") !== outside) {
         render();
-        focus(op, ".mfg-person input");
+        focus(op, features.team ? ".mfg-person input" : ".mfg-type");
       } else updateTasks();
     }
     const source = assignmentCell(directory, op, "vendors", changeAssignment, {
@@ -822,11 +838,12 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       ["location", "Location", location],
       ...prices(op),
     ]
-      .filter(([key]) =>
-        key === "po"
-          ? purchasing && !setupOnly
-          : !setupOnly || !["task", "location"].includes(key),
-      )
+      .filter(([key]) => {
+        if (key === "source") return purchasing;
+        if (key === "assignee") return features.team;
+        if (key === "po") return purchasing && !setupOnly;
+        return !setupOnly || !["task", "location"].includes(key);
+      })
       .map(([key, name, element]) => [key, property(name, element)]);
     const shown = displayFields(Math.min(948, window.innerWidth - 24));
     for (const [key, el] of entries)
@@ -855,7 +872,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         edit(
           node(
             "p",
-            "Undo progress before changing this operation, its assignment or its position.",
+            run
+              ? "Undo progress before changing this operation, its assignment or its position."
+              : "This operation has recorded progress. Its type and position are locked.",
             "mfg-secondary",
           ),
         ),

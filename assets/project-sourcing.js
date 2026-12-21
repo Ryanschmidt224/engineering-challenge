@@ -17,13 +17,25 @@ export function partSourceChoice(fields, supply = fields.supply) {
   return supply === "purchased" ? fields.purchase_type || supply : supply;
 }
 
-export const partSourceLabel = (fields) =>
-  sourceLabels[partSourceChoice(fields)];
+export function partSourceLabel(fields, purchasing = true) {
+  return sourceDisplayLabel(sourceLabels[partSourceChoice(fields)], purchasing);
+}
 
-export function partSourceChoices(current) {
-  return Object.entries(sourceLabels)
-    .filter(([value]) => value !== "purchased" || current === "purchased")
-    .map(([value, label]) => ({ value, label }));
+// The design keeps its original sourcing type even with purchasing paused.
+export function sourceDisplayLabel(label, purchasing) {
+  if (!purchasing && label === sourceLabels.made_to_order)
+    return "Made to order";
+  if (!purchasing && label === sourceLabels.purchased) return "Purchased";
+  return label;
+}
+
+export function partSourceChoices(current, purchasing = true) {
+  return Object.keys(sourceLabels)
+    .filter((value) => value !== "purchased" || current === "purchased")
+    .map((value) => ({
+      value,
+      label: sourceDisplayLabel(sourceLabels[value], purchasing),
+    }));
 }
 
 export const hasManufacturerFields = (item, selection = null) =>

@@ -1,3 +1,4 @@
+import {simpleFeatures} from "../../assets/website-settings-model.js";
 import {releaseSchema} from "./release-schema.js";
 import {companyPartsSchema} from "./company-parts-schema.js";
 import {instructionDeleteSchema} from "./project-instruction-delete-schema.js";
@@ -209,15 +210,21 @@ export async function projectEngineSchemaReady(db){
 }
 // Database I/O stays within its request. The atomic migration ledger resolves
 // concurrent setup; never share a pending promise between Worker requests.
-export async function initializeProjectEngine(db){
+export async function initializeProjectEngine(db,initialPreset){
  if(!db)throw Error("Preview D1 binding is not configured.");
   if(await projectEngineSchemaReady(db))return;
   await db.prepare("CREATE TABLE IF NOT EXISTS project_engine_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)").run();
   const applied=(await db.prepare("SELECT version FROM project_engine_migrations").all()).results;
   if(applied.some(row=>row.version>PROJECT_ENGINE_SCHEMA_VERSION))throw Error("The project database requires a newer engine version. This engine cannot open it safely.");
+  // Only seed a brand-new installation. A prior schema or a pre-existing
+  // stock ledger keeps its configured behavior. Never change a live settings row.
+  const fresh=initialPreset==="simple"&&!applied.length&&!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('inventory_heads','engine_projects')").first();
   for(const migration of migrations){
    if(applied.some(row=>row.version===migration.version))continue;
-   try{const statements=migration.statements??await occurrenceStatusUpgrade(db);await db.batch([...statements.map(sql=>db.prepare(sql)),db.prepare("INSERT OR IGNORE INTO project_engine_migrations(version,applied_at) VALUES(?,?)").bind(migration.version,new Date().toISOString())]);}
+   try{const statements=migration.statements??await occurrenceStatusUpgrade(db);
+    const chunk=statements.map(sql=>db.prepare(sql));
+    if(fresh&&migration.version===15)chunk.push(db.prepare("UPDATE website_settings SET value=json_patch(value,?) WHERE id='global'").bind(JSON.stringify(simpleFeatures)));
+    await db.batch([...chunk,db.prepare("INSERT OR IGNORE INTO project_engine_migrations(version,applied_at) VALUES(?,?)").bind(migration.version,new Date().toISOString())]);}
    catch(error){
     // Another isolate can finish an atomic migration after our ledger read.
     // Its committed ledger admits that result; a real failed migration retries.

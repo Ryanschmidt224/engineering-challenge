@@ -157,7 +157,7 @@ for (const width of [1440, 390, 320]) {
   );
 }
 
-test("Disabling inventory hides the production navigation but keeps vendor purchasing available", async ({
+test("Disabling inventory and production hides the shop and keeps vendor purchasing available", async ({
   page,
   context,
   request,
@@ -176,7 +176,12 @@ test("Disabling inventory hides the production navigation but keeps vendor purch
     headers: { origin: new URL(baseURL).origin },
     data: {
       expectedRevision: current.revision,
-      value: { ...current, showInventory: false, showPurchasing: true },
+      value: {
+        ...current,
+        showInventory: false,
+        showProduction: false,
+        showPurchasing: true,
+      },
     },
   });
   expect(saved.ok(), await saved.text()).toBe(true);

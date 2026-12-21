@@ -36,10 +36,13 @@ export function setupWindow({ item, close, select, setupOnly = false }) {
     close();
   });
   function sequence(operations, selected) {
+    const { team, purchasing } = featureVisibility();
+    const origin = purchasing ? "Source / vendor" : "Source";
+    chain.classList.toggle("wo-solo", !setupOnly && !team);
     const labels = node("div", "", "mfg-ruler");
     for (const caption of setupOnly
-      ? ["#", "Operation", "Source / vendor"]
-      : ["#", "Operation", "Status", "Assigned to", "Source / vendor"])
+      ? ["#", "Operation", origin]
+      : ["#", "Operation", "Status", ...(team ? ["Assigned to"] : []), origin])
       labels.append(node("span", caption));
     chain.replaceChildren(labels);
     const rows = operations.map((op, i) => {
@@ -57,16 +60,18 @@ export function setupWindow({ item, close, select, setupOnly = false }) {
         owner,
         source,
       );
-      if (setupOnly) {
-        status.remove();
-        owner.remove();
-      }
+      if (setupOnly) status.remove();
+      if (setupOnly || !team) owner.remove();
       if (op === selected) title.textContent = i + 1 + " · " + name;
       chain.append(row);
       return (entry) => {
         status.textContent = entry.label;
         owner.textContent = entry.owner;
-        source.textContent = entry.vendor;
+        source.textContent = purchasing
+          ? entry.vendor
+          : op.source === "outside"
+            ? "Outside"
+            : "In house";
         if (setupOnly) {
           row.setAttribute("aria-label", "Operation " + (i + 1) + ", " + name);
           return;

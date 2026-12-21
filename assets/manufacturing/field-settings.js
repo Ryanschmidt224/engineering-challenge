@@ -1,3 +1,4 @@
+import { batchesAvailable } from "./display.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { beginActivity } from "../activity-feedback.js";
@@ -176,7 +177,18 @@ export function initOperationFields(parent, initial) {
   });
   panel.root.id = "operation-fields";
   panel.aside.remove();
-  parent.querySelector(":scope > .ui-section__body").prepend(panel.root);
+  // Field defaults also apply to manual operations, even without batch templates.
+  function placeFields() {
+    if (batchesAvailable()) {
+      if (!parent.contains(panel.root))
+        parent.querySelector(":scope > .ui-section__body").prepend(panel.root);
+      if (panel.root.open) parent.open = true;
+    } else if (!panel.root.isConnected || parent.contains(panel.root)) {
+      parent.before(panel.root);
+    }
+  }
+  window.addEventListener("feature-visibility-changed", placeFields);
+  placeFields();
   const host = node("div", "", "of-host"),
     toolbar = node("div", "", "of-toolbar"),
     rows = node("div"),
@@ -371,7 +383,8 @@ export function initOperationFields(parent, initial) {
   }
   function locate() {
     if (location.hash !== "#operation-fields") return;
-    parent.open = panel.root.open = true;
+    if (batchesAvailable()) parent.open = true;
+    panel.root.open = true;
     requestAnimationFrame(() => panel.root.scrollIntoView());
   }
   window.addEventListener("beforeunload", (event) => {

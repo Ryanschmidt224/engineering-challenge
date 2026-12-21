@@ -56,6 +56,7 @@ function nextStep(ctx, row, stock) {
       row.multiple ? "Review stock records" : "View stock",
     );
   if (
+    ctx.features.production &&
     short > 0 &&
     row.made &&
     (stock.partId || (stock.projectId && stock.itemId))
@@ -142,7 +143,7 @@ function breakdown(ctx, row, stock, work) {
   supply("Reserved", row.reserved);
   supply("Available", row.available);
   if (ctx.features.purchasing) supply("On order", row.onOrder);
-  supply("In production", row.inProduction);
+  if (ctx.features.production) supply("In production", row.inProduction);
   if (records) {
     const balances = group("On hand by stock record");
     for (const item of records)
@@ -195,7 +196,7 @@ function table(ctx, rows) {
     "On hand",
     "Reserved",
     ...(purchasing ? ["On order"] : []),
-    "In production",
+    ...(ctx.features.production ? ["In production"] : []),
     "Shortage",
     "Next step",
   ];
@@ -234,7 +235,7 @@ function table(ctx, rows) {
       count.format(row.onHand),
       count.format(row.reserved),
       ...(purchasing ? [count.format(row.onOrder)] : []),
-      count.format(row.inProduction),
+      ...(ctx.features.production ? [count.format(row.inProduction)] : []),
       node("strong", amount(short, row.unit), short > 0 ? "stock-low" : ""),
       nextStep(ctx, row, stock),
     ];
@@ -250,8 +251,24 @@ function table(ctx, rows) {
 export function renderPlanning(host, ctx) {
   host.replaceChildren();
   if (!ctx.features.inventory) return;
-  const rows = ctx.state.planning;
-  const { purchasing } = ctx.features;
+  const { purchasing, production } = ctx.features;
+  // Paused jobs are neither new demand nor incoming supply. Their existing
+  // reservations remain unavailable to the project.
+  const rows = production
+    ? ctx.state.planning
+    : ctx.state.planning
+        .filter((row) => row.projectDemand > 0)
+        .map((row) => {
+          const needed = row.projectDemand - row.available;
+          return {
+            ...row,
+            jobs: [],
+            required: 0,
+            committed: 0,
+            shortage: Math.max(0, Number((needed - row.onOrder).toFixed(4))),
+            shortageNoPurchasing: Math.max(0, Number(needed.toFixed(4))),
+          };
+        });
   const heading = node("div", "", "stock-heading");
   heading.append(
     node("h2", "Supply planning"),
@@ -260,7 +277,7 @@ export function renderPlanning(host, ctx) {
   const controls = node("div", "", "ui-directory-toolbar planning-filters");
   const search = node("input", "", "ui-control");
   search.type = "search";
-  search.placeholder = "Item, SKU or work order";
+  search.placeholder = production ? "Item, SKU or work order" : "Item or SKU";
   search.setAttribute("aria-label", "Search supply");
   search.value = filters.search;
   const project = node("select", "", "ui-control");
@@ -307,7 +324,9 @@ export function renderPlanning(host, ctx) {
     all.setAttribute("aria-pressed", String(filters.all));
     hint.textContent = [
       project.value && "Totals still include all projects.",
-      "Demand adds work order materials and commitments to project quantities. Reserved stock counts once.",
+      production
+        ? "Demand adds work order materials and commitments to project quantities. Reserved stock counts once."
+        : "Demand uses project quantities. Only available stock counts toward those quantities.",
       purchasing &&
         "Draft POs reduce the suggested order quantity. Only placed orders count as incoming.",
     ]

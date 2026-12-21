@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { reviewStatus } from "./operation-review.js";
 import { changeHref } from "./change-client.js";
 import { conversationEntry } from "./part-conversations.js";
@@ -102,7 +103,7 @@ function changeEvidence(ctx, event, attachments) {
   const source =
     event.type === "part_change" && releaseSource(ctx, { id: event.item_id });
   const open = node("a", "Open part change");
-  if (source?.partId)
+  if (featureVisibility().team && source?.partId)
     open.href = changeHref(source.partId, { change: change.id });
   const evidence = [
     ["Recorded", new Date(event.created_at).toLocaleString()],
@@ -227,7 +228,7 @@ export async function showEvent(ctx, id, container) {
     if (source && releaseId)
       open.href =
         releaseHref(source, releaseId) +
-        (reviewed
+        (reviewed && featureVisibility().production
           ? "&opId=" + encodeURIComponent(data.opId) + "#operation-reviews"
           : "");
     body.append(

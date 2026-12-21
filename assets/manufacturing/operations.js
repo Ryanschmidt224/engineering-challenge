@@ -1,3 +1,4 @@
+import { featureVisibility } from "../feature-visibility.js";
 import { websiteSettings } from "../website-settings-client.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field } from "./controls.js";
@@ -35,7 +36,12 @@ export function operationChooser(operations, initial, choose, cancel) {
   function filter(event) {
     typed = !!event;
     const query = event ? normalize(input.value) : "";
-    const results = titles.filter((name) => normalize(name).includes(query));
+    const results = titles.filter(
+      (name) =>
+        (featureVisibility().purchasing ||
+          normalize(name) !== "order material") &&
+        normalize(name).includes(query),
+    );
     options.replaceChildren();
     for (const name of results)
       options.append(action(name, () => choose(name)));

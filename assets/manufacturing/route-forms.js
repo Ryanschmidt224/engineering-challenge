@@ -1,3 +1,4 @@
+import { featureVisibility } from "../feature-visibility.js";
 import { jobDesign, designLink, holdSummary } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { action, edit, field, labeled, select } from "./controls.js";
@@ -13,7 +14,8 @@ export function primary(label, run) {
   return button;
 }
 export function responsible(batch, step, team) {
-  if (step.kind === "ready") return batch.vendor;
+  if (step.kind === "ready")
+    return featureVisibility().purchasing ? batch.vendor : "—";
   return (
     team.people.find((person) => person.id === step.ownerId)?.name ||
     step.owner ||
@@ -127,7 +129,10 @@ export function startForm(context, ui, cancel) {
     context;
   const root = edit(node("form", "", "route-start"));
   const active = state.templates.filter((t) => !t.draft && !t.archived);
-  const templates = active.filter((t) => !routeRequirement(t.steps));
+  const { purchasing } = featureVisibility();
+  const templates = active.filter(
+    (t) => !routeRequirement(t.steps, t.vendorId || t.vendor),
+  );
   const design = jobDesign(context.ctx, context.item, plan);
   const ops =
     design.managed || plan.workOrders ? [] : plan.operations.filter(startable);
@@ -180,7 +185,7 @@ export function startForm(context, ui, cancel) {
     [["", "Part only"], ...ops.map((o) => [o.id, o.title])],
     op?.id || "",
   );
-  const vendors = options(team.vendors);
+  const vendors = purchasing ? options(team.vendors) : [];
   const vendor = select("Batch vendor", [["", "No vendor"], ...vendors], "");
   const unit = occurrence.unit || "pcs";
   const quantity = field(
@@ -206,8 +211,8 @@ export function startForm(context, ui, cancel) {
     labeled("Quantity · " + unit, quantity),
     labeled("Lot number", lot),
     labeled("Start at", location),
-    labeled("Vendor", vendor),
   );
+  if (purchasing) inputs.append(labeled("Vendor", vendor));
   function refresh() {
     const template = templates.find((t) => t.id === pick.value);
     const operation = ops.find((o) => o.id === link.value);
@@ -273,7 +278,7 @@ export function startForm(context, ui, cancel) {
       unit,
       lot: lot.value.trim(),
       location: location.value.trim(),
-      vendorId: vendor.value,
+      ...(purchasing ? { vendorId: vendor.value } : {}),
       steps: pending.steps.map(override),
     }).catch(() => {});
   });

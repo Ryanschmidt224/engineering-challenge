@@ -30,7 +30,7 @@ export function membershipForm({
     const note = node(
       "p",
       item.workshopListed
-        ? "Unchecking removes this product from Workshop for all uses. The item, inventory and project placements stay intact."
+        ? "Unchecking removes this product from Workshop for all uses. The item and its linked records stay intact."
         : "Checking restores this product to Workshop with its saved specifications.",
       "muted",
     );

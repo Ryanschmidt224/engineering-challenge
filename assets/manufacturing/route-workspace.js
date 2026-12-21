@@ -1,3 +1,4 @@
+import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { beginActivity } from "../activity-feedback.js";
 import { getWorkflow, changeInventory } from "../inventory-client.js";
@@ -138,6 +139,9 @@ export function routeWorkspace({
   // The collapsed header also needs current handoffs. A project save invalidates
   // operation candidates, even if the inventory ledger did not change.
   function read() {
+    // Reusable setups are independent of every issued order. Older
+    // single builds still need the read-only snapshot for operation locks.
+    if (!featureVisibility().production && draft.plan.workOrders) return;
     if (requested || saving) return requested;
     const version = revision();
     loadedRevision = version;

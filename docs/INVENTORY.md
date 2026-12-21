@@ -1,5 +1,19 @@
 # Inventory, orders and production
 
+## Simple Mode
+
+Open **Account → Website settings → Features**. Changes apply to the entire workspace. New workspaces start with just Parts, Projects and Knowledge. Existing workspaces keep their settings.
+
+Choose **Use Simple Mode**, review the effect on everyone and confirm **Switch to Simple Mode**. You can still manage parts, drawings, projects, BOM quantities, manufacturing setups, instructions, tests and revisions. Existing balances, open orders, assignments and history stay saved. Stock movements, production releases, purchasing, vendor access and team workflows pause.
+
+Choose **Restore previous features** to review the saved selection. Check stock, reorder points and outstanding work before resuming automation. You can also turn features on individually.
+
+- **Show inventory** enables stock, locations and adjustments. To start tracking selected parts, open **Parts → Bulk Select**, check the parts and choose **Track inventory**. Review each starting quantity and click **Start tracking**. Zero starts an empty balance. Existing balances are skipped.
+- **Show purchasing** enables vendors, purchase orders and receiving. Services can be ordered without stock tracking. Stock-linked receipts wait until inventory is enabled. Valid vendor links work again when purchasing resumes.
+- **Team management** adds people, departments, ownership and engineering responsibilities. Turning it off keeps existing assignments.
+- **Production management** enables Manufacturing and My Work. You can run manual work orders without stock tracking. Customer and internal orders require both inventory and production. Work tied to stock waits while inventory is off.
+- **Automatic replenishment** uses the features you enable. Inventory and production can release eligible work. Inventory and purchasing can prepare purchase drafts. Production and purchasing can prepare outside-service drafts. A draft still requires someone to place the order.
+
 ## Start with stock
 
 - Open a part or Workshop product and select **Inventory**. This keeps stock attached to the right item. Project placements of the same company part or Workshop product can share a stock balance. A pinned product keeps its own selection. Different units have separate balances. The SKU is a label and must be unique if supplied.

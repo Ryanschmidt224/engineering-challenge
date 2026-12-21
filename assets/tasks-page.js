@@ -213,6 +213,7 @@ function showBoard(initial) {
   const view = url.searchParams.get("view");
   const allTasks = visibleTasks(initial);
   const engineering =
+    !featureVisibility().production ||
     view === "admin" ||
     url.searchParams.get("project") === "purchasing" ||
     (!view &&
@@ -234,9 +235,14 @@ function showBoard(initial) {
   let generation = 0,
     feedbackTimer;
   const links =
-    data.admin && engineering
+    data.admin && engineering && featureVisibility().team
       ? changeShortcuts("admin")
       : workTabs(engineering ? "admin" : "tasks", data.admin);
+  if (!featureVisibility().team) {
+    byId("person").parentElement.remove();
+    byId("department").parentElement.remove();
+    url.searchParams.delete("person");
+  }
   const personId = () => person.selectedId;
   main.querySelector(".tasks-heading").after(links.nav);
   if (data.admin) {
@@ -265,12 +271,14 @@ function showBoard(initial) {
     search.placeholder =
       purchasing && engineering
         ? defaultPlaceholder
-        : "Part, operation or vendor";
+        : purchasing
+          ? "Part, operation or vendor"
+          : "Part or operation";
     if (!purchasing && projectId === "purchasing") {
       projectId = "";
       writeScope(projectId);
     }
-    if (data.admin) {
+    if (data.admin && featureVisibility().team) {
       const names = data.people.map((p) => [
         p.id,
         p.name + (p.archived ? " (archived)" : ""),
@@ -299,11 +307,7 @@ function showBoard(initial) {
     scope.replaceChildren();
     // The server replaces a linked operation with its ordering task until
     // delivery. Give its owner a way back even when the queue is empty.
-    if (
-      !engineering &&
-      !purchasing &&
-      data.tasks.some((task) => task.routeOrder && task.bucket === "ready")
-    )
+    if (!engineering && !purchasing && data.waitingOnPurchasing)
       scope.append(
         node("span", "Linked work is waiting on purchasing."),
         purchasingNotice(data.admin),
@@ -542,7 +546,9 @@ function showBoard(initial) {
       if (
         latest.userId !== data.userId ||
         latest.admin !== data.admin ||
-        latest.personId !== data.personId
+        latest.personId !== data.personId ||
+        latest.visibility?.team !== data.visibility?.team ||
+        latest.visibility?.production !== data.visibility?.production
       )
         return resetSession();
       links.refresh?.(personId);
@@ -808,15 +814,30 @@ async function start() {
   } finally {
     finish();
   }
-  const view = new URLSearchParams(location.search).get("view");
+  applyFeatureVisibility(data.visibility);
+  if (data.paused) {
+    if (data.admin) initSiteHeader();
+    else teamHeader("My Work");
+    main.replaceChildren(
+      node("h1", "My Work"),
+      node("p", "My Work is turned off for this workspace."),
+    );
+    if (data.admin) {
+      const settings = node("a", "Open Website settings");
+      settings.href = "/website-settings.html#features";
+      main.append(settings);
+    }
+    return;
+  }
+  const view = featureVisibility().team
+    ? new URLSearchParams(location.search).get("view")
+    : null;
   if (data.admin && ["inbox", "questions", "changes"].includes(view)) {
     initSiteHeader();
-    applyFeatureVisibility(data.visibility);
     return showChangeTasks(main, view);
   }
   if (data.admin && ["responsibilities", "reviews"].includes(view)) {
     initSiteHeader();
-    applyFeatureVisibility(data.visibility);
     try {
       if (view === "reviews") {
         const { showReviews } = await import("./tasks-reviews.js");

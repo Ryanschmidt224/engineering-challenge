@@ -1,0 +1,198 @@
+import { expect, test } from "@playwright/test";
+import { openDetails } from "./browser-section-helpers.mjs";
+
+const button = (scope, name) =>
+  scope.getByRole("button", { name, exact: true });
+
+async function setup({ request, context, baseURL }, simple) {
+  const origin = new URL(baseURL).origin;
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1" + (simple ? "&simple=1" : ""))
+  ).json();
+  const [name, value] = cookie.split("=");
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const read = async (path) => (await context.request.get(path)).json();
+  const write = async (
+    path,
+    data,
+    expectedRevision = null,
+    method = "POST",
+  ) => {
+    const response = await context.request.fetch(path, {
+      method,
+      headers: { origin },
+      data: { operationId: crypto.randomUUID(), expectedRevision, ...data },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return response.json();
+  };
+  const settings = "/api/project-engine/settings";
+  const prefs = await read(settings);
+  const library = "/api/project-engine/library";
+  const part = await write(library, {
+    details: { name: "Bracket", fields: { supply: "made" } },
+  });
+  const base = "/api/project-engine/projects/" + part.projectId;
+  const path = base + "/items/" + part.itemId;
+  const state = () => read(base + "/state");
+  const { partId } = (await read(library)).items.find(
+    (row) => row.itemId === part.itemId,
+  );
+  const first = async () =>
+    (await state()).items.find((item) => item.id === part.itemId).fields
+      .manufacturing.operations[0];
+  return {
+    read,
+    write,
+    settings,
+    prefs,
+    part,
+    path,
+    state,
+    first,
+    url: "/project.html?partId=" + partId + "&from=parts",
+  };
+}
+
+async function saveTime(view) {
+  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
+  await expect(sheet).toBeVisible();
+  await expect(
+    sheet.locator(".mfg-person, .mfg-source, .mfg-task"),
+  ).toHaveCount(0);
+  await expect(sheet).not.toContainText(
+    /Assigned to|vendor|department|assignee|work order/i,
+  );
+  await button(sheet, "Time & cost").click();
+  const machine = sheet.getByLabel("Machine time", { exact: true });
+  await machine.fill("15");
+  await machine.blur();
+  await expect(view.locator(".mfg-content")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await button(sheet, "Close").click();
+}
+
+test("Simple mode supports manufacturing notes, time and revisions without jobs or assignments", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL }, true);
+  await page.goto(f.url);
+  const view = page.locator('[data-section="manufacturing"]');
+  await openDetails(view);
+  await button(view, "Add operation").click();
+  await button(view.locator(".mfg-choices"), "Mill").click();
+  await saveTime(view);
+  expect(await f.first()).toMatchObject({ title: "Mill", machine: 15 });
+  await expect(button(view, "New work order")).toHaveCount(0);
+  await button(view, "Setup instructions").click();
+  const steps = view.locator(".setup-instructions");
+  await expect(steps).toContainText("Mill");
+  await button(steps, "Detailed").click();
+  await button(steps, "Add step").click();
+  await steps.getByLabel("Title", { exact: true }).fill("Locate the blank");
+  await steps.getByLabel("Detailed Note").fill("Use soft jaws.");
+  await button(steps, "Save step").click();
+  await expect(view.locator(".mfg-content")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+
+  const history = page.locator('[data-section="revisions-history"]');
+  await openDetails(history);
+  await button(history, "Release revision").click();
+  const dialog = page.getByRole("dialog", { name: /Release .*Revision A/ });
+  await dialog
+    .getByLabel("Why", { exact: true })
+    .fill("Save the first revision");
+  await dialog.getByLabel("Confirm release of revision A").check();
+  await button(dialog, "Release revision A").click();
+  await expect(dialog).toBeHidden();
+  const [release] = (await f.read(f.path + "/releases")).releases;
+  await page.goto(f.url + "&release=" + release.releaseId);
+  const operation = page.locator('[data-section="release-operation"]');
+  await expect(operation).toContainText("Mill");
+  await expect(operation).toContainText("Use soft jaws.");
+  await expect(operation).not.toContainText(/Reviewer|Assigned to|Work order/i);
+});
+
+test("Solo production keeps existing assignments while saving setup and releasing without inventory", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL }, false);
+  const team = await f.read("/api/team");
+  const operation = {
+    id: crypto.randomUUID(),
+    title: "Mill",
+    source: "in-house",
+    assignee: "Ryan",
+    assigneeId: team.ownerPersonId,
+    department: "Machining",
+    details: [],
+  };
+  await f.write(
+    f.path + "/manufacturing",
+    {
+      occurrenceId: f.part.occurrenceId,
+      plan: {
+        workOrders: true,
+        operations: [operation],
+        builds: [],
+        quantity: null,
+        rate: null,
+      },
+    },
+    (await f.state()).project.revision,
+    "PATCH",
+  );
+  await f.write(
+    f.settings,
+    {
+      value: {
+        ...f.prefs,
+        showTeam: false,
+        showProduction: true,
+        showPurchasing: false,
+        showInventory: false,
+        automaticReplenishment: false,
+      },
+    },
+    f.prefs.revision,
+    "PATCH",
+  );
+  await page.goto(f.url);
+  const view = page.locator('[data-section="manufacturing"]');
+  await openDetails(view);
+  await button(view, "Details for Mill").click();
+  await saveTime(view);
+  expect(await f.first()).toMatchObject({
+    assigneeId: operation.assigneeId,
+    department: operation.department,
+    machine: 15,
+  });
+  await button(view, "New work order").click();
+  await view.getByLabel("Order quantity", { exact: true }).fill("2");
+  await expect(
+    view.getByLabel("Track finished parts in inventory"),
+  ).toBeHidden();
+  await button(view, "Release work order").click();
+  const dialog = view.locator(".wo-dialog-host dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toContainText(
+    /Assigned to|Department|Ryan|Machining|inventory/i,
+  );
+  await button(dialog, "Complete").click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    view.getByText("Production history", { exact: false }),
+  ).toBeVisible();
+});

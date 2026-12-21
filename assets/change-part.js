@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { conversationEditor } from "./part-conversations.js";
 import {
   changeHref,
@@ -367,6 +368,15 @@ export function appendPartChanges(ctx, item, panel) {
     ctx.client.state.libraryLinks?.some((row) => row.item_id === item.id)
   )
     return;
+  if (!featureVisibility().team) {
+    // Keep the historical discussion summaries and the personal log. Do not
+    // expose person selection or start another approval workflow.
+    panel.loadChangeScope = () => loadChanges(ctx, item);
+    panel.body.append(
+      bar(action("Log conversation", () => conversationEditor(ctx, item))),
+    );
+    return;
+  }
   const { changes = 0, inquiries = 0 } = source.changeCounts || {};
   if (changes || inquiries)
     panel.aside.append(

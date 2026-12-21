@@ -198,7 +198,8 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
 
 export function renderProjectBOM(ctx, main, scope, session) {
   const state = ctx.client.state,
-    { tree, rows } = bomModel(state, scope),
+    features = featureVisibility(),
+    { tree, rows } = bomModel(state, scope, features),
     section = window.BSUI.section({
       title: scope ? "Subassembly BOM" : "Project BOM",
       role: "project-bom",
@@ -206,7 +207,6 @@ export function renderProjectBOM(ctx, main, scope, session) {
     }),
     expanded = (session.expanded ??= new Set()),
     materialCount = rows.filter((row) => row.material).length,
-    features = featureVisibility(),
     toolbar = partsToolbar(section.body, session, render, features),
     inventory = features.inventory
       ? bomInventory(ctx.projectId, features)
@@ -247,7 +247,7 @@ export function renderProjectBOM(ctx, main, scope, session) {
     const scroll = area.firstElementChild?.scrollLeft || 0;
     area.replaceChildren(table.root);
     const inputs = modificationInputs(filtered);
-    if (inputs.length) {
+    if (features.production && inputs.length) {
       const note = node("div", "", "ui-section__actions");
       note.append(node("strong", "Modification inputs"));
       for (const { original, quantity, unit } of inputs)

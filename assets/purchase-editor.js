@@ -263,13 +263,15 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
     "vendors",
     order?.vendorId || stock?.vendorId,
   );
-  const buyer = teamChoice(
-    info,
-    ctx,
-    "Buyer",
-    "people",
-    order?.buyerId || stock?.buyerId || team.ownerPersonId,
-  );
+  const buyer =
+    ctx.features.team &&
+    teamChoice(
+      info,
+      ctx,
+      "Buyer",
+      "people",
+      order?.buyerId || stock?.buyerId || team.ownerPersonId,
+    );
   const expectedDate = field(
     info,
     "Expected date",
@@ -300,7 +302,8 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
               unitCents: stock.unitCents,
               quantity:
                 suggestedQuantity ??
-                (stock.purchaseQty || (shortfall > 0 ? shortfall : 1)),
+                ((ctx.features.automation && stock.purchaseQty) ||
+                  (shortfall > 0 ? shortfall : 1)),
             },
           ]
         : null),
@@ -313,9 +316,10 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
   body.append(
     node(
       "p",
-      ctx.features.inventory
-        ? "Saving assigns this draft to the buyer in My Work. Service lines do not change stock."
-        : "Saving assigns this draft to the buyer in My Work.",
+      (ctx.features.team
+        ? "Saving assigns this draft to the buyer in My Work."
+        : "Review the saved draft before placing the order.") +
+        (ctx.features.inventory ? " Service lines do not change stock." : ""),
       "muted",
     ),
   );
@@ -329,7 +333,7 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
       order: {
         ...(order && { id: order.id }),
         vendorId: vendor.value,
-        buyerId: buyer.value,
+        ...(buyer && { buyerId: buyer.value }),
         expectedDate: expectedDate.value,
         reference: reference.value.trim(),
         notes: notes.value.trim(),

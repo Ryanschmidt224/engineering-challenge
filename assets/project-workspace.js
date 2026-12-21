@@ -1128,4 +1128,5 @@ export function initProjectWorkspace(root = document) {
     }
   });
   void refresh();
+  return ctx;
 }

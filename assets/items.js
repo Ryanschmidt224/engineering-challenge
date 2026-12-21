@@ -1,5 +1,7 @@
 import { changeInventory, getInventory } from "./inventory-client.js";
 import { createBulkOwners } from "./bulk-owners.js";
+import { featureVisibility } from "./feature-visibility.js";
+import { trackingReview } from "./track-parts.js";
 import { itemPreferences } from "./item-preferences.js";
 import "./team-client.js";
 import {
@@ -65,7 +67,7 @@ const prefs = itemPreferences(filter, () => {
 let inventory,
   people = [],
   table,
-  inventoryVisible,
+  features = featureVisibility(),
   items = [],
   projects = new Map();
 const loadedCount = () =>
@@ -75,6 +77,7 @@ const loadedCount = () =>
   );
 const bulk = createBulkOwners({
   engineering: true,
+  trackingReview,
   onModeChange() {
     if (bulk.active) success.replaceChildren();
     render(loadedCount());
@@ -94,6 +97,7 @@ const bulk = createBulkOwners({
     confirmation(message);
   },
 });
+bulk.toggle.hidden = true;
 document.querySelector("#items-columns").after(bulk.toggle);
 error.before(bulk.bar);
 
@@ -149,7 +153,18 @@ function render(pageSize = 100) {
   if (selected)
     count.prepend(button("All items", prefs.clear, { small: true }), " ");
   // Include every matching original, even when Show more has not rendered it.
-  bulk.update(visible.map((row) => row.item).filter(canAssignOwner), inventory);
+  const selectable = visible
+    .map((row) => row.item)
+    .filter((item) =>
+      features.team
+        ? canAssignOwner(item)
+        : features.inventory &&
+          item.tracking &&
+          !item.archived &&
+          !item.stockIds?.length,
+    );
+  bulk.update(selectable, inventory, features);
+  if (!inventory) bulk.toggle.disabled = true;
   create.disabled = bulk.active;
   table(visible, {
     bulk,
@@ -218,25 +233,33 @@ async function load() {
   ];
   for (const control of controls) control.disabled = true;
   try {
-    const [result, state] = await Promise.all([
-      requestResult(
-        endpoint,
-        { cache: "no-store" },
-        {
-          valid: (value) =>
-            Array.isArray(value?.items) && Array.isArray(value.projects),
-        },
-      ),
-      getInventory({ directory: true }).catch((problem) => ({ problem })),
-    ]);
+    const result = await requestResult(
+      endpoint,
+      { cache: "no-store" },
+      {
+        valid: (value) =>
+          Array.isArray(value?.items) && Array.isArray(value.projects),
+      },
+    );
+    const visible = result.visibility || {
+      ...featureVisibility(),
+      inventory: result.inventoryVisible !== false,
+    };
+    const state =
+      visible.team || visible.inventory
+        ? await getInventory({ directory: true }).catch((problem) => ({
+            problem,
+          }))
+        : null;
     if (id !== loadId) return false;
-    inventory = state.problem ? null : state;
-    if (state.problem) {
-      error.textContent = "Inventory and owner choices could not load. ";
+    features = visible;
+    inventory = state?.problem ? null : state;
+    if (state?.problem) {
+      error.textContent = "Some part details could not load. ";
       error.append(button("Retry", load));
     }
     items = result.items;
-    people = attachItemContext(items, inventory);
+    people = attachItemContext(items, inventory, features.team);
     projects = new Map(
       result.projects.filter((p) => !p.deletion_state).map((p) => [p.id, p]),
     );
@@ -245,9 +268,8 @@ async function load() {
     for (const project of projects.values())
       group.append(new Option(projectLabel(project), project.id));
     const params = new URLSearchParams(location.search);
-    inventoryVisible = result.inventoryVisible !== false;
     search.value = params.get("q") || "";
-    prefs.setup(items, people, inventoryVisible, params);
+    prefs.setup(items, people, features, params);
     setupTable(params);
     for (const control of controls) control.disabled = false;
     render(pageSize);
@@ -378,7 +400,7 @@ function newItem(include = false, familyId = "") {
       (value) => (generic = value),
     ),
     supply = field("Part source", source, (value) => (source = value), {
-      options: partSourceChoices(source),
+      options: partSourceChoices(source, features.purchasing),
     }),
     manual = field("Part number", number, (value) => (number = value)),
     automatic = checkbox("Auto assign part number", true, (value) => {
@@ -669,7 +691,11 @@ window.addEventListener("bs-team-changed", () => {
 create.onclick = () => newItem();
 search.oninput = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {
-  if (!table || detail.inventory === inventoryVisible) return;
+  if (
+    !table ||
+    Object.keys(detail).every((key) => detail[key] === features[key])
+  )
+    return;
   if (assigning || bulk.saving) refreshOwners = true;
   else void load();
 });

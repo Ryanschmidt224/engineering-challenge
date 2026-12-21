@@ -1,3 +1,4 @@
+import { workspaceFeatures } from "./workspace-features.js";
 import { savePersonEdit } from "./person-handoff.js";
 import {
   departmentKey,
@@ -90,6 +91,15 @@ export async function handleTeam(request, env) {
     if (request.method === "GET")
       return json(await readDirectory(env, user.id));
     const body = await readBody(request);
+    const features = await workspaceFeatures(env.WORKSHOP_DB);
+    const vendors = !activation && body.kind === "vendors";
+    if (vendors ? !features.purchasing : !features.team)
+      throw new TeamError(
+        409,
+        vendors
+          ? "Purchasing is off in Website settings."
+          : "Team management is off in Website settings.",
+      );
     if (activation) return json(await activate(env, body));
     const current = await loadDirectory(env, user.id);
     if (body.expectedRevision !== current.data.revision) throw staleDirectory();

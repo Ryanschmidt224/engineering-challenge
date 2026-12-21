@@ -165,35 +165,39 @@ function generalPage({
     control.addEventListener("change", track);
     property(table, label, cell(label, control, value || "—"));
   }
-  const name = person?.name || op.assignee || "Unassigned";
-  add(
-    "Department",
-    "department",
-    !locked &&
-      departmentInput(
-        sheet,
-        op.department,
-        state.team.people,
-        order.operations,
-      ),
-    op.department || "Direct to person",
-  );
-  add(
-    "Assigned to",
-    "assigneeId",
-    !locked &&
-      assignment("Assigned to", state.team.people, person, op.assignee),
-    name,
-  );
-  if (outside) {
+  const { team, purchasing } = featureVisibility();
+  if (team) {
+    const name = person?.name || op.assignee || "Unassigned";
     add(
-      "Vendor",
-      "vendorId",
-      !locked && assignment("Vendor", state.team.vendors, vendor, op.vendor),
-      vendor?.name || op.vendor || "Unassigned",
+      "Department",
+      "department",
+      !locked &&
+        departmentInput(
+          sheet,
+          op.department,
+          state.team.people,
+          order.operations,
+        ),
+      op.department || "Direct to person",
     );
+    add(
+      "Assigned to",
+      "assigneeId",
+      !locked &&
+        assignment("Assigned to", state.team.people, person, op.assignee),
+      name,
+    );
+  }
+  if (outside) {
+    if (purchasing)
+      add(
+        "Vendor",
+        "vendorId",
+        !locked && assignment("Vendor", state.team.vendors, vendor, op.vendor),
+        vendor?.name || op.vendor || "Unassigned",
+      );
     const status = node("div", "", "wo-inline");
-    if (linked && !featureVisibility().purchasing)
+    if (linked && !purchasing)
       status.append(
         node("span", linked.label === "Received" ? phase.label : "On hold"),
       );
@@ -426,7 +430,7 @@ export function openWorkOrder({
     const active = current(order);
     const closed = !!(order.completedAt || order.cancelledAt);
     const phase = operationStatus(ops, op);
-    const { inventory, purchasing } = featureVisibility();
+    const { inventory, purchasing, team } = featureVisibility();
     const reserved = inventory && order.materials?.some((row) => row.reserved);
     if (
       (!purchasing && page === purchase) ||
@@ -456,9 +460,9 @@ export function openWorkOrder({
     };
     const blocked =
       op.reviewHold ||
-      (!person || person.archived
+      (team && (!person || person.archived)
         ? "Assign a person in General."
-        : outside && (!vendor || vendor.archived) && !op.progress
+        : purchasing && outside && (!vendor || vendor.archived) && !op.progress
           ? "Select a vendor in General."
           : "");
     const final = op === ops.at(-1);
@@ -583,7 +587,10 @@ export function openWorkOrder({
         label.append(
           node("span", "Good quantity"),
           good,
-          node("span", order.unit + (order.stockId ? " to stock" : "")),
+          node(
+            "span",
+            order.unit + (inventory && order.stockId ? " to stock" : ""),
+          ),
         );
         footer.insertBefore(label, done);
         if (reserved) {
@@ -593,7 +600,9 @@ export function openWorkOrder({
         } else hint.textContent = "Last operation";
       } else {
         hint.textContent =
-          "Next · " + next.title + " · " + entries[ops.indexOf(next)].owner;
+          "Next · " +
+          next.title +
+          (team ? " · " + entries[ops.indexOf(next)].owner : "");
       }
       footer.append(complete);
     }

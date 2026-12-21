@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { requestResult } from "./request-result.js";
 import {
   applyCadDetails,
@@ -567,7 +568,8 @@ export function projectCadLinks(ctx, item = null) {
     if (rendered || (!section.root.open && !files.length)) return;
     rendered = true;
     section.root.removeEventListener("toggle", render);
-    section.body.append(vendorHistory(ctx, sources, sends, filesById, !item));
+    if (featureVisibility().purchasing)
+      section.body.append(vendorHistory(ctx, sources, sends, filesById, !item));
     const hasLinks = renderLinkTables(ctx, section, sources, {
       project: !item,
       add,

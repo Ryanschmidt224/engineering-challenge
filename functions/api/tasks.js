@@ -27,8 +27,7 @@ import {
   releasedAt,
   routeLinks,
 } from "./route-tasks.js";
-import { visibleFeatures } from "../../assets/website-settings-model.js";
-import { readWebsiteSettings } from "./website-settings.js";
+import { workspaceFeatures } from "./workspace-features.js";
 import { taskIdentity } from "./team.js";
 import {
   commitProjectCommand,
@@ -152,7 +151,12 @@ export async function listTasks(db, identity, inventory) {
   const placements = new Set(state.batches.map((b) => b.occurrenceId));
   const ordersByPart = new Map();
   for (const order of state.workOrders ?? []) {
-    if (order.cancelledAt) continue;
+    if (
+      order.cancelledAt ||
+      (directory.features?.inventory === false &&
+        (order.stockId || order.materials?.length))
+    )
+      continue;
     const key = order.projectId + "/" + order.itemId;
     placements.add(order.occurrenceId);
     if (!ordersByPart.has(key)) ordersByPart.set(key, []);
@@ -547,19 +551,59 @@ export async function handleTasks(request, env) {
     if (!identity) return json({ error: "Sign in to see your tasks." }, 401);
     const db = env.WORKSHOP_DB;
     // Only the authenticated project workspace owns schema initialization.
+    const [
+      schemaReady,
+      { team, production, purchasing, inventory, automation },
+    ] = await Promise.all([
+      projectEngineSchemaReady(db),
+      workspaceFeatures(db),
+    ]);
+    const visibility = { team, production, purchasing, inventory, automation };
+    identity.directory = { ...identity.directory, features: visibility };
+    if (!team && (!identity.admin || !production)) {
+      if (request.method === "POST")
+        fail(409, "My Work is off in Website settings.");
+      return json({
+        admin: identity.admin,
+        paused: true,
+        visibility,
+        tasks: [],
+        people: [],
+      });
+    }
     if (request.method === "GET") {
-      const [schemaReady, state] = await Promise.all([
-        projectEngineSchemaReady(db),
-        loadInventory(db, identity.ownerId, "tasks"),
-      ]);
-      const [data, purchases, settings] = await Promise.all([
+      const state = await loadInventory(db, identity.ownerId, "tasks");
+      const [data, purchases] = await Promise.all([
         listTasks(schemaReady ? db : null, identity, state),
-        orderTasks(db, identity, state),
-        schemaReady ? readWebsiteSettings(db) : null,
+        purchasing || production ? orderTasks(db, identity, state) : [],
       ]);
-      data.visibility = visibleFeatures(settings);
-      data.tasks.push(...purchases);
-      if (identity.admin && schemaReady && data.visibility.inventory)
+      data.visibility = visibility;
+      if (!production)
+        data.tasks = data.tasks.filter((t) => t.source === "development-test");
+      if (purchasing) data.tasks.push(...purchases);
+      else if (purchases.some((t) => t.routeOrder && t.bucket === "ready"))
+        data.waitingOnPurchasing = true;
+      if (!team) data.people = [];
+      for (const task of data.tasks) {
+        if (!team) {
+          task.canAssign = task.canClaim = false;
+          delete task.department;
+          delete task.assignee;
+        }
+        if (!inventory) delete task.materials;
+        if (!purchasing) {
+          delete task.vendor;
+          delete task.orderNumber;
+          delete task.paperwork;
+        }
+      }
+      if (
+        identity.admin &&
+        schemaReady &&
+        inventory &&
+        production &&
+        automation
+      )
         data.releaseChecks = await releaseChecks(db, identity);
       return json(data);
     }
@@ -571,6 +615,10 @@ export async function handleTasks(request, env) {
     } catch {
       return json({ error: "Invalid task request" }, 400);
     }
+    if (!team && ["claim", "assign"].includes(body?.action))
+      fail(409, "Team management is off in Website settings.");
+    if (body?.source !== "development-test" && !body?.orderId && !production)
+      fail(409, "Production management is off in Website settings.");
     if (body?.workOrderId && ["claim", "assign"].includes(body.action)) {
       const {
         action,
@@ -642,8 +690,10 @@ export async function handleTasks(request, env) {
     }
     if (uuid(body?.orderId))
       return json(await advanceOrderTask(db, identity, body));
-    if (!(await projectEngineSchemaReady(db)))
+    if (!schemaReady)
       return json({ error: "Open Projects before updating tasks." }, 409);
+    if (!production && body?.source !== "development-test")
+      fail(409, "Production management is off in Website settings.");
     if (body?.source === "development-test")
       return json(await updateDevelopmentTask(db, identity, body));
     return json(await updateTask(db, identity, body));

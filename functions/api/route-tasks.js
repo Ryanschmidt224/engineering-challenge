@@ -1,3 +1,4 @@
+import { pausedRoute } from "./inventory-features.js";
 import { taskHold } from "./work-holds.js";
 import { resolveEntry } from "../../assets/manufacturing/workflow.js";
 import {
@@ -48,8 +49,12 @@ export function assignment(directory, op) {
     op.source === "outside"
       ? resolveEntry(directory.vendors, op.vendorId, op.vendor)
       : null;
+  // A manual outside step without a vendor can still record progress when
+  // purchasing is paused. Existing vendor and PO links keep their checks.
   const missingVendor =
-    op.source === "outside" && (!op.vendor?.trim() || (op.vendorId && !vendor));
+    op.source === "outside" &&
+    (directory.features?.purchasing !== false || op.vendorId) &&
+    (!op.vendor?.trim() || (op.vendorId && !vendor));
   const blocked = !person
     ? "Assign a person first."
     : person.archived
@@ -98,7 +103,7 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
   const people = new Map(directory.people.map((p) => [p.id, p]));
   const tasks = [];
   for (const batch of batches) {
-    if (batch.cancelledAt) continue;
+    if (batch.cancelledAt || pausedRoute(directory.features, batch)) continue;
     const part = activeParts.get(batch.projectId + "/" + batch.itemId);
     if (!releasedAt(part, batch)) continue;
     const partId = batch.partId || part.partId;

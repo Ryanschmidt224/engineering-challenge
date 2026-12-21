@@ -73,6 +73,7 @@ export async function draftOutsideOrders(
   now,
   revisions,
   snapshot,
+  features,
 ) {
   const ids = new Set([
     result.workOrderId,
@@ -144,7 +145,10 @@ export async function draftOutsideOrders(
     const available = new Map(
       candidates
         .filter((c) => c.workOrderId && !c.upcoming)
-        .map((c) => [c.opId, c]),
+        .map((c) => [
+          c.opId,
+          features?.team === false ? { ...c, buyerId: team.ownerPersonId } : c,
+        ]),
     );
     const groups = [];
     for (const part of available.values()) {

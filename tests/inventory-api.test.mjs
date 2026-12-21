@@ -1,3 +1,4 @@
+import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
@@ -43,6 +44,8 @@ async function setup(t, env) {
   const read = async () => ok(await api());
   const initial = await read();
   assert.equal(initial.items.length, 0);
+  // This scenario uses an existing workspace with all features configured.
+  await initializeProjectEngine(env.WORKSHOP_DB);
   const directory = await ok(await worker.fetch(req("/api/team", owner), env));
   const team = await ok(
     await worker.fetch(

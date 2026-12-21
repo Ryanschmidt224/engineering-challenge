@@ -3,6 +3,17 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/track-parts.js",
+  "functions/api/inventory-features.js",
+  "functions/api/track-parts.js",
+  "functions/api/workspace-features.js",
+  "tests/browser-simple-inventory.spec.mjs",
+  "tests/browser-simple-operations.spec.mjs",
+  "tests/browser-simple-parts.spec.mjs",
+  "tests/browser-simple-projects.spec.mjs",
+  "tests/browser-simple-settings.spec.mjs",
+  "tests/browser-simple-workspace.spec.mjs",
+  "tests/simple-inventory.test.mjs",
   "assets/bulk-owners.js",
   "assets/shop-selection.js",
   "functions/api/inventory-owners.js",

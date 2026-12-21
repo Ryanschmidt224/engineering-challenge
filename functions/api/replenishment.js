@@ -219,15 +219,22 @@ export async function reconcileDemand(
   now,
   revisions,
   before = new Map(),
+  features,
 ) {
+  const solo = features?.team === false;
   if (
+    !solo &&
     !state.customerOrders.length &&
     !state.manufacturingOwners.length &&
     !state.replenishment.length
   )
     return;
   const { action } = command;
-  const team = { ...identity.directory, actorName: "Automatic replenishment" };
+  const team = {
+    ...identity.directory,
+    actorName: "Automatic replenishment",
+    features,
+  };
   const targets = new Set(
     state.replenishment.filter((r) => r.quantity > 0).map((r) => r.stockId),
   );
@@ -237,7 +244,7 @@ export async function reconcileDemand(
   if (
     action !== "cancel" &&
     action !== "cancelWorkOrder" &&
-    state.manufacturingOwners.length
+    (solo || state.manufacturingOwners.length)
   ) {
     for (const item of state.items) {
       if (!item.reorderQty || item.archived || !before.has(item.id)) continue;
@@ -297,7 +304,8 @@ export async function reconcileDemand(
       (r) => !!stock?.partId && r.partId === stock.partId,
     );
     const person = team.people?.find(
-      (p) => p.id === owner?.personId && !p.archived,
+      (p) =>
+        p.id === (solo ? team.ownerPersonId : owner?.personId) && !p.archived,
     );
     // Do not issue an unbounded number of writes for an oversized imported lot.
     while (outstanding()) {

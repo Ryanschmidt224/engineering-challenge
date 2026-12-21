@@ -1,3 +1,4 @@
+import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { icon } from "./icons.js";
 import { getTeam, addTeamName, findTeamName } from "../team-client.js";
@@ -61,6 +62,8 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
       }
     },
     async refresh() {
+      const { team: people, purchasing } = featureVisibility();
+      if (!people && !purchasing) return;
       const request = ++generation;
       try {
         const latest = await getTeam();

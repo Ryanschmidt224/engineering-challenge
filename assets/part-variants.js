@@ -1,3 +1,5 @@
+import { sourceDisplayLabel } from "./project-sourcing.js";
+import { featureVisibility } from "./feature-visibility.js";
 import { beginActivity } from "./activity-feedback.js";
 import { readControl } from "./part-page-mode.js";
 import { partHref } from "./part-links.js";
@@ -28,10 +30,13 @@ function inputPanel(original, current, quantity) {
   const panel = information(heading, [
     ["Part name", original.name],
     ["Configuration", original.label],
-    ["Part source", original.source],
+    [
+      "Part source",
+      sourceDisplayLabel(original.source, featureVisibility().purchasing),
+    ],
     ["Manufacturer", original.manufacturer],
     ["Mfr. number", original.mpn],
-    ["Outside vendor", original.vendor],
+    ["Outside vendor", featureVisibility().purchasing ? original.vendor : null],
     ["Description", original.description],
     ["Dimensions", original.dimensions],
     ["Material", original.material],

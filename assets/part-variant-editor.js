@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { node, field, checkbox } from "./workshop-ui.js";
 import { projectLibraryChoice } from "./project-library-choice.js";
 import { revisionLetter } from "./project-presentation.js";
@@ -95,19 +96,20 @@ export function variantEditor(ctx, item, action, save, cancel) {
     manual.disabled = true;
     if (modify) {
       data.modifiedBy = "in_house";
-      group.append(
-        field(
-          "Modified by",
-          data.modifiedBy,
-          (value) => (data.modifiedBy = value),
-          {
-            options: [
-              { value: "in_house", label: "Made in house" },
-              { value: "vendor", label: "Outside vendor" },
-            ],
-          },
-        ),
-      );
+      if (featureVisibility().purchasing)
+        group.append(
+          field(
+            "Modified by",
+            data.modifiedBy,
+            (value) => (data.modifiedBy = value),
+            {
+              options: [
+                { value: "in_house", label: "Made in house" },
+                { value: "vendor", label: "Outside vendor" },
+              ],
+            },
+          ),
+        );
     }
   }
   text(

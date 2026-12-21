@@ -73,6 +73,7 @@ export async function draftPurchases(
   revisions,
   before,
   snapshot,
+  features,
 ) {
   // Cancellation is a buyer decision. Only new demand or an explicit change
   // to the item's purchase settings can propose more stock.
@@ -104,7 +105,14 @@ export async function draftPurchases(
       before.get(item.id) > projected;
     if (!affected) continue;
     const amount = quantity(item, projected, totals);
-    if (amount) targets.push({ ...item, amount });
+    if (amount)
+      targets.push({
+        ...item,
+        amount,
+        ...(features?.team === false && {
+          buyerId: identity.directory.ownerPersonId,
+        }),
+      });
   }
   if (!targets.length) return;
   // A former buy part may now be made in-house. Recheck linked supply types

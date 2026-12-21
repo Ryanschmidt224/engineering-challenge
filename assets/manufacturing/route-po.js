@@ -115,7 +115,7 @@ function metadata(draft, team) {
   const ref = field("Vendor reference", draft.reference);
   ref.oninput = () => (draft.reference = ref.value);
   const root = group(
-    labeled("Buyer", person),
+    ...(featureVisibility().team ? [labeled("Buyer", person)] : []),
     labeled("Requested delivery", date),
     labeled("Vendor reference", ref),
   );
@@ -365,7 +365,8 @@ function orderSheet(root, source, order, receiving) {
     body.append(tr);
   }
   row("Vendor", order?.vendor || source.vendor);
-  row("Buyer", order?.buyer || source.buyer || "Unassigned");
+  if (featureVisibility().team)
+    row("Buyer", order?.buyer || source.buyer || "Unassigned");
   if (order?.expectedDate) row("Requested delivery", order.expectedDate);
   if (order?.reference) row("Vendor reference", order.reference);
   row(
@@ -436,7 +437,7 @@ function orderView(
     root.append(
       spread(
         group(
-          node("strong", order.buyer),
+          ...(featureVisibility().team ? [node("strong", order.buyer)] : []),
           muted(order.expectedDate ? "Requested · " + order.expectedDate : ""),
         ),
         link(order, true),
@@ -760,7 +761,7 @@ export function renderRoutePO(container, context) {
         spread(
           group(
             node("strong", draft.number + " · Draft"),
-            muted(draft.buyer),
+            ...(featureVisibility().team ? [muted(draft.buyer)] : []),
             muted(quantities(draft.lines)),
             node("strong", usd(orderAmount(draft.lines))),
           ),

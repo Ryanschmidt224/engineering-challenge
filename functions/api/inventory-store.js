@@ -11,9 +11,13 @@ import {
 import { ownerWrites, guardOwnerDirectory } from "./inventory-owners.js";
 import { draftPurchases, projectedBefore } from "./purchase-replenishment.js";
 import { draftOutsideOrders } from "./outside-purchasing.js";
-import { readWebsiteSettings } from "./website-settings.js";
-import { visibleFeatures } from "../../assets/website-settings-model.js";
-import { projectEngineSchemaReady } from "./project-engine-migrations.js";
+import { workspaceFeatures } from "./workspace-features.js";
+import { guardTracking } from "./track-parts.js";
+import {
+  requireInventoryAction,
+  prepareInventoryAction,
+  guardInventoryEffects,
+} from "./inventory-features.js";
 import { reconcileDemand } from "./replenishment.js";
 import { reconcileMaterials } from "./work-materials.js";
 import { reconcileLocations } from "./stock-locations.js";
@@ -189,6 +193,8 @@ export async function commitInventory(db, identity, body, apply) {
       Error("Use the current inventory revision and a unique operation ID."),
       { status: 400 },
     );
+  const features = await workspaceFeatures(db);
+  requireInventoryAction(features, identity, command);
   if (!(await installed(db))) {
     if (!identity.admin)
       throw Object.assign(Error("Order unavailable."), { status: 404 });
@@ -241,7 +247,11 @@ export async function commitInventory(db, identity, body, apply) {
     if (retry) return retry;
     throw unavailable();
   }
-  const before = projectedBefore(data);
+  const automate =
+    features.inventory &&
+    features.automation &&
+    command.action !== "startTracking";
+  const before = automate ? projectedBefore(data) : new Map();
   const snapshot = new Map(
     kinds.flatMap((kind) =>
       data[kind].map((entry) => [kind + entry.id, JSON.stringify(entry)]),
@@ -256,7 +266,11 @@ export async function commitInventory(db, identity, body, apply) {
   const gateValues = [ownerId, operationId, attempt];
   let result, sync;
   try {
-    result = { ...(await apply(data, command, now, revisions)), revision };
+    prepareInventoryAction(features, identity.directory, data, command);
+    result = {
+      ...(await apply(data, command, now, revisions, features)),
+      revision,
+    };
     const actor = {
       actorName:
         identity.directory?.people?.find((p) => p.id === identity.personId)
@@ -271,40 +285,33 @@ export async function commitInventory(db, identity, body, apply) {
         revisions.set(batch.projectId, batch.sourceRevision);
     }
     await guardWork(db, identity, data, command, result, snapshot, revisions);
-    await reconcileDemand(
-      db,
-      identity,
-      data,
-      command,
-      result,
-      now,
-      revisions,
-      before,
-    );
-    if (
-      result.workOrderId ||
-      result.releasedWorkOrderIds?.length ||
-      result.outsideApproval ||
-      data.items.some((item) => item.purchaseQty > 0)
-    ) {
-      const features = visibleFeatures(
-        (await projectEngineSchemaReady(db))
-          ? await readWebsiteSettings(db)
-          : null,
+    if (automate && features.production) {
+      await reconcileDemand(
+        db,
+        identity,
+        data,
+        command,
+        result,
+        now,
+        revisions,
+        before,
+        features,
       );
-      if (features.purchasing) {
-        if (features.inventory)
-          await draftPurchases(
-            db,
-            identity,
-            data,
-            command,
-            result,
-            now,
-            revisions,
-            before,
-            snapshot,
-          );
+    }
+    if (automate && features.purchasing) {
+      await draftPurchases(
+        db,
+        identity,
+        data,
+        command,
+        result,
+        now,
+        revisions,
+        before,
+        snapshot,
+        features,
+      );
+      if (features.production)
         await draftOutsideOrders(
           db,
           identity,
@@ -314,10 +321,10 @@ export async function commitInventory(db, identity, body, apply) {
           now,
           revisions,
           snapshot,
+          features,
         );
-      }
-      delete result.outsideApproval;
     }
+    delete result.outsideApproval;
     sync = await routeSync(
       db,
       identity,
@@ -329,8 +336,16 @@ export async function commitInventory(db, identity, body, apply) {
       snapshot,
       revisions,
     );
+    // A service PO can advance a linked job during route synchronization.
+    guardInventoryEffects(features, data, snapshot);
     guardPartKeys(sync, ownerId, data, snapshot);
     guardWorkshopOwner(sync, ownerId, command);
+    guardTracking(sync, command);
+    if (features.revision) {
+      sync.guard +=
+        " AND (SELECT revision FROM website_settings WHERE id='global')=?";
+      sync.values.push(features.revision);
+    }
     sync.guard += ownerGuard.guard;
     sync.values.push(...ownerGuard.values);
   } catch (error) {

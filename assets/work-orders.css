@@ -10,6 +10,12 @@
 .wo-setup .mfg-ruler {
   grid-template-columns: clamp(2.1rem, 6%, 4rem) minmax(0, 1.6fr) minmax(0, 1fr);
 }
+.mfg-chain.wo-solo .mfg-action,
+.mfg-chain.wo-solo .mfg-ruler {
+  grid-template-columns:
+    clamp(2.1rem, 6%, 4rem) minmax(0, 1.5fr) minmax(0, 1fr)
+    minmax(0, 1fr);
+}
 .wo-setup .mfg-chain span:last-child {
   display: block;
 }
@@ -83,6 +89,12 @@
   text-decoration: none;
   white-space: normal;
 }
+.wo-rows.wo-solo .wo-head,
+.wo-rows.wo-solo .wo-row.mfg-action {
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1.9fr)
+    minmax(0, 1.45fr);
+}
 .wo-rows .wo-head {
   background: var(--color-surface-raised);
   font-weight: 600;
@@ -126,7 +138,8 @@
   .wo-rows .wo-head {
     display: none;
   }
-  .wo-rows .wo-row.mfg-action {
+  .wo-rows .wo-row.mfg-action,
+  .wo-rows.wo-solo .wo-row.mfg-action {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0.4rem 0.7rem;
     gap: 0.15rem 0.5rem;

@@ -166,6 +166,7 @@ export async function savePortal(db, ctx, body, mutate) {
         SELECT 1 FROM inventory_records WHERE owner_id=? AND kind='orders' AND id=? AND payload=?
       ) AND COALESCE((SELECT revision FROM vendor_portals WHERE owner_id=? AND order_id=?),'')=?
       AND (?=1 OR EXISTS(SELECT 1 FROM vendor_portals WHERE owner_id=? AND order_id=? AND access_hash=? AND expires_at>?))
+      ${ctx.settingsRevision ? "AND (SELECT revision FROM website_settings WHERE id='global')=?" : ""}
       ON CONFLICT DO NOTHING`,
       ownerId,
       order.id,
@@ -185,6 +186,7 @@ export async function savePortal(db, ctx, body, mutate) {
       order.id,
       before,
       new Date().toISOString(),
+      ...(ctx.settingsRevision ? [ctx.settingsRevision] : []),
     ),
     statement(
       db,

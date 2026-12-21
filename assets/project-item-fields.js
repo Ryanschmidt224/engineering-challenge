@@ -1,3 +1,4 @@
+import { featureVisibility } from "./feature-visibility.js";
 import { costEditor } from "./cost-editor.js";
 import { recordedPrice } from "./cost-model.js";
 import { node, field } from "./workshop-ui.js";
@@ -24,26 +25,27 @@ export function fieldHelp(row, label, text) {
 }
 export function purchaseFields(fields) {
   const area = node("div");
-  for (const [key, label, type] of [
-    ["vendor", "Outside vendor", "text"],
-    ["supplier_number", "Supplier part number", "text"],
-    ["order_url", "Order website", "url"],
-  ]) {
-    const row = field(
-      label,
-      fields[key] ?? "",
-      (value) => {
-        if (value === null || value === "") delete fields[key];
-        else fields[key] = value;
-      },
-      { type },
-    );
-    if (type === "number") {
-      row.querySelector("input").min = key === "package_quantity" ? "1" : "0";
+  if (featureVisibility().purchasing)
+    for (const [key, label, type] of [
+      ["vendor", "Outside vendor", "text"],
+      ["supplier_number", "Supplier part number", "text"],
+      ["order_url", "Order website", "url"],
+    ]) {
+      const row = field(
+        label,
+        fields[key] ?? "",
+        (value) => {
+          if (value === null || value === "") delete fields[key];
+          else fields[key] = value;
+        },
+        { type },
+      );
+      if (type === "number") {
+        row.querySelector("input").min = key === "package_quantity" ? "1" : "0";
+      }
+      row.dataset.purchaseSupplier = "true";
+      area.append(row);
     }
-    row.dataset.purchaseSupplier = "true";
-    area.append(row);
-  }
   area.append(
     costEditor(fields.cost || recordedPrice({ fields }), (cost) => {
       fields.cost = cost;
