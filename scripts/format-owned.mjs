@@ -3,6 +3,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/directory-layout.js",
+  "functions/api/directory-layout.js",
+  "tests/directory-layout.test.mjs",
+  "tests/browser-directory-layout.spec.mjs",
   "assets/catalog-column-order.js",
   "assets/catalog-columns.js",
   "assets/project-columns.js",

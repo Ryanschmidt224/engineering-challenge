@@ -112,6 +112,24 @@ export function catalogView({
     resize(width + (event.key === "ArrowLeft" ? 2 : -2));
     remember();
   };
+  function restore(layout) {
+    if (!layout) return;
+    mode.select.value = layout.view || "details";
+    thumbs.input.checked = layout.thumbnails !== false;
+    grouped.input.checked = !!layout.grouped;
+    pane.input.checked =
+      layout.preview ?? matchMedia("(min-width: 1050px)").matches;
+    resize(layout.width ?? 28);
+  }
+  function layout() {
+    return {
+      view: mode.select.value,
+      thumbnails: thumbs.input.checked,
+      grouped: grouped.input.checked,
+      preview: pane.input.checked,
+      width,
+    };
+  }
   function closePreview() {
     pane.input.checked = false;
     updatePreview();
@@ -205,14 +223,10 @@ export function catalogView({
     get tiles() {
       return mode.select.value === "tiles";
     },
+    restore,
+    layout,
     settings() {
-      return {
-        thumbnails: thumbs.input.checked,
-        grouped: grouped.input.checked,
-        preview: pane.input.checked,
-        width,
-        selected,
-      };
+      return { ...layout(), selected };
     },
     start() {
       cards.clear();

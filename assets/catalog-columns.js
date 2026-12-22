@@ -42,6 +42,19 @@ export function fieldChoices(
   sync();
 }
 
+// Focus alone leaves a partially visible header clipped. Scroll only the
+// table, and keep the divider visible even for an oversized column.
+export function revealColumn(viewport, element) {
+  const bounds = viewport.getBoundingClientRect();
+  const left = bounds.left + viewport.clientLeft;
+  const width = Math.min(bounds.width, viewport.clientWidth);
+  const box = element.getBoundingClientRect();
+  const right = box.right - left - width;
+  if (right > 0) viewport.scrollLeft += Math.ceil(right);
+  else if (box.left < left && box.width <= width)
+    viewport.scrollLeft -= Math.ceil(left - box.left);
+}
+
 // Each directory supplies field metrics. Keep saved widths on the field even
 // when a user moves, hides or restores it, or changes the preview pane width.
 export function catalogSizing(
@@ -79,6 +92,47 @@ export function catalogSizing(
       handles[i].setAttribute("aria-valuetext", n + " pixels");
     }
   }
+  const available = () =>
+    Math.min(
+      viewport.clientWidth,
+      Math.floor(viewport.getBoundingClientRect().width),
+    );
+
+  // Consume spare space in automatic columns before introducing overflow.
+  // Prefer columns after the pointer so the divider follows the cursor.
+  function makeRoom(next, index = -1) {
+    const width = available();
+    let excess = next.reduce((sum, n) => sum + n, 0) - width;
+    if (width < 640 || excess <= 0) return;
+    const room = next.map((n, i) => {
+      const key = keys[i];
+      if (index === i || Number.isFinite(prefs.widths[key])) return 0;
+      const floor = Math.max(
+        minimum(i),
+        Math.round((compact[key] ?? widths[key]) * 0.8),
+      );
+      return Math.max(0, n - floor);
+    });
+    function shrink(start, end) {
+      let total = room.slice(start, end).reduce((sum, n) => sum + n, 0);
+      for (let i = start; i < end && total && excess; i++) {
+        const amount = Math.min(
+          room[i],
+          Math.round((excess * room[i]) / total),
+        );
+        next[i] -= amount;
+        excess -= amount;
+        total -= room[i];
+      }
+    }
+    shrink(index + 1, keys.length);
+    if (index > 0) shrink(0, index);
+  }
+  function resize(next, index) {
+    makeRoom(next, index);
+    apply(next);
+    revealColumn(viewport, handles[index]);
+  }
   function layout() {
     if (drag || !keys.length) return;
     const small = viewport.clientWidth < 640;
@@ -93,7 +147,8 @@ export function catalogSizing(
             ? (compact[k] ?? widths[k])
             : widths[k],
     );
-    let extra = viewport.clientWidth - next.reduce((n, w) => n + w, 0);
+    makeRoom(next);
+    let extra = available() - next.reduce((n, w) => n + w, 0);
     let space = next.reduce((n, w, i) => n + (auto[i] ? w : 0), 0);
     if (extra > 0 && space)
       next.forEach((w, i) => {
@@ -135,7 +190,8 @@ export function catalogSizing(
       }
       next[i] = prefs.widths[key] = clamp(width, i);
     }
-    apply(next);
+    if (indices.length === 1) resize(next, indices[0]);
+    else apply(next);
     save();
   }
   function handle(key, title, index) {
@@ -164,7 +220,7 @@ export function catalogSizing(
         next[index] + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 16),
         index,
       );
-      apply(next);
+      resize(next, index);
       save();
     };
     grip.onpointerdown = (e) => {
@@ -172,12 +228,13 @@ export function catalogSizing(
       e.preventDefault();
       drag = true;
       const start = sizes.slice();
+      const scroll = viewport.scrollLeft;
       grip.classList.add("item-resizing");
       grip.setPointerCapture(e.pointerId);
       function update(event) {
         const next = start.slice();
         next[index] = clamp(start[index] + event.clientX - e.clientX, index);
-        apply(next);
+        resize(next, index);
       }
       function finish(event) {
         if (event && event.pointerId !== e.pointerId) return;
@@ -195,7 +252,10 @@ export function catalogSizing(
           update(event);
           prefs.widths[key] = sizes[index];
           save();
-        } else apply(start);
+        } else {
+          apply(start);
+          viewport.scrollLeft = scroll;
+        }
       }
       function escape(event) {
         if (event.key === "Escape") finish();

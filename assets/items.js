@@ -3,6 +3,7 @@ import { createBulkOwners } from "./bulk-owners.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { trackingReview } from "./track-parts.js";
 import { itemPreferences } from "./item-preferences.js";
+import { loadDirectoryLayout } from "./directory-layout.js";
 import "./team-client.js";
 import {
   attachItemContext,
@@ -61,11 +62,22 @@ const { button } = window.BSUI,
     },
   });
 
-const view = partsView(list, () => render(loadedCount()));
-const prefs = itemPreferences(filter, () => {
-  setupTable(new URLSearchParams(location.search));
-  render(loadedCount());
-});
+let layout;
+function rememberLayout() {
+  layout?.remember(
+    { ...view.layout(), columns: prefs.layout() },
+    prefs.customColumns,
+  );
+}
+const view = partsView(list, () => render(loadedCount()), rememberLayout);
+const prefs = itemPreferences(
+  filter,
+  () => {
+    setupTable(new URLSearchParams(location.search));
+    render(loadedCount());
+  },
+  rememberLayout,
+);
 let inventory,
   people = [],
   table,
@@ -243,14 +255,17 @@ async function load() {
   ];
   for (const control of controls) control.disabled = true;
   try {
-    const result = await requestResult(
-      endpoint,
-      { cache: "no-store" },
-      {
-        valid: (value) =>
-          Array.isArray(value?.items) && Array.isArray(value.projects),
-      },
-    );
+    const [result, account] = await Promise.all([
+      requestResult(
+        endpoint,
+        { cache: "no-store" },
+        {
+          valid: (value) =>
+            Array.isArray(value?.items) && Array.isArray(value.projects),
+        },
+      ),
+      layout || loadDirectoryLayout("parts"),
+    ]);
     const visible = result.visibility || {
       ...featureVisibility(),
       inventory: result.inventoryVisible !== false,
@@ -262,6 +277,12 @@ async function load() {
           }))
         : null;
     if (id !== loadId) return false;
+    if (!layout) {
+      layout = account;
+      view.restore(layout.initial);
+      prefs.restore(layout.initial);
+      error.before(layout.notice);
+    }
     features = visible;
     inventory = state?.problem ? null : state;
     if (state?.problem) {
