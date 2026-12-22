@@ -37,32 +37,32 @@ function rowsFor(bits, items, referenceOnly) {
   const numbers = new Map();
   const sheets = [];
   for (const item of items) {
-    if (item.archived || (!item.projectId && !item.productId)) continue;
-    const number = item.projectId ? item.part_number || "" : item.mpn || "";
-    const key = number.trim().toLowerCase();
-    const href = itemURL(item);
-    const isDocument = item.kind === "document";
     if (
-      item.projectId &&
-      !isDocument &&
-      item.kind !== "code" &&
-      key &&
-      !item.numberConflict
-    ) {
-      numbers.set(
-        key,
-        numbers.has(key) ? null : { href, number, name: item.name },
-      );
+      item.archived ||
+      item.kind === "code" ||
+      (!item.projectId && !item.productId)
+    )
+      continue;
+    const number = item.projectId ? item.part_number || "" : item.mpn || "";
+    const isDocument = item.kind === "document";
+    // Parts and assemblies only provide shortcuts for mentions in lessons.
+    if (item.projectId && !isDocument) {
+      if (referenceOnly || item.numberConflict) continue;
+      const key = number.trim().toLowerCase();
+      if (key)
+        numbers.set(
+          key,
+          numbers.has(key)
+            ? null
+            : { href: itemURL(item), number, name: item.name },
+        );
+      continue;
     }
-    if (item.kind === "code") continue;
+    const href = itemURL(item);
     const v = item.variant;
     sheets.push({
       title: item.name,
-      type: isDocument
-        ? "Document"
-        : item.projectId
-          ? "Part reference"
-          : "Workshop",
+      type: isDocument ? "Document" : "Workshop",
       href,
       parts: number
         ? [{ number: item.projectId ? number : "MPN " + number, href }]
@@ -135,7 +135,7 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
   const search = el("input", "", "ui-control");
   search.type = "search";
   search.placeholder = referenceOnly
-    ? "Search references or part number…"
+    ? "Search references…"
     : "Search title, notes or part number…";
   search.setAttribute(
     "aria-label",
@@ -163,7 +163,7 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
   for (const name of [
     "Title",
     "Type",
-    "Related part",
+    referenceOnly ? "Number" : "Related part",
     ...(!referenceOnly ? ["Updated"] : []),
   ]) {
     const th = el("th", name);
@@ -271,6 +271,10 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
   }
   render();
   if (!referenceOnly) void load("/api/lessons-learned", "bits", "lessons");
-  void load("/api/project-engine/library", "items", "part references");
+  void load(
+    "/api/project-engine/library",
+    "items",
+    "documents and Workshop products",
+  );
   return search;
 }
