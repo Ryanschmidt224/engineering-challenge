@@ -183,71 +183,6 @@
   text-overflow: ellipsis;
   white-space: normal;
 }
-#items-table .item-divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  width: 14px;
-  cursor: col-resize;
-  user-select: none;
-  touch-action: none;
-  outline-offset: -2px;
-}
-.item-divider::after {
-  content: "";
-  position: absolute;
-  top: 23%;
-  bottom: 23%;
-  right: 4px;
-  width: 2px;
-  background: var(--color-border-strong);
-}
-.item-divider:is(:hover, :focus-visible, .item-resizing)::after {
-  background: var(--color-accent);
-  width: 3px;
-  top: 0;
-  bottom: 0;
-}
-.item-options {
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--color-border);
-  background-color: var(--color-surface-raised);
-}
-.item-options-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
-  margin-block: var(--space-3);
-  gap: var(--space-2);
-}
-.item-options-choices .checkbox {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 2rem;
-}
-.item-options-choices input {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0;
-  accent-color: var(--color-accent);
-}
-.item-options-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: end;
-  margin-left: auto;
-  gap: var(--space-2);
-}
-.item-options-actions .muted {
-  margin-right: auto;
-  font-size: var(--text-small);
-}
-.item-options-actions :is([aria-expanded="true"], [aria-pressed="true"]) {
-  background: var(--color-accent-soft);
-  border-color: var(--color-accent);
-}
 #items-owner {
   width: 14rem;
 }
@@ -465,18 +400,8 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .item-options-choices {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    font-size: var(--text-small);
-  }
   .items-panel .ui-directory-toolbar .item-options-actions {
     gap: var(--space-1);
-  }
-  .item-options-actions .ui-button {
-    padding-inline: var(--space-2);
-  }
-  .item-options-choices label {
-    overflow-wrap: anywhere;
   }
 }
 

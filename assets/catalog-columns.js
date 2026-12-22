@@ -1,0 +1,232 @@
+import { checkbox } from "./workshop-ui.js";
+
+// With tabular numbers the computed font shorthand can be empty. Canvas
+// would silently measure at its default 10px instead of the displayed size.
+function measuredFont(element) {
+  const style = getComputedStyle(element);
+  return [
+    style.fontStyle,
+    style.fontWeight,
+    style.fontSize,
+    style.fontFamily,
+  ].join(" ");
+}
+
+// A directory must keep at least one visible link to the underlying record.
+export function fieldChoices(
+  target,
+  fields,
+  selected,
+  onChange,
+  identity = [],
+) {
+  const inputs = new Map();
+  const sync = () => {
+    const visible = identity.filter((key) => selected.has(key));
+    for (const key of identity)
+      inputs.get(key).disabled = visible.length === 1 && visible[0] === key;
+  };
+  target.replaceChildren();
+  for (const [key, label] of fields) {
+    const option = checkbox(label, selected.has(key), (enabled) => {
+      if (enabled) selected.add(key);
+      else selected.delete(key);
+      sync();
+      onChange(key);
+    });
+    const input = option.querySelector("input");
+    input.dataset.field = key;
+    inputs.set(key, input);
+    target.append(option);
+  }
+  sync();
+}
+
+// Each directory supplies field metrics. Keep saved widths on the field even
+// when a user moves, hides or restores it, or changes the preview pane width.
+export function catalogSizing(
+  table,
+  prefs,
+  save,
+  {
+    viewport = table.parentElement,
+    widths,
+    compact = {},
+    numberKey,
+    minWidth = () => 68,
+    cellWidth,
+  },
+) {
+  const group = document.createElement("colgroup");
+  table.prepend(group);
+  let keys = [],
+    handles = [],
+    sizes = [],
+    drag = false;
+  const minimum = (i) => minWidth(keys[i], i, keys);
+  const clamp = (n, i) => Math.max(minimum(i), Math.min(1600, Math.round(n)));
+  function apply(next) {
+    sizes = next;
+    table.style.width = next.reduce((n, w) => n + w, 0) + "px";
+    table.dataset.pin = String(
+      !!numberKey &&
+        keys[0] === numberKey &&
+        next[0] < viewport.clientWidth * 0.55,
+    );
+    for (const [i, n] of next.entries()) {
+      group.children[i].style.width = n + "px";
+      handles[i].setAttribute("aria-valuenow", n);
+      handles[i].setAttribute("aria-valuetext", n + " pixels");
+    }
+  }
+  function layout() {
+    if (drag || !keys.length) return;
+    const small = viewport.clientWidth < 640;
+    const compressed = !small && viewport.clientWidth < 1260;
+    const auto = keys.map((k) => !Number.isFinite(prefs.widths[k]));
+    const next = keys.map((k, i) =>
+      !auto[i]
+        ? clamp(prefs.widths[k], i)
+        : small && k === numberKey
+          ? 108
+          : compressed
+            ? (compact[k] ?? widths[k])
+            : widths[k],
+    );
+    let extra = viewport.clientWidth - next.reduce((n, w) => n + w, 0);
+    let space = next.reduce((n, w, i) => n + (auto[i] ? w : 0), 0);
+    if (extra > 0 && space)
+      next.forEach((w, i) => {
+        if (!auto[i]) return;
+        const addition = Math.round((extra * w) / space);
+        next[i] += addition;
+        extra -= addition;
+        space -= w;
+      });
+    apply(next);
+  }
+  // A fresh measure includes all loaded rows, unwrapped, plus the affordance
+  // for the column's icon, disclosure, selector, or assignment menu.
+  function fit(indices) {
+    const pen = document.createElement("canvas").getContext("2d");
+    const rows = Array.from(table.rows).filter(
+      (r) =>
+        r.cells.length === keys.length &&
+        r.cells[0]?.hasAttribute("data-field"),
+    );
+    if (!rows.length) return;
+    const next = sizes.slice();
+    for (const i of indices) {
+      const key = keys[i],
+        header = rows[0].cells[i];
+      pen.font = measuredFont(header.querySelector("button") || header);
+      let width = pen.measureText(header.textContent).width + 60;
+      if (rows.length > 1) {
+        const first = rows[1].cells[i];
+        pen.font = measuredFont(
+          first.querySelector("a, .project-catalog-link") || first,
+        );
+        for (let r = 1; r < rows.length; r++) {
+          const cell = rows[r].cells[i];
+          const photo = cell.querySelector(".project-row-photo");
+          const offset = photo ? photo.offsetWidth + 8 : 0;
+          width = Math.max(width, cellWidth(cell, key, pen) + offset);
+        }
+      }
+      next[i] = prefs.widths[key] = clamp(width, i);
+    }
+    apply(next);
+    save();
+  }
+  function handle(key, title, index) {
+    const grip = document.createElement("span");
+    grip.className = "item-divider";
+    grip.tabIndex = 0;
+    grip.setAttribute("role", "separator");
+    grip.setAttribute("aria-label", "Resize " + title + " column");
+    grip.setAttribute("aria-orientation", "vertical");
+    grip.setAttribute("aria-valuemin", minimum(index));
+    grip.setAttribute("aria-valuemax", "1600");
+    grip.title =
+      "Drag or use arrow keys to resize. Double-click or press Enter to fit.";
+    grip.ondblclick = () => fit([index]);
+    grip.onkeydown = (e) => {
+      if (drag) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        fit([index]);
+        return;
+      }
+      if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+      e.preventDefault();
+      const next = sizes.slice();
+      next[index] = prefs.widths[key] = clamp(
+        next[index] + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 16),
+        index,
+      );
+      apply(next);
+      save();
+    };
+    grip.onpointerdown = (e) => {
+      if (e.button !== 0 || !e.isPrimary || drag) return;
+      e.preventDefault();
+      drag = true;
+      const start = sizes.slice();
+      grip.classList.add("item-resizing");
+      grip.setPointerCapture(e.pointerId);
+      function update(event) {
+        const next = start.slice();
+        next[index] = clamp(start[index] + event.clientX - e.clientX, index);
+        apply(next);
+      }
+      function finish(event) {
+        if (event && event.pointerId !== e.pointerId) return;
+        document.removeEventListener("keydown", escape, true);
+        grip.onpointermove =
+          grip.onpointerup =
+          grip.onlostpointercapture =
+          grip.onpointercancel =
+            null;
+        if (grip.hasPointerCapture(e.pointerId))
+          grip.releasePointerCapture(e.pointerId);
+        grip.classList.remove("item-resizing");
+        drag = false;
+        if (event && event.clientX !== e.clientX) {
+          update(event);
+          prefs.widths[key] = sizes[index];
+          save();
+        } else apply(start);
+      }
+      function escape(event) {
+        if (event.key === "Escape") finish();
+      }
+      document.addEventListener("keydown", escape, true);
+      grip.onpointermove = update;
+      grip.onpointerup = finish;
+      grip.onpointercancel = grip.onlostpointercapture = () => finish();
+    };
+    return grip;
+  }
+  let previous = 0;
+  new ResizeObserver(() => {
+    if (previous !== viewport.clientWidth) {
+      previous = viewport.clientWidth;
+      layout();
+    }
+  }).observe(viewport);
+  return {
+    setup(columns) {
+      keys = columns.map(([key]) => key);
+      group.replaceChildren(...keys.map(() => document.createElement("col")));
+      handles = columns.map(([key, title], i) => {
+        const grip = handle(key, title, i);
+        table.tHead.rows[0].cells[i].append(grip);
+        return grip;
+      });
+      layout();
+    },
+    fitAll() {
+      fit(keys.map((_, i) => i));
+    },
+  };
+}

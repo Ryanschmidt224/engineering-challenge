@@ -6,19 +6,11 @@ import { catalogPhoto, catalogView } from "./catalog-view.js";
 import { ownerChoices } from "./website-settings-client.js";
 import { showProjectDeletion } from "./project-delete.js";
 import { projectCategories } from "./project-overview-model.js";
+import { projectColumns, projectFields } from "./project-columns.js";
 
-const metadataColumns = [
-  ["modified_at", "Date modified", "modified_asc", "modified_desc"],
-  ["created_at", "Date created", "oldest", "newest"],
-  ["size_bytes", "Size", "size_asc", "size_desc"],
-  ["part_qty", "Part qty", "qty_asc", "qty_desc"],
-];
-const columns = [
-  ["project_number", "Project number", "number_asc", "number_desc"],
-  ["name", "Project", "name_asc", "name_desc"],
-  ["category", "Category", "category_asc", "category_desc"],
-  ...metadataColumns,
-];
+const metadataColumns = projectFields.filter(([key]) =>
+  ["modified_at", "created_at", "size_bytes", "part_qty"].includes(key),
+);
 const hints = {
   size_bytes: "Uploaded files, excluding external links",
   part_qty:
@@ -52,11 +44,16 @@ const bytes = (size) => {
   return Number(size.toFixed(1)) + " " + units[i];
 };
 const headerSort = (sort) =>
-  columns.find(([, , up, down]) => [up, down].includes(sort));
+  projectFields.find(([, , up, down]) => [up, down].includes(sort));
 function sorted(rows, sort) {
   const [key, , , down] = headerSort(sort),
     direction = sort === down ? -1 : 1;
-  const value = key === "category" ? category : (p) => p[key];
+  const value =
+    key === "category"
+      ? category
+      : key === "description"
+        ? summary
+        : (p) => p[key] ?? "";
   return rows.sort((a, b) => {
     const x = value(a),
       y = value(b);
@@ -86,7 +83,11 @@ function photo(project, preview = false) {
     );
   return catalogPhoto(project.name, src, preview, "No project photo");
 }
+const summary = (p) => p.description || p.short_summary || "";
 function description(project, key, full = false) {
+  if (key === "owner_name" || key === "prefix") return project[key] || "—";
+  if (key === "description") return summary(project) || "—";
+  if (key === "unique_parts") return qty.format(project.unique_parts);
   if (key === "part_qty")
     return (
       qty.format(project.part_qty) +
@@ -97,19 +98,22 @@ function description(project, key, full = false) {
   const when = Date.parse(project[key]);
   return Number.isFinite(when) ? (full ? fullDate : date).format(when) : "—";
 }
-function metadata(p) {
+function metadata(p, fields) {
   const dl = node("dl");
-  if (featureVisibility().team)
+  if (!fields && featureVisibility().team)
     dl.append(node("dt", "Owner"), node("dd", p.owner_name));
   if (p.archived_at)
     dl.append(
       node("dt", "Archived"),
       node("dd", description(p, "archived_at", true)),
     );
-  for (const [key, label] of metadataColumns) {
+  for (const [key, label] of fields ?? metadataColumns) {
     const term = node("dt", label);
     if (hints[key]) term.title = hints[key];
-    dl.append(term, node("dd", description(p, key, true)));
+    dl.append(
+      term,
+      node("dd", description(p, key, !fields || key !== "part_qty")),
+    );
   }
   return dl;
 }
@@ -129,6 +133,7 @@ export function projectCatalog(ctx, projects, create = null) {
   try {
     saved = JSON.parse(localStorage.getItem(preferenceKey));
   } catch {}
+  const savedSort = headerSort(saved?.sort);
   const root = node("section", "", "project-catalog"),
     toolbar = node("div", "", "ui-directory-toolbar"),
     search = node("input", "", "ui-control"),
@@ -156,21 +161,25 @@ export function projectCatalog(ctx, projects, create = null) {
     ),
     sort = select(
       "Project sort order",
-      columns.flatMap(([key, label, asc, desc]) => {
-        const text =
-          key === "name"
-            ? "Name"
-            : key === "modified_at"
-              ? "Modified"
-              : key === "created_at"
-                ? "Created"
-                : label;
-        return [
-          [asc, text + " ↑"],
-          [desc, text + " ↓"],
-        ];
-      }),
-      saved?.sort || "modified_desc",
+      projectFields
+        .filter(([key]) => team || key !== "owner_name")
+        .flatMap(([key, label, asc, desc]) => {
+          const text =
+            key === "name"
+              ? "Name"
+              : key === "modified_at"
+                ? "Modified"
+                : key === "created_at"
+                  ? "Created"
+                  : label;
+          return [
+            [asc, text + " ↑"],
+            [desc, text + " ↓"],
+          ];
+        }),
+      savedSort && (team || savedSort[0] !== "owner_name")
+        ? saved.sort
+        : "modified_desc",
     ),
     list = node("div", "", "project-catalog-list"),
     status = node("span", "", "muted"),
@@ -185,9 +194,21 @@ export function projectCatalog(ctx, projects, create = null) {
       remember,
       render,
     });
+  const table = node("table");
+  table.setAttribute("aria-label", "Projects");
+  const layout = projectColumns({
+    list,
+    table,
+    team,
+    saved: saved?.columns,
+    render,
+    remember,
+  });
+  const head = table.createTHead().insertRow();
+  const body = table.createTBody();
   root.dataset.projectCatalog = "";
   search.type = "search";
-  search.placeholder = "Search projects…";
+  search.placeholder = "Search…";
   search.setAttribute("aria-label", "Search projects");
   if (typeof saved?.q === "string") search.value = saved.q;
   sort.title = "Sort by";
@@ -199,6 +220,7 @@ export function projectCatalog(ctx, projects, create = null) {
     filter,
     ...(team ? [owner] : []),
     sort,
+    layout.toggle,
     view.controls,
   );
   const clear = button(
@@ -211,7 +233,7 @@ export function projectCatalog(ctx, projects, create = null) {
     { variant: "quiet", small: true },
   );
   footer.append(status, clear);
-  root.append(toolbar, view.shell, footer);
+  root.append(toolbar, layout.panel, view.shell, footer);
 
   function remember() {
     try {
@@ -222,6 +244,7 @@ export function projectCatalog(ctx, projects, create = null) {
           owner: owner.value,
           category: filter.value,
           sort: sort.value,
+          columns: layout.settings(),
           ...view.settings(),
         }),
       );
@@ -234,6 +257,7 @@ export function projectCatalog(ctx, projects, create = null) {
   function openButton(project, label) {
     const action = button(label, () => open(project), { variant: "quiet" });
     action.classList.add("project-catalog-link");
+    action.title = title(project);
     return action;
   }
   function numberLine(number, caption) {
@@ -256,8 +280,7 @@ export function projectCatalog(ctx, projects, create = null) {
       numberLine(number, category(project)),
       metadata(project),
     );
-    const summary = project.description || project.short_summary;
-    if (summary) details.append(node("p", summary));
+    if (summary(project)) details.append(node("p", summary(project)));
     details.append(
       button(
         project.deletion_state ? "Review deletion" : "Open project",
@@ -267,33 +290,48 @@ export function projectCatalog(ctx, projects, create = null) {
     );
     return [photo(project, true), details];
   }
-  function addCard(project, container, tile) {
+  function addCard(project, container, tile, columns, shown) {
     const card = node(tile ? "article" : "tr", "", "ui-project-card"),
       main = node("div", "", "project-catalog-project"),
       info = node("div"),
-      link = openButton(project, project.name),
-      number = openButton(project, projectNumber(project));
+      link = shown.has("name") ? openButton(project, project.name) : null,
+      number = shown.has("project_number")
+        ? openButton(project, projectNumber(project))
+        : null;
     card.dataset.catalogId = project.id;
-    link.setAttribute("aria-label", "Open " + title(project));
     if (view.thumbnails) main.append(photo(project));
-    info.append(link);
-    if (team) info.append(numberLine(tile ? number : null, project.owner_name));
-    else if (tile) info.append(number);
-    if (project.deletion_state) info.prepend(node("strong", "Deleting — "));
+    if (project.deletion_state) info.append(node("strong", "Deleting — "));
+    if (link) {
+      link.setAttribute("aria-label", "Open " + title(project));
+      info.append(link);
+    }
+    if (!link) info.append(number);
+    if (layout.showOwnerCaption)
+      info.append(numberLine(tile && link ? number : null, project.owner_name));
+    else if (tile && link && number) info.append(number);
     main.append(info);
-    if (tile)
-      card.append(
-        main,
-        node("span", category(project), "muted"),
-        metadata(project),
+    if (tile) {
+      card.append(main);
+      if (shown.has("category"))
+        card.append(node("span", category(project), "muted"));
+      const extra = columns.filter(
+        ([key]) => !["project_number", "name", "category"].includes(key),
       );
-    else {
+      if (extra.length || project.archived_at)
+        card.append(metadata(project, extra));
+    } else {
       for (const [key] of columns) {
         const td = card.insertCell();
-        if (key === "name") td.append(main);
+        td.dataset.field = key;
+        if (key === "name" || (key === "project_number" && !link))
+          td.append(main);
         else if (key === "project_number") td.append(number);
-        else td.textContent = description(project, key);
-        if (key.endsWith("_at")) td.title = description(project, key, true);
+        else {
+          td.textContent = description(project, key);
+          td.title = key.endsWith("_at")
+            ? description(project, key, true)
+            : td.textContent;
+        }
       }
     }
     view.register(project.id, {
@@ -305,14 +343,15 @@ export function projectCatalog(ctx, projects, create = null) {
     });
     container.append(card);
   }
-  function createTable() {
-    const table = node("table"),
-      head = table.createTHead().insertRow();
-    table.setAttribute("aria-label", "Projects");
+  function createTable(columns) {
+    head.replaceChildren();
+    body.replaceChildren();
     for (const [key, label, up, down] of columns) {
       const th = node("th"),
         current = [up, down].includes(sort.value);
       th.scope = "col";
+      th.dataset.field = key;
+      th.setAttribute("aria-label", label);
       if (current)
         th.setAttribute(
           "aria-sort",
@@ -325,7 +364,14 @@ export function projectCatalog(ctx, projects, create = null) {
             ? sort.value === up
               ? down
               : up
-            : ["project_number", "name", "category"].includes(key)
+            : [
+                  "project_number",
+                  "name",
+                  "category",
+                  "owner_name",
+                  "description",
+                  "prefix",
+                ].includes(key)
               ? up
               : down;
           const left = list.scrollLeft;
@@ -337,12 +383,15 @@ export function projectCatalog(ctx, projects, create = null) {
         },
         { variant: "quiet" },
       );
-      if (hints[key]) action.title = hints[key];
+      action.replaceChildren(node("span", label));
+      action.title =
+        (hints[key] || label) + " · Click to sort. Drag to reorder.";
       th.append(action);
       head.append(th);
     }
     list.append(table);
-    return table.createTBody();
+    layout.attach(head, columns);
+    return body;
   }
   function render() {
     const showingArchive = visibility.value === "archived",
@@ -366,6 +415,7 @@ export function projectCatalog(ctx, projects, create = null) {
         sort.value,
       ),
       tiles = view.tiles;
+    layout.update(tiles, results.length > 0);
     view.start();
     list.replaceChildren();
     clear.hidden = !(terms.length || (team && owner.value) || filter.value);
@@ -392,7 +442,9 @@ export function projectCatalog(ctx, projects, create = null) {
         ),
       );
     else {
-      const content = tiles ? list : createTable();
+      const columns = layout.selected();
+      const shown = new Set(columns.map(([key]) => key));
+      const content = tiles ? list : createTable(columns);
       const groups = view.grouped
         ? Map.groupBy(results, category)
         : new Map([["", results]]);
@@ -418,7 +470,7 @@ export function projectCatalog(ctx, projects, create = null) {
           heading.append(fold);
         }
         if (!view.collapsed.has(name))
-          for (const p of rows) addCard(p, content, tiles);
+          for (const p of rows) addCard(p, content, tiles, columns, shown);
       }
     }
     view.finish();

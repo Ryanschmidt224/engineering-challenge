@@ -1,7 +1,7 @@
 import { itemColumns, catalogOnly } from "./item-directory.js";
 import { itemSizing } from "./item-columns.js";
 import { revisionLetter } from "./project-presentation.js";
-import { checkbox } from "./workshop-ui.js";
+import { fieldChoices } from "./catalog-columns.js";
 const storage = "bs-parts-directory-v1";
 const criteria = [
   ["owner", "Engineering owner"],
@@ -100,33 +100,19 @@ export function itemPreferences(onFilter, onColumns) {
     find("qty-note").hidden = !features.inventory || !prefs.columns.has("qty");
   }
   function choices(id, fields) {
-    const target = find(id + "-choices");
-    const selected = prefs[id];
     const column = id === "columns";
-    target.replaceChildren();
-    const update = () => {
-      // Keep a link to the part and a keyboard focus target for Show more.
-      if (!column) return;
-      for (const key of ["number", "name"])
-        target.querySelector('[data-field="' + key + '"]').disabled =
-          selected.has(key) &&
-          !(selected.has("number") && selected.has("name"));
-    };
-    for (const [key, label] of fields) {
-      if (!available(key)) continue;
-      const option = checkbox(label, selected.has(key), (enabled) => {
-        if (enabled) selected.add(key);
-        else selected.delete(key);
+    fieldChoices(
+      find(id + "-choices"),
+      fields.filter(([key]) => available(key)),
+      prefs[id],
+      () => {
         sync();
         save();
-        update();
         if (column) onColumns();
         else onFilter();
-      });
-      option.querySelector("input").dataset.field = key;
-      target.append(option);
-    }
-    update();
+      },
+      column ? ["number", "name"] : [],
+    );
   }
   for (const [id, fields, defaults] of groups) {
     const btn = find(id),
