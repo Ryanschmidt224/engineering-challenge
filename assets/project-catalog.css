@@ -41,6 +41,76 @@
   height: 1rem;
   accent-color: var(--color-accent);
 }
+/* Shared by the Parts and Projects directories. */
+.item-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  cursor: col-resize;
+  user-select: none;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.item-divider::after {
+  content: "";
+  position: absolute;
+  top: 23%;
+  bottom: 23%;
+  right: 4px;
+  width: 2px;
+  background: var(--color-border-strong);
+}
+.item-divider:is(:hover, :focus-visible, .item-resizing)::after {
+  background: var(--color-accent);
+  width: 3px;
+  top: 0;
+  bottom: 0;
+}
+.item-options {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface-raised);
+}
+.item-options-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  margin-block: var(--space-3);
+  gap: var(--space-2);
+}
+.item-options-choices .checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+}
+.item-options-choices input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+.item-options-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  margin-left: auto;
+  gap: var(--space-2);
+}
+.item-options-actions .muted {
+  margin-right: auto;
+  font-size: var(--text-small);
+}
+.item-options-actions :is([aria-expanded="true"], [aria-pressed="true"]) {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+.project-catalog .ui-directory-toolbar [aria-expanded="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
 .project-catalog-footer {
   display: flex;
   align-items: center;
@@ -94,7 +164,8 @@
 }
 .project-catalog-list table {
   width: 100%;
-  min-width: 45rem;
+  table-layout: fixed;
+  border-collapse: separate;
   border-spacing: 0;
   text-align: left;
   font-variant-numeric: tabular-nums;
@@ -122,20 +193,39 @@
   padding: var(--space-2);
   color: var(--color-text);
 }
-.project-catalog-list thead th:first-child {
-  width: 1%;
+
+.project-catalog-list thead th button {
+  user-select: none;
+  touch-action: pan-y;
+  cursor: grab;
+  padding-block: var(--space-1);
+  padding-right: var(--space-4);
+  gap: var(--space-1);
+  outline-offset: -3px;
 }
-.project-catalog-list td:first-child {
-  white-space: nowrap;
+.project-catalog-list thead th button span {
+  white-space: normal;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-catalog-list thead th.catalog-moving button {
+  background: var(--color-accent-soft);
+  cursor: grabbing;
+}
+.project-catalog-list th.catalog-drop-before {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+.project-catalog-list th.catalog-drop-after {
+  box-shadow: inset -3px 0 var(--color-accent);
+}
+.project-catalog-list [data-field="project_number"] {
   font-weight: var(--font-semibold);
-}
-.project-catalog-list thead th:nth-child(2) {
-  width: 26%;
-  min-width: 11rem;
 }
 .project-catalog-list thead th button::after,
 .project-catalog-group::before {
   content: "";
+  flex: none;
   width: 0.35rem;
   height: 0.35rem;
   border: solid currentColor;
@@ -158,14 +248,26 @@
 .project-catalog-list td {
   padding: var(--space-2);
   border-top: 1px solid var(--color-border);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.project-catalog-list td:nth-last-child(-n + 2) {
+.project-catalog-list
+  td:is(
+    [data-field="size_bytes"],
+    [data-field="part_qty"],
+    [data-field="unique_parts"]
+  ) {
   text-align: right;
   white-space: nowrap;
 }
 .project-catalog-list
-  th:nth-last-child(-n + 2)
-  button:not(.project-catalog-group) {
+  th:is(
+    [data-field="size_bytes"],
+    [data-field="part_qty"],
+    [data-field="unique_parts"]
+  )
+  button {
   justify-content: flex-end;
 }
 .project-catalog-list .ui-project-card {
@@ -205,9 +307,21 @@
 .project-catalog-project > div > .project-catalog-link {
   font-size: var(--text-body);
 }
-td:first-child > .project-catalog-link {
-  width: 100%;
+.project-catalog-list .project-catalog-project > div {
+  min-width: 0;
+}
+.project-catalog-list td :is(.project-catalog-link, .muted) {
+  display: block;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   white-space: nowrap;
+}
+.project-catalog-list .project-catalog-project > .project-row-photo {
+  max-width: 38%;
+}
+.project-catalog-list article .project-catalog-project > .project-row-photo {
+  max-width: 100%;
 }
 .project-row-photo,
 .project-preview-photo {
@@ -348,12 +462,18 @@ td:first-child > .project-catalog-link {
   .project-catalog .ui-directory-toolbar :is(.ui-button, .ui-control) {
     padding-inline: var(--space-1);
   }
+  .project-catalog .ui-directory-toolbar [type="search"] {
+    min-width: 4.5rem;
+    flex-basis: 4.5rem;
+  }
   .project-catalog .ui-directory-toolbar > select {
     field-sizing: content;
+    text-overflow: ellipsis;
     max-width: 8rem;
   }
   .project-catalog-view {
-    gap: var(--space-2);
+    padding-inline-start: 0;
+    gap: var(--space-1);
   }
 }
 @media (max-width: 900px) {
@@ -391,7 +511,14 @@ td:first-child > .project-catalog-link {
     min-height: var(--control-height);
     flex: 1 1 45%;
   }
-  .project-catalog-list table {
-    width: 45rem;
+  .item-options-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: var(--text-small);
+  }
+  .item-options-actions .ui-button {
+    padding-inline: var(--space-2);
+  }
+  .item-options-choices label {
+    overflow-wrap: anywhere;
   }
 }

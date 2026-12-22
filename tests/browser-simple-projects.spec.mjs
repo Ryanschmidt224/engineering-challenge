@@ -41,6 +41,11 @@ test("a new notebook can create projects and development tests without assigning
   await expect(button(page, "New project")).toBeEnabled();
   const filter = field(page, "Filter projects by owner");
   await expect(filter).toHaveCount(0);
+  await button(page, "Columns").click();
+  const columns = page.getByRole("group", { name: "Show columns" });
+  await expect(field(columns, "Owner")).toHaveCount(0);
+  await expect(button(columns, "Fit all")).toBeDisabled();
+  await button(columns, "Done").click();
   await button(page, "New project").click();
   await expect(field(page, "Project owner")).toHaveCount(0);
   await field(page, "Project name").fill("Work stand");
