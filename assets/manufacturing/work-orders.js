@@ -292,9 +292,17 @@ export function workOrderSection({
       );
       return;
     }
+    if (item.is_assembly && !featureVisibility().inventory) {
+      problem(
+        Error(
+          "Turn on Show inventory in Website settings to issue components and receive finished assemblies.",
+        ),
+      );
+      return;
+    }
     editing = true;
     const form = edit(node("form", "", "wo-release"));
-    const pieces = occurrence.unit.toLowerCase() === "pcs";
+    const pieces = item.is_assembly || occurrence.unit.toLowerCase() === "pcs";
     const planned = pieces ? Math.ceil(shortage) : shortage;
     if (planned)
       form.append(
@@ -346,7 +354,15 @@ export function workOrderSection({
       describe();
       form.append(hint);
     }
-    if (!stock && featureVisibility().inventory) form.append(option);
+    if (item.is_assembly) {
+      form.append(
+        node(
+          "span",
+          "Releasing reserves the components on this assembly’s BOM. Issue them in Materials before advancing. Completion adds accepted assemblies to stock.",
+          "mfg-secondary",
+        ),
+      );
+    } else if (!stock && featureVisibility().inventory) form.append(option);
     if (design.holds.length) {
       const review = node("label");
       const accept = node("input");

@@ -63,6 +63,8 @@ export function advanceTask(
       expectedRevision: task.revision,
       operationId,
       ...(receipt?.good !== undefined && { good: receipt.good }),
+      ...(receipt?.inputs && { inputs: receipt.inputs }),
+      ...(receipt?.trace && { trace: receipt.trace }),
     });
   if (task.batchId)
     return request({

@@ -224,7 +224,7 @@ const productionSources = `WITH RECURSIVE
     LEFT JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
     LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
     LEFT JOIN engine_detached_parts detached ON detached.project_id=p.id AND detached.item_id=i.id
-    WHERE i.kind='part' AND i.is_assembly=0 AND (o.removed_at IS NULL OR detached.part_id IS NOT NULL)
+    WHERE i.kind='part' AND (o.removed_at IS NULL OR detached.part_id IS NOT NULL)
       AND (o.id IS NOT NULL OR (r.unit='pcs'
         AND EXISTS(SELECT 1 FROM engine_company_parts c WHERE c.storage_id=p.id AND c.item_id=i.id)
         AND NOT EXISTS(SELECT 1 FROM engine_occurrences x WHERE x.project_id=p.id AND x.item_id=i.id)))

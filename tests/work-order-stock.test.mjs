@@ -142,7 +142,7 @@ test("production quantities validate before posting and an active order protects
   assert.equal(item.archived, true);
 });
 
-test("only an active made part in this owner's project offers production planning", async (t) => {
+test("only active made parts and assemblies in this owner's project offer production planning", async (t) => {
   const db = new TestD1();
   t.after(() => db.close());
   await initializeProjectEngine(db);
@@ -172,7 +172,7 @@ test("only an active made part in this owner's project offers production plannin
   assert.equal(source.productionOccurrenceId, "child");
   assert.deepEqual(
     data.items.map((item) => item.made),
-    [true, false, false, false],
+    [true, false, true, false],
   );
   const forged = { ...purchased, made: true };
   await validateReorderSettings(db, "owner", data, forged);

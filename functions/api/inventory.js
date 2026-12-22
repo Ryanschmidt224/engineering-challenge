@@ -4,6 +4,7 @@ import { changeCustomerOrder } from "./customer-orders.js";
 import { purchaseNeeds } from "./purchase-replenishment.js";
 import { changeProductionSettings } from "./replenishment.js";
 import { changeMaterials } from "./work-materials.js";
+import { recordAssemblyEvent } from "./assembly-trace.js";
 import { transferStock } from "./stock-locations.js";
 import { projectDemand } from "./project-demand.js";
 import { supplyPlan } from "./supply-plan.js";
@@ -322,6 +323,8 @@ async function change(db, identity, body, fromTasks = false) {
           );
         case "workMaterial":
           return changeMaterials(state, command, team, now);
+        case "recordAssemblyEvent":
+          return recordAssemblyEvent(state, command, team, now);
         case "transferStock":
           return transferStock(state, command, team, now);
         case "decideWork":
@@ -473,13 +476,37 @@ export async function advanceWorkOrderTask(db, identity, body) {
       ...(action === "assign"
         ? { department: body.department, assigneeId: body.assigneeId }
         : action === "advanceWorkOrder"
-          ? { transition, ...(good !== undefined && { good }) }
+          ? {
+              transition,
+              ...(good !== undefined && { good }),
+              ...(transition === "complete" &&
+                body.trace !== undefined && { trace: body.trace }),
+              ...(transition === "issue" &&
+                body.inputs !== undefined && { inputs: body.inputs }),
+            }
           : {}),
       operationId,
       expectedRevision,
     },
-    (state, command, now, revisions, features) =>
-      applyWorkOrder(
+    (state, command, now, revisions, features) => {
+      // The task only exposes the pick list. Resolve each line against
+      // the same inventory revision without accepting stock IDs from it.
+      if (command.inputs !== undefined) {
+        const job = state.workOrders.find((row) => row.id === workOrderId);
+        const lines = job?.materials?.filter((line) => line.reserved > 0);
+        // Report missing evidence only after applyWorkOrder verifies
+        // the current assignee. Other accounts cannot probe the list size.
+        command.inputs =
+          job?.assembly &&
+          Array.isArray(command.inputs) &&
+          lines?.length === command.inputs.length
+            ? lines.map((line, index) => ({
+                ...command.inputs[index],
+                stockId: line.stockId,
+              }))
+            : null;
+      }
+      return applyWorkOrder(
         db,
         identity,
         state,
@@ -487,7 +514,8 @@ export async function advanceWorkOrderTask(db, identity, body) {
         { ...team, features },
         now,
         revisions,
-      ),
+      );
+    },
   );
   return {
     revision: result.revision,

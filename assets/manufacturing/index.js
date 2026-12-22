@@ -34,11 +34,7 @@ import {
 } from "./operations.js";
 
 export function manufacturingSection(ctx, item, occurrence, selection) {
-  if (
-    item.kind !== "part" ||
-    item.is_assembly ||
-    itemSupply(item, selection) !== "made"
-  )
+  if (item.kind !== "part" || itemSupply(item, selection) !== "made")
     return document.createDocumentFragment();
   // A placement's demand is not a default production quantity for the part.
   // Preserve saved estimates, reorder settings and work order quantities.
@@ -48,7 +44,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   const features = featureVisibility();
   // Older single-build routes retain their progress. With production or
   // team controls off, edit the setup without exposing live handoffs.
-  const run = features.production && features.team;
+  const run = features.production && features.team && !item.is_assembly;
   const setupOnly = !run || !!draft.plan.workOrders;
   const section = window.BSUI.section({
     title: "Manufacturing",
@@ -335,6 +331,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         closeChoice();
         focus(op);
       },
+      item.is_assembly,
     );
     chooser.id = "mfg-chooser-" + crypto.randomUUID();
     choosing = { chooser, trigger, op };

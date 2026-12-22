@@ -52,6 +52,7 @@ export function requireInventoryAction(features, identity, command) {
     case "recordCustomerOrder":
     case "fulfillCustomerOrder":
     case "cancelCustomerOrder":
+    case "recordAssemblyEvent":
     case "workMaterial":
       check("inventory");
       check("production");

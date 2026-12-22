@@ -44,13 +44,13 @@ const partsQuery = `WITH RECURSIVE active(id,item_id,qty,unit) AS (
 SELECT i.id,k.part_id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,t.placements,t.retired,t.live,s.product_id,
  json_extract(i.fields,'$.cad_links') AS cad,
  json_extract(i.fields,'$.manufacturing.quantity') AS estimate,
- json_extract(i.fields,'$.manufacturing.workOrders') AS production,
+ (i.is_assembly OR json_extract(i.fields,'$.manufacturing.workOrders')) AS production,
  json_extract(i.fields,'$.manufacturing.operations') AS operations
 FROM totals t
 JOIN engine_items i ON i.id=t.item_id AND i.project_id=?
 JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id
 LEFT JOIN engine_selections s ON i.project_id=s.project_id AND i.id=s.id
-WHERE i.kind='part' AND i.is_assembly=0 AND
+WHERE i.kind='part' AND
  COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
 ORDER BY i.part_number,i.name,i.id,t.unit='pcs' DESC,t.unit`;
 
@@ -60,6 +60,8 @@ const drawingQuery = `SELECT m.item_id,f.id,f.name FROM engine_media m JOIN engi
   AND lower(f.name) LIKE '%.pdf' AND lower(f.content_type) IN ('','application/pdf','application/octet-stream') ORDER BY m.created_at DESC`;
 
 const openOrder = (o) => ["draft", "ordered", "partial"].includes(o.status);
+const awaitingPick = (job) =>
+  job.assembly && job.materials?.some((line) => line.consumed < line.required);
 const rowKey = (l) =>
   l.batchId ? "batch/" + l.batchId : [l.projectId, l.itemId, l.opId].join("/");
 const cents = (op, quantity) =>
@@ -565,6 +567,7 @@ export async function waitingDrafts(db, identity, orders, workOrders = []) {
             !op ||
             job.completedAt ||
             job.cancelledAt ||
+            awaitingPick(job) ||
             operationStatus(job.operations, op).action !== "order"
           )
             waiting.add(o.id);
@@ -617,6 +620,13 @@ export async function validateRoutePlacement(
   revisions.set(projectId, projectRevision);
   const ready = new Map(candidates.map((c) => [rowKey(c), c]));
   for (const line of order.lines) {
+    if (
+      line.workOrderId &&
+      state.workOrders.some(
+        (job) => job.id === line.workOrderId && awaitingPick(job),
+      )
+    )
+      fail("Issue the assembly components before placing this order.", 409);
     const part = ready.get(rowKey(line));
     if (
       !part ||

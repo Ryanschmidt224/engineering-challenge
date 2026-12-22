@@ -6,9 +6,28 @@ import { operationTypes, MAX_OPERATIONS } from "./model.js";
 import { icon } from "./icons.js";
 
 // New operations enter the shared plan only after the user chooses a name.
-export function operationChooser(operations, initial, choose, cancel) {
+export function operationChooser(
+  operations,
+  initial,
+  choose,
+  cancel,
+  assembly = false,
+) {
   const titles = [
     ...new Set([
+      ...(assembly
+        ? [
+            "Pick components",
+            "Clean",
+            "Assembly",
+            "Mechanical assembly",
+            "Electrical assembly",
+            "Install firmware",
+            "Functional test",
+            "Final inspection",
+            "Pack",
+          ]
+        : []),
       ...operationTypes,
       ...(websiteSettings().operationFields || []).map((row) => row.title),
       ...operations.map((row) => row.title).filter(Boolean),

@@ -13,7 +13,9 @@ import {
 } from "../../assets/manufacturing/workflow.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { stockPosition } from "../../assets/work-order-stock.js";
+import { assemblyForRelease, reserveAssembly } from "./assembly-bom.js";
 import { changeMaterials } from "./work-materials.js";
+import { finishAssembly, requireAssemblyInputs } from "./assembly-trace.js";
 import { applyInventory } from "./inventory-model.js";
 import { productionDesign, productionRef } from "./inventory-parts.js";
 import { inventorySource } from "./inventory-source.js";
@@ -230,7 +232,20 @@ async function release(
   ).filter((t) => refs.has(t.id));
   if (templates.length !== refs.size)
     fail("Review the missing setup instructions first.", 409);
+  const assembly = item.is_assembly
+    ? await assemblyForRelease(
+        db,
+        project,
+        occurrence,
+        design,
+        state,
+        team,
+        qty,
+      )
+    : null;
   const stockId = stockForRelease(state, source, command, team, now);
+  if (assembly && !stockId)
+    fail("Track finished assembly stock before releasing work.", 409);
   // Work orders, including cancellations, are retained in this owner's ledger.
   const order = {
     id: crypto.randomUUID(),
@@ -241,6 +256,7 @@ async function release(
     occurrenceId,
     partId: source.partId,
     ...(fromParts && { fromParts }),
+    ...(assembly && { assembly }),
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
@@ -272,6 +288,7 @@ async function release(
     cancelledAt: "",
   };
   state.workOrders.push(order);
+  if (assembly) reserveAssembly(state, order, team, now);
   return { workOrderId: order.id };
 }
 
@@ -305,18 +322,30 @@ export async function releaseForDemand(
   );
 }
 
-function issueReserved(state, order, op, team, now) {
+function issueReserved(state, order, op, team, now, inputs) {
   if (
-    !order.autoRelease ||
+    (!order.autoRelease && !order.assembly) ||
     op !== current(order) ||
     !order.materials?.some((line) => line.reserved > 0)
   )
     fail("There is no reserved material for this operation.", 409);
+  const labels = new Map();
+  if (order.assembly) {
+    if (!Array.isArray(inputs))
+      fail("Enter the component lots or serial numbers first.");
+    for (const input of inputs) {
+      if (!input?.stockId || labels.has(input.stockId))
+        fail("Provide a single entry for each component.");
+      const { lot, serial, serials, vendor, certificate } = input;
+      labels.set(input.stockId, { lot, serial, serials, vendor, certificate });
+    }
+  }
   for (const line of order.materials) {
     if (!line.reserved) continue;
     changeMaterials(
       state,
       {
+        ...labels.get(line.stockId),
         workOrderId: order.id,
         stockId: line.stockId,
         kind: "consume",
@@ -421,7 +450,8 @@ function advance(state, order, op, command, team, now) {
       order.unit,
       order.quantity,
     );
-    if (good && order.stockId)
+    finishAssembly(state, order, command.trace, good, team, now);
+    if (good && order.stockId) {
       applyInventory(
         state,
         {
@@ -433,6 +463,13 @@ function advance(state, order, op, command, team, now) {
         team,
         now,
       );
+      if (order.assembly) {
+        const movement = state.movements.at(-1);
+        movement.workOrderId = order.id;
+        movement.workOrderNumber = order.number;
+        order.trace.movementId = movement.id;
+      }
+    }
     order.good = good;
     order.completedAt = now;
     order.completedBy = team.actorName;
@@ -516,10 +553,11 @@ export async function applyWorkOrder(
       edit(state, order, op, command, team);
     else if (action === "advanceWorkOrder") {
       if (command.transition === "issue")
-        issueReserved(state, order, op, team, now);
+        issueReserved(state, order, op, team, now, command.inputs);
       else {
+        requireAssemblyInputs(order);
         if (
-          order.autoRelease &&
+          (order.autoRelease || order.assembly) &&
           order.materials?.some((line) => line.required > line.consumed)
         )
           fail("Record material use before advancing this operation.", 409);
