@@ -5,7 +5,7 @@ import { revisionLetter } from "./project-presentation.js";
 import { node } from "./workshop-ui.js";
 
 const key = "bs-parts-layout";
-export function partsView(list, render) {
+export function partsView(list, render, onLayout) {
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(key));
@@ -20,6 +20,7 @@ export function partsView(list, render) {
     saved,
     render,
     remember() {
+      onLayout();
       try {
         localStorage.setItem(key, JSON.stringify(view.settings()));
       } catch {}

@@ -1,4 +1,5 @@
 import { cadMetadata } from "./cad-metadata.js";
+import { handleDirectoryLayout } from "./directory-layout.js";
 import { handleProjectWorkspace } from "./project-workspace-api.js";
 import { accountUser } from "./accounts.js";
 const json = (data, status = 200) =>
@@ -19,6 +20,13 @@ export async function handleProjectEngine(request, env, ctx) {
     !["GET", "HEAD"].includes(request.method)
   )
     return json({ error: "Invalid request origin" }, 403);
+  if (url.pathname === "/api/project-engine/directory-layout")
+    return handleDirectoryLayout(
+      request,
+      env.PHOTOS,
+      owner.id,
+      url.searchParams,
+    );
   if (
     url.pathname === "/api/project-engine/environment" &&
     request.method === "GET"

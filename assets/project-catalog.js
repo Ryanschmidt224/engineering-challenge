@@ -118,7 +118,7 @@ function metadata(p, fields) {
   return dl;
 }
 
-export function projectCatalog(ctx, projects, create = null) {
+export function projectCatalog(ctx, projects, create, account) {
   const { button } = window.BSUI;
   const { team } = featureVisibility();
   const archived = projects.filter((p) => p.archived_at);
@@ -194,13 +194,14 @@ export function projectCatalog(ctx, projects, create = null) {
       remember,
       render,
     });
+  view.restore(account.initial);
   const table = node("table");
   table.setAttribute("aria-label", "Projects");
   const layout = projectColumns({
     list,
     table,
     team,
-    saved: saved?.columns,
+    saved: account.initial ? account.initial.columns : saved?.columns,
     render,
     remember,
   });
@@ -233,9 +234,11 @@ export function projectCatalog(ctx, projects, create = null) {
     { variant: "quiet", small: true },
   );
   footer.append(status, clear);
-  root.append(toolbar, layout.panel, view.shell, footer);
+  root.append(toolbar, layout.panel, account.notice, view.shell, footer);
 
   function remember() {
+    const columns = layout.settings();
+    account.remember({ ...view.layout(), columns }, layout.customColumns);
     try {
       localStorage.setItem(
         preferenceKey,
@@ -244,7 +247,7 @@ export function projectCatalog(ctx, projects, create = null) {
           owner: owner.value,
           category: filter.value,
           sort: sort.value,
-          columns: layout.settings(),
+          columns,
           ...view.settings(),
         }),
       );

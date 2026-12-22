@@ -1,3 +1,5 @@
+import { revealColumn } from "./catalog-columns.js";
+
 // The sort button doubles as a drag handle. Resize grips are siblings, so
 // moving a divider never moves a field or triggers sorting.
 export function enableColumnOrder(head, move) {
@@ -44,7 +46,9 @@ export function enableColumnOrder(head, move) {
         if (target === next) return;
         target?.classList.remove("catalog-drop-before", "catalog-drop-after");
         target = next;
-        target?.classList.add(
+        if (!target) return;
+        revealColumn(viewport, target);
+        target.classList.add(
           target.cellIndex < source.cellIndex
             ? "catalog-drop-before"
             : "catalog-drop-after",

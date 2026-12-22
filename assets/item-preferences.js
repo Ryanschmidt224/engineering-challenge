@@ -59,9 +59,10 @@ function preferences() {
   };
 }
 
-export function itemPreferences(onFilter, onColumns) {
+export function itemPreferences(onFilter, onColumns, onLayout) {
   const prefs = preferences();
   function save() {
+    onLayout();
     try {
       localStorage.setItem(
         storage,
@@ -159,6 +160,17 @@ export function itemPreferences(onFilter, onColumns) {
   return {
     columns,
     sizing,
+    restore(layout) {
+      if (!layout) return;
+      prefs.columns = new Set(layout.columns?.visible || defaultColumns);
+      prefs.widths = { ...layout.columns?.widths };
+    },
+    customColumns: () =>
+      prefs.columns.size !== defaultColumns.length ||
+      defaultColumns.some((key) => !prefs.columns.has(key)),
+    layout() {
+      return { visible: [...prefs.columns], widths: prefs.widths };
+    },
     read,
     clear,
     setup(items, people, visible, params) {

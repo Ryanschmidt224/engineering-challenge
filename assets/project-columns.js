@@ -1,4 +1,8 @@
-import { catalogSizing, fieldChoices } from "./catalog-columns.js";
+import {
+  catalogSizing,
+  fieldChoices,
+  revealColumn,
+} from "./catalog-columns.js";
 import { enableColumnOrder } from "./catalog-column-order.js";
 import { node } from "./workshop-ui.js";
 
@@ -161,6 +165,11 @@ export function projectColumns({ list, table, team, saved, render, remember }) {
     get showOwnerCaption() {
       return team && ownerCaption && !visible.has("owner_name");
     },
+    customColumns: () =>
+      !ownerCaption ||
+      visible.size !== defaults.length ||
+      defaults.some((key) => !visible.has(key)) ||
+      [...fields.keys()].some((key, i) => order[i] !== key),
     settings: () => ({
       order,
       visible: [...visible],
@@ -184,7 +193,9 @@ export function projectColumns({ list, table, team, saved, render, remember }) {
         render();
         list.scrollLeft = left;
         list.scrollTop = top;
-        head.cells[to].querySelector("button").focus();
+        const moved = head.cells[to];
+        moved.querySelector("button").focus({ preventScroll: true });
+        revealColumn(list, moved);
       });
     },
   };

@@ -282,6 +282,97 @@ test("Projects reorders and resizes fields without sorting and keeps widths with
   await expect(divider).toHaveAttribute("aria-valuenow", String(before));
 });
 
+async function expectClearOfPreview(control) {
+  // A percentage-sized preview can put the clipping edge between pixels.
+  const { width } = await control.boundingBox();
+  await expect(control).toBeInViewport({ ratio: 1 - 0.5 / width });
+}
+
+test("Projects keeps the drop marker and moved column clear of the preview", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  await setup({ request, context, baseURL });
+  await page.setViewportSize({ width: 1110, height: 840 });
+  await page.goto("/project.html");
+  const table = page.getByRole("table", { name: "Projects" });
+  await expect(page.getByLabel("Project preview")).toBeVisible();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
+  const options = page.getByRole("group", { name: "Show columns" });
+  for (const name of ["Owner", "Part prefix", "Description"])
+    await options.getByRole("checkbox", { name, exact: true }).check();
+  await options.getByRole("button", { name: "Fit all" }).click();
+  await options.getByRole("button", { name: "Done" }).click();
+
+  // Leave the destination partially visible without entering the edge-scroll zone.
+  const target = table.getByRole("columnheader", { name: "Description" });
+  const right = await target.evaluate((th) => {
+    const list = th.closest(".project-catalog-list");
+    const edge =
+      list.getBoundingClientRect().left + list.clientLeft + list.clientWidth;
+    list.scrollLeft += th.getBoundingClientRect().right - edge - 40;
+    return edge;
+  });
+  const project = table.getByRole("button", { name: "Project", exact: true });
+  await expect(target).not.toBeInViewport({ ratio: 1 });
+  const box = await project.boundingBox();
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(right - 40, y, { steps: 5 });
+  await expect(target).toHaveClass(/catalog-drop-after/);
+  await expectClearOfPreview(target);
+  await page.mouse.up();
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Project number",
+    "Owner",
+    "Category",
+    "Part prefix",
+    "Description",
+    "Project",
+    ...defaults.slice(3),
+  ]);
+  await expectClearOfPreview(
+    table.getByRole("separator", { name: "Resize Project column" }),
+  );
+});
+
+test("Projects keeps the last divider accessible when resizing beside the preview", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  await setup({ request, context, baseURL });
+  await page.setViewportSize({ width: 1440, height: 970 });
+  await page.goto("/project.html");
+  const table = page.getByRole("table", { name: "Projects" });
+  const project = table.getByRole("separator", {
+    name: "Resize Project column",
+  });
+  const last = table.getByRole("separator", { name: "Resize Part qty column" });
+  await expect(page.getByLabel("Project preview")).toBeVisible();
+  async function dragRight(divider) {
+    const box = await divider.boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 80, y, { steps: 5 });
+  }
+  const before = Number(await project.getAttribute("aria-valuenow"));
+  await dragRight(project);
+  await page.mouse.up();
+  await expect(project).toHaveAttribute("aria-valuenow", String(before + 80));
+  await expectClearOfPreview(last);
+  await dragRight(last);
+  await expectClearOfPreview(last);
+  await page.mouse.up();
+  await expectClearOfPreview(last);
+});
+
 test("Projects keeps a usable link across views and stores its fields separately from Parts", async ({
   page,
   request,

@@ -61,6 +61,7 @@ import {
   workshopSourceView,
 } from "./project-workshop-editor.js";
 import { projectCatalog } from "./project-catalog.js";
+import { loadDirectoryLayout } from "./directory-layout.js";
 import { projectSummary } from "./project-summary.js";
 import { downloadProjectHTML } from "./project-html-export.js";
 import { initProjectSignin } from "./project-signin.js";
@@ -700,11 +701,6 @@ export function initProjectWorkspace(root = document) {
   async function projectList() {
     markItemsActive(false);
     releaseWorkspace();
-    const pendingDirectory = Promise.all([
-      client.request(""),
-      loadWebsiteSettings(),
-    ]);
-    pendingDirectory.catch(() => {});
     const create = button(
       "New project",
       () => projectSettings(ctx(), { create: true }),
@@ -719,10 +715,14 @@ export function initProjectWorkspace(root = document) {
     create.disabled = true;
     loading.append(create, node("p", "Loading projects…", "muted"));
     area.append(loading);
-    const [{ projects }] = await pendingDirectory;
+    const [{ projects }, , layout] = await Promise.all([
+      client.request(""),
+      loadWebsiteSettings(),
+      loadDirectoryLayout("projects"),
+    ]);
     if (sequence !== renderSequence) return;
     create.disabled = false;
-    area.replaceChildren(projectCatalog(ctx(), projects, create));
+    area.replaceChildren(projectCatalog(ctx(), projects, create, layout));
   }
   function replaceTree() {
     const previous = content.querySelector(".project-tree");
