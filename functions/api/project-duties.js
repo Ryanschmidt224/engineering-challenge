@@ -111,7 +111,7 @@ export async function projectDuties(db, ownerId, from, to, directory) {
       JOIN engine_company_parts c ON c.storage_id=i.project_id AND c.item_id=i.id
       LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id
       LEFT JOIN json_each(i.fields,'$.manufacturing.operations') op
-        ON i.kind='part' AND i.is_assembly=0 AND coalesce(json_extract(i.fields,'$.supply'),
+        ON i.kind='part' AND coalesce(json_extract(i.fields,'$.supply'),
            CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
       WHERE ${scope} AND (
         NOT EXISTS(SELECT 1 FROM engine_occurrences o WHERE o.project_id=i.project_id AND o.item_id=i.id)

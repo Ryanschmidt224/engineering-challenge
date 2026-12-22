@@ -99,14 +99,12 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     project.id,
     itemId,
   ).first();
-  if (
-    item.kind !== "part" ||
-    item.is_assembly ||
-    itemSupply(item, selection) !== "made"
-  )
+  if (item.kind !== "part" || itemSupply(item, selection) !== "made")
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const draft = normalizeManufacturing(data.plan);
+  if (item.is_assembly && !draft.workOrders)
+    throw Error("Use work orders for assembly manufacturing.");
   const prior = item.fields.manufacturing;
   if (prior?.workOrders && !draft.workOrders)
     throw Error("This setup uses work orders. Reload before making changes.");

@@ -17,6 +17,10 @@ import {
   markTasksRead,
 } from "./task-client.js";
 import { purchaseForm, qtyField } from "./purchase-dialog.js";
+import {
+  componentFields,
+  assemblyFields,
+} from "./manufacturing/assembly-fields.js";
 import { receiveOrder } from "./purchase-receipt.js";
 import { teamHeader, signIn } from "./tasks-account.js";
 import {
@@ -97,6 +101,44 @@ function confirmation(task) {
   );
 }
 
+function issueComponents(task, save) {
+  const body = node("div", "", "purchase-receipt");
+  body.append(
+    node("strong", partName(task)),
+    node(
+      "p",
+      "Record the labels on the components you picked. This removes the reserved quantities from stock.",
+    ),
+  );
+  const fields = task.materials
+    .filter((line) => line.reserved > 0)
+    .map((line) => {
+      body.append(
+        node(
+          "strong",
+          [
+            line.partNumber,
+            line.name,
+            line.revision &&
+              (line.released ? "Rev " : "Draft ") + line.revision,
+            line.reserved + " " + line.unit,
+            line.location,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      );
+      return componentFields(body, line);
+    });
+  return purchaseForm({
+    title: "Issue components · " + task.workOrderNumber,
+    submitLabel: "Issue components",
+    content: body,
+    collect: () => ({ inputs: fields.map((read) => read()) }),
+    save,
+  });
+}
+
 function completeProduction(task, save) {
   const body = node("div", "", "purchase-receipt");
   body.append(
@@ -122,11 +164,15 @@ function completeProduction(task, save) {
   );
   good.required = true;
   if (task.unit.toLowerCase() === "pcs") good.step = "1";
+  const trace = task.assembly && assemblyFields(body);
   return purchaseForm({
     title: "Complete " + task.workOrderNumber + "?",
     submitLabel: "Complete",
     content: body,
-    collect: () => ({ good: good.valueAsNumber }),
+    collect: () => ({
+      good: good.valueAsNumber,
+      ...(trace && { trace: trace() }),
+    }),
     save,
   });
 }
@@ -583,11 +629,16 @@ function showBoard(initial) {
       task.workOrderId &&
       task.action === "complete" &&
       task.position === task.stepCount;
-    if (completing || (isOrder(task) && task.action === "receive")) {
+    const issuing = task.assembly && task.action === "issue";
+    if (completing || issuing || (isOrder(task) && task.action === "receive")) {
       let previous, operationId;
-      const dialog = completing ? completeProduction : receiveOrder;
+      const dialog = completing
+        ? completeProduction
+        : issuing
+          ? issueComponents
+          : receiveOrder;
       const saved = await dialog(
-        completing
+        completing || issuing
           ? task
           : { number: task.partNumber, vendor: task.vendor, lines: task.lines },
         async (receipt) => {
@@ -603,7 +654,7 @@ function showBoard(initial) {
             current.action !== task.action
           ) {
             throw Error(
-              completing
+              completing || issuing
                 ? "Cancel and refresh tasks to check the latest work order."
                 : "Cancel and refresh tasks to check the latest order before receiving.",
             );

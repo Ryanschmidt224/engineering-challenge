@@ -16,6 +16,7 @@ import { action, cell, edit, field, select } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { renderRoutePO } from "./route-po.js";
 import { linkedOrder } from "./route-po-model.js";
+import { assemblyFields, assemblyLink, traceLabel } from "./assembly-fields.js";
 import { workMaterials } from "./work-materials.js";
 import { setupWindow } from "./traveler.js";
 import { operationStatus, resolveEntry } from "./workflow.js";
@@ -126,6 +127,13 @@ function generalPage({
   const vendor = outside && source(state.team, op);
   const table = node("div", "", "wo-values");
   property(table, "Design", designLink(order));
+  if (order.assembly && featureVisibility().inventory) {
+    const link = assemblyLink(order);
+    link.target = "_blank";
+    link.rel = "noopener";
+    property(table, "Assembly", link);
+    if (order.trace) property(table, "Finished", traceLabel(order.trace));
+  }
   if (op.instructionLevel) {
     const versions = ["Instructions " + revisionLetter(op.instructionLevel)];
     if (op.toolingLevel)
@@ -307,6 +315,11 @@ export function openWorkOrder({
   });
   good.max = String(order.quantity);
   good.step = order.unit.toLowerCase() === "pcs" ? "1" : "0.0001";
+  // A technician can check a drawing or an earlier operation without losing
+  // the inspection entry. Only submit it with the final stock receipt.
+  const results = edit(node("div", "", "wo-inspection"));
+  const readResults =
+    order.assembly && !order.completedAt && assemblyFields(results);
   const editingPO = () =>
     !!sheet.querySelector(".route-po[data-unsaved-page-edit]");
   const observer = new MutationObserver(() => {
@@ -458,8 +471,14 @@ export function openWorkOrder({
               : "Ordered",
       open: () => choose(op.id, purchase),
     };
+    const awaitingParts =
+      order.assembly && order.materials?.some((m) => m.consumed < m.required);
     const blocked =
       op.reviewHold ||
+      (order.assembly &&
+        !inventory &&
+        "Enable Inventory to continue this assembly.") ||
+      (awaitingParts && "Issue all components in Materials first.") ||
       (team && (!person || person.archived)
         ? "Assign a person in General."
         : purchasing && outside && (!vendor || vendor.archived) && !op.progress
@@ -527,6 +546,16 @@ export function openWorkOrder({
         if (!completable) return;
         if (final) {
           if (!good.reportValidity()) return;
+          if (readResults) {
+            if (page !== general) {
+              choose(op.id, general);
+              results.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            const invalid = results.querySelector(":invalid");
+            if (invalid) return invalid.reportValidity();
+            command.trace = readResults();
+          }
           command.good = good.valueAsNumber;
         }
       }
@@ -553,8 +582,9 @@ export function openWorkOrder({
             (inventory && order.stockId ? " added to stock · " : " good · ") +
             stamp(order.completedAt);
     } else if (page === materials) {
-      hint.textContent =
-        "Record use first. Finishing the order releases unused reservations.";
+      hint.textContent = order.assembly
+        ? "Consume each component with its lot or serials, then return to General."
+        : "Record use first. Finishing the order releases unused reservations.";
     } else if (op !== active) {
       hint.append(
         "Current operation ",
@@ -582,6 +612,12 @@ export function openWorkOrder({
                 ? orderAction()
                 : "Mark received in General.");
         complete.title = hint.textContent;
+        if (awaitingParts && inventory && !op.reviewHold)
+          hint.replaceChildren(
+            read("Issue components in Materials", () =>
+              choose(op.id, materials),
+            ),
+          );
       } else if (final) {
         const label = edit(node("label", "", "wo-output"));
         label.append(
@@ -597,7 +633,10 @@ export function openWorkOrder({
           hint.classList.add("wo-confirmation");
           hint.textContent =
             "Record use in Materials first. Completion releases unused reservations.";
-        } else hint.textContent = "Last operation";
+        } else
+          hint.textContent = readResults
+            ? "Record final inspection in General."
+            : "Last operation";
       } else {
         hint.textContent =
           "Next · " +
@@ -621,7 +660,7 @@ export function openWorkOrder({
         return;
       }
       const save = action("Save changes", () => {
-        const invalid = sheet.querySelector(":invalid");
+        const invalid = sheet.querySelector(".wo-values :invalid");
         if (invalid) return invalid.reportValidity();
         submit({
           action: "editWorkOrder",
@@ -754,6 +793,7 @@ export function openWorkOrder({
         onChange,
         cancel,
       });
+      if (final && completable && readResults) sheet.append(results);
     } else {
       const setup = op.setups.find((setup) => setup.id === page);
       sheet.append(node("strong", setup.title));

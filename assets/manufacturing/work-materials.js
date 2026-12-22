@@ -1,3 +1,8 @@
+import {
+  componentFields,
+  componentLabel,
+  traceLabel,
+} from "./assembly-fields.js";
 import { sameStockSource } from "../inventory-client.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { stockLocations } from "../stock-locations.js";
@@ -62,7 +67,16 @@ function position(item, row) {
   };
 }
 
-function materialForm({ choices, item, row, kind, save, cancel }) {
+function materialForm({
+  choices,
+  item,
+  row,
+  kind,
+  save,
+  cancel,
+  component,
+  orders,
+}) {
   const adding = !row;
   const form = edit(node("form", "", "wo-material-form"));
   const values = node("div");
@@ -107,7 +121,13 @@ function materialForm({ choices, item, row, kind, save, cancel }) {
     if (kind === "consume") {
       const locations = stockLocations(item);
       const source =
-        locations.find((entry) => entry.quantity > 0) || locations[0];
+        (component &&
+          locations.find(
+            (entry) =>
+              entry.location === row.location && entry.quantity >= row.reserved,
+          )) ||
+        locations.find((entry) => entry.quantity > 0) ||
+        locations[0];
       bin = select(
         "From bin",
         locations.map(({ location, quantity }) => [
@@ -121,6 +141,7 @@ function materialForm({ choices, item, row, kind, save, cancel }) {
           (entry) => entry.location === bin.value,
         );
         amountInput.max = String(Math.min(selected.quantity, row.reserved));
+        if (component) amountInput.value = amountInput.max;
         submit.disabled = Number(amountInput.max) < min;
         hint.textContent =
           "Up to " +
@@ -173,7 +194,10 @@ function materialForm({ choices, item, row, kind, save, cancel }) {
     amountInput.oninput = check;
   }
   update();
-  form.append(values, buttons);
+  form.append(values);
+  const trace =
+    component && kind === "consume" && componentFields(form, component, orders);
+  form.append(buttons);
   form.onsubmit = (event) => {
     event.preventDefault();
     if (!item) return;
@@ -182,6 +206,7 @@ function materialForm({ choices, item, row, kind, save, cancel }) {
       stockId: item.id,
       quantity: amountInput.valueAsNumber,
       ...(bin && { location: bin.value }),
+      ...(trace && trace()),
     });
   };
   return form;
@@ -202,6 +227,7 @@ function history(order, items) {
       " · ",
       stock ? title(stock) : "Stock item",
       event.kind === "consume" ? " · " + (event.location || "Default bin") : "",
+      traceLabel(event) ? " · " + traceLabel(event) : "",
       event.automatic ? " · Automatic release" : "",
       node(
         "span",
@@ -222,30 +248,43 @@ export function workMaterials(
   const rows = order.materials || [];
   const byId = new Map(state.items.map((item) => [item.id, item]));
   const inUse = new Set(rows.map((item) => item.stockId));
-  const choices = closed
-    ? []
-    : state.items
-        .filter(
-          (item) =>
-            !item.archived &&
-            !inUse.has(item.id) &&
-            item.id !== order.stockId &&
-            !(order.partId && item.partId === order.partId) &&
-            !sameStockSource(
-              item,
-              order,
-              state.stockAliases,
-              state.partAliases,
-            ),
-        )
-        .sort((a, b) => title(a).localeCompare(title(b)));
+  const components = new Map(
+    order.assembly?.components.map((c) => [c.stockId, c]),
+  );
+  const choices =
+    closed || order.assembly
+      ? []
+      : state.items
+          .filter(
+            (item) =>
+              !item.archived &&
+              !inUse.has(item.id) &&
+              item.id !== order.stockId &&
+              !(order.partId && item.partId === order.partId) &&
+              !sameStockSource(
+                item,
+                order,
+                state.stockAliases,
+                state.partAliases,
+              ),
+          )
+          .sort((a, b) => title(a).localeCompare(title(b)));
   const panel = node("div", "", "wo-materials");
   const header = node("div", "", "wo-inline");
   const actions = node("div", "", "wo-material-actions");
   const editor = node("div");
   function editRow(parent, kind, item, row) {
     if (!start()) return;
-    const form = materialForm({ choices, item, row, kind, save, cancel });
+    const form = materialForm({
+      choices,
+      item,
+      row,
+      kind,
+      save,
+      cancel,
+      component: components.get(item?.id),
+      orders: state.workOrders,
+    });
     for (const button of panel.querySelectorAll("button"))
       button.disabled = true;
     parent.append(form);
@@ -256,7 +295,7 @@ export function workMaterials(
     actions.append(action("Refresh", refresh, { read: true }));
     if (choices.length)
       actions.append(action("Add material", () => editRow(editor, "require")));
-    else actions.append(inventoryLink());
+    else if (!order.assembly) actions.append(inventoryLink());
   }
   header.append(node("strong", order.number + " · Materials"), actions);
   panel.append(header, editor);
@@ -284,7 +323,19 @@ export function workMaterials(
     if (stockId === item.id) selected = card;
     const pos = position(item, row);
     const head = node("div", "", "wo-inline");
+    const component = components.get(item.id);
     head.append(inventoryLink(item));
+    if (component)
+      head.append(
+        node(
+          "span",
+          componentLabel(component) +
+            " · " +
+            amount(component.perAssembly, component.unit) +
+            " per assembly",
+          "mfg-secondary",
+        ),
+      );
     if (!closed && pos.short > 0)
       head.append(
         node(
@@ -326,6 +377,7 @@ export function workMaterials(
       ["release", "Release"],
       ["consume", "Consume"],
     ]) {
+      if (component && kind !== "consume") continue;
       const button = action(label, () => editRow(card, kind, item, row));
       button.disabled =
         (!pos[kind] && kind !== "require") ||

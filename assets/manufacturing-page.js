@@ -1,3 +1,5 @@
+import { drawTraceability } from "./assembly-history.js";
+import { assemblyLink } from "./manufacturing/assembly-fields.js";
 import { canAssignOwner } from "./item-owners.js";
 import { shopSelection } from "./shop-selection.js";
 import { node } from "./workshop-ui.js";
@@ -43,7 +45,7 @@ function fact(label, value) {
 // refresh. A link from Orders always takes precedence over a prior filter.
 function remember(view, target, id) {
   const url = new URL(location.href);
-  for (const key of ["job", "make", "setup", "shop"])
+  for (const key of ["job", "make", "setup", "shop", "build"])
     url.searchParams.delete(key);
   if (target && id) url.searchParams.set(target, id);
   else if (view !== "open") url.searchParams.set("shop", view);
@@ -78,6 +80,7 @@ export function renderManufacturing(host, context) {
     }
     body.replaceChildren();
     if (view === "setup") void drawSetup(body, context);
+    else if (view === "trace") drawTraceability(body, context);
     else if (view === "plan") drawPlan(body, context, plan, pending, show);
     else drawOrders(body, context, view === "open" ? open : done, view);
   }
@@ -86,6 +89,7 @@ export function renderManufacturing(host, context) {
     ...(features.inventory ? [["plan", "To make", plan.length]] : []),
     ["setup", "Setup"],
     ["done", "Completed", done.length],
+    ...(features.inventory ? [["trace", "Traceability"]] : []),
   ]) {
     const tab = link(
       label,
@@ -323,6 +327,7 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
       ),
     );
   actions.append(link("Open work order", work));
+  if (features.inventory && job.assembly) actions.append(assemblyLink(job));
   if (!closed && op.reviewHold && !job.revisionHold?.blocked)
     actions.append(reviewLink(job, op.sourceOpId || op.id, "Review revision"));
   if (destination)
@@ -635,7 +640,7 @@ function field(label, control) {
   return root;
 }
 
-function productionSettings(context, partId) {
+function productionSettings(context, { partId, is_assembly: assembly }) {
   const { state, features } = context;
   const automate = features.inventory && features.automation;
   const owner =
@@ -664,7 +669,12 @@ function productionSettings(context, partId) {
   }
   selectExisting(people, owner);
   const made = state.items.filter(
-    (row) => automate && row.made && !row.archived && row.partId === partId,
+    (row) =>
+      !assembly &&
+      automate &&
+      row.made &&
+      !row.archived &&
+      row.partId === partId,
   );
   if (!features.team && !made.length) return null;
   const stock = selector("Finished stock");
@@ -701,11 +711,13 @@ function productionSettings(context, partId) {
     "p",
     !automate
       ? "Choose who is responsible for manufacturing this part."
-      : made.length
-        ? features.team
-          ? "Saving can release pending orders. The owner receives the first operation. Each release reserves the required material."
-          : "Saving can release pending orders and reserve the required material."
-        : "The owner receives the first operation of automatically released orders. Track the finished part in inventory to set required material.",
+      : assembly
+        ? "Each assembly order reserves its components from the BOM. The manufacturing owner receives the first operation on automatic releases."
+        : made.length
+          ? features.team
+            ? "Saving can release pending orders. The owner receives the first operation. Each release reserves the required material."
+            : "Saving can release pending orders and reserve the required material."
+          : "The owner receives the first operation of automatically released orders. Track the finished part in inventory to set required material.",
   );
   if (features.team && owner)
     help.append(
@@ -831,7 +843,7 @@ async function drawSetup(host, context) {
       remember("setup", "setup", part.partId);
       const view = node("div", "", "shop-panel");
       view.append(node("p", "Loading setup…"));
-      const settings = productionSettings(context, part.partId);
+      const settings = productionSettings(context, part);
       sheet.replaceChildren(...(settings ? [settings, view] : [view]));
       try {
         const state = await createProjectClient().load(part.projectId);

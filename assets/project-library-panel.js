@@ -53,7 +53,6 @@ export function libraryReference(ctx, item) {
   if (
     featureVisibility().inventory &&
     item.kind === "part" &&
-    !item.is_assembly &&
     (!selection || selection.product_id)
   ) {
     const placement = state.occurrences.find(

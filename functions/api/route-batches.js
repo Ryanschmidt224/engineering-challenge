@@ -356,7 +356,7 @@ export async function validateRouteSources(
       AND (o.removed_at IS NULL OR c.part_id IS NOT NULL)
       AND (o.id IS NOT NULL OR (c.part_id IS NOT NULL AND json_extract(j.value,'$[1]') IS NULL
         AND json_extract(j.value,'$[3]')='pcs'))
-      AND i.kind='part' AND i.is_assembly=0
+      AND i.kind='part'
       AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
     UNION ALL

@@ -1,6 +1,8 @@
 # BuildingSchmidt — current status
 
-December 21, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 22, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+
+**[Assembly manufacturing and traceability](INVENTORY.md#build-an-assembly)** uses the existing work orders and inventory ledger. Release an assembly from Parts, issue components from My Work or Materials and record inspection when receiving accepted units. Search **Manufacturing → Traceability** for component lots, finished serials and affected parent builds. The rollout keeps existing feature settings, orders and stock quantities unchanged.
 
 **[Simple Mode](INVENTORY.md#simple-mode)** starts new workspaces with Parts, Projects and Knowledge. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
 

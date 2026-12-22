@@ -147,6 +147,11 @@ test("Two work orders can share a PO without advancing the setup or receiving fi
   await assert.rejects(validate(), { status: 409 });
   assert.ok((await waiting()).has(orderId));
   two.operations[0].progress = { stage: "completed" };
+  one.assembly = { components: [{ stockId: "bearing", required: 2 }] };
+  one.materials = [{ stockId: "bearing", required: 2, consumed: 1 }];
+  await assert.rejects(validate(), /Issue the assembly components/);
+  assert.ok((await waiting()).has(orderId));
+  one.materials[0].consumed = 2;
   await validate();
   assert.equal((await waiting()).size, 0);
   await run(place);

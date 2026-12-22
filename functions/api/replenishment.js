@@ -1,14 +1,15 @@
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
+import { statement } from "./project-state.js";
 import { assignManufacturingOwners } from "./inventory-owners.js";
 import { releaseForDemand } from "./work-orders.js";
-import { changeMaterials } from "./work-materials.js";
+import { reserveAssembly } from "./assembly-bom.js";
+import { changeMaterials, materialBin } from "./work-materials.js";
 import {
   inventoryPosition,
   replenishmentQuantity,
 } from "../../assets/work-order-stock.js";
 import { sameStockSource } from "../../assets/inventory-client.js";
-import { stockLocations, locationKey } from "../../assets/stock-locations.js";
 
 const units = (n) => Math.round(n * 10000);
 const blocked = (message, status = 409) => {
@@ -68,6 +69,17 @@ export async function changeProductionSettings(
     )
       blocked("Choose a different, active material stock item.", 400);
     if (
+      await statement(
+        db,
+        `SELECT 1 FROM engine_part_keys k JOIN engine_items i
+          ON i.project_id=k.project_id AND i.id=k.item_id
+          WHERE k.owner_id=? AND k.part_id=? AND i.is_assembly=1 LIMIT 1`,
+        identity.ownerId,
+        product.partId,
+      ).first()
+    )
+      blocked("Assembly work orders use the components on the BOM.");
+    if (
       !Number.isFinite(perPiece) ||
       perPiece <= 0 ||
       perPiece > 1e9 ||
@@ -108,39 +120,7 @@ function materialFor(state, item, lot) {
     !Number.isInteger(quantity)
   )
     blocked("The material requirement must be a whole number of pieces.");
-  if (units(inventoryPosition(state, material).available) < units(quantity))
-    blocked(
-      "Waiting for " +
-        quantity +
-        " " +
-        material.unit +
-        " of " +
-        material.name +
-        ".",
-    );
-  // Keep two open batches from being directed to the same depleted bin.
-  const allocated = new Map();
-  for (const order of state.workOrders) {
-    if (
-      !order.autoRelease ||
-      order.completedAt ||
-      order.cancelledAt ||
-      order.scrappedAt
-    )
-      continue;
-    for (const line of order.materials || []) {
-      if (line.stockId !== material.id || !line.reserved) continue;
-      const key = locationKey(line.location ?? material.location ?? "");
-      allocated.set(key, (allocated.get(key) || 0) + units(line.reserved));
-    }
-  }
-  const bin = stockLocations(material).find(
-    (b) =>
-      units(b.quantity) - (allocated.get(locationKey(b.location)) || 0) >=
-      units(quantity),
-  );
-  if (!bin)
-    blocked("Consolidate " + material.name + " in one bin for this batch.");
+  const bin = materialBin(state, material, quantity);
   return {
     stockId: material.id,
     quantity,
@@ -175,6 +155,7 @@ async function releaseLot(
     delete order.materials;
     delete order.materialHistory;
     candidate.workOrders.push(order);
+    if (order.assembly) reserveAssembly(candidate, order, team, now);
   } else {
     await releaseForDemand(
       db,
@@ -189,6 +170,10 @@ async function releaseLot(
     order = candidate.workOrders.at(-1);
   }
   if (material) {
+    if (order.assembly)
+      blocked(
+        "Assembly components come from the BOM. Clear the reorder material first.",
+      );
     changeMaterials(
       candidate,
       {
@@ -330,6 +315,10 @@ export async function reconcileDemand(
           previous,
         );
         ids.push(previous.id);
+        // Reservations can bring another make item to its reorder point.
+        // The Set visits each stock record at most once in this transaction.
+        for (const component of previous.assembly?.components || [])
+          targets.add(component.stockId);
       } catch (error) {
         if (![400, 404, 409].includes(error.status)) throw error;
         reason = error.message;

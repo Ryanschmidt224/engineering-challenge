@@ -118,14 +118,14 @@ const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
 SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
  i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,t.retired,k.part_id,
  ls.project_id IS NOT NULL AS standalone,
- CASE WHEN t.occurrence_id IS NOT NULL AND ls.project_id IS NULL AND json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
+ CASE WHEN i.is_assembly=0 AND t.occurrence_id IS NOT NULL AND ls.project_id IS NULL AND json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
  THEN json_extract(i.fields,'$.manufacturing.operations') END AS operations
  FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
  JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
  LEFT JOIN engine_library_spaces ls ON ls.project_id=p.id
  LEFT JOIN engine_part_keys k ON k.project_id=p.id AND k.item_id=i.id AND k.owner_id=p.owner_id
  LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
- WHERE i.kind='part' AND i.is_assembly=0
+ WHERE i.kind='part'
  AND ((ls.project_id IS NULL AND json_array_length(i.fields,'$.manufacturing.operations')>0)
       OR t.batch_occurrences IS NOT NULL OR t.retired IS NOT NULL)
  AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
@@ -199,7 +199,17 @@ export async function listTasks(db, identity, inventory) {
       const fromParts = !!(order?.fromParts || row.standalone);
       const partId = order?.partId || row.part_id;
       for (const [i, op] of ops.entries()) {
-        if (linked(op)) continue;
+        // A service draft owns the ordering step, not its component pick.
+        // Keep that task visible until the assigned operator has issued stock.
+        if (
+          linked(op) &&
+          !(
+            order?.assembly &&
+            operationStatus(ops, op).bucket === "ready" &&
+            order.materials?.some((line) => line.consumed < line.required)
+          )
+        )
+          continue;
         const { person, vendor, blocked } = assignment(directory, op);
         const status = operationStatus(ops, op);
         const hold = order && op.reviewHold;
@@ -227,16 +237,37 @@ export async function listTasks(db, identity, inventory) {
           !op.awaitingApproval &&
           status.bucket !== "upcoming";
         const materials =
-          order?.autoRelease && assigned && !hold && status.bucket === "ready"
+          (order?.autoRelease || order?.assembly) &&
+          assigned &&
+          !hold &&
+          status.bucket === "ready"
             ? (order.materials || []).map(
-                ({ required, reserved, consumed, unit, name, location }) => ({
+                ({
+                  stockId,
                   required,
                   reserved,
                   consumed,
                   unit,
                   name,
                   location,
-                }),
+                }) => {
+                  const part = order.assembly?.components.find(
+                    (c) => c.stockId === stockId,
+                  );
+                  return {
+                    required,
+                    reserved,
+                    consumed,
+                    unit,
+                    name,
+                    location,
+                    ...(part && {
+                      partNumber: part.partNumber,
+                      revision: part.revision,
+                      released: !!part.releaseId,
+                    }),
+                  };
+                },
               )
             : [];
         const shortage = materials.some(
@@ -259,6 +290,7 @@ export async function listTasks(db, identity, inventory) {
             ...(showSetup &&
               !problem && { setup: taskSetup(op, order.templates || []) }),
             ...(materials.length && { materials }),
+            ...(order.assembly && { assembly: true }),
             workOrderId: order.id,
             workOrderNumber: order.number,
             ...(order.releaseId
@@ -608,13 +640,23 @@ export async function handleTasks(request, env) {
       return json(data);
     }
     const raw = await request.text();
-    if (raw.length > 16000) return json({ error: "Request too large" }, 413);
+    // A pick list or serialized receipt can span the entire BOM. Bound
+    // those requests by the inventory limit and keep other tasks small.
+    if (raw.length > 256000) return json({ error: "Request too large" }, 413);
     let body;
     try {
       body = JSON.parse(raw);
     } catch {
       return json({ error: "Invalid task request" }, 400);
     }
+    if (
+      raw.length > 16000 &&
+      !(
+        body?.action === "advanceWorkOrder" &&
+        (body.transition === "issue" || body.transition === "complete")
+      )
+    )
+      return json({ error: "Request too large" }, 413);
     if (!team && ["claim", "assign"].includes(body?.action))
       fail(409, "Team management is off in Website settings.");
     if (body?.source !== "development-test" && !body?.orderId && !production)
@@ -669,6 +711,10 @@ export async function handleTasks(request, env) {
         operationId,
         expectedRevision,
         ...(good !== undefined && { good }),
+        ...(transition === "issue" &&
+          body.inputs !== undefined && { inputs: body.inputs }),
+        ...(transition === "complete" &&
+          body.trace !== undefined && { trace: body.trace }),
       });
       return json({
         revision: result.revision,

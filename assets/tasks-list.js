@@ -350,6 +350,9 @@ function taskRow(data, task, update, expanded, engineering) {
         node(
           "span",
           [
+            material.partNumber,
+            material.revision &&
+              (material.released ? "Rev " : "Draft ") + material.revision,
             material.name || "Material",
             material.location,
             material.required + " " + material.unit,

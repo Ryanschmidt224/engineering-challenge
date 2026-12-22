@@ -1,6 +1,7 @@
 import { sameStockSource } from "../../assets/inventory-client.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
 import { inventoryPosition } from "../../assets/work-order-stock.js";
+import { recordIssue } from "./assembly-trace.js";
 import { adjust } from "./inventory-model.js";
 
 const scale = 10000;
@@ -42,6 +43,43 @@ function record(job, line, kind, quantity, team, now, details) {
     ...details,
   });
   job.updatedAt = now;
+}
+
+export function materialBin(state, material, quantity) {
+  if (units(inventoryPosition(state, material).available) < units(quantity))
+    fail(
+      "Waiting for " +
+        quantity +
+        " " +
+        material.unit +
+        " of " +
+        material.name +
+        ".",
+    );
+  // Keep two open batches from being directed to the same depleted bin.
+  const allocated = new Map();
+  for (const order of state.workOrders) {
+    if (
+      (!order.autoRelease && !order.assembly) ||
+      order.completedAt ||
+      order.cancelledAt ||
+      order.scrappedAt
+    )
+      continue;
+    for (const line of order.materials || []) {
+      if (line.stockId !== material.id || !line.reserved) continue;
+      const key = locationKey(line.location ?? material.location ?? "");
+      allocated.set(key, (allocated.get(key) || 0) + units(line.reserved));
+    }
+  }
+  const bin = stockLocations(material).find(
+    (b) =>
+      units(b.quantity) - (allocated.get(locationKey(b.location)) || 0) >=
+      units(quantity),
+  );
+  if (!bin)
+    fail("Consolidate " + material.name + " in one bin for this batch.");
+  return bin;
 }
 
 // Reservations cover the stock item across its locations. Select the
@@ -108,6 +146,22 @@ export function changeMaterials(state, command, team, now) {
     fail("The order's finished part cannot be its own material.");
   const change = amount(quantity, item.unit, kind === "require");
   const existing = job.materials?.find((row) => row.stockId === stockId);
+  if (job.assembly && kind !== "consume") {
+    // Initial reservation is internal. Never let an editor replace an
+    // issued revision, reduce the BOM or substitute unrelated stock.
+    const component = job.assembly.components.find(
+      (row) => row.stockId === stockId,
+    );
+    if (
+      existing ||
+      kind !== "reserve" ||
+      !component ||
+      component.required !== quantity
+    )
+      fail(
+        "The assembly BOM is fixed. Cancel and release a new work order to change it.",
+      );
+  }
   if (!existing && !(kind === "reserve" || (kind === "require" && change)))
     fail("Set the material requirement first.");
   if (existing && existing.unit !== item.unit)
@@ -138,7 +192,10 @@ export function changeMaterials(state, command, team, now) {
     if (change > reserved)
       fail("Use at most the quantity reserved for this work order.");
     if (kind === "consume") {
-      details = issue(state, job, item, command, team, now);
+      const evidence = job.assembly
+        ? recordIssue(state, job, line, command, team, now)
+        : {};
+      details = { ...issue(state, job, item, command, team, now), ...evidence };
       line.consumed = (consumed + change) / scale;
     }
     line.reserved = (reserved - change) / scale;

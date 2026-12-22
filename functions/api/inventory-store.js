@@ -250,7 +250,8 @@ export async function commitInventory(db, identity, body, apply) {
   const automate =
     features.inventory &&
     features.automation &&
-    command.action !== "startTracking";
+    command.action !== "startTracking" &&
+    command.action !== "recordAssemblyEvent";
   const before = automate ? projectedBefore(data) : new Map();
   const snapshot = new Map(
     kinds.flatMap((kind) =>

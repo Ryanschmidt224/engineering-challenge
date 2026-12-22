@@ -1,0 +1,71 @@
+.assembly-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+}
+.assembly-entry {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  font-weight: var(--font-semibold);
+  min-width: 0;
+  max-width: 100%;
+}
+.assembly-entry .ui-control {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-weight: var(--font-normal);
+}
+.assembly-entry textarea {
+  resize: vertical;
+}
+.assembly-help {
+  color: var(--color-text-muted);
+  margin-block: var(--space-2);
+  font-size: var(--text-small);
+}
+.assembly-trace {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.assembly-trace > summary {
+  cursor: pointer;
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+}
+.assembly-trace > summary::marker {
+  color: var(--color-text-muted);
+}
+.assembly-trace > .shop-detail {
+  margin-top: var(--space-3);
+  border-left: 0;
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) 0 0;
+}
+.assembly-search {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-width: 36rem;
+}
+.assembly-log {
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  white-space: pre-wrap;
+}
+.assembly-log:last-child {
+  border: 0;
+}
+.wo-inspection {
+  padding: var(--space-3);
+  margin-block: var(--space-3);
+  background: var(--color-surface-raised);
+  border-top: 1px solid var(--color-border);
+}
+.assembly-trace form {
+  padding-top: var(--space-2);
+}

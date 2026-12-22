@@ -18,7 +18,7 @@ const setupRows = `SELECT i.project_id AS projectId,i.id AS itemId,
   FROM engine_projects p JOIN engine_items i ON i.project_id=p.id
   LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id
   JOIN json_each(i.fields,'$.manufacturing.operations') op
-  WHERE ${visible} AND i.kind='part' AND i.is_assembly=0
+  WHERE ${visible} AND i.kind='part'
     AND NOT EXISTS(SELECT 1 FROM engine_item_links l
       WHERE l.project_id=i.project_id AND l.item_id=i.id)
     AND coalesce(json_extract(i.fields,'$.supply'),
