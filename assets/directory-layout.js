@@ -42,7 +42,10 @@ export async function loadDirectoryLayout(directory) {
     return response.json();
   }
   let server = await get().catch(() => null);
-  const cache = read(key);
+  // A failed first lookup leaves an unclaimed local copy. Keep using the
+  // original browser settings until we can associate a layout with an account.
+  const stored = read(key);
+  const cache = stored?.account ? stored : null;
   let account = server?.account ?? cache?.account;
   const sameUser = !!account && cache?.account === account;
   const pending = sameUser && cache.pending;

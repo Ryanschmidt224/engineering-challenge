@@ -225,3 +225,38 @@ test("an interrupted layout save stays usable and can be retried", async ({
   await expect(note).toBeHidden();
   expect((await read(context, "parts")).layout.columns.widths.name).toBe(width);
 });
+
+test("a reload resumes the first import if the account lookup was interrupted", async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => {
+    const key = "bs-engine-project-search";
+    if (!localStorage.getItem(key)) {
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          columns: { visible: ["name", "category"], widths: { name: 337 } },
+        }),
+      );
+    }
+  });
+  const path = "**/directory-layout?directory=projects";
+  await page.route(path, (route) => route.abort());
+  await page.goto("/project.html");
+  await expect(
+    page.getByText("Layout saved on this device only.", { exact: false }),
+  ).toBeVisible();
+  await page.unroute(path);
+  await page.reload();
+  await expect(separator(page, "Resize Project column")).toHaveAttribute(
+    "aria-valuenow",
+    "337",
+  );
+  await expect
+    .poll(
+      async () =>
+        (await read(context, "projects")).layout?.columns?.widths?.name,
+    )
+    .toBe(337);
+});
