@@ -14,6 +14,7 @@ import { fileLink } from "../project-information.js";
 import { node } from "../workshop-ui.js";
 import { action, cell, edit, field } from "./controls.js";
 import { operationDetails } from "./details.js";
+import { operationNotes } from "./part-notes.js";
 import { renderRoutePO } from "./route-po.js";
 import { linkedOrder } from "./route-po-model.js";
 import { assemblyFields, assemblyLink, traceLabel } from "./assembly-fields.js";
@@ -106,6 +107,8 @@ function operationPage({
   editable,
   linked,
   phase,
+  shared,
+  bindNote,
   advance,
   blocked,
   onChange,
@@ -117,7 +120,6 @@ function operationPage({
   const person = member(state.team, op);
   const vendor = outside && source(state.team, op);
   const table = node("div", "", "wo-values");
-  property(table, "Design", designLink(order));
   if (order.assembly && featureVisibility().inventory) {
     const link = assemblyLink(order);
     link.target = "_blank";
@@ -260,9 +262,7 @@ function operationPage({
     }
     property(table, "Order", status);
   }
-  // Keep notes captured on older operation records. New notes belong to
-  // the entire order and are available from any operation in its sequence.
-  if (op.note) property(table, "Operation record", op.note);
+  table.append(operationNotes(op, { shared, editable, bindNote }));
   sheet.append(table);
   if (op.details.length || op.setups?.length)
     sheet.append(
@@ -282,17 +282,22 @@ function operationPage({
       event.by + " · " + stamp(event.at),
     );
   }
-  const actions = node("div", "", "wo-inline");
-  actions.append(
-    node("span", "Released " + stamp(order.createdAt), "mfg-secondary"),
-  );
-  if (!order.completedAt && !order.cancelledAt && !order.revisionHold?.blocked)
+  if (
+    !order.completedAt &&
+    !order.cancelledAt &&
+    !order.revisionHold?.blocked
+  ) {
+    const actions = node("div", "", "wo-inline");
     actions.append(action("Cancel work order", cancel));
-  sheet.append(actions);
+    sheet.append(actions);
+  }
 }
 
 export function openWorkOrder({
   ctx,
+  sharedNotes,
+  orderStatus,
+  operationNotesFor,
   item,
   occurrence,
   host,
@@ -321,16 +326,48 @@ export function openWorkOrder({
   const { dialog, sheet, pages, footer, notice } = book;
   dialog.setAttribute("role", "region");
   dialog.setAttribute("aria-label", "Work order " + order.number);
-  const heading = dialog.querySelector(".mfg-caption strong");
-  const caption = [
-    designLabel(order),
-    order.quantity + " " + order.unit,
-    order.partNumber,
-    order.partName,
-  ]
+  const header = dialog.querySelector(".mfg-caption"),
+    heading = header.querySelector("strong"),
+    chain = dialog.querySelector(".mfg-chain"),
+    summary = node("div", "", "wo-summary"),
+    facts = node("dl", "", "wo-facts"),
+    operations = node("div", "", "wo-operations");
+  summary.setAttribute("role", "group");
+  summary.setAttribute("aria-label", "Work order details");
+  operations.setAttribute("role", "group");
+  operations.setAttribute("aria-label", "Operations");
+  summary.append(header, facts, sharedNotes);
+  operations.append(node("h3", "Operations"), chain);
+  dialog.append(summary, operations);
+  const caption = [order.partNumber, order.partName]
     .filter(Boolean)
     .join(" · ");
   heading.title = order.number + " · " + caption;
+  function showDetails(active) {
+    facts.replaceChildren();
+    function fact(label, value) {
+      const group = node("div");
+      const content = node("dd");
+      content.append(value);
+      group.append(node("dt", label), content);
+      facts.append(group);
+    }
+    fact("Qty", order.quantity + " " + order.unit);
+    fact("Status", orderStatus(state, order, active));
+    fact("Revision", order.releaseId ? designLink(order) : designLabel(order));
+    if (active && !order.cancelledAt && !order.scrappedAt) {
+      fact(
+        "Current operation",
+        order.operations.indexOf(active) + 1 + ". " + active.title,
+      );
+      if (featureVisibility().team)
+        fact("Assigned to", routedTo(active, member(state.team, active)));
+    } else if (order.completedAt) {
+      fact("Accepted", order.good + " " + order.unit);
+    }
+    fact("Released", new Date(order.createdAt).toLocaleDateString());
+    facts.lastElementChild.title = stamp(order.createdAt);
+  }
   const picker = node("select");
   picker.dataset.pageRead = "";
   picker.setAttribute("aria-label", "Work order");
@@ -376,17 +413,40 @@ export function openWorkOrder({
   label.htmlFor = notes.id;
   label.prepend(icon("note"));
   noteWrap.append(label, noteCell, scope);
-  dialog.querySelector(".mfg-chain").before(noteWrap);
-  const changedNotes = () => notes.value.trim() !== (order.notes || "");
+  summary.append(noteWrap);
+  // Save order and operation notes together if a user moves between them
+  // before the first save finishes. Capture the operation ID, never its index.
+  let operationNote;
+  function bindNote(id, field) {
+    operationNote = { id, ...field };
+    field.input.oninput = markNote;
+    field.input.onchange = () => flushNotes();
+  }
+  const savedOpNote = (job) =>
+    job.operations.find((row) => row.id === operationNote?.id)?.note || "";
+  function noteChanges() {
+    const changes = {};
+    if (notes.value.trim() !== (order.notes || ""))
+      changes.notes = notes.value.trim();
+    if (
+      operationNote &&
+      operationNote.input.value.trim() !== savedOpNote(order)
+    ) {
+      changes.opId = operationNote.id;
+      changes.note = operationNote.input.value.trim();
+    }
+    return Object.keys(changes).length ? changes : null;
+  }
   const noteProblem = node("div", "", "wo-error");
   noteProblem.setAttribute("role", "alert");
   noteProblem.hidden = true;
   noteWrap.after(noteProblem);
   let noteSaving, noteTimer;
   function markNote() {
-    noteWrap.toggleAttribute("data-unsaved-page-edit", changedNotes());
+    const changed = !!noteChanges();
+    noteWrap.toggleAttribute("data-unsaved-page-edit", changed);
     clearTimeout(noteTimer);
-    if (changedNotes()) noteTimer = setTimeout(flushNotes, 550);
+    if (changed) noteTimer = setTimeout(flushNotes, 550);
     else noteProblem.hidden = true;
   }
   notes.oninput = markNote;
@@ -394,27 +454,36 @@ export function openWorkOrder({
   async function flushNotes() {
     clearTimeout(noteTimer);
     if (noteSaving) return noteSaving;
-    if (!changedNotes()) return true;
+    if (!noteChanges()) return true;
     if (pending || notes.readOnly || !dialog.isConnected) return false;
     noteProblem.hidden = true;
     // Saving a note must not replace an unsaved assignment or material form.
     noteSaving = (async () => {
       try {
-        while (changedNotes()) {
-          const submitted = notes.value.trim();
+        let submitted;
+        while ((submitted = noteChanges())) {
           const latest = await change(
-            { action: "editWorkOrder", workOrderId, notes: submitted },
+            { action: "editWorkOrder", workOrderId, ...submitted },
             state,
           );
           const saved = latest.workOrders?.find(
             (row) => row.id === workOrderId,
           );
-          if (!saved || (saved.notes || "") !== submitted)
+          if (
+            !saved ||
+            (submitted.notes !== undefined &&
+              (saved.notes || "") !== submitted.notes) ||
+            (submitted.opId && savedOpNote(saved) !== submitted.note)
+          )
             throw Error("Refresh the order to verify the saved note.");
           state = latest;
           order = saved;
           savedText.textContent = order.notes || "—";
           savedText.title = order.notes || "";
+          if (operationNote) {
+            operationNote.reading.textContent = savedOpNote(order) || "—";
+            operationNote.reading.title = savedOpNote(order);
+          }
         }
         markNote();
         return true;
@@ -426,6 +495,7 @@ export function openWorkOrder({
           read("Retry note", flushNotes),
           read("Discard note", () => {
             notes.value = order.notes || "";
+            if (operationNote) operationNote.input.value = savedOpNote(order);
             markNote();
           }),
         );
@@ -463,7 +533,7 @@ export function openWorkOrder({
     notice.replaceChildren();
   }
   function canLeave() {
-    if (pending || noteSaving || changedNotes()) return false;
+    if (pending || noteSaving || noteChanges()) return false;
     if (!dirty && !editingPO()) return true;
     if (!notice.childNodes.length) {
       notice.dataset.leaveGuard = "";
@@ -480,7 +550,7 @@ export function openWorkOrder({
     onClose();
   }
   function close() {
-    if (noteSaving || changedNotes()) {
+    if (noteSaving || noteChanges()) {
       flushNotes().then((ok) => {
         if (ok && canLeave()) dismiss();
       });
@@ -580,11 +650,13 @@ export function openWorkOrder({
   }
   function draw() {
     clearNotice();
+    operationNote = null;
     dirty = false;
     confirming = false;
     delete dialog.dataset.unsavedPageEdit;
     const ops = order.operations;
     const active = current(order);
+    showDetails(active);
     const op = ops.find((step) => step.id === selected) || active || ops[0];
     const closed = !!(order.completedAt || order.cancelledAt);
     const phase = operationStatus(ops, op);
@@ -759,8 +831,15 @@ export function openWorkOrder({
     if (outside && purchasing) tab(purchase);
     for (const [i, setup] of (op.setups || []).entries())
       tab("Setup " + (i + 1), setup.id);
-    function advance(transition) {
-      if (!canLeave() || !editable || op !== active || blocked) return;
+    async function advance(transition) {
+      if (
+        !(await flushNotes()) ||
+        !canLeave() ||
+        !editable ||
+        op !== active ||
+        blocked
+      )
+        return;
       const command = {
         action: "advanceWorkOrder",
         workOrderId,
@@ -898,14 +977,18 @@ export function openWorkOrder({
       save.classList.add("mfg-complete");
       footer.replaceChildren(
         node("span", "Unsaved changes", "mfg-hint"),
-        action("Discard", draw),
+        action("Discard", async () => {
+          if (await flushNotes()) draw();
+        }),
         save,
       );
     }
-    function cancel() {
-      if (!canLeave() || confirming) return;
+    async function cancel() {
+      if (!(await flushNotes()) || !canLeave() || confirming) return;
       confirming = true;
-      const keep = action("Keep order", draw);
+      const keep = action("Keep order", async () => {
+        if (await flushNotes()) draw();
+      });
       const confirm = action("Confirm cancellation", () =>
         submit({ action: "cancelWorkOrder", workOrderId }),
       );
@@ -1018,6 +1101,8 @@ export function openWorkOrder({
         editable,
         linked,
         phase,
+        shared: operationNotesFor(order, op),
+        bindNote,
         advance,
         blocked,
         onChange,

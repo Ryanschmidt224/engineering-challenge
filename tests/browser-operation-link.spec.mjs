@@ -175,16 +175,23 @@ test("Part notes follow the part and each work order keeps its own notes and pro
     name: "Work order",
     exact: true,
   });
-  const part = view.getByLabel("Part notes", { exact: true });
-  const order = view.getByLabel("Work order notes", { exact: true });
   const job = view.locator(".wo-dialog-host");
-  const mill = job.getByRole("checkbox", { name: "Mill complete" });
+  const details = job.locator('[aria-label="Work order details"]');
+  const operations = job.locator('[aria-label="Operations"]');
+  const part = details.getByLabel("Part notes", { exact: true });
+  const order = details.getByLabel("Work order notes", { exact: true });
+  const mill = operations.getByRole("checkbox", { name: "Mill complete" });
   const saved = async (id) =>
     (await f.inventory()).workOrders.find((row) => row.id === id);
 
   await page.goto(f.orderUrl(first.workOrderId));
   await expect(picker).toHaveValue(first.workOrderId);
   await expect(view.getByRole("dialog")).toHaveCount(0);
+  await expect(details).toBeVisible();
+  await expect(operations).toBeVisible();
+  for (const label of ["Qty", "Status", "Revision", "Current operation"])
+    await expect(details).toContainText(label);
+  await expect(details).toContainText("Mill");
   await expect(mill).not.toBeChecked();
   await expect(mill).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await part.fill("Use soft jaws for this part");
@@ -199,9 +206,12 @@ test("Part notes follow the part and each work order keeps its own notes and pro
     .toBe("Hold this batch for inspection");
   await mill.click();
   await expect(mill).toBeChecked();
+  await expect(details).toContainText("Inspect");
+  await expect(details).toContainText("In progress");
 
   await picker.selectOption({ label: "WO-1002" });
   await expect(picker).toHaveValue(second.workOrderId);
+  await expect(details).toContainText("Mill");
   await expect(part).toHaveValue("Use soft jaws for this part");
   await expect(order).toHaveValue("");
   await expect(mill).not.toBeChecked();
@@ -217,4 +227,152 @@ test("Part notes follow the part and each work order keeps its own notes and pro
   await expect(part).toHaveValue("Use soft jaws for this part");
   await expect(order).toHaveValue("Ship these separately");
   await expect(mill).not.toBeChecked();
+});
+
+test("Operation Notes follow the part and collapsed WO notes stay with one operation on one order", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ request, context, baseURL }, true);
+  const first = await f.release();
+  const second = await f.release();
+  const view = page.locator('[data-section="manufacturing"]');
+  const setup = view.getByRole("region", { name: "Manufacturing setup" });
+  const job = view.locator(".wo-dialog-host");
+  const operations = job.locator('[aria-label="Operations"]');
+  const picker = job.getByRole("combobox", { name: "Work order", exact: true });
+  const notes = (root, name = "Notes") =>
+    root.getByRole("textbox", { name, exact: true });
+  const row = (root, title) =>
+    root.getByRole("button", { name: title, exact: true });
+  const mill = "Operation 1, Mill";
+  const inspect = "Operation 2, Inspect";
+  const millRow = operations.locator(".mfg-chain-row").first();
+  const wo = notes(operations, "WO notes");
+
+  // A shared note added after release must reach both existing jobs.
+  await page.goto(f.orderUrl(first.workOrderId));
+  await row(job, "Close work order").click();
+  await row(setup, mill).click();
+  await expect(notes(setup, "WO notes")).toBeDisabled();
+  await expect(notes(setup, "WO notes")).toHaveValue("");
+  await notes(setup).fill("Use soft jaws");
+  await row(setup, inspect).click();
+  await expect(notes(setup)).toHaveValue("");
+  await notes(setup).fill("Check the shoulder");
+  await notes(setup).blur();
+  await expect
+    .poll(async () =>
+      (await f.state()).items[0].fields.manufacturing.operations.map(
+        (op) => op.partNotes,
+      ),
+    )
+    .toEqual(["Use soft jaws", "Check the shoulder"]);
+  await row(view, "Open WO-1001").click();
+  await expect(notes(operations)).toHaveValue("Use soft jaws");
+  await expect(notes(operations)).not.toBeEditable();
+  await expect(wo).toHaveValue("");
+  await wo.fill("Use fixture 17");
+  await row(operations, mill).click();
+  await expect(row(operations, mill)).toHaveAttribute("aria-expanded", "false");
+  await expect(millRow.getByText("Use fixture 17")).toBeVisible();
+
+  await row(operations, inspect).click();
+  await expect(notes(operations)).toHaveValue("Check the shoulder");
+  await expect(wo).toHaveValue("");
+  await wo.fill("Record first article");
+  await picker.selectOption(second.workOrderId);
+  await expect(picker).toHaveValue(second.workOrderId);
+  await expect(notes(operations)).toHaveValue("Use soft jaws");
+  await expect(wo).toHaveValue("");
+  await expect(job).not.toContainText("Record first article");
+  await wo.fill("Use fixture 23");
+  await picker.selectOption(first.workOrderId);
+  await expect(picker).toHaveValue(first.workOrderId);
+  await expect(wo).toHaveValue("Use fixture 17");
+  await page.reload();
+  await expect(wo).toHaveValue("Use fixture 17");
+  await row(operations, inspect).click();
+  await expect(wo).toHaveValue("Record first article");
+  await expect(millRow.getByText("Use fixture 17")).toBeVisible();
+  await picker.selectOption(second.workOrderId);
+  await expect(wo).toHaveValue("Use fixture 23");
+  await expect(job.getByLabel("Work order notes", { exact: true })).toHaveValue(
+    "",
+  );
+  await row(job, "Close work order").click();
+  await expect(row(view, "Open WO-1001")).toContainText("Use fixture 17");
+  await expect(row(view, "Open WO-1002")).toContainText("Use fixture 23");
+  await page.goto("/inventory.html#manufacturing");
+  const queue = page.locator(".shop-page");
+  await expect(queue.getByRole("button", { name: /WO-1001/ })).toContainText(
+    "Use fixture 17",
+  );
+  await expect(queue.getByRole("button", { name: /WO-1002/ })).toContainText(
+    "Use fixture 23",
+  );
+  await expect(queue).not.toContainText("Record first article");
+});
+
+test("Work order details and operation notes save in sequence before completion", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ request, context, baseURL }, true);
+  const first = await f.release();
+  await page.goto(f.orderUrl(first.workOrderId));
+  const job = page.getByRole("region", { name: "Work order WO-1001" });
+  const wo = job.getByLabel("WO notes", { exact: true });
+  const order = job.getByLabel("Work order notes", { exact: true });
+  const mill = job.getByRole("checkbox", { name: "Mill complete" });
+  const millRow = job.getByRole("button", { name: "Operation 1, Mill" });
+  let resume;
+  const delayed = new Promise((resolve) => {
+    resume = resolve;
+  });
+  let started = false;
+  await page.route("**/api/inventory", async (route) => {
+    if (
+      !started &&
+      route.request().method() === "POST" &&
+      route.request().postDataJSON().note
+    ) {
+      started = true;
+      await delayed;
+    }
+    await route.continue();
+  });
+  await wo.fill("Use jaws");
+  await expect.poll(() => started).toBe(true);
+  try {
+    await expect(wo).toBeFocused();
+    await wo.fill("Use jaws marked A");
+    await order.fill("Ship the lot together");
+    await mill.click({ timeout: 3000 });
+    await expect(mill).not.toBeChecked();
+  } finally {
+    resume();
+  }
+  await expect(mill).toBeChecked();
+  await expect(millRow).toContainText("Use jaws marked A");
+  await expect(wo).toHaveValue("");
+  await page.reload();
+  await expect(order).toHaveValue("Ship the lot together");
+  await expect(millRow).toContainText("Use jaws marked A");
+  await millRow.click();
+  await expect(wo).toHaveValue("Use jaws marked A");
+  await expect(wo).not.toBeEditable();
+  await mill.click();
+  await expect(wo).toBeEditable();
+  await wo.fill("");
+  await millRow.click();
+  await expect(millRow).toHaveAttribute("aria-expanded", "false");
+  await expect(millRow).not.toContainText("Use jaws marked A");
+  const [saved] = (await f.inventory()).workOrders;
+  expect(saved.operations[0].note).toBe("");
+  expect(saved.notes).toBe("Ship the lot together");
 });

@@ -90,6 +90,22 @@ async function validateAssignments(db, env, owner, item, operations) {
   await validateOperationSpecs(db, item, operations, saved, team);
 }
 
+// Older clients save whole plans without the newer note fields. Match the
+// operation by ID across moves and require an explicit blank to clear a note.
+function retainNotes(plan, prior) {
+  if (!prior || !Array.isArray(plan?.operations)) return plan;
+  const saved = new Map(prior.operations.map((op) => [op.id, op.partNotes]));
+  return {
+    ...plan,
+    partNotes: plan.partNotes === undefined ? prior.partNotes : plan.partNotes,
+    operations: plan.operations.map((op) =>
+      op?.partNotes === undefined && saved.has(op?.id)
+        ? { ...op, partNotes: saved.get(op.id) }
+        : op,
+    ),
+  };
+}
+
 export async function saveManufacturing(db, input, project, itemId, data, env) {
   const { item } = await itemContext(db, project.id, itemId, {
     occurrenceId: data.occurrenceId,
@@ -105,12 +121,7 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const prior = item.fields.manufacturing;
-  // Older clients do not send partNotes. Only an explicit blank clears them.
-  const draft = normalizeManufacturing(
-    prior?.partNotes !== undefined && data.plan?.partNotes === undefined
-      ? { ...data.plan, partNotes: prior.partNotes }
-      : data.plan,
-  );
+  const draft = normalizeManufacturing(retainNotes(data.plan, prior));
   if (draft.partNotes !== prior?.partNotes) {
     const pin = await statement(
       db,

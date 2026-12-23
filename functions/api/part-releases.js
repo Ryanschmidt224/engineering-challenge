@@ -5,7 +5,10 @@ import {
   reviewTypes,
 } from "./operation-reviews.js";
 import { reviewDirectory } from "./owner-directory.js";
-import { productionInstructions } from "./operation-instructions.js";
+import {
+  operationNotesSQL,
+  productionInstructions,
+} from "./operation-instructions.js";
 import { releaseChanges } from "./part-changes.js";
 import { pendingManufacture } from "./change-index.js";
 import { operationVersions } from "./release-operations.js";
@@ -386,8 +389,10 @@ export async function productionRelease(
   const source = await statement(
     db,
     `SELECT k.part_id,k.source_project_id AS projectId,k.source_item_id AS itemId,
-    p.revision,l.source_revision AS pinned FROM engine_part_keys k
+    p.revision,l.source_revision AS pinned,
+    ${operationNotesSQL} AS operationNotes FROM engine_part_keys k
     JOIN engine_projects p ON p.id=k.source_project_id
+    JOIN engine_items src ON src.project_id=k.source_project_id AND src.id=k.source_item_id
     LEFT JOIN engine_item_links l ON l.project_id=k.project_id AND l.item_id=k.item_id
     WHERE k.project_id=? AND k.item_id=?`,
     project.id,
@@ -468,5 +473,10 @@ export async function productionRelease(
     source.pinned != null
       ? (await latestRelease(db, source.projectId, source.itemId))?.level
       : saved.level;
-  return productionInstructions(saved);
+  return productionInstructions(
+    saved,
+    command.action === "releaseWorkOrder"
+      ? JSON.parse(source.operationNotes)
+      : undefined,
+  );
 }

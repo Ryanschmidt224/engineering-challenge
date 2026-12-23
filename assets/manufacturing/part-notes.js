@@ -2,6 +2,55 @@ import { node } from "../workshop-ui.js";
 import { action, cell, field } from "./controls.js";
 import { icon } from "./icons.js";
 
+// The two fields occupy the same rows in setup and on the issued operation.
+// Only one is writable in each context. Neither is an instruction or a cost.
+export function operationNotes(
+  op,
+  { draft, production = true, shared, editable, bindNote },
+) {
+  const fields = document.createDocumentFragment();
+  function note(label, value, placeholder, disabled = false) {
+    const input = field(label, value, null, {
+      kind: "textarea",
+      max: 2000,
+      disabled,
+    });
+    input.rows = 1;
+    input.placeholder = placeholder;
+    const row = node("div", "", "mfg-property mfg-operation-note");
+    const display = cell(label, input, value || (disabled ? placeholder : "—"));
+    row.append(node("span", label), display);
+    fields.append(row);
+    return { input, reading: display.querySelector(".mfg-read-cell") };
+  }
+  const part = note(
+    "Notes",
+    draft ? op.partNotes : shared,
+    draft
+      ? production
+        ? "Shared with every work order"
+        : "Add notes for this operation"
+      : "No notes on the part",
+  );
+  if (draft) {
+    if (production) note("WO notes", "", "Select a WO to add notes", true);
+    part.input.onchange = () => {
+      const value = part.input.value.trim();
+      if (value === (op.partNotes || "")) return;
+      op.partNotes = value;
+      part.reading.textContent = value || "—";
+      part.reading.title = value;
+      draft.save();
+    };
+  } else {
+    const job = note("WO notes", op.note, "This operation on this order only");
+    part.input.readOnly = true;
+    job.input.readOnly = !editable;
+    if (editable) bindNote(op.id, job);
+  }
+  return fields;
+}
+
 // Originals use the normal manufacturing autosave queue. A placed release
 // reads and writes its source's living notes, never the frozen setup.
 export function partNotes(ctx, item, draft) {

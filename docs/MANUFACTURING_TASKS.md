@@ -21,7 +21,11 @@ Open **Manufacturing** on the part and select a numbered operation. Its fields o
 
 In edit mode, use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
 
-**Part notes** follow the original part across project placements, revisions and orders. Select a job to see **Work order notes** for that order alone. Both fields save on the site. Use the work order selector to switch between open jobs for the same part. A reusable setup defines the sequence for future orders and has no production checkboxes.
+The top of an open work order shows its quantity, status, revision, current operation, assignment and release date. **Part notes** follow the original part across project placements, revisions and orders. **Work order notes** apply to the selected order as a whole. Use the work order selector to switch between open jobs for the same part.
+
+Under **Operations**, open an operation and select **General**. Edit **Notes** on the part to share instructions for that operation across work orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
+
+**WO notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in the Manufacturing queue. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
 
 To reorder steps, open the setup. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
 

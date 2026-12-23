@@ -18,7 +18,7 @@ import { flagField, mountAttentionSummary } from "../project-attention.js";
 import { action, cell, edit } from "./controls.js";
 import { MAX_OPERATIONS } from "./model.js";
 import { manufacturingSession } from "./session.js";
-import { partNotes } from "./part-notes.js";
+import { operationNotes, partNotes } from "./part-notes.js";
 import { operationDetails } from "./details.js";
 import { setupPage, addSetupControl } from "./setups.js";
 import { renderBuilds } from "./builds.js";
@@ -123,7 +123,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         : steps.length && resume?.instructions
           ? "instructions"
           : "operations";
-  section.body.append(partNotes(ctx, item, draft), nav, status, content);
+  const sharedNotes = partNotes(ctx, item, draft);
+  section.body.append(sharedNotes, nav, status, content);
   content.append(panel);
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !selected) return;
@@ -169,6 +170,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   const production = workOrderSection({
     ctx,
+    sharedNotes,
     item,
     occurrence,
     selection,
@@ -209,7 +211,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     dialog.inert = section.root.inert = !!(
       draft.advancing ||
       directory.saving ||
-      routes.busy
+      (routes.busy && !routes.savingNote)
     );
     section.root.toggleAttribute("data-unsaved-page-edit", !!entryDrafts.size);
     content.setAttribute(
@@ -605,7 +607,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       footer.replaceChildren(
         node(
           "span",
-          features.production ? "Changes apply to future orders." : "",
+          features.production
+            ? "Notes are shared. Setup changes apply to future orders."
+            : "",
           "mfg-hint",
         ),
         enable,
@@ -852,6 +856,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     );
     for (const [key, el] of entries)
       (shown.has(key) ? fields : more).append(el);
+    fields.append(
+      operationNotes(op, { draft, production: features.production }),
+    );
     sheet.append(fields, panel, more);
 
     // Refresh locks in place when the inventory snapshot arrives.

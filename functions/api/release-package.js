@@ -66,6 +66,7 @@ function manufacturingSetup(item, project, drawings, attach) {
   // Shop notes follow the original part, never the signed routing.
   delete manufacturing.partNotes;
   for (const op of manufacturing.operations) {
+    delete op.partNotes;
     delete op.progress;
     const specs = op.specs;
     if (!specs) continue;

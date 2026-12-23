@@ -93,6 +93,12 @@ export function setupWindow({
       reveal.append(title);
       if (team && !setupOnly) reveal.append(owner);
       reveal.append(source, icon(expanded ? "down" : "right"));
+      if (!expanded && op.note) {
+        const preview = node("small", "", "wo-note-preview");
+        preview.append(node("strong", "WO notes"), node("span", op.note));
+        preview.title = op.note;
+        reveal.append(preview);
+      }
       line.append(reveal);
       if (!setupOnly) line.append(state);
       row.append(line);
@@ -133,6 +139,7 @@ export function setupWindow({
             entry.complete ? "Complete" : "Not complete",
             team && entry.owner,
             source.textContent,
+            !expanded && op.note && "WO notes · " + op.note,
           ]
             .filter(Boolean)
             .join(", "),

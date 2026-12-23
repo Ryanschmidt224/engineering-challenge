@@ -107,6 +107,15 @@ button.shop-grid[aria-expanded="true"]::after {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+.shop-grid .shop-note {
+  display: -webkit-box;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin-top: 0.16rem;
+}
 .shop-status {
   display: flex;
   align-items: center;
