@@ -444,6 +444,32 @@ function edit(state, order, op, command, team) {
   }
 }
 
+// The completion check can be cleared only on an open job, before any
+// downstream operation has started or been committed to a purchase order.
+// Keep prior OSV order and receipt events intact. Never reverse stock.
+function reopen(state, order, op, team, now) {
+  const events = op.progress?.events;
+  if (
+    op.progress?.stage !== "completed" ||
+    events?.at(-1)?.stage !== "completed" ||
+    order.operations
+      .slice(order.operations.indexOf(op) + 1)
+      .some((later) => later.progress || linkedLine(state, order, later))
+  )
+    fail(
+      "Only the last completed operation can be reopened before later work starts.",
+      409,
+    );
+  (order.reopenedOperations ??= []).push({
+    opId: op.id,
+    completed: events.pop(),
+    at: now,
+    by: team.actorName,
+  });
+  if (events.length) op.progress.stage = events.at(-1).stage;
+  else delete op.progress;
+}
+
 function advance(state, order, op, command, team, now) {
   const { transition } = command;
   const status = operationStatus(order.operations, op);
@@ -557,15 +583,32 @@ export async function applyWorkOrder(
       );
     order.cancelledAt = now;
     order.cancelledBy = team.actorName;
+  } else if (action === "editWorkOrder") {
+    if (command.notes !== undefined) {
+      if (
+        typeof command.notes !== "string" ||
+        command.notes.length > 2000 ||
+        command.notes.includes("\0")
+      )
+        fail("Use up to 2,000 characters for the work order notes.");
+      order.notes = command.notes.trim();
+    }
+    if (
+      opId !== undefined ||
+      command.notes === undefined ||
+      command.reopen === true
+    ) {
+      if (!op) fail("Choose an operation from this work order.", 409);
+      if (command.reopen === true) reopen(state, order, op, team, now);
+      else edit(state, order, op, command, team);
+    }
   } else {
     if (!op) fail("Choose an operation from this work order.", 409);
     if (action === "claim" || action === "assign") {
       if (linkedLine(state, order, op))
         fail(409, "The operation is already linked to a purchase order.");
       changeAssignment(identity, op, command, op === current(order));
-    } else if (action === "editWorkOrder")
-      edit(state, order, op, command, team);
-    else if (action === "advanceWorkOrder") {
+    } else if (action === "advanceWorkOrder") {
       if (command.transition === "issue")
         issueReserved(state, order, op, team, now, command.inputs);
       else {

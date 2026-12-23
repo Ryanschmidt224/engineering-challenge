@@ -57,12 +57,12 @@ async function setup({ request, context, baseURL }, simple) {
 }
 
 async function saveTime(view) {
-  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
+  const sheet = view.getByRole("region", { name: "Manufacturing setup" });
   await expect(sheet).toBeVisible();
   await expect(
     sheet.locator(".mfg-person, .mfg-source, .mfg-task"),
   ).toHaveCount(0);
-  await expect(sheet).not.toContainText(
+  await expect(sheet.locator(".mfg-sheet")).not.toContainText(
     /Assigned to|vendor|department|assignee|work order/i,
   );
   await button(sheet, "Time & cost").click();
@@ -123,6 +123,54 @@ test("Simple mode supports manufacturing notes, time and revisions without jobs 
   await expect(operation).not.toContainText(/Reviewer|Assigned to|Work order/i);
 });
 
+test("Reusable setup saves an inline step while checkmarks leave production progress alone", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL }, false);
+  await page.goto(f.url);
+  const view = page.locator('[data-section="manufacturing"]');
+  await openDetails(view);
+  await button(view, "Add operation").click();
+  await button(view.locator(".mfg-choices"), "Mill").click();
+  const steps = view.locator(".mfg-operation .setup-instructions");
+  await button(steps, "Detailed").click();
+  await button(steps, "Collapse all").click();
+  await expect(steps.locator(".wi-step[open]")).toHaveCount(0);
+  await button(steps, "Checklist").click();
+  await button(steps, "Add step").click();
+  await expect(steps.getByLabel("Title", { exact: true })).toBeFocused();
+  await steps.getByLabel("Title", { exact: true }).fill("Check blank");
+  await steps.getByLabel("Checklist Note").fill("Confirm stock width");
+  await steps.getByLabel("Detailed Note").fill("Use the calipers.");
+  await button(steps, "Save step").click();
+  await button(steps, "Checklist").click();
+  await expect(steps).toContainText("Confirm stock width");
+  await expect(view.locator(".mfg-content")).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await page.reload();
+  await openDetails(view);
+  await button(view, "Operation 1, Mill").click();
+  await expect(steps).toContainText("Confirm stock width");
+  const step = steps.getByLabel("Complete entry: Check blank");
+  const original = await f.first();
+  expect(original.progress).toBeUndefined();
+  expect(original.details[0]).toMatchObject({
+    title: "Check blank",
+    value: "Use the calipers.",
+  });
+  await step.check();
+  await expect(steps).toContainText("1 / 1 complete");
+  expect(await f.first()).toEqual(original);
+  await step.uncheck();
+  await expect(steps).toContainText("0 / 1 complete");
+  expect(await f.first()).toEqual(original);
+});
+
 test("Create work order on a part guides setup and releases a specific quantity in view mode", async ({
   page,
   request,
@@ -142,7 +190,7 @@ test("Create work order on a part guides setup and releases a specific quantity 
     "false",
   );
   await button(
-    view.getByRole("dialog", { name: "Manufacturing setup" }),
+    view.getByRole("region", { name: "Manufacturing setup" }),
     "Close",
   ).click();
   await button(page, "Done editing").click();
@@ -157,7 +205,7 @@ test("Create work order on a part guides setup and releases a specific quantity 
   await create.click();
   await quantity.fill("9");
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host dialog");
+  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("WO-1001");
   await button(dialog, "Close").click();
@@ -218,7 +266,7 @@ test("Solo production keeps existing assignments while saving setup and releasin
   await page.goto(f.url);
   const view = page.locator('[data-section="manufacturing"]');
   await openDetails(view);
-  await button(view, "Details for Mill").click();
+  await view.getByRole("button", { name: /^Operation \d+, Mill$/ }).click();
   await saveTime(view);
   expect(await f.first()).toMatchObject({
     assigneeId: operation.assigneeId,
@@ -231,12 +279,14 @@ test("Solo production keeps existing assignments while saving setup and releasin
     view.getByLabel("Track finished parts in inventory"),
   ).toBeHidden();
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host dialog");
+  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(
     /Assigned to|Department|Ryan|Machining|inventory/i,
   );
-  await button(dialog, "Complete").click();
+  await dialog
+    .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
+    .click();
   await expect(dialog).toBeHidden();
   await expect(
     view.getByText("Production history", { exact: false }),

@@ -251,6 +251,9 @@ export function normalizeManufacturing(value) {
   const plan = object(value);
   const clean = {
     ...(plan.workOrders === true && { workOrders: true }),
+    ...(plan.partNotes !== undefined && {
+      partNotes: text(plan.partNotes, 2000, "Part notes"),
+    }),
     operations: unique(
       plan.operations,
       MAX_OPERATIONS,

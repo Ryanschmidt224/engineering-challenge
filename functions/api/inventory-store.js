@@ -247,7 +247,14 @@ export async function commitInventory(db, identity, body, apply) {
     if (retry) return retry;
     throw unavailable();
   }
+  // An annotation or a correction to an open job does not create demand.
+  // Do not retry pending replenishment or generate unrelated vendor drafts.
+  const quietEdit =
+    command.action === "editWorkOrder" &&
+    (command.reopen === true ||
+      (command.notes !== undefined && command.opId === undefined));
   const automate =
+    !quietEdit &&
     features.inventory &&
     features.automation &&
     command.action !== "startTracking" &&

@@ -18,7 +18,7 @@ import { flagField, mountAttentionSummary } from "../project-attention.js";
 import { action, cell, edit } from "./controls.js";
 import { MAX_OPERATIONS } from "./model.js";
 import { manufacturingSession } from "./session.js";
-import { operationGrip } from "./drag.js";
+import { partNotes } from "./part-notes.js";
 import { operationDetails } from "./details.js";
 import { setupPage, addSetupControl } from "./setups.js";
 import { renderBuilds } from "./builds.js";
@@ -96,12 +96,13 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   tabs.append(operations, instructions, batches);
   if (!setupOnly) tabs.append(builds);
   nav.append(tabs, add);
-  const panel = node("div");
+  const panel = node("div", "", "mfg-setup-host");
   const book = setupWindow({
     item,
     close: closeBook,
     select: chooseOperation,
     move: moveOperation,
+    complete: toggleComplete,
     setupOnly,
   });
   const { dialog, notice, pages, sheet, footer } = book;
@@ -122,8 +123,19 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         : steps.length && resume?.instructions
           ? "instructions"
           : "operations";
-  section.body.append(nav, status, content);
-  content.append(panel, dialog);
+  section.body.append(partNotes(ctx, item, draft), nav, status, content);
+  content.append(panel);
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !selected) return;
+    if (
+      choosing ||
+      menu ||
+      event.target.closest(".setup-step-editor,.mfg-picker,.route-po")
+    )
+      return;
+    event.preventDefault();
+    closeBook();
+  });
   function reflectBatches() {
     batches.hidden = !run || (!showBatches() && view !== "batches");
   }
@@ -189,6 +201,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   function switchView(next) {
     if (view === next || routes.busy) return;
     if (focusStepEditor(panel.querySelector(".setup-step-editor"))) return;
+    if (selected && !closeBook()) return;
     view = next;
     render();
   }
@@ -282,6 +295,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     if (!section.root.open) closeChoice();
   });
   function openChoice(op) {
+    if (selected && !mayLeave()) return;
     if (choosing?.op === op) {
       closeChoice();
       focus(op);
@@ -352,6 +366,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     chooser.scrollIntoView({ block: "nearest" });
   }
   function insert(op, after) {
+    if (selected && !mayLeave()) return;
     const list = draft.plan.operations;
     if (list.length >= MAX_OPERATIONS) return;
     const position = after
@@ -377,7 +392,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const to = target + Number(after) - Number(index < target);
     if (index === to) return;
     function blocked(message) {
-      if (dialog.open) notice.textContent = message;
+      if (selected) notice.textContent = message;
       else ctx.notify(message);
     }
     if (
@@ -421,9 +436,38 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     production.update(view);
     if (view !== "operations") return;
     const data = entries();
-    for (const entry of data) operationRoot(entry.op)?.update(entry);
-    if (!selected) return;
+    if (!setupOnly) {
+      const last = steps.findLast((step) => step.progress);
+      for (const entry of data) {
+        const op = entry.op;
+        entry.reason = routes.activeBatch(op)
+          ? "Use the active batch to record progress."
+          : entry.complete
+            ? last !== op
+              ? "Reopen later operations first."
+              : ""
+            : !entry.current
+              ? op.title
+                ? "Finish the current operation first."
+                : "Name this operation first."
+              : routes.locked(op)
+                ? "Receive remaining items first."
+                : directory.blocker(op) ||
+                  (op.source === "outside" && op.progress?.stage !== "received"
+                    ? entry.task
+                    : "");
+        entry.disabled = !!(
+          entry.reason ||
+          !routes.ready ||
+          draft.busy ||
+          draft.dirty ||
+          draft.error ||
+          directory.saving
+        );
+      }
+    }
     syncChain?.(data);
+    if (!selected) return;
     const entry = data.find((e) => e.op === selected);
     if (entry) syncGeneral?.(entry);
     controls?.sync();
@@ -431,72 +475,27 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       handoff.update();
   }
   function renderOperations() {
-    const list = node("div", "", "mfg-table");
-    if (setupOnly) list.classList.add("wo-plan");
+    syncChain = undefined;
     if (!steps.length) {
-      if (pinned) return;
-      list.append(node("p", "No manufacturing operations yet.", "mfg-empty"));
-    } else {
-      const head = node("div", "", "mfg-head");
-      for (const title of setupOnly
-        ? ["Operation", features.purchasing ? "Source / vendor" : "Source"]
-        : ["Operation", "Assigned to", "Status"])
-        head.append(node("span", title));
-      list.append(head);
-      steps.forEach((op, index) => {
-        const root = node("div", "", "mfg-operation");
-        root.dataset.mfgOperation = op.id;
-        const reveal = action("", () => chooseOperation(op), { read: true });
-        reveal.classList.add("mfg-reveal");
-        reveal.setAttribute(
-          "aria-label",
-          "Details for " + (op.title || "operation"),
+      if (!pinned)
+        panel.append(
+          node("p", "No manufacturing operations yet.", "mfg-empty"),
         );
-        reveal.setAttribute("aria-haspopup", "dialog");
-        const title = node("span", "", "mfg-overview");
-        title.append(
-          node("span", index + 1 + "."),
-          node("span", op.title || "Choose operation"),
-        );
-        const owner = node("span", "", "mfg-owner"),
-          state = node("span", "", "mfg-state");
-        if (setupOnly) reveal.append(title, node("span", "", "wo-source"));
-        else reveal.append(title, owner, state);
-        root.append(reveal);
-        if (!op.progress && steps.length > 1)
-          operationGrip(reveal, root, list, (id, after) =>
-            moveOperation(op, id, after),
-          );
-        root.update = (entry) => {
-          if (setupOnly) {
-            const source =
-              op.source === "outside"
-                ? !features.purchasing
-                  ? "Outside"
-                  : directory.current("vendors", op)?.name || op.vendor || "OSV"
-                : "In house";
-            reveal.lastElementChild.textContent = source;
-            reveal.setAttribute("aria-description", source);
-            return;
-          }
-          root.dataset.bucket = entry.bucket;
-          if (entry.current) root.setAttribute("aria-current", "step");
-          else root.removeAttribute("aria-current");
-          state.textContent = entry.complete ? "Complete" : "Not complete";
-          owner.textContent = entry.owner;
-          reveal.setAttribute(
-            "aria-description",
-            [entry.label, entry.owner, state.textContent].join(", "),
-          );
-        };
-        list.append(root);
-      });
+      return;
     }
-    panel.append(list);
+    panel.append(dialog);
+    if (!selected) syncChain = book.sequence(steps, null);
+  }
+  function toggleComplete(op) {
+    if (setupOnly || !mayLeave() || !steps.includes(op)) return;
+    if (selected !== op) present(op, "General");
+    controls.record(op.progress?.stage === "completed" ? "undo" : "complete");
   }
 
   function mayLeave() {
     if (routes.busy || draft.advancing || directory.saving) return false;
+    if (focusStepEditor(sheet.querySelector(".setup-step-editor")))
+      return false;
     const po = sheet.querySelector(".route-po[data-unsaved-page-edit]");
     if (!entryDrafts.size && !po) return true;
     notice.dataset.leaveGuard = "";
@@ -509,12 +508,15 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     if (!mayLeave()) return false;
     const previous = selected;
     closeChoice();
-    if (dialog.open) dialog.close();
+
     selected = menu = controls = syncGeneral = syncChain = undefined;
     sheet.replaceChildren();
     pages.replaceChildren();
     footer.replaceChildren();
-    section.body.insertBefore(status, content);
+    if (steps.length) {
+      syncChain = book.sequence(steps, null);
+      updateTasks();
+    }
     if (previous)
       operationRoot(previous)
         ?.querySelector(".mfg-reveal")
@@ -522,7 +524,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     return true;
   }
   function chooseOperation(op) {
-    if (selected === op || !mayLeave()) return;
+    if (selected === op) return closeBook();
+    if (!mayLeave()) return;
     const purchase =
       !setupOnly &&
       featureVisibility().purchasing &&
@@ -550,7 +553,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         : "General";
     delete notice.dataset.leaveGuard;
     notice.textContent = "";
-    dialog.insertBefore(status, notice);
+
     syncChain = book.sequence(steps, op);
     pages.replaceChildren();
     sheet.replaceChildren();
@@ -647,7 +650,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     updateTasks();
     function open() {
       if (!selected || !dialog.isConnected) return;
-      if (!dialog.open) dialog.showModal();
+
       book.focusSelected();
     }
     if (dialog.isConnected) open();
@@ -833,7 +836,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       ],
       ...(vendor ? [["source", "Vendor", vendor]] : []),
       ["assignee", "Assigned to", assignee],
-      ["task", "Task status", task],
+      ["task", "My Work", task],
       ["po", "PO number", po],
       ["location", "Location", location],
     ]
@@ -844,7 +847,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         return !setupOnly || !["task", "location"].includes(key);
       })
       .map(([key, name, element]) => [key, property(name, element)]);
-    const shown = displayFields(Math.min(948, window.innerWidth - 24));
+    const shown = displayFields(
+      section.root.clientWidth || window.innerWidth - 24,
+    );
     for (const [key, el] of entries)
       (shown.has(key) ? fields : more).append(el);
     sheet.append(fields, panel, more);
@@ -869,7 +874,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     };
     row.syncLink();
     const details = operationDetails(ctx, draft, op, {
-      onDetailsChange: updateTasks,
+      inlineSteps: setupOnly && !pinned,
+      onDetailsChange() {
+        instructions.refresh();
+        updateTasks();
+      },
       entryDrafts,
       refresh: render,
     });
@@ -886,13 +895,21 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           ),
         ),
       );
+    const instructions = setupInstructions({
+      inline: true,
+      operations: [op],
+      templates: draft.templates,
+      projectId: ctx.projectId,
+      scope: "draft:" + ctx.projectId + ":" + item.id,
+      onSave: setupOnly && !pinned ? () => draft.save() : undefined,
+    });
     if (setupOnly) {
-      sheet.append(details);
+      sheet.append(instructions, details);
       more.hidden = !more.querySelector(".mfg-property");
       return;
     }
     const timeline = node("div");
-    sheet.append(details, timeline);
+    sheet.append(instructions, details, timeline);
     routes.mountOperation(
       sheet,
       op,

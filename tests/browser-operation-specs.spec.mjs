@@ -51,20 +51,22 @@ async function setup({ page, request, context, baseURL }) {
   async function choose(title) {
     await button(section.locator(".mfg-choices"), title).click();
   }
-  const setupDialog = section.getByRole("dialog", {
+  const setupPanel = section.getByRole("region", {
     name: "Manufacturing setup",
   });
   async function expand(title) {
-    await button(section, "Details for " + title)
+    await section
+      .locator(".mfg-reveal")
+      .filter({ hasText: title })
       .first()
       .click();
-    return setupDialog.locator(".mfg-specs");
+    return setupPanel.locator(".mfg-specs");
   }
   async function add(title) {
     await button(section, "Add operation").click();
     await choose(title);
-    await expect(setupDialog).toBeVisible();
-    return setupDialog.locator(".mfg-specs");
+    await expect(setupPanel.locator(".mfg-sheet")).toBeVisible();
+    return setupPanel.locator(".mfg-specs");
   }
   async function drawing(name) {
     const doc = await context.newPage();
@@ -103,7 +105,7 @@ async function setup({ page, request, context, baseURL }) {
     add,
     choose,
     section,
-    setupDialog,
+    setupPanel,
     expand,
     drawing,
     saved,
@@ -157,7 +159,7 @@ test("See Drawing keeps original values, verification belongs to one operation a
   await verify.check();
   await expect(panel.getByRole("status")).toContainText("Verified by Ryan");
   await f.saved();
-  await button(f.setupDialog, "Close").click();
+  await button(f.setupPanel, "Close").click();
   await button(page, "Done editing").click();
   await f.expand("Anodize");
   await expect(verify).toBeHidden();
@@ -167,7 +169,7 @@ test("See Drawing keeps original values, verification belongs to one operation a
   await expect(
     panel.getByRole("link", { name: "Download PDF" }),
   ).toHaveAttribute("href", new RegExp(first + "$"));
-  await button(f.setupDialog, "Close").click();
+  await button(f.setupPanel, "Close").click();
   await button(page, "Edit page").click();
   await f.open();
   await f.expand("Anodize");

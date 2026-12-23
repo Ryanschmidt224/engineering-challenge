@@ -23,7 +23,7 @@ import {stepDeletePreview,deleteUnusedStep} from "./project-step-delete.js";
 import {orderInstructions} from "./project-instruction-order.js";
 import {backupReminderResponse} from './backup-reminder.js';
 import {websiteSettingsBody,websiteSettingsResponse} from './website-settings.js';
-import {saveManufacturing} from "./project-manufacturing.js";
+import {saveManufacturing,savePartNotes} from "./project-manufacturing.js";
 import {editOverview} from "./project-overview.js";
 import {exportProject,restoreProject} from "./project-backup.js";
 import {automaticBackupsResponse} from "./project-auto-backups.js";
@@ -141,7 +141,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
     const cached=request.headers.get("x-loaded-library-revision");
     if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id)))return engineJSON({unchanged:true});
     const [state,directory]=await Promise.all([workspaceState(db,project),libraryDirectory(db,owner.id,project.id)]);
-    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,librarySpace:directory.librarySpace,libraryRevision:directory.libraryRevision});
+    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,manufacturingNotes:directory.manufacturingNotes,librarySpace:directory.librarySpace,libraryRevision:directory.libraryRevision});
    }
    if(area==="history"&&path.length===2)return engineJSON(await historyPage(db,projectId,url.searchParams));
    if(area==="history"&&path.length===3)return engineJSON(await eventDetail(db,projectId,id));
@@ -178,6 +178,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    }
    if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body,env));
    if(area==="items"){
+    if(path.length===4&&method==="PATCH"&&action==="manufacturing-notes")return engineJSON(await savePartNotes(db,input,project,id,body));
     if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body,env));
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editItem(db,input,project,id,body));

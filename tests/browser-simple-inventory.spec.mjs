@@ -274,7 +274,7 @@ test("Solo orders reserve stock with automation off and keep replenishment avail
   await shop.getByRole("link", { name: "Review work order" }).click();
   await expect(field(page, "Order quantity")).toHaveValue("4");
   await button(page, "Release work order").click();
-  await expect(page.locator(".wo-dialog-host dialog")).toBeVisible();
+  await expect(page.locator(".wo-dialog-host .mfg-workbook")).toBeVisible();
   const released = await read(stock);
   expect(released.workOrders[0].stockId).toBe(stockId);
   await use({ showInventory: false });

@@ -90,9 +90,11 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
       .map((task) => task.title)
       .sort();
   const view = page.locator('[data-section="manufacturing"]');
-  const dialog = view.locator(".wo-dialog-host dialog");
-  const chain = dialog.locator(".mfg-chain-row");
-  const finish = button(dialog, "Complete");
+  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const chain = dialog.locator(".mfg-chain-row .mfg-reveal");
+  const finish = dialog.locator(
+    '.mfg-chain-row[aria-current="step"] .mfg-state input[type=checkbox]',
+  );
   const show = async () => {
     await page.goto(
       "/project.html?" +
@@ -115,7 +117,7 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
     await button(view, "Release work order").click();
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(number);
-    await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(chain.first()).toHaveAttribute("aria-expanded", "true");
   };
   const close = async () => {
     await button(dialog, "Close").click();
@@ -166,16 +168,16 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
       ".mfg-operation .mfg-state:visible, .mfg-operation .mfg-owner:visible",
     ),
   ).toHaveCount(0);
-  await button(view, "Details for Mill").click();
-  const plan = view.getByRole("dialog", { name: "Manufacturing setup" });
+  await button(view, "Operation 1, Mill").click();
+  const plan = view.getByRole("region", { name: "Manufacturing setup" });
   await expect(plan).toBeVisible();
-  await expect(plan.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(plan.locator(".mfg-state input[type=checkbox]")).toHaveCount(0);
   await expect(button(plan, "Complete")).toBeHidden();
   await button(plan, "Close").click();
   expect(await ready()).toEqual([]);
   await f.release("WO-1001", 5);
   await finish.click();
-  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.last()).toHaveAttribute("aria-expanded", "true");
   await expect(chain.last()).toContainText("Inspect");
   await f.close();
 
@@ -228,7 +230,7 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
 
   await f.open("WO-1001");
   await expect(chain.last()).toContainText("Inspect");
-  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.last()).toHaveAttribute("aria-expanded", "true");
   await expect(dialog.getByLabel("Good quantity", { exact: true })).toHaveValue(
     "5",
   );
@@ -251,12 +253,18 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   await history.click();
   await f.open("WO-1001");
   await expect(finish).toBeHidden();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Mill complete" }),
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Mill complete" }),
+  ).toBeDisabled();
   await f.close();
 
   await f.open("WO-1002");
-  await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.first()).toHaveAttribute("aria-expanded", "true");
   await finish.click();
-  await expect(chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.last()).toHaveAttribute("aria-expanded", "true");
   await dialog.getByLabel("Good quantity", { exact: true }).fill("2");
   await finish.click();
   await expect(dialog).toBeHidden();
@@ -303,10 +311,10 @@ test("Shared material PO receipts release only the selected work order and never
   }
   await expect(finish).toBeEnabled();
   await finish.click();
-  await expect(f.chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(f.chain.last()).toHaveAttribute("aria-expanded", "true");
   await f.close();
   await f.open("WO-1001");
-  await expect(f.chain.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(f.chain.first()).toHaveAttribute("aria-expanded", "true");
   await expect(finish).toBeDisabled();
   const state = await inventory();
   expect(state.items[0]).toMatchObject({
@@ -649,9 +657,11 @@ test("a deferred inspection holds only inspection and opens the right operation 
   await view.getByLabel(/Keep these operations/).check();
   await button(view, "Release with holds").click();
   await expect(dialog).toBeVisible();
-  await expect(f.chain.last()).toContainText("On hold");
+  await expect(
+    dialog.getByRole("checkbox", { name: "Inspect complete" }),
+  ).toBeDisabled();
   await finish.click();
-  await expect(f.chain.last()).toHaveAttribute("aria-pressed", "true");
+  await expect(f.chain.last()).toHaveAttribute("aria-expanded", "true");
   await expect(finish).toBeDisabled();
   const target = new RegExp(
     "view=reviews.*releaseId=" + releaseId + "&opId=" + f.operations[1].id,

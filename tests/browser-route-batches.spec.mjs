@@ -125,7 +125,7 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await page.goto(url(a, { operation: op.id }));
   const view = page.locator('[data-section="manufacturing"]');
   const click = (name) => button(view, name).click();
-  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
+  const sheet = view.getByRole("region", { name: "Manufacturing setup" });
   await button(sheet, "General").click();
   await click("Start batch from template");
   await expect(view.getByLabel("Linked operation")).toHaveValue(op.id);
@@ -144,10 +144,14 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await click("Operations");
   const row = view.locator(".mfg-operation");
   await expect(row.locator(".mfg-owner")).toHaveText("Wes");
-  await expect(row.locator(".mfg-state")).toHaveText("Not complete");
+  await expect(
+    row.getByRole("checkbox", { name: "Anodize complete" }),
+  ).not.toBeChecked();
   await expect(row.locator(".mfg-timeline")).toHaveCount(0);
   const open = async () => {
-    await button(view, "Details for Anodize").click();
+    await view
+      .getByRole("button", { name: /^Operation \d+, Anodize$/ })
+      .click();
     await button(sheet, "General").click();
   };
   await open();
@@ -233,7 +237,9 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   );
   expect((await inventory()).items[0].onHand).toBe(10);
   await click("Operations");
-  await expect(row.locator(".mfg-state")).toHaveText("Complete");
+  await expect(
+    row.getByRole("checkbox", { name: "Anodize complete" }),
+  ).toBeChecked();
   await expect(row).not.toHaveAttribute("aria-current", "step");
   await open();
   await expect(sheet.locator(".mfg-task")).toHaveText("Completed");

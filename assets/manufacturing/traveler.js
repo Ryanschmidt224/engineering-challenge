@@ -9,72 +9,104 @@ import { operationGrip } from "./drag.js";
 import { icon } from "./icons.js";
 import { operationStatus } from "./workflow.js";
 
-export function setupWindow({ item, close, select, move, setupOnly = false }) {
-  const dialog = node("dialog", "", "mfg-workbook");
+// Part setups, single builds and released orders share a single sequence.
+// The active operation owns the editor, so neither navigation nor status
+// changes require a modal, a second list, or a second copy of any field.
+export function setupWindow({
+  item,
+  close,
+  select,
+  move,
+  complete,
+  setupOnly = false,
+}) {
+  const dialog = node("div", "", "mfg-workbook");
+  dialog.setAttribute("role", "region");
   dialog.setAttribute("aria-label", "Manufacturing setup");
   if (setupOnly) dialog.classList.add("wo-setup");
   const heading = node("div", "", "mfg-caption"),
-    count = node("span");
+    count = node("span"),
+    meter = node("progress");
+  meter.setAttribute("aria-label", "Operations completed");
   const dismiss = action("", close, { read: true });
-  dismiss.setAttribute("aria-label", "Close setup");
+  dismiss.setAttribute("aria-label", move ? "Close setup" : "Close work order");
   dismiss.append(icon("close"));
-  heading.append(node("strong", partLabel(item)), count, dismiss);
+  heading.append(node("strong", partLabel(item)), count, meter, dismiss);
+  if (move) {
+    heading.firstChild.remove();
+    dismiss.remove();
+    if (setupOnly) heading.hidden = true;
+  }
   const chain = node("div", "", "mfg-chain");
   chain.setAttribute("role", "group");
   chain.setAttribute("aria-label", "Operation sequence");
   const strip = node("div", "", "mfg-strip");
   const pages = node("nav", "", "mfg-pages");
   pages.setAttribute("aria-label", "Setup pages");
-  const title = node("strong");
-  strip.append(title, pages);
+  strip.append(pages);
+  const editor = node("div", "", "mfg-inline-editor");
+  editor.id = "mfg-editor-" + crypto.randomUUID();
   const sheet = node("div", "", "mfg-sheet"),
     footer = node("div", "", "mfg-footer");
   const notice = node("div", "", "mfg-handoff-error");
   notice.setAttribute("role", "status");
-  dialog.append(heading, chain, strip, notice, sheet, footer);
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    close();
-  });
+  editor.append(strip, notice, sheet, footer);
+  dialog.append(heading, chain);
+
   function sequence(operations, selected) {
     const { team, purchasing } = featureVisibility();
     const origin = purchasing ? "Source / vendor" : "Source";
     chain.classList.toggle("wo-solo", !setupOnly && !team);
-    const labels = node("div", "", "mfg-ruler");
+    const labels = node("div", "", "mfg-ruler mfg-head");
     for (const caption of setupOnly
-      ? ["#", "Operation", origin]
-      : ["#", "Operation", "Status", ...(team ? ["Assigned to"] : []), origin])
+      ? ["Operation", origin]
+      : ["Operation", "Complete", ...(team ? ["Assigned to"] : []), origin])
       labels.append(node("span", caption));
     chain.replaceChildren(labels);
     const rows = operations.map((op, i) => {
-      const row = action("", () => select(op), { read: true });
-      row.classList.add("mfg-chain-row");
-      row.setAttribute("aria-pressed", String(selected === op));
+      const row = node("div", "", "mfg-operation mfg-chain-row");
+      const line = node("div", "", "mfg-op-summary");
+      const reveal = action("", () => select(op), { read: true });
+      reveal.classList.add("mfg-reveal");
+      const expanded = selected === op;
       const name = op.title || "Choose operation";
-      const status = node("span", "", "mfg-chain-status"),
-        owner = node("span"),
-        source = node("span");
-      row.append(
-        node("span", i + 1),
-        node("span", name),
-        status,
-        owner,
-        source,
-      );
-      if (setupOnly) status.remove();
-      if (setupOnly || !team) owner.remove();
-      if (op === selected) title.textContent = i + 1 + " · " + name;
-      // Released work orders share the viewer but never supply a move action.
-      if (move && operations.length > 1) {
+      reveal.setAttribute("aria-expanded", String(expanded));
+      if (expanded) reveal.setAttribute("aria-controls", editor.id);
+      reveal.setAttribute("aria-label", "Operation " + (i + 1) + ", " + name);
+      const title = node("span", "", "mfg-overview"),
+        owner = node("span", "", "mfg-owner"),
+        source = node("span", "", "wo-source"),
+        state = node("label", "", "mfg-state"),
+        check = node("input");
+      title.append(node("span", i + 1), node("span", name));
+      check.type = "checkbox";
+      check.setAttribute("aria-label", name + " complete");
+      check.addEventListener("change", () => {
+        // Commit through the same checked transaction as the footer.
+        // Never imply success before any required receipt has posted.
+        check.checked = !check.checked;
+        if (check.disabled || !check.closest(".project-part-page.is-editing"))
+          return;
+        complete(op);
+      });
+      state.append(check);
+      reveal.append(title);
+      if (team && !setupOnly) reveal.append(owner);
+      reveal.append(source, icon(expanded ? "down" : "right"));
+      line.append(reveal);
+      if (!setupOnly) line.append(state);
+      row.append(line);
+      if (expanded) row.append(editor);
+      if (move) {
         row.dataset.mfgOperation = op.id;
-        if (!op.progress) {
-          operationGrip(row, row, chain, (id, after) => move(op, id, after));
-          row.title = row.getAttribute("aria-description");
+        if (!op.progress && operations.length > 1) {
+          operationGrip(reveal, row, chain, (id, after) => move(op, id, after));
+          title.firstElementChild.title =
+            reveal.getAttribute("aria-description");
         }
       }
       chain.append(row);
       return (entry) => {
-        status.textContent = entry.label;
         owner.textContent = entry.owner;
         source.textContent = purchasing
           ? entry.vendor
@@ -82,36 +114,51 @@ export function setupWindow({ item, close, select, move, setupOnly = false }) {
             ? "Outside"
             : "In house";
         if (setupOnly) {
-          row.setAttribute("aria-label", "Operation " + (i + 1) + ", " + name);
+          reveal.setAttribute("aria-description", source.textContent);
           return;
         }
         row.dataset.bucket = entry.bucket;
-        row.setAttribute(
-          "aria-label",
-          "Operation " + (i + 1) + ", " + name + ", " + entry.label,
+        if (entry.bucket === "ready") row.setAttribute("aria-current", "step");
+        else row.removeAttribute("aria-current");
+        check.checked = entry.complete;
+        check.toggleAttribute("data-requires-edit", !entry.disabled);
+        check.disabled =
+          !!entry.disabled || !check.closest(".project-part-page.is-editing");
+        state.title =
+          entry.reason || (entry.complete ? "Reopen " : "Complete ") + name;
+        check.setAttribute("aria-description", state.title);
+        reveal.setAttribute(
+          "aria-description",
+          [
+            entry.complete ? "Complete" : "Not complete",
+            team && entry.owner,
+            source.textContent,
+          ]
+            .filter(Boolean)
+            .join(", "),
         );
       };
     });
     return (entries) => {
-      count.textContent =
-        entries.filter((e) => e.complete).length +
-        " of " +
-        entries.length +
-        " complete";
-      if (setupOnly) count.textContent = "Manufacturing setup";
-      rows.forEach((update, i) => update(entries[i]));
+      const done = entries.filter((e) => e.complete).length;
+      count.textContent = done + " of " + entries.length + " complete";
+      meter.max = entries.length || 1;
+      meter.value = done;
+      // Saving a structural edit can notify listeners before the new rows mount.
+      if (rows.length === entries.length)
+        rows.forEach((update, i) => update(entries[i]));
     };
   }
   function focusSelected() {
-    const selected = chain.querySelector('[aria-pressed="true"]');
-    selected?.focus({ preventScroll: true });
-    if (selected) {
-      const top = selected.offsetTop - chain.firstElementChild.offsetHeight;
-      chain.scrollTop = Math.max(top, 0);
-    }
-    pages
-      .querySelector('[aria-pressed="true"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const control = chain.querySelector('.mfg-reveal[aria-expanded="true"]');
+    if (!control) return;
+    control.focus({ preventScroll: true });
+    const bounds = control.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight * 0.72)
+      control.scrollIntoView({ block: "start" });
+    const tab = pages.querySelector('[aria-pressed="true"]');
+    if (tab && pages.scrollWidth > pages.clientWidth)
+      pages.scrollLeft = tab.offsetLeft - pages.offsetLeft;
   }
   return {
     dialog,
@@ -253,7 +300,10 @@ export function handoffControls({
       dialog.querySelector(".route-po[data-unsaved-page-edit]")
     )
       return;
-    if (transition === "complete" && reason()) return;
+    if (transition === "complete" && reason()) {
+      notice.textContent = reason();
+      return;
+    }
     pending = true;
     delete notice.dataset.leaveGuard;
     notice.textContent = "";

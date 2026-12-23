@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 
-test("Manufacturing keeps a reusable setup and a fixed setup window with website display preferences", async ({
+test("Manufacturing keeps a reusable setup and an inline operation editor with website display preferences", async ({
   page,
   context,
   request,
@@ -34,12 +34,13 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   const view = page.locator('[data-section="manufacturing"]');
   const summary = view.locator(":scope > summary");
   const add = button(view, "Add operation");
-  const sheet = view.getByRole("dialog", { name: "Manufacturing setup" });
-  const chain = sheet.locator(".mfg-chain-row");
+  const sheet = view.getByRole("region", { name: "Manufacturing setup" });
+  const chain = sheet.locator(".mfg-chain-row .mfg-reveal");
+  const editor = sheet.locator(".mfg-sheet");
   const close = button(sheet, "Close");
   const setup = sheet.getByLabel("Setup time", { exact: true });
   const source = sheet.getByRole("radio", { name: "In house" });
-  const reveal = button(view, "Details for Mill");
+  const reveal = view.getByRole("button", { name: /^Operation \d+, Mill$/ });
   const rows = view.locator(".mfg-operation");
   const saved = () =>
     expect(view.locator(".mfg-content")).toHaveAttribute("aria-busy", "false");
@@ -98,7 +99,8 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   await view.getByLabel("Operation name").fill("mil");
   await view.getByLabel("Operation name").press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(sheet).toBeVisible();
+  await expect(editor).toBeVisible();
+  await expect(view.getByRole("dialog")).toHaveCount(0);
   await expect(sheet.locator(".mfg-type")).toHaveText("Mill");
   await expect(button(sheet, "Start batch from template")).toBeHidden();
   await expect(button(sheet, "Purchase order")).toHaveCount(0);
@@ -146,12 +148,17 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   await reveal.click();
   await expect(source).toBeVisible();
   await expect(setup).toBeHidden();
-  await expect(chain.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(rows.locator(".mfg-state")).toHaveCount(0);
   await expect(chain).toHaveCount(2);
-  const box = await sheet.boundingBox();
-  const sequenceBox = await sheet.locator(".mfg-chain").boundingBox();
-  const tabsBox = await sheet.locator(".mfg-strip").boundingBox();
-  expect(tabsBox.y).toBeGreaterThan(sequenceBox.y + sequenceBox.height);
+  const inline = async (index) => {
+    await expect(chain.nth(index)).toHaveAttribute("aria-expanded", "true");
+    await expect(rows.nth(index).locator(".mfg-sheet")).toBeVisible();
+    const header = await chain.nth(index).boundingBox();
+    const body = await editor.boundingBox();
+    expect(body.y).toBeGreaterThanOrEqual(header.y + header.height - 1);
+    expect(body.width).toBeGreaterThan(0.9 * header.width);
+  };
+  await inline(0);
   const more = sheet.locator("summary").filter({ hasText: "More fields" });
   await expect(more).toBeHidden();
   await expect(setup).toHaveCount(0);
@@ -160,23 +167,26 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   await button(sheet, "Time & cost").click();
   await expect(setup).toHaveValue("14");
   await expect(setup).toBeVisible();
-  expect(await sheet.boundingBox()).toEqual(box);
+  await inline(0);
   await chain.last().click();
   await expect(sheet.locator(".mfg-type")).toHaveText("Inspect");
-  expect(await sheet.boundingBox()).toEqual(box);
-  await expect(chain.locator(".mfg-chain-status")).toHaveCount(0);
+  await expect(reveal).toHaveAttribute("aria-expanded", "false");
+  await inline(1);
+  await expect(rows.locator(".mfg-state")).toHaveCount(0);
   await expect(chain).toHaveCount(2);
   await sheet.screenshot({ path: info.outputPath("operation-switch.png") });
   await page.keyboard.press("Escape");
-  await expect(sheet).toBeHidden();
+  await expect(editor).toBeHidden();
+  await expect(chain.last()).toHaveAttribute("aria-expanded", "false");
   await expect(rows.first()).not.toHaveAttribute("aria-current", "step");
 
   for (const width of [1050, 390, 320]) {
     await size(width);
     await visible();
     await reveal.click();
-    await expect(close).toBeInViewport();
-    await expect(chain.last()).toBeInViewport();
+    await inline(0);
+    await expect(close).toBeVisible();
+    await expect(chain.last()).toBeVisible();
     await expect(sheet.locator(".mfg-task")).toHaveCount(0);
     await expect
       .poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth))
@@ -187,7 +197,9 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
       await expect(source).toBeVisible();
     }
     await visible();
-    await close.click();
+    await reveal.click();
+    await expect(editor).toBeHidden();
+    await expect(reveal).toHaveAttribute("aria-expanded", "false");
   }
   await size(1920);
   await button(page, "Done editing").click();

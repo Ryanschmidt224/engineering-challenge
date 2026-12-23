@@ -63,6 +63,8 @@ function manufacturingSetup(item, project, drawings, attach) {
   // Never seed the next work order with progress or quantities already made.
   manufacturing.builds = [];
   delete manufacturing.previousRun;
+  // Shop notes follow the original part, never the signed routing.
+  delete manufacturing.partNotes;
   for (const op of manufacturing.operations) {
     delete op.progress;
     const specs = op.specs;

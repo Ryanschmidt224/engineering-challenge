@@ -238,8 +238,10 @@ test("Hidden features leave manual production usable and protect work awaiting a
     "PATCH",
   );
   const view = page.locator('[data-section="manufacturing"]');
-  const dialog = view.locator(".wo-dialog-host dialog");
-  const finish = button(dialog, "Complete");
+  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const finish = dialog.locator(
+    ".mfg-chain-row .mfg-state input[type=checkbox]",
+  );
   const purchase = button(dialog, "Purchase order");
   async function openPart() {
     await page.goto(

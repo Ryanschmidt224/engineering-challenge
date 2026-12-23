@@ -60,7 +60,7 @@ export function operationDetails(
   ctx,
   draft,
   op,
-  { onDetailsChange, entryDrafts, refresh },
+  { onDetailsChange, entryDrafts, refresh, inlineSteps = false },
 ) {
   const root = node("div", "", "mfg-details");
   const list = node("div", "", "mfg-entry-list");
@@ -140,6 +140,7 @@ export function operationDetails(
     );
     const details = group("Details", "link", op.details.every(isInstruction));
     for (const detail of op.details) {
+      if (inlineSteps && detail.kind === "procedure") continue;
       const group = isInstruction(detail) ? steps : details;
       group.body.append(
         state?.existing === detail ? editor(state, focus) : savedRow(detail),
@@ -151,6 +152,7 @@ export function operationDetails(
     }
     if (op.details.length < MAX_DETAILS) {
       if (
+        !inlineSteps &&
         !op.details.some((entry) => entry.kind === "procedure") &&
         state?.kind !== "procedure"
       )

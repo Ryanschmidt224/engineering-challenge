@@ -48,6 +48,9 @@ export function initPartPageMode(
   });
   function sync() {
     root.classList.toggle("is-editing", editing);
+    // Some values (such as operation completion) stay visible in read mode.
+    for (const control of root.querySelectorAll("[data-requires-edit]"))
+      control.disabled = !editing;
     toggle.textContent = editing ? "Done editing" : "Edit page";
     toggle.classList.toggle("ui-button--primary", editing);
     toggle.setAttribute("aria-pressed", String(editing));
