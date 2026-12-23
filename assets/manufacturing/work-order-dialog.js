@@ -5,14 +5,14 @@ import {
 } from "./revision-decision.js";
 import { designLink, designLabel, reviewLink } from "./job-design.js";
 import { routedTo } from "./departments.js";
-import { departmentInput } from "./department-input.js";
+import { assignmentCell } from "./assignment.js";
 import { revisionLetter } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { orderAction, orderHelp } from "./visibility.js";
 import { fileLink } from "../project-information.js";
 import { node } from "../workshop-ui.js";
-import { action, cell, edit, field, select } from "./controls.js";
+import { action, cell, edit, field } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { renderRoutePO } from "./route-po.js";
 import { linkedOrder } from "./route-po-model.js";
@@ -33,6 +33,7 @@ const member = (team, op) =>
   resolveEntry(team.people, op.assigneeId, op.assignee);
 const source = (team, op) => resolveEntry(team.vendors, op.vendorId, op.vendor);
 const general = "General";
+const timeCost = "Time & cost";
 const purchase = "Purchase order";
 const materials = "Materials";
 
@@ -92,21 +93,9 @@ function specifications(parent, ctx, specs, order) {
     );
 }
 
-function assignment(label, entries, entry, name) {
-  const options = [
-    ["", "Unassigned"],
-    ...entries
-      .filter((person) => !person.archived)
-      .map((person) => [person.id, person.name]),
-  ];
-  if (entry?.archived) options.push([entry.id, entry.name + " (archived)"]);
-  else if (!entry && name) options[0][1] = name + " (unavailable)";
-  return select(label, options, entry?.id || "");
-}
-
-// Assignment and actuals are one explicit, revision-checked change. Only send
-// the fields that changed, especially when assignment is locked by a PO.
-function generalPage({
+// Work order edits stay local until the revision-checked Save changes action.
+function operationPage({
+  page,
   sheet,
   ctx,
   order,
@@ -152,58 +141,97 @@ function generalPage({
         " " +
         order.unit,
     );
+  const draft = { ...op };
+  let vendorText;
+  function track() {
+    const changed = {};
+    if (
+      draft.assigneeId !== op.assigneeId ||
+      draft.assignee !== op.assignee ||
+      draft.department !== op.department
+    ) {
+      changed.assigneeId = draft.assigneeId || "";
+      changed.department = draft.department || "";
+    }
+    if (
+      vendorText !== undefined ||
+      draft.vendorId !== op.vendorId ||
+      draft.vendor !== op.vendor
+    ) {
+      changed.vendorId = vendorText === undefined ? draft.vendorId || "" : "";
+      if (!changed.vendorId) changed.vendor = vendorText ?? draft.vendor ?? "";
+    }
+    for (const { control: input, key, initial } of controls) {
+      if (input.value === initial && !input.validity.badInput) continue;
+      changed[key] =
+        input.type === "number"
+          ? input.value === ""
+            ? null
+            : input.valueAsNumber
+          : input.value;
+    }
+    onChange(changed);
+  }
   function add(label, key, control, value) {
     if (!control) return property(table, label, value);
-    const initial = control.value;
-    function track() {
-      const changed = {};
-      for (const { control: input, key, initial } of controls) {
-        if (input.value === initial && !input.validity.badInput) continue;
-        changed[key] =
-          input.type === "number"
-            ? input.value === ""
-              ? null
-              : input.valueAsNumber
-            : input.value;
-      }
-      onChange(changed);
-    }
-    controls.push({ control, key, initial });
+    controls.push({ control, key, initial: control.value });
     control.addEventListener("input", track);
     control.addEventListener("change", track);
     property(table, label, cell(label, control, value || "—"));
   }
-  const { team, purchasing } = featureVisibility();
-  if (team) {
-    const name = person?.name || op.assignee || "Unassigned";
-    add(
-      "Department",
-      "department",
-      !locked &&
-        departmentInput(
-          sheet,
-          op.department,
-          state.team.people,
-          order.operations,
-        ),
-      op.department || "Direct to person",
-    );
-    add(
-      "Assigned to",
-      "assigneeId",
-      !locked &&
-        assignment("Assigned to", state.team.people, person, op.assignee),
-      name,
-    );
+  if (page === timeCost) {
+    for (const [key, label] of [
+      ["minutes", "Actual minutes"],
+      ["actualCost", "Actual cost"],
+    ]) {
+      const control =
+        editable && field(label, op[key], null, { kind: "number" });
+      if (control) {
+        control.max = "1000000000";
+        if (key === "actualCost") {
+          control.placeholder = "$";
+          control.step = "0.01";
+        }
+      }
+      const value =
+        op[key] == null
+          ? ""
+          : key === "minutes"
+            ? String(op[key])
+            : "$" + op[key].toFixed(2);
+      add(label, key, control, value);
+    }
+
+    sheet.append(table);
+    return;
   }
+  const { team, purchasing } = featureVisibility();
+  const directory = {
+    choices: (kind) => state.team[kind].filter((entry) => !entry.archived),
+    current: (kind, entry) =>
+      kind === "people" ? member(state.team, entry) : source(state.team, entry),
+  };
+  function assign(label, kind, value) {
+    if (locked) return property(table, label, value);
+    const panel = edit(node("div", "", "mfg-picker"));
+    const control = assignmentCell(directory, draft, kind, track, {
+      panel,
+      steps: order.operations,
+      preview:
+        kind === "vendors"
+          ? (text) => {
+              vendorText = text;
+              track();
+            }
+          : undefined,
+    });
+    property(table, label, control);
+    table.append(panel);
+  }
+  if (team) assign("Assigned to", "people", routedTo(op, person));
   if (outside) {
     if (purchasing)
-      add(
-        "Vendor",
-        "vendorId",
-        !locked && assignment("Vendor", state.team.vendors, vendor, op.vendor),
-        vendor?.name || op.vendor || "Unassigned",
-      );
+      assign("Vendor", "vendors", vendor?.name || op.vendor || "Unassigned");
     const status = node("div", "", "wo-inline");
     if (linked && !purchasing)
       status.append(
@@ -229,26 +257,6 @@ function generalPage({
       }
     }
     property(table, "Order", status);
-  }
-  for (const [key, label] of [
-    ["minutes", "Actual minutes"],
-    ["actualCost", "Actual cost"],
-  ]) {
-    const control = editable && field(label, op[key], null, { kind: "number" });
-    if (control) {
-      control.max = "1000000000";
-      if (key === "actualCost") {
-        control.placeholder = "$";
-        control.step = "0.01";
-      }
-    }
-    const value =
-      op[key] == null
-        ? ""
-        : key === "minutes"
-          ? String(op[key])
-          : "$" + op[key].toFixed(2);
-    add(label, key, control, value);
   }
   const notes =
     editable && field("Notes", op.note, null, { kind: "textarea", max: 2000 });
@@ -481,7 +489,12 @@ export function openWorkOrder({
       (awaitingParts && "Issue all components in Materials first.") ||
       (team && (!person || person.archived)
         ? "Assign a person in General."
-        : purchasing && outside && (!vendor || vendor.archived) && !op.progress
+        : purchasing &&
+            outside &&
+            (!op.vendor?.trim() ||
+              (op.vendorId && !vendor) ||
+              vendor?.archived) &&
+            !op.progress
           ? "Select a vendor in General."
           : "");
     const final = op === ops.at(-1);
@@ -530,6 +543,7 @@ export function openWorkOrder({
       pages.append(control);
     }
     tab(general);
+    tab(timeCost);
     if (inventory) tab(materials);
     if (outside && purchasing) tab(purchase);
     for (const [i, setup] of (op.setups || []).entries())
@@ -609,7 +623,9 @@ export function openWorkOrder({
                 ? "Place the draft order first."
                 : "Receive the remaining items first."
               : phase.action === "order"
-                ? orderAction()
+                ? purchasing && !vendor
+                  ? "Mark ordered in General."
+                  : orderAction()
                 : "Mark received in General.");
         complete.title = hint.textContent;
         if (awaitingParts && inventory && !op.reviewHold)
@@ -773,13 +789,17 @@ export function openWorkOrder({
             "span",
             !editable || op.progress
               ? "No linked purchase order."
-              : blocked || "This operation is not available for purchasing.",
+              : !vendor && op.vendor
+                ? "For a PO, save this vendor in Website settings. For a one-off vendor, mark the order manually in General."
+                : blocked || "This operation is not available for purchasing.",
             "mfg-secondary",
           ),
         );
-    } else if (page === general) {
-      sheet.append(revisionDecision(order, !closed && decide));
-      generalPage({
+    } else if (page === general || page === timeCost) {
+      if (page === general)
+        sheet.append(revisionDecision(order, !closed && decide));
+      operationPage({
+        page,
         sheet,
         ctx,
         order,
@@ -793,7 +813,8 @@ export function openWorkOrder({
         onChange,
         cancel,
       });
-      if (final && completable && readResults) sheet.append(results);
+      if (page === general && final && completable && readResults)
+        sheet.append(results);
     } else {
       const setup = op.setups.find((setup) => setup.id === page);
       sheet.append(node("strong", setup.title));

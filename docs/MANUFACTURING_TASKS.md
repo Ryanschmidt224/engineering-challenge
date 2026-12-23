@@ -15,17 +15,21 @@ Select a saved PDF under **Drawing**. **See Drawing** replaces the field on the 
 
 A missing required field or missing referenced PDF stops placement. You can still save a draft. A missing verification gives a warning during review. If the drawing or printed information changes, review and save the draft again. A placed order keeps the shared values as issued.
 
-## Choose the visible columns
+## Edit an operation
 
-Open **Manufacturing → Operations → Display settings**. Choose the fields for desktop, tablet and phone widths. The current width is highlighted and each change saves to Website settings. The available width beside the feature tree determines which column choices apply. Expand an operation to see the remaining fields. The operation name always stays visible.
+Open the part’s Manufacturing section, choose an operation and select **Edit to update** if the setup opens in view mode. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
+
+To remove the selected step, choose **General → Delete operation** and confirm **Delete**. Started operations and linked work have protections against reordering and deletion. A released work order keeps its original sequence.
+
+Choose **Time & cost** for setup, machine and labor times or outside pricing. On a work order, use that tab for actual minutes and cost. **Website settings → Manufacturing display** controls which fields appear first on General at each screen width. Other General fields appear under **More fields**.
 
 ## Assign work
 
-1. In Account → Website settings → People, select **My name**. The initial choice is Ryan. Ryan, Wes and Wyatt are directory entries. A name alone grants no access.
-2. Add people and vendors in their separate lists or use **Enter new name** while editing a manufacturing operation. Typing filters the suggestions. Select one or type the exact name. Leaving a partial match keeps the saved assignment.
-3. Put a part’s operations in the order the work should happen. The first named, unfinished operation is ready. Empty drafts are ignored. Unassigned operations hold their place. In **My Work → Manufacturing**, choose **Unassigned** under Person to find them.
-4. For an outside operation, choose a vendor and an internal buyer. When a released work order reaches that operation, the buyer gets a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review and place it before recording delivery. Complete the operation after the work returns. These actions never send a message to the vendor.
-5. Use the Person selector beside **My Work** to view assignments. Selecting a status on a part opens the queue filtered to that part. Click a part number in the owner’s list to edit it.
+1. Open **Account → Website settings**. Manage your team under **In-house people** and saved vendors under **Outside vendors (OSV)**. Use **My name** to set your identity.
+2. In **General**, select **In house** or **OSV** under Source. For OSV, start typing the vendor name and select a suggestion. To keep a unique name on just this operation, press Enter or leave the field. **Save as vendor** adds a reusable entry.
+3. In **Assigned to**, choose a person or a department. A department puts the step in its queue until a person takes responsibility. For OSV work the internal assignee handles ordering and receiving. For unassigned work choose **Unassigned** in the Manufacturing filter.
+4. A ready outside operation with a saved vendor and buyer can generate a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review the draft before placement. For a one-off vendor, record **Mark ordered** and **Mark received** in General. These actions do not contact the vendor.
+5. Use the Person selector beside **My Work** to view assignments. Selecting a status on a part opens the queue filtered to that part.
 
 The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **My Work → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
 

@@ -193,7 +193,7 @@ function jobRow(job, state, features) {
   if (features.team && (!person || person.archived) && !queued(op))
     return waiting(
       "Needs assignment",
-      "Assign this operation to an active team member.",
+      "Assign this operation to a person or department.",
     );
   return {
     ...row,
@@ -363,6 +363,34 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
   return panel;
 }
 
+function assignmentFilter(rows) {
+  const control = selector("Assigned to", "All assignments");
+  const groups = new Map();
+  function include(key, label, row) {
+    if (!groups.has(key)) groups.set(key, { label, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  // An operator may have claimed a department task. Keep both ways to find it.
+  for (const row of rows) {
+    const { op, person } = row;
+    const name = person?.name || op.assignee;
+    if (name)
+      include("person:" + (person?.id || op.assigneeId || name), name, row);
+    if (op.department)
+      include(
+        "department:" + departmentKey(op.department),
+        op.department + " (department)",
+        row,
+      );
+    if (!name && !op.department) include("unassigned", "Unassigned", row);
+  }
+  for (const [key, group] of [...groups].sort((a, b) =>
+    a[1].label.localeCompare(b[1].label),
+  ))
+    control.add(new Option(group.label, key));
+  return { control, matches: () => groups.get(control.value)?.rows ?? rows };
+}
+
 function drawOrders(host, context, rows, view) {
   const { team } = context.features;
   const selected = new URLSearchParams(location.search).get("job");
@@ -374,18 +402,13 @@ function drawOrders(host, context, rows, view) {
   const count = node("span");
   count.setAttribute("role", "status");
   footer.append(count, node("span", "Select an order for details"));
-  const dept = selector("Department", "All departments");
-  const depts = new Map(
-    rows.map(({ op }) => [departmentKey(op.department || ""), op.department]),
-  );
-  for (const [key, name] of [...depts].sort())
-    dept.add(new Option(name || "No department", key || "-"));
+  const assigned = assignmentFilter(rows);
   const reset = () => {
     active = null;
     remember(view);
     render();
   };
-  dept.onchange = reset;
+  assigned.control.onchange = reset;
   const buttons = new Map();
   if (view === "open")
     for (const label of ["All", "Ready", "Waiting"]) {
@@ -400,7 +423,7 @@ function drawOrders(host, context, rows, view) {
       toolbar.append(b);
       buttons.set(label, b);
     }
-  if (team) toolbar.append(dept);
+  if (team) toolbar.append(assigned.control);
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
   host.append(toolbar, orders);
@@ -412,11 +435,7 @@ function drawOrders(host, context, rows, view) {
   if (selected && !rows.some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
   function render() {
-    const filtered = rows.filter(
-      ({ op }) =>
-        !dept.value ||
-        dept.value === (departmentKey(op.department || "") || "-"),
-    );
+    const filtered = assigned.matches();
     const byStage = (label) =>
       label === "All"
         ? filtered

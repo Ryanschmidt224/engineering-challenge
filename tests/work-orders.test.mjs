@@ -25,6 +25,7 @@ import {
 import { fixture, upload } from "./helpers/project-workspace.mjs";
 import { readDirectory } from "../functions/api/team-directory.js";
 import { applyWorkOrder } from "../functions/api/work-orders.js";
+import { prepareInventoryAction } from "../functions/api/inventory-features.js";
 import { applyInventory } from "../functions/api/inventory-model.js";
 import {
   commitInventory,
@@ -293,6 +294,7 @@ test("Manual outside work requires ordered, received, and complete, and a linked
     vendorId: "",
   };
   await assert.rejects(act(edit), conflict);
+  await assert.rejects(act({ ...edit, vendor: "Other shop" }), conflict);
   await assert.rejects(write(step(order, 0, "order")), conflict);
   await write({ action: "cancel", orderId: draft.id });
   await assert.rejects(write(step(order)), conflict);
@@ -308,6 +310,76 @@ test("Manual outside work requires ordered, received, and complete, and a linked
   );
   await write({ ...step(order, 1), good: 0 });
   assert.equal((await read()).movements.length, 0);
+});
+
+test("a one-off vendor stays on the work order and allows manual processing without a PO", async (t) => {
+  const { read, write, release, plan, save, team } = await shop(t, {
+    outside: true,
+  });
+  plan.operations[0].vendor = "";
+  await save();
+  await release();
+  const [job] = (await read()).workOrders;
+  const edit = {
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+    vendorId: "",
+    vendor: "  One-off   finishing  ",
+  };
+  const directory = structuredClone(team.vendors);
+  const hidden = { ...edit, minutes: 10 };
+  prepareInventoryAction({ purchasing: false, team: true }, team, {}, hidden);
+  assert.equal(hidden.vendorId, undefined);
+  assert.equal(hidden.vendor, undefined);
+  assert.equal(hidden.minutes, 10);
+  await assert.rejects(write({ ...edit, opId: job.operations[1].id }), {
+    status: 400,
+  });
+  for (const vendor of [null, "x".repeat(181), "No\0name", "A\nB"])
+    await assert.rejects(write({ ...edit, vendor }), { status: 400 });
+  await assert.rejects(write({ ...edit, vendorId: directory[0].id }), {
+    status: 400,
+  });
+  await write(edit);
+  const op = (await read()).workOrders[0].operations[0];
+  assert.equal(op.vendor, "One-off finishing");
+  assert.equal(op.vendorId, undefined);
+  await write(step(job, 0, "order"));
+  await assert.rejects(write({ ...edit, vendor: "Other shop" }), conflict);
+  await write(step(job, 0, "receive"));
+  await write(step(job));
+  const state = await read();
+  assert.equal(state.workOrders[0].operations[0].progress.stage, "completed");
+  assert.equal(state.orders.length, 0);
+  assert.deepEqual(team.vendors, directory);
+});
+
+test("typed vendor aliases respect archives and link active vendors for purchasing", async (t) => {
+  const { read, write, release, plan, save, team } = await shop(t, {
+    outside: true,
+  });
+  const vendor = team.vendors.at(-1);
+  vendor.aliases = ["Prior name"];
+  plan.operations[0].vendor = "One-off shop";
+  await save();
+  await release();
+  const [job] = (await read()).workOrders;
+  const edit = {
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+    vendorId: "",
+    vendor: "  PRIOR  name ",
+  };
+  vendor.archived = true;
+  await assert.rejects(write(edit), { status: 400 });
+  vendor.archived = false;
+  await write(edit);
+  const { orders, workOrders } = await read();
+  assert.equal(workOrders[0].operations[0].vendor, vendor.name);
+  assert.equal(workOrders[0].operations[0].vendorId, vendor.id);
+  assert.equal(orders[0].vendorId, vendor.id);
 });
 
 test("Release checks the current setup, stock identity, committed demand and outstanding production", async (t) => {

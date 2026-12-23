@@ -129,7 +129,10 @@ export function prepareInventoryAction(features, directory, state, command) {
       delete command.assigneeId;
       delete command.department;
     }
-    if (!features.purchasing) delete command.vendorId;
+    if (!features.purchasing) {
+      delete command.vendorId;
+      delete command.vendor;
+    }
   }
   if (
     (command.action === "saveOrder" || command.action === "saveRouteOrder") &&

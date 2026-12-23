@@ -21,16 +21,41 @@ test("Website settings save Batches and General fields independently of project 
   ]);
   const read = async () =>
     (await context.request.get("/api/project-engine/settings")).json();
+  const previous = await read();
+  const legacy = ["setup", "machine", "labor", "cost"];
+  const update = await context.request.patch("/api/project-engine/settings", {
+    headers: { origin: baseURL },
+    data: {
+      expectedRevision: previous.revision,
+      value: {
+        ...previous,
+        manufacturingDisplay: {
+          desktop: ["assignee", "source", ...legacy],
+          tablet: ["assignee"],
+          phone: ["assignee"],
+        },
+      },
+    },
+  });
+  expect(update.ok(), await update.text()).toBe(true);
   await page.goto("/website-settings.html#manufacturing-display");
   const panel = page.locator("#manufacturing-display");
   const field = (name) => panel.getByLabel(name, { exact: true });
   const batches = field("Show batches"),
-    desktop = field("Setup time on desktop"),
-    phone = field("Vendor on phone");
+    desktop = field("Assigned to on desktop"),
+    phone = field("Source / vendor on phone");
   const saved = async () =>
     expect(panel.getByRole("status")).toHaveText("Saved");
   await expect(batches).toBeVisible();
   await expect(batches).not.toBeChecked();
+  await expect(panel.getByRole("rowheader")).toHaveText([
+    "Source / vendor",
+    "Assigned to",
+    "Task status",
+    "PO number",
+    "Location",
+  ]);
+  await expect(panel).toContainText("Time & cost");
   await expect(desktop).toBeChecked();
   await expect(phone).not.toBeChecked();
   await page
@@ -54,7 +79,7 @@ test("Website settings save Batches and General fields independently of project 
   const data = await read();
   expect(data.defaultOwner).toBe("Ryan");
   expect(data.manufacturingBatches).toBe(true);
-  expect(data.manufacturingDisplay.desktop).not.toContain("setup");
+  expect(data.manufacturingDisplay.desktop).toEqual(["source", ...legacy]);
   expect(data.manufacturingDisplay.phone).toContain("source");
   await page
     .getByRole("button", { name: "Save settings", exact: true })

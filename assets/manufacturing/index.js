@@ -15,7 +15,6 @@ import { assignmentCell, assignmentDirectory } from "./assignment.js";
 import { node } from "../workshop-ui.js";
 import { itemSupply } from "../project-sourcing.js";
 import { flagField, mountAttentionSummary } from "../project-attention.js";
-import { departmentInput } from "./department-input.js";
 import { action, cell, edit } from "./controls.js";
 import { MAX_OPERATIONS } from "./model.js";
 import { manufacturingSession } from "./session.js";
@@ -102,6 +101,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     item,
     close: closeBook,
     select: chooseOperation,
+    move: moveOperation,
     setupOnly,
   });
   const { dialog, notice, pages, sheet, footer } = book;
@@ -288,7 +288,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       return;
     }
     closeChoice();
-    if (menu) render();
+    menu?.close();
     const trigger = op ? sheet.querySelector(".mfg-type") : add;
     const chooser = operationChooser(
       draft.plan.operations,
@@ -369,12 +369,17 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     focus(op, features.team ? ".mfg-person input" : ".mfg-type");
   }
   function moveOperation(op, targetId, after) {
+    if (selected && !mayLeave()) return;
     const list = draft.plan.operations,
       index = list.indexOf(op),
       target = list.findIndex((row) => row.id === targetId);
-    if (target < 0 || target === index) return;
+    if (index < 0 || target < 0 || target === index) return;
     const to = target + Number(after) - Number(index < target);
     if (index === to) return;
+    function blocked(message) {
+      if (dialog.open) notice.textContent = message;
+      else ctx.notify(message);
+    }
     if (
       routes.locked(op) ||
       list.some(
@@ -384,16 +389,16 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           i <= Math.max(index, to),
       )
     ) {
-      ctx.notify("Finish the linked work before moving this operation.");
+      blocked("Finish the linked work before moving this operation.");
       return;
     }
     if (
       op.progress ||
       (op.title && to <= list.findLastIndex((row) => row.progress))
     ) {
-      ctx.notify(
+      blocked(
         run
-          ? "Undo progress in My tasks before moving work ahead of a started operation."
+          ? "Undo progress in My Work before moving work ahead of a started operation."
           : "Keep started operations in their saved order.",
       );
       return;
@@ -402,7 +407,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     list.splice(to, 0, op);
     draft.save();
     render();
-    focus(op);
+    if (!selected || selected === op) focus(op);
   }
 
   function entries() {
@@ -468,9 +473,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
               op.source === "outside"
                 ? !features.purchasing
                   ? "Outside"
-                  : directory.current("vendors", op)?.name ||
-                    op.vendor ||
-                    "Outside vendor"
+                  : directory.current("vendors", op)?.name || op.vendor || "OSV"
                 : "In house";
             reveal.lastElementChild.textContent = source;
             reveal.setAttribute("aria-description", source);
@@ -507,7 +510,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const previous = selected;
     closeChoice();
     if (dialog.open) dialog.close();
-    selected = controls = syncGeneral = syncChain = undefined;
+    selected = menu = controls = syncGeneral = syncChain = undefined;
     sheet.replaceChildren();
     pages.replaceChildren();
     footer.replaceChildren();
@@ -527,7 +530,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       !routes.activeBatch(op) &&
       (routes.status(op) ||
         (!routes.ready && !!op.progress) ||
-        (!op.progress && !directory.blocker(op)));
+        (!op.progress &&
+          directory.current("vendors", op) &&
+          !directory.blocker(op)));
     present(op, purchase ? "Purchase order" : op.setups?.[0]?.id || "General");
   }
   function present(op, page) {
@@ -631,8 +636,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       const fields = node("div", "", "mfg-measures");
       sheet.append(fields);
       let total;
-      for (const [, name, element] of prices(op, () => total()))
-        fields.append(property(name, element));
+      fields.append(...prices(op, () => total()));
       total = renderEstimate({
         content: sheet,
         draft,
@@ -654,7 +658,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     row.append(node("span", name), control);
     return row;
   }
-  function prices(op, updateTotals = () => {}) {
+  function prices(op, updateTotals) {
     const fields = operationMeasures({
       op,
       draft,
@@ -663,13 +667,9 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     });
     const labels =
       op.source === "outside"
-        ? [["cost", features.purchasing ? "Vendor cost" : "Outside cost"]]
-        : [
-            ["setup", "Setup / batch"],
-            ["machine", "Machine / part"],
-            ["labor", "Labor / part"],
-          ];
-    return Array.from(fields.children, (el, i) => [...labels[i], el]);
+        ? [features.purchasing ? "Vendor cost" : "Outside cost"]
+        : ["Setup / batch", "Machine / part", "Labor / part"];
+    return [...fields.children].map((el, i) => property(labels[i], el));
   }
   function general(op) {
     const row = node("div", "", "mfg-operation-line"),
@@ -691,48 +691,74 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     typeCell.append(type, node("strong", name, "mfg-read-cell"));
     flagField(ctx, "manufacturing", "op:" + op.id, name, row, typeCell);
     const move = (id, after) => moveOperation(op, id, after);
-    const oldVendor = op.vendorId || op.vendor;
-    function changeAssignment() {
-      const switchedVendor =
-        outside &&
-        (oldVendor !== (op.vendorId || op.vendor) || op.source !== "outside");
-      if (switchedVendor) {
-        delete op.partCost;
-        delete op.batchCost;
-        estimateState.basis?.delete(op.id);
-      }
-      if (!outside && op.source === "outside") {
-        delete op.setup;
-        delete op.machine;
-        delete op.labor;
-      }
-      draft.save();
-      if (switchedVendor || (op.source === "outside") !== outside) {
+    const { purchasing } = features;
+    const source = edit(node("div", "", "mfg-source"));
+    source.setAttribute("role", "radiogroup");
+    source.setAttribute("aria-label", "Source");
+    const group = "source-" + op.id;
+    const clearPrice = () => {
+      delete op.partCost;
+      delete op.batchCost;
+      estimateState.basis?.delete(op.id);
+    };
+    for (const [value, label] of [
+      ["in-house", "In house"],
+      ["outside", "OSV"],
+    ]) {
+      const radio = node("input"),
+        option = node("label");
+      radio.type = "radio";
+      radio.name = group;
+      radio.value = value;
+      radio.checked = op.source === value;
+      radio.onchange = () => {
+        if (!radio.checked || radio.disabled || op.source === value) return;
+        op.source = value;
+        if (value === "outside") {
+          delete op.setup;
+          delete op.machine;
+          delete op.labor;
+        } else {
+          delete op.vendor;
+          delete op.vendorId;
+          clearPrice();
+        }
+        draft.save();
         render();
-        focus(op, features.team ? ".mfg-person input" : ".mfg-type");
-      } else updateTasks();
+        focus(op, ".mfg-source input:checked");
+      };
+      option.append(radio, label);
+      source.append(option);
     }
-    const source = assignmentCell(directory, op, "vendors", changeAssignment, {
-      panel,
-    });
-    source.dataset.label = "Source";
-    source.classList.add("mfg-source");
-    if (!locked) source.append(edit(icon("down")));
-    const assignee = assignmentCell(directory, op, "people", changeAssignment, {
-      panel,
-    });
-    const { purchasing } = featureVisibility();
-    const buyer = outside && purchasing;
-    assignee.dataset.label = buyer ? "Buyer" : "Assigned to";
+    const vendor =
+      outside &&
+      purchasing &&
+      assignmentCell(
+        directory,
+        op,
+        "vendors",
+        () => {
+          clearPrice();
+          draft.save();
+        },
+        { panel },
+      );
+    const assignee = assignmentCell(
+      directory,
+      op,
+      "people",
+      () => draft.save(),
+      { panel, steps },
+    );
     assignee.classList.add("mfg-person");
     assignee.prepend(icon("person"));
-    if (buyer) {
-      const input = assignee.querySelector("input");
-      input.placeholder = "Buyer name";
-      input.setAttribute(
-        "aria-description",
-        "The internal person responsible for ordering and receiving this part.",
-      );
+    if (outside && purchasing) {
+      assignee
+        .querySelector("input")
+        .setAttribute(
+          "aria-description",
+          "The internal person or department responsible for ordering and receiving this part.",
+        );
     }
     const task = node("a", "", "mfg-task");
     task.href = tasksHref;
@@ -744,15 +770,40 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         );
       }
     });
-    const options = action("", () => {
-      if (menu === op) {
-        render();
-        focus(op, ".mfg-more");
-        return;
-      }
+    const options = action("", () => toggleTools(options));
+    options.setAttribute("aria-label", name + " options");
+    options.classList.add("mfg-more");
+    options.append(icon("more"));
+    const remove = action("Delete operation", () => toggleTools(remove));
+    remove.classList.add("mfg-remove");
+    remove.prepend(icon("remove"));
+    for (const button of [options, remove])
+      button.setAttribute("aria-expanded", "false");
+
+    function deleteOperation() {
+      const index = steps.indexOf(op);
+      if (index < 0 || op.progress || routes.locked(op) || !closeBook()) return;
+      steps.splice(index, 1);
+      draft.save();
       render();
-      menu = op;
-      sheet.querySelector(".mfg-more").setAttribute("aria-expanded", "true");
+      focus(steps[index] || steps.at(-1));
+    }
+    function toggleTools(trigger) {
+      if (menu) {
+        const same = menu.trigger === trigger;
+        menu.close();
+        if (same) return;
+      }
+      if (trigger === remove && !mayLeave()) return;
+      closeChoice();
+      trigger.setAttribute("aria-expanded", "true");
+      function close() {
+        toolbar.remove();
+        menu = undefined;
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      }
+      menu = { trigger, close };
       const toolbar = operationActions({
         op,
         operations: steps,
@@ -760,84 +811,31 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         duplicate: () => {
           if (mayLeave()) insert(copyOperation(op, directory), op);
         },
-        remove: () => {
-          if (hasDraft()) return;
-          if (!closeBook()) return;
-          const index = steps.indexOf(op);
-          steps.splice(index, 1);
-          draft.save();
-          render();
-          focus(steps[index] || steps.at(-1));
-        },
-        close: () => {
-          render();
-          focus(op, ".mfg-more");
-        },
-        hasDraft: hasDraft(),
+        remove: trigger === remove ? deleteOperation : null,
+        close,
       });
-      sheet.querySelector(".mfg-operation-line").after(toolbar);
-      toolbar.lastElementChild.setAttribute("aria-label", "Close options");
+      row.after(toolbar);
       toolbar.querySelector("button")?.focus();
-    });
-    function hasDraft() {
-      return (
-        entryDrafts.has(op.id) ||
-        op.setups?.some((setup) => entryDrafts.has(setup.id)) ||
-        false
-      );
     }
-    options.setAttribute("aria-label", name + " options");
-    options.setAttribute("aria-expanded", "false");
-    options.classList.add("mfg-more");
-    options.append(icon("more"));
 
-    row.append(typeCell, options);
+    row.append(typeCell, remove, options);
     sheet.append(row);
     const fields = node("div", "", "mfg-fields");
     const more = node("details", "", "mfg-other");
     more.append(node("summary", "More fields"));
     const po = node("a"),
       location = node("span");
-    const department = departmentInput(
-      sheet,
-      op.department,
-      directory.choices("people"),
-      steps,
-      (value) => {
-        if (value) op.department = value;
-        else delete op.department;
-        departmentCell.lastElementChild.textContent =
-          value || "Direct to person";
-        changeAssignment();
-      },
-    );
-    const departmentCell = cell(
-      "Department",
-      department,
-      op.department || "Direct to person",
-    );
     const entries = [
-      ["source", "Source", source],
       [
-        "assignee",
-        setupOnly ? "Default department" : "Department",
-        departmentCell,
+        "source",
+        "Source",
+        cell("Source", source, outside ? "OSV" : "In house"),
       ],
-      [
-        "assignee",
-        setupOnly
-          ? buyer
-            ? "Default buyer"
-            : "Default assignee"
-          : buyer
-            ? "Buyer"
-            : "Assigned to",
-        assignee,
-      ],
+      ...(vendor ? [["source", "Vendor", vendor]] : []),
+      ["assignee", "Assigned to", assignee],
       ["task", "Task status", task],
       ["po", "PO number", po],
       ["location", "Location", location],
-      ...prices(op),
     ]
       .filter(([key]) => {
         if (key === "source") return purchasing;
@@ -857,9 +855,17 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       const locked = routes.locked(op);
       type.disabled = initialDisabled || locked;
       options.disabled = locked;
-      department.disabled = locked || !!op.progress;
-      for (const input of [assignee, source])
-        input.querySelector(".mfg-name").disabled = locked || !!op.progress;
+      remove.disabled = locked || !!op.progress;
+      remove.title = locked
+        ? "Finish the linked work before deleting this operation."
+        : op.progress
+          ? "Undo progress before deleting this operation."
+          : "";
+      if (menu?.trigger.disabled) menu.close();
+      for (const input of sheet.querySelectorAll(
+        ".mfg-source input, .mfg-name",
+      ))
+        input.disabled = locked || !!op.progress;
     };
     row.syncLink();
     const details = operationDetails(ctx, draft, op, {

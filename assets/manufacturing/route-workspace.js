@@ -3,7 +3,7 @@ import { node } from "../workshop-ui.js";
 import { beginActivity } from "../activity-feedback.js";
 import { getWorkflow, changeInventory } from "../inventory-client.js";
 import { action } from "./controls.js";
-import { operationStatus } from "./workflow.js";
+import { operationStatus, resolveEntry } from "./workflow.js";
 import { linkedOrder, lineKey } from "./route-po-model.js";
 import { renderRoutePO } from "./route-po.js";
 import { showBatches as enabledBatches } from "./display.js";
@@ -377,7 +377,11 @@ export function routeWorkspace({
               "p",
               op.progress
                 ? "This operation has no linked purchase order. See General for its progress."
-                : "Choose a vendor and buyer in General, then check that the operation has been saved.",
+                : op.vendor &&
+                    !op.vendorId &&
+                    !resolveEntry(state.team.vendors, null, op.vendor)
+                  ? "For a PO, save this vendor in Website settings. For a one-off vendor, mark the order manually in General."
+                  : "Choose a vendor and buyer in General, then check that the operation has been saved.",
               "mfg-secondary",
             ),
           );

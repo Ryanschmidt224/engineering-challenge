@@ -1,5 +1,6 @@
 // A tap still opens the name editor or details. Only movement reorders.
 export function operationGrip(grip, row, list, move) {
+  const sequence = row === grip;
   grip.classList.add("mfg-draggable");
   grip.setAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
   grip.setAttribute(
@@ -19,13 +20,15 @@ export function operationGrip(grip, row, list, move) {
     );
   function place(destination) {
     if (!destination?.dataset.mfgOperation || !editable()) return;
-    const content = list.parentElement;
+    const content = sequence ? list : list.parentElement;
+    const scroll = list.scrollTop;
     move(destination.dataset.mfgOperation, below(destination));
 
-    // Reordering repaints the list. Keep the same control in focus.
-    const selector = grip.matches(".mfg-type") ? ".mfg-type" : ".mfg-reveal";
+    // Keep keyboard focus on the moved row, independently of the open editor.
+    if (sequence) list.scrollTop = scroll;
+    const target = '[data-mfg-operation="' + row.dataset.mfgOperation + '"]';
     const moved = content.querySelector(
-      '[data-mfg-operation="' + row.dataset.mfgOperation + '"] ' + selector,
+      sequence ? target : target + " .mfg-reveal",
     );
     moved?.focus({ preventScroll: true });
     moved?.scrollIntoView({ block: "nearest" });
@@ -56,6 +59,13 @@ export function operationGrip(grip, row, list, move) {
     if (!start.isPrimary || start.button !== 0 || active) return;
     ignoreClick = false;
     if (!editable()) return;
+    // On touch screens, leave the rest of the sequence available for scrolling.
+    if (
+      sequence &&
+      start.pointerType === "touch" &&
+      !row.firstElementChild.contains(start.target)
+    )
+      return;
     const { pointerId, clientY: startY } = start;
     grip.setPointerCapture(pointerId);
     active = true;
@@ -81,7 +91,11 @@ export function operationGrip(grip, row, list, move) {
       if (!editable()) return cancel();
       const bounds = list.getBoundingClientRect();
       if (x >= bounds.left && x <= bounds.right) {
-        if (y < 45 && bounds.top < 0) window.scrollBy(0, -14);
+        if (sequence) {
+          const header = list.firstElementChild.getBoundingClientRect();
+          if (y < header.bottom + 10) list.scrollBy(0, -7);
+          else if (y > bounds.bottom - 10) list.scrollBy(0, 7);
+        } else if (y < 45 && bounds.top < 0) window.scrollBy(0, -14);
         else if (
           y > window.innerHeight - 45 &&
           bounds.bottom > window.innerHeight

@@ -44,8 +44,8 @@ test("New workspaces start in Simple Mode and enable optional features individua
   await page.locator("#manufacturing-display > summary").click();
   await expect(field(page, "Show batches")).toBeHidden();
   await expect(field(page, "Assigned to on desktop")).toBeHidden();
-  await expect(field(page, "Vendor on desktop")).toBeHidden();
-  await expect(field(page, "Machine time on desktop")).toBeVisible();
+  await expect(field(page, "Source / vendor on desktop")).toBeHidden();
+  await expect(field(page, "Machine time on desktop")).toHaveCount(0);
   await page.locator("#operation-fields > summary").click();
   await expect(
     field(page.locator("#operation-fields"), "Share on PO"),

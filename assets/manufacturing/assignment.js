@@ -2,6 +2,7 @@ import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { icon } from "./icons.js";
 import { getTeam, addTeamName, findTeamName } from "../team-client.js";
+import { departmentNames, departmentName, routedTo } from "./departments.js";
 import { resolveEntry } from "./workflow.js";
 import { action, cell, edit, field } from "./controls.js";
 
@@ -114,8 +115,10 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
     },
     choices(kind) {
       const entries = (team?.[kind] || []).filter((entry) => !entry.archived);
-      for (const name of previousNames(ctx, draft, keyFor(kind)))
-        if (!findTeamName(team, kind, name)) entries.push({ name });
+      // One-off vendors belong to their operation, never to the OSV list.
+      if (kind === "people")
+        for (const name of previousNames(ctx, draft, keyFor(kind)))
+          if (!findTeamName(team, kind, name)) entries.push({ name });
       return entries.sort((a, b) => a.name.localeCompare(b.name));
     },
   };
@@ -201,11 +204,16 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
   input.focus();
 }
 
-export function assignmentCell(directory, op, kind, changed, { panel }) {
+export function assignmentCell(
+  directory,
+  op,
+  kind,
+  changed,
+  { panel, steps, preview },
+) {
   const key = keyFor(kind),
     id = key + "Id";
   const vendor = kind === "vendors";
-  const inHouse = () => vendor && op.source === "in-house";
   const label = vendor ? "Vendor name" : "Assigned to";
   const max = vendor ? 180 : 80;
   const input = field(label, "", null, { max, disabled: !!op.progress });
@@ -215,7 +223,7 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
   reading.removeAttribute("title");
   input.className = "mfg-name";
   input.autocomplete = "off";
-  input.placeholder = vendor ? "Vendor name" : "Person name";
+  input.placeholder = vendor ? "Type a vendor name" : "Person or department";
   input.setAttribute("role", "combobox");
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
@@ -225,28 +233,41 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
   const list = node("div", "", "mfg-options");
   list.id = "mfg-names-" + crypto.randomUUID();
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", vendor ? "Vendors" : "People");
+  list.setAttribute(
+    "aria-label",
+    vendor ? "Outside vendors" : "People and departments",
+  );
   const dismiss = action("", close);
   dismiss.setAttribute("aria-label", "Cancel change");
   dismiss.tabIndex = -1;
   dismiss.append(icon("close"));
-  const caption = vendor
-    ? "Choose vendor"
-    : op.source === "outside"
-      ? "Internal buyer"
-      : "Assign to";
+  const caption = vendor ? "Vendor" : "Assign to";
   strip.append(node("span", caption), list, dismiss);
   const visible = () => strip.parentNode === panel;
   let choices = [],
     query = "",
     active = -1,
     typed = false;
+  function loadChoices() {
+    choices = directory.choices(kind);
+    if (!vendor)
+      choices = choices.concat(
+        departmentNames(choices, steps).map((name) => ({
+          name,
+          department: true,
+        })),
+      );
+  }
   function display() {
     const entry = directory.current(kind, op);
-    const name = inHouse() ? "In house" : entry?.name || op[key] || "";
+    const name = vendor
+      ? entry?.name || op.vendor || ""
+      : op.department
+        ? routedTo(op, entry)
+        : entry?.name || op.assignee || "";
     if (!typed && input.value !== name) input.value = name;
     reading.textContent = name || (vendor ? "No vendor" : "Unassigned");
-    root.classList.toggle("mfg-archived", !inHouse() && !!entry?.archived);
+    root.classList.toggle("mfg-archived", !!entry?.archived);
   }
   function close() {
     strip.remove();
@@ -257,22 +278,39 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
     active = -1;
     typed = false;
     display();
+    preview?.();
   }
-  function commit(entry, source = op.source) {
-    if (op.progress || directory.saving || !root.isConnected) return;
-    if (vendor && entry) source = "outside";
+  function commit(entry) {
+    if (input.disabled || op.progress || directory.saving || !root.isConnected)
+      return;
+    const dept = entry?.department ? entry.name : "";
+    const name = dept ? "" : entry?.name || "";
     const dirty =
-      source !== op.source ||
       op[id] !== entry?.id ||
-      (op[key] || "") !== (entry?.name || "");
+      (op[key] || "") !== name ||
+      (!vendor && (op.department || "") !== dept);
     if (dirty) {
-      op.source = source;
-      op[key] = entry?.name || "";
-      if (entry) op[id] = entry.id;
+      op[key] = name;
+      if (entry?.id) op[id] = entry.id;
       else delete op[id];
+      if (!vendor) {
+        if (dept) op.department = dept;
+        else delete op.department;
+      }
     }
     close();
     if (dirty) changed();
+  }
+  function exact() {
+    return choices.filter((entry) =>
+      [entry.name, ...(entry.aliases || [])].some(
+        (value) => normalize(value) === query,
+      ),
+    );
+  }
+  function typedVendor() {
+    const match = exact()[0];
+    commit(match || (query ? { name: input.value.trim() } : null));
   }
   function create(initial) {
     close();
@@ -320,18 +358,40 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
       item.addEventListener("click", choose);
       list.append(item);
     }
-    if (vendor && "in house".includes(query))
-      option("In house", () => commit(null, "in-house"));
     for (const entry of matches)
-      option(
-        vendor && normalize(entry.name) === "in house"
-          ? entry.name + " (vendor)"
-          : entry.name,
-        () => (entry.id ? commit(entry) : create(entry.name)),
+      option(entry.name + (entry.department ? " (department)" : ""), () =>
+        entry.id || entry.department ? commit(entry) : create(entry.name),
       );
-    if (!inHouse() && op[key] && !query)
-      option(vendor ? "Clear vendor" : "Unassign", () => commit(null));
-    option("Enter new name…", () => create(typed ? input.value.trim() : ""));
+    if (vendor) {
+      if (query && !exact().length) {
+        option("Use “" + input.value.trim() + "” once", typedVendor);
+        if (directory.add)
+          option("Save as vendor…", () => create(input.value.trim()));
+      } else if (!query && op.vendor)
+        option("Clear vendor", () => commit(null));
+    } else {
+      if (!query && (op.assignee || op.department))
+        option("Unassign", () => commit(null));
+      if (directory.add)
+        option("Enter new name…", () =>
+          create(typed ? input.value.trim() : ""),
+        );
+      if (
+        query &&
+        !matches.some(
+          (entry) => entry.department && normalize(entry.name) === query,
+        )
+      ) {
+        try {
+          const name = departmentName(input.value);
+          option("Assign to department “" + name + "”", () =>
+            commit({ name, department: true }),
+          );
+        } catch {
+          // Invalid department names can still be searched as person names.
+        }
+      }
+    }
     if (!visible()) panel.replaceChildren(strip);
     input.setAttribute("aria-controls", list.id);
     input.setAttribute("aria-expanded", "true");
@@ -340,34 +400,36 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
   }
   function open() {
     if (visible()) return;
-    choices = directory.choices(kind);
+    loadChoices();
     suggest();
   }
   input.addEventListener("directory-loaded", () => {
     display();
     if (visible()) {
-      choices = directory.choices(kind);
+      loadChoices();
       suggest();
     }
   });
   input.addEventListener("focus", () => input.select());
   input.addEventListener("click", () => {
     if (!visible()) input.select();
-    open();
+    if (!vendor) open();
   });
   input.addEventListener("input", () => {
     typed = true;
+    preview?.(input.value);
     if (visible()) suggest();
     else open();
   });
   strip.addEventListener("mousedown", (event) => event.preventDefault());
-  // A search never changes the route on blur. For people, preserve the
-  // existing exact-match and clear behavior without saving partial names.
+  // Partial person searches never reassign work. Vendor text can stand alone.
   input.addEventListener("blur", () => {
-    const match = choices.find(
-      (entry) => entry.id && normalize(entry.name) === query,
-    );
-    if (!vendor && typed && (!query || match)) commit(match);
+    if (!typed) return close();
+    if (vendor) return typedVendor();
+    const matches = exact();
+    if (!query) commit(null);
+    else if (matches.length === 1 && (matches[0].id || matches[0].department))
+      commit(matches[0]);
     else close();
   });
   input.addEventListener("keydown", (event) => {
@@ -377,6 +439,7 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
       event.preventDefault();
       open();
       const n = list.children.length;
+      if (!n) return;
       activate(
         key === "ArrowDown" ? (active + 1) % n : (active > 0 ? active : n) - 1,
         true,
@@ -388,17 +451,12 @@ export function assignmentCell(directory, op, kind, changed, { panel }) {
     } else if (key === "Enter" && visible()) {
       event.preventDefault();
       if (active >= 0) list.children[active].click();
-      else if (typed && query) list.firstElementChild.click();
+      else if (vendor && typed) typedVendor();
+      else if (typed && query) list.firstElementChild?.click();
       else if (typed) commit(null);
       else close();
     }
   });
-  // The traveler uses the same assignment rules, autosave and new-name editor.
-  root.quickAssign = (entry) => {
-    if (input.disabled || directory.saving || op.progress) return;
-    if (entry === "new") create("");
-    else commit(entry);
-  };
   display();
   return root;
 }

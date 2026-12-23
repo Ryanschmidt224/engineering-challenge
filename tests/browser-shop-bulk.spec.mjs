@@ -236,7 +236,9 @@ test("Work orders select distinct parts in the current department and leave issu
   await button(page, "Bulk Select").click();
   await expect(matches(page)).toHaveCount(2);
   await selectAll(page).check();
-  await combo(page, "Department").selectOption({ label: "Mill" });
+  await combo(page, "Assigned to").selectOption({ label: "Ryan" });
+  await expect(matches(page)).toHaveCount(2);
+  await combo(page, "Assigned to").selectOption({ label: "Mill (department)" });
   await expect(matches(page)).toHaveCount(1);
   await expect(page.locator(".bulk-count")).toContainText("1 selected");
   await transfer(page, people.Wes, 1);

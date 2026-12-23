@@ -140,7 +140,6 @@ export function operationActions({
   duplicate,
   remove,
   close,
-  hasDraft,
 }) {
   const toolbar = edit(node("div", "", "mfg-tools"));
   const at = operations.indexOf(op);
@@ -151,34 +150,33 @@ export function operationActions({
     toolbar.append(control);
     return control;
   }
-  if (!op.progress) {
-    if (at > 0 && (!op.title || at > lastLocked + 1))
-      command("Move up", "up", () => move(operations[at - 1].id, false));
-    if (at < operations.length - 1)
-      command("Move down", "down", () => move(operations[at + 1].id, true));
-  }
-  if (operations.length < MAX_OPERATIONS)
-    command("Duplicate", "layers", duplicate);
-  if (!op.progress) {
-    const ask = command("Remove operation", "remove", () => {
-      const prompt = node(
+  if (remove) {
+    toolbar.append(
+      node(
         "strong",
-        "Remove " + (op.title || "this operation") + " from this part?",
-      );
-      const keep = action("Keep", close);
-      toolbar.replaceChildren(prompt, keep);
-      command("Remove operation", "remove", remove).classList.add("mfg-remove");
-      keep.focus();
-    });
-    ask.classList.add("mfg-remove");
-    ask.disabled = hasDraft;
-    if (hasDraft)
-      ask.title =
-        "Finish or cancel the open details before removing this operation.";
+        "Delete " + (op.title || "this operation") + " from this part?",
+      ),
+      action("Keep", close),
+    );
+    command("Delete", "remove", remove).classList.add("mfg-remove");
+  } else {
+    if (!op.progress) {
+      if (at > 0 && (!op.title || at > lastLocked + 1))
+        command("Move up", "up", () => move(operations[at - 1].id, false));
+      if (at < operations.length - 1)
+        command("Move down", "down", () => move(operations[at + 1].id, true));
+    }
+    if (operations.length < MAX_OPERATIONS)
+      command("Duplicate", "layers", duplicate);
+    command("Close", "close", close).setAttribute(
+      "aria-label",
+      "Close options",
+    );
   }
-  command("Close", "close", close);
   toolbar.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    close();
   });
   return toolbar;
 }

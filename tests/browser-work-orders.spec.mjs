@@ -185,10 +185,20 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   await f.show();
   await f.release("WO-1002", 3);
   await expect(chain.last()).toContainText("Final inspection");
-  await dialog
-    .getByLabel("Assigned to", { exact: true })
-    .selectOption({ label: "Wyatt" });
+  const assignee = dialog.getByLabel("Assigned to", { exact: true });
+  await assignee.fill("Wy");
+  await dialog.getByRole("option", { name: "Wyatt", exact: true }).click();
+  await button(dialog, "Save changes").click();
+  await expect(chain.first()).toContainText("Wyatt");
+  await expect(
+    dialog.getByLabel("Actual minutes", { exact: true }),
+  ).toHaveCount(0);
+  await expect(dialog.getByLabel("Actual cost", { exact: true })).toHaveCount(
+    0,
+  );
+  await button(dialog, "Time & cost").click();
   await dialog.getByLabel("Actual minutes", { exact: true }).fill("12");
+  await dialog.getByLabel("Actual cost", { exact: true }).fill("4.25");
   await button(dialog, "Save changes").click();
   await expect(chain.first()).toContainText("Wyatt");
   await f.close();
@@ -206,6 +216,7 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   expect(operation("WO-1002")).toMatchObject({
     assignee: "Wyatt",
     minutes: 12,
+    actualCost: 4.25,
   });
   const ids = before.workOrders.flatMap((job) =>
     job.operations.map((op) => op.id),
@@ -404,8 +415,13 @@ test("Department queues and direct assignments stay independent across work orde
 }, info) => {
   const f = await fixture({ page, context, request, baseURL });
   await f.release("WO-1001", 4);
-  await f.dialog.getByLabel("Department", { exact: true }).fill("Mill");
-  await f.dialog.getByLabel("Assigned to", { exact: true }).selectOption("");
+  await expect(f.dialog.getByLabel("Department", { exact: true })).toHaveCount(
+    0,
+  );
+  await f.dialog.getByLabel("Assigned to", { exact: true }).fill("mi");
+  await f.dialog
+    .getByRole("option", { name: "Mill (department)", exact: true })
+    .click();
   await button(f.dialog, "Save changes").click();
   await expect(f.chain.first()).toContainText("Mill queue");
   await f.close();
@@ -954,4 +970,48 @@ test("an automatic outside operation stays in My Work until reserved material is
   expect(next.items.find((item) => item.id === materialStockId).onHand).toBe(0);
   expect(next.items.find((item) => item.id === stockId).onHand).toBe(2);
   expect(f.errors).toEqual([]);
+});
+
+test("a one-off OSV name on an issued order can be saved, changed and ordered manually", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, request, context, baseURL }, true);
+  // A directory vendor would automatically create a draft PO and lock editing.
+  f.operations[0].vendor = "Local grinding";
+  delete f.operations[0].vendorId;
+  await f.savePlan();
+  await f.show();
+  await f.release("WO-1001", 2);
+  const directory = await f.read("/api/team");
+  const vendor = f.dialog.getByLabel("Vendor name", { exact: true });
+  await vendor.fill("Temp grinding");
+  await button(f.dialog, "Save changes").click();
+  await expect(f.chain.first()).toContainText("Temp grinding");
+  await f.close();
+  await f.open("WO-1001");
+  await expect(vendor).toHaveValue("Temp grinding");
+  expect((await f.inventory()).orders).toHaveLength(0);
+  await button(f.dialog, "Mark ordered").click();
+  await expect(button(f.dialog, "Mark received")).toBeVisible();
+  await f.close();
+  await f.release("WO-1002", 1);
+  await vendor.fill("Footh");
+  await f.dialog
+    .getByRole("option", { name: "Foothill Metals", exact: true })
+    .click();
+  await button(f.dialog, "Save changes").click();
+  await expect(f.chain.first()).toContainText("Foothill Metals");
+  const operations = (await f.inventory()).workOrders.map(
+    (job) => job.operations[0],
+  );
+  expect(
+    operations.find((op) => op.vendor === "Temp grinding").vendorId,
+  ).toBeUndefined();
+  expect(
+    operations.find((op) => op.vendor === "Foothill Metals").vendorId,
+  ).toBe(directory.vendors.find((v) => v.name === "Foothill Metals").id);
+  expect((await f.read("/api/team")).revision).toBe(directory.revision);
 });

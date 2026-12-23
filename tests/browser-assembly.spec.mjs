@@ -305,9 +305,8 @@ test("Parts starts a new assembly setup and the work order records split compone
   await button(view, "Release work order").click();
   const dialog = view.locator(".wo-dialog-host dialog");
   await expect(dialog).toBeVisible();
-  await dialog
-    .getByLabel("Assigned to", { exact: true })
-    .selectOption({ label: "Ryan" });
+  await dialog.getByLabel("Assigned to", { exact: true }).fill("Ry");
+  await dialog.getByRole("option", { name: "Ryan", exact: true }).click();
   await button(dialog, "Save changes").click();
   await button(dialog, "Issue components in Materials").click();
   await expect(button(dialog, "Edit required")).toHaveCount(0);

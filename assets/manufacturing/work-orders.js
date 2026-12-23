@@ -138,6 +138,8 @@ export function workOrderSection({
   const top = node("div", "", "wo-top"),
     host = node("div", "", "wo-dialog-host"),
     archive = node("details", "", "wo-archive");
+  // Browsers label an empty disclosure “Details” before history is loaded.
+  archive.hidden = true;
   nav.before(top);
   content.append(host, archive);
   const error = node("div", "", "wo-error");
@@ -454,7 +456,6 @@ export function workOrderSection({
     editing = false;
     top.replaceChildren();
     if (!jobs) {
-      archive.hidden = true;
       releaseButton = action("Save reusable setup", convert);
       top.append(releaseButton);
       return;
