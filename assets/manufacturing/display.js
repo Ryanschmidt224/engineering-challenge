@@ -8,19 +8,15 @@ import { featureVisibility } from "../feature-visibility.js";
 const profiles = ["desktop", "tablet", "phone"];
 const captions = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" };
 const columns = {
-  source: "Vendor",
+  source: "Source / vendor",
   assignee: "Assigned to",
   task: "Task status",
-  setup: "Setup time",
-  machine: "Machine time",
-  labor: "Labor time",
-  cost: "Vendor cost",
   po: "PO number",
   location: "Location",
 };
 const defaults = {
   desktop: Object.keys(columns),
-  tablet: ["source", "assignee", "task", "po", "location"],
+  tablet: Object.keys(columns),
   phone: ["assignee", "task", "location"],
 };
 
@@ -31,11 +27,12 @@ export const showBatches = () =>
 
 function available(key) {
   const flags = featureVisibility();
-  if (["source", "cost"].includes(key)) return flags.purchasing;
+  if (key === "source") return flags.purchasing;
   if (key === "po") return flags.purchasing && batchesAvailable();
   if (key === "assignee") return flags.team;
   if (["task", "location"].includes(key)) return batchesAvailable();
-  return true;
+  // Older preferences can still include fields that moved to Time & cost.
+  return false;
 }
 
 // Keep existing per-width choices when moving from an inline editor to a dialog.
@@ -96,9 +93,9 @@ export function initManufacturingDisplay(anchor, initial) {
       input.setAttribute("aria-label", name + " on " + size);
       input.onchange = () => {
         const current = layout();
-        const next = Object.keys(columns).filter((k) =>
-          k === key ? input.checked : current[size].includes(k),
-        );
+        const next = input.checked
+          ? [...current[size], key]
+          : current[size].filter((k) => k !== key);
         change("manufacturingDisplay", { ...current, [size]: next });
       };
       row.insertCell().append(input);
@@ -123,7 +120,7 @@ export function initManufacturingDisplay(anchor, initial) {
     batchGuide,
     node(
       "p",
-      "Choose which fields appear first on the General tab of each operation. The remaining fields stay available in the operation.",
+      "Choose which fields appear first on General. Unchecked fields stay under More fields. Find time and cost estimates on the Time & cost tab.",
       "of-note",
     ),
     table,

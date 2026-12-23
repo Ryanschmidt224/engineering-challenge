@@ -5,10 +5,11 @@ import { orderAction, orderHelp } from "./visibility.js";
 import { partLabel } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
 import { action } from "./controls.js";
+import { operationGrip } from "./drag.js";
 import { icon } from "./icons.js";
 import { operationStatus } from "./workflow.js";
 
-export function setupWindow({ item, close, select, setupOnly = false }) {
+export function setupWindow({ item, close, select, move, setupOnly = false }) {
   const dialog = node("dialog", "", "mfg-workbook");
   dialog.setAttribute("aria-label", "Manufacturing setup");
   if (setupOnly) dialog.classList.add("wo-setup");
@@ -63,6 +64,14 @@ export function setupWindow({ item, close, select, setupOnly = false }) {
       if (setupOnly) status.remove();
       if (setupOnly || !team) owner.remove();
       if (op === selected) title.textContent = i + 1 + " · " + name;
+      // Released work orders share the viewer but never supply a move action.
+      if (move && operations.length > 1) {
+        row.dataset.mfgOperation = op.id;
+        if (!op.progress) {
+          operationGrip(row, row, chain, (id, after) => move(op, id, after));
+          row.title = row.getAttribute("aria-description");
+        }
+      }
       chain.append(row);
       return (entry) => {
         status.textContent = entry.label;
@@ -177,7 +186,10 @@ export function handoffControls({
         ? "Choose a vendor in General."
         : "Assign a person in General.";
     const phase = operationStatus(draft.plan.operations, op);
-    if (phase.action === "order") return orderAction();
+    if (phase.action === "order")
+      return directory.current("vendors", op)
+        ? orderAction()
+        : "Mark ordered in General.";
     if (phase.action === "receive") return "Mark received in General.";
     return phase.action === "complete"
       ? ""

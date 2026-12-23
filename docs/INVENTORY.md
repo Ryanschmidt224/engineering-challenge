@@ -101,7 +101,7 @@ Each existing location starts with the full recorded balance. Use **Transfer sto
 
 ## Order from Manufacturing
 
-When a released work order reaches a ready outside operation, the system prepares a linked PO draft for its assigned buyer and vendor. Review the draft in **Orders → Purchase orders**. Open the linked operation in Manufacturing to edit its lines.
+When a released work order reaches a ready outside operation, the system prepares a linked PO draft for its assigned buyer and saved vendor. For a one-off vendor name, record ordering and receipt manually in **General**. Review the draft in **Orders → Purchase orders**. Open the linked operation in Manufacturing to edit its lines.
 
 1. For an outside operation without a draft or the **Create PO** step of a [batch](MANUFACTURING_TASKS.md), choose **Create PO** or add the line to an existing manufacturing draft. Select other ready parts for the same project and vendor. Each batch gets its own line, even if the part number repeats.
 2. Choose a buyer. Check the quantity, price and type of each line. Buying a physical item adds stock when received. Outside processing of your own parts is a service. A batch line always covers the full batch as a service. Use separate batches if part of the quantity might come back on a different trip.

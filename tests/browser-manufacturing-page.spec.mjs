@@ -158,7 +158,9 @@ test("Manufacturing shows live ready and waiting operations and reopens each job
   await shop.getByRole("button", { name: /WO-1003/ }).click();
   await expect(shop).toContainText("1 accepted · 1 rejected");
   await shop.getByRole("link", { name: /Work orders/ }).click();
-  await shop.getByLabel("Department").selectOption({ label: "Mill" });
+  await shop
+    .getByLabel("Assigned to")
+    .selectOption({ label: "Mill (department)" });
   await button(shop, "Ready 2").click();
   await shop.getByRole("button", { name: /WO-1001/ }).click();
   await page.setViewportSize({ width: 320, height: 800 });
@@ -170,6 +172,46 @@ test("Manufacturing shows live ready and waiting operations and reopens each job
     page.getByRole("dialog", { name: "Work order WO-1001" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Assigned to separates people, department queues and unassigned work", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { release, post } = await setup({ page, context, request, baseURL });
+  const direct = await release(1);
+  const queued = await release(1);
+  const unassigned = await release(1);
+  for (const [job, department, assigneeId] of [
+    [direct, "", direct.operations[0].assigneeId],
+    [queued, "Ryan", ""],
+    [unassigned, "", ""],
+  ])
+    await post({
+      action: "editWorkOrder",
+      workOrderId: job.id,
+      opId: job.operations[0].id,
+      department,
+      assigneeId,
+    });
+  await page.goto("/inventory.html#manufacturing");
+  const shop = page.locator(".shop-page");
+  const filter = shop.getByRole("combobox", { name: "Assigned to" });
+  const orders = shop.locator("button.shop-grid");
+  await expect(shop.getByLabel("Department", { exact: true })).toHaveCount(0);
+  for (const [label, job] of [
+    ["Ryan", direct],
+    ["Ryan (department)", queued],
+    ["Unassigned", unassigned],
+  ]) {
+    await filter.selectOption({ label });
+    await expect(orders).toHaveCount(1);
+    await expect(orders).toContainText(job.number);
+  }
+  await filter.selectOption("");
+  await expect(orders).toHaveCount(3);
 });
 
 test("Setup saves an owner and required material together and keeps the released job unchanged", async ({

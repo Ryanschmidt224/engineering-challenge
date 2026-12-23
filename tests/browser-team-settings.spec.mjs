@@ -29,6 +29,12 @@ test("People are linked project owners and vendors stay separate", async ({
     dialog = page.getByRole("dialog"),
     name = dialog.getByLabel("Name", { exact: true }),
     myName = people.getByRole("combobox", { name: "My name", exact: true });
+  await expect(people.locator(":scope > summary")).toContainText(
+    "In-house people",
+  );
+  await expect(vendors.locator(":scope > summary")).toContainText(
+    "Outside vendors (OSV)",
+  );
   await expect(row(people, "Ryan")).toContainText("You");
   await expect(button(row(people, "Ryan"), "Invite")).toHaveCount(0);
   const firstTag = page.getByLabel("Tag 1", { exact: true });
@@ -65,6 +71,10 @@ test("People are linked project owners and vendors stay separate", async ({
     "Unsubmitted change",
   );
   await vendors.locator(":scope > summary").click();
+  await expect(vendors).toContainText(
+    "Manufacturing suggests vendors from this list.",
+  );
+  await expect(vendors).toContainText("one-off vendor");
   await button(vendors, "Add vendor").click();
   await name.fill("Outside Fabrication");
   await button(dialog, "Add vendor").click();

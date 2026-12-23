@@ -38,7 +38,7 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   const chain = sheet.locator(".mfg-chain-row");
   const close = button(sheet, "Close");
   const setup = sheet.getByLabel("Setup time", { exact: true });
-  const vendor = sheet.getByLabel("Vendor name", { exact: true });
+  const source = sheet.getByRole("radio", { name: "In house" });
   const reveal = button(view, "Details for Mill");
   const rows = view.locator(".mfg-operation");
   const saved = () =>
@@ -144,7 +144,7 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   await page.reload();
   await summary.click();
   await reveal.click();
-  await expect(vendor).toBeVisible();
+  await expect(source).toBeVisible();
   await expect(setup).toBeHidden();
   await expect(chain.locator(".mfg-chain-status")).toHaveCount(0);
   await expect(chain).toHaveCount(2);
@@ -153,9 +153,10 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
   const tabsBox = await sheet.locator(".mfg-strip").boundingBox();
   expect(tabsBox.y).toBeGreaterThan(sequenceBox.y + sequenceBox.height);
   const more = sheet.locator("summary").filter({ hasText: "More fields" });
-  await more.click();
-  await expect(setup).toBeVisible();
-  await expect(setup).toHaveValue("14");
+  await expect(more).toBeHidden();
+  await expect(setup).toHaveCount(0);
+  await expect(sheet.getByLabel("Labor time", { exact: true })).toHaveCount(0);
+  await expect(sheet.getByLabel("Vendor name", { exact: true })).toHaveCount(0);
   await button(sheet, "Time & cost").click();
   await expect(setup).toHaveValue("14");
   await expect(setup).toBeVisible();
@@ -181,9 +182,9 @@ test("Manufacturing keeps a reusable setup and a fixed setup window with website
       .poll(() => sheet.evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeLessThanOrEqual(1);
     if (width <= 390) {
-      await expect(vendor).toBeHidden();
+      await expect(source).toBeHidden();
       await more.click();
-      await expect(vendor).toBeVisible();
+      await expect(source).toBeVisible();
     }
     await visible();
     await close.click();

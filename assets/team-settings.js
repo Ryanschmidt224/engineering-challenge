@@ -369,7 +369,7 @@ function renderGroup(group, directory, save) {
       "p",
       people
         ? "Use the same people across projects and parts. Invite them to see their assignments in My Work."
-        : "Vendors handle outside work and supply parts for purchase orders.",
+        : "Manufacturing suggests vendors from this list. Typing a one-off vendor on an operation won’t add it here.",
       "muted",
     ),
     status,
@@ -459,7 +459,7 @@ export function initTeamSettings(anchor) {
     generation = 0;
   const groups = ["people", "vendors"].map((kind) => {
     const group = section({
-      title: kind === "people" ? "People" : "Vendors",
+      title: kind === "people" ? "In-house people" : "Outside vendors (OSV)",
       role: "website-" + kind,
       countLabel:
         kind === "people" ? ["person", "people"] : ["vendor", "vendors"],

@@ -391,11 +391,25 @@ function edit(state, order, op, command, team) {
     ["assignee", team.people],
     ["vendor", team.vendors],
   ]) {
-    const id = field + "Id",
-      value = command[id];
+    const id = field + "Id";
+    let value = command[id],
+      name = "";
+    if (field === "vendor" && command.vendor !== undefined) {
+      if (
+        value !== "" ||
+        typeof command.vendor !== "string" ||
+        command.vendor.length > 180 ||
+        /[\x00-\x1f\x7f]/.test(command.vendor)
+      )
+        fail("Choose a vendor or enter a name of up to 180 characters.");
+      name = command.vendor.trim().replace(/\s+/g, " ");
+      // Only unmatched names are one-offs. Existing names and aliases must
+      // follow the same archive and purchase order rules as selected IDs.
+      value = resolveEntry(entries, "", name)?.id || "";
+    }
     if (
       value === undefined ||
-      (value === (op[id] || "") && (!op[field] || value))
+      (value === (op[id] || "") && (value || name === (op[field] || "")))
     )
       continue;
     if (locked)
@@ -408,7 +422,7 @@ function edit(state, order, op, command, team) {
     const entry =
       value === "" ? null : entries.find((e) => e.id === value && !e.archived);
     if (value !== "" && !entry) fail("Choose an active " + field + ".");
-    op[field] = entry?.name || "";
+    op[field] = entry?.name || name;
     if (entry) op[id] = entry.id;
     else delete op[id];
   }
