@@ -1505,6 +1505,105 @@ test("part shop notes follow the source across project pins, releases and setup 
   assert.deepEqual((await read()).workOrders[0], first);
 });
 
+test("operation notes survive older clients and reordering, while WO notes stay on one operation", async (t) => {
+  const { f, plan, save, release, read, write } = await shop(t);
+  const [mill, inspect] = plan.operations;
+  for (const invalid of ["x".repeat(2001), "bad\0note", null, {}]) {
+    mill.partNotes = invalid;
+    await save(400);
+  }
+  mill.partNotes = "  Check jaws.\nUse stop.  ";
+  mill.note = "A setup cannot seed a WO note";
+  inspect.partNotes = "Check bore";
+  await save();
+  const firstPlan = ok(await f.call("/state")).items[0].fields.manufacturing;
+  assert.equal(firstPlan.operations[0].partNotes, "Check jaws.\nUse stop.");
+  assert.equal(firstPlan.operations[0].note, undefined);
+  await release();
+  delete mill.partNotes;
+  delete inspect.partNotes;
+  plan.operations.reverse();
+  await save();
+  await release();
+  const before = await read();
+  const [a, b] = before.workOrders;
+  assert.equal(a.operations[0].partNotes, "Check jaws.\nUse stop.");
+  assert.equal(b.operations[0].partNotes, "Check bore");
+  assert.equal(b.operations[1].partNotes, a.operations[0].partNotes);
+  assert.equal(b.operations[1].note, undefined);
+  const edit = {
+    action: "editWorkOrder",
+    workOrderId: a.id,
+    opId: a.operations[0].id,
+    note: "  Hold for QC  ",
+  };
+  await assert.rejects(write({ ...edit, opId: b.operations[1].id }), conflict);
+  await assert.rejects(write({ ...edit, note: "x".repeat(2001) }), {
+    status: 400,
+  });
+  await write(edit);
+  const after = await read();
+  assert.deepEqual(after.workOrders[0].operations, [
+    { ...a.operations[0], note: "Hold for QC" },
+    a.operations[1],
+  ]);
+  assert.deepEqual(after.workOrders[1], b);
+  for (const field of ["items", "movements", "orders"])
+    assert.deepEqual(after[field], before[field]);
+  await write({ ...edit, note: "" });
+  await write(step(a));
+  await assert.rejects(write(edit), conflict);
+  assert.equal((await read()).workOrders[0].operations[0].note, "");
+});
+
+test("released operations take current part notes through pins without changing the approved setup", async (t) => {
+  const { f, plan, save, issue, approve, read, write, release } = await shop(t);
+  const [mill, inspect] = plan.operations;
+  mill.partNotes = "Use soft jaws";
+  await save();
+  const { releaseId } = await issue();
+  for (const op of plan.operations) await approve(releaseId, op);
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+      build: { quantity: 1 },
+    }),
+  );
+  const initial = await target.state();
+  const routing = initial.libraryLinks[0].release.manufacturing.operations;
+  assert.equal(routing[0].partNotes, undefined);
+  assert.deepEqual(initial.manufacturingNotes[pin.itemId].operationNotes, {
+    [mill.id]: "Use soft jaws",
+  });
+  await release({ expectedReleaseId: releaseId });
+  mill.partNotes = "";
+  inspect.partNotes = "Check flatness";
+  await save();
+  const updated = await target.state();
+  assert.deepEqual(updated.libraryLinks, initial.libraryLinks);
+  assert.deepEqual(updated.manufacturingNotes[pin.itemId].operationNotes, {
+    [mill.id]: "",
+    [inspect.id]: "Check flatness",
+  });
+  await write({
+    action: "releaseWorkOrder",
+    projectId: target.projectId,
+    itemId: pin.itemId,
+    occurrenceId: pin.occurrenceId,
+    projectRevision: target.revision(),
+    expectedReleaseId: releaseId,
+    quantity: 1,
+  });
+  const [original, throughPin] = (await read()).workOrders;
+  assert.equal(original.operations[0].partNotes, "Use soft jaws");
+  assert.equal(throughPin.operations[0].partNotes ?? "", "");
+  assert.equal(throughPin.operations[1].partNotes, "Check flatness");
+  assert.equal(throughPin.operations[1].sourceOpId, inspect.id);
+  assert.equal(throughPin.releaseId, original.releaseId);
+});
+
 test("order notes are independent from part and operation notes, revision guarded and read-only on close", async (t) => {
   const { f, read, write, release, identity, plan, save } = await shop(t);
   plan.partNotes = "Applies to every order";

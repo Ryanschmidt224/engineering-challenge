@@ -46,6 +46,35 @@ function stepState(state, order, op) {
     return op.vendor ? "Ready to order" : "Needs vendor";
   return op.minutes > 0 ? "In progress" : "Ready";
 }
+function orderStatus(state, order, op) {
+  if (order.scrappedAt) return "Scrapped";
+  if (order.cancelledAt) return "Cancelled";
+  if (order.completedAt || !op) return "Complete";
+  if (order.revisionHold?.decision === "stop") return "Stopped";
+  if (order.revisionHold?.decision === "rework") return "Rework";
+  if (!op.reviewHold && order.revisionHold?.blocked) return "Decision pending";
+  if (op.reviewHold) return stepState(state, order, op);
+  if (
+    !featureVisibility().inventory &&
+    (order.stockId || order.materials?.length)
+  )
+    return "Paused";
+  if (
+    order.materials?.some(
+      (m) => Math.round((m.required - m.reserved - m.consumed) * 10000) > 0,
+    )
+  )
+    return "Needs material";
+  if (
+    (order.assembly || order.autoRelease) &&
+    order.materials?.some((m) => m.consumed < m.required)
+  )
+    return "Issue material";
+  const status = stepState(state, order, op);
+  return status === "Ready" && op !== order.operations[0]
+    ? "In progress"
+    : status;
+}
 function orderList(rows, state, open, past) {
   const list = node("div", "", "wo-rows");
   const headings = past
@@ -53,10 +82,12 @@ function orderList(rows, state, open, past) {
     : ["Work order", "Qty", "Current operation", "Assigned to", "Status"];
   const solo = !past && !featureVisibility().team;
   if (solo) list.classList.add("wo-solo");
-  function fill(row, values) {
+  function fill(row, values, note) {
     for (const [i, value] of values.entries()) {
       if (solo && i === 3) continue;
       const span = node("span", value);
+      if (i === 2 && note)
+        span.append(node("small", "WO notes · " + note, "wo-note-preview"));
       span.dataset.label = headings[i];
       row.append(span);
     }
@@ -73,45 +104,38 @@ function orderList(rows, state, open, past) {
       order.number + " · " + designLabel(order),
       qty(order.quantity, order.unit),
     ];
+    let note;
     if (past)
       values.push(
         day(closed(order)),
         order.good ?? "—",
-        order.scrappedAt
-          ? "Scrapped"
-          : order.cancelledAt
-            ? "Cancelled"
-            : "Complete",
+        orderStatus(state, order),
       );
     else {
       const op = order.operations.find(
         (o) => o.progress?.stage !== "completed",
       );
       if (!op) continue;
+      note = op.note;
       const owner = resolveEntry(state.team.people, op.assigneeId, op.assignee);
       values.push(
         order.operations.indexOf(op) + 1 + ". " + op.title,
         solo ? "" : routedTo(op, owner),
-        order.revisionHold?.decision === "stop"
-          ? "Stopped"
-          : order.revisionHold?.decision === "rework"
-            ? "Rework"
-            : !op.reviewHold && order.revisionHold?.blocked
-              ? "Decision pending"
-              : stepState(state, order, op),
+        orderStatus(state, order, op),
       );
     }
     row.setAttribute(
       "aria-description",
-      values.filter((v) => v !== "").join(", "),
+      [...values, note && "WO notes · " + note].filter(Boolean).join(", "),
     );
-    fill(row, values);
+    fill(row, values, note);
   }
   return list;
 }
 
 export function workOrderSection({
   ctx,
+  sharedNotes,
   item,
   occurrence,
   selection,
@@ -284,8 +308,23 @@ export function workOrderSection({
     }
     viewer = openWorkOrder({
       ctx,
+      sharedNotes,
+      orderStatus,
+      operationNotesFor(order, op) {
+        // IDs survive reordering and renames. An older release can still
+        // reference a deleted operation, so retain its issued note as fallback.
+        const live =
+          design.pinned && order.releaseId
+            ? ctx.client.state.manufacturingNotes?.[item.id]?.operationNotes?.[
+                op.sourceOpId
+              ]
+            : draft.plan.operations.find((step) => step.id === op.sourceOpId)
+                ?.partNotes;
+        return live ?? op.partNotes ?? "";
+      },
       selectOrder: open,
       onClose() {
+        section.body.prepend(sharedNotes);
         viewer = undefined;
         reflectOpen();
         section.root

@@ -487,6 +487,9 @@ function drawOrders(host, context, rows, view) {
       part.append(node("small", " " + designLabel(job)));
       const badge = node("span", status, "shop-status");
       if (group) badge.dataset.group = group;
+      const operation = node("span", op.title);
+      if (op.note)
+        operation.append(node("small", "WO notes · " + op.note, "shop-note"));
       toggle.append(
         node("span", job.number),
         part,
@@ -496,7 +499,7 @@ function drawOrders(host, context, rows, view) {
             ? qty.format(job.quantity)
             : amount(job.quantity, job.unit),
         ),
-        node("span", op.title),
+        operation,
         ...(team ? [node("span", assignee)] : []),
         badge,
       );

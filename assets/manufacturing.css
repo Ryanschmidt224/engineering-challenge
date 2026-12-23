@@ -591,13 +591,34 @@
 .mfg-scoped-note svg {
   color: var(--color-text-muted);
 }
-.mfg-scoped-note textarea {
+.mfg-scoped-note textarea,
+.mfg-operation-note textarea {
   field-sizing: content;
   resize: vertical;
   max-height: 12rem;
 }
-.mfg-scoped-note .mfg-read-cell {
+.mfg-scoped-note .mfg-read-cell,
+.mfg-operation-note .mfg-read-cell {
   white-space: pre-wrap;
+}
+.mfg-operation-note .mfg-cell {
+  padding-block: 0.15rem;
+}
+[data-section="manufacturing"] .mfg-operation-note textarea:disabled {
+  background: var(--color-surface-raised);
+  border-color: var(--mfg-line);
+  color: var(--color-text-muted);
+  opacity: 1;
+  resize: none;
+  cursor: not-allowed;
+}
+.mfg-operation-note:has(textarea:disabled) .mfg-read-cell {
+  color: var(--color-text-muted);
+}
+[data-section="manufacturing"] .mfg-operation-note textarea:read-only:enabled {
+  border-color: transparent;
+  color: var(--color-text);
+  background: transparent;
 }
 .mfg-note-error:not(:empty) {
   grid-column: 1/-1;
@@ -710,6 +731,32 @@
   grid-column: -2;
   justify-self: center;
   color: var(--color-text-muted);
+}
+.wo-note-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: 0.83rem;
+  line-height: 1.4;
+  font-weight: 400;
+  margin-block-start: 0.2rem;
+  white-space: pre-wrap;
+}
+.mfg-reveal .wo-note-preview {
+  grid-column: 1 / -2;
+  margin-inline-start: 3.5rem;
+}
+.wo-note-preview strong {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  margin-right: 0.6rem;
+}
+.mfg-op-summary:has(.wo-note-preview) .mfg-state {
+  align-self: start;
+  margin-top: 0.18rem;
 }
 .mfg-reveal:hover,
 .mfg-pages .mfg-action:hover {
@@ -877,6 +924,10 @@
   }
   .mfg-reveal > svg {
     grid-area: 1/-2/3/-1;
+  }
+  .mfg-reveal .wo-note-preview {
+    grid-row: 3;
+    margin-inline-start: 2.65rem;
   }
   .mfg-state {
     align-self: start;

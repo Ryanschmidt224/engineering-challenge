@@ -252,7 +252,10 @@ export async function commitInventory(db, identity, body, apply) {
   const quietEdit =
     command.action === "editWorkOrder" &&
     (command.reopen === true ||
-      (command.notes !== undefined && command.opId === undefined));
+      ((command.notes !== undefined || command.note !== undefined) &&
+        Object.keys(command).every((key) =>
+          ["action", "workOrderId", "opId", "notes", "note"].includes(key),
+        )));
   const automate =
     !quietEdit &&
     features.inventory &&

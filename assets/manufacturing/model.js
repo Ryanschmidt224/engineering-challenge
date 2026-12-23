@@ -176,6 +176,9 @@ function operation(value) {
     source: op.source,
     details: unique(op.details, MAX_DETAILS, detail, "operation details"),
   };
+  // The job-specific note belongs only to the issued operation.
+  if (op.partNotes !== undefined)
+    row.partNotes = text(op.partNotes, 2000, "Operation notes");
   if (op.specs !== undefined) row.specs = normalizeSpecs(op.specs);
   if (op.setups !== undefined) {
     const setups = unique(

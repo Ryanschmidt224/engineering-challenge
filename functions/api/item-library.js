@@ -1,4 +1,5 @@
 import { changeCounts, countIndex } from "./change-index.js";
+import { operationNotesSQL } from "./operation-instructions.js";
 import { directoryReleases, releaseLookup } from "./release-directory.js";
 import { prepareListing } from "./workshop-membership.js";
 import { projectNumberKey } from "../../assets/project-item-model.js";
@@ -107,7 +108,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       }
       ${membership ? "w.id AS library_product_id," : ""}
       CASE WHEN l.source_item_id IS NOT NULL AND i.project_id=? THEN
-        (SELECT json_extract(src.fields,'$.manufacturing.partNotes')
+        (SELECT json_object('partNotes',coalesce(json_extract(src.fields,'$.manufacturing.partNotes'),''),
+                            'operationNotes',json(${operationNotesSQL}))
          FROM engine_items src WHERE src.project_id=k.source_project_id AND src.id=k.source_item_id)
       END AS pin_notes,
       l.source_project_id,l.source_item_id,l.source_revision
@@ -191,8 +193,13 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       if (item.projectId === projectId) {
         // A pin keeps its release and project-specific setup. Its live shop
         // notes and editing token come from the source in the same DB batch.
+        const notes = JSON.parse(pin_notes);
         manufacturingNotes[id] = {
-          partNotes: pin_notes ?? "",
+          partNotes: notes?.partNotes ?? "",
+          ...(notes &&
+            Object.keys(notes.operationNotes).length && {
+              operationNotes: notes.operationNotes,
+            }),
           notesRevision: projects.get(source_project_id).revision,
         };
         links.push({

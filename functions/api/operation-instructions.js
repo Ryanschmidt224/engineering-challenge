@@ -1,6 +1,13 @@
 import { CommandConflict } from "./project-command.js";
 import { statement, text } from "./project-state.js";
 
+// Project only notes from the original part, never the rest of its draft.
+// Keep explicit blanks so clearing a note hides older work order snapshots.
+export const operationNotesSQL = `(SELECT json_group_object(
+  json_extract(op.value,'$.id'),json_extract(op.value,'$.partNotes'))
+  FROM json_each(src.fields,'$.manufacturing.operations') op
+  WHERE json_type(op.value,'$.partNotes')='text')`;
+
 // A pinned, older design can still receive shop instructions. Its edits reserve
 // revision numbers, but its text must never leak into a different design.
 // Each MAX below has a unique winner (one release per part level and one
@@ -96,12 +103,14 @@ export function productionOperation(operation, review) {
   return next;
 }
 
-export function productionInstructions(saved) {
+export function productionInstructions(saved, notes = {}) {
   if (!saved.manufacturing) return saved;
   const byId = new Map(saved.operations.map((op) => [op.id, op]));
   const operations = saved.manufacturing.operations.map((op) => {
     const review = byId.get(op.id);
-    return review?.approvedAt ? productionOperation(op, review) : op;
+    const copy = review?.approvedAt ? productionOperation(op, review) : op;
+    // Retain the note seen at issue time if this operation is later removed.
+    return notes[op.id] ? { ...copy, partNotes: notes[op.id] } : copy;
   });
   return { ...saved, manufacturing: { ...saved.manufacturing, operations } };
 }

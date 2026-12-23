@@ -744,7 +744,9 @@ test("decisions keep active work on its issued design and scrap only the selecte
   await decide(false, "continue", "Second face checked.");
   await expect(finish).toBeEnabled();
   await expect(dialog).toContainText("Decision history (3)");
-  await expect(dialog.locator(".wo-values")).toContainText("Released Rev A");
+  await expect(
+    dialog.locator('[aria-label="Work order details"]'),
+  ).toContainText("Released Rev A");
   await f.close();
   await f.open("WO-1002");
   await decide(true, "scrap", "No machining allowance.");

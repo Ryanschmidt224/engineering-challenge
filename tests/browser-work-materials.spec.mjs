@@ -135,6 +135,9 @@ test("work order materials track requirements, bin consumption and unused reserv
   await picker.selectOption(stockId);
   await submit("Save requirement", "9");
   await expect(material).toContainText("Short now · 1 ft");
+  await expect(
+    dialog.locator('[aria-label="Work order details"]'),
+  ).toContainText("Needs material");
   await button(material, "Edit required").click();
   await submit("Save requirement", "7");
   await expect(material).not.toContainText("Short now");

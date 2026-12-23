@@ -3,8 +3,7 @@
 }
 .mfg-content.wo-view > .mfg-setup-host,
 .wo-dialog-host:empty,
-.wo-top.wo-view > .wo-rows,
-.wo-top.wo-view > .wo-bar > strong,
+.wo-top.wo-view,
 .mfg-toolbar[hidden] {
   display: none;
 }

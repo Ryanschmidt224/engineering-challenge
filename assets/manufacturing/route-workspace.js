@@ -226,7 +226,13 @@ export function routeWorkspace({
       throw Error(
         "Finish saving project changes before recording this handoff.",
       );
-    saving = true;
+    // Keep typing and navigation responsive while the note queue saves.
+    // Other transactions still wait for the fresh inventory revision.
+    saving =
+      command.action === "editWorkOrder" &&
+      (command.note !== undefined || command.notes !== undefined)
+        ? "note"
+        : "workflow";
     draft.update();
     section.root.setAttribute("aria-busy", "true");
     const finish = beginActivity(section.root, "Saving workflow…");
@@ -457,7 +463,10 @@ export function routeWorkspace({
     mountBatches,
     update,
     get busy() {
-      return saving;
+      return !!saving;
+    },
+    get savingNote() {
+      return saving === "note";
     },
   };
 }
