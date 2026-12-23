@@ -79,7 +79,7 @@ async function setup({ page, request, context, baseURL }) {
     return { ...item, title, opId: op.id, op };
   }
   const section = page.locator('[data-section="manufacturing"]');
-  const dialog = section.getByRole("dialog", { name: "Manufacturing setup" });
+  const dialog = section.getByRole("region", { name: "Manufacturing setup" });
   const panel = dialog.locator(".route-po");
   const show = async (item) => {
     await page.goto(
@@ -93,7 +93,10 @@ async function setup({ page, request, context, baseURL }) {
     await expect(section).toBeAttached();
     if ((await section.getAttribute("open")) === null)
       await section.locator(":scope > summary").click();
-    await button(section, "Details for " + item.title).click();
+    await section
+      .locator(".mfg-reveal")
+      .filter({ hasText: item.title })
+      .click();
     await expect(dialog).toBeVisible();
     await expect(button(dialog, "Purchase order")).toBeVisible();
   };
@@ -251,10 +254,12 @@ test("PO receipts apply only to the selected line and Complete advances to the a
   const first = row(part.opId),
     next = row(mill.id);
   const finish = button(dialog, "Complete");
-  const chain = dialog.locator(".mfg-chain-row");
-  const stage = (index) => chain.nth(index).locator(".mfg-chain-status");
-  await expect(stage(0)).toHaveText("Current");
-  await expect(stage(1)).toHaveText("Next");
+  const chain = dialog.locator(".mfg-chain-row .mfg-reveal");
+  const stage = (index) =>
+    dialog.locator(".mfg-state input[type=checkbox]").nth(index);
+  await expect(first).toHaveAttribute("aria-current", "step");
+  await expect(stage(0)).not.toBeChecked();
+  await expect(stage(1)).toBeDisabled();
   await expect(finish).toBeDisabled();
   await button(panel, "Receive items").click();
   const quantity = panel.getByLabel(/Receive .*Mount/);
@@ -262,7 +267,7 @@ test("PO receipts apply only to the selected line and Complete advances to the a
   await expect(finish).toBeDisabled();
   await chain.last().click();
   await expect(quantity).toHaveValue("1");
-  await expect(chain.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(chain.first()).toHaveAttribute("aria-expanded", "true");
   await expect(
     dialog.getByText("Save or cancel the purchase order edit first."),
   ).toBeVisible();
@@ -279,7 +284,8 @@ test("PO receipts apply only to the selected line and Complete advances to the a
   await operator.fill("W");
   await dialog.getByRole("option", { name: "Wes", exact: true }).click();
   await expect.poll(async () => (await operations())[1].assignee).toBe("Wes");
-  await expect(stage(0)).toHaveText("Current");
+  await expect(first).toHaveAttribute("aria-current", "step");
+  await expect(stage(0)).not.toBeChecked();
   await chain.first().click();
   await button(panel, "Receive items").click();
   await quantity.fill("1");
@@ -293,7 +299,8 @@ test("PO receipts apply only to the selected line and Complete advances to the a
     panel.getByRole("table", { name: "Purchase order details" }),
   ).toContainText("1 of 2");
   await expect(finish).toBeDisabled();
-  await expect(stage(0)).toHaveText("Current");
+  await expect(first).toHaveAttribute("aria-current", "step");
+  await expect(stage(0)).not.toBeChecked();
   expect((await operations())[0].progress.stage).toBe("ordered");
   expect(
     (await inventory()).items.find((item) => item.itemId === part.itemId)
@@ -305,11 +312,12 @@ test("PO receipts apply only to the selected line and Complete advances to the a
   await quantity.fill("1");
   await button(panel, "Record receipt").click();
   await expect(finish).toBeEnabled();
-  await expect(stage(0)).toHaveText("Current");
+  await expect(first).toHaveAttribute("aria-current", "step");
+  await expect(stage(0)).not.toBeChecked();
   expect((await operations())[0].progress.stage).toBe("received");
   await finish.click();
-  await expect(stage(0)).toHaveText("Complete");
-  await expect(stage(1)).toHaveText("Current");
+  await expect(stage(0)).toBeChecked();
+  await expect(next).toHaveAttribute("aria-current", "step");
   await expect(operator).toHaveValue("Wes");
   await expect(finish).toBeEnabled();
   const { orders, items } = await inventory();
@@ -324,12 +332,13 @@ test("PO receipts apply only to the selected line and Complete advances to the a
     "completed",
   ]);
   await page.setViewportSize({ width: 390, height: 950 });
+  await finish.scrollIntoViewIfNeeded();
   await expect(finish).toBeInViewport();
   await dialog.screenshot({ path: info.outputPath("workbook-mill.png") });
   await finish.click();
-  await expect(dialog).toBeHidden();
-  await expect(first.locator(".mfg-state")).toHaveText("Complete");
-  await expect(next.locator(".mfg-state")).toHaveText("Complete");
+  await expect(dialog.locator(".mfg-sheet")).toBeHidden();
+  await expect(stage(0)).toBeChecked();
+  await expect(stage(1)).toBeChecked();
   await expect(next.locator(".mfg-owner")).toHaveText("Wes");
   expect(
     (await inventory()).items.find((item) => item.itemId === part.itemId)
@@ -368,11 +377,10 @@ test("an upcoming outside operation can be drafted, but only ordered after the c
     "PATCH",
   );
   await show(part);
-  const chain = dialog.locator(".mfg-chain-row");
-  await expect(chain.locator(".mfg-chain-status")).toHaveText([
-    "Current",
-    "Next",
-  ]);
+  const chain = dialog.locator(".mfg-chain-row .mfg-reveal");
+  const rows = dialog.locator(".mfg-chain-row");
+  await expect(rows.first()).toHaveAttribute("aria-current", "step");
+  await expect(rows.last().locator(".mfg-state input")).toBeDisabled();
   await expect(button(dialog, "Complete")).toBeHidden();
   await button(panel, "Create PO").click();
   await button(panel, "Review PO").click();
@@ -382,11 +390,9 @@ test("an upcoming outside operation can be drafted, but only ordered after the c
   const draft = (await inventory()).orders[0];
   expect(draft.status).toBe("draft");
   await chain.first().click();
-  await button(dialog, "Complete").click();
-  await expect(chain.locator(".mfg-chain-status")).toHaveText([
-    "Complete",
-    "Current",
-  ]);
+  await dialog.getByRole("checkbox", { name: "Mill complete" }).click();
+  await expect(rows.first().locator(".mfg-state input")).toBeChecked();
+  await expect(rows.last()).toHaveAttribute("aria-current", "step");
   await expect(panel.locator(".rpo-sheet")).toContainText(draft.number);
   await button(panel, "Review PO").click();
   await expect(button(panel, "Place order")).toBeEnabled();

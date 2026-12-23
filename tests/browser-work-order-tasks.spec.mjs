@@ -116,7 +116,9 @@ test("work released from Parts opens the exact order with no project, including 
     await expect(link).toBeVisible();
     await expect(row.locator(".tasks-body")).toBeHidden();
     await link.click();
-    await expect(page.locator(".wo-dialog-host dialog")).toContainText(order);
+    await expect(page.locator(".wo-dialog-host .mfg-workbook")).toContainText(
+      order,
+    );
     const query = new URL(page.url()).searchParams;
     expect(query.get("partId")).toBe(partId);
     expect(query.get("workOrder")).toBe(task.workOrderId);

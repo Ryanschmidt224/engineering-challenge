@@ -1,23 +1,18 @@
-/* The reusable route has no live assignments or completion states. */
-.wo-plan .mfg-head,
-.wo-plan .mfg-reveal.mfg-action {
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-}
 .wo-source {
   overflow-wrap: anywhere;
 }
-.wo-setup .mfg-chain .mfg-action,
-.wo-setup .mfg-ruler {
-  grid-template-columns: clamp(2.1rem, 6%, 4rem) minmax(0, 1.6fr) minmax(0, 1fr);
+.mfg-content.wo-view > .mfg-setup-host,
+.wo-dialog-host:empty,
+.wo-top.wo-view > .wo-rows,
+.wo-top.wo-view > .wo-bar > strong,
+.mfg-toolbar[hidden] {
+  display: none;
 }
-.mfg-chain.wo-solo .mfg-action,
-.mfg-chain.wo-solo .mfg-ruler {
-  grid-template-columns:
-    clamp(2.1rem, 6%, 4rem) minmax(0, 1.5fr) minmax(0, 1fr)
-    minmax(0, 1fr);
+.wo-dialog-host {
+  scroll-margin-top: 1rem;
 }
-.wo-setup .mfg-chain span:last-child {
-  display: block;
+.wo-row[aria-expanded="true"] {
+  box-shadow: inset 3px 0 var(--mfg-blue);
 }
 .wo-top,
 .wo-archive,

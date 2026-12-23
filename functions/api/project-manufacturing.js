@@ -1,4 +1,5 @@
 import {
+  emptyManufacturing,
   manufacturingReferences,
   normalizeManufacturing,
   productionSetup,
@@ -16,6 +17,7 @@ import {
   itemContext,
   rows,
   statement,
+  text,
   unchangedProject,
 } from "./project-state.js";
 
@@ -102,10 +104,24 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
   if (item.kind !== "part" || itemSupply(item, selection) !== "made")
     throw Error("Manufacturing is available on made-in-house parts.");
 
-  const draft = normalizeManufacturing(data.plan);
+  const prior = item.fields.manufacturing;
+  // Older clients do not send partNotes. Only an explicit blank clears them.
+  const draft = normalizeManufacturing(
+    prior?.partNotes !== undefined && data.plan?.partNotes === undefined
+      ? { ...data.plan, partNotes: prior.partNotes }
+      : data.plan,
+  );
+  if (draft.partNotes !== prior?.partNotes) {
+    const pin = await statement(
+      db,
+      "SELECT 1 FROM engine_item_links WHERE project_id=? AND item_id=?",
+      project.id,
+      itemId,
+    ).first();
+    if (pin) throw Error("Save part notes on the original part.");
+  }
   if (item.is_assembly && !draft.workOrders)
     throw Error("Use work orders for assembly manufacturing.");
-  const prior = item.fields.manufacturing;
   if (prior?.workOrders && !draft.workOrders)
     throw Error("This setup uses work orders. Reload before making changes.");
   if (draft.workOrders && prior && !prior.workOrders) {
@@ -205,5 +221,38 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
         { id: project.id, owner_id: input.actorId },
       );
     return result;
+  });
+}
+
+// Notes opened through a project pin go to the original definition using the
+// original project's revision. Never send the pin's setup back to its source.
+export async function savePartNotes(db, input, project, itemId, { notes }) {
+  const { item } = await itemContext(db, project.id, itemId);
+  const source = await statement(
+    db,
+    "SELECT 1 FROM engine_company_parts WHERE storage_id=? AND item_id=?",
+    project.id,
+    itemId,
+  ).first();
+  if (!source || item.kind !== "part")
+    throw Error("Save part notes on the original part.");
+  if (notes === undefined) throw Error("Enter part notes or clear the field.");
+  const value = text(notes, 2000, "Part notes");
+  const prior = item.fields.manufacturing;
+  if (value === (prior?.partNotes ?? ""))
+    return { ...(await unchangedProject(db, project, input)), notes: value };
+  const plan = {
+    ...(prior ?? { ...emptyManufacturing(), workOrders: true }),
+    partNotes: value,
+  };
+  // Check the plan size without normalizing unrelated legacy setup fields.
+  normalizeManufacturing(plan);
+  return commitProjectCommand(db, input, (writer) => {
+    writer.update(
+      "engine_items",
+      { fields: JSON.stringify({ ...item.fields, manufacturing: plan }) },
+      { project_id: project.id, id: item.id },
+    );
+    return { notes: value };
   });
 }

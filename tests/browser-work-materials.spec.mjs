@@ -90,7 +90,7 @@ async function setup({ page, context, request, baseURL }) {
       occurrence: occurrenceId,
       workOrder: workOrderId,
     });
-  const dialog = page.getByRole("dialog", { name: "Work order WO-1001" });
+  const dialog = page.getByRole("region", { name: "Work order WO-1001" });
   const quantity = dialog.getByLabel("Material quantity");
   const material = dialog.locator(".wo-material");
   const submit = async (name, value) => {
@@ -126,7 +126,9 @@ test("work order materials track requirements, bin consumption and unused reserv
   const { dialog, material, submit, stockId } = f;
   await page.goto(f.url);
   await button(dialog, "Materials").click();
-  await expect(button(dialog, "Complete")).toHaveCount(0);
+  await expect(
+    dialog.locator(".mfg-chain-row .mfg-state input[type=checkbox]"),
+  ).toBeDisabled();
   await button(dialog, "Add material").click();
   const picker = dialog.getByLabel("Stock item", { exact: true });
   await expect(picker.locator("option")).toHaveCount(2);
@@ -160,7 +162,9 @@ test("work order materials track requirements, bin consumption and unused reserv
   await expect(dialog.locator(".mfg-hint")).toContainText(
     "unused reservations",
   );
-  await button(dialog, "Complete").click();
+  await dialog
+    .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
+    .click();
   await expect(dialog).toBeHidden();
   const saved = await f.inventory();
   const stock = saved.items.find((item) => item.id === stockId);

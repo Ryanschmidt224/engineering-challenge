@@ -55,6 +55,7 @@ export function setupInstructions({
   scope,
   projectId,
   onSave,
+  inline = false,
 }) {
   const box = node("div", "", "setup-instructions wi-workspace");
   if (!operations.length) {
@@ -99,6 +100,13 @@ export function setupInstructions({
   if (onSave)
     message.textContent =
       "Use Detailed in page edit mode to change steps for future work orders. Checks stay in this browser.";
+  if (inline) {
+    toolbar.prepend(node("strong", "Instructions"));
+    message.textContent = "Step checks stay in this browser.";
+    box.refresh = () => {
+      if (!editor?.busy()) render();
+    };
+  }
   function saved(entry, after) {
     // A revised step must be checked again. Reordering keeps its check.
     const before = entry?.detail;
@@ -198,6 +206,26 @@ export function setupInstructions({
     );
     grid.append(pane);
     renderChecklist(pane, steps, checked, check, openDetails);
+    if (inline) {
+      // The operation header already has a server-backed Complete control.
+      // Only instruction steps get local checkmarks inside it.
+      pane.querySelector(".wi-checklist-heading")?.remove();
+      const hasSteps = steps[0].entries.some((entry) => entry.type !== "Note");
+      if (!hasSteps) tools.replaceChildren();
+      message.hidden = !hasSteps;
+      if (editor && steps[0].source.details.length < MAX_DETAILS)
+        tools.append(
+          button(
+            "Add step",
+            () => {
+              closed.delete(steps[0].id);
+              switchMode("details");
+              editor.open(pane.querySelector(".wi-step-body"), steps[0].source);
+            },
+            true,
+          ),
+        );
+    }
   }
   function disclosure(container, step, entry, index) {
     const section = node("details", "", entry ? "wi-entry" : "wi-step"),
@@ -280,6 +308,10 @@ export function setupInstructions({
   function render(y = pane.scrollTop) {
     const steps = setupSteps(operations, templates),
       checking = mode === "checklist";
+    if (inline) {
+      box.hidden = !steps[0].entries.length && !editor;
+      message.hidden = !checking;
+    }
     box.classList.toggle("wi-checklist-view", checking);
     checklist.setAttribute("aria-pressed", String(checking));
     detailed.setAttribute("aria-pressed", String(!checking));

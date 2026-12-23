@@ -97,7 +97,7 @@ async function setup({ page, context, request, baseURL }) {
   };
 }
 
-test("Manufacturing shows live ready and waiting operations and reopens each job’s setup and dialog", async ({
+test("Manufacturing shows live ready and waiting operations and opens each job’s setup and inline work order", async ({
   page,
   context,
   request,
@@ -169,7 +169,7 @@ test("Manufacturing shows live ready and waiting operations and reopens each job
   );
   await shop.getByRole("link", { name: "Open work order" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Work order WO-1001" }),
+    page.getByRole("region", { name: "Work order WO-1001" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });

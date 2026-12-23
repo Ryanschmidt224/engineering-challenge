@@ -67,7 +67,8 @@ function orderList(rows, state, open, past) {
     const row = read("", () => open(order));
     row.classList.add("wo-row");
     row.setAttribute("aria-label", "Open " + order.number);
-    row.setAttribute("aria-haspopup", "dialog");
+    row.setAttribute("aria-expanded", "false");
+    row.dataset.orderId = order.id;
     const values = [
       order.number + " · " + designLabel(order),
       qty(order.quantity, order.unit),
@@ -141,7 +142,8 @@ export function workOrderSection({
   // Browsers label an empty disclosure “Details” before history is loaded.
   archive.hidden = true;
   nav.before(top);
-  content.append(host, archive);
+  content.prepend(host);
+  content.append(archive);
   const error = node("div", "", "wo-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
@@ -149,7 +151,8 @@ export function workOrderSection({
   const setupHelp = node("p", "", "mfg-secondary");
   setupHelp.hidden = true;
   top.after(setupHelp);
-  let rendered,
+  let viewer,
+    rendered,
     requested = resume,
     editing = false,
     beginOrder,
@@ -262,7 +265,16 @@ export function workOrderSection({
   }
 
   function open(order, operationId = null, materialStockId = null) {
-    if (host.querySelector("dialog[open]")) return;
+    if (editing || viewer?.close() === false) return;
+    if (
+      section.root.hasAttribute("data-unsaved-page-edit") ||
+      content.querySelector(".mfg-setup-host [data-unsaved-page-edit]")
+    ) {
+      problem(
+        Error("Finish or cancel the open setup edit before opening work."),
+      );
+      return;
+    }
     const state = routes.state;
     const live = state?.workOrders.find((o) => o.id === order.id);
     if (!live) return;
@@ -270,8 +282,16 @@ export function workOrderSection({
       problem(Error("This operation is not part of this work order."));
       return;
     }
-    openWorkOrder({
+    viewer = openWorkOrder({
       ctx,
+      selectOrder: open,
+      onClose() {
+        viewer = undefined;
+        reflectOpen();
+        section.root
+          .querySelector('.wo-row[data-order-id="' + live.id + '"]')
+          ?.focus({ preventScroll: true });
+      },
       item,
       occurrence,
       host,
@@ -280,8 +300,35 @@ export function workOrderSection({
       operationId,
       materialStockId,
       refresh: routes.refresh,
-      change: (command, snapshot) => routes.changeJob(host, command, snapshot),
+      async change(command, snapshot) {
+        // A blur on Part notes can be saving the setup while the user
+        // starts typing into Work order notes. Wait for that write and its
+        // workflow read. Never adopt a newer inventory token automatically.
+        if (draft.busy) await draft.save(true);
+        if (!routes.ready && !draft.error && !draft.dirty && !routes.busy)
+          await routes.refresh();
+        const latest = routes.state;
+        if (
+          latest?.revision === snapshot.revision &&
+          latest.projectRevision === ctx.client.state?.project.revision
+        )
+          snapshot = latest;
+        return routes.changeJob(host, command, snapshot);
+      },
     });
+    reflectOpen();
+    section.root.scrollIntoView({ block: "start" });
+  }
+
+  function reflectOpen() {
+    for (const row of section.root.querySelectorAll(".wo-row"))
+      row.setAttribute(
+        "aria-expanded",
+        String(row.dataset.orderId === viewer?.id),
+      );
+    nav.hidden = !!viewer;
+    content.classList.toggle("wo-view", !!viewer);
+    top.classList.toggle("wo-view", !!viewer);
   }
 
   function releaseForm(state, stock, suggested, target, shortage = 0) {
@@ -562,7 +609,7 @@ export function workOrderSection({
       return;
     }
     beginOrder = (fromPart = false) => {
-      if (!ready()) return;
+      if (!ready() || viewer?.close() === false) return;
       if (editing) form.querySelector("input")?.focus();
       else releaseForm(state, stock, needed, form);
       if (fromPart) {
@@ -678,6 +725,7 @@ export function workOrderSection({
     if (rendered !== state) {
       rendered = state;
       paint(state);
+      reflectOpen();
     }
     if (releaseButton) {
       if (!jobs) {

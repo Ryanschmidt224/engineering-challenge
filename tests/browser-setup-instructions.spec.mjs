@@ -121,6 +121,21 @@ test("manufacturing instructions share checklist and detailed steps without reco
     "aria-busy",
     "false",
   );
+  // The inline and full setup use the same checklist. Neither records a handoff.
+  await button(view, "Manufacturing setup").click();
+  await button(view, "Operation 1, Mill").click();
+  await button(view, "General").click();
+  const inline = view.locator(".mfg-operation .setup-instructions");
+  const step = inline.getByLabel("Complete entry: Check datum");
+  await expect(step).not.toBeChecked();
+  await expect(step).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await step.check();
+  await button(inline, "Detailed").click();
+  await expect(inline).toContainText("Use the indicator.");
+  await button(view, "Setup instructions").click();
+  await expect(host).toContainText("1 / 2 complete");
+  await expect(host.getByLabel("Complete entry: Check datum")).toBeChecked();
+
   const state = await (await context.request.get(base + "/state")).json();
   const [operation] = state.items.find((i) => i.id === itemId).fields
     .manufacturing.operations;

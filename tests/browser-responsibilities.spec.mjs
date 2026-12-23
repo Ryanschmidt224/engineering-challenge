@@ -106,9 +106,11 @@ test("an operation responsibility opens its own setup and links back to the part
     "/project.html?partId=" + part.id + "&from=parts&operation=" + mill.id,
   );
   await page.goto(operation.href);
-  const setup = page.getByRole("dialog", { name: "Manufacturing setup" });
+  const setup = page.getByRole("region", { name: "Manufacturing setup" });
   await expect(setup).toBeVisible();
-  await expect(setup).toContainText("Mill");
+  await expect(
+    setup.locator('.mfg-reveal[aria-expanded="true"]'),
+  ).toContainText("Mill");
   await expect(page.locator(".project-tree")).toHaveCount(0);
   const taskLink = setup.locator(".mfg-task");
   await expect(taskLink).toHaveAttribute(

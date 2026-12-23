@@ -296,9 +296,11 @@ export async function guardWork(
 ) {
   const { action } = command;
   const issuing = action === "workMaterial" && command.kind === "consume";
+  const reopening = action === "editWorkOrder" && command.reopen === true;
   let targets;
   if (
     issuing ||
+    reopening ||
     ["advanceWorkOrder", "claim", "cancelWorkOrder"].includes(action)
   )
     targets = [command];
@@ -342,7 +344,7 @@ export async function guardWork(
   );
   for (const { workOrderId, batchId, opId } of targets) {
     const job = jobs.get(workOrderId || batchId);
-    if (action === "cancelWorkOrder") {
+    if (action === "cancelWorkOrder" || reopening) {
       if (job.revisionHold?.blocked) fail(decisionMessage);
       continue;
     }

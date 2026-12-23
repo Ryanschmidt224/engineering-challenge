@@ -106,6 +106,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
           : ""
       }
       ${membership ? "w.id AS library_product_id," : ""}
+      CASE WHEN l.source_item_id IS NOT NULL AND i.project_id=? THEN
+        (SELECT json_extract(src.fields,'$.manufacturing.partNotes')
+         FROM engine_items src WHERE src.project_id=k.source_project_id AND src.id=k.source_item_id)
+      END AS pin_notes,
       l.source_project_id,l.source_item_id,l.source_revision
       FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
       JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id AND k.owner_id=p.owner_id
@@ -113,6 +117,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ${sources ? "LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id" : ""}
       ${membership ? "LEFT JOIN workshop_products w ON w.library_project_id=i.project_id AND w.library_item_id=i.id" : ""}
       WHERE ${visible} ORDER BY i.part_number COLLATE NOCASE, i.id`,
+        projectId,
         ownerId,
       ),
       statement(
@@ -152,6 +157,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   const projects = new Map(headers.results.map((p) => [p.id, p]));
   const items = new Map(),
     links = [],
+    manufacturingNotes = {},
     numbers = new Map();
   const key = (p, i) => p + "/" + i;
   const trees = libraryTrees(definitions.results, locations.results);
@@ -172,6 +178,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       source_project_id,
       source_item_id,
       source_revision,
+      pin_notes,
       variant_json,
       imported,
       product_id,
@@ -181,7 +188,13 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ...item
     } = row;
     if (source_item_id) {
-      if (item.projectId === projectId)
+      if (item.projectId === projectId) {
+        // A pin keeps its release and project-specific setup. Its live shop
+        // notes and editing token come from the source in the same DB batch.
+        manufacturingNotes[id] = {
+          partNotes: pin_notes ?? "",
+          notesRevision: projects.get(source_project_id).revision,
+        };
         links.push({
           project_id: projectId,
           item_id: id,
@@ -195,6 +208,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
               ) || null,
           }),
         });
+      }
       continue;
     }
     // Keep distinct saved part numbers and the snapshots that belong to
@@ -368,6 +382,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     items: [...items.values()],
     projects: destinations,
     libraryLinks: links,
+    ...(links.length && { manufacturingNotes }),
     librarySpace: !!projects.get(projectId)?.space,
     libraryRevision: await revisionOf(headers.results),
   };

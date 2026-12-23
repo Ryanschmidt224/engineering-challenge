@@ -308,6 +308,16 @@ test("Manual outside work requires ordered, received, and complete, and a linked
     progress.events.map((e) => e.stage),
     ["ordered", "received", "completed"],
   );
+  await write({
+    action: "editWorkOrder",
+    workOrderId: order.id,
+    opId: order.operations[0].id,
+    reopen: true,
+  });
+  const received = (await read()).workOrders[0].operations[0].progress;
+  assert.equal(received.stage, "received");
+  assert.deepEqual(received.events, progress.events.slice(0, -1));
+  await write(step(order));
   await write({ ...step(order, 1), good: 0 });
   assert.equal((await read()).movements.length, 0);
 });
@@ -1067,6 +1077,15 @@ test("a flagged inspection pauses only that step, prior unresolved changes survi
   await write(step(job));
   await assert.rejects(write(step(job, 1)), conflict);
   const latest = await flag(plan.operations[0].id);
+  await assert.rejects(
+    write({
+      action: "editWorkOrder",
+      workOrderId: job.id,
+      opId: job.operations[0].id,
+      reopen: true,
+    }),
+    conflict,
+  );
   assert.deepEqual(
     (await view()).revisionHold.changes.map((c) => c.level),
     [1, 2],
@@ -1312,6 +1331,15 @@ test("outside work drafts on handoff with the frozen cost and buyer, retaining a
   assert.equal(po.lines[0].workOrderId, first.workOrderId);
   assert.equal(po.lines[0].opId, job.operations[1].id);
   assert.deepEqual(result.draftOrderIds, [po.id]);
+  await assert.rejects(
+    write({
+      action: "editWorkOrder",
+      workOrderId: job.id,
+      opId: job.operations[0].id,
+      reopen: true,
+    }),
+    conflict,
+  );
   assert.equal(state.movements.length, 0);
   assert.equal(state.workOrders[0].operations[1].progress, undefined);
   await write({
@@ -1387,4 +1415,198 @@ test("released instructions retain evidence while the next job follows the curre
     ["Wes", "Wyatt", "Wyatt", "Wes"],
   );
   assert.ok(workOrders.every((job) => job.releaseId === releaseId));
+});
+
+test("part shop notes follow the source across project pins, releases and setup saves", async (t) => {
+  const { f, plan, save, issue, release, read, approve } = await shop(t);
+  plan.partNotes = "  Check the bore.\nKeep the fixture.  ";
+  await save();
+  const notes = plan.partNotes.trim();
+  const { releaseId } = await issue();
+  for (const op of plan.operations) await approve(releaseId, op);
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+      build: { quantity: 1 },
+    }),
+  );
+  const pinned = await target.state();
+  const readSource = async () =>
+    ok(await f.call("/state")).items[0].fields.manufacturing;
+  assert.deepEqual(pinned.manufacturingNotes[pin.itemId], {
+    partNotes: notes,
+    notesRevision: f.revision(),
+  });
+  assert.equal(
+    pinned.libraryLinks[0].release.manufacturing.partNotes,
+    undefined,
+  );
+  assert.equal(pinned.items[0].fields.manufacturing?.partNotes, undefined);
+  await release();
+  const first = (await read()).workOrders[0];
+  assert.equal(first.notes, undefined);
+  const path = "/items/" + f.itemId + "/manufacturing-notes";
+  const original = await readSource();
+  const revision = pinned.manufacturingNotes[pin.itemId].notesRevision;
+  const result = ok(
+    await f.call(
+      path,
+      "PATCH",
+      { notes: "  Keep this fixture.  " },
+      { revision },
+    ),
+  );
+  assert.equal(result.notes, "Keep this fixture.");
+  assert.deepEqual(await readSource(), {
+    ...original,
+    partNotes: result.notes,
+  });
+  const current = await target.state();
+  assert.deepEqual(current.manufacturingNotes[pin.itemId], {
+    partNotes: result.notes,
+    notesRevision: result.revision,
+  });
+  assert.deepEqual(current.libraryLinks, pinned.libraryLinks);
+  assert.equal(
+    (await f.call(path, "PATCH", { notes: "stale" }, { revision })).status,
+    409,
+  );
+  assert.equal(
+    (await f.call(path, "PATCH", { notes: "x".repeat(2001) })).status,
+    400,
+  );
+  assert.equal(
+    (await f.call(path, "PATCH", { notes: "x" }, { owner: { id: "another" } }))
+      .status,
+    404,
+  );
+  assert.equal(
+    (
+      await target.call(
+        "/items/" + pin.itemId + "/manufacturing-notes",
+        "PATCH",
+        { notes: "local copy" },
+      )
+    ).status,
+    400,
+  );
+  delete plan.partNotes;
+  plan.rate = 90;
+  await save();
+  assert.equal((await readSource()).partNotes, result.notes);
+  plan.partNotes = "";
+  await save();
+  assert.equal(
+    (await target.state()).manufacturingNotes[pin.itemId].partNotes,
+    "",
+  );
+  assert.deepEqual((await read()).workOrders[0], first);
+});
+
+test("order notes are independent from part and operation notes, revision guarded and read-only on close", async (t) => {
+  const { f, read, write, release, identity, plan, save } = await shop(t);
+  plan.partNotes = "Applies to every order";
+  await save();
+  await release();
+  await release();
+  const before = await read();
+  const [a, b] = before.workOrders;
+  const cmd = {
+    action: "editWorkOrder",
+    workOrderId: a.id,
+    notes: "  First run  ",
+  };
+  const replay = {
+    ...cmd,
+    operationId: id(),
+    expectedRevision: before.revision,
+  };
+  const result = await write(replay);
+  assert.deepEqual(await write(replay), result);
+  await assert.rejects(
+    write({ ...cmd, expectedRevision: before.revision }),
+    conflict,
+  );
+  await assert.rejects(write(cmd, { ...identity, admin: false }), {
+    status: 403,
+  });
+  for (const notes of ["x".repeat(2001), "a\0b", null, {}])
+    await assert.rejects(write({ ...cmd, notes }), { status: 400 });
+  const after = await read();
+  assert.deepEqual(after.workOrders[0], {
+    ...a,
+    notes: "First run",
+    updatedAt: after.workOrders[0].updatedAt,
+  });
+  assert.deepEqual(after.workOrders[1], b);
+  for (const field of ["movements", "orders", "items"])
+    assert.deepEqual(after[field], before[field]);
+  await write({
+    ...cmd,
+    workOrderId: b.id,
+    opId: b.operations[0].id,
+    notes: "Second run",
+    note: "Op only",
+    minutes: 15,
+  });
+  await write({ ...cmd, notes: "" });
+  const [first, second] = (await read()).workOrders;
+  assert.equal(first.notes, "");
+  assert.equal(second.notes, "Second run");
+  assert.equal(second.operations[0].note, "Op only");
+  assert.equal(second.operations[0].minutes, 15);
+  assert.equal(
+    ok(await f.call("/state")).items[0].fields.manufacturing.partNotes,
+    plan.partNotes,
+  );
+  await write(step(b));
+  await write(step(b, 1));
+  await assert.rejects(write({ ...cmd, workOrderId: b.id }), conflict);
+  assert.equal((await read()).workOrders[1].notes, "Second run");
+});
+
+test("reopening clears only the latest completion while later work and posted stock stay protected", async (t) => {
+  const { plan, save, read, write, release, identity } = await shop(t);
+  plan.operations.push({ ...plan.operations[1], id: id(), title: "Pack" });
+  await save();
+  await release();
+  const [job] = (await read()).workOrders;
+  const reopen = (index) => ({
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[index].id,
+    reopen: true,
+  });
+  await assert.rejects(write(reopen(0)), conflict);
+  await write(step(job));
+  await write(step(job, 1));
+  await assert.rejects(write(reopen(0)), conflict);
+  await assert.rejects(write(reopen(1), { ...identity, admin: false }), {
+    status: 403,
+  });
+  const before = await read();
+  const change = {
+    ...reopen(1),
+    expectedRevision: before.revision,
+    operationId: id(),
+  };
+  const result = await write(change);
+  assert.deepEqual(await write(change), result);
+  const during = (await read()).workOrders[0];
+  assert.deepEqual(during.operations[0], before.workOrders[0].operations[0]);
+  assert.equal(during.operations[1].progress, undefined);
+  assert.equal(during.reopenedOperations.length, 1);
+  assert.deepEqual(
+    during.reopenedOperations[0].completed,
+    before.workOrders[0].operations[1].progress.events[0],
+  );
+  await assert.rejects(write(step(job, 2)), conflict);
+  await write(step(job, 1));
+  await write(step(job, 2));
+  await assert.rejects(write(reopen(2)), conflict);
+  const end = await read();
+  assert.equal(end.movements.length, 1);
+  assert.equal(end.items[0].onHand, job.quantity);
 });

@@ -142,7 +142,9 @@ test("an assembly work order reserves the BOM, records the actual lot in My Work
   await button(view, "New work order").click();
   await view.getByLabel("Order quantity", { exact: true }).fill("2");
   await button(view, "Release work order").click();
-  await expect(page.getByRole("dialog")).toContainText("WO-1001");
+  await expect(
+    view.getByRole("region", { name: "Work order WO-1001" }),
+  ).toBeVisible();
   const stock = async () =>
     (await f.read()).items.find((s) => s.id === f.stockId);
   expect(await stock()).toMatchObject({
@@ -294,7 +296,7 @@ test("Parts starts a new assembly setup and the work order records split compone
     await view.locator(":scope > summary").click();
   await button(view, "Add operation").click();
   await button(view, "Assembly").click();
-  const setup = page.getByRole("dialog", { name: "Manufacturing setup" });
+  const setup = page.getByRole("region", { name: "Manufacturing setup" });
   await button(setup, "Close").click();
   await expect(view.locator(".mfg-content")).toHaveAttribute(
     "aria-busy",
@@ -303,7 +305,7 @@ test("Parts starts a new assembly setup and the work order records split compone
   await button(page, "Create work order").click();
   await view.getByLabel("Order quantity", { exact: true }).fill("2");
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host dialog");
+  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Assigned to", { exact: true }).fill("Ry");
   await dialog.getByRole("option", { name: "Ryan", exact: true }).click();
@@ -325,7 +327,9 @@ test("Parts starts a new assembly setup and the work order records split compone
   await dialog.getByLabel("Inspection", { exact: true }).selectOption("pass");
   await dialog.getByLabel("Functional test").selectOption("pass");
   await dialog.getByLabel("Firmware version").fill("v3.04");
-  await button(dialog, "Complete").click();
+  await dialog
+    .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
+    .click();
   await expect(dialog).toBeHidden();
   const state = await f.read();
   expect(state.workOrders[0].trace.serials).toEqual(["AB-10", "AB-11"]);

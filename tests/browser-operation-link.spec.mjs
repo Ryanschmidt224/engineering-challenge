@@ -60,6 +60,14 @@ async function fixture({ request, context, baseURL }, workOrders) {
       expectedRevision: (await inventory()).revision,
     });
   return {
+    orderUrl: (id) =>
+      "/project.html?" +
+      new URLSearchParams({
+        project: projectId,
+        item: itemId,
+        occurrence: occurrenceId,
+        workOrder: id,
+      }),
     read,
     inventory,
     release,
@@ -69,12 +77,12 @@ async function fixture({ request, context, baseURL }, workOrders) {
 }
 
 async function expectInspection(page, name) {
-  const dialog = page.getByRole("dialog", { name });
+  const panel = page.getByRole("region", { name, exact: true });
   await expect(
-    dialog.getByRole("button", { name: /^Operation 2, Inspect/ }),
-  ).toHaveAttribute("aria-pressed", "true");
+    panel.getByRole("button", { name: /^Operation 2, Inspect/ }),
+  ).toHaveAttribute("aria-expanded", "true");
   await expect(
-    dialog.getByRole("button", { name: "General", exact: true }),
+    panel.getByRole("button", { name: "General", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
 }
 
@@ -99,7 +107,9 @@ test("a responsibility opens the specified setup on the part and an obsolete ope
   await expect(page.locator("[data-notice]")).toContainText(
     "no longer in the manufacturing setup",
   );
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('.mfg-reveal[aria-expanded="true"]')).toHaveCount(
+    0,
+  );
   expect((await f.state()).project.revision).toBe(before.project.revision);
 });
 
@@ -134,15 +144,77 @@ for (const orders of [false, true]) {
         await expect(
           page.getByText("This operation is not part of this work order."),
         ).toBeVisible();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(
+          page.locator('.mfg-reveal[aria-expanded="true"]'),
+        ).toHaveCount(0);
         wrongOrder.searchParams.set("workOrder", "invalid");
         wrongOrder.searchParams.set("operation", f.operations[1].id);
         await page.goto(wrongOrder.href);
         await expect(page.locator(".project-part-identity")).toBeVisible();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(
+          page.locator('.mfg-reveal[aria-expanded="true"]'),
+        ).toHaveCount(0);
       }
       expect((await f.inventory()).workOrders).toEqual(workOrders);
       expect((await f.state()).project.revision).toBe(before.project.revision);
     },
   );
 }
+
+test("Part notes follow the part and each work order keeps its own notes and progress", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ request, context, baseURL }, true);
+  const first = await f.release();
+  const second = await f.release();
+  const view = page.locator('[data-section="manufacturing"]');
+  const picker = view.getByRole("combobox", {
+    name: "Work order",
+    exact: true,
+  });
+  const part = view.getByLabel("Part notes", { exact: true });
+  const order = view.getByLabel("Work order notes", { exact: true });
+  const job = view.locator(".wo-dialog-host");
+  const mill = job.getByRole("checkbox", { name: "Mill complete" });
+  const saved = async (id) =>
+    (await f.inventory()).workOrders.find((row) => row.id === id);
+
+  await page.goto(f.orderUrl(first.workOrderId));
+  await expect(picker).toHaveValue(first.workOrderId);
+  await expect(view.getByRole("dialog")).toHaveCount(0);
+  await expect(mill).not.toBeChecked();
+  await expect(mill).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await part.fill("Use soft jaws for this part");
+  await part.blur();
+  await expect
+    .poll(async () => (await f.state()).items[0].fields.manufacturing.partNotes)
+    .toBe("Use soft jaws for this part");
+  await order.fill("Hold this batch for inspection");
+  await order.blur();
+  await expect
+    .poll(async () => (await saved(first.workOrderId)).notes)
+    .toBe("Hold this batch for inspection");
+  await mill.click();
+  await expect(mill).toBeChecked();
+
+  await picker.selectOption({ label: "WO-1002" });
+  await expect(picker).toHaveValue(second.workOrderId);
+  await expect(part).toHaveValue("Use soft jaws for this part");
+  await expect(order).toHaveValue("");
+  await expect(mill).not.toBeChecked();
+  await order.fill("Ship these separately");
+  await picker.selectOption({ label: "WO-1001" });
+  await expect(picker).toHaveValue(first.workOrderId);
+  await expect(order).toHaveValue("Hold this batch for inspection");
+  await expect(mill).toBeChecked();
+  await page.reload();
+  await expect(part).toHaveValue("Use soft jaws for this part");
+  await expect(order).toHaveValue("Hold this batch for inspection");
+  await page.goto(f.orderUrl(second.workOrderId));
+  await expect(part).toHaveValue("Use soft jaws for this part");
+  await expect(order).toHaveValue("Ship these separately");
+  await expect(mill).not.toBeChecked();
+});

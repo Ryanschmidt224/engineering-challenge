@@ -17,7 +17,13 @@ A missing required field or missing referenced PDF stops placement. You can stil
 
 ## Edit an operation
 
-Open the part’s Manufacturing section, choose an operation and select **Edit to update** if the setup opens in view mode. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
+Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode. **Checklist** and **Detailed** show the selected operation’s instructions. Individual instruction checks stay in the browser and do not advance production.
+
+In edit mode, use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
+
+**Part notes** follow the original part across project placements, revisions and orders. Select a job to see **Work order notes** for that order alone. Both fields save on the site. Use the work order selector to switch between open jobs for the same part. A reusable setup defines the sequence for future orders and has no production checkboxes.
+
+To reorder steps, open the setup. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
 
 To remove the selected step, choose **General → Delete operation** and confirm **Delete**. Started operations and linked work have protections against reordering and deletion. A released work order keeps its original sequence.
 
