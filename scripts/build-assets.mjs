@@ -1,6 +1,7 @@
 import { build } from "esbuild";
+import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const pages = [
@@ -17,40 +18,109 @@ const pages = [
   "calculators",
 ];
 
-// Bundle each page independently. Its module scripts share dependencies, while
-// dynamic imports (e.g. individual calculators) stay separate until selected.
-// Preserve classic script order and the source URLs used by already-open tabs.
+// Only content-addressed files go under /static/. Classic scripts shared
+// between pages keep a single URL and their original execution order.
+async function publish(destination, name, bytes) {
+  const id = createHash("sha256").update(bytes).digest("hex").slice(0, 20);
+  const prefix = "static/shared/" + id;
+  await mkdir(join(destination, prefix), { recursive: true });
+  await writeFile(join(destination, prefix, name), bytes);
+  return prefix + "/" + name;
+}
+
+async function compilePage(page, destination) {
+  const file = page + ".html";
+  let html = await readFile(file, "utf8");
+  const css =
+    /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(assets\/[\w-]+\.css)"[^>]*>/gi;
+  const sheets = [...html.matchAll(css)].map((match) => match[1]);
+  if (sheets.length) {
+    // Keep the cascade in source order. Resolve imports relative to the
+    // original stylesheets, even though the output lives in a new directory.
+    const styles = await build({
+      stdin: {
+        contents: sheets.map((path) => '@import "./' + path + '";').join("\n"),
+        resolveDir: process.cwd(),
+        loader: "css",
+      },
+      bundle: true,
+      write: false,
+      minify: true,
+      target: "es2022",
+      logLevel: "error",
+    });
+    const href = await publish(
+      destination,
+      page + ".css",
+      styles.outputFiles[0].contents,
+    );
+    const firstStyle = html.search(css);
+    html = html.replace(css, (_, path, offset) =>
+      offset === firstStyle
+        ? '<link rel="stylesheet" href="' + href + '">'
+        : "",
+    );
+  }
+  const scripts = /<script\b[^>]*\bsrc="(assets\/[\w-]+\.js)"[^>]*>/gi;
+  const paths = new Map();
+  const entries = new Set();
+  for (const [tag, path] of html.matchAll(scripts)) {
+    if (/\btype=["']module["']/.test(tag)) entries.add(path);
+    else
+      paths.set(
+        path,
+        await publish(destination, basename(path), await readFile(path)),
+      );
+  }
+  if (entries.size) {
+    const result = await build({
+      entryPoints: [...entries],
+      bundle: true,
+      format: "esm",
+      splitting: true,
+      minify: true,
+      target: "es2022",
+      platform: "browser",
+      outdir: join(destination, "static", page),
+      entryNames: "[hash]/[name]",
+      chunkNames: "chunks/[name]-[hash]",
+      metafile: true,
+      logLevel: "error",
+    });
+    const url = (path) => relative(destination, path).split(sep).join("/");
+    const preload = new Set();
+    function follow(path) {
+      for (const edge of result.metafile.outputs[path].imports) {
+        if (edge.kind !== "import-statement" || preload.has(edge.path))
+          continue;
+        preload.add(edge.path);
+        follow(edge.path);
+      }
+    }
+    for (const [path, output] of Object.entries(result.metafile.outputs)) {
+      if (!entries.has(output.entryPoint)) continue;
+      paths.set(output.entryPoint, url(path));
+      follow(path);
+    }
+    // Start shared imports with the main script. Dynamic editors and
+    // calculators still load only when the user opens them.
+    const links = [...preload].map(
+      (path) => '<link rel="modulepreload" href="' + url(path) + '">',
+    );
+    html = html.replace("</head>", links.join("\n") + "\n</head>");
+  }
+  html = html.replace(scripts, (tag, path) => {
+    if (!paths.has(path)) throw Error("Missing compiled script " + path);
+    return tag.replace(path, paths.get(path));
+  });
+  await writeFile(join(destination, file), html);
+}
+
 export async function buildAssets(destination) {
   await mkdir(destination, { recursive: true });
   await cp("assets", join(destination, "assets"), { recursive: true });
   await cp("_headers", join(destination, "_headers"));
-  for (const page of pages) {
-    const file = page + ".html";
-    const source = await readFile(file, "utf8");
-    const entries = new Set();
-    const prefix = "assets/compiled/" + page;
-    const html = source.replace(/<script\b[^>]*>/gi, (tag) => {
-      if (!/\btype=["']module["']/.test(tag)) return tag;
-      return tag.replace(/\bsrc=["']assets\/([\w-]+\.js)["']/, (_, name) => {
-        entries.add("assets/" + name);
-        return 'src="' + prefix + "/" + name + '"';
-      });
-    });
-    if (entries.size)
-      await build({
-        entryPoints: [...entries],
-        bundle: true,
-        format: "esm",
-        splitting: true,
-        minify: true,
-        target: "es2022",
-        platform: "browser",
-        outdir: join(destination, prefix),
-        chunkNames: "chunks/[name]-[hash]",
-        logLevel: "error",
-      });
-    await writeFile(join(destination, file), html);
-  }
+  for (const page of pages) await compilePage(page, destination);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

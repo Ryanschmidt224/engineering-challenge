@@ -1,6 +1,6 @@
 import { handleProjectEngine } from "./functions/api/project-engine.js";
 import { runNightlyBackups } from "./functions/api/scheduled-backups.js";
-import { accountUser } from "./functions/api/accounts.js";
+import { accountUser, scopeAccountSession } from "./functions/api/accounts.js";
 import { guardPrivateApi } from "./functions/api/private-access.js";
 import { apiDispatch } from "./functions/api/api-routes.js";
 import { secureResponse } from "./functions/security-headers.js";
@@ -78,6 +78,14 @@ const application = {
           },
         });
       }
+      // Read the canonical asset directly after authorization. Redirecting
+      // the browser from a .html link would repeat this whole page request.
+      if (enginePage && path.endsWith(".html") && request.method === "GET") {
+        const asset = new URL(request.url);
+        asset.pathname = path.slice(0, -5);
+        return await env.ASSETS.fetch(new Request(asset, request));
+      }
+      if (path.startsWith("/api/")) env = scopeAccountSession(request, env);
       const denied = await guardPrivateApi(request, env);
       if (denied) return denied;
       if (retired.has(path))

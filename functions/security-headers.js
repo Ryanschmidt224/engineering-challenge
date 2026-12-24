@@ -41,8 +41,12 @@ export function secureResponse(response) {
 export function staticHeaderRules() {
   return (
     "# Generated from functions/security-headers.js; do not edit by hand.\n/*\n" +
-    Object.entries({ ...SECURITY_HEADERS, ...staticCacheHeaders() })
+    Object.entries(SECURITY_HEADERS)
       .map(([name, value]) => "  " + name + ": " + value)
+      .join("\n") +
+    "\n" +
+    Object.entries(staticCacheHeaders())
+      .map(([path, value]) => path + "\n  Cache-Control: " + value)
       .join("\n") +
     "\n"
   );

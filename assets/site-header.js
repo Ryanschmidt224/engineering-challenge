@@ -1,6 +1,10 @@
 import { initBackupReminder } from "./backup-reminder-banner.js";
 import { initProjectSignin } from "./project-signin.js";
-import { featureVisibility } from "./feature-visibility.js";
+import {
+  featureVisibility,
+  previousFeatureVisibility,
+  rememberMenu,
+} from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
@@ -108,6 +112,9 @@ function sectionNavigation(page) {
     }
     window.addEventListener("feature-visibility-changed", showSections);
     showSections();
+    const target = location.hash.slice(1);
+    if (target === "manufacturing") return "manufacturing";
+    if (orders.some(([id]) => id === target)) return "orders";
     return "items";
   }
   const params = new URLSearchParams(location.search);
@@ -150,6 +157,7 @@ export function initSiteHeader() {
   brand.append(make("span", "", "SCHMIDT"));
   const nav = make("nav", "ui-site-nav");
   nav.setAttribute("aria-label", "Main navigation");
+  nav.addEventListener("click", rememberMenu);
   const inventoryLinks = [];
   for (const [id, label, href, icon] of [
     ["orders", "Orders", "/inventory.html#customer-orders", "orders"],
@@ -173,7 +181,9 @@ export function initSiteHeader() {
       inventoryLinks.push(item);
   }
   function showInventory() {
-    const { inventory, purchasing, team, production } = featureVisibility({});
+    const { inventory, purchasing, team, production } = featureVisibility(
+      previousFeatureVisibility() ?? {},
+    );
     const demand = inventory && production;
     for (const link of inventoryLinks) {
       if (link.dataset.page === "orders") {
