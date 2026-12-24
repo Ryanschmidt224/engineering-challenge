@@ -5,7 +5,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
-.shop-page .ui-section-nav,
+.shop-navigation,
 .shop-panel,
 .shop-list,
 .shop-settings,
@@ -13,6 +13,27 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-medium);
   background: var(--color-surface);
+}
+.shop-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.shop-navigation .ui-section-nav {
+  flex: 1 1 auto;
+  background: transparent;
+  border: 0;
+}
+.shop-navigation > a {
+  margin-left: auto;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-accent);
+  font-size: var(--text-small);
+  text-underline-offset: 0.15em;
+}
+.shop-navigation > a[aria-current="page"] {
+  font-weight: var(--font-bold);
+  color: var(--color-info);
 }
 .shop-count {
   padding: var(--space-1) var(--space-2);
@@ -234,6 +255,9 @@ button.shop-grid[aria-expanded="true"]::after {
     gap: var(--space-1) var(--space-3);
     padding-inline: var(--space-2);
   }
+  .shop-navigation .ui-section-nav > a {
+    flex-basis: max-content;
+  }
   .shop-field {
     width: 100%;
   }
@@ -246,6 +270,7 @@ button.shop-grid[aria-expanded="true"]::after {
 @media (max-width: 480px) {
   .shop-page .ui-section-nav {
     display: grid;
+    flex-basis: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
   }

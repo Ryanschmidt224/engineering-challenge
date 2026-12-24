@@ -40,7 +40,7 @@ function markCurrent(links, key, current) {
   }
 }
 
-// Stock and planning are part tools. Orders and Manufacturing share their
+// Stock and planning are part tools. Orders and Work Orders share their
 // document but have distinct main links, including on deep links and history.
 export function setPartsSection(section) {
   const nav = document.querySelector('[data-section-nav="orders"]');
@@ -157,7 +157,7 @@ export function initSiteHeader() {
     ["home", "Projects", projectHref, "folder"],
     [
       "manufacturing",
-      "Manufacturing",
+      "Work Orders",
       "/inventory.html#manufacturing",
       "manufacturing",
     ],

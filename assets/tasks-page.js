@@ -52,7 +52,7 @@ function visibleTasks(data) {
       assigneeId: data.personId,
       assignee: data.displayName,
       title: check.reason || "Check manufacturing release",
-      projectName: "Manufacturing",
+      projectName: "Work Orders",
       projectId: "replenishment",
       bucket: "ready",
       label: "Needs attention",
@@ -80,7 +80,7 @@ function emptyHint(admin, engineering) {
       ? "Purchase orders and development tests assigned to you will appear here."
       : "Development tests assigned to you will appear here.";
   if (!admin) return "Assigned manufacturing steps will appear here.";
-  return "Release a work order in Manufacturing.";
+  return "Open a part to create a work order.";
 }
 
 function confirmation(task) {

@@ -102,7 +102,7 @@ function render(extra = {}) {
   const section = orderTitle
     ? "Orders"
     : tab === "manufacturing"
-      ? "Manufacturing"
+      ? "Work Orders"
       : "Inventory";
   const subtitle = orderTitle || (tab === "planning" && "Supply planning");
   setPartsSection(section === "Inventory" ? "inventory" : tab);
@@ -118,7 +118,7 @@ function render(extra = {}) {
   );
   stock.setAttribute(
     "aria-label",
-    orderTitle || (tab === "manufacturing" ? "Manufacturing" : "Stock"),
+    orderTitle || (tab === "manufacturing" ? section : "Stock"),
   );
   if (!state || (tab === "planning" && !state.planning)) {
     stock.replaceChildren();
@@ -235,7 +235,7 @@ async function refresh() {
     )
       ? "Loading orders…"
       : selection().tab === "manufacturing"
-        ? "Loading manufacturing…"
+        ? "Loading work orders…"
         : "Loading inventory…",
   );
   try {
@@ -284,7 +284,7 @@ async function save(snapshot, command) {
   const finish = beginActivity(
     document.querySelector("dialog[open]") || refreshButton,
     selection().tab === "manufacturing"
-      ? "Saving manufacturing…"
+      ? "Saving work orders…"
       : features.inventory
         ? "Saving inventory…"
         : "Saving order…",

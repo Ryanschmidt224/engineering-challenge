@@ -11,7 +11,7 @@ Choose **Restore previous features** to review the saved selection. Check stock,
 - **Show inventory** enables stock, locations and adjustments. To start tracking selected parts, open **Parts → Bulk Select**, check the parts and choose **Track inventory**. Review each starting quantity and click **Start tracking**. Zero starts an empty balance. Existing balances are skipped.
 - **Show purchasing** enables vendors, purchase orders and receiving. Services can be ordered without stock tracking. Stock-linked receipts wait until inventory is enabled. Valid vendor links work again when purchasing resumes.
 - **Team management** adds people, departments, ownership and engineering responsibilities. Turning it off keeps existing assignments.
-- **Production management** enables Manufacturing and My Work. You can run manual work orders without stock tracking. Customer and internal orders require both inventory and production. Work tied to stock waits while inventory is off.
+- **Production management** enables Work Orders and My Work. You can run manual work orders without stock tracking. Customer and internal orders require both inventory and production. Work tied to stock waits while inventory is off.
 - **Automatic replenishment** uses the features you enable. Inventory and production can release eligible work. Inventory and purchasing can prepare purchase drafts. Production and purchasing can prepare outside-service drafts. A draft still requires someone to place the order.
 
 ## Start with stock
@@ -40,9 +40,9 @@ Review the draft under **Orders → Purchase orders**. The buyer still needs to 
 
 1. In **Parts**, choose the **Manufacturing owner** who should receive new production for this part. Set the **Engineering owner** independently in the same row. Both selectors use [People](COMPANY_WORKSPACE.md#ownership). Use **Columns** to show either field if hidden.
 2. Use the made part’s **Inventory** link. Set **Reorder point** and a positive **Reorder quantity**. Set the quantity to zero to disable automatic release.
-3. In **Manufacturing → Setup**, review the operation sequence and owner. If the job needs tracked material, choose the material stock and amount per finished unit. Release the design and approve each operation. Draft changes do not replace instructions on an open order.
+3. In **Work Orders → Setup**, review the operation sequence and owner. If the job needs tracked material, choose the material stock and amount per finished unit. Release the design and approve each operation. Draft changes do not replace instructions on an open order.
 4. Record the customer's or internal order. When projected stock reaches or falls below minimum, the system releases full batches until projected stock exceeds minimum. It counts committed demand, orders, remaining material requirements, incoming purchases and existing production once. Ten pieces on hand and a request for six leave four available. With a minimum of four and batch size of four, one new job raises projected stock to eight.
-5. Open **Manufacturing → To make** to see any reason for a hold. A missing manufacturing owner, unapproved revision, missing setup or shortage of configured material keeps the quantity pending. Approval and inventory changes retry pending work. **Recheck release** runs this check on demand. Each update releases up to twelve batches and leaves any excess pending.
+5. Open **Work Orders → To Make** to see any reason for a hold. A missing manufacturing owner, unapproved revision, missing setup or shortage of configured material keeps the quantity pending. Approval and inventory changes retry pending work. **Recheck release** runs this check on demand. Each update releases up to twelve batches and leaves any excess pending.
 6. The manufacturing owner receives the first operation under **My Work → Manufacturing**. Issue the reserved material from its bin before advancing. Each later operation follows its own assignment. The last operation adds the accepted quantity to finished stock.
 
 A batch requires each input in one bin. An ordinary part without a material selection has no tracked material requirement. An assembly uses its BOM for the entire component list. Updating the site alone never releases existing low-stock items.
@@ -56,11 +56,11 @@ Enable **Show inventory** and **Production management** under **Account → Webs
 3. Use **My Work → Manufacturing → Record material use** to issue the pick list. Enter a lot or one serial number per piece for each component. Add a vendor or certificate reference when available. For split lots, use **Work order → Materials → Consume** once per lot with the quantity and bin. This reduces on-hand stock. Cancelling frees unused reservations and retains actual issues.
 4. Advance the operations in sequence. On the final one, enter the good quantity, finished lot or serials, inspection, functional test result and any firmware version or notes. Inspection must pass for accepted pieces. A failed test blocks acceptance. Record failed checks or rework in **Traceability → Add history** before retesting. Only accepted units enter inventory.
 
-For automatic jobs, set the manufacturing owner and reorder quantity and approve the released operations. The system uses the released BOM as the material requirement. A shortage holds the job under **Manufacturing → To make** until the required components are available.
+For automatic jobs, set the manufacturing owner and reorder quantity and approve the released operations. The system uses the released BOM as the material requirement. A shortage holds the job under **Work Orders → To Make** until the required components are available.
 
 ## Trace a build or record service
 
-Open **Manufacturing → Traceability**. Search for a part, work order, lot, serial, certificate or firmware. Expand a result for the operations, people, dates, inspection results and issued components. Follow **From** to the source build or **Used in** to a later assembly. A suspect component lot includes the parent builds that used its subassemblies.
+In **Work Orders**, choose **Traceability** beside the tabs. Search for a part, work order, lot, serial, certificate or firmware. Expand a result for the operations, people, dates, inspection results and issued components. Follow **From** to the source build or **Used in** to a later assembly. A suspect component lot includes the parent builds that used its subassemblies.
 
 Component issues apply to the work order as a whole. If different finished units must have individually proven component lists, use a separate work order per unit. A finished serial identifies that piece when it is later installed. For opening stock or externally made subassemblies, enter the outside lot or serials. If other builds exist for that item, include a vendor or certificate reference to confirm the external source. Earlier jobs have no inferred lot history.
 
@@ -79,7 +79,7 @@ Open **Inventory** on a part and choose **Back to stock → Plan supply**. Expan
 
 ## Reserve and consume materials
 
-Open a work order in **Manufacturing → Materials**. Use **Add material** for each stock input and enter the total quantity for this job. Existing jobs need no setup to keep running.
+In **Work Orders → Open**, expand a work order and select **Materials**. Use **Add material** for each stock input and enter the total quantity for this job. Existing jobs need no setup to keep running.
 
 1. **Reserve** sets aside available stock for the job across its bins. Other jobs cannot reserve it. On hand stays the same.
 2. **Consume** posts the actual use from the selected bin and reduces both on-hand and reserved quantities. A revision hold on the current step blocks consumption. **Release** makes unused material available again. Reduce the required quantity separately if demand changed.

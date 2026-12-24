@@ -25,7 +25,7 @@ The top of an open work order shows its quantity, status, revision, current oper
 
 Under **Operations**, open an operation and select **General**. Edit **Notes** on the part to share instructions for that operation across work orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
 
-**WO notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in the Manufacturing queue. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
+**WO notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in **Work Orders → Open**. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
 
 To reorder steps, open the setup. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
 
@@ -37,7 +37,7 @@ Choose **Time & cost** for setup, machine and labor times or outside pricing. On
 
 1. Open **Account → Website settings**. Manage your team under **In-house people** and saved vendors under **Outside vendors (OSV)**. Use **My name** to set your identity.
 2. In **General**, select **In house** or **OSV** under Source. For OSV, start typing the vendor name and select a suggestion. To keep a unique name on just this operation, press Enter or leave the field. **Save as vendor** adds a reusable entry.
-3. In **Assigned to**, choose a person or a department. A department puts the step in its queue until a person takes responsibility. For OSV work the internal assignee handles ordering and receiving. For unassigned work choose **Unassigned** in the Manufacturing filter.
+3. In **Assigned to**, choose a person or a department. A department puts the step in its queue until a person takes responsibility. For OSV work the internal assignee handles ordering and receiving. For unassigned work choose **Unassigned** in the assignment filter under **Work Orders → Open**.
 4. A ready outside operation with a saved vendor and buyer can generate a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review the draft before placement. For a one-off vendor, record **Mark ordered** and **Mark received** in General. These actions do not contact the vendor.
 5. Use the Person selector beside **My Work** to view assignments. Selecting a status on a part opens the queue filtered to that part.
 

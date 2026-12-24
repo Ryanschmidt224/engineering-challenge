@@ -154,8 +154,10 @@ test("Solo production keeps setup instructions and manual work available without
   await page.goto("/inventory.html?shop=plan#manufacturing");
   const main = page.getByRole("main");
   await expect(main).toContainText("Cut plate");
+  const tabs = main.getByRole("navigation", { name: "Work Orders" });
+  await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Open/);
   await expect(main).not.toContainText(
-    /Assigned to|Department|To make|Needs assignment|Bulk Select|inventory/i,
+    /Assigned to|Department|To make|Traceability|Needs assignment|Bulk Select|inventory/i,
   );
   await main.getByRole("button", { name: /Cut plate/ }).click();
   await expect(
