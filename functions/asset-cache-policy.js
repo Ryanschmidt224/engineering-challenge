@@ -1,7 +1,9 @@
-// Canonical static URLs use HTTP validators, never hand-maintained version labels.
-// no-cache permits cached bytes/304 replies, but requires revalidation before reuse.
-// This rule applies to static assets only; private/API handlers keep their policies.
+// HTML uses the asset server's default revalidation. Only generated URLs
+// containing a content hash may skip checks on subsequent navigations.
 export const STATIC_CACHE_CONTROL = "no-cache";
 export function staticCacheHeaders() {
-  return { "Cache-Control": STATIC_CACHE_CONTROL };
+  return {
+    "/assets/*": STATIC_CACHE_CONTROL,
+    "/static/*": "public, max-age=31536000, immutable",
+  };
 }

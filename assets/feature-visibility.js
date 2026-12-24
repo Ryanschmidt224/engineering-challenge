@@ -8,6 +8,54 @@ const defaults = flags();
 let current;
 export const featureVisibility = (pending = defaults) => current ?? pending;
 
+// Carry only the menu switches across a same-tab navigation. A hint can
+// paint links or start a read, but never authorizes a control or a write.
+const menuKey = "bs-next-menu";
+const route = (path) => path.replace(/\.html$|\/$/, "");
+let previous;
+export function previousFeatureVisibility() {
+  if (previous !== undefined) return previous;
+  previous = null;
+  try {
+    const saved = sessionStorage.getItem(menuKey);
+    sessionStorage.removeItem(menuKey);
+    if (!saved) return null;
+    const { path, expires, menu } = JSON.parse(saved);
+    if (
+      path === route(location.pathname) &&
+      expires > Date.now() &&
+      keys.every((key) => typeof menu?.[key] === "boolean")
+    )
+      previous = flags(menu);
+  } catch {}
+  return previous;
+}
+
+export function rememberMenu(event) {
+  if (
+    event.button !== 0 ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    event.shiftKey
+  )
+    return;
+  const link = event.target.closest("a");
+  if (!link || link.origin !== location.origin || link.target) return;
+  const path = route(link.pathname);
+  if (path === route(location.pathname) && link.search === location.search)
+    return;
+  const menu = current ?? previousFeatureVisibility();
+  if (!menu) return;
+  try {
+    sessionStorage.setItem(
+      menuKey,
+      JSON.stringify({ path, expires: Date.now() + 15000, menu }),
+    );
+  } catch {}
+}
+
 export function applyFeatureVisibility(value) {
   const next = flags(value);
   if (typeof document !== "undefined" && document.documentElement?.dataset) {

@@ -1,5 +1,8 @@
 import { initSiteHeader, setPartsSection } from "./site-header.js";
-import { featureVisibility } from "./feature-visibility.js";
+import {
+  featureVisibility,
+  previousFeatureVisibility,
+} from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { initProjectSignin } from "./project-signin.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -26,6 +29,7 @@ const byId = (id) => document.getElementById(id),
   notice = byId("inventory-notice");
 let features,
   state,
+  openingRead,
   saving = false,
   reading = false,
   timer;
@@ -49,27 +53,26 @@ function showError(reason) {
   }
 }
 
-function selection() {
+function selection(visible = features) {
   const url = new URL(location.href);
-  const orderId = features.purchasing && url.searchParams.get("order");
-  const stockId = features.inventory && url.searchParams.get("stock");
-  if (features.purchasing && url.hash === "#receiving")
+  const orderId = visible.purchasing && url.searchParams.get("order");
+  const stockId = visible.inventory && url.searchParams.get("stock");
+  if (visible.purchasing && url.hash === "#receiving")
     return { tab: "receiving" };
   if (url.hash === "#manufacturing")
-    return { tab: features.production ? "manufacturing" : "paused" };
+    return { tab: visible.production ? "manufacturing" : "paused" };
   if (
     ["#customer-orders", "#internal-orders"].includes(url.hash) &&
-    features.production &&
-    features.inventory
+    visible.production &&
+    visible.inventory
   )
     return { tab: url.hash.slice(1) };
-  if (!features.inventory && !features.purchasing) return { tab: "paused" };
-  if (features.inventory && url.hash === "#planning")
-    return { tab: "planning" };
+  if (!visible.inventory && !visible.purchasing) return { tab: "paused" };
+  if (visible.inventory && url.hash === "#planning") return { tab: "planning" };
   return {
     tab:
-      !features.inventory ||
-      (features.purchasing &&
+      !visible.inventory ||
+      (visible.purchasing &&
         (url.hash === "#orders" || (orderId && url.hash !== "#stock")))
         ? "orders"
         : "stock",
@@ -241,10 +244,12 @@ async function refresh() {
   try {
     const requested = location.href;
     const tab = selection().tab;
-    state = await getInventory({
-      includeSource: tab === "stock",
-      planning: tab === "planning",
-    });
+    state = await (openingRead?.tab === tab
+      ? openingRead.request
+      : getInventory({
+          includeSource: tab === "stock",
+          planning: tab === "planning",
+        }));
     if (tab === "planning" && !Array.isArray(state.planning))
       throw Error("Supply planning could not load. Refresh and try again.");
     const { source } = state;
@@ -313,7 +318,18 @@ async function save(snapshot, command) {
   }
 }
 refreshButton.onclick = refresh;
+// Start a fresh read alongside settings on a known, enabled shop link.
+// Live settings still select the page, and only its first refresh can reuse it.
+const hint = previousFeatureVisibility();
+const openingTab = hint && selection(hint).tab;
+if (["manufacturing", "customer-orders", "orders"].includes(openingTab)) {
+  const request = getInventory({ includeSource: false });
+  // A disabled or changed tab will never consume this promise in refresh().
+  request.catch(() => {});
+  openingRead = { tab: openingTab, request };
+}
 void loadFeatureVisibility().then(() => {
   window.addEventListener("feature-visibility-changed", syncVisibility);
   syncVisibility();
+  openingRead = null;
 });

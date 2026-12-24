@@ -106,7 +106,22 @@ export async function accountUser(request, env) {
   return (await accountSession(request, env))?.user ?? null;
 }
 
-export async function accountSession(request, env) {
+// The guard and handler verify the same incoming request. Keep the promise
+// on a per-dispatch wrapper, never on the shared Worker bindings or cookie.
+const sessionScope = Symbol("account session");
+export function scopeAccountSession(request, env) {
+  const scoped = Object.create(env);
+  scoped[sessionScope] = { request };
+  return scoped;
+}
+
+export function accountSession(request, env) {
+  const scope = env[sessionScope];
+  if (scope?.request !== request) return verifySession(request, env);
+  return (scope.session ??= verifySession(request, env));
+}
+
+async function verifySession(request, env) {
   if (!env.admin_password || !env.PHOTOS) return null;
   const value = request.headers
     .get("cookie")

@@ -14,6 +14,7 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
     files.sort(),
     [
       "assets",
+      "static",
       "_headers",
       "index.html",
       "project.html",
@@ -34,23 +35,54 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   );
   for (const page of files.filter((file) => file.endsWith(".html"))) {
     const html = await readFile(join(out, page), "utf8");
-    for (const [tag, path] of html.matchAll(
-      /<(?:script|link)\b[^>]*?(?:src|href)="(assets\/[^"]+)"/g,
-    )) {
+    const links = [
+      ...html.matchAll(
+        /<(?:script|link)\b[^>]*?(?:src|href)="((?:assets|static)\/[^"]+)"/g,
+      ),
+    ];
+    if (page !== "index.html") {
+      assert.equal(
+        links.filter(([tag]) => tag.includes('rel="stylesheet"')).length,
+        1,
+        page,
+      );
+      assert.ok(
+        links.some(([tag]) => tag.includes('type="module"')),
+        page,
+      );
+    }
+    for (const [tag, path] of links) {
+      assert.match(
+        path,
+        /^static\/(?:shared\/[a-f0-9]{20}\/|[\w-]+\/(?:[A-Z0-9]{8}\/|chunks\/[\w-]+-[A-Z0-9]{8}\.js$))/,
+        tag,
+      );
       if (tag.includes('type="module"'))
-        assert.ok(
-          path.startsWith("assets/compiled/" + page.slice(0, -5) + "/"),
-          tag,
-        );
+        assert.ok(path.startsWith("static/" + page.slice(0, -5) + "/"), tag);
       assert.ok((await stat(join(out, path))).isFile());
     }
   }
-  const project = await readdir(join(out, "assets/compiled/project"), {
+  const project = await readdir(join(out, "static/project"), {
     recursive: true,
   });
-  assert.ok(project.includes("project-page.js"));
-  assert.ok(project.filter((name) => name.endsWith(".js")).length <= 4);
-  const tools = await readdir(join(out, "assets/compiled/calculators/chunks"));
+  const scripts = project.filter((name) => name.endsWith(".js"));
+  const editor = scripts.find((name) => name.includes("project-views-"));
+  const directory = scripts.find((name) => name.endsWith("project-page.js"));
+  assert.ok(editor && directory);
+  const shell = await readFile(join(out, "project.html"), "utf8");
+  assert.ok(!shell.includes("project-views-"));
+  let initialBytes = 0;
+  for (const script of scripts) {
+    if (script === editor) continue;
+    assert.ok(shell.includes(script), "preload shared imports " + script);
+    initialBytes += (await stat(join(out, "static/project", script))).size;
+  }
+  assert.ok(scripts.length <= 6);
+  assert.ok(
+    initialBytes < 160 * 1024,
+    "keep the editor out of the project list",
+  );
+  const tools = await readdir(join(out, "static/calculators/chunks"));
   assert.ok(tools.some((name) => name.startsWith("sheet-metal-reference-")));
   assert.ok(tools.some((name) => name.startsWith("bolts-threads-")));
 });

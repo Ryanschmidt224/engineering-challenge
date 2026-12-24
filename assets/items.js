@@ -1,6 +1,9 @@
 import { changeInventory, getInventory } from "./inventory-client.js";
 import { createBulkOwners } from "./bulk-owners.js";
-import { featureVisibility } from "./feature-visibility.js";
+import {
+  featureVisibility,
+  previousFeatureVisibility,
+} from "./feature-visibility.js";
 import { trackingReview } from "./track-parts.js";
 import { itemPreferences } from "./item-preferences.js";
 import { loadDirectoryLayout } from "./directory-layout.js";
@@ -239,6 +242,29 @@ function showError(region, problem) {
   if (problem.status === 401)
     region.append(button("Log in again", () => signIn()));
 }
+
+async function loadParts(hint) {
+  const readStock = () =>
+    getInventory({ directory: true }).catch((problem) => ({ problem }));
+  // Only the fresh library response decides which fields can be displayed.
+  // A hint lets the directory request overlap the library and layout reads.
+  const pending = hint?.team || hint?.inventory ? readStock() : null;
+  const result = await requestResult(
+    endpoint,
+    { cache: "no-store" },
+    {
+      valid: (value) =>
+        Array.isArray(value?.items) && Array.isArray(value.projects),
+    },
+  );
+  const visible = result.visibility || {
+    ...featureVisibility(),
+    inventory: result.inventoryVisible !== false,
+  };
+  const state =
+    visible.team || visible.inventory ? await (pending ?? readStock()) : null;
+  return { result, visible, state };
+}
 let loadId = 0;
 async function load() {
   const id = ++loadId;
@@ -255,27 +281,12 @@ async function load() {
   ];
   for (const control of controls) control.disabled = true;
   try {
-    const [result, account] = await Promise.all([
-      requestResult(
-        endpoint,
-        { cache: "no-store" },
-        {
-          valid: (value) =>
-            Array.isArray(value?.items) && Array.isArray(value.projects),
-        },
+    const [{ result, visible, state }, account] = await Promise.all([
+      loadParts(
+        id === 1 ? previousFeatureVisibility() : featureVisibility(null),
       ),
       layout || loadDirectoryLayout("parts"),
     ]);
-    const visible = result.visibility || {
-      ...featureVisibility(),
-      inventory: result.inventoryVisible !== false,
-    };
-    const state =
-      visible.team || visible.inventory
-        ? await getInventory({ directory: true }).catch((problem) => ({
-            problem,
-          }))
-        : null;
     if (id !== loadId) return false;
     if (!layout) {
       layout = account;

@@ -1,71 +1,16 @@
-import { developmentPages, renderDevelopment } from "./project-development.js";
-import { libraryReference, savedItemPanel } from "./project-library-panel.js";
-import { partVariants } from "./part-variants.js";
-import {
-  attentionEntryControl,
-  attentionSummary,
-  flagField,
-  mountAttentionSummary,
-  revealProjectAttention,
-} from "./project-attention.js";
-import { buildTestLogSection } from "./project-build-test-log.js";
-import { codePartSections } from "./project-code-part.js";
-import { manufacturingSection } from "./manufacturing/index.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { beginActivity } from "./activity-feedback.js";
-import { initPartPageMode, readControl } from "./part-page-mode.js";
-import { projectHome } from "./project-home.js";
-import { hasManufacturerFields } from "./project-sourcing.js";
 import { projectLabel } from "./project-identity.js";
-import { directoryHref, standaloneSource } from "./part-links.js";
-import { unplacedContext } from "./part-context.js";
-import { systemLabel, itemTypeLabel } from "./system-labels.js";
-import { projectCadLinks } from "./project-cad-links.js";
-import { projectStatusChoices } from "./project-item-model.js";
 import { loadWebsiteSettings } from "./website-settings-client.js";
-import { summaryAssembly } from "./project-root-view.js";
-import { containerName } from "./project-presentation.js";
 import { initSiteHeader, markItemsActive } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
-import { projectSettings } from "./project-settings-editor.js";
-import { initSplitPanes } from "./split-panes.js";
-import {
-  buildFor,
-  editItem,
-  duplicatePart,
-  editRecord,
-} from "./project-editors.js";
-import { workInstructions as instructionView } from "./instructions/index.js";
-import {
-  information,
-  configurationView,
-  recordVersionView,
-} from "./project-information.js";
-import { createHistoryView, latestHistory } from "./project-history-view.js";
-import { draftIdentity } from "./part-release-status.js";
-import { showRelease } from "./part-release-view.js";
-import { appendReleaseHistory } from "./part-releases.js";
-import { appendPartChanges } from "./change-part.js";
-import { partRevisions, revisionsHistory } from "./project-part-history.js";
-import {
-  archivePlacement,
-  renderProjectTree,
-  updateTreeStatusMark,
-} from "./project-tree-view.js";
-import { projectTree } from "./project-tree-model.js";
-import { renderProjectBOM } from "./project-bom-view.js";
-import { partPicture, photosFor, projectPicture } from "./project-media.js";
-import {
-  workshopPartEditor,
-  workshopSourceView,
-} from "./project-workshop-editor.js";
 import { projectCatalog } from "./project-catalog.js";
 import { loadDirectoryLayout } from "./directory-layout.js";
-import { projectSummary } from "./project-summary.js";
-import { downloadProjectHTML } from "./project-html-export.js";
 import { initProjectSignin } from "./project-signin.js";
 const button = (...args) => window.BSUI.button(...args);
+class EditorLoadError extends Error {}
+const reloadPage = () => button("Reload page", () => location.reload());
 export function initProjectWorkspace(root = document) {
   const environment = root.querySelector("[data-project-environment]");
   if (environment)
@@ -76,6 +21,18 @@ export function initProjectWorkspace(root = document) {
       ? "Private notebook"
       : "Private preview";
   initSiteHeader();
+  // Keep the directory lightweight. Fetch the editor alongside project data
+  // on first use, then reuse it for subsequent in-page navigation.
+  let views;
+  async function loadViews() {
+    if (views) return;
+    try {
+      views = await import("./project-views.js");
+    } catch {
+      // A deployment can replace the editor chunk while the list is open.
+      throw new EditorLoadError("The project editor could not be loaded.");
+    }
+  }
   let needsSignin = false,
     signIn;
   const client = createProjectClient({
@@ -254,7 +211,7 @@ export function initProjectWorkspace(root = document) {
         partId &&
         item &&
         !state.occurrences.some((row) => row.item_id === id)
-          ? unplacedContext(id)
+          ? views.unplacedContext(id)
           : null);
     if (!item || !occ) {
       container.append(
@@ -268,11 +225,11 @@ export function initProjectWorkspace(root = document) {
       return;
     }
     const context = { ...ctx(), itemId: item.id, occurrenceId: occ.id };
-    const reference = libraryReference(context, item);
+    const reference = views.libraryReference(context, item);
     // A retired placement remains a historical snapshot. Its shared
     // definition can still be edited from Parts after the last use is gone.
     if (occ.removed_at !== null && !(partsView && reference.source?.detached)) {
-      container.append(...savedItemPanel(context, item, reference));
+      container.append(...views.savedItemPanel(context, item, reference));
       return;
     }
     const buildControls = node("div", "", "project-build-controls");
@@ -285,14 +242,14 @@ export function initProjectWorkspace(root = document) {
         "Status",
         occ.build_status,
         (value) => updateBuild({ build_status: value }),
-        { options: projectStatusChoices },
+        { options: views.projectStatusChoices },
       );
-      const statusSelect = readControl(status.querySelector("select"));
+      const statusSelect = views.readControl(status.querySelector("select"));
       buildControls.append(status);
       const attentionArea = node("div", "", "project-placement-attention");
       attentionArea.dataset.pageEdit = "";
       function renderAttention() {
-        const attention = attentionEntryControl(
+        const attention = views.attentionEntryControl(
           {
             ...context,
             refresh: async () => true,
@@ -315,7 +272,7 @@ export function initProjectWorkspace(root = document) {
         );
         attentionArea.replaceChildren(attention);
         attentionHeading.replaceChildren();
-        const flag = attentionSummary(context, containerName(item));
+        const flag = views.attentionSummary(context, views.containerName(item));
         if (flag) attentionHeading.append(flag);
       }
       renderAttention();
@@ -339,7 +296,7 @@ export function initProjectWorkspace(root = document) {
           const current = currentState.occurrences.find(
             (row) => row.id === occ.id,
           );
-          const build = { ...buildFor(current), ...patch };
+          const build = { ...views.buildFor(current), ...patch };
           const path = "/occurrences/" + occ.id;
           const previousRevision = currentState.project.revision;
           if (quantityChanged) {
@@ -370,7 +327,7 @@ export function initProjectWorkspace(root = document) {
                   CSS.escape(occ.id) +
                   '"] .ui-status-mark',
               );
-              updateTreeStatusMark(mark, occ.build_status);
+              views.updateTreeStatusMark(mark, occ.build_status);
             } else {
               replaceTree();
               renderAttention();
@@ -415,31 +372,31 @@ export function initProjectWorkspace(root = document) {
       read.append(
         node(
           "p",
-          systemLabel(occ.build_status) +
+          views.systemLabel(occ.build_status) +
             (item.kind === "code" ? "" : " · " + occ.quantity + " " + occ.unit),
         ),
       );
       buildControls.append(read);
       container.append(
-        ...savedItemPanel(context, item, reference, buildControls),
+        ...views.savedItemPanel(context, item, reference, buildControls),
       );
       if (item.kind === "part")
         container.append(
-          manufacturingSection(
+          views.manufacturingSection(
             context,
             item,
             occ,
             state.selections.find((row) => row.id === item.id),
           ),
         );
-      container.append(buildTestLogSection(context));
-      initPartPageMode(container, pageActions, context);
+      container.append(views.buildTestLogSection(context));
+      views.initPartPageMode(container, pageActions, context);
       return;
     }
     if (!summary && item.kind === "code") {
       pageActions.append(reference.usage);
       buildControls.prepend(attentionHeading);
-      container.append(...codePartSections(context, item, buildControls));
+      container.append(...views.codePartSections(context, item, buildControls));
       const legacy = window.BSUI.section({
         title: "Earlier part details",
         role: "code-legacy",
@@ -450,26 +407,26 @@ export function initProjectWorkspace(root = document) {
         item.fields.specs?.length
       )
         legacy.body.append(
-          configurationView({ snapshot: { item } }, "Saved details", {
+          views.configurationView({ snapshot: { item } }, "Saved details", {
             includeBuild: false,
             includeCadLinks: false,
           }),
         );
-      if (photosFor(state, item.id).length)
-        legacy.body.append(partPicture(context, item));
+      if (views.photosFor(state, item.id).length)
+        legacy.body.append(views.partPicture(context, item));
       if (item.fields.cad_links?.length || item.fields.cad_note)
-        legacy.body.append(projectCadLinks(context, item));
+        legacy.body.append(views.projectCadLinks(context, item));
       if (
         state.steps.some((step) => step.item_id === item.id && !step.retired_at)
       )
         legacy.body.append(
-          instructionView(context, item, (recordId) =>
-            revealProjectAttention(container, "build-test:" + recordId),
+          views.instructionView(context, item, (recordId) =>
+            views.revealProjectAttention(container, "build-test:" + recordId),
           ).root,
         );
-      container.append(buildTestLogSection(context));
+      container.append(views.buildTestLogSection(context));
       if (legacy.body.children.length) container.append(legacy.root);
-      initPartPageMode(container, pageActions, context);
+      views.initPartPageMode(container, pageActions, context);
       return appendPartHistory(container, item, context, {
         summary,
         historyPanel,
@@ -478,25 +435,27 @@ export function initProjectWorkspace(root = document) {
     }
     const readBuild = node("div", "", "project-build-read");
     if (summary)
-      readBuild.append(node("p", "Status: " + systemLabel(occ.build_status)));
+      readBuild.append(
+        node("p", "Status: " + views.systemLabel(occ.build_status)),
+      );
     readBuild.append(node("p", "Quantity: " + occ.quantity + " " + occ.unit));
     if (summary) {
       readBuild.dataset.attentionTarget = "placement:" + occ.id;
       readBuild.tabIndex = -1;
-      const flag = attentionSummary(context, containerName(item));
+      const flag = views.attentionSummary(context, views.containerName(item));
       if (flag) attentionHeading.append(flag);
     }
     const panels = summary
       ? container
       : node("div", "", "project-part-panels project-stack");
     if (!summary) {
-      const picture = partPicture(context, item);
+      const picture = views.partPicture(context, item);
       const overview = node("section", "", "project-part-overview"),
         identity = node("div", "", "project-part-identity");
       const nameLine = node("div", "", "project-part-name");
       nameLine.append(
-        node("h2", containerName(item), "project-part-title"),
-        draftIdentity(context, item),
+        node("h2", views.containerName(item), "project-part-title"),
+        views.draftIdentity(context, item),
       );
       nameLine.append(...reference.links);
       identity.append(nameLine);
@@ -508,7 +467,7 @@ export function initProjectWorkspace(root = document) {
       overview.append(headerBody);
       container.append(overview);
       if (!partsView) {
-        const placementTree = projectTree(state.items, state.occurrences),
+        const placementTree = views.projectTree(state.items, state.occurrences),
           shared = state.occurrences.filter(
             (row) => row.item_id === item.id && placementTree.active(row),
           );
@@ -545,14 +504,14 @@ export function initProjectWorkspace(root = document) {
         open: summary,
       }),
       duplicate = button("Duplicate part", () =>
-        duplicatePart(context, item, occ),
+        views.duplicatePart(context, item, occ),
       );
     details.root.classList.add("project-part-details");
     const flagDetail = (key, label, row) => {
       row.body.classList.add("project-field-with-flag");
-      flagField(context, "details", key, label, row.root, row.body);
+      views.flagField(context, "details", key, label, row.root, row.body);
     };
-    mountAttentionSummary(context, details);
+    views.mountAttentionSummary(context, details);
     const selected = state.selections.some((row) => row.id === item.id),
       copy = node("a", "Copy to Workshop", "ui-button");
     copy.dataset.pageEdit = "";
@@ -565,12 +524,12 @@ export function initProjectWorkspace(root = document) {
         returnProject: location.pathname + location.search,
       });
     const remove = button("Remove from project", () =>
-      archivePlacement(context, item, remove),
+      views.archivePlacement(context, item, remove),
     );
     if (!reference.pin)
       window.BSUI.sectionActions(details.body, {
         primary: button("Edit part details", () =>
-          editItem(context, item, occ),
+          views.editItem(context, item, occ),
         ),
         secondary: [
           ...(!partsView && !summary ? [remove] : []),
@@ -578,7 +537,7 @@ export function initProjectWorkspace(root = document) {
           ...(selected
             ? [
                 button("Change Workshop selection", () =>
-                  workshopPartEditor(context, { item }),
+                  views.workshopPartEditor(context, { item }),
                 ),
               ]
             : item.kind === "part" && !item.is_assembly
@@ -588,17 +547,17 @@ export function initProjectWorkspace(root = document) {
         ],
       });
     details.body.append(
-      information(
+      views.information(
         "Part identity",
         [
-          ["Item type", itemTypeLabel(item), "item-type"],
-          ["Part Name (Generic)", containerName(item), "generic-name"],
+          ["Item type", views.itemTypeLabel(item), "item-type"],
+          ["Part Name (Generic)", views.containerName(item), "generic-name"],
           ["Part number", item.part_number, "part-number"],
           ["Purpose (optional)", item.fields.purpose, "purpose"],
         ],
         flagDetail,
       ),
-      configurationView(
+      views.configurationView(
         {
           snapshot: {
             item,
@@ -611,34 +570,34 @@ export function initProjectWorkspace(root = document) {
           includeContainer: false,
           includeCadLinks: false,
           flag: flagDetail,
-          includeManufacturer: hasManufacturerFields(
+          includeManufacturer: views.hasManufacturerFields(
             item,
             state.selections.find((row) => row.id === item.id),
           ),
         },
       ),
     );
-    if (!summary) partVariants(context, item, details, reference);
+    if (!summary) views.partVariants(context, item, details, reference);
     panels.append(details.root);
-    const source = workshopSourceView(context, item);
+    const source = views.workshopSourceView(context, item);
 
     if (!summary)
       container.append(
-        manufacturingSection(
+        views.manufacturingSection(
           context,
           item,
           occ,
           state.selections.find((row) => row.id === item.id),
         ),
       );
-    const instructions = instructionView(context, item, (recordId) =>
-        revealProjectAttention(container, "build-test:" + recordId),
+    const instructions = views.instructionView(context, item, (recordId) =>
+        views.revealProjectAttention(container, "build-test:" + recordId),
       ),
-      log = buildTestLogSection(context, instructions.draftFromLog);
+      log = views.buildTestLogSection(context, instructions.draftFromLog);
     container.append(instructions.root, log);
-    if (!summary) container.append(projectCadLinks(context, item));
+    if (!summary) container.append(views.projectCadLinks(context, item));
     if (source) container.append(source);
-    if (!summary) initPartPageMode(container, pageActions, context);
+    if (!summary) views.initPartPageMode(container, pageActions, context);
     return appendPartHistory(container, item, context, {
       summary,
       historyPanel,
@@ -656,25 +615,27 @@ export function initProjectWorkspace(root = document) {
       role: "item-history",
     });
     window.BSUI.sectionActions(history.body, {
-      primary: button("Add entry", () => editRecord(context)),
+      primary: button("Add entry", () => views.editRecord(context)),
       secondary: [
-        readControl(button("View all history", () => openHistory(item.id))),
+        views.readControl(
+          button("View all history", () => openHistory(item.id)),
+        ),
       ],
     });
-    const panel = historyPanel || revisionsHistory();
-    appendPartChanges(context, item, panel);
-    appendReleaseHistory(context, item, panel);
+    const panel = historyPanel || views.revisionsHistory();
+    views.appendPartChanges(context, item, panel);
+    views.appendReleaseHistory(context, item, panel);
     panel.body.append(history.root);
     if (!historyPanel) container.append(panel.root);
     panel.body.append(
-      await partRevisions(context, item, {
+      await views.partRevisions(context, item, {
         title: summary ? "Assembly revisions" : "Draft checkpoints",
         lazy: true,
       }),
     );
     const loadHistory = async () => {
       try {
-        const count = await latestHistory(context, history.body);
+        const count = await views.latestHistory(context, history.body);
         if (sequence === renderSequence) history.setCount(count);
         return true;
       } catch (error) {
@@ -703,7 +664,24 @@ export function initProjectWorkspace(root = document) {
     releaseWorkspace();
     const create = button(
       "New project",
-      () => projectSettings(ctx(), { create: true }),
+      async () => {
+        create.disabled = true;
+        const finish = beginActivity(create, "Opening project editor…");
+        try {
+          await loadViews();
+          if (sequence === renderSequence)
+            views.projectSettings(ctx(), { create: true });
+        } catch (error) {
+          if (sequence === renderSequence)
+            notify(
+              error.message,
+              error instanceof EditorLoadError && reloadPage(),
+            );
+        } finally {
+          finish();
+          create.disabled = false;
+        }
+      },
       { variant: "primary" },
     );
     heading.textContent = "Projects";
@@ -734,7 +712,7 @@ export function initProjectWorkspace(root = document) {
     next.scrollTop = scroll;
   }
   function workspaceTree(view) {
-    return renderProjectTree(ctx(), {
+    return views.renderProjectTree(ctx(), {
       selectedOccurrence: occurrenceId,
       summarySelected: !itemId && view === "part",
       collapsed: collapsedTree,
@@ -760,7 +738,7 @@ export function initProjectWorkspace(root = document) {
       (!!itemId && url.searchParams.get("from") === "parts");
     markItemsActive(partsView);
     if (partsView && itemId) {
-      const source = standaloneSource(state, itemId, url);
+      const source = views.standaloneSource(state, itemId, url);
       if (source === null) return;
       partId = source?.partId || null;
       if (source?.occurrenceId) occurrenceId = source.occurrenceId;
@@ -782,11 +760,11 @@ export function initProjectWorkspace(root = document) {
         " — Building Schmidt";
       const main = node("div", "", "project-main project-stack");
       const allItems = node("a", "All items", "ui-button");
-      allItems.href = directoryHref(url.searchParams);
+      allItems.href = views.directoryHref(url.searchParams);
       pageActions.replaceChildren(allItems);
       content.replaceChildren(main);
       if (item && url.searchParams.has("release"))
-        return showRelease(
+        return views.showRelease(
           ctx(),
           item,
           main,
@@ -808,7 +786,7 @@ export function initProjectWorkspace(root = document) {
           pageActions.append(
             button("Back to item", () => navigate(projectId, itemId)),
           );
-        main.append(createHistoryView(ctx(), memo));
+        main.append(views.createHistoryView(ctx(), memo));
       } else if (itemId) await renderPart(main, itemId);
       else location.replace("/items.html");
       return;
@@ -819,7 +797,7 @@ export function initProjectWorkspace(root = document) {
       const id = projectId;
       exportHTML.disabled = true;
       try {
-        await downloadProjectHTML(id);
+        await views.downloadProjectHTML(id);
         notify(
           "Readable HTML exported. Keep a .bsproject export for recovery.",
         );
@@ -842,7 +820,7 @@ export function initProjectWorkspace(root = document) {
       [summary, !itemId && view === "part"],
       [bom, view === "bom" || view === "parts"],
       [historyButton, view === "history"],
-      ...developmentPages(ctx(), view),
+      ...views.developmentPages(ctx(), view),
       [settings, view === "settings"],
     ]) {
       if (selected) control.setAttribute("aria-current", "page");
@@ -876,7 +854,7 @@ export function initProjectWorkspace(root = document) {
       panes.append(toggle, sidebar, main);
       content.replaceChildren(panes);
       mountedState = state;
-      disposePanes = initSplitPanes(panes, {
+      disposePanes = views.initSplitPanes(panes, {
         key: "project-workspace",
         panes: [
           { key: "tree", selector: ".project-sidebar", name: "feature tree" },
@@ -903,15 +881,15 @@ export function initProjectWorkspace(root = document) {
         scroll: 0,
       };
       historyMemos.set(projectId, memo);
-      main.append(createHistoryView(ctx(), memo));
+      main.append(views.createHistoryView(ctx(), memo));
       return;
     }
     if (["development", "development-tests"].includes(view)) {
-      await renderDevelopment(ctx(), main, view === "development-tests");
+      await views.renderDevelopment(ctx(), main, view === "development-tests");
       return;
     }
     if (view === "settings") {
-      projectSettings(ctx(), { mount: main });
+      views.projectSettings(ctx(), { mount: main });
       const exports = node("section", "", "project-stack");
       exports.append(
         node("h3", "Export project"),
@@ -933,26 +911,26 @@ export function initProjectWorkspace(root = document) {
       const key = [projectId, view, scope].join("/");
       if (bomSession?.key !== key)
         bomSession = { key, scope: view === "parts" ? "all" : "bom" };
-      renderProjectBOM(ctx(), main, scope, bomSession);
+      views.renderProjectBOM(ctx(), main, scope, bomSession);
       return;
     }
     if (itemId) await renderPart(main, itemId);
     else {
-      await projectHome(ctx(), main, pageActions, (area) =>
+      await views.projectHome(ctx(), main, pageActions, (area) =>
         renderProjectDetails(area, state, sequence),
       );
     }
   }
   async function renderProjectDetails(main, state, sequence) {
-    const rootAssembly = summaryAssembly(
-        projectTree(state.items, state.occurrences),
+    const rootAssembly = views.summaryAssembly(
+        views.projectTree(state.items, state.occurrences),
       ),
       photos = window.BSUI.section({
         title: "Project photos",
         role: "summary-photos",
         open: summaryPhotoState.get(projectId) ?? true,
       }),
-      picture = projectPicture(ctx(), {
+      picture = views.projectPicture(ctx(), {
         assembly: rootAssembly?.item,
         gallery: true,
       });
@@ -962,9 +940,15 @@ export function initProjectWorkspace(root = document) {
     );
     photos.root.classList.add("project-summary-overview");
     photos.body.append(picture);
-    mountAttentionSummary(ctx(), photos, { prepare: picture.bsRevealPhoto });
-    main.append(photos.root, projectSummary(ctx()), projectCadLinks(ctx()));
-    const historyPanel = revisionsHistory();
+    views.mountAttentionSummary(ctx(), photos, {
+      prepare: picture.bsRevealPhoto,
+    });
+    main.append(
+      photos.root,
+      views.projectSummary(ctx()),
+      views.projectCadLinks(ctx()),
+    );
+    const historyPanel = views.revisionsHistory();
     if (rootAssembly) {
       const assembly = window.BSUI.section({
         title: "Top assembly · " + rootAssembly.item.part_number,
@@ -1016,12 +1000,12 @@ export function initProjectWorkspace(root = document) {
           .filter((link) => link.record_id === record.id && link.active)
           .map((link) => link.file_id);
       section.body.append(
-        recordVersionView(
+        views.recordVersionView(
           ctx(),
           { ...record, fileIds: files },
           "Record",
           state.files,
-          { onEdit: () => editRecord(ctx(), { record }) },
+          { onEdit: () => views.editRecord(ctx(), { record }) },
         ),
       );
       (content.querySelector(".project-main") || content).prepend(section.root);
@@ -1067,7 +1051,10 @@ export function initProjectWorkspace(root = document) {
     );
     try {
       if (partId !== null) {
-        const target = await client.resolvePart(partId);
+        const [target] = await Promise.all([
+          client.resolvePart(partId),
+          loadViews(),
+        ]);
         if (sequence !== renderSequence) return;
         ({ projectId, itemId, occurrenceId } = target);
       }
@@ -1084,6 +1071,7 @@ export function initProjectWorkspace(root = document) {
       if (cached) notify("Refreshing project…");
       const [state] = await Promise.all([
         client.load(projectId, { revalidate: !!cached }),
+        loadViews(),
         cached && showWorkspace(cached, sequence, url),
         // Settings also refresh on save, focus, visibility and cross-tab edits.
         !sameProject && loadWebsiteSettings(),
@@ -1093,7 +1081,7 @@ export function initProjectWorkspace(root = document) {
       if (state !== cached) await showWorkspace(state, sequence, url);
       if (partsView && url.searchParams.has("release")) return;
       revealLinkedRecord(state, url);
-      revealProjectAttention(content, url.searchParams.get("attention"));
+      views.revealProjectAttention(content, url.searchParams.get("attention"));
     } catch (error) {
       if (sequence !== renderSequence) return false;
       notify(
@@ -1111,10 +1099,12 @@ export function initProjectWorkspace(root = document) {
               ? "This part could not be loaded."
               : "Projects could not be loaded.",
         ),
-        button(
-          error.status === 401 ? "Sign in" : "Try again",
-          error.status === 401 ? () => signIn() : () => refresh(),
-        ),
+        error instanceof EditorLoadError
+          ? reloadPage()
+          : button(
+              error.status === 401 ? "Sign in" : "Try again",
+              error.status === 401 ? () => signIn() : () => refresh(),
+            ),
       );
       return false;
     } finally {

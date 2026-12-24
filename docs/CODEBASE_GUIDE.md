@@ -106,7 +106,9 @@ Step photo IDs are checked against ready project images and included in frozen p
 
 ## Static asset identity and freshness
 
-Use canonical script/style URLs without version query strings or fragments, in HTML and imports. `functions/asset-cache-policy.js` owns static HTTP revalidation; the existing header generator emits that policy to `_headers`. Browsers may keep bytes but must revalidate before reuse; Cloudflare ETags permit 304 replies. Changing only an entry script URL cannot refresh cached child imports, so there is no manual release label to propagate. API/file handlers and protected page cache policies are unchanged.
+Keep source imports and HTML references free of version queries. The build combines stylesheets in page order and writes content-hashed CSS, classic scripts, module entries and shared chunks under `/static/`. Only those URLs receive a year of immutable caching. HTML revalidates so each deployment points to current assets. Source URLs under `/assets/` keep their validators. Account and API responses retain their own policies.
+
+The Projects directory loads editor views on demand. A same-tab click carries the last confirmed menu switches through session storage for up to 15 seconds. These switches allow parallel reads, while the current response controls feature access and updates. No account, stock or order details are stored in this handoff. Each server request verifies its own session and shares the result with its handlers for that request only.
 
 `scripts/check-asset-imports.mjs` parses the browser dependency graph with esbuild and checks all maintained HTML references. It rejects versioned module identities and classic/module double execution. The classic `ui-kit.js` bridge is loaded once per HTML page, not re-imported from module helpers. Native Cloudflare tests verify no-cache, ETags and conditional 304 behavior.
 
