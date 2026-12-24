@@ -68,14 +68,17 @@ export function renderManufacturing(host, context) {
     (item) => !item.archived && (pending.has(item.id) || item.needsReorder),
   );
   const root = node("div", "", "shop-page");
+  const toolbar = node("div", "", "shop-navigation");
   const tabs = node("nav", "", "ui-section-nav");
-  tabs.setAttribute("aria-label", "Manufacturing");
+  tabs.setAttribute("aria-label", "Work Orders");
+  const views = new Map();
   const body = node("div", "", "shop-body");
-  root.append(tabs, body);
+  toolbar.append(tabs);
+  root.append(toolbar, body);
   host.replaceChildren(root);
   function show(view) {
-    for (const tab of tabs.children) {
-      if (tab.dataset.view === view) tab.setAttribute("aria-current", "page");
+    for (const [key, tab] of views) {
+      if (key === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
     body.replaceChildren();
@@ -85,10 +88,10 @@ export function renderManufacturing(host, context) {
     else drawOrders(body, context, view === "open" ? open : done, view);
   }
   for (const [key, label, count] of [
-    ["open", "Work orders", open.length],
-    ...(features.inventory ? [["plan", "To make", plan.length]] : []),
-    ["setup", "Setup"],
+    ...(features.inventory ? [["plan", "To Make", plan.length]] : []),
+    ["open", "Open", open.length],
     ["done", "Completed", done.length],
+    ["setup", "Setup"],
     ...(features.inventory ? [["trace", "Traceability"]] : []),
   ]) {
     const tab = link(
@@ -106,7 +109,9 @@ export function renderManufacturing(host, context) {
       show(key);
     };
     if (count !== undefined) tab.append(node("span", count, "shop-count"));
-    tabs.append(tab);
+    views.set(key, tab);
+    if (key === "trace") toolbar.append(tab);
+    else tabs.append(tab);
   }
   const view = query.has("job")
     ? selected?.closed
@@ -117,9 +122,7 @@ export function renderManufacturing(host, context) {
       : query.has("setup")
         ? "setup"
         : query.get("shop");
-  show(
-    [...tabs.children].some((tab) => tab.dataset.view === view) ? view : "open",
-  );
+  show(views.has(view) ? view : "open");
 }
 
 function jobRow(job, state, features) {

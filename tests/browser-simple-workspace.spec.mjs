@@ -75,7 +75,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   await expect(nav).toHaveText([
     "Parts",
     "Projects",
-    "Manufacturing",
+    "Work Orders",
     "My Work",
     "Knowledge",
   ]);
@@ -161,7 +161,7 @@ test("Only core tabs are visible while a new page waits for its actual workspace
     "Orders",
     "Parts",
     "Projects",
-    "Manufacturing",
+    "Work Orders",
     "My Work",
     "Knowledge",
   ]);

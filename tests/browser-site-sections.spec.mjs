@@ -24,7 +24,7 @@ for (const width of [1440, 390, 320]) {
           "Orders",
           "Parts",
           "Projects",
-          "Manufacturing",
+          "Work Orders",
           "My Work",
           "Knowledge",
         ]);
@@ -52,7 +52,7 @@ for (const width of [1440, 390, 320]) {
       await check("Parts", "All items");
       for (const [label, target] of [
         ["Orders", "customer-orders"],
-        ["Manufacturing", "manufacturing"],
+        ["Work Orders", "manufacturing"],
       ]) {
         await expect(link(main, label)).toHaveAttribute(
           "href",
@@ -109,12 +109,12 @@ for (const width of [1440, 390, 320]) {
       await check("Orders", "Customer orders");
       await page.goBack();
       await check("Orders", "Purchase orders");
-      await link(main, "Manufacturing").click();
-      await check("Manufacturing");
+      await link(main, "Work Orders").click();
+      await check("Work Orders");
       await page.goto("/inventory.html#planning");
       await check("Parts");
       await page.goBack();
-      await check("Manufacturing");
+      await check("Work Orders");
       await link(main, "Projects").click();
       await check("Projects");
       await link(main, "My Work").click();
