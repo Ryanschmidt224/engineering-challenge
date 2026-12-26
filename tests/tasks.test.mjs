@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -56,10 +57,12 @@ async function setup(t) {
       { plan: { ...emptyManufacturing(), operations } },
       { revision },
     );
-  return { ...f, save, get, act, admin, member, wes };
+  const seed = (operations) =>
+    seedLegacyBuild(f, { ...emptyManufacturing(), operations });
+  return { ...f, seed, save, get, act, admin, member, wes };
 }
 test("only the current assignee advances work, and a vendor handoff waits for receipt and completion", async (t) => {
-  const { save, get, act, admin, member, db, wes } = await setup(t);
+  const { seed, get, act, admin, member, db, wes } = await setup(t);
   const step = op("Heat treat", "Wes", {
     source: "outside",
     assigneeId: wes.id,
@@ -67,11 +70,7 @@ test("only the current assignee advances work, and a vendor handoff waits for re
     partCost: 564,
     details: [{ id: id(), kind: "note", value: "owner-only note" }],
   });
-  assert.equal(
-    (await save([op("", ""), op("Mill", "ryan"), step, op("Inspect", "Wyatt")]))
-      .status,
-    200,
-  );
+  seed([op("", ""), op("Mill", "ryan"), step, op("Inspect", "Wyatt")]);
   let tasks = await get();
   assert.deepEqual(
     tasks.map((t) => [t.position, t.bucket, t.action]),
@@ -146,10 +145,10 @@ test("only the current assignee advances work, and a vendor handoff waits for re
   assert.equal(unstarted.assigneeId, wes.id);
 });
 test("named work never skips an empty assignment or missing vendor, and edits cannot fabricate or erase progress", async (t) => {
-  const { save, get, act, call, itemId, admin } = await setup(t);
+  const { seed, save, get, act, call, itemId, admin } = await setup(t);
   const first = op("Order material", "", { source: "outside", vendor: "" });
   const next = op("Saw", "Wes");
-  assert.equal((await save([first, next])).status, 200);
+  seed([first, next]);
   let tasks = await get();
   assert.match(tasks[0].blocked, /person/i);
   assert.equal(tasks[1].bucket, "upcoming");
@@ -194,8 +193,8 @@ test("named work never skips an empty assignment or missing vendor, and edits ca
   assert.equal((await get())[0].label, "Ordered");
 });
 test("inline progress retries a lost response once and keeps the part in sync without overwriting other edits", async (t) => {
-  const { save, get, act, call, projectId, itemId, admin } = await setup(t);
-  await save([op("Mill", "Ryan"), op("Inspect", "Wes")]);
+  const { seed, get, act, call, projectId, itemId, admin } = await setup(t);
+  seed([op("Mill", "Ryan"), op("Inspect", "Wes")]);
   const [{ occurrenceId }] = await get();
   const client = createProjectClient({
     fetcher: async () => Response.json((await call("/state")).result),
@@ -240,8 +239,8 @@ test("inline progress retries a lost response once and keeps the part in sync wi
   assert.equal(draft.busy, false);
 });
 test("active placements share one queue and archived branches stop contributing to totals", async (t) => {
-  const { save, get, call, itemId, member, admin, wes } = await setup(t);
-  await save([op("Mill", "Wes"), op("Inspect", "Wes", { assigneeId: wes.id })]);
+  const { seed, get, call, itemId, member, admin, wes } = await setup(t);
+  seed([op("Mill", "Wes"), op("Inspect", "Wes", { assigneeId: wes.id })]);
   wes.aliases = ["Wes"];
   wes.name = "Wesley";
   assert.deepEqual(
@@ -278,8 +277,8 @@ test("active placements share one queue and archived branches stop contributing 
 });
 
 test("project backup preserves handoffs, with independent notification and completion on a restored copy", async (t) => {
-  const { save, get, act, projectId, env, owner } = await setup(t);
-  await save([op("Mill", "Ryan"), op("Inspect", "Wes")]);
+  const { seed, get, act, projectId, env, owner } = await setup(t);
+  seed([op("Mill", "Ryan"), op("Inspect", "Wes")]);
   await act(command((await get())[0]));
   const request = (suffix, options) =>
     handleProjectWorkspace(
@@ -326,12 +325,12 @@ test("project backup preserves handoffs, with independent notification and compl
 });
 
 test("The traveler confirms an ordered outside step and releases the next task exactly once", async (t) => {
-  const { save, get, act, member } = await setup(t);
+  const { seed, get, act, member } = await setup(t);
   const outside = op("Order material", "Wes", {
     source: "outside",
     vendor: "Supply Co",
   });
-  assert.equal((await save([outside, op("Mill", "Ryan")])).status, 200);
+  seed([outside, op("Mill", "Ryan")]);
   const [first] = await get();
   await assert.rejects(act(command(first, "receiveAndComplete")), {
     status: 409,
@@ -355,10 +354,10 @@ test("The traveler confirms an ordered outside step and releases the next task e
 });
 
 test("Only explicitly authorized members may claim their ready department queue", async (t) => {
-  const { save, get, act, member, wes } = await setup(t);
+  const { seed, get, act, member, wes } = await setup(t);
   const mill = op("Part A", "", { department: "mill" });
   const inspect = op("Inspect", "", { department: "Shipping" });
-  assert.equal((await save([mill, inspect])).status, 200);
+  seed([mill, inspect]);
   const [first, second] = await get();
   assert.equal(first.department, "Mill");
   assert.equal(first.action, null);

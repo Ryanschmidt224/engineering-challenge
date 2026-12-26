@@ -47,7 +47,7 @@ The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders)
 
 With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. You can also select **Create work order from part** inside Manufacturing. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
 
-For an in-house prototype in pieces with inventory turned off, **Build 1** releases a standard work order for one piece. It is available for an eligible standalone setup with no active order, assembly, managed release or parent variant. Existing single builds can be finished or converted once their linked work allows it. New setups use work orders.
+For an in-house prototype in pieces with inventory turned off, **Build 1** releases a standard work order for one piece. It is available for an eligible standalone setup with no active order, assembly, managed release or parent variant. Existing single builds can be finished or converted once their linked work allows it. New setups use work orders. If an older tab tries to start a single build, reload the part and use **Build 1** or **Create work order**. The rejected request leaves the part and its production history unchanged.
 
 In **Work Orders → Open**, **Assigned to** starts with the person linked to your sign-in. The queue includes their current operations and unclaimed work in their departments. Choose **Everyone** to include all people, department queues and unassigned jobs. You can also select a specific person or department. A direct job link always reveals that job.
 

@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { specsFor } from "../assets/manufacturing/spec-model.js";
 import { expect, test } from "@playwright/test";
 
@@ -68,14 +69,7 @@ async function setup({ page, request, context, baseURL }) {
       vendor: "Valley Machine",
       partCost: cost,
     };
-    await write(
-      "/items/" + item.itemId + "/manufacturing",
-      {
-        occurrenceId: item.occurrenceId,
-        plan: { operations: [op], builds: [], quantity: 2, rate: null },
-      },
-      "PATCH",
-    );
+    await seedBrowserBuild(api, origin, project, item.itemId, [op], 2);
     return { ...item, title, opId: op.id, op };
   }
   const section = page.locator('[data-section="manufacturing"]');

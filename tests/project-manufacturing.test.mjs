@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
 import {
-  emptyManufacturing,
+  newManufacturingSetup,
   estimateManufacturing,
 } from "../assets/manufacturing/model.js";
 import { fixture, upload } from "./helpers/project-workspace.mjs";
@@ -77,6 +77,7 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
       entries: [{ id: mill.id, title: "Mill", minutes: 920 }],
     };
     const plan = {
+      workOrders: true,
       operations: [{ ...mill, details: [mill.details[2]], setups }, service],
       builds: [build],
       quantity: 4,
@@ -189,7 +190,7 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
         await call(
           "/items/" + purchased.result.itemId + "/manufacturing",
           "PATCH",
-          { plan: emptyManufacturing() },
+          { plan: newManufacturingSetup() },
         )
       ).status,
       400,
@@ -204,7 +205,7 @@ test("manufacturing keeps estimates, actuals, project templates and photos throu
           "PATCH",
           {
             plan: {
-              ...emptyManufacturing(),
+              ...newManufacturingSetup(),
               operations: [{ ...mill, details: [mill.details[0]] }],
             },
           },

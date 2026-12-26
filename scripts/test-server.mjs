@@ -8,6 +8,7 @@ import { accountUser } from "../functions/api/accounts.js";
 import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { commandBody } from "../functions/api/project-workspace-api.js";
 import { proveProjectCommands } from "../tests/helpers/project-command-proof.mjs";
+import { seedLegacyBuild } from "../tests/helpers/legacy-build.mjs";
 import { TestD1 } from "../tests/helpers/d1.mjs";
 import { TestR2 } from "../tests/helpers/r2.mjs";
 import { provisionTestAccount } from "../tests/helpers/accounts.mjs";
@@ -164,6 +165,22 @@ const server = createServer(async (req, res) => {
         ? { body: Buffer.concat(chunks) }
         : {}),
     });
+    if (url.pathname === "/__test__/legacy-build" && req.method === "POST") {
+      const fixture = env;
+      if (
+        req.headers.origin !== origin ||
+        (await accountUser(request, fixture))?.role !== "admin"
+      ) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      const { projectId, itemId, plan } = await request.json();
+      seedLegacyBuild({ db: fixture.WORKSHOP_DB, projectId, itemId }, plan);
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const bound = env;
     active.set(bound, (active.get(bound) || 0) + 1);
     try {

@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 
 async function fixture({ request, context, baseURL }, workOrders) {
@@ -38,15 +39,20 @@ async function fixture({ request, context, baseURL }, workOrders) {
     source: "in-house",
     details: [],
   }));
-  const setup = await write(
-    base + "/items/" + itemId + "/manufacturing",
-    {
-      expectedRevision: item.revision,
-      occurrenceId,
-      plan: { workOrders, operations, builds: [], quantity: null, rate: null },
-    },
-    "PATCH",
-  );
+  let setup = item;
+  if (workOrders) {
+    setup = await write(
+      base + "/items/" + itemId + "/manufacturing",
+      {
+        expectedRevision: item.revision,
+        occurrenceId,
+        plan: { workOrders, operations, builds: [] },
+      },
+      "PATCH",
+    );
+  } else {
+    await seedBrowserBuild(api, origin, projectId, itemId, operations);
+  }
   const inventory = () => read("/api/inventory");
   const release = async () =>
     write("/api/inventory", {

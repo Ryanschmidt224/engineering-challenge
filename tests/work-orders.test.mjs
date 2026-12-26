@@ -1,3 +1,5 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
+import { productionSetup } from "../assets/manufacturing/model.js";
 import { jobDesign } from "../assets/manufacturing/job-design.js";
 import { destination, ok } from "./helpers/project-destination.mjs";
 import { listTasks } from "../functions/api/tasks.js";
@@ -101,7 +103,8 @@ async function shop(t, { outside = false, production = true } = {}) {
     );
     assert.equal(response.status, expected, JSON.stringify(response.result));
   }
-  await save();
+  if (production) await save();
+  else seedLegacyBuild(f, plan);
   const read = () => loadInventory(db, owner.id);
   const write = async (command, who = identity) =>
     commitInventory(
@@ -917,6 +920,75 @@ test("Admission checks the canonical workspace again when a pinned job races the
   assert.deepEqual(after.workOrders, []);
 });
 
+test("An old editor cannot start a single build on a fresh part or a saved empty plan", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const path = "/items/" + f.itemId + "/manufacturing";
+  const operation = {
+    id: id(),
+    title: "Mill",
+    source: "in-house",
+    details: [],
+  };
+  const blank = { operations: [], builds: [] };
+  const plan = { ...blank, operations: [operation] };
+  const state = async () => ok(await f.call("/state"));
+  async function reject(draft) {
+    const before = await state();
+    const response = await f.call(path, "PATCH", { plan: draft });
+    assert.equal(response.status, 409);
+    assert.match(response.result.error, /Reload.*Work Orders/);
+    const after = await state();
+    assert.equal(after.project.revision, before.project.revision);
+    assert.deepEqual(after.items, before.items);
+  }
+  await reject(blank);
+  await reject(plan);
+  await reject({ ...plan, workOrders: false });
+  seedLegacyBuild(f, blank);
+  await reject(plan);
+  ok(await f.call(path, "PATCH", { plan: productionSetup(plan) }));
+});
+
+test("A completed single build keeps its history and cannot grow another run", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const progress = {
+    stage: "completed",
+    events: [{ stage: "completed", by: "Ryan", at: new Date().toISOString() }],
+  };
+  const mill = {
+    id: id(),
+    title: "Mill",
+    source: "in-house",
+    details: [],
+    progress,
+  };
+  const completed = { operations: [mill], builds: [] };
+  seedLegacyBuild(f, completed);
+  const path = "/items/" + f.itemId + "/manufacturing";
+  const save = (plan) => f.call(path, "PATCH", { plan });
+  const inspect = {
+    id: id(),
+    title: "Inspect",
+    source: "in-house",
+    details: [],
+  };
+  const blocked = await save({ ...completed, operations: [mill, inspect] });
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.result.error, /Reload.*Work Orders/);
+  const converted = ok(await save(productionSetup(completed))).plan;
+  assert.deepEqual(converted.previousRun[0].progress, progress);
+  assert.equal(converted.operations[0].progress, undefined);
+  const altered = structuredClone(converted);
+  altered.previousRun[0].progress.events[0].by = "Someone else";
+  assert.equal((await save(altered)).status, 400);
+  assert.deepEqual(
+    ok(await f.call("/state")).items[0].fields.manufacturing,
+    converted,
+  );
+});
+
 test("A release without operations still prevents an old editor creating direct single-build tasks", async (t) => {
   const f = await fixture();
   t.after(() => f.db.close());
@@ -946,6 +1018,36 @@ test("A release without operations still prevents an old editor creating direct 
       occurrenceId,
       plan: { ...plan, workOrders: true },
     }),
+  );
+});
+
+test("A legacy pin cannot start a blank step after the original part is released", async (t) => {
+  const { f, issue } = await shop(t);
+  const target = await destination(f);
+  const pin = ok(
+    await target.use({
+      sourceProjectId: f.projectId,
+      sourceItemId: f.itemId,
+    }),
+  );
+  const mill = { id: id(), title: "Mill", source: "in-house", details: [] };
+  const blank = { ...mill, id: id(), title: "" };
+  const plan = { operations: [mill, blank], builds: [] };
+  seedLegacyBuild(
+    { db: f.db, projectId: target.projectId, itemId: pin.itemId },
+    plan,
+  );
+  await issue();
+  const path = "/items/" + pin.itemId + "/manufacturing";
+  blank.title = "Saw";
+  const result = await target.call(path, "PATCH", {
+    occurrenceId: pin.occurrenceId,
+    plan,
+  });
+  assert.equal(result.status, 409);
+  assert.equal(
+    (await target.state()).items[0].fields.manufacturing.operations[1].title,
+    "",
   );
 });
 

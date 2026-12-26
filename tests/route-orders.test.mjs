@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import { publicOrder } from "../functions/api/vendor-release.js";
 import { specsFor } from "../assets/manufacturing/spec-model.js";
 import assert from "node:assert/strict";
@@ -62,8 +63,9 @@ async function setup(t) {
   assert.equal(second.status, 200);
   const items = [itemId, second.result.itemId];
   for (const item of items) {
-    const made = await call("/items/" + item + "/manufacturing", "PATCH", {
-      plan: {
+    seedLegacyBuild(
+      { db, projectId, itemId: item },
+      {
         ...emptyManufacturing(),
         quantity: 4,
         operations: [
@@ -87,8 +89,7 @@ async function setup(t) {
           },
         ],
       },
-    });
-    assert.equal(made.status, 200, JSON.stringify(made.result));
+    );
   }
   const read = () => api("inventory?view=workflow&project=" + projectId);
   let state = await read();

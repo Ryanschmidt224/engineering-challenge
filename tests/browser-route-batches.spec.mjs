@@ -1,6 +1,6 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 import { anodizeStarter } from "../assets/manufacturing/template-model.js";
-import { emptyManufacturing } from "../assets/manufacturing/model.js";
 
 const id = () => crypto.randomUUID();
 const button = (root, name) => root.getByRole("button", { name, exact: true });
@@ -81,12 +81,7 @@ async function fixture({ request, context, baseURL }) {
     partCost: 4.5,
     details: [],
   };
-  const plan = { ...emptyManufacturing(), operations: [op] };
-  await save(
-    "/items/" + a.itemId + "/manufacturing",
-    { plan, occurrenceId: a.occurrenceId },
-    "PATCH",
-  );
+  await seedBrowserBuild(context.request, origin, projectId, a.itemId, [op]);
   const lot = await update({
     action: "startBatch",
     projectId,

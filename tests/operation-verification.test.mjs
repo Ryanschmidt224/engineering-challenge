@@ -5,7 +5,7 @@ import {
   loadDirectory,
   saveDirectory,
 } from "../functions/api/team-directory.js";
-import { emptyManufacturing } from "../assets/manufacturing/model.js";
+import { newManufacturingSetup } from "../assets/manufacturing/model.js";
 import { specsFor } from "../assets/manufacturing/spec-model.js";
 
 const id = () => crypto.randomUUID();
@@ -57,7 +57,7 @@ async function setup(t) {
     f.call(
       "/items/" + f.itemId + "/manufacturing",
       "PATCH",
-      { plan: { ...emptyManufacturing(), operations: [op] } },
+      { plan: { ...newManufacturingSetup(), operations: [op] } },
       options,
     );
   const saved = async (op, options) =>

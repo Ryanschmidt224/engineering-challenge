@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyManufacturing } from "../assets/manufacturing/model.js";
+import { newManufacturingSetup } from "../assets/manufacturing/model.js";
 import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
 import {
   deletionJob,
@@ -242,7 +242,7 @@ test("an operation transfer protects its part while indexing and the part's own 
   };
   ok(
     await f.call("/items/" + f.itemId + "/manufacturing", "PATCH", {
-      plan: { ...emptyManufacturing(), operations: [operation] },
+      plan: { ...newManufacturingSetup(), operations: [operation] },
       occurrenceId,
     }),
   );

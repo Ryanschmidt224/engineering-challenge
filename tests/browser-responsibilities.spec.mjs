@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 
 const endpoint = "/api/project-engine/responsibilities";
@@ -50,15 +51,7 @@ async function fixture({ context, request, baseURL }) {
     assignee: "Wyatt",
     details: [],
   };
-  await write(
-    first.path + "/items/" + item.itemId + "/manufacturing",
-    {
-      expectedRevision: item.revision,
-      occurrenceId: item.occurrenceId,
-      plan: { operations: [mill], builds: [], quantity: null, rate: null },
-    },
-    "PATCH",
-  );
+  await seedBrowserBuild(api, origin, first.projectId, item.itemId, [mill]);
   const other = await create("Bench tester");
   await write(other.path + "/library-items", {
     expectedRevision: other.revision,

@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -52,7 +53,7 @@ async function setup(t) {
       { plan: record },
       { revision },
     );
-  assert.equal((await save(plan)).status, 200);
+  seedLegacyBuild(f, plan);
   const inventory = () => loadInventory(db, owner.id);
   const read = async () => {
     const { result } = await f.call("/state");

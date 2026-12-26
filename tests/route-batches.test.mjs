@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -313,9 +314,12 @@ test("putaway reuses the project's inventory source and refuses duplicate posts"
 });
 
 test("batch start validates saved operations and excludes conflicting open work", async (t) => {
-  const { call, part, start, state, advance } = await fixture(t, (tpl) => {
-    tpl.steps = [newStep("Done")];
-  });
+  const { db, projectId, part, start, state, advance } = await fixture(
+    t,
+    (tpl) => {
+      tpl.steps = [newStep("Done")];
+    },
+  );
   const ops = [
     { id: uid(), source: "in-house", title: "Mill", details: [] },
     {
@@ -326,12 +330,10 @@ test("batch start validates saved operations and excludes conflicting open work"
       partCost: 4.5,
     },
   ];
-  const response = await call(
-    "/items/" + part.itemId + "/manufacturing",
-    "PATCH",
-    { plan: { operations: ops, builds: [] }, occurrenceId: part.occurrenceId },
+  seedLegacyBuild(
+    { db, projectId, itemId: part.itemId },
+    { operations: ops, builds: [] },
   );
-  assert.equal(response.status, 200, JSON.stringify(response.result));
   await assert.rejects(start({ opId: uid() }), conflict);
   await assert.rejects(start({ opId: ops[1].id }), conflict);
   const opId = ops[0].id;

@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import { specsFor } from "../assets/manufacturing/spec-model.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -144,7 +145,7 @@ test("batch tasks use assigned IDs, protect other steps, and only post the final
 });
 
 test("starting a linked batch replaces its manual action and prevents reopening its prerequisite", async (t) => {
-  const { db, admin, call, itemId, projectId, tasks, start } = await setup(t);
+  const { db, admin, itemId, projectId, tasks, start } = await setup(t);
   const op = (title) => ({
     id: id(),
     title,
@@ -156,11 +157,7 @@ test("starting a linked batch replaces its manual action and prevents reopening 
     ...emptyManufacturing(),
     operations: [op("Mill"), op("Pack"), op("Inspect")],
   };
-  assert.equal(
-    (await call("/items/" + itemId + "/manufacturing", "PATCH", { plan }))
-      .status,
-    200,
-  );
+  seedLegacyBuild({ db, projectId, itemId }, plan);
   const [mill, pack] = await tasks();
   const manual = (task, action, revision = task.revision) =>
     updateTask(db, admin, {
@@ -230,7 +227,8 @@ test("tasks follow the original placement and retain both driver's confirmations
 });
 
 test("a restricted buyer can draft and place a single PO for their own ready lots only, without reading or setting prices", async (t) => {
-  const { db, admin, wes, wyatt, tasks, start, call, itemId } = await setup(t);
+  const { db, admin, wes, wyatt, tasks, start, call, itemId, projectId } =
+    await setup(t);
   const second = await call("/items", "POST", { details: { name: "Locator" } });
   const planIds = [];
   for (const part of [itemId, second.result.itemId]) {
@@ -244,10 +242,7 @@ test("a restricted buyer can draft and place a single PO for their own ready lot
       details: [],
     };
     const plan = { ...emptyManufacturing(), operations: [op] };
-    const saved = await call("/items/" + part + "/manufacturing", "PATCH", {
-      plan,
-    });
-    assert.equal(saved.status, 200);
+    seedLegacyBuild({ db, projectId, itemId: part }, plan);
     planIds.push(op.id);
   }
   const route = (buyer) => [
@@ -344,7 +339,7 @@ test("a direct manufacturing PO controls only the linked outstanding lines", () 
 });
 
 test("My tasks warns an assigned buyer without disclosing private fields and rejects a stale linked PO", async (t) => {
-  const { db, admin, wes, call, itemId, start } = await setup(t);
+  const { db, admin, wes, call, itemId, projectId, start } = await setup(t);
   const op = {
     id: id(),
     title: "Anodize",
@@ -356,6 +351,7 @@ test("My tasks warns an assigned buyer without disclosing private fields and rej
     specs: specsFor("Anodize"),
   };
   const plan = { ...emptyManufacturing(), operations: [op] };
+  seedLegacyBuild({ db, projectId, itemId }, plan);
   const update = async (color) => {
     const specs = op.specs.fields;
     specs.find((f) => f.label === "Color").value = color;
