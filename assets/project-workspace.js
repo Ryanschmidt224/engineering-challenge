@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 import { beginActivity } from "./activity-feedback.js";
 import { projectLabel } from "./project-identity.js";
@@ -8,7 +9,6 @@ import { node, field } from "./workshop-ui.js";
 import { projectCatalog } from "./project-catalog.js";
 import { loadDirectoryLayout } from "./directory-layout.js";
 import { initProjectSignin } from "./project-signin.js";
-const button = (...args) => window.BSUI.button(...args);
 class EditorLoadError extends Error {}
 const reloadPage = () => button("Reload page", () => location.reload());
 export function initProjectWorkspace(root = document) {
@@ -37,8 +37,9 @@ export function initProjectWorkspace(root = document) {
     signIn;
   const client = createProjectClient({
       fetcher: async (...args) => {
+        const sequence = renderSequence;
         const response = await fetch(...args);
-        if (response.status === 401) {
+        if (response.status === 401 && sequence === renderSequence) {
           needsSignin = true;
           notify("Your session has expired. Your draft is retained.");
         }
@@ -72,7 +73,10 @@ export function initProjectWorkspace(root = document) {
       needsSignin = false;
       if (dialog.open)
         notify("Signed in. Your draft is retained. Save again when ready.");
-      else void refresh();
+      else {
+        notify("");
+        void refresh();
+      }
     },
     onSignOut: () => {
       needsSignin = true;
@@ -1019,6 +1023,27 @@ export function initProjectWorkspace(root = document) {
       if (parent.tagName === "DETAILS") parent.open = true;
     entry.scrollIntoView({ block: "nearest" });
   }
+  async function loadSelection(sequence, url, preview) {
+    if (partId !== null) {
+      const target = await client.resolvePart(partId);
+      if (sequence !== renderSequence) return;
+      ({ projectId, itemId, occurrenceId } = target);
+    }
+    const sameProject = mountedState?.project.id === projectId,
+      cached =
+        preview &&
+        sameProject &&
+        !needsSignin &&
+        client.cachedProject(projectId);
+    if (cached) notify("Refreshing project…");
+    const [state] = await Promise.all([
+      client.load(projectId, { revalidate: !!cached }),
+      cached && showWorkspace(cached, sequence, url),
+      // Settings also refresh on save, focus, visibility and cross-tab edits.
+      !sameProject && loadWebsiteSettings(),
+    ]);
+    return { state, cached };
+  }
   async function refresh({ preview = false } = {}) {
     const sequence = ++renderSequence,
       url = new URL(location.href);
@@ -1050,35 +1075,22 @@ export function initProjectWorkspace(root = document) {
       partsView ? "Loading item…" : "Loading projects…",
     );
     try {
-      if (partId !== null) {
-        const [target] = await Promise.all([
-          client.resolvePart(partId),
-          loadViews(),
-        ]);
-        if (sequence !== renderSequence) return;
-        ({ projectId, itemId, occurrenceId } = target);
-      }
-      if (!projectId) {
+      if (partId === null && !projectId) {
         await projectList();
         return;
       }
-      const sameProject = mountedState?.project.id === projectId,
-        cached =
-          preview &&
-          sameProject &&
-          !needsSignin &&
-          client.cachedProject(projectId);
-      if (cached) notify("Refreshing project…");
-      const [state] = await Promise.all([
-        client.load(projectId, { revalidate: !!cached }),
+      // Only the part lookup blocks the project read. Render once both
+      // the selected data and the editor are available.
+      const [selection] = await Promise.all([
+        loadSelection(sequence, url, preview),
         loadViews(),
-        cached && showWorkspace(cached, sequence, url),
-        // Settings also refresh on save, focus, visibility and cross-tab edits.
-        !sameProject && loadWebsiteSettings(),
       ]);
-      if (sequence !== renderSequence || state !== client.state) return;
+      if (sequence !== renderSequence || selection.state !== client.state)
+        return;
+      const { state, cached } = selection;
       if (notice.textContent === "Refreshing project…") notify("");
       if (state !== cached) await showWorkspace(state, sequence, url);
+      if (sequence !== renderSequence) return;
       if (partsView && url.searchParams.has("release")) return;
       revealLinkedRecord(state, url);
       views.revealProjectAttention(content, url.searchParams.get("attention"));
