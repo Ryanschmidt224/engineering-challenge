@@ -253,7 +253,7 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   );
   await finish.click();
   await expect(dialog).toBeHidden();
-  await f.show();
+  await expect(view).toHaveJSProperty("open", true);
   expect(await ready()).toEqual(["Mill"]);
   const after = await inventory();
   expect(after.items[0]).toMatchObject({
@@ -285,7 +285,7 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   await dialog.getByLabel("Good quantity", { exact: true }).fill("2");
   await finish.click();
   await expect(dialog).toBeHidden();
-  await f.show();
+  await expect(view).toHaveJSProperty("open", true);
   expect(await ready()).toEqual([]);
   const done = await inventory();
   expect(done.items[0]).toMatchObject({
