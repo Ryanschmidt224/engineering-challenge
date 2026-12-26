@@ -190,6 +190,121 @@ function step(order, index = 0, transition = "complete") {
   };
 }
 
+test("Closed orders retain frozen text, never photo references, and verified monthly details can be reopened", async (t) => {
+  const { f, read, write, release, save, plan } = await shop(t);
+  const { archiveClosedOrders, loadJobHistory } =
+    await import("../functions/api/work-order-archive.js");
+  const { siteBackupEntries } =
+    await import("../functions/api/site-data-backup.js");
+  const { historyStatsText } =
+    await import("../assets/manufacturing/history-stats.js");
+  const bucket = f.env.PHOTOS;
+  const { fileId } = await upload(
+    f,
+    "fixture.png",
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=",
+      "base64",
+    ),
+    "support",
+    { contentType: "image/png" },
+  );
+  const template = { id: id(), name: "Measure", text: "Indicate the fixture." };
+  plan.operations[0].details.push({ id: id(), kind: "photo", value: fileId });
+  plan.operations[0].setups[0].details.push({
+    id: id(),
+    kind: "instructions",
+    value: template.id,
+    photoIds: [fileId],
+  });
+  await save(200, [template]);
+  await release();
+  await release();
+  await release();
+  const [first, second, active] = (await read()).workOrders;
+  await write({
+    action: "editWorkOrder",
+    workOrderId: first.id,
+    opId: first.operations[0].id,
+    minutes: 15,
+    actualCost: 0,
+  });
+  await write(step(first));
+  plan.partNotes = "At close";
+  plan.operations[0].partNotes = "Use parallels";
+  await save();
+  await write(step(first, 1));
+  await write({ action: "cancelWorkOrder", workOrderId: second.id });
+  plan.partNotes = "Updated for next time";
+  plan.operations[0].partNotes = "Changed after close";
+  await save();
+  const before = await read();
+  const [done, cancelled, other] = before.workOrders;
+  assert.equal(done.historyNotes.part, "At close");
+  assert.equal(done.operations[0].partNotes, "Use parallels");
+  assert.equal(done.templates[0].text, template.text);
+  assert.match(
+    historyStatsText(done),
+    /15 min \(partial\).*\$0.00 \(partial\)/,
+  );
+  assert.equal(cancelled.historyNotes.part, "At close");
+  assert.ok(!JSON.stringify([done, cancelled]).includes(fileId));
+  assert.deepEqual(other, active);
+  assert.ok(JSON.stringify(other).includes(fileId));
+  const now = new Date(done.completedAt);
+  const later = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
+  );
+  assert.equal(await archiveClosedOrders(f.env, now), 0);
+  // Even if the object upload succeeded, a lost read-back keeps the originals.
+  const get = bucket.get.bind(bucket);
+  bucket.get = async () => null;
+  await assert.rejects(archiveClosedOrders(f.env, later), /Missing/);
+  assert.deepEqual(await read(), before);
+  bucket.get = get;
+  assert.equal(await archiveClosedOrders(f.env, later), 2);
+  assert.equal(await archiveClosedOrders(f.env, later), 0);
+  const after = await read();
+  assert.equal(after.revision, before.revision);
+  const [short, otherShort, unchanged] = after.workOrders;
+  assert.deepEqual(unchanged, active);
+  assert.equal(short.historySummary, true);
+  assert.equal(short.historyVolume, otherShort.historyVolume);
+  assert.ok(!JSON.stringify(short).includes(template.text));
+  assert.equal(historyStatsText(short), historyStatsText(done));
+  for (const [shortJob, original] of [
+    [short, done],
+    [otherShort, cancelled],
+  ]) {
+    const { historyVolume, ...restored } = await loadJobHistory(
+      bucket,
+      f.owner.id,
+      shortJob,
+    );
+    assert.deepEqual(restored, original);
+  }
+  const keys = [...bucket.objects.keys()].filter((k) =>
+    k.startsWith("work-order-history/"),
+  );
+  assert.equal(keys.length, 1);
+  const entries = [];
+  for await (const entry of siteBackupEntries(f.env, later, {
+    automatic: true,
+  }))
+    entries.push(entry);
+  assert.ok(entries.some((e) => e.type === "object" && e.key === keys[0]));
+  await assert.rejects(loadJobHistory(bucket, "other-owner", short), {
+    status: 503,
+  });
+  bucket.objects.get(keys[0]).bytes[0] ^= 1;
+  await assert.rejects(loadJobHistory(bucket, f.owner.id, short), {
+    status: 503,
+  });
+  assert.deepEqual(await read(), after);
+  await release();
+  assert.equal((await read()).workOrders.at(-1).number, "WO-1004");
+});
+
 test("Simultaneous work orders copy setup independently and only post accepted output once", async (t) => {
   const { read, write, release, plan, save, identity, team } = await shop(t);
   const request = {
@@ -1925,4 +2040,69 @@ test("Instruction edits cannot forge work, drop completed steps, or cross orders
     (await read()).workOrders[0].operations.map((o) => o.id),
     a.operations.map((o) => o.id),
   );
+});
+
+test("Repeat uses only an eligible completed prototype on the same part and always starts fresh", async (t) => {
+  const { read, write, release, plan, save, issue, approve, f } = await shop(t);
+  await release();
+  const original = (await read()).workOrders[0];
+  const source = { sourceWorkOrderId: original.id };
+  const eligible = /completed prototype/;
+  await assert.rejects(release(source), eligible);
+  await assert.rejects(
+    release({ ...source, firstOperation: "Turn" }),
+    /saved setup/,
+  );
+  await write({
+    action: "editWorkOrder",
+    workOrderId: original.id,
+    opId: original.operations[0].id,
+    notes: "Private batch note",
+    note: "First lot only",
+    minutes: 35,
+    actualCost: 22,
+    workStatus: "In progress",
+  });
+  await write(step(original));
+  await write(step(original, 1));
+  const closed = (await read()).workOrders[0];
+  plan.operations[0].setups[0].details[0].value = "Current default";
+  plan.operations[0].assignee = "Wes";
+  plan.operations[0].labor = 15;
+  await save();
+  await release({ ...source, quantity: 2 });
+  const [history, copy] = (await read()).workOrders;
+  assert.deepEqual(history, closed);
+  assert.equal(copy.quantity, 2);
+  assert.notEqual(copy.number, history.number);
+  assert.equal(copy.sourceWorkOrderId, history.id);
+  assert.equal(copy.operations[0].setups[0].details[0].value, "Rev A");
+  assert.equal(copy.operations[0].assignee, "Wes");
+  assert.equal(copy.operations[0].labor, 15);
+  assert.equal(copy.notes, undefined);
+  assert.equal(copy.completedAt, "");
+  assert.equal(copy.good, null);
+  for (const [index, op] of copy.operations.entries()) {
+    assert.notEqual(op.id, history.operations[index].id);
+    for (const k of ["note", "actualCost", "minutes", "progress", "workStatus"])
+      assert.equal(op[k], undefined);
+  }
+  await write({ action: "cancelWorkOrder", workOrderId: copy.id });
+  await assert.rejects(release({ sourceWorkOrderId: copy.id }), eligible);
+  const other = ok(
+    await f.call("/items", "POST", {
+      details: { name: "Different made part", fields: { supply: "made" } },
+    }),
+  );
+  await assert.rejects(
+    release({
+      ...source,
+      itemId: other.itemId,
+      occurrenceId: other.occurrenceId,
+    }),
+    eligible,
+  );
+  const { releaseId } = await issue();
+  for (const op of plan.operations) await approve(releaseId, op);
+  await assert.rejects(release(source), /saved setup/);
 });

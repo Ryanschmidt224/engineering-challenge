@@ -131,9 +131,13 @@ async function request(query, body) {
     );
   return data;
 }
-export function getWorkflow(projectId) {
+export function getWorkflow(
+  projectId,
+  historyId = new URLSearchParams(location.search).get("job"),
+) {
   const query = new URLSearchParams({ view: "workflow" });
   if (projectId) query.set("project", projectId);
+  if (historyId) query.set("history", historyId);
   return request("?" + query);
 }
 export function getInventory({

@@ -15,9 +15,10 @@ Status: engineering standards under incremental adoption, 2026-11-22. Claude rev
 1. **One way to do each thing.** One style system, one section component, one button, one dialog, one tooltip system, one way to save data, one way to show save status. If a second way appears, one of them is deleted in the same change.
 2. **Replacing means deleting.** A change that replaces a screen, component, file, endpoint or rule removes the old one in the same pull request: code, CSS, tests, routes and docs. "Leave it for now" is how the legacy layers were made.
 3. **Fix at the source, never on top.** If something looks or behaves wrong, change the rule or function that causes it. Do not add a later, more specific rule or a wrapper to undo it.
-4. **Plain, durable technology.** Standard HTML, CSS and JavaScript ES modules on Cloudflare Workers, D1 and R2. No framework, no bundler, no CSS preprocessor. A new dependency needs a written reason in the PR and the owner's approval.
+4. **Plain, durable technology.** Standard HTML, CSS and JavaScript ES modules on Cloudflare Workers, D1 and R2. The deployment build bundles page assets with esbuild. Keep source modules runnable directly in the browser. A new dependency needs a written reason in the PR and the owner's approval.
 5. **Small, named pieces.** Code is split by feature area (projects, assembly, part, work instructions, history, photos, files, knowledge, workshop), not by "misc", "polish", "extras" or "v2".
 6. **The repository is the memory.** Agents forget between sessions. Rules, intent and the feature list live in `docs/`, and every session reads them before changing code.
+7. **Explain why the code works this way.** When writing or changing code, leave a concise, plain-language comment beside each non-obvious decision. Tell the next human developer or AI assistant which constraint, assumption, failure case or tradeoff matters and what could break if the code changes. A useful comment can explain why a retry reuses a command ID or why a closed order keeps its original instructions. Skip comments that merely repeat the code. Update or remove comments when the behavior changes. Keep secrets, private records and conversation details out of comments.
 
 ---
 
@@ -26,7 +27,7 @@ Status: engineering standards under incremental adoption, 2026-11-22. Claude rev
 ### Structure
 - New browser code is **ES modules** (`<script type="module">`) with explicit `import`/`export`. No new globals on `window` except the deliberate shared kit (`window.BSUI`) while legacy classic scripts still exist.
 - One feature area per folder or file group, for example `assets/part/…`, `assets/history/…`. Shared helpers go in `assets/shared/…`.
-- **File size limit:** a new or rebuilt JS file stays under **40 KB**. Larger means split it by responsibility. Legacy files may shrink but never grow (see checks).
+- **Module review.** At 40,000 source bytes, check whether a JavaScript file has gained a separate responsibility. Keep related code and useful comments together. At 60,000 bytes, split the module or document a file-specific byte cap and reason. Above 80,000 bytes, also record the owner's explicit approval for that exception. The four legacy scripts keep their existing limits. The declarative Workshop seed remains exempt.
 - No code runs at file load except imports and declarations. Pages start through one explicit `init`.
 - No dead code: no unused functions, no unloaded files, no commented-out blocks, no "legacy" branches kept "just in case". Git is the archive.
 
@@ -71,11 +72,11 @@ Already in place:
 - Frozen legacy CSS (hash baseline); `!important` and project-ID counts may not rise. Project-specific CSS ID counts are now zero.
 - Strict static class-producer checking and curated retirement guard, with narrow documented dynamic patterns and CLI regression tests.
 
-To add (proposed, in this order):
+Progress and remaining proposals
 1. **Completed: strict CSS class-producer check.** Unmatched classes fail CI unless covered by an explicit code-built pattern. Literal matches remain conservative static evidence. The original candidate count was reviewed before removal.
 2. **No ID selectors or `!important` in any non-legacy CSS file** (zero, not "no increase").
 3. **Breakpoint check:** migrated CSS uses the documented literal media-query values from `theme.css`; do not require unsupported `var()` syntax.
-4. **Completed: JS size check** (`scripts/check-js.mjs`, `scripts/js-baseline.json`): fail if a non-legacy JS file exceeds 40 KB, or a legacy JS file grows (hash or size baseline like the CSS one).
+4. **JavaScript checks are enforced.** `scripts/check-js.mjs` warns at 40,000 bytes and enforces reviews for larger modules. In `scripts/js-baseline.json`, key each `moduleReviews` entry by repository path and give it a numeric `maxBytes`, a written `reason` and, where required, an `ownerApproval` reference. Check the reference during review. `tests/asset-build.test.mjs` separately limits the compressed JavaScript each built page requests initially and when opening the project editor.
 5. **Unloaded-file check:** fail if an `assets/*.js` or `*.css` file is not referenced by any page or module. Today `work-tracker.js` and `site-components.js` fail this.
 6. **CSS budget per page:** fail if the stylesheets a page loads exceed its budget.
 7. **`innerHTML` guard:** fail on `innerHTML` assignments in new modules, except a reviewed allowlist of static templates.

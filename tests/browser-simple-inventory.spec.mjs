@@ -41,6 +41,32 @@ async function fixture({ request, context, baseURL }) {
   };
 }
 
+test("Fresh Simple Mode bookmarks skip the full inventory read on every direct route", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  await fixture({ request, context, baseURL });
+  const reads = [];
+  page.on("request", (req) => {
+    if (new URL(req.url()).pathname === stock) reads.push(req.url());
+  });
+  // Vary the search as well as the hash to force a new document every time.
+  for (const tab of [
+    "stock",
+    "orders",
+    "customer-orders",
+    "internal-orders",
+    "planning",
+    "receiving",
+  ]) {
+    await page.goto("/inventory.html?bookmark=" + tab + "#" + tab);
+    await expect(page.locator("#inventory-hidden")).toBeVisible();
+    expect(reads).toEqual([]);
+  }
+});
+
 test("Simple Mode pauses bookmarked pages, then tracks stock separately from work and purchasing", async ({
   request,
   context,

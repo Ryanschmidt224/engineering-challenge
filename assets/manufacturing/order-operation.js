@@ -78,8 +78,9 @@ export function operationPage({
 }) {
   const outside = op.source === "outside";
   const locked = !editable || linked || op.progress;
-  const person = member(state.team, op);
-  const vendor = outside && source(state.team, op);
+  const historical = order.completedAt || order.cancelledAt;
+  const person = !historical && member(state.team, op);
+  const vendor = !historical && outside && source(state.team, op);
   const table = node("div", "", "wo-values");
   if (order.assembly && featureVisibility().inventory) {
     const link = assemblyLink(order);
@@ -160,6 +161,23 @@ export function operationPage({
       }
     }
 
+    if (historical) {
+      // The actual time is a batch value. Keep per-piece machine and labor
+      // estimates distinct so a past run can be compared without guessing.
+      if (outside) {
+        if (op.partCost != null)
+          property(table, "Estimated per part", "$" + op.partCost.toFixed(2));
+        if (op.batchCost != null)
+          property(table, "Estimated per batch", "$" + op.batchCost.toFixed(2));
+      } else {
+        for (const [key, label] of [
+          ["setup", "Estimated setup"],
+          ["machine", "Machine per part"],
+          ["labor", "Labor per part"],
+        ])
+          if (op[key] != null) property(table, label, op[key] + " min");
+      }
+    }
     sheet.append(table);
     return;
   }
@@ -186,7 +204,7 @@ export function operationPage({
     property(table, label, control);
     table.append(panel);
   }
-  if (team && op.id !== active?.id)
+  if (team && (historical || op.id !== active?.id))
     assign("Assigned to", "people", routedTo(op, person));
   if (outside) {
     if (purchasing)
@@ -226,6 +244,7 @@ export function operationPage({
   if (op.details.length || op.setups?.length)
     sheet.append(
       setupInstructions({
+        historical: !!historical,
         inline: true,
         operations: [op],
         templates: order.templates,

@@ -4,6 +4,7 @@ import {
   designLabel,
   holdSummary,
 } from "./job-design.js";
+import { historyStatsText } from "./history-stats.js";
 import { jobRow } from "./job-status.js";
 import { partHref, placementHref, workOrderHref } from "../part-links.js";
 import { routedTo } from "./departments.js";
@@ -23,7 +24,7 @@ const qty = (value, unit) => value + " " + unit;
 function orderList(rows, state, open, past) {
   const list = node("div", "", "wo-rows");
   const headings = past
-    ? ["Work order", "Qty", "Closed", "Good qty", "Status"]
+    ? ["Work order", "Qty", "Results", "Revision", "Status"]
     : ["Work order", "Qty", "Current operation", "Assigned to", "Status"];
   const solo = !past && !featureVisibility().team;
   if (solo) list.classList.add("wo-solo");
@@ -45,12 +46,12 @@ function orderList(rows, state, open, past) {
     row.setAttribute("aria-label", "Open " + order.number);
     row.dataset.orderId = order.id;
     const values = [
-      order.number + " · " + designLabel(order),
+      past ? order.number : order.number + " · " + designLabel(order),
       qty(order.quantity, order.unit),
     ];
     const { op, person, status } = jobRow(order, state);
     let note;
-    if (past) values.push(day(closed(order)), order.good ?? "—", status);
+    if (past) values.push(historyStatsText(order), designLabel(order), status);
     else {
       note = op.note;
       values.push(
@@ -341,19 +342,28 @@ export function workOrderSection({
     form.append(label);
     const first = field("First operation", "", null, { max: 80 });
     if (allowBlank) {
-      const blank = node("input");
-      blank.type = "checkbox";
-      blank.checked = blank.disabled = !canOrder();
-      const choice = node("label");
-      choice.append(blank, "Start blank");
+      const source = node("div", "", "mfg-source");
+      source.setAttribute("role", "radiogroup");
+      source.setAttribute("aria-label", "Work order instructions");
+      const saved = node("input"),
+        blank = node("input");
+      saved.type = blank.type = "radio";
+      saved.name = blank.name = "instructions";
+      saved.checked = canOrder();
+      saved.disabled = blank.checked = !canOrder();
+      const reuse = node("label"),
+        start = node("label");
+      reuse.append(saved, "From part instructions");
+      start.append(blank, "Start blank");
+      source.append(reuse, start);
       const toggle = () => {
         first.hidden = first.disabled = !blank.checked;
         first.required = blank.checked;
       };
       first.placeholder = "First operation";
-      blank.onchange = toggle;
+      source.onchange = toggle;
       toggle();
-      form.append(choice, first);
+      form.append(source, first);
     } else first.disabled = true;
     const inputPart = design.original;
     if (inputPart) {

@@ -39,6 +39,8 @@ import {
   buildStockTotals,
   openOrderCounts,
 } from "../../assets/work-order-stock.js";
+import { closedJob, textOnlyJob, jobSummary } from "./work-order-history.js";
+import { loadJobHistory } from "./work-order-archive.js";
 import { applyWorkOrder } from "./work-orders.js";
 
 const fail = (status, message) => {
@@ -241,7 +243,7 @@ async function change(
   db,
   identity,
   body,
-  { fromTasks = false, projectReady } = {},
+  { fromTasks = false, projectReady, archive } = {},
 ) {
   const team = { ...identity.directory, actorName: memberName(identity) };
   if (fromTasks && !["place", "receive"].includes(body.action))
@@ -252,6 +254,21 @@ async function change(
     body,
     async (state, command, now, revisions, features) => {
       team.features = features;
+      if (
+        identity.admin &&
+        command.action === "releaseWorkOrder" &&
+        command.sourceWorkOrderId
+      ) {
+        // Read inside the receipt gate: retrying a successful release still
+        // works if its old archive has since become temporarily unavailable.
+        const original = state.workOrders.find(
+          (job) => job.id === command.sourceWorkOrderId,
+        );
+        if (original?.completedAt)
+          Object.defineProperty(state, "historicalSource", {
+            value: await loadJobHistory(archive, identity.ownerId, original),
+          });
+      }
       if (fromTasks) {
         const order = state.orders.find(
           (order) => order.id === command.orderId,
@@ -591,7 +608,10 @@ export async function handleInventory(request, env) {
         fail(400, "Use a valid inventory request.");
       if (body.action === "setManufacturingOwners")
         identity.refreshPeople = () => readDirectory(env, ownerId);
-      result = await change(db, identity, body, { projectReady });
+      result = await change(db, identity, body, {
+        projectReady,
+        archive: env.PHOTOS,
+      });
     } else if (
       !workflow &&
       (params.has("partId") ||
@@ -634,13 +654,23 @@ export async function handleInventory(request, env) {
       };
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));
+    // Never make the queue download every historical setup. A direct job
+    // link and the Setup preview explicitly select the one record they need.
+    const historyId = workflow ? params.get("history") : null;
+    for (const [index, job] of data.workOrders.entries()) {
+      if (!closedJob(job)) continue;
+      if (job.id === historyId)
+        data.workOrders[index] = await loadJobHistory(env.PHOTOS, ownerId, job);
+      else if (workflow) data.workOrders[index] = jobSummary(job);
+      else textOnlyJob(job);
+    }
     return json({
       ...result,
       ...summary(data, identity, brief, params.get("directory") === "1"),
       source,
     });
   } catch (error) {
-    if ([400, 404, 409, 413].includes(error.status))
+    if (error.historyUnavailable || [400, 404, 409, 413].includes(error.status))
       return json({ error: error.message }, error.status);
     return json(
       {

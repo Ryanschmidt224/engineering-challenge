@@ -47,6 +47,14 @@ Review the draft under **Orders → Purchase orders**. The buyer still needs to 
 
 A batch requires each input in one bin. An ordinary part without a material selection has no tracked material requirement. An assembly uses its BOM for the entire component list. Updating the site alone never releases existing low-stock items.
 
+## Work order history storage
+
+Opening Work Orders returns a summary of closed jobs. Selecting the order or its setup loads the instructions for that job. A finished order keeps the part and operation notes available at close. Cancellations and scrapped jobs follow the same storage path. The system omits setup photos, instruction photos and photo references from these records. Live part photos and signed releases remain separate. Older jobs keep their recorded operation data. The site cannot infer a missing part note from a later edit.
+
+The inventory transaction captures the text at close, including changes from an assigned operator. Prior calendar months in UTC are eligible for compression after a successful scheduled whole-site backup. Each run processes up to 128 orders for one owner and month, with a 4 MiB input limit. Larger months continue on later runs. The private R2 prefix `work-order-history/v1/` is included in whole-site exports. Keep the D1 and R2 portions together for restore.
+
+The Worker verifies the stored bytes by decompressing the entire volume and comparing the digest before replacing unchanged D1 entries with smaller summaries. On a failed write or failed verification the full D1 records remain available. The next run retries. A changed row stays intact. Once compacted, the ledger retains order identities, dates, outcome, assignments, actuals, stock references, lot and serial evidence, and subsequent service events. This preserves numbering, traceability and late service entries. The site checks the owner, month, digest, job and operation IDs on retrieval. If a stored volume is unavailable, recover it from a verified whole-site export before reusing those instructions.
+
 ## Build an assembly
 
 Enable **Show inventory** and **Production management** under **Account → Website settings → Features**. Turning either off pauses stock-linked builds. Purchasing is optional.

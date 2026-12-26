@@ -4,6 +4,7 @@ import {
   routedTo,
   departmentName,
 } from "../../assets/manufacturing/departments.js";
+import { repeatSetup } from "./work-order-repeat.js";
 import { blankSetup, changeProcess } from "./work-order-process.js";
 import { availableQueue, changeAssignment } from "./task-routing.js";
 import { matchStock } from "../../assets/inventory-client.js";
@@ -205,9 +206,11 @@ async function release(
       409,
     );
   const blank = command.firstOperation !== undefined;
+  const repeat = command.sourceWorkOrderId !== undefined;
   if (
-    blank &&
-    (design.release ||
+    (blank || repeat) &&
+    ((blank && repeat) ||
+      design.release ||
       automatic ||
       item.is_assembly ||
       item.fields.manufacturing?.workOrders === false ||
@@ -216,11 +219,22 @@ async function release(
         item.fields.manufacturing.operations.length))
   )
     fail("Use the saved setup for this work order.");
-  const plan = blank
-    ? blankSetup(command.firstOperation, team)
-    : design.release
-      ? design.release.manufacturing
-      : item.fields.manufacturing;
+  const previous =
+    repeat &&
+    repeatSetup(
+      state,
+      command.sourceWorkOrderId,
+      { projectId, itemId, occurrenceId, partId: source.partId, unit },
+      item,
+      team,
+    );
+  const plan = previous
+    ? previous.plan
+    : blank
+      ? blankSetup(command.firstOperation, team)
+      : design.release
+        ? design.release.manufacturing
+        : item.fields.manufacturing;
   const operations = operationsForRelease(
     plan,
     team,
@@ -243,9 +257,11 @@ async function release(
   }
   const refs = new Set(manufacturingReferences(plan, "instructions"));
   const templates = (
-    design.release
-      ? design.release.templates
-      : JSON.parse(project.overview || "{}").manufacturingTemplates || []
+    previous
+      ? previous.templates
+      : design.release
+        ? design.release.templates
+        : JSON.parse(project.overview || "{}").manufacturingTemplates || []
   ).filter((t) => refs.has(t.id));
   if (templates.length !== refs.size)
     fail("Review the missing setup instructions first.", 409);
@@ -274,7 +290,8 @@ async function release(
     partId: source.partId,
     ...(fromParts && { fromParts }),
     ...(assembly && { assembly }),
-    ...(blank && { processModified: true }),
+    ...((blank || repeat) && { processModified: true }),
+    ...(repeat && { sourceWorkOrderId: command.sourceWorkOrderId }),
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),

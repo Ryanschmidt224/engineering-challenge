@@ -5,7 +5,7 @@ import { shopSelection } from "./shop-selection.js";
 import { node } from "./workshop-ui.js";
 import { designLabel } from "./manufacturing/job-design.js";
 
-const { button } = window.BSUI;
+import { button } from "./ui.js";
 const qty = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 
 function entry(

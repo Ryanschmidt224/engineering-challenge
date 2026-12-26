@@ -11,6 +11,14 @@ export const workTitles = {
   reviews: "Revision Reviews",
 };
 
+// Keep deep links stable. The three Engineering views answer different
+// questions even when the same person owns the part and the current task.
+const engineeringHelp = {
+  admin: "Work that needs action",
+  responsibilities: "Parts, projects and operations you own",
+  inbox: "Questions, change requests and revision reviews",
+};
+
 export function workPath(view, person, rest = {}) {
   const params = new URLSearchParams({
     ...(view !== "tasks" && { view }),
@@ -64,6 +72,10 @@ export function workTabs(view, admin = true) {
     const link = node("a", title);
     links[key] = link;
     link.dataset.section = key;
+    if (engineeringHelp[key]) {
+      link.title = engineeringHelp[key];
+      link.setAttribute("aria-description", engineeringHelp[key]);
+    }
     link.href = workPath(key);
     if (current) link.setAttribute("aria-current", "page");
     container.append(link);

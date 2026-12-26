@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./browser-preferences.js";
 import { itemColumns, catalogOnly } from "./item-directory.js";
 import { itemSizing } from "./item-columns.js";
 import { revisionLetter } from "./project-presentation.js";
@@ -34,10 +35,7 @@ const stockFields = new Set([
 ]);
 const find = (id) => document.getElementById("items-" + id);
 function preferences() {
-  let prefs;
-  try {
-    prefs = JSON.parse(localStorage.getItem(storage));
-  } catch {}
+  const prefs = readPreference(storage);
   const columns = Array.isArray(prefs?.columns)
     ? prefs.columns
     : defaultColumns;
@@ -63,16 +61,11 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
   const prefs = preferences();
   function save() {
     onLayout();
-    try {
-      localStorage.setItem(
-        storage,
-        JSON.stringify({
-          columns: [...prefs.columns],
-          criteria: [...prefs.criteria],
-          widths: prefs.widths,
-        }),
-      );
-    } catch {}
+    savePreference(storage, {
+      columns: [...prefs.columns],
+      criteria: [...prefs.criteria],
+      widths: prefs.widths,
+    });
   }
   const sizing = itemSizing(find("table"), prefs, save);
   let features = {};

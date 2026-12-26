@@ -1,3 +1,5 @@
+import { readPreference, savePreference } from "./browser-preferences.js";
+import { button } from "./ui.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { projectLabel, projectNumber } from "./project-identity.js";
@@ -119,7 +121,6 @@ function metadata(p, fields) {
 }
 
 export function projectCatalog(ctx, projects, create, account) {
-  const { button } = window.BSUI;
   const { team } = featureVisibility();
   const archived = projects.filter((p) => p.archived_at);
   const archivedIds = new Set(archived.map((p) => p.id));
@@ -129,10 +130,7 @@ export function projectCatalog(ctx, projects, create, account) {
       !p.archived_at &&
       (!p.test_parent_id || archivedIds.has(p.test_parent_id)),
   );
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(preferenceKey));
-  } catch {}
+  const saved = readPreference(preferenceKey);
   const savedSort = headerSort(saved?.sort);
   const root = node("section", "", "project-catalog"),
     toolbar = node("div", "", "ui-directory-toolbar"),
@@ -239,19 +237,14 @@ export function projectCatalog(ctx, projects, create, account) {
   function remember() {
     const columns = layout.settings();
     account.remember({ ...view.layout(), columns }, layout.customColumns);
-    try {
-      localStorage.setItem(
-        preferenceKey,
-        JSON.stringify({
-          q: search.value,
-          owner: owner.value,
-          category: filter.value,
-          sort: sort.value,
-          columns,
-          ...view.settings(),
-        }),
-      );
-    } catch {}
+    savePreference(preferenceKey, {
+      q: search.value,
+      owner: owner.value,
+      category: filter.value,
+      sort: sort.value,
+      columns,
+      ...view.settings(),
+    });
   }
   function open(project) {
     if (project.deletion_state) return showProjectDeletion(ctx, project);
