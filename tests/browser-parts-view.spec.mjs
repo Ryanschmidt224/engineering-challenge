@@ -128,7 +128,7 @@ test("Parts shares preview controls with Projects and saves its own view, image 
   await expect(pane).toBeFocused();
   await field(page, "Group by type").check();
   await page.goto("/project.html");
-  await expect(field(page, "Project view")).toHaveValue("details");
+  await expect(field(page, "Workspace view")).toHaveValue("details");
   await expect(field(page, "Group by category")).not.toBeChecked();
   await expect(thumbs).toBeChecked();
   await expect(pane).toBeChecked();

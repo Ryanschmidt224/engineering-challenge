@@ -39,7 +39,7 @@ test("a new notebook can create projects and development tests without assigning
   const { switchFeatures } = await setup({ request, context, baseURL }, true);
   await page.goto("/project.html");
   await expect(button(page, "New workspace")).toBeEnabled();
-  const filter = field(page, "Filter projects by owner");
+  const filter = field(page, "Filter workspaces by owner");
   await expect(filter).toHaveCount(0);
   await button(page, "Columns").click();
   const columns = page.getByRole("group", { name: "Show columns" });

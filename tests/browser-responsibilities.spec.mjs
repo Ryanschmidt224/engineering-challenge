@@ -199,7 +199,7 @@ test("transferring a project leaves even its outgoing owner's shared parts unche
   await assign(person("Ryan"));
   await open(page);
   await list(page, "Person").selectOption("all");
-  await button(page, "Projects").click();
+  await button(page, "Workspaces").click();
   await field(page, "Select P1001 Fixture build").check();
   await button(page, "Transfer selected").click();
   await list(page, "New owner").selectOption(person("Wes"));

@@ -136,21 +136,21 @@ export function projectCatalog(ctx, projects, create, account) {
     toolbar = node("div", "", "ui-directory-toolbar"),
     search = node("input", "", "ui-control"),
     visibility = select(
-      "Filter projects by status",
+      "Filter workspaces by status",
       [
-        ["active", "Active projects"],
-        ["archived", "Archived projects"],
+        ["active", "Active workspaces"],
+        ["archived", "Archived workspaces"],
       ],
       "active",
     ),
     owners = ownerChoices([...active, ...archived].map((p) => p.owner_name)),
     owner = select(
-      "Filter projects by owner",
+      "Filter workspaces by owner",
       [["", "All owners"], ...owners.map((v) => [v, v])],
       saved?.owner,
     ),
     filter = select(
-      "Filter projects by category",
+      "Filter workspaces by category",
       [
         ["", "All categories"],
         ...[...projectCategories, fallback].map((v) => [v, v]),
@@ -158,7 +158,7 @@ export function projectCatalog(ctx, projects, create, account) {
       saved?.category,
     ),
     sort = select(
-      "Project sort order",
+      "Workspace sort order",
       projectFields
         .filter(([key]) => team || key !== "owner_name")
         .flatMap(([key, label, asc, desc]) => {
@@ -183,10 +183,10 @@ export function projectCatalog(ctx, projects, create, account) {
     status = node("span", "", "muted"),
     footer = node("div", "", "project-catalog-footer"),
     view = catalogView({
-      label: "Project view",
+      label: "Workspace view",
       storageKey: "bs-engine-project-view",
       groupLabel: "Group by category",
-      previewLabel: "Project preview",
+      previewLabel: "Workspace preview",
       list,
       saved,
       remember,
@@ -208,7 +208,7 @@ export function projectCatalog(ctx, projects, create, account) {
   root.dataset.projectCatalog = "";
   search.type = "search";
   search.placeholder = "Search…";
-  search.setAttribute("aria-label", "Search projects");
+  search.setAttribute("aria-label", "Search workspaces");
   if (typeof saved?.q === "string") search.value = saved.q;
   sort.title = "Sort by";
   status.setAttribute("aria-live", "polite");
@@ -223,7 +223,7 @@ export function projectCatalog(ctx, projects, create, account) {
     view.controls,
   );
   const clear = button(
-    "Show all projects",
+    "Show all workspaces",
     () => {
       search.value = owner.value = filter.value = "";
       changed();
@@ -269,7 +269,7 @@ export function projectCatalog(ctx, projects, create, account) {
     heading.append(openButton(project, project.name));
     number.setAttribute(
       "aria-label",
-      "Open previewed project " + number.textContent,
+      "Open previewed workspace " + number.textContent,
     );
     details.append(
       heading,
@@ -279,7 +279,7 @@ export function projectCatalog(ctx, projects, create, account) {
     if (summary(project)) details.append(node("p", summary(project)));
     details.append(
       button(
-        project.deletion_state ? "Review deletion" : "Open project",
+        project.deletion_state ? "Review deletion" : "Open workspace",
         () => open(project),
         { variant: "primary" },
       ),
@@ -416,12 +416,12 @@ export function projectCatalog(ctx, projects, create, account) {
     list.replaceChildren();
     clear.hidden = !(terms.length || (team && owner.value) || filter.value);
     clear.textContent = showingArchive
-      ? "Show all archived projects"
-      : "Show all projects";
+      ? "Show all archived workspaces"
+      : "Show all workspaces";
     const count = (rows) =>
       qty.format(rows.reduce((n, p) => n + p.part_qty, 0)) + " parts";
     status.textContent = [
-      results.length + " of " + visible.length + " projects",
+      results.length + " of " + visible.length + " workspaces",
       count(results),
       bytes(results.reduce((n, p) => n + p.size_bytes, 0)),
     ].join(" · ");
@@ -430,10 +430,10 @@ export function projectCatalog(ctx, projects, create, account) {
         node(
           "p",
           visible.length
-            ? "No projects match your search or filters."
+            ? "No workspaces match your search or filters."
             : archived.length
-              ? "No active projects. Select Archived projects to restore one."
-              : "No projects yet.",
+              ? "No active workspaces. Select Archived workspaces to restore one."
+              : "No workspaces yet.",
           "muted",
         ),
       );
@@ -460,7 +460,7 @@ export function projectCatalog(ctx, projects, create, account) {
             name +
               " · " +
               rows.length +
-              (rows.length === 1 ? " project · " : " projects · ") +
+              (rows.length === 1 ? " workspace · " : " workspaces · ") +
               count(rows),
           );
           heading.append(fold);

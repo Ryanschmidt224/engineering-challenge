@@ -15,7 +15,7 @@ export const workTitles = {
 // questions even when the same person owns the part and the current task.
 const engineeringHelp = {
   admin: "Work that needs action",
-  responsibilities: "Parts, projects and operations you own",
+  responsibilities: "Parts, workspaces and operations you own",
   inbox: "Questions, change requests and revision reviews",
 };
 

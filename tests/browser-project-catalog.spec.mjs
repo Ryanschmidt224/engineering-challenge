@@ -53,8 +53,8 @@ test("project directory previews, groups and filters saved categories while keep
   await page.goto("/project.html");
   const panel = page.locator("[data-project-catalog]");
   const table = panel.getByRole("table", { name: "Assembly workspaces" });
-  const preview = panel.getByLabel("Project preview");
-  const filter = panel.getByLabel("Filter projects by category");
+  const preview = panel.getByLabel("Workspace preview");
+  const filter = panel.getByLabel("Filter workspaces by category");
   const thumbnails = panel.getByLabel("Thumbnails");
   const rows = table.locator("tbody tr.ui-project-card");
   const byTitle = (title) =>
@@ -62,15 +62,15 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(table.getByRole("columnheader")).toHaveText(defaults);
   const numbers = rows.locator("td:first-child");
   const numberHeader = table.getByRole("columnheader").first();
-  const view = panel.getByLabel("Project view");
+  const view = panel.getByLabel("Workspace view");
   const pane = panel.getByRole("checkbox", { name: "Preview pane" });
   await expect(pane).toBeChecked();
   const controls = [
     byTitle("New workspace"),
-    panel.getByLabel("Search projects"),
+    panel.getByLabel("Search workspaces"),
     filter,
-    panel.getByLabel("Filter projects by owner"),
-    panel.getByLabel("Project sort order"),
+    panel.getByLabel("Filter workspaces by owner"),
+    panel.getByLabel("Workspace sort order"),
     byTitle("Columns"),
     view,
     panel.getByLabel("Group by category"),
@@ -105,7 +105,7 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(numberHeader).toHaveAttribute("aria-sort", "descending");
   await expect(numbers).toHaveText(["P1003", "P1002", "P1001"]);
   await page.reload();
-  await expect(panel.getByLabel("Project sort order")).toHaveValue(
+  await expect(panel.getByLabel("Workspace sort order")).toHaveValue(
     "number_desc",
   );
   await expect(numbers).toHaveText(["P1003", "P1002", "P1001"]);
@@ -171,9 +171,9 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(pane).not.toBeChecked();
   await expect(table.locator(".project-row-photo")).toHaveCount(0);
   await expect(preview).toBeHidden();
-  await byTitle("Show all projects").click();
+  await byTitle("Show all workspaces").click();
   await panel.getByLabel("Group by category").check();
-  const group = byTitle("Simple Stuff · 1 project · 2 parts");
+  const group = byTitle("Simple Stuff · 1 workspace · 2 parts");
   await group.click();
   await expect(rows).toHaveCount(2);
   await group.click();
@@ -252,7 +252,7 @@ test("Projects reorders and resizes fields without sorting and keeps widths with
   await category.press("Alt+ArrowLeft");
   const order = ["Category", "Project number", "Project", ...defaults.slice(3)];
   await expect(headers).toHaveText(order);
-  await expect(page.getByLabel("Project sort order")).toHaveValue(
+  await expect(page.getByLabel("Workspace sort order")).toHaveValue(
     "modified_desc",
   );
   await page.reload();
@@ -298,7 +298,7 @@ test("Projects keeps the drop marker and moved column clear of the preview", asy
   await page.setViewportSize({ width: 1110, height: 840 });
   await page.goto("/project.html");
   const table = page.getByRole("table", { name: "Assembly workspaces" });
-  await expect(page.getByLabel("Project preview")).toBeVisible();
+  await expect(page.getByLabel("Workspace preview")).toBeVisible();
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   const options = page.getByRole("group", { name: "Show columns" });
   for (const name of ["Owner", "Part prefix", "Description"])
@@ -353,7 +353,7 @@ test("Projects keeps the last divider accessible when resizing beside the previe
     name: "Resize Project column",
   });
   const last = table.getByRole("separator", { name: "Resize Part qty column" });
-  await expect(page.getByLabel("Project preview")).toBeVisible();
+  await expect(page.getByLabel("Workspace preview")).toBeVisible();
   async function dragRight(divider) {
     const box = await divider.boundingBox();
     const x = box.x + box.width / 2,
@@ -383,7 +383,7 @@ test("Projects keeps a usable link across views and stores its fields separately
   await page.goto("/project.html");
   const panel = page.locator("[data-project-catalog]");
   const table = panel.getByRole("table", { name: "Assembly workspaces" });
-  const view = panel.getByLabel("Project view");
+  const view = panel.getByLabel("Workspace view");
   const options = panel.getByRole("group", { name: "Show columns" });
   const field = (name) => options.getByRole("checkbox", { name, exact: true });
   const columns = panel.getByRole("button", { name: "Columns", exact: true });

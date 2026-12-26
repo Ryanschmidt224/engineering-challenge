@@ -249,7 +249,7 @@ async function promote(ctx) {
   const id = ctx.projectId;
   if (
     !(await window.BSDialogs.confirm(
-      "Return this test to the main Projects list? All records and its project number are retained.",
+      "Return this test to the assembly workspaces list? All records and its project number are retained.",
       { title: "Make standalone project", confirmLabel: "Make standalone" },
     ))
   )

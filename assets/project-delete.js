@@ -101,7 +101,7 @@ export function showProjectDeletion(ctx, project) {
       cancel.textContent = "Close";
       if (problem.status === 409)
         error.append(
-          button("Return to Projects", () => {
+          button("Return to workspaces", () => {
             dialog.close();
             void ctx.navigate();
           }),

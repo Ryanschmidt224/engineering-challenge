@@ -22,7 +22,7 @@ import {
 } from "./responsibilities-detail.js";
 
 const { button } = window.BSUI;
-const kinds = { part: "Parts", project: "Projects", operation: "Operations" };
+const kinds = { part: "Parts", project: "Workspaces", operation: "Operations" };
 const endpoint = "/api/project-engine/responsibilities";
 const compare = new Intl.Collator(undefined, {
   numeric: true,
@@ -133,7 +133,7 @@ export async function showResponsibilities(main) {
       person.add(new Option(p.name + (p.archived ? " (archived)" : ""), p.id));
     person.value = ownerId;
     if (!person.value) person.value = "all";
-    project.replaceChildren(new Option("All projects", ""));
+    project.replaceChildren(new Option("All workspaces", ""));
     for (const p of data.records
       .filter((r) => r.kind === "project")
       .sort((a, b) => compare(a.number, b.number)))
@@ -153,7 +153,7 @@ export async function showResponsibilities(main) {
   }
   headingPerson(heading, person);
   filters.append(
-    control("Project", project),
+    control("Workspace", project),
     control("Flags", flags),
     control("Search responsibilities", search),
     clear,

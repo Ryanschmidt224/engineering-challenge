@@ -15,7 +15,7 @@ for(const width of [390,1440])test('permanent project numbers distinguish identi
  await editor.getByLabel('Workspace name',{exact:true}).fill('USB-C supply');await editor.getByRole('button',{name:'Create workspace',exact:true}).click();await warning.getByRole('button',{name:'Keep same name',exact:true}).click();
  await expect(page.getByRole('heading',{name:'P1002 — USB-C supply',exact:true})).toBeVisible();const second=new URL(page.url()).searchParams.get('project');expect(second).not.toBe(first);
  await page.getByRole('button',{name:'All workspaces',exact:true}).click();const firstCard=page.getByRole('button',{name:'Open P1001 — USB-C supply',exact:true}),secondCard=page.getByRole('button',{name:'Open P1002 — USB-C supply',exact:true});await expect(firstCard).toBeVisible();await expect(secondCard).toBeVisible();
- await page.getByLabel('Search projects',{exact:true}).fill('P1002');await expect(firstCard).toHaveCount(0);await expect(secondCard).toBeVisible();await secondCard.click();
+ await page.getByLabel('Search workspaces',{exact:true}).fill('P1002');await expect(firstCard).toHaveCount(0);await expect(secondCard).toBeVisible();await secondCard.click();
  await openProjectNavigation(page);
  await page.getByRole('button',{name:'Workspace settings',exact:true}).click();await expect(page.locator('[data-project-content]')).toContainText('Project number: P1002');await page.getByLabel('Workspace name',{exact:true}).fill('Different supply');await page.getByRole('button',{name:'Save settings',exact:true}).click();
  await openProjectNavigation(page);

@@ -130,7 +130,7 @@ export function recordDetails(row, { transfer, save, drafts }) {
   if (row.needsReview) area.append(node("strong", row.reviewReason));
   if (row.parentId) {
     const relation =
-      row.kind === "operation" ? "Part owner" : "Parent project owner";
+      row.kind === "operation" ? "Part owner" : "Parent workspace owner";
     area.append(
       node("p", relation + " · " + (row.parentOwnerName || "Unassigned")),
     );

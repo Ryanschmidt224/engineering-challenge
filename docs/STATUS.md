@@ -18,7 +18,7 @@ Direct Work Orders links start the queue and layout reads alongside settings. Th
 
 **[Assembly manufacturing and traceability](INVENTORY.md#build-an-assembly)** uses the existing work orders and inventory ledger. Release an assembly from Parts, issue components from My Work or Materials and record inspection when receiving accepted units. Search **Work Orders → Traceability** for component lots, finished serials and affected parent builds. The rollout keeps existing feature settings, orders and stock quantities unchanged.
 
-**[Simple Mode](INVENTORY.md#simple-mode)** starts new workspaces with Parts, Projects and Knowledge. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
+**[Simple Mode](INVENTORY.md#simple-mode)** starts new accounts with Parts and Knowledge. Assembly workspaces open from Parts. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
 
 **[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
 
@@ -44,7 +44,7 @@ Item numbers and names in Parts, part numbers linked from lessons, Open part in 
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-The main navigation follows Orders, Parts, Projects, Work Orders and Knowledge when production is enabled. Parts holds All items and Workshop. Qty is on hand. Where used shows project requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
+The main navigation includes Orders, Parts, Work Orders and Knowledge when production is enabled. With team features enabled, My Work opens from Work Orders or appears in the main menu when production is off. Parts includes All parts and Catalog. Qty is on hand. Where used shows build requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 

@@ -47,7 +47,7 @@ test("archive and restore from settings protect drafts and keep development test
       ),
     ).toBeVisible();
   };
-  const status = page.getByLabel("Filter projects by status");
+  const status = page.getByLabel("Filter workspaces by status");
   const projects = page.getByRole("table", {
     name: "Assembly workspaces",
     exact: true,
