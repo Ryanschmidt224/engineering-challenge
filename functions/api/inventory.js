@@ -1,4 +1,6 @@
+import { privateJson as json } from "./http.js";
 import { orderDependencies } from "./inventory-features.js";
+import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { startTracking } from "./track-parts.js";
 import { changeCustomerOrder } from "./customer-orders.js";
 import { purchaseNeeds } from "./purchase-replenishment.js";
@@ -39,14 +41,6 @@ import {
 } from "../../assets/work-order-stock.js";
 import { applyWorkOrder } from "./work-orders.js";
 
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 const fail = (status, message) => {
   throw Object.assign(Error(message), { status });
 };
@@ -243,7 +237,12 @@ export async function orderTasks(db, identity, state) {
       };
     });
 }
-async function change(db, identity, body, fromTasks = false) {
+async function change(
+  db,
+  identity,
+  body,
+  { fromTasks = false, projectReady } = {},
+) {
   const team = { ...identity.directory, actorName: memberName(identity) };
   if (fromTasks && !["place", "receive"].includes(body.action))
     fail(403, "Only ordering or receiving is available here.");
@@ -269,6 +268,7 @@ async function change(db, identity, body, fromTasks = false) {
           state,
           command.item,
           revisions,
+          projectReady,
         );
       if (
         command.action === "releaseWorkOrder" &&
@@ -554,7 +554,7 @@ export async function advanceOrderTask(db, identity, body) {
     command.lines = lines ?? [];
     command.note = note ?? "";
   }
-  const { revision } = await change(db, identity, command, true);
+  const { revision } = await change(db, identity, command, { fromTasks: true });
   return { revision, next: "" };
 }
 export async function handleInventory(request, env) {
@@ -568,6 +568,10 @@ export async function handleInventory(request, env) {
     if (!identity?.admin) return json({ error: "Owner sign-in required" }, 401);
     const db = env.WORKSHOP_DB,
       ownerId = identity.ownerId;
+    // Only share the schema check inside this request. The source, reorder
+    // validation and response each read their own current project data.
+    let readiness;
+    const projectReady = () => (readiness ??= projectEngineSchemaReady(db));
     const params = url.searchParams,
       brief = request.method === "GET" && params.get("view") === "stock";
     let source, result;
@@ -587,7 +591,7 @@ export async function handleInventory(request, env) {
         fail(400, "Use a valid inventory request.");
       if (body.action === "setManufacturingOwners")
         identity.refreshPeople = () => readDirectory(env, ownerId);
-      result = await change(db, identity, body);
+      result = await change(db, identity, body, { projectReady });
     } else if (
       !workflow &&
       (params.has("partId") ||
@@ -595,13 +599,18 @@ export async function handleInventory(request, env) {
         params.has("item") ||
         params.has("product"))
     ) {
-      source = await inventorySource(db, ownerId, {
-        partId: params.get("partId") || "",
-        projectId: params.get("project") || "",
-        itemId: params.get("item") || "",
-        productId: params.get("product") || "",
-        unit: params.get("unit") || "",
-      });
+      source = await inventorySource(
+        db,
+        ownerId,
+        {
+          partId: params.get("partId") || "",
+          projectId: params.get("project") || "",
+          itemId: params.get("item") || "",
+          productId: params.get("product") || "",
+          unit: params.get("unit") || "",
+        },
+        { projectReady },
+      );
     }
     const data = await loadInventory(
       db,
@@ -609,7 +618,14 @@ export async function handleInventory(request, env) {
       brief ? "stock" : workflow ? "workflow" : "all",
     );
     if (!brief) {
-      await resolveProductionStock(db, ownerId, data, source);
+      await resolveProductionStock(
+        db,
+        ownerId,
+        data,
+        source,
+        undefined,
+        projectReady,
+      );
       await decorateWork(db, ownerId, data);
     }
     if (request.method === "GET" && params.get("view") === "planning")

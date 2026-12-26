@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import {
   appendDetailFields,
@@ -16,7 +17,6 @@ import {
 } from "./project-attention.js";
 const openDetails = new Set();
 const detailDrafts = new WeakMap();
-const button = (...args) => window.BSUI.button(...args);
 const write = (ctx, data, token) =>
   ctx.client.write(ctx.projectId, "/overview", "PATCH", data, token);
 const view = (title, rows) => {

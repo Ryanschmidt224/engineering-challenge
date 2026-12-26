@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
@@ -49,16 +50,7 @@ async function setup({ request, context, origin }) {
       expectedRevision: project.revision,
       details: { name: part, fields: { supply: "made" } },
     });
-    await write(
-      base + "/items/" + item.itemId + "/manufacturing",
-      {
-        operationId: crypto.randomUUID(),
-        expectedRevision: item.revision,
-        occurrenceId: item.occurrenceId,
-        plan: { operations, builds: [], quantity: null, rate: null },
-      },
-      "PATCH",
-    );
+    await seedBrowserBuild(api, origin, projectId, item.itemId, operations);
     return { ...item, projectId, base };
   };
   const { addedId, people } = await team("add", undefined, {

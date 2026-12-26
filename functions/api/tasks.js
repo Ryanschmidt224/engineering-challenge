@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import { materialReadiness } from "../../assets/work-order-stock.js";
 import { taskSetup } from "./task-setup.js";
 import {
@@ -44,14 +45,6 @@ import {
   uuid,
 } from "./project-state.js";
 
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 const fail = (status, message) => {
   throw Object.assign(Error(message), { status });
 };

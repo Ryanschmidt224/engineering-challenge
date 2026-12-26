@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { dataTable } from "./data-table.js";
 import { node, field } from "./workshop-ui.js";
@@ -19,7 +20,6 @@ import { getTeam } from "./team-client.js";
 import { departmentNames } from "./manufacturing/departments.js";
 import { projectNameConfirmation } from "./project-name-confirmation.js";
 
-const button = (...args) => window.BSUI.button(...args);
 const open = (ctx, id, view = "development") => ctx.navigate(id, null, view);
 const link = (ctx, id, name) => {
   const a = node("a", name);

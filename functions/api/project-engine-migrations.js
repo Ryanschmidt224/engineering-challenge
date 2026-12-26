@@ -204,9 +204,21 @@ const migrations=[{version:1,statements:[
 export const PROJECT_ENGINE_SCHEMA_VERSION=migrations.at(-1).version;
 // Read-only consumers never bootstrap/upgrade engineering storage. Do not cache
 // false: the normal owner engine entry may initialize it later in this isolate.
-export async function projectEngineSchemaReady(db){
- if(!db||!await db.prepare("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='project_engine_migrations'").first())return false;
- const current=await db.prepare("SELECT COUNT(*) AS count,MAX(version) AS version FROM project_engine_migrations").first();return current?.count===migrations.length&&current.version===PROJECT_ENGINE_SCHEMA_VERSION;
+export async function projectEngineSchemaReady(db) {
+  if (!db) return false;
+  try {
+    const current = await db.prepare(
+      `SELECT COUNT(*) AS count, MAX(version) AS version FROM project_engine_migrations
+       WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_engine_migrations')`,
+    ).first();
+    return current?.count === migrations.length && current.version === PROJECT_ENGINE_SCHEMA_VERSION;
+  } catch (error) {
+    // SQLite resolves table names before the WHERE clause. Only the absent
+    // migration table means a new installation. Propagate other D1 errors.
+    const missing = /no such table: (?:main\.)?project_engine_migrations\b/i;
+    if (missing.test(error.message) || missing.test(error.cause?.message)) return false;
+    throw error;
+  }
 }
 // Database I/O stays within its request. The atomic migration ledger resolves
 // concurrent setup; never share a pending promise between Worker requests.

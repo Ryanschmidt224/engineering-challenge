@@ -167,18 +167,6 @@
   background: var(--color-header);
   border-block: 1px solid var(--mfg-line);
 }
-.wo-picker:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.87rem;
-  white-space: nowrap;
-}
-[data-section="manufacturing"] .wo-picker select {
-  width: auto;
-  max-width: 12rem;
-  font-weight: 600;
-}
 .wo-dialog-host .mfg-read-cell {
   white-space: pre-wrap;
 }
@@ -191,13 +179,6 @@
   }
   .wo-dialog-host .mfg-caption {
     flex-wrap: wrap;
-  }
-  .wo-dialog-host .wo-picker:not([hidden]) {
-    flex: 1;
-  }
-  .wo-dialog-host .mfg-caption:has(.wo-picker:not([hidden])) strong {
-    order: 1;
-    flex: 1 0 100%;
   }
 }
 

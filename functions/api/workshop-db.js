@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import {
   catalogDeletePreview,
   deleteUnusedCatalogItem,
@@ -16,14 +17,6 @@ import {
 import { isAdmin } from "./auth.js";
 import { projectSelectionUses } from "./project-selection-uses.js";
 
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 const tables = {
   category: "workshop_categories",
   family: "workshop_families",

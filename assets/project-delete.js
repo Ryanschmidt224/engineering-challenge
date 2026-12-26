@@ -1,7 +1,7 @@
+import { button } from "./ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { projectLabel } from "./project-identity.js";
 import { node, field, actions } from "./workshop-ui.js";
-const button = (...args) => window.BSUI.button(...args);
 export function showProjectDeletion(ctx, project) {
   const dialog = ctx.dialog,
     form = node("form"),

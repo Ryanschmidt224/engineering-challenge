@@ -13,7 +13,11 @@ import { readDirectory } from "./team-directory.js";
 import { validateOperationSpecs } from "./operation-verification.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
-import { canonicalJSON, commitProjectCommand } from "./project-command.js";
+import {
+  canonicalJSON,
+  CommandConflict,
+  commitProjectCommand,
+} from "./project-command.js";
 import {
   itemContext,
   rows,
@@ -142,6 +146,15 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Use work orders for assembly manufacturing.");
   if (prior?.workOrders && !draft.workOrders)
     throw Error("This setup uses work orders. Reload before making changes.");
+  // A saved single build may still be finished or converted. A blank or
+  // completed plan must never put a new batch of tasks straight in the queue.
+  if (
+    !draft.workOrders &&
+    (!prior || (!hasOpenBuild(prior) && hasOpenBuild(draft)))
+  )
+    throw new CommandConflict(
+      "Reload this part and use Work Orders to start a new build, even for one piece.",
+    );
   let previous = prior;
   if (draft.workOrders && prior && !prior.workOrders) {
     const linked = managedOperations(
@@ -218,13 +231,15 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
   )
     return { ...(await unchangedProject(db, project, input)), ...result };
   return commitProjectCommand(db, input, (writer) => {
-    // Older clients can still save a single-build plan that immediately
-    // creates tasks. Do not let that bypass the approval gate on a released
-    // part, including when its owner releases while a pin is being edited.
+    // Keep the release guard on edits to an open legacy build, including
+    // when the original is released while a pin is being edited.
     if (
       !plan.workOrders &&
       plan.operations.some(
-        (op) => !prior?.operations.some((saved) => saved.id === op.id),
+        (op) =>
+          !prior.operations.some(
+            (saved) => saved.id === op.id && (!op.title || saved.title),
+          ),
       )
     )
       writer.require(

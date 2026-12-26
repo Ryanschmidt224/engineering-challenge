@@ -3,7 +3,7 @@ import { designLink, reviewLink } from "./job-design.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { hiddenAction, routeRequirement, stepLabel } from "./visibility.js";
-import { action, edit } from "./controls.js";
+import { action, edit, stamp } from "./controls.js";
 import { readControl } from "../part-page-mode.js";
 import { actionLabel, destination } from "./route-step.js";
 import { hasDestination } from "./template-model.js";
@@ -39,18 +39,13 @@ function link(name, path, newTab = false) {
 
 function history(batch) {
   const root = node("div", "", "route-history");
-  const date = (at) =>
-    new Date(at).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
   for (const event of [...batch.events].reverse()) {
     const row = node("div");
     const step = batch.steps.find((s) => s.id === event.stepId);
     row.append(
       bar(
         node("strong", hiddenAction(step?.kind) ? "Hidden step" : event.title),
-        node("span", event.actor + " · " + date(event.at)),
+        node("span", event.actor + " · " + stamp(event.at)),
       ),
       node(
         "small",
@@ -64,7 +59,7 @@ function history(batch) {
   root.append(
     bar(
       node("strong", "Started " + batch.lot),
-      node("span", date(batch.createdAt)),
+      node("span", stamp(batch.createdAt)),
     ),
   );
   return root;

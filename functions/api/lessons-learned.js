@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import { photoPreview } from "./photo-preview.js";
 import {
   catalogDeletePreview,
@@ -23,11 +24,6 @@ import {
   titleOf,
 } from "../../assets/lessons-model.js";
 
-const headers = {
-  "cache-control": "private, no-store",
-  "x-content-type-options": "nosniff",
-};
-const json = (data, status = 200) => Response.json(data, { status, headers });
 const conflict = () =>
   json(
     {

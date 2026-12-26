@@ -1,3 +1,4 @@
+import { section as createSection } from "../ui.js";
 import { setupInstructions } from "./setup-instructions.js";
 import { focusStepEditor } from "./step-editor.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -45,7 +46,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   // team controls off, edit the setup without exposing live handoffs.
   const run = features.production && features.team && !item.is_assembly;
   const setupOnly = !run || !!draft.plan.workOrders;
-  const section = window.BSUI.section({
+  const section = createSection({
     title: "Manufacturing",
     role: "manufacturing",
     open: draft.dirty || !!resume,

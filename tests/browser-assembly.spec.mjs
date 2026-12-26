@@ -330,7 +330,10 @@ test("Parts starts a new assembly setup and the work order records split compone
   await dialog
     .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
     .click();
-  await expect(dialog).toBeHidden();
+  // Finishing the job navigates back to the part. Wait for that return
+  // before starting a second navigation to Traceability.
+  await expect(page).toHaveURL(/project\.html\?.*show=manufacturing$/);
+  await expect(view).toBeAttached();
   const state = await f.read();
   expect(state.workOrders[0].trace.serials).toEqual(["AB-10", "AB-11"]);
   expect(state.items.find((row) => row.id === f.stockId)).toMatchObject({

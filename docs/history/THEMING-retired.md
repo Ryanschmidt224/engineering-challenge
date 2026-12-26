@@ -3,7 +3,7 @@
 # BuildingSchmidt color themes
 
 The active theme is **Studio Green**. Its palette is defined in
-[`assets/theme.css`](assets/theme.css), which loads **before** the four ordered component stylesheets:
+[`assets/theme.css`](../../assets/theme.css), which loads **before** the four ordered component stylesheets:
 `assets/site.css`, `assets/site-workspaces.css`, `assets/site-controls.css`,
 and `assets/site-polish.css`. Preserve this load order to retain the cascade.
 

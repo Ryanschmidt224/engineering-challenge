@@ -1,3 +1,4 @@
+import { smallButton as button, section } from "../ui.js";
 import { batchesAvailable } from "./display.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
@@ -19,8 +20,6 @@ const types = [
   ["checkbox", "Checkbox"],
   ["document", "Document"],
 ];
-const button = (label, run, variant = "quiet") =>
-  window.BSUI.button(label, run, { variant, small: true });
 const normalized = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
 const find = (items, title) =>
   items.find((item) => normalized(item.title) === normalized(title));
@@ -171,7 +170,7 @@ function fieldRow(field, index, list, edit) {
 // This editor owns an independent draft. Saving fields must not publish a
 // half-written project owner, tag, or workflow template on the same page.
 export function initOperationFields(parent, initial) {
-  const panel = window.BSUI.section({
+  const panel = section({
     title: "Operation fields",
     role: "operation-fields",
   });

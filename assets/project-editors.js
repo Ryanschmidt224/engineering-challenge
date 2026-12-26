@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import {
   detailsFor,
   definitionFields,
@@ -50,7 +51,6 @@ export const buildFor = (occ) =>
     attention_note: occ.attention_note,
     hidden: !!occ.hidden,
   });
-const button = (...args) => window.BSUI.button(...args);
 export function editable(
   ctx,
   title,
@@ -128,6 +128,14 @@ export function editable(
   const guard = check ? guardAction(saveButton, fields, check) : null;
   if (guard)
     dialog.addEventListener("close", () => guard.dispose(), { once: true });
+  function handleError(problem) {
+    error.textContent = problem.message;
+    if (problem.status === 401 && ctx.signIn)
+      error.append(button("Log in again", () => ctx.signIn()));
+    reload.hidden = problem.status !== 409;
+    // Leave room above the action bar, including at fractional line heights.
+    (reload.hidden ? error : reload).scrollIntoView({ block: "center" });
+  }
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (busy || uploading || (guard && !guard.ready())) return;
@@ -154,10 +162,7 @@ export function editable(
       ctx.client.acknowledge?.(ctx.projectId);
       if (!mount) dialog.close();
     } catch (problem) {
-      error.textContent = problem.message;
-      if (problem.status === 401 && ctx.signIn)
-        error.append(button("Log in again", () => ctx.signIn()));
-      reload.hidden = problem.status !== 409;
+      handleError(problem);
     } finally {
       finishActivity();
       busy = false;
@@ -211,12 +216,7 @@ export function editable(
       saveButton.disabled = busy || uploading || (guard && !guard.ready());
       cancel.disabled = busy || uploading;
     },
-    handleError(problem) {
-      error.textContent = problem.message;
-      if (problem.status === 401 && ctx.signIn)
-        error.append(button("Log in again", () => ctx.signIn()));
-      reload.hidden = problem.status !== 409;
-    },
+    handleError,
   };
 }
 function changeRows(changes) {

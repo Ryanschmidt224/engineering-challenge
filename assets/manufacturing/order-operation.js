@@ -1,0 +1,253 @@
+import { routedTo } from "./departments.js";
+import { assignmentCell } from "./assignment.js";
+import { revisionLetter } from "../project-presentation.js";
+import { featureVisibility } from "../feature-visibility.js";
+import { fileLink } from "../project-information.js";
+import { node } from "../workshop-ui.js";
+import { action, cell, edit, field, stamp } from "./controls.js";
+import { operationNotes } from "./part-notes.js";
+import { assemblyLink, traceLabel } from "./assembly-fields.js";
+import { setupInstructions } from "./setup-instructions.js";
+import { resolveEntry } from "./workflow.js";
+
+export const member = (team, op) =>
+  resolveEntry(team.people, op.assigneeId, op.assignee);
+export const source = (team, op) =>
+  resolveEntry(team.vendors, op.vendorId, op.vendor);
+
+function property(parent, label, value) {
+  const row = node("div", "", "mfg-property");
+  row.append(
+    node("span", label),
+    value instanceof Node ? value : node("span", value || "—", "mfg-note-text"),
+  );
+  parent.append(row);
+}
+
+function specifications(parent, ctx, specs, order) {
+  if (!specs?.fields.length) return;
+  const fields = specs.fields.filter(
+    (f) => f.seeDrawing || f.value || f.required,
+  );
+  if (!fields.length) return;
+  const files = order.releaseId
+    ? order.releaseFiles
+    : ctx.client.state.files || [];
+  parent.append(node("strong", "Specifications", "wo-subheading"));
+  for (const f of fields) {
+    let value = f.value;
+    if (f.seeDrawing) value = "See Drawing";
+    else if (f.type === "document" && value) {
+      const file = files.find((row) => row.id === value);
+      value = file
+        ? fileLink(
+            order.releaseId ? { projectId: order.releaseProjectId } : ctx,
+            file,
+          )
+        : "Drawing unavailable";
+    } else if (f.type === "checkbox" && value)
+      value = value === "yes" ? "Yes" : "No";
+    property(parent, f.label, value || "Required");
+  }
+  if (specs.verified)
+    property(
+      parent,
+      "Verified at setup",
+      specs.verified.by + " · " + stamp(specs.verified.at),
+    );
+}
+
+// Purchasing changes stay staged until the buyer confirms the vendor.
+export function operationPage({
+  showCost,
+  active,
+  sheet,
+  ctx,
+  order,
+  op,
+  state,
+  editable,
+  linked,
+  phase,
+  shared,
+  bindNote,
+  advance,
+  blocked,
+  onChange,
+  cancel,
+}) {
+  const outside = op.source === "outside";
+  const locked = !editable || linked || op.progress;
+  const person = member(state.team, op);
+  const vendor = outside && source(state.team, op);
+  const table = node("div", "", "wo-values");
+  if (order.assembly && featureVisibility().inventory) {
+    const link = assemblyLink(order);
+    link.target = "_blank";
+    link.rel = "noopener";
+    property(table, "Assembly", link);
+    if (order.trace) property(table, "Finished", traceLabel(order.trace));
+  }
+  if (op.instructionLevel) {
+    const versions = ["Instructions " + revisionLetter(op.instructionLevel)];
+    if (op.toolingLevel)
+      versions.push("Tooling " + revisionLetter(op.toolingLevel));
+    property(table, "Approved setup", versions.join(" · "));
+  }
+  if (order.originalPart)
+    property(
+      table,
+      "Starting part",
+      order.originalPart.partNumber +
+        " Rev " +
+        revisionLetter(order.originalPart.revision) +
+        " × " +
+        order.quantity +
+        " " +
+        order.unit,
+    );
+  const draft = { ...op };
+  let vendorText;
+  function track() {
+    const changed = {};
+    if (
+      draft.assigneeId !== op.assigneeId ||
+      draft.assignee !== op.assignee ||
+      draft.department !== op.department
+    ) {
+      changed.assigneeId = draft.assigneeId || "";
+      changed.department = draft.department || "";
+    }
+    if (
+      vendorText !== undefined ||
+      draft.vendorId !== op.vendorId ||
+      draft.vendor !== op.vendor
+    ) {
+      changed.vendorId = vendorText === undefined ? draft.vendorId || "" : "";
+      if (!changed.vendorId) changed.vendor = vendorText ?? draft.vendor ?? "";
+    }
+    onChange(changed);
+  }
+  if (showCost) {
+    for (const [key, label] of [
+      ["minutes", "Actual minutes"],
+      ["actualCost", "Actual cost"],
+    ]) {
+      const control =
+        editable && field(label, op[key], null, { kind: "number" });
+      if (control) {
+        control.max = "1000000000";
+        if (key === "actualCost") {
+          control.placeholder = "$";
+          control.step = "0.01";
+        }
+      }
+      const value =
+        op[key] == null
+          ? ""
+          : key === "minutes"
+            ? String(op[key])
+            : "$" + op[key].toFixed(2);
+      if (!control) property(table, label, value || "—");
+      else {
+        const display = cell(label, control, value || "—");
+        bindNote(
+          op.id,
+          { input: control, reading: display.querySelector(".mfg-read-cell") },
+          key,
+        );
+        property(table, label, display);
+      }
+    }
+
+    sheet.append(table);
+    return;
+  }
+  const { team, purchasing } = featureVisibility();
+  const directory = {
+    choices: (kind) => state.team[kind].filter((entry) => !entry.archived),
+    current: (kind, entry) =>
+      kind === "people" ? member(state.team, entry) : source(state.team, entry),
+  };
+  function assign(label, kind, value) {
+    if (locked) return property(table, label, value);
+    const panel = edit(node("div", "", "mfg-picker"));
+    const control = assignmentCell(directory, draft, kind, track, {
+      panel,
+      steps: order.operations,
+      preview:
+        kind === "vendors"
+          ? (text) => {
+              vendorText = text;
+              track();
+            }
+          : undefined,
+    });
+    property(table, label, control);
+    table.append(panel);
+  }
+  if (team && op.id !== active?.id)
+    assign("Assigned to", "people", routedTo(op, person));
+  if (outside) {
+    if (purchasing)
+      assign("Vendor", "vendors", vendor?.name || op.vendor || "Unassigned");
+    const status = node("div", "", "wo-inline");
+    if (linked && !purchasing)
+      status.append(
+        node("span", linked.label === "Received" ? phase.label : "On hold"),
+      );
+    else if (linked)
+      status.append(
+        action(linked.number + " · " + linked.label, linked.open, {
+          read: true,
+        }),
+      );
+    else {
+      status.append(
+        node(
+          "span",
+          order.cancelledAt && !op.progress ? "Cancelled" : phase.label,
+        ),
+      );
+      if (editable && ["order", "receive"].includes(phase.action)) {
+        const manual = action(
+          phase.action === "order" ? "Mark ordered" : "Mark received",
+          () => advance(phase.action),
+        );
+        manual.disabled = !!blocked;
+        manual.title = blocked;
+        status.append(manual);
+      }
+    }
+    property(table, "Order", status);
+  }
+  table.append(operationNotes(op, { shared, editable, bindNote }));
+  sheet.append(table);
+  if (op.details.length || op.setups?.length)
+    sheet.append(
+      setupInstructions({
+        inline: true,
+        operations: [op],
+        templates: order.templates,
+        scope: "order:" + order.id,
+        projectId: order.releaseProjectId || order.projectId,
+      }),
+    );
+  specifications(sheet, ctx, op.specs, order);
+  for (const event of op.progress?.events || []) {
+    property(
+      sheet,
+      event.stage[0].toUpperCase() + event.stage.slice(1),
+      event.by + " · " + stamp(event.at),
+    );
+  }
+  if (
+    !order.completedAt &&
+    !order.cancelledAt &&
+    !order.revisionHold?.blocked
+  ) {
+    const actions = node("div", "", "wo-inline");
+    actions.append(action("Cancel work order", cancel));
+    sheet.append(actions);
+  }
+}

@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { sourceDisplayLabel } from "./project-sourcing.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { beginActivity } from "./activity-feedback.js";
@@ -10,7 +11,6 @@ import { revisionLetter } from "./project-presentation.js";
 import { projectTree } from "./project-tree-model.js";
 import { node, checkbox } from "./workshop-ui.js";
 
-const button = (...args) => window.BSUI.button(...args);
 const same = (a, b) =>
   !!a && !!b && a.itemId === b.itemId && a.projectId === b.projectId;
 const rev = (row) => revisionLetter(row.revision_level || 1);

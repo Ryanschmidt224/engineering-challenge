@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 
 const link = (page, name) => page.getByRole("link", { name, exact: true });
@@ -49,28 +50,15 @@ async function setup({ context, request, baseURL }) {
   });
   const path = project + "/items/" + item.itemId;
   const opId = crypto.randomUUID();
-  await write(
-    path + "/manufacturing",
+  await seedBrowserBuild(api, origin, initial.projectId, item.itemId, [
     {
-      occurrenceId: item.occurrenceId,
-      expectedRevision: item.revision,
-      plan: {
-        operations: [
-          {
-            id: opId,
-            title: "Mill",
-            source: "in-house",
-            assignee: "Wyatt",
-            details: [],
-          },
-        ],
-        builds: [],
-        quantity: null,
-        rate: null,
-      },
+      id: opId,
+      title: "Mill",
+      source: "in-house",
+      assignee: "Wyatt",
+      details: [],
     },
-    "PATCH",
-  );
+  ]);
   const endpoint = engine + "/responsibilities";
   const { records, people, revision } = await read(endpoint);
   const part = records.find((r) => r.kind === "part");

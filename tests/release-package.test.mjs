@@ -1,3 +1,4 @@
+import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { engineFixture } from "./helpers/project-engine.mjs";
@@ -303,7 +304,7 @@ test("legacy single-build operations must switch to work orders before releasing
     rate: null,
     quantity: 1,
   };
-  ok(await f.call(f.path + "/manufacturing", "PATCH", { plan }));
+  seedLegacyBuild(f, plan);
   await assert.rejects(f.read(), /Use work orders/);
 });
 

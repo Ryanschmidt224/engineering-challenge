@@ -1,3 +1,4 @@
+import { smallButton } from "../ui.js";
 import { node } from "../workshop-ui.js";
 import {
   renderChecklist,
@@ -9,7 +10,7 @@ import { stepEditor } from "./step-editor.js";
 import { MAX_DETAILS } from "./model.js";
 
 function button(label, fn, edit = false) {
-  const b = window.BSUI.button(label, fn, { variant: "quiet", small: true });
+  const b = smallButton(label, fn);
   if (edit) b.dataset.pageEdit = "";
   else b.dataset.pageRead = "";
   return b;

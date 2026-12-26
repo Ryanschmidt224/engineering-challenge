@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { changeHref, personName } from "./change-client.js";
 import { dataTable } from "./data-table.js";
 import { node } from "./workshop-ui.js";
@@ -6,7 +7,6 @@ const actions = { yes: "Yes", no: "No", progress: "In process" };
 const impacts = { unaffected: "Unaffected", affected: "Affected" };
 const guidance =
   "Yes means updated. No means reviewed with no update needed. Blank or In process holds release.";
-const button = (...args) => window.BSUI.button(...args);
 
 function choices(options, row, values, changed) {
   return Object.entries(options).map(([value, text]) => {

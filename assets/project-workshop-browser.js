@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { workshopCatalog } from "./project-workshop-catalog.js";
 import {
@@ -13,7 +14,6 @@ import { present } from "./family-model.js";
 import { libraryPlacement, reviewItemName } from "./project-library-choice.js";
 import { revisionLetter } from "./project-presentation.js";
 import { projectNumberFields } from "./project-number-fields.js";
-const button = (...args) => window.BSUI.button(...args);
 
 export function addWorkshopPart(
   ctx,

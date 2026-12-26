@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
 import { localEditor } from "./cad-helper-ui.js";
@@ -8,7 +9,6 @@ import {
 } from "./cad-link-model.js";
 import { fieldHelp } from "./project-item-fields.js";
 import { requestResult } from "./request-result.js";
-const button = (...args) => window.BSUI.button(...args);
 export function cadLinkEditor(root, draft, name, mode = "edit") {
   const prompt =
     mode === "local"

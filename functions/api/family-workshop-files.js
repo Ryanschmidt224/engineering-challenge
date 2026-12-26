@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import { photoPreview } from "./photo-preview.js";
 import { isCadFileName } from "../../assets/cad-link-model.js";
 import { isAdmin } from "./auth.js";
@@ -8,14 +9,6 @@ import { knowledgeSnapshot } from "./knowledge-archive.js";
 
 const prefix = "workshop-v2/files/",
   maxBytes = 10 * 1024 * 1024;
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 const ownerTables = {
   family: "workshop_families",
   product: "workshop_products",

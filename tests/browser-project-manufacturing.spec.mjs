@@ -1,3 +1,4 @@
+import { seedBrowserBuild } from "./helpers/legacy-build.mjs";
 import { test, expect } from "@playwright/test";
 
 const button = (scope, name) =>
@@ -45,29 +46,18 @@ async function setup(page, context, request) {
   });
   // Preserve the one-off build workflow for projects saved before work orders.
   async function singleBuild(...titles) {
-    const result = await context.request.patch(
-      base + "/items/" + made.itemId + "/manufacturing",
-      {
-        headers: { origin },
-        data: {
-          operationId: crypto.randomUUID(),
-          expectedRevision: purchased.revision,
-          occurrenceId: made.occurrenceId,
-          plan: {
-            operations: titles.map((title) => ({
-              id: crypto.randomUUID(),
-              title,
-              source: "in-house",
-              details: [],
-            })),
-            builds: [],
-            quantity: null,
-            rate: null,
-          },
-        },
-      },
+    await seedBrowserBuild(
+      context.request,
+      origin,
+      id,
+      made.itemId,
+      titles.map((title) => ({
+        id: crypto.randomUUID(),
+        title,
+        source: "in-house",
+        details: [],
+      })),
     );
-    expect(result.ok(), await result.text()).toBe(true);
   }
   const show = (part) =>
     page.goto(
@@ -617,39 +607,22 @@ test("an outside operation keeps its legacy vendor separate and locks its route 
 }, testInfo) => {
   const f = await setup(page, context, request);
   const opId = crypto.randomUUID();
-  const result = await context.request.patch(
-    f.base + "/items/" + f.made.itemId + "/manufacturing",
+  await seedBrowserBuild(context.request, origin, f.id, f.made.itemId, [
     {
-      headers: { origin },
-      data: {
-        operationId: crypto.randomUUID(),
-        occurrenceId: f.made.occurrenceId,
-        expectedRevision: f.purchased.revision,
-        plan: {
-          operations: [
-            {
-              id: opId,
-              title: "Order material",
-              source: "outside",
-              vendor: "Phx heat treat",
-              details: [],
-            },
-            {
-              id: crypto.randomUUID(),
-              title: "Inspect",
-              source: "in-house",
-              assignee: "Robin",
-              details: [],
-            },
-          ],
-          builds: [],
-          quantity: null,
-          rate: null,
-        },
-      },
+      id: opId,
+      title: "Order material",
+      source: "outside",
+      vendor: "Phx heat treat",
+      details: [],
     },
-  );
-  expect(result.ok(), await result.text()).toBe(true);
+    {
+      id: crypto.randomUUID(),
+      title: "Inspect",
+      source: "in-house",
+      assignee: "Robin",
+      details: [],
+    },
+  ]);
   await page.setViewportSize({ width: 1200, height: 900 });
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');

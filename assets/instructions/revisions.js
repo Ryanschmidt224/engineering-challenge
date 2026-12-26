@@ -1,10 +1,10 @@
+import { button } from "../ui.js";
 import { beginActivity } from "../activity-feedback.js";
 import { linkedDeleteControl } from "../catalog-unused-delete.js";
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
 import { partHistoryPrompt } from "../project-part-history.js";
 import { savedPartView } from "../project-information.js";
-const button = (...args) => window.BSUI.button(...args);
 export function revisions(ctx, item, step) {
   const section = window.BSUI.section({
       title: "Instruction history",

@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import {
   destinationEditor,
   softwareSourceName,
@@ -18,7 +19,6 @@ import {
 import { readControl } from "./part-page-mode.js";
 import { field, node } from "./workshop-ui.js";
 
-const button = (...args) => window.BSUI.button(...args);
 const writeDetails = (ctx, item, data, revision) =>
   ctx.client.write(
     ctx.projectId,

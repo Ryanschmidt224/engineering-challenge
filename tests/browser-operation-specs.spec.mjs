@@ -220,6 +220,7 @@ test("legacy operation uses custom defaults only after an edit and keeps private
     {
       occurrenceId: f.occurrenceId,
       plan: {
+        workOrders: true,
         operations: [
           {
             id: crypto.randomUUID(),

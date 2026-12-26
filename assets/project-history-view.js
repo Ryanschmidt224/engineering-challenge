@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { reviewStatus } from "./operation-review.js";
 import { changeHref } from "./change-client.js";
@@ -35,7 +36,6 @@ import {
   historyScope,
   inHistoryScope,
 } from "./project-part-history.js";
-const button = (...args) => window.BSUI.button(...args);
 export const eventLabels = {
   ...recordLabels,
   instruction_revision: "Instruction history",

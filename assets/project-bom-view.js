@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { revisionLetter } from "./project-presentation.js";
 import { dataTable } from "./data-table.js";
 import { node } from "./workshop-ui.js";
@@ -16,7 +17,6 @@ import { bomPhotos } from "./project-bom-photos.js";
 import { partsToolbar, reservedNumbers } from "./project-parts-view.js";
 import { featureVisibility } from "./feature-visibility.js";
 
-const button = (...args) => window.BSUI.button(...args);
 function groupsFor(rows, grouping) {
   if (grouping !== "type") return [["", rows]];
   return [

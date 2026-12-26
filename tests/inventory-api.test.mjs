@@ -168,6 +168,48 @@ test("inventory state and command receipts are isolated by owner, and inventory 
     /unitCents|Owner only|onHand|1520/,
   );
 });
+test("Stock links and saves check project readiness once per request, including reorder validation", async (t) => {
+  const f = await setup(t);
+  const db = f.env.WORKSHOP_DB;
+  const projectId = id();
+  const project = "/api/project-engine/projects/" + projectId;
+  const call = async (path, body) =>
+    f.ok(await worker.fetch(req(path, f.owner, body), f.env));
+  const { revision } = await call(project, {
+    operationId: id(),
+    expectedRevision: null,
+    name: "Stock project",
+  });
+  const { itemId } = await call(project + "/items", {
+    operationId: id(),
+    expectedRevision: revision,
+    details: { name: "Side plate", fields: { supply: "made" } },
+  });
+  const query = "/api/inventory?project=" + projectId + "&item=" + itemId;
+  const { mock } = t.mock.method(db, "prepare");
+  const reads = (pattern) =>
+    mock.calls.filter((call) => pattern.test(call.arguments[0])).length;
+  const readiness = /FROM project_engine_migrations\b/;
+  const item = (await call(query)).source;
+  assert.equal(item.made, true);
+  assert.equal(reads(readiness), 1);
+  assert.equal(reads(/sqlite_master.*inventory_heads/), 1);
+  mock.resetCalls();
+  const saved = await f.write({
+    action: "saveItem",
+    item: { ...item, initialQuantity: 6, reorderQty: 4 },
+  });
+  assert.equal(saved.items.find((row) => row.id === saved.itemId).made, true);
+  assert.equal(reads(readiness), 1);
+  mock.resetCalls();
+  const queue = await call("/api/inventory?view=workflow");
+  assert.equal(reads(readiness), 1);
+  assert.equal(reads(/sqlite_master.*inventory_heads/), 1);
+  assert.equal(reads(/FROM inventory_records .*kind!='movements'/), 1);
+  assert.deepEqual(queue.movements, []);
+  assert.deepEqual(queue.items, saved.items);
+  assert.deepEqual((await f.read()).movements, saved.movements);
+});
 test("failed receipt rolls back the number, receipt, stock balances and ledger together and retries exactly once", async (t) => {
   const f = await setup(t);
   const data = f.command({

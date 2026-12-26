@@ -1,3 +1,4 @@
+import { privateJson } from "./http.js";
 import { workspaceFeatures } from "./workspace-features.js";
 import { accountUser } from "./accounts.js";
 import { readDirectory } from "./team-directory.js";
@@ -11,15 +12,8 @@ import {
 } from "./vendor-store.js";
 import { downloadDrawing, drawingCatalog } from "./vendor-files.js";
 
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
-    },
-  });
+const json = (data, status) =>
+  privateJson(data, status, { "referrer-policy": "no-referrer" });
 async function command(request) {
   const limit = 128 * 1024;
   if (

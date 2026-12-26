@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
 import { activity } from "./activity-feedback.js";
 import { linkedDeleteControl } from "./catalog-unused-delete.js";
@@ -14,7 +15,6 @@ import {
 
 // Project/part photo galleries and the part picture. Removing a photo hides it;
 // the stored file and its row are kept. Double-click a photo for full size.
-const button = (...args) => window.BSUI.button(...args);
 const SHOWN = /^image\/(jpeg|png|webp|gif|avif)$/;
 const fileOf = (ctx, row) =>
   ctx.client.state.files.find((file) => file.id === row.file_id);

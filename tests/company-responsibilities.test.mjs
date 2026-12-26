@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyManufacturing } from "../assets/manufacturing/model.js";
+import { newManufacturingSetup } from "../assets/manufacturing/model.js";
 import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
 import {
   loadDirectory,
@@ -58,7 +58,7 @@ test("a shared part and its operation can move together without changing either 
   };
   ok(
     await f.call("/items/" + part.itemId + "/manufacturing", "PATCH", {
-      plan: { ...emptyManufacturing(), operations: [operation] },
+      plan: { ...newManufacturingSetup(), operations: [operation] },
       occurrenceId: part.occurrenceId,
     }),
   );
@@ -349,7 +349,7 @@ test("issued operation evidence separates responsibility, operator, signer and t
     f
       .call(path + "/manufacturing", "PATCH", {
         occurrenceId: part.occurrenceId,
-        plan: { ...emptyManufacturing(), workOrders: true, operations: [op] },
+        plan: { ...newManufacturingSetup(), operations: [op] },
       })
       .then(ok);
   const release = async () => {

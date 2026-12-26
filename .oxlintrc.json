@@ -1,0 +1,9 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": { "no-undef": "error" },
+  "env": { "builtin": true },
+  "overrides": [
+    { "files": ["assets/**/*.js"], "env": { "browser": true } },
+    { "files": ["worker.js", "functions/**/*.js"], "env": { "worker": true } }
+  ]
+}

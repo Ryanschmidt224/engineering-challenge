@@ -29,6 +29,13 @@ Private application with an owner workspace and invite-only manufacturing tasks 
 
 Browser modules should declare dependencies and initialize explicitly. DOM helpers remain safe to import into pure model/export checks; importing a helper must not bootstrap the UI or require `window` before use. `window.BSUI` is the current UI-kit bridge; current photo/clipboard helpers are named ES-module exports, not a retired global service.
 
+## Shared controls and checks
+
+- Import buttons and sections from `assets/ui.js` in module code. It calls the shared kit when rendering. Classic scripts continue to use that kit directly.
+- The work order editor coordinates navigation and saves in `assets/manufacturing/work-order-dialog.js`. The summary, operation form and autosave queue live in `order-summary.js`, `order-operation.js` and `order-autosave.js` in the same directory.
+- Use `privateJson` from `functions/api/http.js` for private JSON responses. Preserve endpoint-specific policies such as the vendor portal’s referrer header and the sign-in route’s session headers.
+- `npm run check` starts with `check:names` for undefined names in browser and Worker code and `check:links` for local documentation file paths. The link check skips URL fragments and external destinations.
+
 ## Page loading
 
 - `npm run build:assets` creates the deployable `dist/` directory. Wrangler runs this automatically. Each HTML page has its own compiled module graph, shared chunks and on-demand imports. Edit source files only. Run `BS_BUILT_ASSETS=1 npm run test:browser` after building to exercise the compiled UI.

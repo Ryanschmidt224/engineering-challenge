@@ -1,3 +1,4 @@
+import { smallButton, section } from "../ui.js";
 import {
   websiteSettings,
   saveWebsiteSetting,
@@ -47,7 +48,7 @@ export function displayFields(width = window.innerWidth) {
 }
 
 export function initManufacturingDisplay(anchor, initial) {
-  const panel = window.BSUI.section({
+  const panel = section({
     title: "Manufacturing display",
     role: "manufacturing-display",
   });
@@ -60,13 +61,8 @@ export function initManufacturingDisplay(anchor, initial) {
     table = node("table"),
     footer = node("div", "", "of-toolbar"),
     status = node("span", "", "of-note"),
-    reset = window.BSUI.button(
-      "Restore field defaults",
-      () => change("manufacturingDisplay", null),
-      {
-        variant: "quiet",
-        small: true,
-      },
+    reset = smallButton("Restore field defaults", () =>
+      change("manufacturingDisplay", null),
     );
   batches.type = "checkbox";
   batches.onchange = () => change("manufacturingBatches", batches.checked);
