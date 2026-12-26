@@ -64,8 +64,19 @@ test("Parts shares preview controls with Projects and saves its own view, image 
   const separator = page.getByRole("separator", { name: "Preview width" });
   await expect(view).toHaveValue("details");
   await expect(view).toBeEnabled();
-  for (const width of [1440, 1600]) {
+  // A wide system font can wrap the view controls while the rail is open.
+  // Exercise both the installed default and the wider Linux fallback.
+  for (const [width, font] of [
+    [1440, ""],
+    [1440, "DejaVu Sans"],
+    [1600, ""],
+  ]) {
     await page.setViewportSize({ width, height: 940 });
+    await page
+      .locator(".items-panel .ui-directory-toolbar *")
+      .evaluateAll((controls, family) => {
+        for (const control of controls) control.style.fontFamily = family;
+      }, font);
     const controls = [
       button(page, "New item"),
       field(page, "Search items"),

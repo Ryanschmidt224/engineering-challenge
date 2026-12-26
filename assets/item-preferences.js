@@ -174,13 +174,10 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
           choicesById.set(item.owner.id, item.owner);
       for (const key of ["owner", "mfg"]) {
         const menu = find(key);
+        // Leave room for search and preview on desktops using wider system
+        // fonts. Each select keeps its full accessible owner label.
         menu.replaceChildren(
-          new Option(
-            key === "owner"
-              ? "All engineering owners"
-              : "All manufacturing owners",
-            "",
-          ),
+          new Option(key === "owner" ? "Eng. owners" : "Mfg. owners", ""),
           new Option("Unassigned", "unassigned"),
         );
         for (const p of choicesById.values())
