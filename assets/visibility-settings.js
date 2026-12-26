@@ -20,7 +20,7 @@ const fields = [
   [
     "showProduction",
     "Production management",
-    "Run work orders in My Work. Add inventory to manage customer and internal orders.",
+    "Manage operations and assignments in Work Orders. Add inventory to manage customer and internal orders.",
   ],
   [
     "automaticReplenishment",

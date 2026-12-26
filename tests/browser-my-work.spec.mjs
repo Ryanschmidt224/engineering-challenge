@@ -6,7 +6,7 @@ const base = "/api/project-engine";
 const person = (page) =>
   page.getByRole("combobox", { name: "Person", exact: true });
 const work = (page) =>
-  page.getByRole("navigation", { name: "My Work", exact: true });
+  page.getByRole("navigation", { name: "Work Orders", exact: true });
 const tab = (page, name) =>
   page.locator(".work-tabs").getByRole("link", { name, exact: true });
 const mode = (page, name) => page.getByRole("button", { name, exact: true });
@@ -85,10 +85,10 @@ async function setup({ context, request, baseURL }) {
 
 async function active(page, title) {
   await expect(
-    page.getByRole("heading", { level: 1, name: "My Work", exact: true }),
+    page.getByRole("heading", { level: 1, name: "Work Orders", exact: true }),
   ).toBeVisible();
-  await expect(work(page).getByRole("link")).toHaveCount(2);
-  if (title !== "Manufacturing") {
+  await expect(work(page).getByRole("link")).toHaveCount(6);
+  if (title !== "Operations") {
     await expect(tab(page, "Engineering")).toHaveAttribute(
       "aria-current",
       "page",
@@ -124,7 +124,7 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/tasks.html");
-  await active(page, "Manufacturing");
+  await active(page, "Operations");
   await person(page).fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
 

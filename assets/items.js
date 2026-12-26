@@ -248,7 +248,9 @@ async function loadParts(hint) {
     getInventory({ directory: true }).catch((problem) => ({ problem }));
   // Only the fresh library response decides which fields can be displayed.
   // A hint lets the directory request overlap the library and layout reads.
-  const pending = hint?.team || hint?.inventory ? readStock() : null;
+  const needsDirectory = (flags) =>
+    flags?.team || flags?.inventory || flags?.production;
+  const pending = needsDirectory(hint) ? readStock() : null;
   const result = await requestResult(
     endpoint,
     { cache: "no-store" },
@@ -261,8 +263,7 @@ async function loadParts(hint) {
     ...featureVisibility(),
     inventory: result.inventoryVisible !== false,
   };
-  const state =
-    visible.team || visible.inventory ? await (pending ?? readStock()) : null;
+  const state = needsDirectory(visible) ? await (pending ?? readStock()) : null;
   return { result, visible, state };
 }
 let loadId = 0;

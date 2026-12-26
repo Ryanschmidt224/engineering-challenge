@@ -1,6 +1,7 @@
 import { requestResult } from "./request-result.js";
 import { changeInventory } from "./inventory-client.js";
 import { stockLocations } from "./stock-locations.js";
+import { openOrderCounts } from "./work-order-stock.js";
 import { catalogOnly } from "./item-directory.js";
 import { featureVisibility } from "./feature-visibility.js";
 
@@ -18,8 +19,16 @@ export function attachItemContext(items, state, showTeam = true) {
     else if (productId) productAssignments.set(productId, personId);
   }
   const balances = new Map(state?.items.map((i) => [i.id, i]));
+  // Owner edits return the full ledger, including any jobs just released.
+  const counts =
+    state?.openOrderCounts ??
+    (state?.workOrders && openOrderCounts(state.workOrders));
   for (const item of items) {
     const owner = showTeam && item.partOwner;
+    item.openOrders =
+      counts && item.partId && item.kind === "part"
+        ? (counts[item.partId] ?? 0)
+        : null;
     // Inventory resolves a unique first placement to its numbered part.
     // Never copy an assignment across parts that share a Workshop listing.
     const assignment = !showTeam

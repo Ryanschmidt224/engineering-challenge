@@ -76,7 +76,6 @@ test("A fresh workspace rejects stale commands before initial setup and only add
     "Parts",
     "Projects",
     "Work Orders",
-    "My Work",
     "Knowledge",
   ]);
   await expect(page.locator("#person, #department")).toHaveCount(0);
@@ -162,7 +161,6 @@ test("Only core tabs are visible while a new page waits for its actual workspace
     "Parts",
     "Projects",
     "Work Orders",
-    "My Work",
     "Knowledge",
   ]);
 });

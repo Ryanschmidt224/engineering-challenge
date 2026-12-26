@@ -1,5 +1,9 @@
-import { departmentNames, departmentKey } from "./manufacturing/departments.js";
-import { workTabs } from "./work-tabs.js";
+import {
+  departmentNames,
+  departmentKey,
+  inDepartment,
+} from "./manufacturing/departments.js";
+import { workHeading, workTabs } from "./work-tabs.js";
 import { changeShortcuts, showChangeTasks } from "./tasks-changes.js";
 import { taskFilter } from "./task-routing.js";
 import { node } from "./workshop-ui.js";
@@ -237,6 +241,7 @@ function outcome(task, undo, next, receipt) {
 
 function showBoard(initial) {
   main.replaceChildren(byId("task-board").content.cloneNode(true));
+  main.querySelector("h1").textContent = workHeading();
   const person = taskFilter(byId("person"), changePerson),
     department = taskFilter(byId("department"), render),
     project = byId("project"),
@@ -418,8 +423,17 @@ function showBoard(initial) {
 
   function matches(task, text) {
     if (!matchesProject(task) || !matchesItem(task)) return false;
-    if (data.admin && !person.matches(task.assigneeId || "unassigned"))
-      return false;
+    if (data.admin && !person.matches(task.assigneeId || "unassigned")) {
+      // The Operations view includes the same unclaimed department work as Open.
+      if (
+        !task.canClaim ||
+        !inDepartment(
+          data.people.find((p) => p.id === personId()),
+          task.department,
+        )
+      )
+        return false;
+    }
     if (
       !department.matches(
         task.department ? "d:" + departmentKey(task.department) : "-",
@@ -478,9 +492,7 @@ function showBoard(initial) {
     document.title =
       (mine ? "(" + mine + ") " : "") +
       (data.admin
-        ? engineering
-          ? "Tasks · My Work"
-          : "Manufacturing · My Work"
+        ? (engineering ? "Tasks" : "Operations") + " · " + workHeading()
         : "My tasks") +
       " — Building Schmidt";
     const query = search.value.trim().toLocaleLowerCase();
@@ -870,7 +882,7 @@ async function start() {
     if (data.admin) initSiteHeader();
     else teamHeader("My Work");
     main.replaceChildren(
-      node("h1", "My Work"),
+      node("h1", workHeading()),
       node("p", "My Work is turned off for this workspace."),
     );
     if (data.admin) {
@@ -899,7 +911,7 @@ async function start() {
     } catch (error) {
       if (denied(error)) return location.replace("/tasks.html");
       main.replaceChildren(
-        node("h1", "My Work"),
+        node("h1", workHeading()),
         node(
           "p",
           view === "reviews"

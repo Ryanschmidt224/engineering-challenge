@@ -327,7 +327,7 @@ function releaseStatus({ state, features }, stockId) {
     if (routed.has(job.id)) continue;
     const params = new URLSearchParams({ workOrderId: job.id });
     if (features.team && op?.assigneeId) params.set("person", op.assigneeId);
-    box.append(link("My Work →", "/tasks.html?" + params));
+    box.append(link("View operation →", "/tasks.html?" + params));
   }
   const held = state.replenishment?.find(
     (row) => row.stockId === stockId && row.quantity > 0,

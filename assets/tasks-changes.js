@@ -13,6 +13,7 @@ import {
 } from "./change-queue.js";
 import {
   workTabs,
+  workHeading,
   headingPerson,
   inboxType,
   workPath as path,
@@ -175,7 +176,7 @@ function renderSection(label, rows, person, status) {
 
 function titleBar(control) {
   const heading = node("div", "", "tasks-heading");
-  heading.append(node("h1", "My Work"), control);
+  heading.append(node("h1", workHeading()), control);
   return heading;
 }
 
@@ -209,7 +210,8 @@ async function showQuestion(main, data, person, id, reviews) {
   shortcuts.render(person);
   const back = link("Back to questions", path("questions", person));
   const header = titleBar(back);
-  document.title = "Question for you · My Work — Building Schmidt";
+  document.title =
+    "Question for you · " + workHeading() + " — Building Schmidt";
   const { scope, record } = row;
   const onSave = async (body) => {
     await saveChange(scope, {

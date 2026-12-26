@@ -14,6 +14,7 @@ const widths = {
   where: 155,
   committed: 140,
   producing: 165,
+  openOrders: 170,
   bin: 140,
   manufacturer: 165,
   mpn: 160,

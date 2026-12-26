@@ -3,12 +3,13 @@ import { assemblyLink } from "./manufacturing/assembly-fields.js";
 import { canAssignOwner } from "./item-owners.js";
 import { shopSelection } from "./shop-selection.js";
 import { node } from "./workshop-ui.js";
-import { workPath } from "./work-tabs.js";
+import { orderPath, orderViews, taskViews, workPath } from "./work-tabs.js";
 import { manufacturingHref, partHref } from "./part-links.js";
 import { setupInstructions } from "./manufacturing/setup-instructions.js";
 import { designLabel, reviewLink } from "./manufacturing/job-design.js";
 import {
   departmentKey,
+  inDepartment,
   queued,
   routedTo,
 } from "./manufacturing/departments.js";
@@ -54,10 +55,20 @@ function remember(view, target, id) {
 export function renderManufacturing(host, context) {
   const { state, features } = context;
   const query = new URLSearchParams(location.search);
-  const jobs = state.workOrders.map((job) => jobRow(job, state, features));
-  const selected = jobs.find((row) => row.job.id === query.get("job"));
-  const open = jobs.filter((row) => !row.closed);
-  const done = jobs.filter((row) => row.closed);
+  const selected = state.workOrders.find((job) => job.id === query.get("job"));
+  const partId =
+    selected && selected.partId !== query.get("partId")
+      ? ""
+      : query.get("partId");
+  const jobs = state.workOrders
+    .filter((job) => !partId || job.partId === partId)
+    .map((job) => jobRow(job, state, features));
+  const assigned = assignmentFilter(
+    jobs,
+    features.team && state.team,
+    query,
+    selected,
+  );
   const pending = new Map(
     (features.automation ? state.replenishment : []).map((row) => [
       row.stockId,
@@ -76,6 +87,32 @@ export function renderManufacturing(host, context) {
   toolbar.append(tabs);
   root.append(toolbar, body);
   host.replaceChildren(root);
+  const taskLinks = new Map();
+  let clearPart;
+  function syncLinks() {
+    const rows = assigned.matches();
+    const closed = rows.filter((row) => row.closed).length;
+    const counts = {
+      open: rows.length - closed,
+      done: closed,
+      plan: plan.length,
+    };
+    for (const [key, tab] of views) {
+      tab.href = orderPath(key, assigned.person, partId);
+      if (tab.lastElementChild) tab.lastElementChild.textContent = counts[key];
+    }
+    const person = assigned.control?.value || "all";
+    const all = person.startsWith("department:") || person.startsWith("name:");
+    for (const [key, tab] of taskLinks) {
+      const tasks = key === "tasks";
+      const rest = tasks ? { view: "tasks", ...(partId && { partId }) } : {};
+      tab.href = workPath(
+        tasks ? "tasks" : "admin",
+        all ? "all" : person,
+        rest,
+      );
+    }
+  }
   function show(view) {
     for (const [key, tab] of views) {
       if (key === view) tab.setAttribute("aria-current", "page");
@@ -85,36 +122,56 @@ export function renderManufacturing(host, context) {
     if (view === "setup") void drawSetup(body, context);
     else if (view === "trace") drawTraceability(body, context);
     else if (view === "plan") drawPlan(body, context, plan, pending, show);
-    else drawOrders(body, context, view === "open" ? open : done, view);
+    else {
+      if (partId) {
+        const part = jobs[0]?.job;
+        const scope = node("div", "", "shop-actions");
+        clearPart = link("Show all parts", orderPath(view, assigned.person));
+        scope.append(
+          node(
+            "strong",
+            part ? title(part.partNumber, part.partName) : "Selected part",
+          ),
+          clearPart,
+        );
+        body.append(scope);
+      }
+      drawOrders(body, context, view, assigned, jobs, () => {
+        syncLinks();
+        if (clearPart) clearPart.href = orderPath(view, assigned.person);
+        history.replaceState(history.state, "", views.get(view).href);
+      });
+    }
   }
-  for (const [key, label, count] of [
-    ...(features.inventory ? [["plan", "To Make", plan.length]] : []),
-    ["open", "Open", open.length],
-    ["done", "Completed", done.length],
-    ["setup", "Setup"],
+  for (const [key, label] of [
+    ...orderViews(features),
     ...(features.inventory ? [["trace", "Traceability"]] : []),
   ]) {
-    const tab = link(
-      label,
-      "/inventory.html" +
-        (key === "open" ? "" : "?shop=" + key) +
-        "#manufacturing",
-    );
+    const tab = node("a", label);
     tab.dataset.view = key;
     tab.onclick = (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
         return;
       event.preventDefault();
-      remember(key);
-      show(key);
+      history.replaceState(history.state, "", tab.href);
+      if (partId && !["open", "done"].includes(key))
+        renderManufacturing(host, context);
+      else show(key);
     };
-    if (count !== undefined) tab.append(node("span", count, "shop-count"));
+    if (["open", "done", "plan"].includes(key))
+      tab.append(node("span", "", "shop-count"));
     views.set(key, tab);
     if (key === "trace") toolbar.append(tab);
     else tabs.append(tab);
   }
+  for (const [key, label] of taskViews()) {
+    const tab = node("a", label);
+    taskLinks.set(key, tab);
+    tabs.append(tab);
+  }
+  syncLinks();
   const view = query.has("job")
-    ? selected?.closed
+    ? jobs.some((row) => row.job === selected && row.closed)
       ? "done"
       : "open"
     : query.has("make")
@@ -208,11 +265,22 @@ function jobRow(job, state, features) {
   };
 }
 
-function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
+function jobDetail(
+  { job, op, person, closed, reason, stockPaused, status },
+  context,
+) {
   const { state, openStock, features } = context;
   const panel = node("div", "", "shop-detail");
   const work = manufacturingHref({ ...job, workOrderId: job.id, opId: op.id });
   const stock = (id) => state.items.find((s) => s.id === id);
+  const summary = node("div", "", "shop-actions");
+  const current = link("Open work order", work);
+  current.className = "ui-button ui-button--primary";
+  summary.append(
+    node("strong", title(job.number, amount(job.quantity, job.unit), status)),
+    current,
+  );
+  panel.append(summary);
   const route = job.operations
     .map((step) => {
       if (!features.team) return step.title;
@@ -233,6 +301,17 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
     fact("Part", title(job.partNumber, job.partName, designLabel(job))),
     fact("Route", route),
   );
+  if (job.notes) panel.append(fact("Work order notes", job.notes));
+  if (!closed) {
+    const step = job.operations.indexOf(op) + 1;
+    panel.append(
+      fact(
+        "Current operation",
+        title(step + " of " + job.operations.length, op.title),
+      ),
+    );
+    if (op.note) panel.append(fact("WO notes", op.note));
+  }
   if (reason) panel.append(fact("Waiting on", reason));
   else if (!closed && job.operations.some((step) => step.reviewHold))
     panel.append(fact("Revision hold", "A later operation needs review."));
@@ -295,7 +374,7 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
     );
   if (destination) panel.append(fact("Destination", stockLabel(destination)));
   const actions = node("div", "", "shop-actions");
-  // My Work replaces the operation with a purchasing task until receipt.
+  // The buyer handles an outside operation until receipt.
   const purchase =
     !closed &&
     op.source === "outside" &&
@@ -329,7 +408,6 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
         }),
       ),
     );
-  actions.append(link("Open work order", work));
   if (features.inventory && job.assembly) actions.append(assemblyLink(job));
   if (!closed && op.reviewHold && !job.revisionHold?.blocked)
     actions.append(reviewLink(job, op.sourceOpId || op.id, "Review revision"));
@@ -366,19 +444,27 @@ function jobDetail({ job, op, person, closed, reason, stockPaused }, context) {
   return panel;
 }
 
-function assignmentFilter(rows) {
-  const control = selector("Assigned to", "All assignments");
+function assignmentFilter(rows, team, query, selected) {
+  if (!team) return { matches: () => rows };
+  const control = selector("Assigned to", "Everyone");
+  const owner = team.people.find(
+    (p) => p.id === team.ownerPersonId && !p.archived,
+  );
   const groups = new Map();
   function include(key, label, row) {
     if (!groups.has(key)) groups.set(key, { label, rows: [] });
     groups.get(key).rows.push(row);
   }
+  for (const p of team.people)
+    if (!p.archived) groups.set(p.id, { label: p.name, rows: [] });
   // An operator may have claimed a department task. Keep both ways to find it.
   for (const row of rows) {
     const { op, person } = row;
     const name = person?.name || op.assignee;
-    if (name)
-      include("person:" + (person?.id || op.assigneeId || name), name, row);
+    if (name) include(person?.id || op.assigneeId || "name:" + name, name, row);
+    if (queued(op))
+      for (const p of team.people)
+        if (inDepartment(p, op.department)) include(p.id, p.name, row);
     if (op.department)
       include(
         "department:" + departmentKey(op.department),
@@ -391,13 +477,29 @@ function assignmentFilter(rows) {
     a[1].label.localeCompare(b[1].label),
   ))
     control.add(new Option(group.label, key));
-  return { control, matches: () => groups.get(control.value)?.rows ?? rows };
+  // A saved job link must still reveal the job after a reassignment.
+  const requested =
+    query.get("person") || (query.has("partId") ? "all" : owner?.id);
+  const match = groups.get(requested);
+  if (match && (!selected || match.rows.some((row) => row.job === selected)))
+    control.value = requested;
+  return {
+    control,
+    get person() {
+      if (!query.has("person") && control.value === owner?.id) return null;
+      return control.value || "all";
+    },
+    matches: () => groups.get(control.value)?.rows ?? rows,
+  };
 }
 
-function drawOrders(host, context, rows, view) {
+function drawOrders(host, context, view, assigned, jobs, change) {
+  const rows = () =>
+    assigned.matches().filter((row) => !!row.closed === (view === "done"));
   const { team } = context.features;
   const selected = new URLSearchParams(location.search).get("job");
-  let active = selected,
+  let detail,
+    active = selected,
     stage = "All";
   const toolbar = node("div", "", "shop-actions");
   const list = node("div", "", "shop-list");
@@ -405,13 +507,19 @@ function drawOrders(host, context, rows, view) {
   const count = node("span");
   count.setAttribute("role", "status");
   footer.append(count, node("span", "Select an order for details"));
-  const assigned = assignmentFilter(rows);
+  if (assigned.control) {
+    toolbar.append(assigned.control);
+    assigned.control.onchange = () => {
+      change();
+      reset();
+    };
+  }
   const reset = () => {
+    detail?.remove();
     active = null;
     remember(view);
     render();
   };
-  assigned.control.onchange = reset;
   const buttons = new Map();
   if (view === "open")
     for (const label of ["All", "Ready", "Waiting"]) {
@@ -426,19 +534,18 @@ function drawOrders(host, context, rows, view) {
       toolbar.append(b);
       buttons.set(label, b);
     }
-  if (team) toolbar.append(assigned.control);
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
   host.append(toolbar, orders);
   const bulk =
-    team && view === "open" && rows.some(({ job }) => job.partId)
+    team && view === "open" && jobs.some((row) => !row.closed && row.job.partId)
       ? shopSelection(toolbar, context, orders)
       : null;
   if (team && view === "open" && !bulk) toolbar.append(selectInSetup());
-  if (selected && !rows.some(({ job }) => job.id === selected))
+  if (selected && !rows().some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
   function render() {
-    const filtered = assigned.matches();
+    const filtered = rows();
     const byStage = (label) =>
       label === "All"
         ? filtered
@@ -473,15 +580,17 @@ function drawOrders(host, context, rows, view) {
       list.append(
         node(
           "div",
-          rows.length
-            ? "No matching work orders."
-            : view === "open"
-              ? "No open work orders."
-              : "No closed work orders.",
+          assigned.control?.value && !filtered.length
+            ? "No orders for this assignment. Choose Everyone to see all assignments."
+            : filtered.length
+              ? "No matching work orders."
+              : view === "open"
+                ? "No open work orders."
+                : "No closed work orders.",
           "shop-empty",
         ),
       );
-    let detail, prev;
+    let prev;
     for (const row of visible) {
       const { job, op, assignee, status, group } = row;
       const toggle = node("button", "", "shop-grid");
@@ -511,7 +620,9 @@ function drawOrders(host, context, rows, view) {
         if (value) {
           prev = toggle;
           detail = jobDetail(row, context);
-          toggle.after(detail);
+          // Keep long queues visible alongside the selected job on a wide screen.
+          if (matchMedia("(min-width: 1100px)").matches) list.after(detail);
+          else toggle.after(detail);
         }
       };
       toggle.onclick = () => {

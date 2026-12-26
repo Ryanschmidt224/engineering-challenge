@@ -80,7 +80,8 @@ export function reviewLink(job, opId, label = "Revision Reviews") {
   });
   link.target = "_blank";
   link.rel = "noopener";
-  link.title = "Open My Work in a new tab. Refresh this page after review.";
+  link.title =
+    "Open revision reviews in a new tab. Refresh this page after review.";
   return link;
 }
 
