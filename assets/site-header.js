@@ -193,7 +193,10 @@ export function initSiteHeader() {
           : "/inventory.html#orders";
       } else
         link.hidden =
-          link.dataset.page === "tasks" ? !production && !team : !production;
+          link.dataset.page === "tasks" ? production || !team : !production;
+    }
+    if (header.dataset.siteHeader === "tasks") {
+      markCurrent(nav.children, "page", production ? "manufacturing" : "tasks");
     }
   }
   window.addEventListener("feature-visibility-changed", showInventory);
@@ -259,11 +262,12 @@ export function initSiteHeader() {
   sizeHeader();
   if (typeof ResizeObserver !== "undefined")
     new ResizeObserver(sizeHeader).observe(header);
-  markCurrent(
-    nav.children,
-    "page",
-    sectionNavigation(header.dataset.siteHeader),
-  );
+  if (header.dataset.siteHeader !== "tasks")
+    markCurrent(
+      nav.children,
+      "page",
+      sectionNavigation(header.dataset.siteHeader),
+    );
   initProjectSignin();
   initBackupReminder(header);
 }

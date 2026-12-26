@@ -1,4 +1,4 @@
-import { headingPerson } from "./work-tabs.js";
+import { workHeading, headingPerson } from "./work-tabs.js";
 import { beginActivity } from "./activity-feedback.js";
 import { attachChanges } from "./change-queue.js";
 import { changeShortcuts } from "./tasks-changes.js";
@@ -81,7 +81,7 @@ export async function showResponsibilities(main) {
     body = node("div", "", "responsibilities"),
     board = node("div", "", "responsibility-board"),
     refresh = button("Refresh", () => location.reload());
-  heading.append(node("h1", "My Work"), refresh);
+  heading.append(node("h1", workHeading()), refresh);
   error.setAttribute("role", "alert");
   message.setAttribute("role", "status");
   const unavailable = node("p", "", "muted");

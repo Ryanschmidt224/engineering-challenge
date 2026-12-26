@@ -25,7 +25,6 @@ for (const width of [1440, 390, 320]) {
           "Parts",
           "Projects",
           "Work Orders",
-          "My Work",
           "Knowledge",
         ]);
         await expect(main.locator('[aria-current="page"]')).toHaveText(
@@ -117,8 +116,13 @@ for (const width of [1440, 390, 320]) {
       await check("Work Orders");
       await link(main, "Projects").click();
       await check("Projects");
-      await link(main, "My Work").click();
-      await check("My Work", "Manufacturing");
+      await link(main, "Work Orders").click();
+      await link(nav("Work Orders"), "Operations").click();
+      await check("Work Orders", "Operations");
+      await link(nav("Work Orders"), "Engineering").click();
+      await check("Work Orders", "Engineering");
+      await link(nav("Work Orders"), "Open").click();
+      await check("Work Orders");
       await link(main, "Knowledge").click();
       await check("Knowledge", "All knowledge");
       await expect(

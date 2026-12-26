@@ -39,15 +39,19 @@ Choose **Time & cost** for setup, machine and labor times or outside pricing. On
 2. In **General**, select **In house** or **OSV** under Source. For OSV, start typing the vendor name and select a suggestion. To keep a unique name on just this operation, press Enter or leave the field. **Save as vendor** adds a reusable entry.
 3. In **Assigned to**, choose a person or a department. A department puts the step in its queue until a person takes responsibility. For OSV work the internal assignee handles ordering and receiving. For unassigned work choose **Unassigned** in the assignment filter under **Work Orders → Open**.
 4. A ready outside operation with a saved vendor and buyer can generate a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review the draft before placement. For a one-off vendor, record **Mark ordered** and **Mark received** in General. These actions do not contact the vendor.
-5. Use the Person selector beside **My Work** to view assignments. Selecting a status on a part opens the queue filtered to that part.
+5. In **Work Orders → Operations**, use the person selector to view assignments. Selecting a status on a part opens the queue filtered to that part.
 
-The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **My Work → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
+The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **Work Orders → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
 
 ## Create and find a work order
 
 With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
 
-In **My Work → Manufacturing**, use the **Work order** number to distinguish jobs for the same part. The owner can open the exact order and operation. Task-only operators can expand the assigned operation and instructions in My Work.
+In **Work Orders → Open**, **Assigned to** starts with the person linked to your sign-in. The queue includes their current operations and unclaimed work in their departments. Choose **Everyone** to include all people, department queues and unassigned jobs. You can also select a specific person or department. A direct job link always reveals that job.
+
+In **Parts**, select the open work order count under the part name or in Preview. **Columns → Open work orders** adds a sortable count. The link opens jobs for that exact part across all assignees, including jobs without stock tracking. Select **Show all parts** to clear the part filter.
+
+In **Work Orders → Operations**, use the **Work order** number to distinguish jobs for the same part. The owner can open the exact order and operation. Task-only operators can expand the assigned operation and instructions in their assigned task list.
 
 ## Set up a reusable process
 

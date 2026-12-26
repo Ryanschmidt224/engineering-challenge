@@ -43,6 +43,18 @@ export function itemPhoto(item, preview = false) {
   return catalogPhoto(item.name, src, preview, "No part photo");
 }
 
+export function openOrdersLink(row, compact = false) {
+  const count = row.openOrders;
+  const text = count + (count === 1 ? " open work order" : " open work orders");
+  const link = node("a", compact ? String(count) : text);
+  link.href =
+    "/inventory.html?" +
+    new URLSearchParams({ partId: row.item.partId, person: "all" }) +
+    "#manufacturing";
+  link.setAttribute("aria-label", text + " for " + row.number);
+  return link;
+}
+
 export function partPreview(row, ctx) {
   const { item } = row,
     product = catalogOnly(item);
@@ -84,6 +96,11 @@ export function partPreview(row, ctx) {
     field("On hand", row.quantity);
     field("Available", row.availableLabel);
     field("Bin", row.bin);
+  }
+  if (ctx.features.production && row.openOrders !== null) {
+    const value = node("dd");
+    value.append(row.openOrders ? openOrdersLink(row, true) : "0");
+    meta.append(node("dt", "Open work orders"), value);
   }
   field("Where used", row.where);
   details.append(meta, open);

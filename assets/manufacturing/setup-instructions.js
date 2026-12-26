@@ -84,7 +84,7 @@ export function setupInstructions({
   const message = node("p", "", "muted");
   message.setAttribute("role", "status");
   message.textContent =
-    "Checks stay in this browser. Complete the operation from My Work.";
+    "Checks stay in this browser. Complete the operation in Work Orders → Operations.";
   const views = node("div", "", "wi-view-choices"),
     tools = node("div", "", "wi-tools");
   const toolbar = node("div", "", "wi-toolbar");

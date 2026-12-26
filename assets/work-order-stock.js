@@ -11,6 +11,19 @@ export function replenishmentQuantity(item, projected) {
   return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
 }
 
+const closed = (job) => job.completedAt || job.cancelledAt || job.scrappedAt;
+
+// A job can be released without stock tracking. Count orders by part,
+// independently of the quantity being produced for an inventory bin.
+export function openOrderCounts(jobs) {
+  const counts = Object.create(null);
+  for (const job of jobs) {
+    if (job.partId && !closed(job))
+      counts[job.partId] = (counts[job.partId] || 0) + 1;
+  }
+  return counts;
+}
+
 export function buildStockTotals(state) {
   const incoming = new Map(),
     ordered = new Map(),
@@ -40,7 +53,7 @@ export function buildStockTotals(state) {
     }
   }
   for (const job of state.workOrders ?? []) {
-    if (job.completedAt || job.cancelledAt || job.scrappedAt) continue;
+    if (closed(job)) continue;
     if (job.stockId) add(producing, job.stockId, units(job.quantity));
     for (const line of job.materials ?? []) {
       add(reserved, line.stockId, units(line.reserved));

@@ -1,4 +1,9 @@
-import { headingPerson, inboxType, workPath } from "./work-tabs.js";
+import {
+  workHeading,
+  headingPerson,
+  inboxType,
+  workPath,
+} from "./work-tabs.js";
 import { beginActivity } from "./activity-feedback.js";
 import { departmentKey, departmentNames } from "./manufacturing/departments.js";
 import { designLabel } from "./manufacturing/job-design.js";
@@ -284,7 +289,7 @@ export async function showReviews(main) {
   });
   const heading = node("div", "", "tasks-heading");
   heading.append(
-    node("h1", "My Work"),
+    node("h1", workHeading()),
     button("Refresh", () => location.reload()),
   );
   const shortcuts = changeShortcuts("reviews");

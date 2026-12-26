@@ -14,6 +14,7 @@ export const itemColumns = [
   ["where", "Where used"],
   ["committed", "Committed"],
   ["producing", "In production"],
+  ["openOrders", "Open work orders"],
   ["bin", "Bin"],
   ["manufacturer", "Manufacturer"],
   ["mpn", "MPN"],
@@ -178,6 +179,7 @@ export function directoryRows(
       available: available.qty,
       committed: committed.qty,
       producing: producing.qty,
+      openOrders: item.openOrders ?? null,
       availableLabel: available.quantity,
       committedLabel: committed.quantity,
       producingLabel: producing.quantity,
@@ -193,6 +195,7 @@ export function sortDirectory(rows, column, descending = false) {
     "available",
     "committed",
     "producing",
+    "openOrders",
     "revision",
   ].includes(column);
   return rows.sort((a, b) => {

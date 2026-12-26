@@ -28,6 +28,7 @@ const parts = new Set([
   "where",
   "committed",
   "producing",
+  "openOrders",
   "bin",
   "manufacturer",
   "mpn",

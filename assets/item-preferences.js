@@ -79,7 +79,7 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
   const available = (k) =>
     (features.inventory || !stockFields.has(k)) &&
     (features.team || !["owner", "mfg"].includes(k)) &&
-    (features.production || k !== "producing");
+    (features.production || !["producing", "openOrders"].includes(k));
   const columns = () =>
     itemColumns.filter(([k]) => available(k) && prefs.columns.has(k));
   const groups = [

@@ -1,5 +1,5 @@
 import { canAssignOwner, ownerControl, ownerPart } from "./item-owners.js";
-import { itemPhoto, partPreview } from "./item-view.js";
+import { itemPhoto, openOrdersLink, partPreview } from "./item-view.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import { placementHref } from "./part-links.js";
@@ -198,6 +198,20 @@ function renderRow(row, ctx, columns) {
       qty.title = item.stock?.length
         ? "On hand in inventory"
         : "Inventory not tracked";
+  }
+  if (ctx.features.production) {
+    const orders = cells.get("openOrders");
+    if (orders)
+      orders.append(
+        row.openOrders
+          ? openOrdersLink(row, true)
+          : String(row.openOrders ?? "—"),
+      );
+    else if (row.openOrders) {
+      const info = el("div", "", "item-product");
+      info.append(openOrdersLink(row));
+      (name || number).append(info);
+    }
   }
   const add = ctx.bulk.active ? null : addButton(item, ctx);
   const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));

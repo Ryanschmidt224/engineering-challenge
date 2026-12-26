@@ -35,6 +35,7 @@ import {
 import {
   inventoryPosition,
   buildStockTotals,
+  openOrderCounts,
 } from "../../assets/work-order-stock.js";
 import { applyWorkOrder } from "./work-orders.js";
 
@@ -72,6 +73,7 @@ function summary(state, identity, brief, directory) {
       revision: state.revision,
       ...(directory && {
         manufacturingOwners: state.manufacturingOwners,
+        openOrderCounts: openOrderCounts(state.workOrders),
         team: { people: people.map(entry) },
       }),
       items,

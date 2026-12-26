@@ -86,7 +86,7 @@ async function open(page) {
     .getByRole("link", { name: "Responsibilities", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "My Work", exact: true, level: 1 }),
+    page.getByRole("heading", { name: "Work Orders", exact: true, level: 1 }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Responsibilities", exact: true }),

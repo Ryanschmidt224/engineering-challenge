@@ -2,7 +2,7 @@ import { featureVisibility } from "./feature-visibility.js";
 import { node } from "./workshop-ui.js";
 
 export const workTitles = {
-  tasks: "Manufacturing",
+  tasks: "Operations",
   admin: "Tasks",
   responsibilities: "Responsibilities",
   inbox: "Inbox",
@@ -20,12 +20,43 @@ export function workPath(view, person, rest = {}) {
   return "/tasks.html" + (params.size ? "?" + params : "");
 }
 
+export const workHeading = () =>
+  featureVisibility().production ? "Work Orders" : "My Work";
+
+// The owner can switch between job, operation and engineering views.
+// Invited members only get the views authorized by the tasks endpoint.
+export function orderViews({ inventory }) {
+  return [
+    ...(inventory ? [["plan", "To Make"]] : []),
+    ["open", "Open"],
+    ["done", "Completed"],
+    ["setup", "Setup"],
+  ];
+}
+
+export function orderPath(view, person, partId) {
+  const params = new URLSearchParams();
+  if (view !== "open") params.set("shop", view);
+  if (person) params.set("person", person);
+  if (partId && ["open", "done"].includes(view)) params.set("partId", partId);
+  return (
+    "/inventory.html" + (params.size ? "?" + params : "") + "#manufacturing"
+  );
+}
+
+export function taskViews() {
+  return [
+    ["tasks", workTitles.tasks],
+    ["engineering", "Engineering"],
+  ];
+}
+
 // The two paths share one person. Scope and filters belong to the selected
 // page. Keep direct question and review URLs accessible inside Inbox.
 export function workTabs(view, admin = true) {
   const nav = node("div", "", "work-tabs");
   const paths = node("nav", "", "ui-section-nav");
-  paths.setAttribute("aria-label", "My Work");
+  paths.setAttribute("aria-label", workHeading());
   paths.dataset.sectionNav = "tasks";
   const links = {};
   function add(container, key, title, current) {
@@ -37,8 +68,13 @@ export function workTabs(view, admin = true) {
     container.append(link);
   }
   const engineering = view !== "tasks";
-  add(paths, "tasks", workTitles.tasks, !engineering);
-  add(paths, "engineering", "Engineering", engineering);
+  const orders =
+    admin && featureVisibility().production
+      ? orderViews(featureVisibility())
+      : [];
+  for (const [key, title] of orders) add(paths, key, title, false);
+  for (const [key, title] of taskViews())
+    add(paths, key, title, (key === "engineering") === engineering);
   links.tasks.hidden = !featureVisibility().production;
   nav.append(paths);
   if (admin && engineering && featureVisibility().team) {
@@ -50,6 +86,7 @@ export function workTabs(view, admin = true) {
     nav.append(tabs);
   }
   function setPerson(selected, active) {
+    for (const [key] of orders) links[key].href = orderPath(key, selected);
     links.tasks.href = workPath(
       "tasks",
       selected,
@@ -62,7 +99,8 @@ export function workTabs(view, admin = true) {
     links.inbox.href = workPath("inbox", active);
   }
   setPerson();
-  document.title = workTitles[view] + " · My Work — Building Schmidt";
+  document.title =
+    workTitles[view] + " · " + workHeading() + " — Building Schmidt";
   return { nav, links, setPerson };
 }
 

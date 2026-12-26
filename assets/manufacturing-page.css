@@ -58,7 +58,7 @@
   min-height: var(--toolbar-control-height);
   padding-block: var(--space-1);
 }
-.shop-actions > a {
+.shop-actions > a:not(.ui-button) {
   padding: var(--space-2);
   color: var(--color-accent);
   font-weight: var(--font-semibold);
@@ -171,6 +171,40 @@ button.shop-grid[aria-expanded="true"]::after {
 }
 .shop-detail {
   border-left: 3px solid var(--color-info);
+}
+.shop-detail > .shop-actions:first-child {
+  justify-content: space-between;
+}
+@media (min-width: 1100px) {
+  .shop-sheet:has(> .shop-detail) {
+    grid-template-columns: minmax(21rem, 31%) minmax(0, 1fr);
+    align-items: start;
+  }
+  .shop-sheet > .shop-detail {
+    position: sticky;
+    top: calc(var(--site-header-height) + var(--space-2));
+    grid-column: 2;
+    grid-row: 1 / 3;
+    border-radius: var(--radius-medium);
+    background: var(--color-surface);
+  }
+  .shop-sheet:has(> .shop-detail) .shop-list div.shop-grid {
+    display: none;
+  }
+  .shop-sheet:has(> .shop-detail) button.shop-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-2);
+    font-size: var(--text-small);
+  }
+  .shop-sheet:has(> .shop-detail) button.shop-grid::after {
+    display: none;
+  }
+  .shop-sheet:has(> .shop-detail) button.shop-grid span:nth-child(3)::before {
+    content: "Qty ";
+  }
+  .shop-sheet:has(> .shop-detail) button.shop-grid[aria-expanded="true"] {
+    box-shadow: inset 3px 0 var(--color-info);
+  }
 }
 .shop-list .shop-empty {
   border: none;

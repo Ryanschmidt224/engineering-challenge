@@ -116,6 +116,8 @@ test("Work Orders defaults to Open and keeps bookmarked views and traceability a
     /^Open\s*\d+$/,
     /^Completed\s*\d+$/,
     "Setup",
+    "Operations",
+    "Engineering",
   ]);
   const current = tabs.locator('[aria-current="page"]');
   await expect(current).toHaveText(/^Open/);
@@ -175,6 +177,7 @@ test("Work Orders shows live ready and waiting operations and opens each job’s
   await button(shop, "View setup").click();
   await expect(button(shop, "Detailed")).toBeVisible();
   await button(shop, "Waiting 1").click();
+  await expect(shop.locator(".shop-detail")).toHaveCount(0);
   await expect(shop.getByRole("button", { name: /WO-1001/ })).toHaveCount(0);
   await shop.getByRole("button", { name: /WO-1002/ }).click();
   await expect(
@@ -232,6 +235,16 @@ test("Assigned to separates people, department queues and unassigned work", asyn
   const filter = shop.getByRole("combobox", { name: "Assigned to" });
   const orders = shop.locator("button.shop-grid");
   await expect(shop.getByLabel("Department", { exact: true })).toHaveCount(0);
+  await expect(filter).toHaveValue(direct.operations[0].assigneeId);
+  await expect(orders).toHaveCount(1);
+  await expect(orders).toContainText(direct.number);
+  await filter.selectOption({ label: "Everyone" });
+  await expect(orders).toHaveCount(3);
+  await page.reload();
+  await expect(orders).toHaveCount(3);
+  await filter.selectOption({ label: "Wes" });
+  await expect(orders).toHaveCount(0);
+  await expect(shop).toContainText("Choose Everyone");
   for (const [label, job] of [
     ["Ryan", direct],
     ["Ryan (department)", queued],
@@ -393,6 +406,8 @@ test("To make preserves manual review and automatically releases to the manufact
   await page.reload();
   await expect(shop).toContainText("No parts are due");
   await shop.getByRole("link", { name: /^Open\s*\d+$/ }).click();
+  await expect(shop.getByRole("button", { name: /WO-1001/ })).toHaveCount(0);
+  await shop.getByLabel("Assigned to").selectOption({ label: "Everyone" });
   await shop.getByRole("button", { name: /WO-1001/ }).click();
   await expect(shop).toContainText("View Wes’s task");
   await expect(shop).toContainText("6 reserved");
@@ -400,5 +415,116 @@ test("To make preserves manual review and automatically releases to the manufact
   await expect(shop.getByLabel("Setup revision")).toHaveValue("release");
   await expect(button(shop, "Checklist")).toBeVisible();
   expect((await f.inventory()).workOrders).toHaveLength(1);
+  expect(f.errors).toEqual([]);
+});
+
+test("Parts counts open orders across assignees and links to the exact part", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const first = await f.release(3),
+    second = await f.release(1),
+    closed = await f.release(2);
+  const { team } = await f.inventory();
+  const other = team.people.find((p) => p.name === "Wes");
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId: second.id,
+    opId: second.operations[0].id,
+    department: "Mill",
+    assigneeId: other.id,
+  });
+  await f.post({
+    action: "advanceWorkOrder",
+    workOrderId: closed.id,
+    opId: closed.operations[0].id,
+    transition: "complete",
+    good: 2,
+  });
+  await page.goto("/items.html");
+  const list = page.locator("#items-list");
+  const count = list.getByRole("link", { name: /^2 open work orders for/ });
+  await expect(count).toBeVisible();
+  await page.locator("#items-columns").click();
+  await page
+    .getByRole("checkbox", { name: "Open work orders", exact: true })
+    .check();
+  await page.locator("#items-columns-done").click();
+  await expect(list.locator('[data-field="openOrders"] a')).toHaveText("2");
+  await count.click();
+  const rows = page.locator("button.shop-grid");
+  await expect(page.getByLabel("Assigned to")).toHaveValue("");
+  await expect(rows).toHaveCount(2);
+  for (const job of [first, second])
+    await expect(rows.filter({ hasText: job.number })).toHaveCount(1);
+  await expect(page).toHaveURL(
+    new RegExp("partId=" + first.partId + "&person=all#manufacturing"),
+  );
+  await expect(page.locator(".shop-page")).not.toContainText(closed.number);
+  await expect(
+    page.getByRole("link", { name: "Show all parts" }),
+  ).toBeVisible();
+  await page.goto("/inventory.html?job=" + second.id + "#manufacturing");
+  await expect(
+    page.locator("button.shop-grid[aria-expanded=true]"),
+  ).toContainText(second.number);
+  await expect(page.getByLabel("Assigned to")).toHaveValue("");
+  expect(f.errors).toEqual([]);
+});
+
+test("Default assignment follows the account's directory ID and unclaimed department work", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const direct = await f.release(3),
+    queued = await f.release(4);
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId: queued.id,
+    opId: queued.operations[0].id,
+    department: "Mill",
+    assigneeId: "",
+  });
+  const { team } = await f.inventory();
+  const wes = team.people.find((p) => p.name === "Wes");
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId: direct.id,
+    opId: direct.operations[0].id,
+    department: "Mill",
+    assigneeId: team.people.find((p) => p.name === "Wyatt").id,
+  });
+  for (const command of [
+    { action: "departments", departments: ["Mill"] },
+    { action: "setOwner", transferTo: wes.id },
+  ]) {
+    await f.write("/api/team", (await f.read("/api/team")).revision, {
+      ...command,
+      id: wes.id,
+    });
+  }
+  await page.goto("/inventory.html#manufacturing");
+  const rows = page.locator("button.shop-grid");
+  await expect(page.getByLabel("Assigned to")).toHaveValue(wes.id);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(queued.number);
+  const nav = page.getByRole("navigation", {
+    name: "Work Orders",
+    exact: true,
+  });
+  await nav.getByRole("link", { name: "Operations" }).click();
+  await expect(page.locator("li.tasks-row")).toHaveCount(1);
+  await expect(page.locator("li.tasks-row")).toContainText(queued.number);
+  await nav.getByRole("link", { name: "Open", exact: true }).click();
+  await expect(page.getByLabel("Assigned to")).toHaveValue(wes.id);
+  await page.getByLabel("Assigned to").selectOption({ label: "Everyone" });
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator(".shop-page")).toContainText(direct.number);
   expect(f.errors).toEqual([]);
 });

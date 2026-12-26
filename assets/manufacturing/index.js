@@ -415,7 +415,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     ) {
       blocked(
         run
-          ? "Undo progress in My Work before moving work ahead of a started operation."
+          ? "Undo progress in Work Orders → Operations before moving work ahead of a started operation."
           : "Keep started operations in their saved order.",
       );
       return;
@@ -840,7 +840,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       ],
       ...(vendor ? [["source", "Vendor", vendor]] : []),
       ["assignee", "Assigned to", assignee],
-      ["task", "My Work", task],
+      ["task", "Task status", task],
       ["po", "PO number", po],
       ["location", "Location", location],
     ]
