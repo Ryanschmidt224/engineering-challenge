@@ -5,7 +5,7 @@ import { isAdmin } from "./auth.js";
 export async function guardPrivateApi(request, env) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return null;
-  // These exact handlers enforce their own account, invite, scoped task or vendor access.
+  // These exact handlers enforce their own account, invite, scoped task or per-document access.
   if (
     [
       "/api/accounts",
@@ -13,6 +13,7 @@ export async function guardPrivateApi(request, env) {
       "/api/tasks",
       "/api/team/activate",
       "/api/vendor-portal",
+      "/api/quotation",
     ].includes(url.pathname)
   )
     return null;

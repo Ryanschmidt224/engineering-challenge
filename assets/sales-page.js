@@ -1,8 +1,8 @@
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
-import { forecast } from "./quote-model.js";
-import { branch, status } from "./quote-view.js";
-import { priorityLabels } from "./manufacturing/lead-time.js";
+import { review } from "./sales-review.js";
+import { responses } from "./sales-response.js";
+import { invite } from "./sales-invite.js";
 import { customerPaper, printDocument } from "./sales-document.js";
 import { editor } from "./sales-editor.js";
 import {
@@ -10,7 +10,9 @@ import {
   block,
   line,
   note,
-  field,
+  quoteLines,
+  lineName,
+  totalOf,
   group,
   dollars,
   qty,
@@ -19,20 +21,39 @@ import {
   link,
   quoteURL,
   orderURL,
-  snapshot,
 } from "./sales-ui.js";
 
 const register = "/inventory.html#quotes";
 const guide = "/knowledge.html?view=quote-to-ship";
-const itemName = (q) => [q.sku, q.description].filter(Boolean).join(" · ");
+function itemName(q) {
+  const lines = quoteLines(q),
+    first = lines[0];
+  return lines.length > 1
+    ? lines.length +
+        " lines · " +
+        lineName(first) +
+        " + " +
+        (lines.length - 1) +
+        " more"
+    : lineName(first) + " × " + qty(first.quantity);
+}
 function label(q) {
-  if (q.customerOrderId) return "Ordered";
+  const lines = quoteLines(q);
+  if (q.stage === "accepted") {
+    if (lines.some((l) => l.approval === "accepted" && !l.customerOrderId))
+      return lines.some((l) => l.approval === "pending")
+        ? "Partly accepted"
+        : "Accepted";
+    return lines.some((l) => l.approval === "pending" && q.valid >= shopDate())
+      ? "Partly ordered"
+      : "Ordered";
+  }
   if (q.stage === "sent" && q.valid < shopDate()) return "Expired";
   return {
     draft: "Draft",
     sent: "Sent",
-    accepted: "Accepted",
     superseded: "Superseded",
+    declined: "Declined",
   }[q.stage];
 }
 function list(host, quotes, ctx) {
@@ -76,9 +97,9 @@ function list(host, quotes, ctx) {
     host.append(
       block(
         "sale-panel",
-        node("h3", "Quote a part or assembly"),
+        node("h3", "Quote parts, assemblies or custom work"),
         note(
-          "Select a tracked part, check the price and compare delivery options. Drafts and sent quotes leave stock available.",
+          "Combine catalog items and custom work, check prices and compare delivery options. Drafts and sent quotes leave stock available.",
         ),
       ),
     );
@@ -94,7 +115,10 @@ function list(host, quotes, ctx) {
     "All quotes",
     "Draft",
     "Sent",
+    "Partly accepted",
     "Accepted",
+    "Partly ordered",
+    "Declined",
     "Ordered",
     "Expired",
   ])
@@ -106,7 +130,13 @@ function list(host, quotes, ctx) {
     for (const q of newest) {
       if (filter.selectedIndex && label(q) !== filter.value) continue;
       if (
-        ![q.customer, q.reference, q.rfq, rev(q), itemName(q)]
+        ![
+          q.customer,
+          q.reference,
+          q.rfq,
+          rev(q),
+          ...quoteLines(q).flatMap((l) => [lineName(l), l.reference]),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(term)
@@ -118,7 +148,7 @@ function list(host, quotes, ctx) {
         block("sale-name", node("strong", rev(q)), node("span", q.customer)),
         block(
           "sale-name",
-          node("span", itemName(q) + " × " + qty(q.quantity)),
+          node("span", itemName(q)),
           note(
             [q.reference || q.rfq, "Ready " + dateLabel(q.ready)]
               .filter(Boolean)
@@ -126,7 +156,14 @@ function list(host, quotes, ctx) {
           ),
         ),
         node("span", label(q), "sale-badge"),
-        node("strong", dollars(q.totalCents)),
+        node(
+          "strong",
+          q.stage === "accepted"
+            ? dollars(
+                totalOf(quoteLines(q).filter((l) => l.approval === "accepted")),
+              ) + " accepted"
+            : dollars(q.totalCents),
+        ),
       );
       results.append(row);
     }
@@ -139,144 +176,24 @@ function list(host, quotes, ctx) {
   draw();
 }
 
-async function review(root, q, ctx) {
-  const panel = block(
-    "sale-panel",
-    node("h3", "Confirm customer order"),
-    line("Customer PO or reference", q.reference),
-  );
-  const loading = note(
-    "Rechecking availability against open orders and the latest stock…",
-  );
-  panel.append(loading);
-  root.append(panel);
-  try {
-    const { tree, revision } = await snapshot(q.stockId);
-    if (!panel.isConnected) return;
-    if (revision !== ctx.state.revision)
-      throw Error("Stock changed. Refresh to review current quantities.");
-    const today = shopDate();
-    const result = forecast(tree, q.quantity, q.priority, today);
-    const balance = qty(q.quantity - result.top.used);
-    loading.remove();
-    panel.append(
-      block(
-        "sale-metrics",
-        line("From stock", qty(result.top.used) + " of " + qty(q.quantity)),
-        line("Still needed", balance),
-        line("Quoted ready", dateLabel(q.ready)),
-        line("Rechecked ready", dateLabel(result.date)),
-      ),
-    );
-    if (q.fromStock !== result.top.used)
-      panel.append(
-        note(
-          "Available at quotation · " +
-            qty(q.fromStock) +
-            " " +
-            q.unit +
-            ". The accepted price stays at " +
-            dollars(q.totalCents) +
-            ".",
-          true,
-        ),
-      );
-    if (
-      (tree.partRevision || "") !== q.partRevision ||
-      (tree.releaseId || "") !== q.releaseId
-    ) {
-      panel.append(
-        note(
-          "The part revision has changed. Check the approved design and agree on a new quote before proceeding.",
-          true,
-        ),
-      );
-      return;
-    }
-    if (result.days !== 0)
-      panel.append(
-        group(
-          "Check the limiting step · " + status(result),
-          block("quote-body", branch(result.top, result, today)),
-        ),
-      );
-    if (result.fees !== q.fees || result.unpriced)
-      panel.append(
-        note(
-          "Recheck expedite costs before confirming. The customer price is locked.",
-          true,
-        ),
-      );
-    const form = block("sale-actions");
-    const due = field(
-      form,
-      "Agreed customer due date",
-      q.requested && q.requested >= q.ready ? q.requested : q.ready,
-      { type: "date", required: true },
-    );
-    const warning = block("sale-warning");
-    const approve = node("input");
-    approve.type = "checkbox";
-    const check = node("label", "", "sale-radio");
-    check.append(approve, "I reconfirmed the schedule with the customer.");
-    warning.append(
-      note(
-        "The current estimate is later than quoted, misses the agreed date or needs confirmation.",
-        true,
-      ),
-      check,
-    );
-    const confirm = action(ctx, "Confirm order", () => {
-      if (
-        !due.reportValidity() ||
-        (!warning.hidden && !approve.reportValidity())
-      )
-        return;
-      return {
-        action: "convertQuote",
-        date: today,
-        quoteId: q.id,
-        dueDate: due.value,
-        reviewedReady: result.date,
-        reviewedStock: result.top.used,
-        confirmDelay: !warning.hidden && approve.checked,
-      };
-    });
-    function timing() {
-      approve.checked = false;
-      const delay =
-        !result.date || result.date > q.ready || result.date > due.value;
-      warning.hidden = !delay;
-      approve.required = delay;
-    }
-    due.oninput = timing;
-    timing();
-    form.append(confirm);
-    panel.append(
-      note(
-        "Confirming reserves available stock and runs your replenishment rules. On-hand stock changes at shipment.",
-      ),
-      warning,
-      form,
-    );
-  } catch (e) {
-    loading.remove();
-    panel.append(note(e.message, true));
-  }
-}
 function locked(host, q, ctx, preview) {
   const paper = customerPaper(q);
   const controls = block("sale-actions");
   const panel = block("sale-panel", controls);
   const cmd = (action) => ({ action, quoteId: q.id, date: shopDate() });
+  const lines = quoteLines(q);
+  const accepted = lines.filter((l) => l.approval === "accepted");
+  const ordered = lines.filter((l) => l.customerOrderId);
+  const open = accepted.filter((l) => !l.customerOrderId);
+  const pending = lines.some((l) => l.approval === "pending");
+  const expired = q.valid < shopDate();
+  host.append(panel);
   if (q.stage === "draft") {
     controls.append(link("Back to draft", quoteURL(q.id)));
     if (
-      !q.ready ||
-      q.unpriced ||
-      !q.totalCents ||
+      lines.some((l) => !l.ready || l.unpriced || !l.totalCents) ||
       q.date !== shopDate() ||
-      q.valid < shopDate()
+      expired
     ) {
       panel.append(
         note(
@@ -291,84 +208,130 @@ function locked(host, q, ctx, preview) {
       );
       panel.append(
         note(
-          "Send the PDF through your usual email, then mark this revision as sent. This locks its price and terms.",
+          "Mark as sent locks prices and terms. Then create a private approval link or send a PDF using your usual email.",
         ),
       );
-      if (q.requested && q.ready > q.requested)
-        panel.append(
-          note(
-            "Ready after the requested date of " +
-              dateLabel(q.requested) +
-              ". Review the delivery date with your customer.",
-            true,
-          ),
-        );
+      for (const l of lines) {
+        const requested = l.requested || q.requested;
+        if (requested && l.ready > requested)
+          panel.append(
+            note(
+              "Line " +
+                l.lineNo +
+                " is ready after the requested date of " +
+                dateLabel(requested) +
+                ". Check delivery with your customer.",
+              true,
+            ),
+          );
+      }
     }
   } else {
     controls.append(printDocument(paper));
-    if (q.stage === "sent") {
-      controls.append(
-        action(ctx, "New revision", () => cmd("reviseQuote"), false),
-      );
-      if (q.valid < shopDate())
-        panel.append(
-          note(
-            "This quote has expired. Send a new revision before accepting.",
-            true,
-          ),
-        );
-      else {
-        const reference = field(controls, "Customer PO or reference", "", {
-          maxLength: 80,
-          required: true,
-        });
-        controls.append(
-          action(
-            ctx,
-            "Mark accepted",
-            () =>
-              reference.reportValidity() && {
-                ...cmd("acceptQuote"),
-                reference: reference.value.trim(),
-              },
-          ),
-        );
-        panel.append(
-          note(
-            "Record the customer’s approval of this exact revision. Review stock and dates next.",
-          ),
-        );
-      }
-    } else if (q.customerOrderId)
-      controls.append(
-        link("Open customer order", orderURL(q.customerOrderId), true),
-      );
-    else if (q.stage === "superseded")
+    if (q.stage === "superseded")
       panel.append(
         note("A newer revision replaced this offer. See Quote history below."),
       );
+    else {
+      const revise = action(
+        ctx,
+        "New revision",
+        () => cmd("reviseQuote"),
+        false,
+      );
+      if (!ordered.length) {
+        if (!accepted.length) controls.append(revise);
+        else
+          panel.append(
+            group(
+              "Change the accepted offer",
+              note(
+                "A new revision replaces this acceptance and requires fresh customer approval. The original revision and reference stay in history.",
+              ),
+              revise,
+            ),
+          );
+      }
+      if (q.lines && ((pending && !expired) || q.approvalHash))
+        panel.append(invite(q, ctx, pending && !expired));
+      if (pending && expired)
+        panel.append(
+          note(
+            "Unanswered lines expired. " +
+              (ordered.length
+                ? "Use a new quote for additional work."
+                : "Send a new revision for a fresh approval."),
+            true,
+          ),
+        );
+      if (accepted.length || lines.some((l) => l.approval === "declined")) {
+        const summary = block(
+          "sale-calcs",
+          line(
+            "Approved · " + accepted.length + " of " + lines.length,
+            dollars(totalOf(accepted)),
+          ),
+        );
+        for (const l of lines) {
+          const row = block(
+            "sale-line",
+            node("span", "Line " + l.lineNo + " · " + lineName(l)),
+            node(
+              "strong",
+              [
+                l.reference,
+                l.customerOrderId
+                  ? "Ordered"
+                  : {
+                      accepted: "Approved",
+                      pending: expired ? "Expired" : "Pending",
+                      declined: "Declined",
+                    }[l.approval],
+                dollars(l.totalCents),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            ),
+          );
+          if (l.customerOrderId)
+            row.append(
+              link(
+                lines.length === 1
+                  ? "Open customer order"
+                  : "Open order line " + l.lineNo,
+                orderURL(l.customerOrderId),
+                true,
+              ),
+            );
+          summary.append(row);
+        }
+        panel.append(summary);
+      }
+      if (open.length) void review(host, q, ctx, open);
+      if (pending && !expired)
+        host.append(
+          responses(q, (data) => ctx.save({ ...cmd("acceptQuote"), ...data })),
+        );
+    }
   }
-  if (q.stage === "accepted" && !q.customerOrderId) {
-    void review(host, q, ctx);
-    panel.append(
-      group(
-        "Change the accepted offer",
-        note(
-          "A new revision replaces this acceptance and requires fresh customer approval. The original revision and reference stay in history.",
-        ),
-        action(ctx, "New revision", () => cmd("reviseQuote"), false),
-      ),
-    );
-  }
-  host.append(panel, paper);
+  host.append(paper);
   if (!preview && q.stage !== "draft") {
     const cost = group(
       "Internal pricing",
-      line("Cost", dollars(q.costCents)),
-      line("Gross profit", dollars(q.totalCents - q.costCents)),
-      line("Target margin", q.margin + "%"),
-      line("Expedite fees", dollars(Math.round(q.fees * 100))),
+      line("Estimated cost", dollars(q.costCents)),
+      line("Gross profit on all lines", dollars(q.totalCents - q.costCents)),
     );
+    for (const l of lines)
+      cost.append(
+        line(
+          "Line " + l.lineNo + " · " + lineName(l),
+          dollars(l.costCents) +
+            " cost · " +
+            dollars(l.totalCents - l.costCents) +
+            " profit",
+        ),
+        note("Expedite fees · " + dollars(Math.round(l.fees * 100))),
+      );
     host.append(cost);
   }
 }
@@ -413,12 +376,33 @@ export function renderQuotes(parent, ctx) {
         node("span", dateLabel(r.date) + " · " + dollars(r.totalCents)),
       ),
     );
+    if (r.lines)
+      for (const l of r.lines) {
+        for (const [caption, key] of [
+          ["Approved", "accepted"],
+          ["Declined", "declined"],
+          ["Ordered", "converted"],
+        ])
+          if (l[key + "At"])
+            history.append(
+              note(
+                [
+                  "Line " + l.lineNo,
+                  caption + " " + dateLabel(l[key + "At"]),
+                  l[key + "By"],
+                  l.reference,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              ),
+            );
+      }
     for (const [caption, key] of [
       ["Sent", "sent"],
       ["Accepted", "accepted"],
       ["Ordered", "converted"],
     ])
-      if (r[key + "At"])
+      if ((!r.lines || key === "sent") && r[key + "At"])
         history.append(
           note(
             caption + " " + dateLabel(r[key + "At"]) + " · " + r[key + "By"],

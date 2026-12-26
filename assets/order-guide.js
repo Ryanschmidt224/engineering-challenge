@@ -109,8 +109,11 @@ export function showOrderGuide(root) {
       "A customer wants four A1 assemblies. What is the price and when can they be ready?",
       [
         "Open Orders → Quotes → New quote. Enter the customer, part, quantity and requested ready date. Customer RFQ is the reference on their request for a quote. If a part is missing, check its Inventory setup in Parts. Match the revision to the drawing.",
+        "Use Add line for another item. Off the shelf starts at the selling price saved in Inventory. Custom part uses your cost and margin. Custom work is a separate service, such as fixture design. Enter its price and workdays. It uses no inventory.",
+        "Each line has a quantity, price and lead time. If two prices depend on each other, give those lines the same Approval group. Leave it blank to let the customer choose either one.",
         "Open Cost & margin to check materials, setup, shop time and outside costs. Include components in the assembly cost. Margin is the share of the selling price left after costs.",
         "Start with Standard. Compare Priority 2 and Priority 1 for rush work. Filler uses spare capacity. Confirm supplier timing, fees and shop capacity. The ready date excludes transit.",
+        "The estimate shares inventory across all lines. For example, if five are available and the first line uses four, only one is available for the next line. Expand a shortage to find the part or operation setting the date. Shipping together uses the last ready date.",
         "Choose a price and schedule, review the terms and select Save draft. A quote is an offer. It reserves no stock.",
       ],
       "quotes",
@@ -120,7 +123,8 @@ export function showOrderGuide(root) {
       "Give the customer a price, lead time and expiration date.",
       [
         "Open Customer preview. Use Print / PDF to save the copy without internal costs or margin. Send the file through your usual email.",
-        "Choose Mark as sent to lock that price and those terms. If anything changes, choose New revision, update the offer and send it again.",
+        "Choose Mark as sent to lock the offer. To let the buyer respond online, select Create approval link, copy it and send it privately. Anyone with this link can view and respond to that revision. Revoke a link if it goes to the wrong recipient.",
+        "Before ordering, use New revision to replace an offer that needs a change. Once any line has become an order, create a separate quote for new terms.",
         "If the customer declines, stop here. No order is needed.",
       ],
       "quotes",
@@ -130,7 +134,8 @@ export function showOrderGuide(root) {
       "Match the customer’s approval to the exact offer they received.",
       [
         "Check the quote number, revision, quantity, price and date against the customer’s written approval. If the offer expired or terms changed, send a new revision for approval.",
-        "Enter the customer’s purchase order (PO) number or approval reference, then choose Mark accepted. A customer PO is what they sent you. A supplier PO is what you use to buy parts.",
+        "With the link, the customer chooses Approve or Decline per line, or Approve all pending. They enter a name and purchase order (PO) or reference, then submit. They can return later for pending lines until the quote expires. Refresh Quotes to see their reply.",
+        "For an emailed approval, enter the PO or reference yourself. Choose Mark accepted for one item. For multiple lines, match the selections to the written reply and choose Record response. A customer PO is what they sent you. A supplier PO is what you use to buy parts.",
       ],
       "quotes",
     ),
@@ -138,9 +143,10 @@ export function showOrderGuide(root) {
       "4. Confirm the customer order",
       "Recheck the date and reserve available stock for this sale.",
       [
+        "Only approved lines move forward. Check each one separately. If the customer approved only the second line, it can use the pieces the first line would have needed.",
         "Review the updated stock and ready date. If the last available assembly sold while the customer decided, the shop now needs four instead of three. The accepted price stays fixed. Reconfirm timing with the customer if needed, then enter the agreed due date.",
         "If the released design has changed, stop and review a new quote with the customer.",
-        "Choose Confirm order once. This reserves available pieces and checks your replenishment rules. The customer order records what you owe and when. Open it in Orders → Customer orders to track progress.",
+        "Choose Confirm order once. This reserves available pieces and checks your replenishment rules. Each approved line has its own order entry and due date. Use Same PO to move between them. Open it in Orders → Customer orders to track progress.",
         "On hand counts the pieces physically present. Available excludes pieces already promised. With two on hand and one promised to someone else, this order can reserve one. Both stay on the shelf until shipped.",
       ],
       "quotes",
@@ -153,6 +159,7 @@ export function showOrderGuide(root) {
       [
         "Open the customer order and match the part, revision and quantity to the packing instructions. Verify the delivery address and arrange shipment.",
         "Choose From location, enter Ship qty and select Ship order. Repeat for each storage location used. Shipping reduces on-hand stock.",
+        "For custom work, enter Quantity delivered and select Record delivery when the work is complete. No parts leave inventory.",
         "If the customer accepts split delivery, shipping one of four leaves three to ship later. Track the remaining work on the same order.",
       ],
       "customer-orders",
@@ -161,7 +168,7 @@ export function showOrderGuide(root) {
       "6. Invoice and close the sale",
       "Bill each shipment. Close once all quantities and payments are settled.",
       [
-        "Each shipment on a quoted order creates a draft invoice. Review it on the customer order, save it with Print / PDF, send it to the customer and select Mark issued.",
+        "Each shipment or service delivery on a quoted order creates a draft invoice. Review it on the customer order, save it with Print / PDF, send it to the customer and select Mark issued.",
         "When you receive payment, choose Mark paid. This records payment received elsewhere.",
         "Once no pieces remain due and every invoice is paid, enter actual costs for the pieces shipped. Include materials, setup, labor, outside work and rush fees. Compare the result with the quote. Close sale locks the cost.",
       ],

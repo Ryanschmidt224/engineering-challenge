@@ -155,6 +155,11 @@ function stockPolicy(data, prior, unit, minStock) {
       );
     policy.leadDays = days;
   }
+  if (data.sellCents !== undefined) {
+    policy.sellCents = price(data.sellCents);
+    if (policy.sellCents > 999999999)
+      fail("Enter a selling price up to $9,999,999.99.");
+  }
   return policy;
 }
 
@@ -261,7 +266,11 @@ function saveItem(state, input, team, now) {
     (state.movements.some((m) => m.itemId === prior.id) ||
       state.customerOrders?.some((order) => order.stockId === prior.id) ||
       state.quotes?.some(
-        (q) => q.stockId === prior.id && ["sent", "accepted"].includes(q.stage),
+        (q) =>
+          ["sent", "accepted"].includes(q.stage) &&
+          (q.lines ?? [q]).some(
+            (line) => line.stockId === prior.id && line.approval !== "declined",
+          ),
       ) ||
       state.orders.some((order) =>
         order.lines.some((line) => line.stockId === prior.id),
@@ -368,7 +377,13 @@ function archive(state, command) {
     if (
       state.quotes?.some(
         (q) =>
-          q.stockId === item.id && q.stage === "accepted" && !q.customerOrderId,
+          q.stage === "accepted" &&
+          (q.lines ?? [q]).some(
+            (line) =>
+              line.stockId === item.id &&
+              !line.customerOrderId &&
+              (!q.lines || line.approval === "accepted"),
+          ),
       )
     )
       fail(

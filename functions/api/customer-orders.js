@@ -1,5 +1,5 @@
 import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
-// A customer/internal order is demand for a single stock record. The inventory
+// A customer/internal order tracks one stock item or service. The inventory
 // ledger owns authorization, revision checks, deduplication and atomic writes.
 import {
   units,
@@ -42,7 +42,7 @@ function active(state, id) {
   return item;
 }
 
-function create(state, command, by, now, acceptedId) {
+function create(state, command, by, now, acceptance) {
   const { source, stockId } = command;
   if (source !== "customer" && source !== "internal")
     fail("Choose Customer or Internal.");
@@ -51,7 +51,11 @@ function create(state, command, by, now, acceptedId) {
     source === "customer" ? "customer name" : "requester",
   );
   const reference = field(command.reference, "reference", 80);
-  const item = active(state, stockId);
+  // The server passes the accepted line separately. Never trust a manual
+  // order's payload to bypass stock checks or duplicate PO protection.
+  const { quoteId, line } = acceptance ?? {};
+  const serviceOnly = line?.kind === "service" && !line.stockId;
+  const item = serviceOnly ? line : active(state, stockId);
   const quantity = amount(command.quantity, item.unit);
   // A PO captured at acceptance belongs to that quote. A parallel manual
   // entry would take the same stock without its locked price or invoices.
@@ -60,10 +64,14 @@ function create(state, command, by, now, acceptedId) {
     state.quotes?.some(
       (q) =>
         q.stage === "accepted" &&
-        !q.customerOrderId &&
-        q.id !== acceptedId &&
+        q.id !== quoteId &&
         key(q.customer) === key(name) &&
-        key(q.reference) === key(reference),
+        (q.lines ?? [q]).some(
+          (row) =>
+            !row.customerOrderId &&
+            (!q.lines || row.approval === "accepted") &&
+            key(row.reference) === key(reference),
+        ),
     )
   )
     fail("Confirm this order from its accepted quote in Orders → Quotes.", 409);
@@ -71,6 +79,7 @@ function create(state, command, by, now, acceptedId) {
   let sequence = 1;
   for (const row of orders) {
     if (
+      (!quoteId || row.quoteId !== quoteId) &&
       row.source === source &&
       key(row.name) === key(name) &&
       key(row.reference) === key(reference)
@@ -78,7 +87,9 @@ function create(state, command, by, now, acceptedId) {
       fail("This order was already recorded. Check the reference.", 409);
     sequence = Math.max(sequence, row.sequence + 1);
   }
-  const current = buildStockTotals(state).customerDemand.get(stockId) ?? 0;
+  const current = serviceOnly
+    ? 0
+    : (buildStockTotals(state).customerDemand.get(stockId) ?? 0);
   if (current + units(quantity) > 1e13)
     fail("This exceeds the open order quantity limit.");
   const order = {
@@ -99,7 +110,8 @@ function create(state, command, by, now, acceptedId) {
         : "",
     stockId,
     sku: item.sku || "",
-    description: item.name,
+    description: line?.description || item.name,
+    ...(serviceOnly && { serviceOnly }),
     unit: item.unit,
     quantity,
     fulfilled: 0,
@@ -112,7 +124,16 @@ function create(state, command, by, now, acceptedId) {
   orders.push(order);
   return order;
 }
-function fulfill(state, order, command, team, now) {
+function fulfill(state, order, command, team, now, open) {
+  // Labor is delivered in billable units. No bin, reservation or physical
+  // movement belongs in the stock ledger for those deliveries.
+  if (order.serviceOnly) {
+    const quantity = amount(command.quantity, order.unit);
+    if (units(quantity) > open)
+      fail("The quantity exceeds the undelivered balance.", 409);
+    order.fulfilled = (units(order.fulfilled) + units(quantity)) / scale;
+    return { kind: "deliver", quantity };
+  }
   const item = active(state, order.stockId);
   if (item.unit !== order.unit)
     fail("The stock unit changed. Check the order.", 409);
@@ -152,10 +173,10 @@ function fulfill(state, order, command, team, now) {
   };
 }
 
-export function changeCustomerOrder(state, command, team, now, acceptedId) {
+export function changeCustomerOrder(state, command, team, now, acceptance) {
   const by = field(team.actorName, "operator name", 240);
   if (command.action === "recordCustomerOrder") {
-    const order = create(state, command, by, now, acceptedId);
+    const order = create(state, command, by, now, acceptance);
     return { customerOrderId: order.id, stockId: order.stockId };
   }
   const order = state.customerOrders?.find(
@@ -173,13 +194,13 @@ export function changeCustomerOrder(state, command, team, now, acceptedId) {
     order.cancelledAt = now;
     event = { kind: "cancel", quantity: order.cancelled };
   } else if (command.action === "fulfillCustomerOrder") {
-    event = fulfill(state, order, command, team, now);
+    event = fulfill(state, order, command, team, now, open);
     if (units(order.quantity) === units(order.fulfilled))
       order.completedAt = now;
   } else fail("Unknown customer order action.");
   const entry = { ...event, by, at: now };
   const receipt = { customerOrderId: order.id, stockId: order.stockId };
-  if (order.quoteId && event.kind === "ship") {
+  if (order.quoteId && ["ship", "deliver"].includes(event.kind)) {
     receipt.invoiceId = invoiceShipment(state, order, entry, now);
     receipt.quoteId = order.quoteId;
   }

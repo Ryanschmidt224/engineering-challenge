@@ -109,7 +109,7 @@ export async function draftPurchases(
           ].some((key) => (old[key] || 0) !== (item[key] || 0)))) ||
       ((command.action === "recordCustomerOrder" ||
         command.action === "convertQuote") &&
-        result.stockId === item.id) ||
+        (result.stockIds ?? [result.stockId]).includes(item.id)) ||
       before.get(item.id) > projected;
     if (!affected) continue;
     const amount = quantity(item, projected, totals);

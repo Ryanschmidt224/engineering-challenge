@@ -64,6 +64,7 @@ export function scheduleWork(
     if (
       !sale ||
       sale.source !== "customer" ||
+      sale.serviceOnly ||
       sale.stockId !== source ||
       units(sale.quantity) <= units(sale.fulfilled) + units(sale.cancelled)
     )

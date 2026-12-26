@@ -221,6 +221,9 @@ export async function reconcileDemand(
   )
     return;
   const { action } = command;
+  // Recording service work must not retry unrelated blocked stock runs.
+  if (result.customerOrderId && !result.stockId && !result.stockIds?.length)
+    return;
   const team = {
     ...identity.directory,
     actorName: "Automatic replenishment",
@@ -229,8 +232,11 @@ export async function reconcileDemand(
   const targets = new Set(
     state.replenishment.filter((r) => r.quantity > 0).map((r) => r.stockId),
   );
+  // A quote can add several lines for the same item. Replenish once,
+  // after every order in the conversion has claimed its stock.
   if (action === "recordCustomerOrder" || action === "convertQuote")
-    targets.add(result.stockId);
+    for (const id of result.stockIds ?? [result.stockId])
+      if (id) targets.add(id);
   // Material requirements and stock issues can create demand without a
   // customer order. Respect deliberate cancellations and existing releases.
   if (

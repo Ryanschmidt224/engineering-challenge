@@ -11,6 +11,8 @@ import {
   qty,
   rev,
   quoteURL,
+  quoteLines,
+  orderURL,
 } from "./sales-ui.js";
 import { priorityLabels } from "./manufacturing/lead-time.js";
 import { customerPaper, printDocument } from "./sales-document.js";
@@ -22,6 +24,12 @@ export function appendSale(body, order, ctx) {
     body.append(note("Refresh to load the accepted quote.", true));
     return;
   }
+  const lines = quoteLines(q);
+  const sold = lines.find((l) => l.lineNo === (order.quoteLineNo || 1));
+  if (!sold) {
+    body.append(note("Refresh to load the accepted line.", true));
+    return;
+  }
   const host = block("sale-box");
   body.append(host);
   host.append(
@@ -30,10 +38,33 @@ export function appendSale(body, order, ctx) {
       link(rev(q), quoteURL(q.id)),
       node(
         "strong",
-        priorityLabels[q.priority] + " · " + dollars(q.totalCents),
+        [
+          lines.length > 1 && "Line " + sold.lineNo,
+          order.serviceOnly ? "Custom work" : priorityLabels[sold.priority],
+          dollars(sold.totalCents),
+        ]
+          .filter(Boolean)
+          .join(" · "),
       ),
     ),
   );
+  const related = lines.filter(
+    (l) =>
+      l.customerOrderId &&
+      l.customerOrderId !== order.id &&
+      l.reference === sold.reference,
+  );
+  if (related.length) {
+    const links = block("sale-actions", node("span", "Same PO"));
+    for (const l of related)
+      links.append(
+        link(
+          "Line " + l.lineNo + " · " + l.description,
+          orderURL(l.customerOrderId),
+        ),
+      );
+    host.append(links);
+  }
   const bills = (ctx.state.invoices || []).filter(
     (item) => item.customerOrderId === order.id,
   );
@@ -41,8 +72,10 @@ export function appendSale(body, order, ctx) {
     host.append(
       note(
         order.cancelled
-          ? "No shipments to invoice."
-          : "Each shipment creates a draft invoice here.",
+          ? "No deliveries to invoice."
+          : order.serviceOnly
+            ? "Each delivery creates a draft invoice here."
+            : "Each shipment creates a draft invoice here.",
       ),
     );
     return;
@@ -58,7 +91,7 @@ export function appendSale(body, order, ctx) {
         " · " +
         qty(bill.quantity) +
         " " +
-        q.unit +
+        sold.unit +
         " · " +
         dollars(bill.totalCents) +
         " · " +
@@ -101,8 +134,11 @@ export function appendSale(body, order, ctx) {
   review.open = !done;
   host.append(review);
   review.append(
-    line("Shipped revenue", dollars(revenue)),
-    line("Estimated cost for full quote", dollars(q.costCents)),
+    line(
+      order.serviceOnly ? "Delivered revenue" : "Shipped revenue",
+      dollars(revenue),
+    ),
+    line("Estimated cost for full line", dollars(sold.costCents)),
   );
   const summary = block("sale-calcs");
   function compare(cost) {
@@ -115,7 +151,7 @@ export function appendSale(body, order, ctx) {
       ),
     );
     if (!order.cancelled)
-      summary.append(line("Cost vs. estimate", dollars(cost - q.costCents)));
+      summary.append(line("Cost vs. estimate", dollars(cost - sold.costCents)));
   }
   if (done) {
     review.append(line("Actual cost", dollars(order.actualCostCents)), summary);
@@ -147,7 +183,7 @@ export function appendSale(body, order, ctx) {
     );
     review.append(
       note(
-        "Include material, setup, labor, outside work and rush fees for the units shipped. Closing locks this cost.",
+        "Include material, setup, labor, outside work and rush fees for the units delivered. Closing locks this cost.",
       ),
       costs,
       summary,

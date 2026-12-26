@@ -172,6 +172,20 @@ export function itemEditor(ctx, item, source) {
       ),
     );
   }
+  // Supplier cost and the catalog selling price change independently.
+  const selling =
+    ctx.features.production &&
+    field(
+      "Selling price (USD per unit)",
+      current.sellCents == null ? "" : (current.sellCents / 100).toFixed(2),
+      {
+        type: "number",
+        min: 0.01,
+        max: 9999999.99,
+        step: 0.01,
+        placeholder: "Set on quote",
+      },
+    );
   const purchasingFields = ctx.features.purchasing
     ? vendorFields(ctx, current, content, field, unit)
     : () => ({});
@@ -201,6 +215,10 @@ export function itemEditor(ctx, item, source) {
           ctx.features.automation && { purchaseQty: 0, buyerId: "" }),
       }),
       ...purchasingFields(),
+      ...(selling && {
+        sellCents:
+          selling.value === "" ? null : Math.round(selling.valueAsNumber * 100),
+      }),
       notes: notes.value.trim(),
       productId: current.productId || "",
       ...(current.partId && { partId: current.partId }),

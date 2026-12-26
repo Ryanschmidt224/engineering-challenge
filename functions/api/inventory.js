@@ -1,5 +1,6 @@
 import { quoteSnapshot } from "./quote.js";
 import { privateJson as json } from "./http.js";
+import { shareQuote } from "./quotation.js";
 import { changeSales } from "./sales-quotes.js";
 import { orderDependencies, salesActions } from "./inventory-features.js";
 import { workspaceFeatures } from "./workspace-features.js";
@@ -315,6 +316,8 @@ async function change(
             "This shortage changed. Refresh Plan supply and review the new quantity.",
           );
       }
+      if (command.action === "shareQuote")
+        return shareQuote(state, command, team.actorName, now);
       if (salesActions.has(command.action))
         return changeSales(db, identity, state, command, team, now, revisions);
       switch (command.action) {

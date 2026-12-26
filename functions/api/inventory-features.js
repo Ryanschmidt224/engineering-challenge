@@ -23,6 +23,7 @@ function requireFeature(features, key) {
 export const salesActions = new Set([
   "saveQuote",
   "sendQuote",
+  "shareQuote",
   "acceptQuote",
   "reviseQuote",
   "convertQuote",
@@ -32,6 +33,18 @@ export const salesActions = new Set([
 ]);
 
 export function requireInventoryAction(features, identity, command) {
+  // The public handler constructs its own identity after checking the link.
+  // A customer can respond only to that revision and cannot place an order.
+  if (identity.responseQuoteId) {
+    if (
+      command.action !== "acceptQuote" ||
+      command.quoteId !== identity.responseQuoteId
+    )
+      throw Object.assign(Error("Quote unavailable."), { status: 403 });
+    requireFeature(features, "inventory");
+    requireFeature(features, "production");
+    return;
+  }
   if (!identity.admin) requireFeature(features, "team");
   const check = (key) => requireFeature(features, key);
   if (salesActions.has(command.action)) {
@@ -148,6 +161,7 @@ export function prepareInventoryAction(features, directory, state, command) {
         prior?.buyerId || (input.purchaseQty ? directory.ownerPersonId : "");
     }
     if (!features.production) {
+      delete input.sellCents;
       delete input.committed;
       delete input.reorderQty;
     }

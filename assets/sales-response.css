@@ -1,0 +1,54 @@
+.sale-document-line,
+.sale-decision {
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  break-inside: avoid;
+}
+.sale-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.sale-decision .ui-control {
+  width: auto;
+}
+.sale-decision .sale-name {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.sale-invite .ui-control {
+  width: 100%;
+  min-width: 0;
+}
+.sale-customer {
+  padding: var(--space-4);
+  background: var(--color-page);
+}
+.sale-customer .sale-workspace {
+  max-width: 48rem;
+}
+.sale-customer .sale-paper {
+  width: 100%;
+}
+.sale-customer .sale-panel {
+  scroll-margin-top: 1rem;
+}
+.sale-document-line .sale-line:first-child {
+  font-weight: var(--font-semibold);
+}
+
+/* Paper checkboxes belong on the printed copy. The web form below the
+   document has its own controls and an updating approval total. */
+@media screen {
+  .sale-written {
+    display: none;
+  }
+}
+.sale-invite > * + * {
+  margin-top: var(--space-2);
+}
+.sale-invite label {
+  display: block;
+}
