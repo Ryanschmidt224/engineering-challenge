@@ -109,6 +109,16 @@ test("Quote, review, reserve, ship, invoice, then compare actual profit", async 
     .filter({ hasText: "INV-1001" });
   await invoice.locator("summary").click();
   await expect(invoice.locator(".sale-paper")).toContainText("PO-564");
+  // Browser-menu printing must isolate the invoice too. The quote and the
+  // invoice can have the same total, so verify the exact document number.
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  const printable = page.locator("body > .sale-print");
+  await expect(printable).toHaveCount(1);
+  await expect(printable).toContainText("INV-1001");
+  await expect(printable).not.toContainText(
+    /Order progress|cost|margin|reserved/i,
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await fits(page);
   await btn(invoice, "Mark issued").click();
   await expect(invoice.locator("summary")).toContainText("Issued");

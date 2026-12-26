@@ -82,15 +82,40 @@ export function customerPaper(q, invoice) {
     paper.append(line("Paid", dateLabel(invoice.paidAt)));
   return paper;
 }
+// The browser's Print menu and keyboard shortcut skip our button. Isolate
+// the customer document for both paths, including invoices nested in orders.
+// A closed disclosure can contain other customers' invoices.
+function preparePrint(paper) {
+  const copy = paper.cloneNode(true);
+  copy.classList.add("sale-print");
+  document.body.append(copy);
+  const clear = () => copy.remove();
+  window.addEventListener("afterprint", clear, { once: true });
+  return clear;
+}
+
+window.addEventListener("beforeprint", () => {
+  if (document.querySelector("body > .sale-print")) return;
+  const visible = (el) => !el.closest("[hidden], details:not([open])");
+  const copies = [...document.querySelectorAll(".sale-paper")].filter(visible);
+  if (copies.length === 1) preparePrint(copies[0]);
+  else if (
+    copies.length > 1 ||
+    document.querySelector("#stock:not([hidden]) .sale-editor")
+  ) {
+    // Never guess which of several open invoices is going to the printer.
+    preparePrint(
+      node(
+        "p",
+        "Open the customer copy and choose Print / PDF on the document you want to print.",
+      ),
+    );
+  }
+});
+
 export function printDocument(paper) {
   return button("Print / PDF", () => {
-    // Print only the customer document. A separate top-level article also
-    // prevents collapsed details or scroll regions from clipping the invoice.
-    const copy = paper.cloneNode(true);
-    copy.classList.add("sale-print");
-    document.body.append(copy);
-    const clear = () => copy.remove();
-    window.addEventListener("afterprint", clear, { once: true });
+    const clear = preparePrint(paper);
     try {
       window.print();
     } catch (error) {
