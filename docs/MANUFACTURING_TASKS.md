@@ -23,9 +23,9 @@ Open the work order and use the **Complete** checkbox to record the current oper
 
 The top of an open work order shows its quantity, status, revision, current operation, assignment and release date. **Part notes** follow the original part across project placements, revisions and orders. **Work order notes** apply to the selected order as a whole. Use the work order selector to switch between open jobs for the same part.
 
-Under **Operations**, open an operation and select **General**. Edit **Notes** on the part to share instructions for that operation across work orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
+Under **Operations**, open an operation and select **General**. Edit **Part operation notes** on the part to share instructions for that operation across work orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
 
-**WO notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in **Work Orders → Open**. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
+**Work order operation notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in **Work Orders → Open**. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
 
 To reorder steps, open the setup. In the numbered sequence, drag a row to its new position. On a touch screen, drag the grip beside the number. With a keyboard, focus a row and press **Alt + ↑** or **Alt + ↓**. The sequence saves automatically.
 
@@ -53,7 +53,7 @@ In **Work Orders → Open**, **Assigned to** starts with the person linked to yo
 
 In **Parts**, select the open work order count under the part name or in Preview. **Columns → Open work orders** adds a sortable count. The link opens jobs for that exact part across all assignees, including jobs without stock tracking. Select **Show all parts** to clear the part filter.
 
-Select the **work order number** to open the job on its own page. The **part number** opens the reusable part. Expand the row to preview job details or use **Release settings** to review replenishment. To change the current operator, choose a person or department in the order summary. The selection saves immediately. Assignment locks when that step starts or a purchase order takes over. The release fixes the order quantity and revision. Status follows progress, material, vendor receipts and any revision holds.
+Select the **work order number** to open that job. The order checks current assignments and revision holds while it loads the part. Back saves pending notes and returns you to the queue. If saving fails, your notes stay open for review. The **part number** opens the reusable part. Expand the row to preview job details or use **Release settings** to review replenishment. Use **Status** in the queue or order summary to choose **Assigned**, **Acknowledged** or **In progress**. To change the current operator, choose a person or department. Reassigning returns the status to **Assigned**, shown in red. The selection saves immediately. Assignment locks when that step starts or a purchase order takes over. The release fixes the order quantity and revision. Status follows progress, material, vendor receipts and any revision holds.
 
 Use **Other shop work** for earlier tasks and batches. Task-only operators can expand the assigned operation and instructions in their assigned task list.
 

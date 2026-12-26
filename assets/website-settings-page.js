@@ -1,4 +1,3 @@
-import { productionMaintenance } from "./production-maintenance.js";
 import { initCadHelperSettings } from "./cad-helper-ui.js";
 import { beginActivity } from "./activity-feedback.js";
 import { backupReminderSettings } from "./backup-reminder-settings.js";
@@ -88,7 +87,7 @@ backup.body.append(
 );
 if (backupButton.disabled)
   backup.body.append(node("p", backupButton.title, "muted"));
-root.after(backup.root, productionMaintenance());
+root.after(backup.root);
 function locateBackup() {
   if (location.hash === "#data-backup") {
     backup.root.open = true;

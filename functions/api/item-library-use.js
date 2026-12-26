@@ -1,4 +1,4 @@
-import { pinDesign, pinnedDetails } from "./release-pins.js";
+import { pinDefinition, pinDesign, pinnedDetails } from "./release-pins.js";
 import {
   normalizeOccurrence,
   projectNumberKey,
@@ -303,9 +303,64 @@ export async function librarySource(db, input, project, data) {
   };
 }
 
+// Prefill the same definition that a first placement would actually use.
+// Only the original unshared draft in Parts can be edited while placing it.
+export async function placementItem(db, project, itemId) {
+  if (!uuid(itemId)) throw new ProjectNotFound();
+  const [source, occurrences, selections] = await db.batch([
+    statement(
+      db,
+      `SELECT i.*,
+      (EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=i.project_id)
+        AND NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=i.project_id AND source_item_id=i.id)
+        AND NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=i.project_id AND item_id=i.id
+          AND type IN ('part_released','part_release_imported'))) AS standaloneDraft
+      FROM engine_items i JOIN engine_projects p ON p.id=i.project_id
+      WHERE i.project_id=? AND p.revision=? AND i.id=? AND i.kind='part'
+        AND NOT EXISTS(SELECT 1 FROM engine_item_links WHERE project_id=i.project_id AND item_id=i.id)`,
+      project.id,
+      project.revision,
+      itemId,
+    ),
+    statement(
+      db,
+      "SELECT id,item_id FROM engine_occurrences WHERE project_id=? AND item_id=? ORDER BY id",
+      project.id,
+      itemId,
+    ),
+    statement(
+      db,
+      "SELECT id FROM engine_selections WHERE project_id=? AND id=?",
+      project.id,
+      itemId,
+    ),
+  ]);
+  if (!source.results.length) throw new ProjectNotFound();
+  const { standaloneDraft, ...item } = decode(source.results[0]);
+  return {
+    project: { id: project.id, revision: project.revision },
+    items: [await pinDefinition(db, project.id, item)],
+    editable:
+      !!standaloneDraft &&
+      !project.archived_at &&
+      !item.is_assembly &&
+      !item.fields.variant &&
+      !selections.results.length,
+    occurrences: occurrences.results,
+    selections: selections.results,
+  };
+}
+
 export async function useLibraryItem(db, input, project, data) {
   const context = await librarySource(db, input, project, data);
   const { source, from, to, localId, sourceRow } = context;
+  if (
+    data.placementSourceRevision !== undefined &&
+    data.placementSourceRevision !== source.revision
+  )
+    throw new CommandConflict(
+      "The source part changed. Reopen Add to project and review its details.",
+    );
   const sameProject = project.id === source.id;
   if (localId) {
     const local = sameProject ? sourceRow : placement(to, localId);

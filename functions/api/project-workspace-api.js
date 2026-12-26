@@ -16,7 +16,7 @@ import {changeVariant} from "./part-variants.js";
 import {switchPart} from "./switch-part.js";
 import {linkDuplicate} from "./link-duplicate.js";
 import {deleteSoftwareSource} from "./software-source-delete.js";
-import {useLibraryItem} from "./item-library-use.js";
+import {useLibraryItem,placementItem} from "./item-library-use.js";
 import {finishInstructionDeletion} from "./project-instruction-delete-cleanup.js";
 import {recordDeletePreview,deleteUnusedRecord} from "./project-record-delete.js";
 import {placementDeletePreview,deleteUnusedPlacement} from "./project-placement-delete.js";
@@ -139,6 +139,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    if(area==="export"&&path.length===2)return await exportProject(env,project);
    if(area==="automatic-backups"&&path.length===2)return await automaticBackupsResponse(env,project,url.searchParams.get("id"));
    if(path.length===2&&area==="state"){
+    if(url.searchParams.has("placementItem"))return engineJSON(await placementItem(db,project,url.searchParams.get("placementItem")));
     // Only compare after checking current ownership and deletion status.
     const cached=request.headers.get("x-loaded-library-revision");
     if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id)))return engineJSON({unchanged:true});

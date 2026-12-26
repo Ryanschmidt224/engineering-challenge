@@ -1,45 +1,35 @@
+import {
+  detailsFor,
+  definitionFields,
+  placementFields,
+} from "./project-part-fields.js";
+export { detailsFor };
 import { controlledDraft } from "./part-release-status.js";
 import { beginActivity } from "./activity-feedback.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { guardAction } from "./action-guard.js";
 import { focusCreatedInstruction } from "./project-instruction-state.js";
-import {
-  itemSupply,
-  hasManufacturerFields,
-  partSourceChoice,
-  partSourceChoices,
-  partSourceLabel,
-} from "./project-sourcing.js";
+import { itemSupply, partSourceLabel } from "./project-sourcing.js";
 import { workshopPartEditor } from "./project-workshop-editor.js";
 import { libraryPicker } from "./project-library-picker.js";
 import { placementBuild, reviewItemName } from "./project-library-choice.js";
-import {
-  customFields,
-  purchaseFields,
-  fieldHelp,
-  statusChoices,
-} from "./project-item-fields.js";
-import { identityNameLink } from "./project-identity-link.js";
 import { projectNumberFields } from "./project-number-fields.js";
 import {
   containerName,
   partLabel,
   recordLabels,
 } from "./project-presentation.js";
-import { itemTypeChoices, itemTypeLabel } from "./system-labels.js";
+import { itemTypeLabel } from "./system-labels.js";
 import { projectTree } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
 import { node, field, actions } from "./workshop-ui.js";
-import { attentionCheckbox } from "./attention-ui.js";
 import {
-  engineeringFields,
   normalizeCustomItem,
   normalizeOccurrence,
   diffCustomItems,
   formatRevisionValue,
-  genericPartNameLimit,
 } from "./project-item-model.js";
 import {
   recordPrompts,
@@ -51,17 +41,6 @@ import {
   recordParentAllowed,
 } from "./project-instruction-model.js";
 import { recordAttachments } from "./project-record-attachments.js";
-export const detailsFor = (item) =>
-  normalizeCustomItem({
-    name: item.name,
-    short_name: item.short_name,
-    part_number: item.part_number,
-    kind: item.kind,
-    source: item.source,
-    is_tool: !!item.is_tool,
-    is_assembly: !!item.is_assembly,
-    fields: engineeringFields(item.fields),
-  });
 export const buildFor = (occ) =>
   normalizeOccurrence({
     quantity: occ.quantity,
@@ -72,31 +51,6 @@ export const buildFor = (occ) =>
     hidden: !!occ.hidden,
   });
 const button = (...args) => window.BSUI.button(...args);
-function editorGroup(title, ...rows) {
-  const group = node("fieldset", "", "ui-editor-group");
-  group.append(node("legend", title), ...rows);
-  return group;
-}
-function containerField(details, update) {
-  const row = field(
-    "Part Name (Generic)",
-    details.short_name,
-    (value) => {
-      details.short_name = value;
-      update();
-    },
-    { placeholder: "e.g. Power supply" },
-  );
-  row.querySelector("input").maxLength = genericPartNameLimit;
-  fieldHelp(
-    row,
-    "Part Name (Generic)",
-    "Use a category-style name, such as Power supply or Motor mounting plate. Use up to " +
-      genericPartNameLimit +
-      " characters. The specific name identifies a particular model or version.",
-  );
-  return row;
-}
 export function editable(
   ctx,
   title,
@@ -279,48 +233,6 @@ function changeRows(changes) {
     );
   return area;
 }
-function placementFields(build, item) {
-  const display = editorGroup("Display options");
-  const attentionNote = field(
-    "Attention note",
-    build.attention_note,
-    (value) => (build.attention_note = value),
-    { type: "textarea" },
-  );
-  attentionNote.hidden = !build.attention;
-  const quantity = field(
-      "Quantity",
-      build.quantity,
-      (value) => (build.quantity = value),
-      { type: "number" },
-    ),
-    unit = field("Unit", build.unit, (value) => (build.unit = value));
-  display.append(
-    quantity,
-    unit,
-    field(
-      "Status",
-      build.build_status,
-      (value) => (build.build_status = value),
-      { options: statusChoices },
-    ),
-    attentionCheckbox(build.attention, (value) => {
-      build.attention = value;
-      attentionNote.hidden = !value;
-    }),
-    attentionNote,
-  );
-  const update = () => {
-    if (item.kind === "code") {
-      quantity.remove();
-      unit.remove();
-    } else if (!quantity.parentElement) {
-      display.querySelector("legend").after(quantity, unit);
-    }
-  };
-  update();
-  return { display, update };
-}
 export function duplicatePart(ctx, item, occurrence) {
   editItem(ctx, null, occurrence, {
     copyFrom: item,
@@ -390,7 +302,6 @@ export function editItem(
     ? null
     : projectNumberFields(ctx, { assembly, parentId });
   let reuseNumber = false;
-  details.fields.specs ||= [];
   if (copyFrom) details.part_number = "";
   else if (!item && !assembly) details.fields.supply = "made";
   const placement = () => ({ parentId, build: placementBuild(details, build) });
@@ -453,59 +364,12 @@ export function editItem(
     },
   );
 
-  const update = () => {};
   editor.saveButton.title = item
     ? partHelp.save
     : "Save this new part to the project.";
-  const container = editorGroup("Part identity"),
-    part = editorGroup("Part details"),
-    placementControls =
-      item && ctx.partsView ? null : placementFields(build, details);
-  if (!item)
-    container.append(
-      parentPicker(ctx, parentId, (value) => {
-        parentId = value;
-        numbering.refresh(value);
-      }),
-    );
-  const identityFields = copyFrom
-      ? node("fieldset", "", "project-duplicate-definition")
-      : container,
-    detailFields = copyFrom
-      ? node("fieldset", "", "project-duplicate-definition")
-      : part;
-  if (copyFrom) {
-    container.append(identityFields);
-    part.append(detailFields);
-  }
-  const manufacturerRows = [],
-    selection =
-      original &&
-      ctx.client.state.selections?.find((row) => row.id === original.id);
-  const currentSource = partSourceChoice(
-    details.fields,
-    itemSupply(details, selection),
-  );
-  const source = field(
-    "Part source",
-    currentSource,
-    (value) => {
-      details.fields.supply = value === "made" ? "made" : "purchased";
-      if (value === "made") delete details.fields.purchase_type;
-      else details.fields.purchase_type = value;
-      updateSource();
-    },
-    {
-      options: partSourceChoices(currentSource, featureVisibility().purchasing),
-    },
-  );
-  source
-    .querySelector('option[value="purchased"]')
-    ?.setAttribute("disabled", "");
-  const purchase = editorGroup(
-    featureVisibility().purchasing ? "Purchasing" : "Cost",
-    purchaseFields(details.fields),
-  );
+  const selection =
+    original &&
+    ctx.client.state.selections?.find((row) => row.id === original.id);
   const importRow = node("div", "", "field-row");
   const importAction = (label, open) => {
     const trigger = button(label, () => {
@@ -541,103 +405,29 @@ export function editItem(
       actions(importAction("Use existing item", libraryPicker), fromWorkshop),
     );
   }
-  const updateSource = () => {
-    placementControls?.update();
-    const physical = details.kind === "part" && !details.is_assembly;
-    source.hidden = !physical;
-    fromWorkshop.hidden = !physical;
-    purchase.hidden =
-      reuseNumber ||
-      !physical ||
-      itemSupply(details, selection) !== "purchased";
-    purchase.disabled = purchase.hidden;
-    for (const row of manufacturerRows) {
-      row.hidden = !hasManufacturerFields(details, selection);
-      row.querySelector("input").disabled = row.hidden;
-    }
-  };
-  if (!details.is_assembly) {
-    const type = field(
-      "Item type",
-      details.is_tool ? "tool" : details.kind,
-      (value) => {
-        details.kind = value === "tool" ? "part" : value;
-        details.is_tool = value === "tool";
-        updateSource();
-      },
-      {
-        options: itemTypeChoices,
-      },
-    );
-    type.querySelector("select").disabled = !!copyFrom;
-    identityFields.append(type, source);
-  }
-  if (!original) identityFields.append(importRow);
-  const generic = containerField(details, update);
-  identityFields.append(
-    generic,
-    field(
-      "Purpose (optional)",
-      details.fields.purpose || "",
-      (value) => {
-        details.fields.purpose = value;
-      },
-      {
-        type: "textarea",
-        placeholder: "What does this item need to accomplish?",
-      },
-    ),
-  );
-  if (item) {
-    const numberRow = field(
-      "Part number",
-      details.part_number,
-      (value) => (details.part_number = value),
-      { required: true },
-    );
-    numberRow.querySelector("input").maxLength = 80;
-    fieldHelp(
-      numberRow,
-      "Part number",
-      "Changing this number updates every placement of the part. Photos and records stay connected. History reserves the old number for this part. Dropbox and SolidWorks files keep their names.",
-    );
-    container.append(numberRow);
-  } else container.append(numbering.root);
-  const specific = field(
-      "Part Name (Specific)",
-      details.name,
-      (value) => (details.name = value),
-      { required: true },
-    ),
-    description = field(
-      "Description",
-      details.fields.description || "",
-      (value) => (details.fields.description = value),
-      { type: "textarea" },
-    );
-  detailFields.append(
-    identityNameLink(
-      details,
-      generic.querySelector("input"),
-      specific.querySelector("input"),
-      { creating: !original, rows: [specific, description] },
-    ),
-    specific,
-    description,
-  );
-  for (const [key, title] of [
-    ["manufacturer", "Manufacturer"],
-    ["mpn", "Mfg part number"],
-  ]) {
-    const row = field(
-      title,
-      details.fields[key] || "",
-      (value) => (details.fields[key] = value),
-    );
-    manufacturerRows.push(row);
-    detailFields.append(row);
-  }
-  detailFields.append(customFields(details.fields.specs));
+  const placementControls =
+    item && ctx.partsView ? null : placementFields(build, details);
+  const {
+    container,
+    part,
+    purchase,
+    identityFields,
+    detailFields,
+    updateSource,
+  } = definitionFields(details, {
+    selection,
+    numbering,
+    copyFrom,
+    importRow: !original && importRow,
+    fromWorkshop,
+    placementControls,
+    parent:
+      !item &&
+      parentPicker(ctx, parentId, (value) => {
+        parentId = value;
+        numbering.refresh(value);
+      }),
+  });
   if (copyFrom) {
     const sharedField = (title, value) => {
       const { root, body } = window.BSUI.fieldRow(title, value);
@@ -686,7 +476,7 @@ export function editItem(
       numbering.root.hidden = reuse;
       sharedIdentity.hidden = !reuse;
       sharedDetails.hidden = !reuse;
-      updateSource();
+      updateSource(reuse);
       editor.saveButton.textContent = submitLabel();
       editor.saveButton.title = reuse
         ? "Add another placement."
@@ -715,7 +505,7 @@ export function editItem(
       explanation,
     );
     selectNumberMode(false);
-  } else updateSource();
+  }
   editor.fields.append(container, part, purchase);
   if (placementControls) editor.fields.append(placementControls.display);
   if (item && !controlledDraft(ctx, item)) {
@@ -737,7 +527,6 @@ export function editItem(
     revision.title = partHelp.saveAsRevision;
     editor.saveButton.after(revision);
   }
-  update();
 }
 export function editRecord(
   ctx,
