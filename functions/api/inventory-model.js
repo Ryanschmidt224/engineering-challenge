@@ -260,12 +260,15 @@ function saveItem(state, input, team, now) {
     unit !== prior.unit &&
     (state.movements.some((m) => m.itemId === prior.id) ||
       state.customerOrders?.some((order) => order.stockId === prior.id) ||
+      state.quotes?.some(
+        (q) => q.stockId === prior.id && ["sent", "accepted"].includes(q.stage),
+      ) ||
       state.orders.some((order) =>
         order.lines.some((line) => line.stockId === prior.id),
       ))
   )
     fail(
-      "The unit cannot change after stock activity or a purchase order.",
+      "The unit cannot change after stock activity, a sent quote or a purchase order.",
       409,
     );
 
@@ -362,6 +365,16 @@ function archive(state, command) {
   if (item.archived === archived)
     fail("The item status has already changed.", 409);
   if (archived) {
+    if (
+      state.quotes?.some(
+        (q) =>
+          q.stockId === item.id && q.stage === "accepted" && !q.customerOrderId,
+      )
+    )
+      fail(
+        "Confirm the pending accepted quote or create a new revision before archiving this item.",
+        409,
+      );
     if (
       state.customerOrders?.some(
         (order) =>

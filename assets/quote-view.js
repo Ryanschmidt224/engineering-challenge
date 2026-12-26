@@ -72,7 +72,7 @@ function impactList(impact) {
   return root;
 }
 
-function status(result) {
+export function status(result) {
   const { row, receipt, step } = result.limit;
   if (!result.days && result.days !== null)
     return result.top.lot ? "Ready today" : "Covered by stock";
@@ -98,7 +98,7 @@ function status(result) {
     : "Check the remaining work";
 }
 
-function branch(row, result, today, edge, critical = true) {
+export function branch(row, result, today, edge, critical = true) {
   const { item, need, lot, used, short, steps, arrivals, inputs } = row;
   const shared = row.uses.length > 1;
   const root = group(

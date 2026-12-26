@@ -1,3 +1,5 @@
+import { orderProgress } from "./order-progress.js";
+import { appendSale } from "./sales-invoices.js";
 import { customerCoverage } from "./order-schedule.js";
 // Outbound orders are distinct from purchase orders. Only the signed-in
 // owner receives the ledger or can record a shipment.
@@ -518,6 +520,18 @@ function orderEntry(ctx, order, allocated, items, coverage) {
       ),
     );
   }
+  if (order.source === "customer") {
+    body.append(orderProgress(root, ctx, order, allocated));
+    // Build printable invoices only for the customer the owner actually
+    // opens. Large order histories should not render every document at once.
+    if (order.quoteId) {
+      const sale = node("div");
+      body.append(sale);
+      root.addEventListener("toggle", () => {
+        if (root.open && !sale.childElementCount) appendSale(sale, order, ctx);
+      });
+    }
+  }
   if (order.source === "customer" && remaining) {
     const editor = node("form", "", "customer-actions");
     const deadline = input(editor, "Promised date");
@@ -559,7 +573,9 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     );
   }
   root.append(summary, body);
-  root.open = ctx.state.customerOrderId === order.id;
+  root.open =
+    (ctx.state.customerOrderId ||
+      new URLSearchParams(location.search).get("customerOrder")) === order.id;
   const values = {
     number: order.reference,
     name: order.name,
@@ -705,4 +721,14 @@ export async function renderCustomerOrders(host, ctx, source) {
   }
   filter.oninput = status.onchange = render;
   render();
+  // A link from an accepted quote must reveal its row even in a long list.
+  const destination = new URLSearchParams(location.search).get("customerOrder");
+  if (destination && source === "customer" && !state.customerOrderId) {
+    const record = records.find((r) => r.id === destination);
+    if (record) record.card.scrollIntoView({ block: "nearest" });
+    else
+      host.prepend(
+        node("p", "That customer order is unavailable.", "customer-waiting"),
+      );
+  }
 }

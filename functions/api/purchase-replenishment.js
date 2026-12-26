@@ -107,7 +107,8 @@ export async function draftPurchases(
             "minOrderQty",
             "orderMultiple",
           ].some((key) => (old[key] || 0) !== (item[key] || 0)))) ||
-      (command.action === "recordCustomerOrder" &&
+      ((command.action === "recordCustomerOrder" ||
+        command.action === "convertQuote") &&
         result.stockId === item.id) ||
       before.get(item.id) > projected;
     if (!affected) continue;

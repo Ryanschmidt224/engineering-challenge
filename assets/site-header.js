@@ -14,6 +14,7 @@ const parts = [
   ["commonparts", "Workshop", "/workshop.html"],
 ];
 const orders = [
+  ["quotes", "Quotes", "/inventory.html#quotes", "inventory"],
   [
     "customer-orders",
     "Customer orders",

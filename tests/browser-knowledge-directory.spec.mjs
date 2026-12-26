@@ -171,3 +171,114 @@ test("Knowledge opens reference tools and both shop calculators on a phone", asy
     ),
   ).toBe(0);
 });
+
+test("Quote to shipment is searchable, explains both routes and leads to order screens", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/knowledge.html");
+  const guide = page.getByRole("link", { name: "From quote to shipment" });
+  await expect(
+    page.locator(".knowledge-directory tbody tr").first(),
+  ).toContainText("From quote to shipment");
+  await page
+    .getByRole("searchbox", { name: "Search all knowledge" })
+    .fill("flowchart order shipping");
+  await guide.click();
+  await expect(page).toHaveURL(/knowledge\.html\?view=quote-to-ship/);
+  const article = page.getByRole("article");
+  await expect(
+    article.getByRole("heading", { name: "From quote to shipment" }),
+  ).toBeVisible();
+  await expect(
+    article.getByRole("heading", { name: "Yes · All four available" }),
+  ).toBeVisible();
+  await expect(
+    article.getByRole("heading", { name: "No · Only one available" }),
+  ).toBeVisible();
+  await page.screenshot({
+    fullPage: true,
+    path: testInfo.outputPath("quote-to-shipment.png"),
+  });
+  const shortage = article
+    .locator("summary")
+    .filter({ hasText: "Find the shortage" });
+  await shortage.focus();
+  await shortage.press("Enter");
+  await expect(article.getByText(/1 more A1a/)).toBeVisible();
+  await expect(article.getByText(/Mark accepted/)).toBeHidden();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await article.getByRole("button", { name: "Expand all" }).click();
+  await expect(article.getByText(/Mark accepted/)).toBeVisible();
+  await expect(article.getByText(/Confirm order once/)).toBeVisible();
+  await expect(article.getByText(/Ship qty/)).toBeVisible();
+  await expect(article.getByText(/Mark paid/)).toBeVisible();
+  await expect(article.getByText(/Close sale/)).toBeVisible();
+  for (const [screen, hash] of [
+    ["Quotes", "quotes"],
+    ["Customer orders", "customer-orders"],
+    ["Work Orders", "manufacturing"],
+    ["Plan supply", "planning"],
+    ["Purchase orders", "orders"],
+    ["Receiving", "receiving"],
+  ]) {
+    await expect(
+      article
+        .getByRole("link", { name: "Open " + screen, exact: true })
+        .first(),
+    ).toHaveAttribute("href", "/inventory.html#" + hash);
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+  ).toBe(0);
+  await article.getByRole("button", { name: "Collapse all" }).click();
+  await expect(article.locator("details[open]")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    fullPage: true,
+    path: testInfo.outputPath("quote-to-shipment-phone.png"),
+  });
+  await article
+    .locator("summary")
+    .filter({ hasText: "Prepare a quote" })
+    .click();
+  await article.getByRole("link", { name: "Open Quotes" }).click();
+  await expect(
+    page.getByRole("link", { name: "New quote", exact: true }),
+  ).toBeVisible();
+  await guide.click();
+  await expect(
+    article.getByRole("button", { name: "Expand all" }),
+  ).toBeVisible();
+});
+
+test("The shipping guide keeps buying instructions readable when purchasing is hidden", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const endpoint = "/api/project-engine/settings";
+  const current = await (await context.request.get(endpoint)).json();
+  const saved = await context.request.patch(endpoint, {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      expectedRevision: current.revision,
+      value: { ...current, showPurchasing: false },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  await page.goto("/knowledge.html?view=quote-to-ship");
+  const article = page.getByRole("article");
+  await article.getByRole("button", { name: "Expand all" }).click();
+  await expect(article.getByText(/Some links are hidden/)).toBeVisible();
+  await expect(
+    article.getByText(/only the quantity that arrived/),
+  ).toBeVisible();
+  await expect(
+    article.getByRole("link", { name: "Open Receiving" }),
+  ).toHaveCount(0);
+  await expect(
+    article.getByRole("link", { name: "Open Quotes" }).first(),
+  ).toBeVisible();
+});

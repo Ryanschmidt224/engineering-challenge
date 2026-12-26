@@ -58,12 +58,14 @@ function selection(visible = features) {
   const url = new URL(location.href);
   const orderId = visible.purchasing && url.searchParams.get("order");
   const stockId = visible.inventory && url.searchParams.get("stock");
+  if (url.hash === "#quotes" && !(visible.production && visible.inventory))
+    return { tab: "paused" };
   if (visible.purchasing && url.hash === "#receiving")
     return { tab: "receiving" };
   if (url.hash === "#manufacturing")
     return { tab: visible.production ? "manufacturing" : "paused" };
   if (
-    ["#customer-orders", "#internal-orders"].includes(url.hash) &&
+    ["#quotes", "#customer-orders", "#internal-orders"].includes(url.hash) &&
     visible.production &&
     visible.inventory
   )
@@ -86,7 +88,7 @@ function needsRead(tab) {
   return (
     !state ||
     (tab === "planning" && !state.planning) ||
-    (tab === "stock" && queueOnly)
+    (["stock", "quotes", "customer-orders"].includes(tab) && queueOnly)
   );
 }
 
@@ -94,6 +96,7 @@ function needsRead(tab) {
 // Fetch the requested view alongside its data. The browser reuses each module
 // when returning to that tab, including when navigating with Back or Forward.
 function stockView(tab) {
+  if (tab === "quotes") return import("./sales-page.js");
   if (tab === "stock") return import("./inventory-stock.js");
   if (tab === "planning") return import("./supply-planning.js");
 }
@@ -135,6 +138,7 @@ async function renderStockView(tab, context, options) {
     return;
   }
   if (!current()) return;
+  if (tab === "quotes") return view.renderQuotes(stock, context);
   if (tab === "planning") return view.renderPlanning(stock, context);
   // Keep a part or Workshop link intact until the editor is available. A
   // reload after a failed download should still open the intended item.
@@ -158,6 +162,7 @@ function render(extra = {}) {
     return;
   }
   const orderTitle = {
+    quotes: "Quotes",
     "customer-orders": "Customer orders",
     "internal-orders": "Internal orders",
     orders: "Purchase orders",
@@ -198,7 +203,7 @@ function render(extra = {}) {
     notify,
     refresh,
     showError,
-    save: (command) => save(snapshot, command),
+    save: (command, nextView) => save(snapshot, command, nextView),
     openOrder: (id) => navigate("orders", id),
     openStock: (id) => navigate("stock", id),
     reorder: (id, quantity) =>
@@ -335,7 +340,13 @@ async function refresh() {
   const tab = selection().tab;
   const finish = beginActivity(
     refreshButton,
-    ["orders", "receiving", "customer-orders", "internal-orders"].includes(tab)
+    [
+      "orders",
+      "receiving",
+      "quotes",
+      "customer-orders",
+      "internal-orders",
+    ].includes(tab)
       ? "Loading orders…"
       : tab === "manufacturing"
         ? "Loading work orders…"
@@ -381,7 +392,7 @@ async function refresh() {
   }
 }
 
-async function save(snapshot, command) {
+async function save(snapshot, command, nextView) {
   if (saving || reading)
     throw Error("Please wait for the current update to finish.");
   if (snapshot.revision !== state?.revision)
@@ -400,7 +411,35 @@ async function save(snapshot, command) {
     const updated = await changeInventory(snapshot, command);
     state = updated;
     queueOnly = false;
-    if (updated.orderId && selection().tab !== "receiving")
+    // Keep a confirmed order in the customer register. Its original quote
+    // remains independently addressable even after the job has shipped.
+    if (
+      selection().tab === "quotes" &&
+      updated.customerOrderId &&
+      command.action === "convertQuote"
+    ) {
+      history.pushState(
+        null,
+        "",
+        "?customerOrder=" +
+          encodeURIComponent(updated.customerOrderId) +
+          "#customer-orders",
+      );
+      render();
+      window.scrollTo(0, 0);
+    } else if (selection().tab === "quotes" && updated.quoteId) {
+      const preview =
+        ["sendQuote", "acceptQuote"].includes(command.action) ||
+        (command.action === "saveQuote" && nextView === "preview");
+      const url =
+        "?quote=" +
+        encodeURIComponent(updated.quoteId) +
+        (preview ? "&preview=1" : "") +
+        "#quotes";
+      history.replaceState(null, "", url);
+      render();
+      window.scrollTo(0, 0);
+    } else if (updated.orderId && selection().tab !== "receiving")
       navigate("orders", updated.orderId, {}, !!selection().orderId);
     else if (
       command.action === "saveItem" &&

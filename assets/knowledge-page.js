@@ -27,7 +27,17 @@ if (!openLegacyCalculatorLink()) {
     initLessons(root, { newLesson });
   } else {
     root.setAttribute("role", "main");
-    initKnowledgeDirectory(root);
+    if (url.searchParams.get("view") === "quote-to-ship") {
+      document.title = "From quote to shipment — Building Schmidt";
+      root.textContent = "Opening guide…";
+      import("./order-guide.js").then(
+        ({ showOrderGuide }) => showOrderGuide(root),
+        () => {
+          root.textContent = "The guide could not load. ";
+          root.append(window.BSUI.button("Reload", () => location.reload()));
+        },
+      );
+    } else initKnowledgeDirectory(root);
   }
   window.addEventListener("hashchange", openLegacyCalculatorLink);
 }

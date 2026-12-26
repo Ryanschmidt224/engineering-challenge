@@ -125,6 +125,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(main).not.toContainText("On order");
   await link("Orders").click();
   await expect(orders.getByRole("link")).toHaveText([
+    "Quotes",
     "Customer orders",
     "Internal orders",
   ]);

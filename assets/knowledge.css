@@ -42,3 +42,184 @@
     max-height: 18rem;
   }
 }
+
+.order-guide {
+  max-width: 56rem;
+  margin: 0 auto var(--space-7);
+  --guide-line: 2px solid var(--color-accent);
+  --guide-gap: 1.375rem;
+}
+.guide-heading {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+.guide-heading h2,
+.guide-flow .ui-section {
+  margin: 0;
+}
+.order-guide > p {
+  color: var(--color-text-muted);
+}
+.guide-notice {
+  background: var(--color-surface);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warning);
+}
+.guide-flow > .ui-section {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+.guide-flow .ui-section__header {
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-radius: var(--radius-large);
+}
+.guide-flow .ui-section__header:hover {
+  background-color: var(--color-hover);
+}
+.guide-brief {
+  flex-basis: 100%;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.guide-flow ol {
+  padding-left: var(--space-5);
+  margin-bottom: 0;
+}
+.guide-flow li + li {
+  margin-top: var(--space-2);
+}
+.guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
+.guide-links a:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  font-weight: var(--font-semibold);
+  font-size: var(--text-small);
+}
+.guide-decision > h2 {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: var(--radius-medium);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-body);
+  padding: var(--space-3) var(--space-4);
+  text-align: center;
+}
+.guide-branches {
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  position: relative;
+  padding-block: var(--guide-gap);
+}
+.guide-or {
+  display: none;
+}
+.guide-path {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+}
+.guide-path h3 {
+  text-align: center;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--text-small);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.guide-path > .ui-section {
+  width: 100%;
+}
+
+/* Connect box centers, even when either side expands. The lower line
+   keeps the shorter stock path attached to the common shipping step. */
+.guide-flow .ui-section {
+  position: relative;
+}
+.guide-flow > * + .ui-section,
+.guide-flow > .guide-decision,
+.guide-path > .ui-section {
+  margin-top: var(--guide-gap);
+}
+.guide-flow > * + .ui-section::before,
+.guide-path > .ui-section::before,
+.guide-decision > h2::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  height: var(--guide-gap);
+  border-left: var(--guide-line);
+  transform: translateX(-50%);
+}
+.guide-flow > * + .ui-section::after,
+.guide-path > .ui-section::after,
+.guide-decision > h2::after {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 50%;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: var(--guide-line);
+  border-bottom: var(--guide-line);
+  transform: translateX(-50%) rotate(45deg);
+}
+.guide-branches::before,
+.guide-branches::after {
+  content: "";
+  position: absolute;
+  height: var(--guide-gap);
+  left: calc(25% - var(--space-5) / 4);
+  right: calc(25% - var(--space-5) / 4);
+  border-inline: var(--guide-line);
+}
+.guide-branches::before {
+  top: 0;
+  border-top: var(--guide-line);
+}
+.guide-branches::after {
+  bottom: 0;
+  border-bottom: var(--guide-line);
+}
+.guide-path::after {
+  content: "";
+  flex: 1;
+  border-left: var(--guide-line);
+}
+@media (max-width: 640px) {
+  /* Avoid implying the two branches happen in sequence when stacked. */
+  .guide-branches {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: var(--guide-line);
+    border-radius: var(--radius-medium);
+  }
+  .guide-branches::before,
+  .guide-branches::after,
+  .guide-path::after {
+    display: none;
+  }
+  .guide-or {
+    display: block;
+    font-weight: var(--font-semibold);
+    text-align: center;
+    color: var(--color-accent);
+  }
+}
