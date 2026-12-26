@@ -316,3 +316,26 @@ test("Solo production keeps existing assignments while saving setup and releasin
   await expect(button(view, "Open WO-1002")).toBeVisible();
   await expect(button(view, "Build 1")).toHaveCount(0);
 });
+
+test("A part without a saved setup starts with a named first operation and can finish without updating defaults", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ request, context, baseURL }, false);
+  await page.goto(f.url);
+  await button(page, "Create work order").click();
+  await button(page, "Start blank work order").click();
+  await page.getByLabel("First operation", { exact: true }).fill("Turn");
+  await page.getByLabel("Order quantity", { exact: true }).fill("3");
+  await button(page, "Release work order").click();
+  const job = page.locator(".wo-dialog-host");
+  await expect(job.locator(".wo-facts")).toContainText("Turn");
+  await expect(job.locator(".wo-facts")).toContainText("3 pcs");
+  await job.getByRole("checkbox", { name: "Turn complete" }).click();
+  await button(job, "Complete work order").click();
+  await expect(page).toHaveURL(f.url + "&show=manufacturing");
+  await button(page, "Create work order").click();
+  await expect(button(page, "Start blank work order")).toBeVisible();
+});

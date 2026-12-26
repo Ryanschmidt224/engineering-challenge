@@ -230,3 +230,154 @@
 .wo-summary .mfg-picker:empty {
   display: none;
 }
+.wo-panels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 0.85rem;
+}
+.wo-panels > * {
+  min-width: 0;
+  min-height: 15rem;
+  aspect-ratio: 1;
+  width: 100%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 10px;
+  overflow: auto;
+}
+.wo-panels .wo-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0.1rem 0.65rem;
+}
+.wo-facts > div {
+  display: grid;
+  grid-template-columns: minmax(5rem, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem;
+}
+.wo-facts > div + div {
+  border-top: 1px solid var(--color-border);
+}
+.wo-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+.wo-panels .mfg-scoped-note {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+}
+.wo-panels .mfg-scoped-note > :first-child,
+.wo-panels .mfg-scoped-note > small {
+  padding: 0.65rem 0.5rem;
+  background: var(--color-header);
+  align-content: center;
+  font-weight: 600;
+}
+.wo-panels .mfg-scoped-note > :nth-child(2) {
+  grid-area: 2/1/3/-1;
+  display: block;
+  padding: 0.6rem;
+  overflow: auto;
+}
+[data-section="manufacturing"] .wo-panels textarea {
+  height: 100%;
+  max-height: none;
+  width: 100%;
+  resize: none;
+  field-sizing: fixed;
+}
+.wo-meta {
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.wo-photo {
+  padding: 0;
+  color: var(--color-text-muted);
+}
+.wo-photo:enabled {
+  cursor: zoom-in;
+}
+.wo-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.shop-job .mfg-name,
+.shop-job .mfg-assignment,
+.shop-body .wo-status,
+.wo-facts select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+}
+.shop-job .mfg-name,
+.shop-body .wo-status,
+.wo-facts select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.35rem;
+  padding: 0.32rem;
+}
+.shop-body .wo-status[data-status="Assigned"] {
+  color: #bc292c;
+  font-weight: 700;
+}
+.shop-job .shop-status {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+  width: 100%;
+}
+.shop-job .shop-status small {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+.shop-body > .mfg-picker .mfg-name-row {
+  display: flex;
+  gap: 0.6rem;
+}
+@media (max-width: 1160px) {
+  .wo-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .wo-panels {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.45rem;
+    gap: 0.55rem;
+  }
+  .wo-panels > * {
+    min-height: 14rem;
+  }
+  .wo-meta {
+    flex-basis: 100%;
+  }
+}
+.shop-job .shop-status:has(select)::before {
+  display: none;
+}
+.wo-dialog-host .wo-error:empty {
+  display: none;
+}
+.shop-body > .mfg-picker:not(:empty) {
+  position: sticky;
+  top: 4rem;
+  z-index: 3;
+  background: var(--color-surface);
+}
+.shop-body > .mfg-picker .mfg-options {
+  flex: 1;
+}
+.shop-body .wo-status option {
+  color: var(--color-text);
+}

@@ -33,8 +33,13 @@ function updateDuties(kind, row, from, to) {
     case "workOrder":
       assign(row, "manufacturingOwnerId");
       for (const op of row.operations) {
-        if (op.progress?.stage !== "completed")
-          assign(op, "assigneeId", "assignee");
+        if (
+          op.progress?.stage !== "completed" &&
+          assign(op, "assigneeId", "assignee") &&
+          to &&
+          to.id !== from.id
+        )
+          delete op.workStatus;
       }
       break;
     case "templates":

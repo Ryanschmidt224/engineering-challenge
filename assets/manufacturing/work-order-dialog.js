@@ -1,3 +1,10 @@
+import {
+  processEditor,
+  modified,
+  publishProcess,
+  instructions,
+} from "./order-process.js";
+import { handoff } from "./order-handoff.js";
 import { orderAutosave } from "./order-autosave.js";
 import { partHref } from "../part-links.js";
 import { materialReadiness, closed as isClosed } from "../work-order-stock.js";
@@ -333,7 +340,11 @@ export function openWorkOrder({
   operations.setAttribute("role", "group");
   operations.setAttribute("aria-label", "Operations");
   const choices = edit(node("div", "", "mfg-picker"));
-  summary.append(header, facts, choices, sharedNotes);
+  const panels = node("div", "", "wo-panels");
+  const meta = node("span", "", "wo-meta");
+  heading.after(meta);
+  panels.append(facts, sharedNotes, ctx.photo);
+  summary.append(header, panels, choices);
   operations.append(node("h3", "Operations"), chain);
   dialog.append(summary, operations);
   const caption = [order.partNumber, order.partName]
@@ -350,61 +361,52 @@ export function openWorkOrder({
       group.append(node("dt", label), content);
       facts.append(group);
     }
-    fact("Qty", order.quantity + " " + order.unit);
-    fact("Status", orderStatus(state, order, active));
-    fact("Revision", order.releaseId ? designLink(order) : designLabel(order));
-    if (active && !order.cancelledAt && !order.scrappedAt) {
-      fact(
-        "Current operation",
-        order.operations.indexOf(active) + 1 + ". " + active.title,
-      );
-      if (featureVisibility().team) {
-        const locked =
-          active.progress ||
-          linkedOrder(state.orders, { ...order, opId: active.id });
-        const draft = { ...active };
-        const directory = {
-          choices: () => state.team.people.filter((person) => !person.archived),
-          current: (_, op) => member(state.team, op),
-        };
-        const assign = async () => {
-          if (!(await flushEdits()) || !canLeave() || confirming) {
-            showDetails(current(order));
-            return;
-          }
+    const part = node("a", order.partNumber || order.partName);
+    part.href = partHref(order, { details: true });
+    fact("Part number", part);
+    fact("Work order", picks.hidden ? order.number : picker);
+    fact("Current operation", active?.title || "—");
+    const readiness = orderStatus(state, order, active);
+    const team = featureVisibility().team;
+    if (active && !isClosed(order)) {
+      const controls = handoff({
+        job: order,
+        op: active,
+        state,
+        panel: choices,
+        team,
+        async save(command) {
           if (
-            !(await submit({
-              action: "editWorkOrder",
-              workOrderId,
-              opId: active.id,
-              assigneeId: draft.assigneeId || "",
-              department: draft.department || "",
-            }))
+            !(await flushEdits()) ||
+            !canLeave() ||
+            confirming ||
+            !(await submit(command))
           )
             showDetails(current(order));
-        };
-        fact(
-          "Assigned to",
-          locked
-            ? routedTo(active, member(state.team, active))
-            : assignmentCell(directory, draft, "people", assign, {
-                panel: choices,
-                steps: order.operations,
-              }),
-        );
-      }
-    } else if (order.completedAt) {
-      fact("Accepted", order.good + " " + order.unit);
-    }
-    fact("Released", new Date(order.createdAt).toLocaleDateString());
-    facts.lastElementChild.title = stamp(order.createdAt);
+        },
+      });
+      fact("Status", controls.status);
+      if (team) fact("Assigned to", controls.assigned);
+    } else fact("Status", readiness);
+    fact("Qty", order.quantity + " " + order.unit);
+    meta.replaceChildren(
+      "Revision ",
+      order.releaseId ? designLink(order) : designLabel(order),
+      " · Released " + new Date(order.createdAt).toLocaleDateString(),
+      order.completedAt
+        ? " · Accepted " + order.good + " " + order.unit
+        : readiness === "In progress"
+          ? ""
+          : " · " + readiness,
+    );
+    meta.title = stamp(order.createdAt);
   }
   const picker = node("select");
   picker.dataset.pageRead = "";
   picker.setAttribute("aria-label", "Work order");
   const picks = node("label", "Work order", "wo-picker");
   picks.append(picker);
-  heading.before(picks);
+
   function options() {
     const jobs = state.workOrders.filter(
       (row) =>
@@ -416,7 +418,7 @@ export function openWorkOrder({
     picks.hidden = jobs.length <= 1;
     const part = node("a", caption);
     part.href = partHref(order, { details: true });
-    heading.replaceChildren(picks.hidden ? order.number + " · " : "", part);
+    heading.replaceChildren(order.number + " · ", part);
     picker.replaceChildren(
       ...jobs.map((row) => new Option(row.number, row.id)),
     );
@@ -445,10 +447,10 @@ export function openWorkOrder({
   label.htmlFor = notes.id;
   label.prepend(icon("note"));
   noteWrap.append(label, noteCell, scope);
-  summary.append(noteWrap);
+  facts.after(noteWrap);
   const autosave = orderAutosave({
     host: dialog,
-    noteWrap,
+    noteWrap: panels,
     notes: { input: notes, reading: savedText },
     readOrder: () => order,
     signIn: ctx.signIn,
@@ -529,7 +531,7 @@ export function openWorkOrder({
 
   // Refresh both the list and this panel after each successful write. Keep
   // the order ID fixed even when another order for this part is now current.
-  async function update(command) {
+  async function update(command, publish = false) {
     if (!(await flushEdits()) || pending || !dialog.isConnected)
       throw Error("Finish the current change first.");
     pending = true;
@@ -564,6 +566,17 @@ export function openWorkOrder({
         (command?.action === "decideWork" && order.scrappedAt)
       ) {
         if (isClosed(order)) {
+          if (publish) {
+            try {
+              await publishProcess(ctx, item, order);
+            } catch (error) {
+              draw();
+              notice.textContent =
+                "Order completed. Part instructions were not updated. " +
+                error.message;
+              return;
+            }
+          }
           dismiss();
           return latest;
         }
@@ -784,6 +797,48 @@ export function openWorkOrder({
       pages.append(control);
     }
     tab(general);
+    const canEdit =
+      !order.releaseId &&
+      !order.reviewHold &&
+      !order.autoRelease &&
+      !ops.some((step) => step.reviewHold || step.awaitingApproval);
+    const changed = canEdit && modified(order, item);
+    const title = operations.querySelector("h3");
+    title.replaceChildren("Operations");
+    const stale = order.sourceRevision !== ctx.client.state.project.revision;
+    const message = stale
+      ? "The project has changed since release. Replace the current part instructions?"
+      : "Use these instructions for future work orders?";
+    if (changed && !order.cancelledAt && !order.scrappedAt) {
+      title.append(
+        node("small", " · Modified "),
+        action("Update part instructions", async () => {
+          if (!(await flushEdits()) || !canLeave()) return;
+          notice.replaceChildren(
+            message,
+            action("Cancel", clearNotice),
+            action("Update default", async () => {
+              if (!(await flushEdits()) || !canLeave()) return;
+              pending = dialog.inert = true;
+              dialog.setAttribute("aria-busy", "true");
+              try {
+                await publishProcess(ctx, item, order);
+                draw();
+                notice.textContent =
+                  "Part instructions updated for future orders.";
+              } catch (error) {
+                notice.textContent = error.message;
+              } finally {
+                pending = dialog.inert = false;
+                dialog.removeAttribute("aria-busy");
+              }
+            }),
+          );
+        }),
+      );
+    }
+    if (canEdit && !closed) tab(instructions);
+    else if (page === instructions) page = general;
     tab(timeCost);
     if (inventory) tab(materials);
     if (outside && purchasing) tab(purchase);
@@ -819,6 +874,22 @@ export function openWorkOrder({
             command.trace = readResults();
           }
           command.good = good.valueAsNumber;
+          if (changed) {
+            confirming = true;
+            footer.replaceChildren(
+              node("span", message, "mfg-hint wo-confirmation"),
+              action("Cancel", draw),
+              action("Complete work order", () => submit(command)),
+              action("Complete and update part instructions", async () => {
+                try {
+                  await update(command, true);
+                } catch {
+                  confirming = false;
+                }
+              }),
+            );
+            return;
+          }
         }
       }
       submit(command);
@@ -993,7 +1064,30 @@ export function openWorkOrder({
       sheet.append(notice);
       if (op === active) hint.textContent = "On hold · Review required";
     }
-    if (page === materials) {
+    if (page === instructions) {
+      processEditor({
+        ctx,
+        order,
+        op,
+        state,
+        sheet,
+        reload: draw,
+        guard(value) {
+          dirty = value;
+          dialog.toggleAttribute("data-unsaved-page-edit", value);
+        },
+        async save(process, index) {
+          try {
+            await update({ action: "editWorkOrder", workOrderId, process });
+            selected = order.operations[index].id;
+            draw();
+            return true;
+          } catch {
+            return false;
+          }
+        },
+      });
+    } else if (page === materials) {
       workMaterials(sheet, {
         state,
         order,
@@ -1074,7 +1168,7 @@ export function openWorkOrder({
       if (setup.details.length) details(sheet, ctx, order, setup);
       else sheet.append(node("p", "No setup instructions.", "mfg-secondary"));
     }
-    book.focusSelected();
+    if (operationId || materialStockId) book.focusSelected();
   }
   host.replaceChildren(dialog);
   draw();

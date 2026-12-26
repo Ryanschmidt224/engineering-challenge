@@ -102,6 +102,8 @@ export function workOrderSection({
           occurrenceId: occurrence.id,
         })) + "&show=manufacturing";
   const production = design.managed || !!draft.plan.workOrders;
+  const allowBlank =
+    production && !design.managed && !design.pinned && !item.is_assembly;
   const canOrder = () => canReleaseWorkOrder(design.plan);
   const top = node("div", "", "wo-top"),
     archive = node("details", "", "wo-archive");
@@ -159,7 +161,15 @@ export function workOrderSection({
             : draft.plan.operations.length
               ? "Name all operations before creating a work order."
               : choose +
-                "Add operation to set up manufacturing before creating a work order.";
+                "Add operation to set up manufacturing, or start on the work order.";
+          if (allowBlank)
+            setupHelp.append(
+              " ",
+              read("Start blank work order", () => {
+                setupHelp.hidden = true;
+                beginOrder(true);
+              }),
+            );
           setupHelp.hidden = false;
           return;
         }
@@ -270,7 +280,7 @@ export function workOrderSection({
   }
 
   function releaseForm(state, stock, suggested, target, shortage = 0) {
-    if (design.blocked || !canOrder()) {
+    if (design.blocked || (!canOrder() && !allowBlank)) {
       problem(
         Error(
           design.blocked ||
@@ -287,6 +297,7 @@ export function workOrderSection({
       );
       return;
     }
+    top.hidden = false;
     editing = true;
     if (buildOne) buildOne.hidden = true;
     const form = edit(node("form", "", "wo-release"));
@@ -328,6 +339,22 @@ export function workOrderSection({
     submit.type = "submit";
     submit.classList.add("mfg-advance");
     form.append(label);
+    const first = field("First operation", "", null, { max: 80 });
+    if (allowBlank) {
+      const blank = node("input");
+      blank.type = "checkbox";
+      blank.checked = blank.disabled = !canOrder();
+      const choice = node("label");
+      choice.append(blank, "Start blank");
+      const toggle = () => {
+        first.hidden = first.disabled = !blank.checked;
+        first.required = blank.checked;
+      };
+      first.placeholder = "First operation";
+      blank.onchange = toggle;
+      toggle();
+      form.append(choice, first);
+    } else first.disabled = true;
     const inputPart = design.original;
     if (inputPart) {
       const hint = node("span", "", "mfg-secondary");
@@ -395,6 +422,7 @@ export function workOrderSection({
       submit.disabled = cancel.disabled = true;
       await release(state, {
         quantity: count.valueAsNumber,
+        ...(!first.disabled && { firstOperation: first.value.trim() }),
         suggested,
         ...(planned && {
           planShortage: shortage,
@@ -412,7 +440,11 @@ export function workOrderSection({
 
   async function release(state, options) {
     if (creating) return;
-    if (!ready() || !canOrder() || design.blocked) {
+    if (
+      !ready() ||
+      (!canOrder() && !(allowBlank && options.firstOperation)) ||
+      design.blocked
+    ) {
       problem(Error("Wait for the current changes to save."));
       return;
     }
@@ -728,6 +760,7 @@ export function workOrderSection({
       if (buildOne) buildOne.disabled = !ready() || !named || editing;
       if (production)
         top.hidden =
+          !editing &&
           !design.managed &&
           !named &&
           !top.querySelector(".wo-rows,.wo-suggestion,.wo-archive");

@@ -1,3 +1,4 @@
+import { photosFor, galleryEntries } from "../project-media.js";
 import { createProjectClient } from "../project-client.js";
 import { initProjectSignin } from "../project-signin.js";
 import { changeInventory, getWorkflow } from "../inventory-client.js";
@@ -75,7 +76,7 @@ export async function openQueueEditor(host, context, job, view) {
   )
     throw Error("This operation is not part of this work order.");
   const plan = item.fields?.manufacturing;
-  const pinned = project.libraryLinks?.some((pin) => pin.item_id === item.id);
+  const pinned = project.libraryLinks?.find((pin) => pin.item_id === item.id);
   const notes = pinned ? project.manufacturingNotes?.[item.id] : plan;
   const sharedNotes = node("div", "", "mfg-scoped-note");
   sharedNotes.append(
@@ -90,7 +91,36 @@ export async function openQueueEditor(host, context, job, view) {
   ]
     .filter(Boolean)
     .join(" · ");
+  const photo = node("button", "", "wo-photo project-photo-gallery");
+  photo.type = "button";
+  photo.disabled = true;
+  photo.textContent = "No part photo";
+  function displayPhoto(source, id) {
+    const entries = galleryEntries(
+      { client: { state: source }, projectId: source.project.id },
+      photosFor(source, id),
+    );
+    if (!entries.length) return;
+    const image = node("img");
+    image.alt = order.partName;
+    image.dataset.photoId = entries[0].id;
+    image.src = entries[0].src + "&size=preview";
+    photo.bsPhotoGallery = () => entries;
+    photo.replaceChildren(image);
+    photo.disabled = false;
+    photo.setAttribute("aria-label", "Enlarge part photo");
+    photo.onclick = () => window.BSPhotoViewer.open(image);
+  }
+  if (pinned)
+    createProjectClient()
+      .load(pinned.source_project_id)
+      .then((src) => displayPhoto(src, pinned.source_item_id))
+      .catch(() => {
+        photo.textContent = "Part photo unavailable";
+      });
+  else displayPhoto(project, item.id);
   const ctx = {
+    photo,
     projectId: job.projectId,
     client,
     notify: context.notify,

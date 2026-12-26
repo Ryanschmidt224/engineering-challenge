@@ -167,6 +167,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   ).toHaveText([
     "Choose…",
     "Fixture",
+    "Tool",
     "Linked Document",
     "Note",
     "Photo",
