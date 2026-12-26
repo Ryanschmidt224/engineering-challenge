@@ -231,7 +231,9 @@ test("Part notes follow the part and each work order keeps its own notes and pro
   await mill.click();
   await expect(mill).toBeChecked();
   await expect(details).toContainText("Inspect");
-  await expect(details).toContainText("In progress");
+  await expect(
+    details.getByRole("combobox", { name: "Status", exact: true }),
+  ).toHaveValue("Assigned");
 
   await picker.selectOption({ label: "WO-1002" });
   await expect(picker).toHaveValue(second.workOrderId);

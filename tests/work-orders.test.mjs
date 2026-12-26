@@ -1780,3 +1780,47 @@ test("alias stock totals keep partial reservations at ledger precision", () => {
   assert.equal(stock.reserved, 0.03);
   assert.equal(stock.available, 0.27);
 });
+
+test("Instruction edits cannot forge work, drop completed steps, or cross orders", async (t) => {
+  const { release, read, write } = await shop(t);
+  await release();
+  await release();
+  const [a, b] = (await read()).workOrders;
+  const edit = { action: "editWorkOrder", workOrderId: a.id };
+  const save = (steps) => write({ ...edit, process: { steps } });
+  await assert.rejects(
+    write({ ...edit, opId: a.operations[0].id, workStatus: "Completed" }),
+  );
+  await assert.rejects(save([]));
+  await assert.rejects(save(b.operations));
+  await assert.rejects(save([a.operations[0], a.operations[0]]));
+  await write(step(a));
+  await assert.rejects(save([...a.operations].reverse()));
+  await assert.rejects(save([a.operations[1]]));
+  const extra = {
+    id: null,
+    title: "Deburr",
+    details: [],
+    assigneeId: id(),
+    minutes: 12,
+    actualCost: 20,
+    progress: { stage: "completed" },
+  };
+  await save([a.operations[0], extra, a.operations[1]]);
+  const [updated, untouched] = (await read()).workOrders;
+  assert.deepEqual(untouched, b);
+  const added = updated.operations[1];
+  assert.equal(added.title, "Deburr");
+  assert.ok(added.sourceOpId && added.id !== added.sourceOpId);
+  assert.notEqual(added.assigneeId, extra.assigneeId);
+  assert.equal(added.minutes, undefined);
+  assert.equal(added.actualCost, undefined);
+  assert.equal(added.progress, undefined);
+  assert.equal(updated.operations[0].progress.stage, "completed");
+  await save([updated.operations[0], updated.operations[2], added]);
+  await save(a.operations);
+  assert.deepEqual(
+    (await read()).workOrders[0].operations.map((o) => o.id),
+    a.operations.map((o) => o.id),
+  );
+});

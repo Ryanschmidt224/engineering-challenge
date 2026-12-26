@@ -98,9 +98,7 @@ export function jobRow(job, state, features = featureVisibility()) {
     );
   const phase = operationStatus(job.operations, op);
   return ready(
-    phase.label === "Ready" && (op.minutes > 0 || op !== job.operations[0])
-      ? "In progress"
-      : phase.label,
+    phase.label === "Ready" && op.workStatus ? op.workStatus : phase.label,
   );
 }
 

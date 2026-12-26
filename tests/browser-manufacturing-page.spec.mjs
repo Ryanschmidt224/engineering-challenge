@@ -548,12 +548,14 @@ test("Work order fields resize, move and follow the account without carrying ove
   await page.getByRole("checkbox", { name: "Part name", exact: true }).check();
   await button(page, "Done").click();
   await expect(rows).toContainText("End plate");
-  await button(list, "Part").press("Alt+ArrowLeft");
+  await button(list, "Work order number").press("Alt+ArrowLeft");
   await expect(list.locator("thead th").first()).toHaveAttribute(
     "data-field",
-    "part",
+    "number",
   );
-  const resize = list.getByRole("separator", { name: "Resize Part column" });
+  const resize = list.getByRole("separator", {
+    name: "Resize Part number column",
+  });
   const initial = Number(await resize.getAttribute("aria-valuenow"));
   await resize.press("ArrowRight");
   await expect(resize).toHaveAttribute("aria-valuenow", String(initial + 16));
@@ -575,7 +577,7 @@ test("Work order fields resize, move and follow the account without carrying ove
       },
     });
   const saved = await f.read(endpoint + "work-orders");
-  expect(saved.layout.columns.order[0]).toBe("part");
+  expect(saved.layout.columns.order[0]).toBe("number");
   expect(JSON.stringify(saved.layout)).not.toContain(first.number);
   expect((await f.read(endpoint + "orders")).layout).toBeNull();
   await page.evaluate(() => localStorage.clear());
@@ -585,7 +587,7 @@ test("Work order fields resize, move and follow the account without carrying ove
   await expect(resize).toHaveAttribute("aria-valuenow", String(initial + 16));
   await expect(list.locator("thead th").first()).toHaveAttribute(
     "data-field",
-    "part",
+    "number",
   );
   await rows.first().getByRole("button").press("Enter");
   await expect(page.locator(".shop-detail")).toBeVisible();
@@ -779,5 +781,119 @@ test("A separate work order edits only its own summary, notes and actuals and li
     new RegExp("partId=" + first.partId + "&from=parts&show=details"),
   );
   await expect(page.locator(".wo-dialog-host")).toHaveCount(0);
+  expect(f.errors).toEqual([]);
+});
+
+test("Inline queue handoffs reset acknowledgment when the operator changes", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const job = await f.release(1);
+  await page.goto("/inventory.html?person=all#manufacturing");
+  const status = page.getByLabel("Status for " + job.number);
+  await expect(status).toHaveValue("Assigned");
+  await expect(status).toHaveCSS("color", "rgb(188, 41, 44)");
+  await status.selectOption("Acknowledged");
+  await expect(status).toHaveValue("Acknowledged");
+  await status.selectOption("In progress");
+  await expect(status).toHaveValue("In progress");
+  await page.getByLabel("Operator for " + job.number).fill("We");
+  await page
+    .locator(".mfg-options")
+    .getByRole("option", { name: "Wes", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () => (await f.inventory()).workOrders[0].operations[0].assignee,
+    )
+    .toBe("Wes");
+  await page.goto("/inventory.html?job=" + job.id + "&run=1#manufacturing");
+  await expect(page.locator(".wo-facts dt")).toHaveText([
+    "Part number",
+    "Work order",
+    "Current operation",
+    "Status",
+    "Assigned to",
+    "Qty",
+  ]);
+  await expect(page.locator(".wo-status")).toHaveValue("Assigned");
+  await expect(page.locator(".wo-panels > *")).toHaveCount(4);
+  expect(f.errors).toEqual([]);
+});
+
+test("A blank work order can teach future orders without sharing execution data", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const old = await f.release(1);
+  const issue = async (extra) => {
+    const result = await f.post({
+      action: "releaseWorkOrder",
+      projectId: f.project,
+      itemId: f.itemId,
+      occurrenceId: f.occurrenceId,
+      projectRevision: (await f.read(f.route + "/state")).project.revision,
+      quantity: 2,
+      ...extra,
+    });
+    return result.workOrders.find((row) => row.id === result.workOrderId);
+  };
+  const job = await issue({ firstOperation: "Turn" });
+  const id = job.id;
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId: id,
+    opId: job.operations[0].id,
+    note: "This lot only",
+    minutes: 12,
+    actualCost: 10,
+    workStatus: "Acknowledged",
+  });
+  await page.goto("/inventory.html?job=" + id + "&run=1#manufacturing");
+  const editor = page.locator(".wo-dialog-host");
+  await button(editor, "Instructions").click();
+  await button(editor, "Add instructions").click();
+  await editor
+    .getByLabel("Manufacturing instructions", { exact: true })
+    .fill("Indicate soft jaws");
+  await button(editor, "Done").click();
+  const saved = async () =>
+    (await f.inventory()).workOrders.find((row) => row.id === id);
+  await expect
+    .poll(async () => (await saved()).operations[0].details[0]?.value)
+    .toBe("Indicate soft jaws");
+  await button(editor, "Add setup").click();
+  await expect(editor.getByLabel("Setup name")).toHaveValue("Setup 1");
+  await button(editor, "Add operation").click();
+  await editor.getByLabel("New operation").fill("Inspect");
+  await button(editor, "Add to order").click();
+  await expect(
+    editor.getByLabel("Operation name", { exact: true }),
+  ).toHaveValue("Inspect");
+  await editor.getByRole("checkbox", { name: "Turn complete" }).click();
+  await expect(
+    editor.getByRole("checkbox", { name: "Turn complete" }),
+  ).toBeChecked();
+  await button(editor, "General").click();
+  await editor.getByRole("checkbox", { name: "Inspect complete" }).click();
+  await button(editor, "Complete and update part instructions").click();
+  await expect(editor).toHaveCount(0);
+  const next = await issue({});
+  expect(next.operations.map((op) => op.title)).toEqual(["Turn", "Inspect"]);
+  expect(next.operations[0].details[0].value).toBe("Indicate soft jaws");
+  expect(next.operations[0].setups[0].title).toBe("Setup 1");
+  for (const key of ["note", "progress", "actualCost", "minutes", "workStatus"])
+    expect(next.operations[0][key]).toBeUndefined();
+  expect((await saved()).operations[0].note).toBe("This lot only");
+  expect(
+    (await f.inventory()).workOrders.find((row) => row.id === old.id)
+      .operations,
+  ).toEqual(old.operations);
   expect(f.errors).toEqual([]);
 });

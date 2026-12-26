@@ -10,16 +10,13 @@ import {
 
 const types = [
   ["fixture", "Fixture"],
+  ["tool", "Tool"],
   ["document", "Linked Document"],
   ["note", "Note"],
   ["photo", "Photo"],
   ["instructions", "Manufacturing Instructions"],
 ];
-const labels = new Map([
-  ...types,
-  ["tool", "Tool"],
-  ["procedure", "Instructions"],
-]);
+const labels = new Map([...types, ["procedure", "Instructions"]]);
 const detailIcons = {
   fixture: "box",
   tool: "box",

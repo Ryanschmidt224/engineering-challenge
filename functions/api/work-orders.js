@@ -4,6 +4,7 @@ import {
   routedTo,
   departmentName,
 } from "../../assets/manufacturing/departments.js";
+import { blankSetup, changeProcess } from "./work-order-process.js";
 import { availableQueue, changeAssignment } from "./task-routing.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import {
@@ -203,9 +204,23 @@ async function release(
       "Release the part revision and approve its operations before automatic production.",
       409,
     );
-  const plan = design.release
-    ? design.release.manufacturing
-    : item.fields.manufacturing;
+  const blank = command.firstOperation !== undefined;
+  if (
+    blank &&
+    (design.release ||
+      automatic ||
+      item.is_assembly ||
+      item.fields.manufacturing?.workOrders === false ||
+      (item.fields.manufacturing &&
+        !item.fields.manufacturing.workOrders &&
+        item.fields.manufacturing.operations.length))
+  )
+    fail("Use the saved setup for this work order.");
+  const plan = blank
+    ? blankSetup(command.firstOperation, team)
+    : design.release
+      ? design.release.manufacturing
+      : item.fields.manufacturing;
   const operations = operationsForRelease(
     plan,
     team,
@@ -259,6 +274,7 @@ async function release(
     partId: source.partId,
     ...(fromParts && { fromParts }),
     ...(assembly && { assembly }),
+    ...(blank && { processModified: true }),
     sourceRevision: project.revision,
     projectName: project.name,
     projectNumber: projectNumber(project),
@@ -375,6 +391,8 @@ function linkedLine(state, order, op) {
 function edit(state, order, op, command, team) {
   if (op.progress?.stage === "completed")
     fail("Completed operations cannot be changed.", 409);
+  const owner = op.assigneeId,
+    queue = op.department;
   const locked = op.progress || linkedLine(state, order, op);
   if (
     command.department !== undefined &&
@@ -427,6 +445,17 @@ function edit(state, order, op, command, team) {
     op[field] = entry?.name || name;
     if (entry) op[id] = entry.id;
     else delete op[id];
+  }
+  if (owner !== op.assigneeId || queue !== op.department) delete op.workStatus;
+  else if (command.workStatus !== undefined) {
+    if (
+      op !== current(order) ||
+      op.reviewHold ||
+      order.reviewHold ||
+      !["Assigned", "Acknowledged", "In progress"].includes(command.workStatus)
+    )
+      fail("Choose a valid status for the current active operation.");
+    op.workStatus = command.workStatus;
   }
   for (const field of ["minutes", "actualCost"]) {
     const value = command[field];
@@ -595,7 +624,9 @@ export async function applyWorkOrder(
         fail("Use up to 2,000 characters for the work order notes.");
       order.notes = command.notes.trim();
     }
-    if (
+    if (command.process !== undefined)
+      await changeProcess(db, state, order, command.process, team, linkedLine);
+    else if (
       opId !== undefined ||
       command.notes === undefined ||
       command.reopen === true
@@ -610,6 +641,7 @@ export async function applyWorkOrder(
       if (linkedLine(state, order, op))
         fail(409, "The operation is already linked to a purchase order.");
       changeAssignment(identity, op, command, op === current(order));
+      delete op.workStatus;
     } else if (action === "advanceWorkOrder") {
       if (command.transition === "issue")
         issueReserved(state, order, op, team, now, command.inputs);

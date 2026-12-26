@@ -1,3 +1,4 @@
+import { handoff } from "./manufacturing/order-handoff.js";
 import { partHref, queueOrderHref } from "./part-links.js";
 import { orderDirectory } from "./order-directory.js";
 import { shopSelection } from "./shop-selection.js";
@@ -7,12 +8,23 @@ import { designLabel } from "./manufacturing/job-design.js";
 const { button } = window.BSUI;
 const qty = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 
-function entry({ job, op, assignee, status, group }, toggle) {
+function entry(
+  { job, op, assignee, status, group, closed },
+  toggle,
+  context,
+  panel,
+  render,
+) {
   const card = node("div", "", "shop-job");
   // The order and its original part are independent keyboard targets.
   // Only clicks on the rest of the row should also toggle order details.
   card.addEventListener("click", (event) => {
-    if (!event.target.closest("a,button")) toggle.click();
+    if (
+      !event.target.closest(
+        "a,button,input,select,option,label,.mfg-assignment",
+      )
+    )
+      toggle.click();
   });
   function original(label) {
     if (!job.partId) return node("strong", label);
@@ -29,13 +41,37 @@ function entry({ job, op, assignee, status, group }, toggle) {
   const operation = node("span", op.title);
   if (op.note)
     operation.append(node("small", "WO notes · " + op.note, "shop-note"));
+  const controls = closed
+    ? null
+    : handoff({
+        job,
+        op,
+        state: context.state,
+        panel,
+        team: context.features.team,
+        list: true,
+        async save(command) {
+          try {
+            await context.save(command);
+          } catch (error) {
+            render();
+            context.showError(error);
+          }
+        },
+      });
+  const stage = closed ? status : op.workStatus || "Assigned";
+  if (controls) {
+    badge.replaceChildren(controls.status);
+    if (status !== stage && status !== "In progress")
+      badge.append(node("small", status));
+  }
   const values = {
     number: job.number,
     part: job.partNumber || job.partName,
     qty: job.quantity,
     operation: op.title,
     assigned: assignee,
-    status,
+    status: stage,
     description: job.partName,
     revision: designLabel(job),
     notes: job.notes,
@@ -54,6 +90,7 @@ function entry({ job, op, assignee, status, group }, toggle) {
       part: original(values.part),
       description: original(values.description),
       status: badge,
+      assigned: controls?.assigned ?? assignee,
       operation,
       qty:
         qty.format(job.quantity) + (job.unit === "pcs" ? "" : " " + job.unit),
@@ -91,7 +128,8 @@ export async function drawOrders(
   if (assigned.control) toolbar.append(assigned.control);
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
-  host.append(toolbar, orders);
+  const panel = node("div", "", "mfg-picker");
+  host.append(toolbar, panel, orders);
   const buttons = new Map();
   if (view === "open")
     for (const label of ["All", "Ready", "Waiting"]) {
@@ -139,6 +177,7 @@ export async function drawOrders(
   if (selected && !rows().some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
   function render() {
+    panel.replaceChildren();
     detail?.remove();
     const assignedRows = rows();
     const query = search.value.trim().toLocaleLowerCase();
@@ -152,6 +191,7 @@ export async function drawOrders(
           job.notes,
           op.title,
           op.note,
+          op.workStatus || "Assigned",
           status,
           team ? assignee : "",
         ]
@@ -214,7 +254,7 @@ export async function drawOrders(
         remember(view, "job", active);
         if (active) open(row, toggle);
       });
-      return entry(row, toggle);
+      return entry(row, toggle, context, panel, render);
     });
     draw(entries, empty);
     const index = entries.findIndex((row) => row.id === active);

@@ -240,7 +240,9 @@ export async function orderDirectory({
     for (const [key, name] of definitions) {
       if (!availableField(key) || key === "number" || key === "receipt")
         continue;
-      const value = row.cells[key]?.textContent ?? row.cells[key];
+      const value = row.cells[key]?.querySelector?.("input,select")
+        ? row.values[key]
+        : (row.cells[key]?.textContent ?? row.cells[key]);
       if (value == null || value === "") continue;
       const detail = node("dd");
       detail.append(
