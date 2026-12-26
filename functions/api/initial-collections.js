@@ -33,36 +33,34 @@ export async function initialCollections(db, account) {
     .bind(account, account)
     .all();
   const seen = new Set();
-  return results.map((row) => {
-    let name =
-      row.name
-        .trim()
-        .replace(/[\u0000-\u001f]+/g, " ")
-        .slice(0, 72) || "P" + row.project_number;
-    const suffix = " · P" + row.project_number;
-    if (seen.has(name.toLowerCase()))
-      name = name.slice(0, 72 - suffix.length) + suffix;
-    while (seen.has(name.toLowerCase()))
-      name =
-        name.slice(0, 52) +
-        " · " +
-        seen.size +
-        "-" +
-        crypto.randomUUID().slice(0, 6);
-    seen.add(name.toLowerCase());
-    return {
-      id: "legacy-" + row.id,
-      name,
-      description:
-        "From P" +
-        row.project_number +
-        ". Open the workspace for its original build and history.",
-      partIds: [
-        "workspace:" + row.id,
-        ...JSON.parse(row.members).filter(Boolean),
-      ],
-    };
-  });
+  return results.map((row) => projectCollection(row, seen, true));
+}
+
+export function projectCollection(row, seen, includeWorkspace) {
+  let name =
+    row.name
+      .trim()
+      .replace(/[\u0000-\u001f]+/g, " ")
+      .slice(0, 72) || "P" + row.project_number;
+  const suffix = " · P" + row.project_number;
+  if (seen.has(name.toLowerCase()))
+    name = name.slice(0, 72 - suffix.length) + suffix;
+  let suffixId = 0;
+  while (seen.has(name.toLowerCase()))
+    name = name.slice(0, 52) + " · " + seen.size + "-" + ++suffixId;
+  seen.add(name.toLowerCase());
+  return {
+    id: "legacy-" + row.id,
+    name,
+    description:
+      "From P" +
+      row.project_number +
+      ". Open the workspace for its original build and history.",
+    partIds: [
+      ...(includeWorkspace ? ["workspace:" + row.id] : []),
+      ...JSON.parse(row.members).filter(Boolean),
+    ],
+  };
 }
 
 // An unnumbered catalog product can receive a company part ID on first use.

@@ -1,3 +1,4 @@
+import { isPartsOwner } from "./part-migration-store.js";
 import { privateJson as json } from "./http.js";
 import { materialReadiness } from "../../assets/work-order-stock.js";
 import { taskSetup } from "./task-setup.js";
@@ -111,16 +112,17 @@ const query = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
 )
 SELECT p.id AS project_id,p.name AS project_name,p.revision,n.project_number,
  i.id,i.name,i.part_number,t.quantity,t.occurrence_id,t.batch_occurrences,t.retired,k.part_id,
- ls.project_id IS NOT NULL AS standalone,
- CASE WHEN i.is_assembly=0 AND t.occurrence_id IS NOT NULL AND ls.project_id IS NULL AND json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
+ (ls.project_id IS NOT NULL OR po.owner_id IS NOT NULL) AS standalone,
+ CASE WHEN i.is_assembly=0 AND t.occurrence_id IS NOT NULL AND ls.project_id IS NULL AND po.owner_id IS NULL AND json_extract(i.fields,'$.manufacturing.workOrders') IS NOT 1
  THEN json_extract(i.fields,'$.manufacturing.operations') END AS operations
  FROM parts t JOIN engine_projects p ON p.id=t.project_id JOIN engine_project_numbers n ON n.project_id=p.id
  JOIN engine_items i ON i.project_id=p.id AND i.id=t.item_id
  LEFT JOIN engine_library_spaces ls ON ls.project_id=p.id
+ LEFT JOIN engine_parts_owners po ON po.owner_id=p.owner_id
  LEFT JOIN engine_part_keys k ON k.project_id=p.id AND k.item_id=i.id AND k.owner_id=p.owner_id
  LEFT JOIN engine_selections s ON s.project_id=p.id AND s.id=i.id
  WHERE i.kind='part'
- AND ((ls.project_id IS NULL AND json_array_length(i.fields,'$.manufacturing.operations')>0)
+ AND ((ls.project_id IS NULL AND po.owner_id IS NULL AND json_array_length(i.fields,'$.manufacturing.operations')>0)
       OR t.batch_occurrences IS NOT NULL OR t.retired IS NOT NULL)
  AND COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
  ORDER BY n.project_number,i.part_number,i.name,i.id`;
@@ -440,6 +442,10 @@ export async function updateTask(db, identity, body) {
       action,
     },
   };
+  // A stale project task cannot post setup progress once this owner's work
+  // comes from released orders. The order and batch handlers stay separate.
+  if (await isPartsOwner(db, ownerId))
+    fail(409, "Open the released work order to update this operation.");
   const project = await ownedProject(db, projectId, ownerId);
   const { item } = await itemContext(db, projectId, itemId, { occurrenceId });
   const selection = await statement(
@@ -525,6 +531,10 @@ export async function updateTask(db, identity, body) {
     );
   }
   return commitProjectCommand(db, input, (writer) => {
+    writer.require(
+      "NOT EXISTS(SELECT 1 FROM engine_parts_owners WHERE owner_id=?)",
+      ownerId,
+    );
     writer.update(
       "engine_items",
       { fields: JSON.stringify(item.fields) },

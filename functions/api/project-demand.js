@@ -1,3 +1,4 @@
+import { partStoreSQL, partsOnlySQL } from "./part-storage.js";
 import {
   buildStockTotals,
   orderQuantity,
@@ -27,7 +28,7 @@ const openPlacements = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,qu
   FROM engine_projects p CROSS JOIN engine_occurrences o ON o.project_id=p.id
   WHERE p.owner_id=? AND p.restore_job_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
-    AND NOT EXISTS (SELECT 1 FROM engine_library_spaces l WHERE l.project_id=p.id)
+    AND NOT ${partStoreSQL()}
     AND NOT EXISTS (SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id AND a.archived_at IS NOT NULL)
     AND o.parent_id IS NULL AND o.removed_at IS NULL AND o.quantity>0 AND o.build_status<>'complete'
   UNION ALL
@@ -54,6 +55,7 @@ const stockDesigns = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,quan
 )`;
 const placementDetails = `
 SELECT d.project_id AS projectId,p.name AS projectName,n.project_number,d.origin,
+  ${partsOnlySQL()} AS parts_only,
   d.item_id AS itemId,d.id AS occurrenceId,k.part_id AS partId,
   d.parent_id AS parentId, i.is_assembly AS assembly,
   s.id AS selectionId,coalesce(s.product_id,'') AS productId,
@@ -240,11 +242,12 @@ export async function projectDemand(db, ownerId, state, features) {
   const coverage = stockCoverage(state, features);
   const extra = await stockOnlyRows(db, ownerId, coverage, placements.results);
   return plannedRows([...placements.results, ...extra], coverage).map(
-    ({ project_number, supply, selectionId, ...row }) => {
+    ({ project_number, parts_only, supply, selectionId, ...row }) => {
       const source = itemSupply({ fields: { supply } }, selectionId);
       return {
         ...row,
-        projectNumber: projectNumber({ project_number }),
+        projectName: parts_only ? "Parts" : row.projectName,
+        projectNumber: parts_only ? "" : projectNumber({ project_number }),
         // A generic family describes a need but selects no specific product.
         made: selectionId && !row.productId ? null : source === "made",
       };

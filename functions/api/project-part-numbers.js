@@ -1,3 +1,4 @@
+import { partStoreSQL } from "./part-storage.js";
 import { projectNumberKey } from "../../assets/project-item-model.js";
 import { itemNameKey } from "../../assets/project-identity.js";
 import { CommandConflict } from "./project-command.js";
@@ -20,7 +21,7 @@ const visibleProject = `p.restore_job_id IS NULL
 const reservationsSQL = (owner) => `WITH originals AS MATERIALIZED (
  SELECT i.project_id,i.id,i.name,i.part_number AS current_number,
         p.name AS project_name,n.project_number,
-        EXISTS(SELECT 1 FROM engine_library_spaces s WHERE s.project_id=p.id) AS library_space,
+        ${partStoreSQL()} AS library_space,
         EXISTS(SELECT 1 FROM engine_occurrences o WHERE o.project_id=i.project_id
                AND o.item_id=i.id AND o.removed_at IS NULL) AS active
  FROM engine_projects p

@@ -230,10 +230,17 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       create.prepend(itemIcon("add"));
       rail.append(create);
     }
-    rail.append(
-      heading("Assembly workspaces"),
-      iconLink("Open workspaces", "/project.html", "assembly"),
-    );
+    if (last.partsOnly) {
+      rail.append(
+        iconLink("Original records", "/project.html?view=originals", "folder"),
+      );
+    } else {
+      rail.append(
+        heading("Assembly workspaces"),
+        iconLink("Open workspaces", "/project.html", "assembly"),
+        iconLink("Move to Parts", "/project.html?view=move-parts", "part"),
+      );
+    }
     if (index.roots.length) {
       const links = node("details");
       links.open = expanded ?? index.roots.length <= 5;

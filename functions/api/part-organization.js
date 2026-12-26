@@ -1,3 +1,10 @@
+import {
+  claim,
+  hasPartsOwners,
+  isPartsOwner,
+  listsKey,
+  readLists,
+} from "./part-migration-store.js";
 import { initialCollections, reconcileCatalog } from "./initial-collections.js";
 import { privateJson as json } from "./http.js";
 import { readBounded } from "./project-engine-files.js";
@@ -19,7 +26,7 @@ const keys = (list) =>
     (k) =>
       typeof k === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_:/.-]{0,144}$/.test(k),
   );
-function valid(data) {
+export function validOrganization(data) {
   if (
     !only(data, ["collections", "pinned", "commonStock"]) ||
     !keys(data.pinned) ||
@@ -55,15 +62,22 @@ function valid(data) {
 // It is covered by whole-site R2 backups. Compare-and-swap protects tabs
 // editing different lists from overwriting one another's changes.
 export async function partOrganization(request, bucket, account, db) {
-  const key = "part-organization/" + account + ".json";
+  const key = listsKey(account);
   if (request.method === "GET") {
     let obj = await bucket.get(key);
     if (!obj) {
+      // A missing migrated index requires recovery. Never recreate old
+      // workspace shortcuts or a collection that the owner already removed.
+      if ((await hasPartsOwners(db)) && (await isPartsOwner(db, account)))
+        return json(
+          { error: "Restore the saved Parts organization before editing." },
+          503,
+        );
       const collections = await initialCollections(db, account);
       if (collections.length) {
         const seed = { collections, pinned: [], commonStock: [] };
         if (
-          !valid(seed) ||
+          !validOrganization(seed) ||
           new TextEncoder().encode(JSON.stringify(seed)).length > 1900000
         )
           return json(
@@ -81,15 +95,13 @@ export async function partOrganization(request, bucket, account, db) {
         obj = await bucket.get(key);
       }
     }
-    const data = obj
-      ? await obj.json()
-      : { collections: [], pinned: [], commonStock: [] };
-    if (!valid(data))
+    const { data, revision, pending } = await readLists(obj, db, account);
+    if (!validOrganization(data))
       return json(
         { error: "Part organization needs review. Saved data is unchanged." },
         503,
       );
-    if (obj && (await reconcileCatalog(db, account, data))) {
+    if (obj && !pending && (await reconcileCatalog(db, account, data))) {
       const next = await bucket.put(key, JSON.stringify(data), {
         onlyIf: { etagMatches: obj.etag },
         httpMetadata: { contentType: "application/json" },
@@ -101,7 +113,7 @@ export async function partOrganization(request, bucket, account, db) {
         );
       return json({ ...data, account, revision: next.etag });
     }
-    return json({ ...data, account, revision: obj?.etag ?? null });
+    return json({ ...data, account, revision });
   }
   if (request.method !== "PUT")
     return json({ error: "Method not allowed" }, 405);
@@ -134,15 +146,41 @@ export async function partOrganization(request, bucket, account, db) {
       revision === null ||
       (typeof revision === "string" && /^[\w-]{1,128}$/.test(revision))
     ) ||
-    !valid(data)
+    !validOrganization(data)
   )
     return json(
       { error: "Check collection names, descriptions and selected parts." },
       400,
     );
+  // Old clients must not reintroduce workspace links, even if identical
+  // serialized list data has reused an earlier content ETag.
+  const linksWorkspace = [
+    data.commonStock,
+    data.pinned,
+    ...data.collections.map((group) => group.partIds),
+  ].some((list) => list.some((id) => id.startsWith("workspace:")));
+  if (
+    (linksWorkspace || revision === null) &&
+    (await hasPartsOwners(db)) &&
+    (await isPartsOwner(db, account))
+  )
+    return json(
+      { error: "Open the current Parts directory before saving." },
+      409,
+    );
+  const pending = revision?.startsWith("pending_");
+  if (pending && (!db || !(await claim(db, account, crypto.randomUUID()))))
+    return json(
+      { error: "Parts is already active. Reload before saving." },
+      409,
+    );
   const result = await bucket.put(key, JSON.stringify(data), {
     onlyIf:
-      revision === null ? { etagDoesNotMatch: "*" } : { etagMatches: revision },
+      revision === null
+        ? { etagDoesNotMatch: "*" }
+        : {
+            etagMatches: pending ? revision.slice("pending_".length) : revision,
+          },
     httpMetadata: { contentType: "application/json" },
   });
   return result

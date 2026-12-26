@@ -47,7 +47,10 @@ export async function projectSelectionUses(request, env, products) {
       .prepare(
         `SELECT o.id AS occurrence_id,i.id AS item_id,i.name,i.part_number,
       ${linked ? "coalesce(s.family_id,w.family_id) AS family_id,coalesce(s.product_id,w.id) AS product_id" : "s.family_id,s.product_id"},
-      p.id AS project_id,p.name AS project_name,o.quantity,o.unit,o.removed_at,
+      p.id AS project_id,
+      CASE WHEN po.owner_id IS NULL THEN p.name ELSE parent.name END AS project_name,
+      CASE WHEN po.owner_id IS NOT NULL THEN k.part_id END AS parent_part_id,
+      o.quantity,o.unit,o.removed_at,
       CASE WHEN o.removed_at IS NULL THEN 0 ELSE 1 END AS archived
       FROM engine_projects p
       JOIN engine_items i ON p.id=i.project_id
@@ -61,11 +64,17 @@ export async function projectSelectionUses(request, env, products) {
           : ""
       }
       JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id
+      LEFT JOIN engine_parts_owners po ON po.owner_id=p.owner_id
+      LEFT JOIN engine_occurrences a ON a.project_id=p.id AND a.id=o.parent_id AND po.owner_id IS NOT NULL
+      LEFT JOIN engine_items parent ON parent.project_id=p.id AND parent.id=a.item_id
+      LEFT JOIN engine_part_keys k ON k.owner_id=p.owner_id AND k.project_id=p.id AND k.item_id=a.item_id
       WHERE p.owner_id=? AND p.restore_job_id IS NULL
       ${linked ? "AND (s.id IS NOT NULL OR w.id IS NOT NULL)" : ""}
-      AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id)
+      AND ((po.owner_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id))
+        OR (po.owner_id IS NOT NULL AND k.part_id IS NOT NULL
+          AND NOT EXISTS(SELECT 1 FROM engine_project_archives ar WHERE ar.project_id=p.id AND ar.archived_at IS NOT NULL)))
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
-      ORDER BY p.name,i.name,o.id LIMIT 1001`,
+      ORDER BY project_name,i.name,o.id LIMIT 1001`,
       )
       .bind(owner.id)
       .all()

@@ -139,6 +139,8 @@ async function read() {
     const data = await loadWebsiteSettings();
     draft = normalizeWebsiteSettings(data);
     baseline = data;
+    restore.root.hidden = !!data.partsOnly;
+    projectChecks.root.hidden = !!data.partsOnly;
     dirty = false;
     if (!settingsMounted) {
       initTeamSettings(root);
@@ -184,7 +186,7 @@ function render() {
   const select = defaultField.querySelector("select");
   let hasOwners = false;
   syncOwnerVisibility = () => {
-    owners.root.hidden = !featureVisibility().team;
+    owners.root.hidden = !!baseline.partsOnly || !featureVisibility().team;
     select.disabled = owners.root.hidden || !hasOwners;
   };
   // Update just the selector. Keep tag drafts, focus and an unsaved owner
@@ -334,6 +336,8 @@ function render() {
       settingsSaved(data);
       draft = normalizeWebsiteSettings(data);
       baseline = data;
+      restore.root.hidden = !!data.partsOnly;
+      projectChecks.root.hidden = !!data.partsOnly;
       dirty = false;
       render();
       report("Website settings saved.");

@@ -718,6 +718,21 @@ export function initProjectWorkspace(root = document) {
     return toggle;
   }
   async function showWorkspace(state, sequence, url) {
+    if (state.partsOnly && !itemId) {
+      releaseWorkspace();
+      const { showOriginal } = views;
+      const stale = () => sequence !== renderSequence;
+      if (!stale())
+        await showOriginal({
+          content,
+          heading,
+          pageActions,
+          client,
+          state,
+          stale,
+        });
+      return;
+    }
     partsView =
       !!state.librarySpace ||
       url.searchParams.has("partId") ||
@@ -1074,7 +1089,11 @@ export function initProjectWorkspace(root = document) {
       if (notice.textContent === "Refreshing project…") notify("");
       if (state !== cached) await showWorkspace(state, sequence, url);
       if (sequence !== renderSequence) return;
-      if (partsView && url.searchParams.has("release")) return;
+      if (
+        (state.partsOnly && !itemId) ||
+        (partsView && url.searchParams.has("release"))
+      )
+        return;
       revealLinkedRecord(state, url);
       views.revealProjectAttention(content, url.searchParams.get("attention"));
     } catch (error) {

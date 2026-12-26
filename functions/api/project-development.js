@@ -1,3 +1,5 @@
+import { isPartsOwner } from "./part-migration-store.js";
+import { partStoreSQL } from "./part-storage.js";
 import { withProjectDetails } from "./project-overview.js";
 import { normalizeOverview } from "../../assets/project-overview-model.js";
 import {
@@ -13,8 +15,7 @@ import {
 import { ownedProject, expectedProject, rows, uuid } from "./project-state.js";
 import { availableQueue, changeAssignment } from "./task-routing.js";
 
-const visible =
-  "p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=p.id) AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)";
+const visible = `p.owner_id=? AND p.restore_job_id IS NULL AND NOT ${partStoreSQL()} AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)`;
 const parent = "json_extract(p.overview,'$.developmentTest.parentId')";
 const root = `EXISTS(SELECT 1 FROM engine_projects p WHERE p.id=? AND ${visible} AND ${parent} IS NULL)`;
 const activePair =
@@ -162,6 +163,10 @@ export async function updateDevelopmentTask(db, identity, body) {
   };
   const replay = await replayProjectCommand(db, input);
   if (replay) return replay.result;
+  if (await isPartsOwner(db, identity.ownerId))
+    throw Object.assign(Error("This test is now a historical record."), {
+      status: 409,
+    });
   const project = await ownedProject(db, projectId, identity.ownerId);
   expectedProject(project, input);
   const test = developmentTest(project);
@@ -190,6 +195,10 @@ export async function updateDevelopmentTask(db, identity, body) {
   } else throw Object.assign(Error("Task unavailable."), { status: 404 });
   const plan = await developmentPlan(db, input, project.overview, test);
   return commitProjectCommand(db, input, (w) => {
+    w.require(
+      "NOT EXISTS(SELECT 1 FROM engine_parts_owners WHERE owner_id=?)",
+      identity.ownerId,
+    );
     plan.guard(w);
     w.update(
       "engine_projects",

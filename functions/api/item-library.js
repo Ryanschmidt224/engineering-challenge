@@ -1,3 +1,5 @@
+import { isPartsOwner } from "./part-migration-store.js";
+import { partsOnlySQL } from "./part-storage.js";
 import { changeCounts, countIndex } from "./change-index.js";
 import { operationNotesSQL } from "./operation-instructions.js";
 import { directoryReleases, releaseLookup } from "./release-directory.js";
@@ -37,11 +39,18 @@ const partCover = `CASE WHEN l.source_item_id IS NULL THEN coalesce(
   END) END AS cover_file_id`;
 const projectsSQL = `SELECT p.id,p.name,p.revision,p.prefix,p.digits,n.project_number,
   (SELECT archived_at FROM engine_project_archives a WHERE a.project_id=p.id) AS archived_at,
+  ${partsOnlySQL()} AS converted,
   EXISTS(SELECT 1 FROM engine_library_spaces ls WHERE ls.project_id=p.id) AS space
   FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
   WHERE ${visible} ORDER BY p.name COLLATE NOCASE,p.id`;
 const revisionOf = (projects) =>
-  sha256(JSON.stringify(projects.map(({ id, revision }) => [id, revision])));
+  // Ownership conversion changes every placement's meaning without rewriting
+  // the engineering revision that an issued work order still references.
+  sha256(
+    JSON.stringify(
+      projects.map(({ id, revision, converted }) => [id, revision, converted]),
+    ),
+  );
 
 export async function libraryRevision(db, ownerId) {
   return revisionOf((await statement(db, projectsSQL, ownerId).all()).results);
@@ -173,7 +182,17 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     }
   }
   const represented = new Set();
-  const projects = new Map(headers.results.map((p) => [p.id, p]));
+  // Handle an account with no original definitions too. A first, empty
+  // account has no header from which to infer its directory mode.
+  const partsOnly = headers.results.length
+    ? !!headers.results[0].converted
+    : await isPartsOwner(db, ownerId);
+  const projects = new Map(
+    headers.results.map(({ converted, ...p }) => [
+      p.id,
+      { ...p, space: converted || p.space },
+    ]),
+  );
   const items = new Map(),
     links = [],
     manufacturingNotes = {},
@@ -185,7 +204,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       .filter((row) => row.source_item_id)
       .map((row) => row.partId),
   );
-  const destinations = headers.results.filter(
+  const destinations = [...projects.values()].filter(
     (p) => !p.space && !p.archived_at,
   );
   if (sources)
@@ -394,22 +413,23 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         projectId,
         itemId,
         occurrenceId,
-        ...(sources && {
+        ...((sources || partsOnly) && {
           parentId: placement.parent_id,
           ...(parent && {
             parentName: parent.name,
-            ...(project.space && { parentPartId: parent.partId }),
+            ...(project.space && {
+              parentPartId: parent.partId,
+              parentNumber: parent.part_number,
+            }),
           }),
           sortOrder: placement.sort_order,
         }),
         quantity,
-        effectiveQuantity: tree.total(placement),
+        // Show what one immediate parent consumes. A historical build
+        // quantity at the storage root must never multiply a Parts BOM.
+        effectiveQuantity: partsOnly ? quantity : tree.total(placement),
         unit,
-        projectName: project.space
-          ? tree.definitions.get(
-              tree.placements.get(placement.parent_id).item_id,
-            ).name
-          : project.name,
+        projectName: project.space ? parent.name : project.name,
         revision_level: row.revision_level,
       };
       item.uses.push(use);
@@ -464,6 +484,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     projects: destinations,
     libraryLinks: links,
     ...(links.length && { manufacturingNotes }),
+    ...(partsOnly && { partsOnly }),
     librarySpace: !!projects.get(projectId)?.space,
     libraryRevision: await revisionOf(headers.results),
   };

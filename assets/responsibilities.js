@@ -142,6 +142,7 @@ export async function showResponsibilities(main) {
     if (project.selectedIndex === -1) project.selectedIndex = 0;
   }
   populate(url.get("person") || mine?.id || "all", "");
+  if (data.partsOnly && kind === "project") kind = "part";
   if (!Object.hasOwn(kinds, kind)) {
     const owned = data.records.filter(matchesPerson);
     const first = owned.sort(
@@ -153,7 +154,7 @@ export async function showResponsibilities(main) {
   }
   headingPerson(heading, person);
   filters.append(
-    control("Workspace", project),
+    ...(data.partsOnly ? [] : [control("Workspace", project)]),
     control("Flags", flags),
     control("Search responsibilities", search),
     clear,
@@ -175,6 +176,7 @@ export async function showResponsibilities(main) {
   tabs.setAttribute("role", "group");
   tabs.setAttribute("aria-label", "Responsibility type");
   for (const [key, name] of Object.entries(kinds)) {
+    if (data.partsOnly && key === "project") continue;
     const tab = button(name, () => {
       kind = key;
       sort = "";

@@ -13,6 +13,8 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
  const root=resolve('.');
  const entry=`
  import {initializeProjectEngine} from ${JSON.stringify(root+'/functions/api/project-engine-migrations.js')};
+ import {partMigration} from ${JSON.stringify(root+'/functions/api/part-migration.js')};
+ import {partOrganization} from ${JSON.stringify(root+'/functions/api/part-organization.js')};
  import {handleProjectWorkspace} from ${JSON.stringify(root+'/functions/api/project-workspace-api.js')};
  export default {async fetch(request,env){
   if(new URL(request.url).pathname==='/setup-v14'){
@@ -20,10 +22,14 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
    try{await initializeProjectEngine(binding);}catch(e){if(e.message!=='Stop at v14')throw e;}
    return Response.json({ok:true});
   }
+  if(new URL(request.url).pathname==='/part-migration')
+   return partMigration(request,{WORKSHOP_DB:env.DB,PHOTOS:env.PHOTOS},{id:"runtime-owner",role:"admin"});
+  if(new URL(request.url).pathname==='/part-organization')
+   return partOrganization(request,env.PHOTOS,"runtime-owner",env.DB);
   return handleProjectWorkspace(request,{WORKSHOP_DB:env.DB,PHOTOS:env.PHOTOS},{id:'runtime-owner'});
  }};`;
  const bundled=await build({stdin:{contents:entry,resolveDir:root},bundle:true,write:false,format:'esm',platform:'browser'});
- const options={modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-07-30',r2Buckets:["PHOTOS"],d1Databases:{DB:'runtime-migration'},d1Persist:directory,log:new Log(LogLevel.ERROR)};
+ const options={modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-07-30',r2Buckets:["PHOTOS"],d1Databases:{DB:'runtime-migration'},d1Persist:directory,r2Persist:join(directory,"org"),log:new Log(LogLevel.ERROR)};
  let runtime=new Miniflare(options);
  try{
   assert.equal((await runtime.dispatchFetch('https://fixture.test/setup-v14')).status,200);
@@ -46,7 +52,7 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
   assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
   const afterObjects=(await db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' OR type='index' AND tbl_name='engine_occurrences' ORDER BY name").all()).results;
   assert.equal(afterObjects.filter(row=>row.name.startsWith("engine_instruction_")).length,24);
-  assert.deepEqual(afterObjects.filter(row=>!row.name.startsWith("engine_instruction_")),[...beforeObjects,...['engine_part_bind','engine_part_register','engine_library_owner','engine_link_identity','engine_link_immutable','engine_shared_number','engine_library_deletion_guard','engine_library_guard_item_links_insert','engine_library_guard_item_links_update','engine_library_guard_library_spaces_insert','engine_library_guard_library_spaces_update','engine_project_number_assign','engine_project_number_immutable_delete','engine_project_number_immutable_update'].map(name=>({name}))].sort((a,b)=>a.name.localeCompare(b.name)));
+  assert.deepEqual(afterObjects.filter(row=>!row.name.startsWith("engine_instruction_")),[...beforeObjects,...['engine_part_bind','engine_part_register','engine_parts_protect_storage','engine_parts_stop_restore','engine_library_owner','engine_link_identity','engine_link_immutable','engine_shared_number','engine_library_deletion_guard','engine_library_guard_item_links_insert','engine_library_guard_item_links_update','engine_library_guard_library_spaces_insert','engine_library_guard_library_spaces_update','engine_project_number_assign','engine_project_number_immutable_delete','engine_project_number_immutable_update'].map(name=>({name}))].sort((a,b)=>a.name.localeCompare(b.name)));
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(oldId).first()).project_number,1001);
   assert.equal((await db.prepare('SELECT project_number FROM engine_project_numbers WHERE project_id=?').bind(newId).first()).project_number,1002);
   const partBase='https://fixture.test/api/project-engine/projects/'+oldId;
@@ -65,9 +71,26 @@ test('D1 upgrades v14, preserves projects and retains new projects across Worker
   assert.deepEqual(numbers,Array.from({length:10},(_,i)=>1001+i));
   const first=concurrent[0];const replay=await runtime.dispatchFetch('https://fixture.test/api/project-engine/projects/'+first.id,{method:'POST',body:JSON.stringify({operationId:first.operationId,expectedRevision:null,name:'Same name'})});assert.equal(replay.status,200);assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM engine_project_numbers').first()).n,10);
   await assert.rejects(db.prepare("UPDATE engine_occurrences SET build_status='invented' WHERE id=?").bind(occurrenceId).run());
-  assert.equal((await db.prepare('SELECT MAX(version) AS version FROM project_engine_migrations').first()).version,23);
+  assert.equal((await db.prepare('SELECT MAX(version) AS version FROM project_engine_migrations').first()).version,24);
   assert.equal((await db.prepare('SELECT owner_name FROM engine_projects WHERE id=?').bind(oldId).first()).owner_name,'Wes');
   await runtime.dispose();runtime=new Miniflare(options);
   response=await list();assert.equal(response.status,200,await response.clone().text());assert.deepEqual((await response.json()).projects.map(project=>project.id).sort(),[oldId,newId,...concurrent.map(p=>p.id)].sort());
+  // Check the Parts handoff on the actual D1/R2 bindings across cold starts,
+  // including an account that has never opened the collection list.
+  const move='https://fixture.test/part-migration';
+  const review = await (await runtime.dispatchFetch(move)).json();
+  assert.equal(review.report.items,1);
+  assert.equal(review.report.scopes.length,10);
+  const committed = await runtime.dispatchFetch(move,{
+    method:'POST',headers:{origin:"https://fixture.test","content-type":"application/json"},
+    body:JSON.stringify({revision:review.revision}),
+  });
+  assert.equal(committed.status,200,await committed.clone().text());
+  await runtime.dispose();runtime=new Miniflare(options);
+  assert.equal((await (await runtime.dispatchFetch(move)).json()).migrated,true);
+  const saved=await (await runtime.dispatchFetch("https://fixture.test/part-organization")).json();
+  assert.equal(saved.collections.length,10);
+  assert.deepEqual(saved.collections[0].partIds,review.report.scopes[0].partIds);
+  assert.equal((await (await list()).json()).partsOnly,true);
  }finally{await runtime.dispose();await rm(directory,{recursive:true,force:true});}
 });

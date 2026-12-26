@@ -1,3 +1,4 @@
+import {partsOwnerSchema} from "./part-migration-schema.js";
 import {componentLinkSchema} from "./release-schema.js";
 import {simpleFeatures} from "../../assets/website-settings-model.js";
 import {releaseSchema} from "./release-schema.js";
@@ -201,7 +202,7 @@ const migrations=[{version:1,statements:[
  `ALTER TABLE engine_steps ADD COLUMN detailed_note TEXT NOT NULL DEFAULT ''`,
  `ALTER TABLE engine_steps ADD COLUMN photo_ids TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(photo_ids))`,
  `ALTER TABLE engine_steps ADD COLUMN source_log_id TEXT`
-]},{version:19,statements:instructionDeleteSchema},{version:20,statements:[...librarySchema,...projectLibraryDeleteSchema]},{version:21,statements:companyPartsSchema},{version:22,statements:releaseSchema},{version:23,statements:componentLinkSchema}];
+]},{version:19,statements:instructionDeleteSchema},{version:20,statements:[...librarySchema,...projectLibraryDeleteSchema]},{version:21,statements:companyPartsSchema},{version:22,statements:releaseSchema},{version:23,statements:componentLinkSchema},{version:24,statements:partsOwnerSchema}];
 export const PROJECT_ENGINE_SCHEMA_VERSION=migrations.at(-1).version;
 // Read-only consumers never bootstrap/upgrade engineering storage. Do not cache
 // false: the normal owner engine entry may initialize it later in this isolate.

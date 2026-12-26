@@ -15,6 +15,12 @@ export async function mountWorkspaces({
   openSettings,
   stale,
 }) {
+  const view = new URLSearchParams(location.search).get("view");
+  if (view === "move-parts" || view === "originals") {
+    const { showMove } = await import("./project-views.js");
+    if (!stale()) return showMove({ content, heading, pageActions, stale });
+    return;
+  }
   const create = button(
     "New workspace",
     async () => {
@@ -46,12 +52,16 @@ export async function mountWorkspaces({
   create.disabled = true;
   loading.append(create, node("p", "Loading workspaces…", "muted"));
   area.append(loading);
-  const [{ projects }, , layout] = await Promise.all([
+  const [{ projects, partsOnly }, , layout] = await Promise.all([
     client.request(""),
     loadWebsiteSettings(),
     loadDirectoryLayout("projects"),
   ]);
   if (stale()) return;
+  if (partsOnly) {
+    location.replace("/items.html");
+    return;
+  }
   create.disabled = false;
   area.replaceChildren(projectCatalog(ctx(), projects, create, layout));
 }

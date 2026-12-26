@@ -27,11 +27,29 @@ const setupRows = `SELECT i.project_id AS projectId,i.id AS itemId,
   ORDER BY i.part_number COLLATE NOCASE,i.project_id,i.id,op.key`;
 
 function projectUses(item, projects) {
-  const ids = new Set(item.uses.map((use) => use.projectId));
-  return Array.from(ids, (projectId) => {
-    const { number, name } = projects.get(projectId);
-    return { projectId, number, name };
-  }).sort((a, b) => a.number.localeCompare(b.number, "en", { numeric: true }));
+  // An owner can have several parent assemblies in one storage area.
+  // Resolve each by its own number and ID, never by that storage name.
+  const parents = new Map();
+  for (const use of item.uses) {
+    const parent = use.parentPartId
+      ? {
+          parentPartId: use.parentPartId,
+          number: use.parentNumber || "",
+          name: use.parentName,
+        }
+      : projects.get(use.projectId);
+    if (!parent) continue;
+    const { number, name } = parent;
+    parents.set(use.parentPartId || use.projectId, {
+      projectId: use.projectId,
+      ...(use.parentPartId && { parentPartId: use.parentPartId }),
+      number,
+      name,
+    });
+  }
+  return [...parents.values()].sort((a, b) =>
+    a.number.localeCompare(b.number, "en", { numeric: true }),
+  );
 }
 
 export async function companySources(db, ownerId) {
