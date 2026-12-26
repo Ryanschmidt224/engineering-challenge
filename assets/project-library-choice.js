@@ -22,7 +22,7 @@ export function libraryItemSummary(item) {
         revisionLetter(item.revision_level)
       : "Rev " + revisionLetter(item.revision_level || 1),
     item.archived && "Archived",
-    origin || (item.standalone ? "Items" : "No project"),
+    origin || (item.standalone ? "Parts" : "Standalone"),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -32,21 +32,22 @@ export function placementSummary(item, projectId) {
   const local = item.uses.find((use) => use.projectId === projectId);
   const message =
     item.projectId === projectId
-      ? "Placements in this project share the same item details."
+      ? "Placements in this assembly share the same item details."
       : local
-        ? "This project already uses revision " +
+        ? "This assembly already uses revision " +
           revisionLetter(local.revision_level || 1) +
           ". The new placement will share that version."
         : item.release
-          ? "This project will use released revision " +
+          ? "This assembly will use released revision " +
             revisionLetter(item.release.level) +
             " of " +
             item.release.name +
             ". Later releases will not change it."
-          : "This project will keep its own copy of this revision. Later edits to the original will not update it.";
+          : "This assembly will keep its own copy of this revision. Later edits to the original will not update it.";
   return [
     message,
-    item.is_assembly && "The subassembly includes its child placements.",
+    (item.effectiveAssembly ?? item.is_assembly) &&
+      "The subassembly includes its child placements.",
     item.numberConflict &&
       "Another item uses this number. Check the source before reusing it.",
   ]
@@ -100,7 +101,7 @@ export async function projectLibraryChoice(
     const describe = (item) =>
       item.projectId === null && item.productId
         ? [
-            "Workshop",
+            "Catalog",
             item.name,
             item.manufacturer,
             item.mpn && "MPN " + item.mpn,
@@ -181,6 +182,7 @@ export function libraryPlacement(source, { parentId, build }) {
         }),
     sourceOccurrenceId: source.occurrenceId,
     parentId,
+    ...(parentId && { autoAssembly: true }),
     build: placementBuild(source, build),
   };
 }

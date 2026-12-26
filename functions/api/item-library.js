@@ -60,6 +60,15 @@ function libraryTrees(definitions, locations) {
 
 // Walk active placements in feature tree order. A pinned assembly's label,
 // identity and parent belong to its destination project, even after a rename.
+function directComponents(tree, parentId) {
+  if (!tree) return [];
+  return (tree.children.get(parentId) || []).filter(tree.active).map((row) => ({
+    partId: tree.definitions.get(row.item_id).partId,
+    quantity: row.quantity,
+    unit: row.unit,
+  }));
+}
+
 function assemblyDestinations(tree) {
   const assemblies = [];
   function visit(parentId) {
@@ -90,6 +99,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   // Match the private source only on an owner's visible definitions. Never
   // project a Workshop product's originating project/item IDs to other users.
   const membership = sources?.membership;
+  // Collect promotion IDs once for this owner. An EXISTS check per assembly
+  // would repeatedly scan the same workspace history on older databases.
   const [headers, definitions, locations, released, openChanges, ...extra] =
     await db.batch([
       statement(db, projectsSQL, ownerId),
@@ -98,6 +109,11 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
+      CASE WHEN i.is_assembly=1 THEN (i.project_id,i.id) IN (
+        SELECT e.project_id,e.item_id FROM engine_projects p
+        CROSS JOIN engine_events e WHERE ${visible}
+          AND e.project_id=p.id AND e.type='component_parent'
+      ) END AS promoted,
       EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id AND e.item_id=i.id AND e.type='part_release_imported') AS imported,
       ${
         sources
@@ -119,6 +135,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ${sources ? "LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id" : ""}
       ${membership ? "LEFT JOIN workshop_products w ON w.library_project_id=i.project_id AND w.library_item_id=i.id" : ""}
       WHERE ${visible} ORDER BY i.part_number COLLATE NOCASE, i.id`,
+        ownerId,
         projectId,
         ownerId,
       ),
@@ -172,8 +189,11 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     (p) => !p.space && !p.archived_at,
   );
   if (sources)
-    for (const project of destinations)
-      project.assemblies = assemblyDestinations(trees.get(project.id));
+    for (const project of destinations) {
+      const tree = trees.get(project.id);
+      project.assemblies = assemblyDestinations(tree);
+      project.components = directComponents(tree, null);
+    }
   for (const row of definitions.results) {
     const {
       id,
@@ -182,6 +202,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       source_revision,
       pin_notes,
       variant_json,
+      promoted,
       imported,
       product_id,
       family_id,
@@ -223,6 +244,15 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     const origin = projects.get(item.projectId);
     if (sources && item.kind === "part") {
       const product = catalog.get(library_product_id || product_id);
+      if (
+        origin.space &&
+        !family_id &&
+        !product_id &&
+        !item.is_tool &&
+        !variant_json &&
+        !origin.archived_at
+      )
+        item.destinationRevision = origin.revision;
       item.workshopListed = false;
       if (product && (library_product_id || product.familyId === family_id)) {
         Object.assign(item, product);
@@ -340,26 +370,46 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     const active = tree.active(placement);
     if (
       !row.source_item_id &&
-      (!item.occurrenceId || (item.archived && active))
+      (!item.occurrenceId ||
+        (item.archived && active) ||
+        (active &&
+          !placement.parent_id &&
+          projects.get(projectId)?.space &&
+          tree.placements.get(item.occurrenceId)?.parent_id))
     ) {
       item.occurrenceId = occurrenceId;
       item.archived = !active;
       if (item.tracking) item.tracking.unit = unit;
     }
     const project = projects.get(projectId);
-    if (active && !project.space && !project.archived_at) {
+    if (
+      active &&
+      (!project.space || placement.parent_id) &&
+      !project.archived_at
+    ) {
+      const parent =
+        placement.parent_id &&
+        tree.definitions.get(tree.placements.get(placement.parent_id).item_id);
       const use = {
         projectId,
         itemId,
         occurrenceId,
         ...(sources && {
           parentId: placement.parent_id,
+          ...(parent && {
+            parentName: parent.name,
+            ...(project.space && { parentPartId: parent.partId }),
+          }),
           sortOrder: placement.sort_order,
         }),
         quantity,
         effectiveQuantity: tree.total(placement),
         unit,
-        projectName: project.name,
+        projectName: project.space
+          ? tree.definitions.get(
+              tree.placements.get(placement.parent_id).item_id,
+            ).name
+          : project.name,
         revision_level: row.revision_level,
       };
       item.uses.push(use);
@@ -371,11 +421,35 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
   }
   for (const item of items.values()) {
     if (item.projectId === null) continue;
+    // Read the same source occurrence that the Parts editor opens. Imported
+    // copies retain their own frozen tree and must not inflate this count.
+    const tree = trees.get(item.projectId);
+    if (sources && item.occurrenceId && !item.archived) {
+      item.components = directComponents(tree, item.occurrenceId);
+    }
+    // Archive can leave child rows pointing at this parent. The structural
+    // flag must remain true so undo and restore can safely put them back.
+    // Only automatically promoted originals derive their visible type from
+    // active components. An explicitly created empty assembly stays one.
+    if (
+      tree?.definitions.get(item.itemId)?.promoted &&
+      item.occurrenceId &&
+      !item.archived
+    ) {
+      item.effectiveAssembly = (
+        tree.children.get(item.occurrenceId) || []
+      ).some((row) => {
+        const child = tree.definitions.get(row.item_id);
+        return tree.active(row) && child.kind === "part" && !child.is_tool;
+      });
+    }
     if (item.archived && pinned.has(item.partId)) {
       item.detached = true;
       item.archived = false;
     }
     item.numberConflict = numbers.get(projectNumberKey(item.part_number)) > 1;
+    if (item.archived || item.detached || !item.occurrenceId)
+      delete item.destinationRevision;
     if (item.is_assembly || item.archived || !item.occurrenceId)
       delete item.membershipRevision;
   }

@@ -1,5 +1,6 @@
+import { prepareComponentParent } from "./component-parent.js";
 import {increasedQuantity} from "../../assets/placement-quantity.js";
-import {projectTree,MAX_PROJECT_PLACEMENTS,batchMovePositions,validatePlacementPositions} from "../../assets/project-tree-model.js";
+import {projectTree,MAX_PROJECT_PLACEMENTS,placementMovePlan,validatePlacementPositions} from "../../assets/project-tree-model.js";
 import {normalizeOccurrence} from "../../assets/project-item-model.js";
 import {commitProjectCommand,CommandConflict} from "./project-command.js";
 import {rows,statement,decode,itemContext,buildDetails,storedBuild,addEvent,originalPath,addFileLinks,unchangedProject} from "./project-state.js";
@@ -9,11 +10,12 @@ export function parentPlacement(tree,parentId){if(parentId===null||parentId===un
 export async function placeExisting(db,input,project,itemId,data){
  const tree=await loadProjectTree(db,project.id),item=tree.definitions.get(itemId),source=tree.placements.get(data.sourceOccurrenceId)||[...tree.placements.values()].find(row=>row.item_id===itemId&&tree.active(row));
  if(!item||!source||source.item_id!==itemId||!tree.active(source))throw Error("Choose an active part placement.");
+ const promote=await prepareComponentParent(db,tree,project,data);
  const originals=item.is_assembly?tree.subtree(source.id):[source],parent_id=parentPlacement(tree,data.parentId),build=normalizeOccurrence(data.build),mapping=new Map(originals.map(row=>[row.id,crypto.randomUUID()]));
  if(tree.placements.size+originals.length>MAX_PROJECT_PLACEMENTS)throw Error("This preview supports at most 1,000 placements.");
  const next=originals.map(row=>({...row,...storedBuild(row.id===source.id?build:normalizeOccurrence({quantity:row.quantity,unit:row.unit,hidden:!!row.hidden})),id:mapping.get(row.id),parent_id:row.id===source.id?parent_id:mapping.get(row.parent_id),removed_at:null,removed_path:null,archive_group_id:null}));
  projectTree([...tree.definitions.values()],[...tree.placements.values(),...next]);
- return commitProjectCommand(db,input,w=>{for(const row of next)w.insert("engine_occurrences",{...row,sort_order:row.id===mapping.get(source.id)?tree.placements.size:row.sort_order});return {itemId,occurrenceId:mapping.get(source.id),placed:next.length};});
+ return commitProjectCommand(db,input,w=>{promote?.(w);for(const row of next)w.insert("engine_occurrences",{...row,sort_order:row.id===mapping.get(source.id)?tree.placements.size:row.sort_order});return {itemId,occurrenceId:mapping.get(source.id),placed:next.length};});
 }
 // Increasing one placement from Items must preserve its build status, notes
 // and position. The selected quantity is per parent, never the rolled-up BOM.
@@ -48,14 +50,28 @@ export async function editPlacement(db,input,project,id,data){
  if(Object.hasOwn(data,"increaseBy"))return increasePlacement(db,input,tree,old,data);
  const build=normalizeOccurrence(data.build===undefined?buildDetails(old):data.build),parent_id=data.parentId===undefined?old.parent_id:parentPlacement(tree,data.parentId);
  let order=old.sort_order;if(data.sortOrder!==undefined){if(!Number.isSafeInteger(data.sortOrder)||data.sortOrder<0)throw Error("Choose a valid placement order.");order=data.sortOrder;}
+ // The touch/keyboard position picker saves quantity and location together.
+ // A retry cannot apply a new quantity to a part still in the old assembly.
+ if(Object.hasOwn(data,"beforeId")){
+  if(Object.hasOwn(data,"sortOrder"))throw Error("Choose only one placement order.");
+  const {positions}=placementMovePlan(tree,[id],parent_id||null,data.beforeId);
+  const updatedBuild=storedBuild(build);
+  const changedBuild=Object.entries(updatedBuild).some(([key,value])=>(old[key]??null)!==value);
+  if(!positions.length&&!changedBuild)return unchangedProject(db,project,input);
+  return commitProjectCommand(db,input,w=>{
+   if(positions.length)w.moveOccurrences(positions);
+   if(changedBuild)w.update("engine_occurrences",updatedBuild,{project_id:project.id,id,removed_at:null});
+   return {itemId:old.item_id,occurrenceId:id};
+  });
+ }
  const patch={...storedBuild(build),parent_id:parent_id||null,sort_order:order};
  projectTree([...tree.definitions.values()],[...tree.placements.values()].map(row=>row.id===id?{...row,...patch}:row));
  if(Object.entries(patch).every(([key,value])=>(old[key]??null)===value))return unchangedProject(db,project,input);
  return commitProjectCommand(db,input,w=>{w.update("engine_occurrences",patch,{project_id:project.id,id,removed_at:null});return {itemId:old.item_id,occurrenceId:id};});
 }
-export async function movePlacements(db,input,project,{ids,parentId}){
+export async function movePlacements(db,input,project,{ids,parentId,beforeId}){
  if(parentId===undefined)throw Error("Choose a destination.");
- const tree=await loadProjectTree(db,project.id),positions=batchMovePositions(tree,ids,parentId);
+ const tree=await loadProjectTree(db,project.id),{positions,moved}=placementMovePlan(tree,ids,parentId,beforeId);
  if(!positions.length)return {...await unchangedProject(db,project,input),moved:0};
  const undoPositions=positions.map(({id})=>{
   const row=tree.placements.get(id);
@@ -63,7 +79,7 @@ export async function movePlacements(db,input,project,{ids,parentId}){
  });
  return commitProjectCommand(db,input,w=>{
   w.moveOccurrences(positions);
-  return {moved:positions.length,moveId:input.operationId,undoPositions};
+  return {moved,moveId:input.operationId,undoPositions};
  });
 }
 export async function undoPlacementMove(db,input,project,{moveId}){
@@ -75,7 +91,7 @@ export async function undoPlacementMove(db,input,project,{moveId}){
  validatePlacementPositions(tree,move.undoPositions);
  return commitProjectCommand(db,input,w=>{
   w.moveOccurrences(move.undoPositions);
-  return {moved:move.undoPositions.length};
+  return {moved:move.moved??move.undoPositions.length};
  });
 }
 export async function reorderPlacements(db,input,project,id,data){

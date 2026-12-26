@@ -70,6 +70,16 @@ export function membershipTarget(items, id, projectId) {
   return items.find((item) => matches(item) || item.uses.some(matches));
 }
 
+// A promoted part may have lost its last component. Keep the stored
+// engineering type for writes while showing its current role in the directory.
+export const asAssembly = (item) =>
+  item.effectiveAssembly ?? (item.is_assembly || !!item.components?.length);
+function directoryType(item) {
+  if (asAssembly(item)) return "Assembly";
+  return itemTypeLabel(
+    item.is_assembly ? { ...item, is_assembly: false } : item,
+  );
+}
 export function directoryRows(
   items,
   {
@@ -103,8 +113,13 @@ export function directoryRows(
   const rows = [];
   for (const item of items) {
     if (selected && !match(item) && !item.uses.some(match)) continue;
+    // Standalone assemblies share storage. Group uses by the real parent
+    // instead so two different assemblies never collapse into one row.
     const projects = new Map(
-      item.uses.map((use) => [use.projectId, use.projectName]),
+      item.uses.map((use) => [
+        use.parentPartId ? "part:" + use.parentPartId : use.projectId,
+        use.projectName,
+      ]),
     );
     const revisionLabel = catalogOnly(item)
       ? String(item.revision_level)
@@ -126,7 +141,11 @@ export function directoryRows(
         if (stock !== status) continue;
       }
       if (projectId && !projects.has(projectId)) continue;
-      if (type && type !== itemTypeLabel(item)) continue;
+      if (
+        type &&
+        (type === "Subassembly" ? "Assembly" : type) !== directoryType(item)
+      )
+        continue;
       if (filter === "workshop" && !workshopListed(item)) continue;
       if (filter === "unused" && projects.size !== 0) continue;
       if (filter === "one" && projects.size !== 1) continue;
@@ -139,7 +158,7 @@ export function directoryRows(
             item.part_number,
             item.name,
             item.short_name,
-            workshopListed(item) ? "Workshop" : "",
+            workshopListed(item) ? "Catalog Workshop" : "",
             item.productName,
             item.familyName,
             item.manufacturer,
@@ -147,7 +166,7 @@ export function directoryRows(
             item.mfg?.name,
             item.bin,
             item.mpn && "MPN " + item.mpn,
-            itemTypeLabel(item),
+            directoryType(item),
             item.kind,
             item.variant?.label,
             item.variant?.original?.part_number,
@@ -166,9 +185,9 @@ export function directoryRows(
       item,
       number: item.part_number,
       name: item.name,
-      type: itemTypeLabel(item),
+      type: directoryType(item),
       revision: item.revision_level || 1,
-      where: labels.join(", ") || "No project",
+      where: labels.join(", ") || "No assembly",
       ...balance(item),
       revisionLabel,
       owner: item.owner?.name || "",

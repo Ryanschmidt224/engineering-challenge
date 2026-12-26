@@ -58,7 +58,7 @@ export function partPreview(row, ctx) {
     meta = node("dl"),
     open = node(
       "a",
-      product ? "Open Workshop product" : "Open part",
+      product ? "Open catalog product" : "Open part",
       "ui-button ui-button--primary",
     );
   open.href = ctx.href(item);
@@ -98,6 +98,7 @@ export function partPreview(row, ctx) {
     value.append(row.openOrders ? openOrdersLink(row, true) : "0");
     meta.append(node("dt", "Open work orders"), value);
   }
+  if (ctx.views.common(item)) field("Stocking policy", "Common stock");
   field("Where used", row.where);
   details.append(meta, open);
   if (ctx.features.production && item.kind === "part" && item.partId) {

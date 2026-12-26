@@ -1,3 +1,5 @@
+import { prepareComponentParent } from "./component-parent.js";
+import {projectTree} from "../../assets/project-tree-model.js";
 import {formalPending} from "./change-index.js";
 import {latestRelease} from "./part-releases.js";
 import {checkSoftwareSources} from "../../assets/project-code-model.js";
@@ -66,7 +68,9 @@ export async function editProject(db,input,project,data,env){
  return commitProjectCommand(db,input,w=>{guard?.(w);owner.guard(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
 export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
- const tree=await loadProjectTree(db,project.id),parent_id=parentPlacement(tree,data.parentId);
+ const tree=await loadProjectTree(db,project.id);
+ const promote=await prepareComponentParent(db,tree,project,data);
+ const parent_id=parentPlacement(tree,data.parentId);
  if(tree.placements.size>=1000)throw Error("This preview supports at most 1,000 placements.");
  if(from?.item.is_assembly)throw Error("Use Add existing part placement to copy a subassembly with its composition.");
  const automatic=data.assignNumber===undefined||data.assignNumber===true;
@@ -92,11 +96,12 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  if(!automatic)checkManualNumber(numbering,details,parent_id);
  if(!from&&!selectionPlan&&data.confirmDuplicateName!==true)numbers.checkName(details.name);
  const item={id:itemId,...details},occurrence={id:occurrenceId,parent_id,...build},file=from?await currentEngineeringFile(db,project.id,from.item.id):null;
+ if(parent_id)projectTree([...tree.definitions.values(),item],[...tree.placements.values(),{...occurrence,item_id:itemId}]);
  const copiedSelection=from?decode(await statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id=?",project.id,from.item.id).first()):null;
  const selection=selectionPlan?.selection||copiedSelection;
  const configuration=await configurationPlan(db,project,item,occurrence,file,{selection:selection?{...selection,id:itemId,project_id:project.id}:null});
  return commitProjectCommand(db,input,w=>{
-  numbers.guard(w);variantGuard?.(w);
+  promote?.(w);numbers.guard(w);variantGuard?.(w);
   w.insert("engine_items",{id:itemId,project_id:project.id,...storedItem(details),created_at:w.createdAt});
   w.insert("engine_occurrences",{id:occurrenceId,project_id:project.id,item_id:itemId,...storedBuild(build),parent_id,sort_order:tree.placements.size});
   if(file)addFileLinks(w,project.id,{item_id:itemId},[file],"engineering");

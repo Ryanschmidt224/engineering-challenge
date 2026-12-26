@@ -1,0 +1,70 @@
+.component-tree ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.component-tree li > ul {
+  margin-inline-start: clamp(0.25rem, 1vw, 1rem);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--color-border-strong);
+}
+.component-tree-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  min-height: var(--navigation-control-height);
+  border-radius: var(--radius-small);
+}
+.component-tree-line > :nth-child(2) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.component-tree-line > :first-child {
+  min-width: 1.6rem;
+  padding-inline: var(--space-1);
+}
+.component-tree-line[draggable="true"] {
+  cursor: grab;
+}
+.component-tree-line:hover {
+  background: var(--color-sidebar);
+}
+.component-tree-line[data-gap="inside"] {
+  outline: 2px solid var(--color-accent);
+}
+.component-tree-line[data-gap="before"] {
+  box-shadow: 0 -3px var(--color-accent);
+}
+.component-tree-line[data-gap="after"] {
+  box-shadow: 0 3px var(--color-accent);
+}
+.component-tree-edit {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-sidebar);
+  border-radius: var(--radius-medium);
+}
+.component-tree-edit select,
+.component-tree-edit input {
+  max-width: 100%;
+  min-width: 0;
+}
+.component-tree-edit > * {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .component-tree li > ul {
+    padding-inline-start: var(--space-1);
+    margin-inline-start: 0;
+  }
+  .component-tree-line {
+    gap: var(--space-1);
+  }
+  .component-tree-line > button {
+    min-height: 2.25rem;
+    min-width: 2.25rem;
+  }
+}

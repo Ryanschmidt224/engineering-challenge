@@ -593,7 +593,7 @@ function renderProductEditor(form, record, set) {
   const specs = panel("Specifications");
   specs.append(
     checkbox(
-      "Show fields usually filled in for a project",
+      "Show fields usually filled in for an assembly",
       showUseFields,
       (value) => {
         showUseFields = value;
@@ -694,7 +694,7 @@ function renderDetail() {
   if (product && !product.archived && !selected.archived) {
     const membership = node(
       "a",
-      listed(product) ? "Remove from Workshop" : "Add to Workshop",
+      listed(product) ? "Remove from catalog" : "Add to catalog",
       "button button--quiet",
     );
     membership.href =
@@ -702,11 +702,7 @@ function renderDetail() {
     controls.append(membership);
     if (!listed(product))
       identity.append(
-        node(
-          "p",
-          "Available in All items. Hidden from the Workshop catalog.",
-          "muted",
-        ),
+        node("p", "Available in All items. Hidden from the catalog.", "muted"),
       );
   }
   controls.append(
@@ -743,7 +739,7 @@ function renderDetail() {
     heading.append(
       node(
         "p",
-        "Archived. Existing project references and file bytes are retained.",
+        "Archived. Existing assembly references and file bytes are retained.",
         "notice",
       ),
     );
@@ -768,7 +764,7 @@ function renderFamilyRead(record) {
   for (const definition of familyFields().filter((f) => !f.hidden))
     table.append([
       definition.label +
-        (definition.filled_on_use ? " · usually entered in project" : ""),
+        (definition.filled_on_use ? " · usually entered in use" : ""),
       definition.unit,
       definition.type === "number"
         ? definition.numeric_only
@@ -910,7 +906,7 @@ async function archive(entity, record) {
   const confirmed =
     entity === "family" && !record.archived
       ? await window.BSDialogs.confirm(
-          "This hides the family and all products within it from the active Workshop. Their data, attached files, and existing project records are kept.\n\nTo bring them back, enable Show archived, select the family, and choose Restore family. Products archived separately will remain archived.\n\nNothing is permanently deleted.",
+          "This hides the family and all products within it from the active catalog. Their data, attached files, and existing assembly records are kept.\n\nTo bring them back, enable Show archived, select the family, and choose Restore family. Products archived separately will remain archived.\n\nNothing is permanently deleted.",
           {
             title: "Archive “" + record.name + "”?",
             confirmLabel: "Archive family",
@@ -920,10 +916,10 @@ async function archive(entity, record) {
           record.archived
             ? "Restore this " +
                 entity +
-                " to the active Workshop? Products archived separately will remain archived."
+                " to the active catalog? Products archived separately will remain archived."
             : entity === "category"
-              ? "This hides the category from the active Workshop. Move or archive its active child categories and families first. Existing records and stored files are kept. Use Show archived to restore it."
-              : "This hides this product from the active Workshop. Its specifications, attached files, and existing project records are kept.\n\nTo bring it back, enable Show archived, select the product, and choose Restore product.\n\nNothing is permanently deleted.",
+              ? "This hides the category from the active catalog. Move or archive its active child categories and families first. Existing records and stored files are kept. Use Show archived to restore it."
+              : "This hides this product from the active catalog. Its specifications, attached files, and existing assembly records are kept.\n\nTo bring it back, enable Show archived, select the product, and choose Restore product.\n\nNothing is permanently deleted.",
           {
             title:
               (record.archived ? "Restore" : "Archive") +
@@ -1121,7 +1117,7 @@ document.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") $("#category-menu").hidden = true;
 });
-$("#export-workshop").after(help("Workshop export", "workshopExport"));
+$("#export-workshop").after(help("Catalog export", "workshopExport"));
 $("#export-workshop").onclick = () => {
   location.href = "/api/workshop/export";
 };
@@ -1168,7 +1164,7 @@ async function startWorkshop() {
       selectedProduct = "";
       begin("product", record, true);
       status(
-        "Review the copied product, then Save product. The project part is unchanged.",
+        "Review the copied product, then Save product. The original part is unchanged.",
       );
     },
   });
@@ -1176,14 +1172,14 @@ async function startWorkshop() {
 try {
   await startWorkshop();
 } catch (error) {
-  const failure = panel("Workshop unavailable");
+  const failure = panel("Catalog unavailable");
   failure.append(node("p", error.message, "error"));
   detail.replaceChildren(
     failure,
     button("Try again", () => location.reload()),
   );
-  const signIn = node("a", "Open Projects to sign in");
-  signIn.href = "/project.html";
+  const signIn = node("a", "Open Parts to sign in");
+  signIn.href = "/items.html";
   detail.append(signIn);
   status(error.message, true);
 }

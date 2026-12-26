@@ -280,7 +280,20 @@ test("placement rejects foreign owners, invalid origins and destinations, and li
   );
   const next = await destination(f);
   assert.equal((await next.use(reuse(dest, local))).status, 400);
-  assert.equal((await next.use(reuse(dest, assembly))).status, 400);
+  // Directly linking a local pin is still invalid. Reusing its parent now
+  // walks through that pin and binds the child to the original company ID.
+  const target = await destination(f, f.owner, "THIRD");
+  assert.equal(ok(await target.use(reuse(dest, assembly))).placed, 2);
+  const nested = (await target.state()).libraryLinks;
+  assert.equal(nested.length, 2);
+  assert.ok(
+    nested.some(
+      (link) =>
+        link.source_project_id === f.projectId &&
+        link.source_item_id === part.itemId,
+    ),
+  );
+  assert.ok(!nested.some((link) => link.source_item_id === local.itemId));
   f.db.sqlite
     .prepare(
       "INSERT INTO engine_library_spaces(project_id,owner_id) VALUES(?,?)",

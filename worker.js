@@ -45,7 +45,7 @@ const application = {
     const path = new URL(request.url).pathname;
     try {
       if (path === "/" || path === "/index.html")
-        return Response.redirect(new URL("/project.html", request.url), 302);
+        return Response.redirect(new URL("/items.html", request.url), 302);
       const enginePage = [
         "/project",
         "/project/",

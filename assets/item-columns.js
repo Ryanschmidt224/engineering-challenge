@@ -3,7 +3,7 @@ import { catalogSizing } from "./catalog-columns.js";
 // Keep widths attached to fields, even when the user changes visible columns.
 // Pinned widths are independent of the space distributed to automatic columns.
 const widths = {
-  number: 136,
+  number: 152,
   name: 193,
   owner: 178,
   mfg: 198,
@@ -23,11 +23,11 @@ const widths = {
 // At narrower widths give the part name enough space for its thumbnail.
 // Lower the automatic defaults only. An explicitly sized column stays put.
 const compact = {
-  number: 96,
-  name: 166,
+  number: 154,
+  name: 195,
   owner: 132,
   mfg: 132,
-  type: 86,
+  type: 136,
   revision: 72,
   qty: 68,
   available: 94,
@@ -47,7 +47,11 @@ export function itemSizing(table, prefs, save) {
     },
     cellWidth(cell, key, pen) {
       const padding =
-        key === "where" ? 98 : ["type", "owner", "mfg"].includes(key) ? 64 : 32;
+        key === "where"
+          ? 98
+          : ["type", "owner", "mfg", "number"].includes(key)
+            ? 64
+            : 32;
       const label =
         cell.querySelector("select")?.selectedOptions[0]?.textContent ??
         cell.querySelector("summary")?.textContent ??

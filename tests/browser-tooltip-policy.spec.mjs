@@ -16,7 +16,7 @@ test.beforeEach(async ({ page, request, context, baseURL }) => {
   ]);
   await page.goto("/workshop.html");
   await expect(
-    page.getByRole("button", { name: "About Workshop export" }),
+    page.getByRole("button", { name: "About Catalog export" }),
   ).toBeVisible();
 });
 
@@ -89,12 +89,12 @@ test("hover reveals additional information and clipped labels after a pause", as
 test("help buttons work on touch, ignore ordinary taps and stay in the active dialog", async ({
   page,
 }) => {
-  const help = page.getByRole("button", { name: "About Workshop export" });
+  const help = page.getByRole("button", { name: "About Catalog export" });
   const tip = page.locator("#bs-global-tooltip");
   await help.tap();
   await expect(tip).toBeVisible();
   await expect(tip).toContainText(
-    "Projects and Lessons Learned are not included",
+    "Assembly records and Lessons Learned are not included",
   );
   await help.tap();
   await expect(tip).toBeHidden();

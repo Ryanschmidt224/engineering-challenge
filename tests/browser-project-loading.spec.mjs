@@ -63,12 +63,17 @@ test("The directory defers project views until needed and reuses them across bac
     if (editorPath.test(r.url())) lazy.push(r.url());
   });
   await page.goto("/project.html");
-  const create = page.getByRole("button", { name: "New project", exact: true });
+  const create = page.getByRole("button", {
+    name: "New workspace",
+    exact: true,
+  });
   await expect(create).toBeEnabled();
   expect(lazy.length).toBe(0);
   await create.click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByLabel("Project name", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("Workspace name", { exact: true }),
+  ).toBeVisible();
   expect(lazy.length).toBe(1);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -84,7 +89,7 @@ test("The directory defers project views until needed and reuses them across bac
   expect(lazy.length).toBe(1);
   expect(errors).toEqual([]);
 });
-for (const path of ["New project", "Existing project"]) {
+for (const path of ["New workspace", "Existing project"]) {
   test(
     "Missing editor chunk on " + path + " can recover by reloading the page",
     async ({ page, context, request, baseURL }) => {
@@ -94,13 +99,13 @@ for (const path of ["New project", "Existing project"]) {
       await page.route(editorPath, (route) => route.abort(), { times: 1 });
       await page.goto("/project.html");
       const create = page.getByRole("button", {
-        name: "New project",
+        name: "New workspace",
         exact: true,
       });
       const existing = page
         .locator("[data-project-catalog] .project-catalog-link")
         .first();
-      const action = path === "New project" ? create : existing;
+      const action = path === "New workspace" ? create : existing;
       await action.click();
       await expect(
         page.getByText("The project editor could not be loaded."),
@@ -108,7 +113,7 @@ for (const path of ["New project", "Existing project"]) {
       await page
         .getByRole("button", { name: "Reload page", exact: true })
         .click();
-      if (path === "New project") {
+      if (path === "New workspace") {
         await create.click();
         await expect(page.getByRole("dialog")).toBeVisible();
       } else await expect(page.locator(".project-main")).toBeVisible();

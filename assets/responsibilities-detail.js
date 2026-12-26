@@ -15,7 +15,7 @@ export const usedIn = (row) =>
   row.uses
     .map((use) => [use.number, use.name].filter(Boolean).join(" · "))
     .join(", ") ||
-  (row.kind === "project" ? "—" : row.workshopOnly ? "Workshop" : "No project");
+  (row.kind === "project" ? "—" : row.workshopOnly ? "Catalog" : "Standalone");
 export const levels = Object.keys(timing);
 export function priority(row) {
   const index = levels.findIndex((level) =>

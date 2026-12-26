@@ -46,7 +46,7 @@ export function workshopReferences({
       onArchive: async (file) => {
         if (
           !(await window.BSDialogs.confirm(
-            "Hide this photo from the Workshop product? Stored files and existing project copies are kept.",
+            "Hide this photo from the catalog product? Stored files and existing assembly copies are kept.",
             { title: "Archive photo?", confirmLabel: "Archive photo" },
           ))
         )

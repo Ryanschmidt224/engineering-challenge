@@ -38,7 +38,7 @@ export function libraryReference(ctx, item) {
     !source.archived &&
     source.occurrenceId &&
     (!selection || selection.product_id);
-  const membership = eligible ? node("a", "Workshop membership") : null;
+  const membership = eligible ? node("a", "Catalog membership") : null;
   if (membership) {
     membership.href =
       "/items.html?" +
@@ -47,7 +47,7 @@ export function libraryReference(ctx, item) {
           ? { membership: "1", partId: source.partId }
           : { membership: itemId, project: projectId },
       );
-    membership.title = "Manage the original item's Workshop listing.";
+    membership.title = "Manage the catalog listing on the original part.";
   }
   const links = [usage];
   const features = featureVisibility();
@@ -108,10 +108,10 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
       "p",
       controls && latest
         ? (release
-            ? "This project uses released revision " +
+            ? "This assembly uses released revision " +
               revisionLetter(release.level) +
               "."
-            : "Project revision " +
+            : "Assembly revision " +
               version +
               " has no manufacturing release.") +
             (release?.releaseId !== latest.releaseId
@@ -119,7 +119,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
               : "") +
             " Open the release for issued files and instructions."
         : controls
-          ? "This project uses revision " +
+          ? "This assembly uses revision " +
             version +
             (current && current !== version
               ? ". The " + linkedName + " is now at revision " + current
@@ -171,7 +171,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
   details.body.append(
     configurationView(
       { snapshot: { item } },
-      latest ? "Saved project copy" : "Saved details",
+      latest ? "Saved assembly copy" : "Saved details",
       {
         includeBuild: false,
         includeCadLinks: !latest,
@@ -186,7 +186,7 @@ export function savedItemPanel(ctx, item, ref, controls = null) {
       role: "local-photos",
     });
     photos.body.append(
-      node("p", "Photos kept from this project before linking.", "muted"),
+      node("p", "Photos kept from this assembly before linking.", "muted"),
       orderedPhotoGallery(ctx, { itemId: item.id, readOnly: true }),
     );
     sections.push(photos.root);

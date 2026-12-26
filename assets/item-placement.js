@@ -106,7 +106,7 @@ async function prepareDefinition(item, client, host) {
     node(
       "p",
       editable
-        ? "Changes here save to the original part before it is added to the project."
+        ? "Changes here save to the original part before it is added to the assembly."
         : "Original part details are shown for reference.",
       "muted",
     ),
@@ -118,6 +118,7 @@ async function prepareDefinition(item, client, host) {
   let before = normalizeCustomItem(details);
   return {
     name: before.name,
+    initialRevision: revision,
     async save(items) {
       if (!editable) return revision;
       const next = normalizeCustomItem(details);
@@ -150,25 +151,52 @@ async function prepareDefinition(item, client, host) {
   };
 }
 
+// Several standalone parts can share the same storage namespace. The picker
+// must distinguish their parent occurrences even when project IDs match.
+export function placementTargets(projects, items, source) {
+  const options = new Map(projects);
+  if (source.kind !== "part") return options;
+  for (const part of items) {
+    if (
+      !part.destinationRevision ||
+      part.archived ||
+      !part.occurrenceId ||
+      part.partId === source.partId
+    )
+      continue;
+    options.set("part:" + part.partId, {
+      id: part.projectId,
+      name: partLabel(part, part.name),
+      parentId: part.occurrenceId,
+      parentItem: part.itemId,
+      parentPartId: part.partId,
+      revision: part.destinationRevision,
+      leaf: !(part.effectiveAssembly ?? part.is_assembly),
+    });
+  }
+  return options;
+}
+
 // Keep the exact revision that supplied the options for this dialog, even
 // if the directory refreshes while it is open.
 export function placementEditor(
   item,
   { projects, items, projectFilter, client, edit, onPlaced },
 ) {
-  const destinations = [...projects.values()];
+  let destinations = placementTargets(projects, items, item);
   const projectOptions = () => [
-    { value: "", label: "Choose a project" },
-    ...[...projects.values()].map((p) => ({
-      label: projectLabel(p),
-      value: p.id,
+    { value: "", label: "Choose an assembly" },
+    ...[...destinations].map(([value, p]) => ({
+      label: projectLabel(p) + (p.leaf ? " · Start assembly" : ""),
+      value,
     })),
   ];
-  let projectId = projects.has(projectFilter)
+  let destinationKey = destinations.has(projectFilter)
       ? projectFilter
-      : destinations.length === 1
-        ? destinations[0].id
+      : destinations.size === 1
+        ? destinations.keys().next().value
         : "",
+    projectId = "",
     parentId = null,
     definition,
     conflict = "",
@@ -177,7 +205,7 @@ export function placementEditor(
     mode = "",
     target = null;
   const identity = node("legend", caption(item)),
-    project = field("Project", projectId, selectProject, {
+    project = field("Assembly", destinationKey, selectProject, {
       required: true,
       options: projectOptions(),
     }),
@@ -232,19 +260,23 @@ export function placementEditor(
   unitInput.maxLength = 32;
 
   function selectProject(id) {
-    projectId = id;
-    const assemblies = assemblyOptions(projects.get(id), item);
+    destinationKey = id;
+    const destination = destinations.get(id);
+    projectId = destination?.id || "";
+    const assemblies = assemblyOptions(destination, item);
     parent.hidden = !assemblies.length;
     replaceOptions(parent, [
-      { value: "", label: "Project top level" },
+      { value: "", label: "Assembly top level" },
       ...assemblies,
     ]);
-    selectParent(null);
+    selectParent(destination?.parentId || null);
   }
   function selectParent(id) {
     parentId = id;
     const picker = parent.querySelector("select");
-    const label = picker.selectedOptions[0].textContent;
+    const label = destinations.get(destinationKey)?.parentId
+      ? ""
+      : picker.selectedOptions[0].textContent;
     // Native selects clip long paths. Always make the full nested destination readable.
     picker.title = id ? label : "";
     path.textContent =
@@ -262,10 +294,12 @@ export function placementEditor(
         : rows.length +
           " placements here. Choose which one to increase or add another."
       : catalogOnly(item)
-        ? "Assigns a new item number and copies the current Workshop specifications."
-        : projectId
-          ? placementSummary(item, projectId)
-          : "";
+        ? "Assigns a new item number and copies the current catalog specifications."
+        : destinations.get(destinationKey)?.leaf
+          ? "Adding the first component makes this part an assembly. Its number and on-hand quantity stay the same."
+          : projectId
+            ? placementSummary(item, projectId)
+            : "";
     replaceOptions(existing, [
       { value: "", label: "Choose a placement" },
       ...rows.map((row, i) => ({
@@ -326,8 +360,8 @@ export function placementEditor(
   }
 
   async function save() {
-    const destination = projects.get(projectId);
-    if (!destination) throw Error("Choose an available project.");
+    const destination = destinations.get(destinationKey);
+    if (!destination) throw Error("Choose an available assembly.");
     if (rows.length && !mode) throw Error("Choose an action.");
     const { quantity } = build;
     let result, original;
@@ -362,7 +396,14 @@ export function placementEditor(
           loadDefinition();
           identity.textContent = caption(item);
           const previous = parentId;
-          selectProject(projectId);
+          destinations = placementTargets(projects, items, item);
+          replaceOptions(project, projectOptions());
+          project.querySelector("select").value = destinations.has(
+            destinationKey,
+          )
+            ? destinationKey
+            : "";
+          selectProject(project.querySelector("select").value);
           const picker = parent.querySelector("select");
           if (
             previous &&
@@ -376,6 +417,7 @@ export function placementEditor(
       }
       const placement = {
         parentId,
+        ...(parentId && { autoAssembly: true }),
         build: definition
           ? normalizeOccurrence({ ...build, unit: unitInput.value })
           : { quantity, unit: unitInput.value },
@@ -385,8 +427,25 @@ export function placementEditor(
         if (definition) {
           original = await definition.ready;
           if (original.problem) throw original.problem;
+          if (
+            item.projectId === projectId &&
+            original.initialRevision !== destination.revision
+          ) {
+            throw Object.assign(
+              Error(
+                "The assembly changed. Review the latest details before adding a component.",
+              ),
+              { status: 409 },
+            );
+          }
           placementSourceRevision = await original.save(items);
           if (!placementSourceRevision) return null;
+          // Only advance the shared token for an edit this form just saved.
+          if (item.projectId === projectId && original.changed) {
+            original.initialRevision = placementSourceRevision;
+            for (const row of destinations.values())
+              if (row.id === projectId) row.revision = placementSourceRevision;
+          }
         }
         result = await client.write(
           projectId,
@@ -411,15 +470,16 @@ export function placementEditor(
       } catch (problem) {
         if (original?.changed)
           problem.message =
-            "The original part was saved. Project placement was not confirmed. " +
+            "The original part was saved. Component placement was not confirmed. " +
             problem.message;
         if (problem.status === 409) conflict = problem.message + " ";
         throw problem;
       }
     }
-    const assembly = parentId
-      ? parent.querySelector("select").selectedOptions[0].textContent
-      : "";
+    const assembly =
+      parentId && !destination.parentId
+        ? parent.querySelector("select").selectedOptions[0].textContent
+        : "";
     const location = [projectLabel(destination), assembly]
       .filter(Boolean)
       .join(" / ");
@@ -433,7 +493,16 @@ export function placementEditor(
         " in " +
         location
       : (original?.name || item.name) + " added to " + location;
-    return { ...result, projectId, message };
+    return {
+      ...result,
+      projectId,
+      message,
+      ...(destination.parentId && {
+        parentPartId: destination.parentPartId,
+        itemId: destination.parentItem,
+        occurrenceId: destination.parentId,
+      }),
+    };
   }
   // A stale write is never retried against a silently changed destination.
   function review(directory) {
@@ -446,24 +515,26 @@ export function placementEditor(
       (catalogOnly(fresh) && !fresh.workshopListed)
     ) {
       projects = new Map();
+      destinations = new Map();
       return "This item changed. Cancel and choose it again from All items.";
     }
     ({ projects, items } = directory);
     item = fresh;
+    destinations = placementTargets(projects, items, item);
     loadDefinition();
     identity.textContent = caption(item);
     replaceOptions(project, projectOptions());
     selectProject("");
     return (
-      (conflict || "The item or project changed. ") +
-      "Choose the project again to review the latest placements."
+      (conflict || "The item or assembly changed. ") +
+      "Choose the assembly again to review the latest placements."
     );
   }
   loadDefinition();
-  selectProject(projectId);
+  selectProject(destinationKey);
   edit(
-    "Add to project",
-    "Add to project",
+    "Add to assembly",
+    "Add to assembly",
     [identity, project, parent, path, note, action, existing, form],
     save,
     onPlaced,

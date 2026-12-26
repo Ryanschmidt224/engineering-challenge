@@ -6,8 +6,7 @@ import { loadWebsiteSettings } from "./website-settings-client.js";
 import { initSiteHeader, markItemsActive } from "./site-header.js";
 import { createProjectClient } from "./project-client.js";
 import { node, field } from "./workshop-ui.js";
-import { projectCatalog } from "./project-catalog.js";
-import { loadDirectoryLayout } from "./directory-layout.js";
+import { mountWorkspaces } from "./assembly-workspaces.js";
 import { initProjectSignin } from "./project-signin.js";
 class EditorLoadError extends Error {}
 const reloadPage = () => button("Reload page", () => location.reload());
@@ -517,9 +516,9 @@ export function initProjectWorkspace(root = document) {
     };
     views.mountAttentionSummary(context, details);
     const selected = state.selections.some((row) => row.id === item.id),
-      copy = node("a", "Copy to Workshop", "ui-button");
+      copy = node("a", "Copy to catalog", "ui-button");
     copy.dataset.pageEdit = "";
-    copy.title = "Create an independent Workshop product from this part.";
+    copy.title = "Create an independent catalog product from this part.";
     copy.href =
       "workshop.html?" +
       new URLSearchParams({
@@ -540,7 +539,7 @@ export function initProjectWorkspace(root = document) {
           ...(!partsView && !item.is_assembly ? [duplicate] : []),
           ...(selected
             ? [
-                button("Change Workshop selection", () =>
+                button("Change catalog selection", () =>
                   views.workshopPartEditor(context, { item }),
                 ),
               ]
@@ -554,7 +553,15 @@ export function initProjectWorkspace(root = document) {
       views.information(
         "Part identity",
         [
-          ["Item type", views.itemTypeLabel(item), "item-type"],
+          [
+            "Item type",
+            partsView && item.is_assembly
+              ? reference.source?.effectiveAssembly === false
+                ? "Part"
+                : "Assembly"
+              : views.itemTypeLabel(item),
+            "item-type",
+          ],
           ["Part Name (Generic)", views.containerName(item), "generic-name"],
           ["Part number", item.part_number, "part-number"],
           ["Purpose (optional)", item.fields.purpose, "purpose"],
@@ -583,6 +590,8 @@ export function initProjectWorkspace(root = document) {
     );
     if (!summary) views.partVariants(context, item, details, reference);
     panels.append(details.root);
+    if (partsView && !summary)
+      views.appendPartComponents(container, context, item, occ, reference);
     const source = views.workshopSourceView(context, item);
 
     if (!summary)
@@ -663,48 +672,21 @@ export function initProjectWorkspace(root = document) {
     disposePanes = null;
     mountedState = null;
   }
-  async function projectList() {
-    markItemsActive(false);
+  function projectList() {
+    markItemsActive(true);
     releaseWorkspace();
-    const create = button(
-      "New project",
-      async () => {
-        create.disabled = true;
-        const finish = beginActivity(create, "Opening project editor…");
-        try {
-          await loadViews();
-          if (sequence === renderSequence)
-            views.projectSettings(ctx(), { create: true });
-        } catch (error) {
-          if (sequence === renderSequence)
-            notify(
-              error.message,
-              error instanceof EditorLoadError && reloadPage(),
-            );
-        } finally {
-          finish();
-          create.disabled = false;
-        }
-      },
-      { variant: "primary" },
-    );
-    heading.textContent = "Projects";
-    pageActions.replaceChildren();
-    const area = node("div", "", "project-stack");
-    content.replaceChildren(area);
-    const sequence = renderSequence,
-      loading = node("div", "", "ui-directory-toolbar");
-    create.disabled = true;
-    loading.append(create, node("p", "Loading projects…", "muted"));
-    area.append(loading);
-    const [{ projects }, , layout] = await Promise.all([
-      client.request(""),
-      loadWebsiteSettings(),
-      loadDirectoryLayout("projects"),
-    ]);
-    if (sequence !== renderSequence) return;
-    create.disabled = false;
-    area.replaceChildren(projectCatalog(ctx(), projects, create, layout));
+    const seq = renderSequence;
+    return mountWorkspaces({
+      ctx,
+      loadViews,
+      notify,
+      content,
+      heading,
+      pageActions,
+      client,
+      openSettings: () => views.projectSettings(ctx(), { create: true }),
+      stale: () => seq !== renderSequence,
+    });
   }
   function replaceTree() {
     const previous = content.querySelector(".project-tree");
@@ -817,7 +799,7 @@ export function initProjectWorkspace(root = document) {
     const summary = button("Project details", () => navigate(projectId)),
       bom = button("Open BOM", () => navigate(projectId, null, "bom")),
       historyButton = button("Project history", () => openHistory()),
-      settings = button("Project settings", () =>
+      settings = button("Workspace settings", () =>
         navigate(projectId, null, "settings"),
       );
     for (const [control, selected] of [
@@ -831,7 +813,7 @@ export function initProjectWorkspace(root = document) {
       pages.append(control);
     }
     pageActions.replaceChildren(
-      button("All projects", () => navigate()),
+      button("All workspaces", () => navigate()),
       ...(["history", "bom", "parts", "settings"].includes(view)
         ? [button("Back to build", () => navigate(projectId))]
         : []),
@@ -1054,7 +1036,8 @@ export function initProjectWorkspace(root = document) {
     itemId = partId === null ? url.searchParams.get("item") : null;
     partsView =
       partId !== null || (!!itemId && url.searchParams.get("from") === "parts");
-    document.title = (partsView ? "Parts" : "Projects") + " — Building Schmidt";
+    document.title =
+      (partsView ? "Parts" : "Assembly workspaces") + " — Building Schmidt";
     if (partsView) {
       markItemsActive(true);
       heading.textContent = "Parts";
@@ -1072,7 +1055,7 @@ export function initProjectWorkspace(root = document) {
     }
     const finishActivity = beginActivity(
       content.parentElement,
-      partsView ? "Loading item…" : "Loading projects…",
+      partsView ? "Loading item…" : "Loading workspaces…",
     );
     try {
       if (partId === null && !projectId) {
@@ -1098,7 +1081,7 @@ export function initProjectWorkspace(root = document) {
       if (sequence !== renderSequence) return false;
       notify(
         error.status === 401
-          ? "Sign in with your owner account to open Projects."
+          ? "Sign in with your owner account to open Parts."
           : error.message,
       );
       releaseWorkspace();
@@ -1109,7 +1092,7 @@ export function initProjectWorkspace(root = document) {
             ? "Sign in through Account on this page."
             : partsView
               ? "This part could not be loaded."
-              : "Projects could not be loaded.",
+              : "Assembly workspaces could not be loaded.",
         ),
         error instanceof EditorLoadError
           ? reloadPage()

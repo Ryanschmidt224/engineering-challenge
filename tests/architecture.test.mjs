@@ -28,7 +28,7 @@ test("Worker imports resolve and the declared API registry covers the current ro
 
 test("retired browser application is absent from the deployed source",()=>{
  for(const path of ["assets/site.js","assets/site-assembly.js","assets/resources.js","assets/site-polish.css","functions/api/projects.js"])assert.equal(existsSync(resolve(root,path)),false,path);
- assert.doesNotMatch(source("index.html"),/<script/);assert.match(source("index.html"),/project.html/);
+ assert.doesNotMatch(source("index.html"),/<script/);assert.match(source("index.html"),/items\.html/);
 });
 
 test('every shipped JavaScript module belongs to a current browser entry or the Worker',async()=>{

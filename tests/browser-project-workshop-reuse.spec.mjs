@@ -74,7 +74,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   const button = (root, name) =>
     root.getByRole("button", { name, exact: true });
   const picker = page.getByRole("dialog", {
-    name: "Add Workshop part",
+    name: "Add catalog part",
     exact: true,
   });
   const separate = picker.getByLabel(
@@ -83,7 +83,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   );
   const nameField = picker.getByLabel("Part Name (Specific)", { exact: true });
   const membership = page.getByRole("link", {
-    name: "Workshop membership",
+    name: "Catalog membership",
     exact: true,
   });
   const legacyURL =
@@ -98,14 +98,14 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
       page.getByRole("navigation", { name: "Feature tree" }),
       "New part",
     ).click();
-    await button(page, "Import from Workshop").click();
-    await picker.getByLabel("Search Workshop", { exact: true }).fill("SLV44");
+    await button(page, "Import from catalog").click();
+    await picker.getByLabel("Search catalog", { exact: true }).fill("SLV44");
     await picker
       .locator('[data-product-id="' + original.productId + '"]')
       .click();
     await expect(separate).not.toBeChecked();
     await expect(nameField).toBeHidden();
-    await expect(picker).toContainText("Workshop-only changes");
+    await expect(picker).toContainText("Catalog-only changes");
   }
   await openPicker();
   await picker
@@ -113,7 +113,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
     .selectOption(assembly.occurrenceId);
   await picker.getByLabel("Quantity", { exact: true }).fill("4");
   await picker.getByLabel("Unit", { exact: true }).fill("ea");
-  await button(picker, "Add to project").click();
+  await button(picker, "Add to assembly").click();
   await expect(picker).not.toBeVisible();
   const pinned = await state();
   const { partId } = pinned.libraryItems.find(
@@ -149,11 +149,11 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   await expect(membership).toHaveAttribute("href", membershipURL);
   await membership.click();
   await expect(
-    page.getByLabel("Include in Workshop", { exact: true }),
+    page.getByLabel("Include in catalog", { exact: true }),
   ).toBeChecked();
   await page.goto(legacyURL);
   await expect(
-    page.getByLabel("Include in Workshop", { exact: true }),
+    page.getByLabel("Include in catalog", { exact: true }),
   ).toBeChecked();
   await page.goto(
     "/project.html?project=" +
@@ -173,7 +173,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
   const bore = picker.getByLabel("Bore (mm)", { exact: true });
   await expect(bore).toHaveValue("9");
   await bore.fill("10");
-  await button(picker, "Add to project").click();
+  await button(picker, "Add to assembly").click();
   await expect(picker).not.toBeVisible();
   const after = await state(),
     copy = after.items.find((item) => item.name === "Separate sleeve");

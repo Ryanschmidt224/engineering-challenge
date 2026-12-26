@@ -4,7 +4,8 @@ Private application with an owner workspace and invite-only manufacturing tasks 
 
 | Owner | Entry points / modules | Responsibility |
 | --- | --- | --- |
-| Current project app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
+| Parts and collections | `parts-views.js`, `parts-organize.js`, `component-tree.js`, `part-organization.js`, `initial-collections.js` | [Directory, BOM editing and account membership](PARTS_AND_COLLECTIONS.md) |
+| Assembly workspace app | `project.html`, `assets/project-workspace.js` | Directory, navigation, current part/assembly screens and retained drafts |
 | Directory layouts | `assets/directory-layout.js`, `functions/api/directory-layout.js` | Account preferences for Projects and Parts in separate R2 objects under `directory-layouts/`. Conditional writes protect other sessions. Saved separately from project data. |
 | Development tests | `assets/project-development.js`, `functions/api/project-development.js` | [Test grouping, conversion, independent workspaces and task routing](PROJECT_DEVELOPMENT.md) |
 | Project views | `project-tree-view.js`, `project-bom-view.js`, `instructions/index.js`, `project-history-view.js` | Presentation over current project identities and placements |

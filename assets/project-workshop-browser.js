@@ -19,7 +19,10 @@ export function addWorkshopPart(
   ctx,
   { parentId = null, initial = {}, onCancel = null } = {},
 ) {
-  const numbering = projectNumberFields(ctx, { initial: initial.numbering });
+  const numbering = projectNumberFields(ctx, {
+    parentId,
+    initial: initial.numbering,
+  });
   const draft = {
     name: initial.name || "",
     purpose: initial.purpose || "",
@@ -46,17 +49,17 @@ export function addWorkshopPart(
     specsEdited = false;
   const expanded = new Set(),
     root = node("div", "", "workshop-import"),
-    status = node("p", "Loading Workshop…", "workshop-import-status"),
+    status = node("p", "Loading catalog…", "workshop-import-status"),
     selection = node("section", "", "workshop-import-selection"),
     requirements = node("div");
   status.setAttribute("role", "status");
   const editor = editable(
     ctx,
-    "Add Workshop part",
-    "Add to project",
+    "Add catalog part",
+    "Add to assembly",
     () => {
       if (!ready || !source || !draft.selection)
-        throw Error("Select a Workshop part or family template first.");
+        throw Error("Select a catalog part or family template first.");
       if (reusing()) {
         if (!source.product.original)
           throw Error(
@@ -67,7 +70,11 @@ export function addWorkshopPart(
           build: { ...draft.build, unit: reuseUnit },
         });
       }
-      return { ...structuredClone(draft), ...numbering.draft() };
+      return {
+        ...structuredClone(draft),
+        ...numbering.draft(),
+        ...(draft.parentId && { autoAssembly: true }),
+      };
     },
     (data, token) =>
       ctx.client.write(
@@ -89,7 +96,7 @@ export function addWorkshopPart(
   );
   ctx.dialog.classList.add("workshop-import-dialog");
   const searchRow = field(
-      "Search Workshop",
+      "Search catalog",
       "",
       () => {
         clearTimeout(timer);
@@ -103,9 +110,9 @@ export function addWorkshopPart(
       },
     ),
     search = searchRow.querySelector("input"),
-    scope = node("strong", "All Workshop"),
+    scope = node("strong", "Entire catalog"),
     reset = button(
-      "Search all Workshop",
+      "Search entire catalog",
       () => {
         category = "";
         family = "";
@@ -165,7 +172,7 @@ export function addWorkshopPart(
     return area;
   }
   browse.append(pane("Categories", categories), pane("Families", families));
-  const resultPane = pane("Workshop parts", products);
+  const resultPane = pane("Catalog parts", products);
   resultPane.querySelector("h3").append(count);
   grid.append(browse, resultPane);
   const name = field(
@@ -178,7 +185,7 @@ export function addWorkshopPart(
       { required: true },
     ),
     purpose = field(
-      "Purpose in this project",
+      "Purpose in this assembly",
       draft.purpose,
       (value) => {
         draft.purpose = value;
@@ -199,14 +206,14 @@ export function addWorkshopPart(
   const specSection = node("fieldset", "", "ui-editor-group"),
     specHelp = node("p", "", "muted"),
     importChoice = checkbox(
-      "Import details from Workshop",
+      "Import details from catalog",
       true,
       async (value) => {
         if (
           specsEdited &&
           !(await window.BSDialogs.confirm(
             "Replace the specifications you edited with " +
-              (value ? "Workshop values?" : "blank fields?"),
+              (value ? "catalog values?" : "blank fields?"),
             {
               title: "Replace specifications?",
               confirmLabel: "Replace details",
@@ -231,11 +238,11 @@ export function addWorkshopPart(
     requirements,
   );
   importChoice.title =
-    "Copy Workshop specifications into this project. Values remain editable; Workshop originals are unchanged. Switching modes asks before replacing your edits.";
+    "Copy catalog specifications into this assembly. You can edit these values independently. Switching modes asks before replacing your edits.";
   function renderSpecifications() {
     specHelp.textContent = draft.importDetails
-      ? "Filled from Workshop. Edit any value for this project."
-      : "Enter the details you want in this project.";
+      ? "Filled from the catalog. Edit any value for this assembly."
+      : "Enter the details you want in this assembly.";
     requirements.replaceChildren(
       valuesEditor(specificationRows, draft.specifications, () => {
         specsEdited = true;
@@ -287,20 +294,20 @@ export function addWorkshopPart(
         local?.revision_level || original.revision_level || 1,
       );
       explanation.textContent =
-        (local ? "Reuses this project's " : "Uses ") +
+        (local ? "Reuses this assembly’s " : "Uses ") +
         original.part_number +
         " · " +
         original.name +
         " · Rev " +
         rev +
-        ". Workshop-only changes and uploads stay in Workshop.";
+        ". Catalog-only changes and uploads stay in the catalog.";
     } else if (reuse) {
       explanation.textContent =
         "The original is unavailable. Refresh the page or choose a separate copy.";
     } else {
       explanation.textContent = independent.hidden
-        ? "Changes in this project leave the Workshop original unchanged."
-        : "Copies the selected Workshop details and files. Later Workshop edits leave this copy unchanged.";
+        ? "Changes in this assembly leave the catalog original unchanged."
+        : "Copies the selected catalog details and files. Later catalog edits leave this copy unchanged.";
     }
   }
   selectedFields.append(
@@ -317,7 +324,7 @@ export function addWorkshopPart(
     specSection,
     actions(
       button(
-        "Refresh Workshop choices",
+        "Refresh catalog choices",
         () =>
           source &&
           void select(source.family.id, source.product?.id || null, true),
@@ -350,7 +357,7 @@ export function addWorkshopPart(
     return b;
   };
   const categoryName = (id) =>
-    catalog.categories.find((c) => c.id === id)?.name || "All Workshop";
+    catalog.categories.find((c) => c.id === id)?.name || "Entire catalog";
   function render() {
     reset.hidden = !category && !family;
     clear.hidden = !search.value;
@@ -470,7 +477,7 @@ export function addWorkshopPart(
       products.append(
         node(
           "p",
-          "No matching parts. Clear the search or search all Workshop.",
+          "No matching parts. Clear the search or search the entire catalog.",
           "muted",
         ),
       );
@@ -479,7 +486,7 @@ export function addWorkshopPart(
     clearTimeout(timer);
     const turn = ++browseTurn;
     products.setAttribute("aria-busy", "true");
-    const finishActivity = beginActivity(root, "Loading Workshop…");
+    const finishActivity = beginActivity(root, "Loading catalog…");
     try {
       const data = workshopCatalog(await snapshot(), {
         libraryItems: ctx.client.state.libraryItems,
@@ -520,7 +527,7 @@ export function addWorkshopPart(
         p = productId ? data.products.find((p) => p.id === productId) : null;
       if (!f || (productId && !p))
         throw Error(
-          "That Workshop source is archived or unavailable. Choose another part.",
+          "That catalog source is archived or unavailable. Choose another part.",
         );
       // A recorded Purpose specification is explicit intent. General descriptions/notes are not.
       const purposeField = data.fields.find((row) =>
@@ -539,7 +546,7 @@ export function addWorkshopPart(
         source &&
         specsEdited &&
         !(await window.BSDialogs.confirm(
-          "Replace the specifications you edited with details for the selected Workshop part?",
+          "Replace the specifications you edited with details for the selected catalog part?",
           {
             title: "Replace specifications?",
             confirmLabel: "Replace details",
@@ -568,10 +575,10 @@ export function addWorkshopPart(
           (await window.BSDialogs.confirm(
             "Replace the " +
               replacements.join(" and ") +
-              " you entered with the Workshop values?",
+              " you entered with the catalog values?",
             {
-              title: "Use Workshop details?",
-              confirmLabel: "Use Workshop values",
+              title: "Use catalog details?",
+              confirmLabel: "Use catalog values",
               cancelLabel: "Keep my details",
             },
           ));
@@ -633,7 +640,7 @@ export function addWorkshopPart(
       showMode();
       render();
       status.textContent =
-        "Part selected. Review the details, then add it to the project.";
+        "Part selected. Review the details, then add it to the assembly.";
     } catch (error) {
       if (turn === sourceTurn) status.textContent = error.message;
     } finally {
@@ -643,6 +650,11 @@ export function addWorkshopPart(
           !ready || (reusing() && !source.product.original);
     }
   }
-  void load();
+  void load().then(() => {
+    if (initial.catalogItem && root.isConnected && sourceTurn === 0) {
+      const item = initial.catalogItem;
+      void select(item.familyId, item.productId);
+    }
+  });
   return editor;
 }

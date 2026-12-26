@@ -1,3 +1,4 @@
+import { prepareComponentParent } from "./component-parent.js";
 import { pinDefinition, pinDesign, pinnedDetails } from "./release-pins.js";
 import {
   normalizeOccurrence,
@@ -107,10 +108,41 @@ export async function pinComposition(
   const design = await pinDesign(db, source, from, originals);
   originals = design.placements;
   const sourceIds = [...design.definitions.keys()];
-  if (sourceIds.some((id) => context.linked.has(id)))
-    throw Error(
-      "This assembly contains a linked item. Add its original separately from the library.",
-    );
+  // Flatten a reused descendant to its canonical original. A link to
+  // another link would invent a second identity and break Where used.
+  const inherited = new Map();
+  const nested = sourceIds.filter((id) => context.linked.has(id));
+  if (nested.length) {
+    const found = await statement(
+      db,
+      `SELECT l.*,target.item_id AS local_id,target.source_revision AS local_level
+      FROM engine_item_links l JOIN engine_part_keys k
+      ON k.project_id=l.project_id AND k.item_id=l.item_id AND k.owner_id=?
+      LEFT JOIN engine_item_links target ON target.project_id=? AND target.source_project_id=l.source_project_id
+      AND target.source_item_id=l.source_item_id
+      WHERE l.project_id=? AND l.item_id IN (SELECT value FROM json_each(?))`,
+      input.actorId,
+      project.id,
+      source.id,
+      JSON.stringify(nested),
+    ).all();
+    if (found.results.length !== nested.length)
+      throw new CommandConflict(
+        "Reopen the assembly to review its shared components.",
+      );
+    for (const link of found.results) {
+      inherited.set(link.item_id, link);
+      const originalHere = link.source_project_id === project.id;
+      const local = originalHere ? link.source_item_id : link.local_id;
+      if (local)
+        links.set(link.item_id, {
+          item_id: local,
+          source_revision: originalHere
+            ? to.definitions.get(local)?.revision_level
+            : link.local_level,
+        });
+    }
+  }
   const existing = sourceIds
     .filter((id) => links.has(id))
     .map((id) => links.get(id).item_id);
@@ -182,8 +214,15 @@ export async function pinComposition(
       );
     used.add(key);
     if (selection) selected.set(id, selection);
-    pins.push({ id, original, details, selection });
+    pins.push({
+      id,
+      original,
+      details,
+      selection,
+      origin: inherited.get(sourceId),
+    });
   }
+  const promote = await prepareComponentParent(db, to, project, data);
   const rows = placementsForBuild(to, originals, data, ids);
   const tree = projectTree(
     [
@@ -221,7 +260,8 @@ export async function pinComposition(
       input.actorId,
       source.revision,
     );
-    for (const { id, original, details, selection } of pins) {
+    promote?.(w);
+    for (const { id, original, details, selection, origin } of pins) {
       w.insert("engine_items", {
         id,
         project_id: project.id,
@@ -232,8 +272,8 @@ export async function pinComposition(
       w.insert("engine_item_links", {
         project_id: project.id,
         item_id: id,
-        source_project_id: source.id,
-        source_item_id: original.id,
+        source_project_id: origin?.source_project_id ?? source.id,
+        source_item_id: origin?.source_item_id ?? original.id,
         source_revision: original.revision_level,
       });
       if (selection)
@@ -279,7 +319,11 @@ export async function librarySource(db, input, project, data) {
       source.id,
     ),
   ]);
-  if (!sameProject && space.results.length)
+  if (
+    !sameProject &&
+    space.results.length &&
+    !(data.parentId && data.autoAssembly === true)
+  )
     throw Error("Choose a project to place this item in.");
   const linked = new Set(references.results.map((row) => row.item_id));
   if (linked.has(sourceItemId))
@@ -369,14 +413,16 @@ export async function useLibraryItem(db, input, project, data) {
         ...data,
         sourceOccurrenceId: local.id,
       });
+    const promote = await prepareComponentParent(db, to, project, data);
     const rows = placementsForBuild(to, composition(to, localId, local), data);
     projectTree(
       [...to.definitions.values()],
       [...to.placements.values(), ...rows],
     );
-    return commitProjectCommand(db, input, (w) =>
-      writePlacements(w, project.id, rows),
-    );
+    return commitProjectCommand(db, input, (w) => {
+      promote?.(w);
+      return writePlacements(w, project.id, rows);
+    });
   }
   const originals = composition(from, data.sourceItemId, sourceRow);
   return pinComposition(db, input, project, context, originals, data);

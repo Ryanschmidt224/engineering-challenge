@@ -35,6 +35,8 @@ import {
   membershipTarget,
 } from "./item-directory.js";
 import { partsView } from "./item-view.js";
+import { createPartsViews } from "./parts-views.js";
+import { loadOrganization } from "./part-organization.js";
 import { createItemTable } from "./item-table.js";
 import { partHref, placementHref } from "./part-links.js";
 import { node, field, checkbox } from "./workshop-ui.js";
@@ -89,15 +91,40 @@ let inventory,
   projects = new Map();
 const loadedCount = () =>
   Math.max(100, list.querySelectorAll("[data-catalog-id]").length);
+const views = createPartsViews({
+  repaint() {
+    bulk.reset();
+    render(loadedCount());
+  },
+  select(id) {
+    const params = new URLSearchParams(location.search);
+    if (id === "all") params.delete("category");
+    else params.set("category", id);
+    history.replaceState(
+      null,
+      "",
+      location.pathname + (params.size ? "?" + params : ""),
+    );
+    bulk.reset();
+    prefs.clear();
+  },
+  href: workspace,
+  reload: load,
+  confirm: confirmation,
+});
 const bulk = createBulkOwners({
+  onOrganize: views.organize,
+  canOrganize: () => views.ready,
   engineering: true,
   trackingReview,
   onModeChange() {
+    views.close();
     if (bulk.active) success.replaceChildren();
     render(loadedCount());
   },
   saveManufacturing: (command) => changeInventory(inventory, command),
   onSaving(busy) {
+    document.getElementById("parts-directory").inert = busy;
     panel.inert = busy;
     if (!busy && view.shell.inert) bulk.toggle.disabled = true;
     if (!busy && refreshOwners) {
@@ -126,7 +153,13 @@ function workspace(item) {
   return partHref(item, { directory: location.search });
 }
 function projectName(use) {
-  return projectLabel(projects.get(use.projectId)) || use.projectName;
+  if (use.parentPartId) return use.projectName;
+  return [
+    projectLabel(projects.get(use.projectId)) || use.projectName,
+    use.parentName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function setupTable(params) {
@@ -159,16 +192,25 @@ function render(pageSize = 100) {
           itemId: params.get("item"),
           projectId: params.get("project"),
         };
-  const visible = directoryRows(items, {
+  const filters = {
     ...prefs.read(),
-    projectId: projects.has(usage.value) ? usage.value : "",
+    projectId:
+      projects.has(usage.value) || usage.value.startsWith("part:")
+        ? usage.value
+        : "",
     filter: usage.value,
     search: search.value,
     selected,
     projectName,
-  });
+  };
+  const visible = directoryRows(
+    views.visible(items, selected, filters),
+    filters,
+  );
   count.textContent =
-    visible.length + (visible.length === 1 ? " item" : " items");
+    visible.length +
+    (visible.length === 1 ? " item" : " items") +
+    (views.rootCount ? " · " + views.rootCount + " workspaces" : "");
   if (selected)
     count.prepend(button("All items", prefs.clear, { small: true }), " ");
   // Include every matching original, even when Show more has not rendered it.
@@ -187,6 +229,10 @@ function render(pageSize = 100) {
   create.disabled = bulk.active;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;
+  const destinations = items.filter(
+    (other) =>
+      other.destinationRevision && !other.archived && other.occurrenceId,
+  );
   table(visible, {
     view,
     features,
@@ -197,23 +243,22 @@ function render(pageSize = 100) {
     pageSize,
     href: workspace,
     workshop,
-    add: projects.size ? addToProject : null,
+    views,
+    canAdd: (item) =>
+      projects.size ||
+      (item.kind === "part" &&
+        destinations.some((other) => other.partId !== item.partId)),
+    add: addToProject,
     membership: editMembership,
     people,
     assign,
   });
-  empty.hidden = visible.length > 0;
+  empty.hidden = visible.length > 0 || views.rootCount > 0;
   empty.textContent = selected
     ? "This item is no longer available."
     : items.length
       ? "No items match this search."
-      : "No items yet. Create an item here or add a part in Projects.";
-  if (visible.length && !projects.size) {
-    const link = node("a", "Create a project");
-    link.href = "/project.html";
-    empty.hidden = false;
-    empty.replaceChildren(link, " to use these items in a build.");
-  }
+      : "No items yet. Create a part here to get started.";
 }
 function filter() {
   view.collapsed.clear();
@@ -270,6 +315,8 @@ let loadId = 0;
 async function load() {
   const id = ++loadId;
   bulk.reset();
+  views.close();
+  document.getElementById("parts-rail").inert = true;
   view.shell.inert = true;
   const finish = beginActivity(list, "Loading items…");
   error.replaceChildren();
@@ -282,12 +329,16 @@ async function load() {
   ];
   for (const control of controls) control.disabled = true;
   try {
-    const [{ result, visible, state }, account] = await Promise.all([
-      loadParts(
-        id === 1 ? previousFeatureVisibility() : featureVisibility(null),
-      ),
-      layout || loadDirectoryLayout("parts"),
-    ]);
+    const [{ result, visible, state }, account, organization] =
+      await Promise.all([
+        loadParts(
+          id === 1 ? previousFeatureVisibility() : featureVisibility(null),
+        ),
+        layout || loadDirectoryLayout("parts"),
+        loadOrganization()
+          .then((data) => ({ data }))
+          .catch((problem) => ({ problem })),
+      ]);
     if (id !== loadId) return false;
     if (!layout) {
       layout = account;
@@ -308,15 +359,30 @@ async function load() {
     );
     const group = document.querySelector("#items-projects");
     group.replaceChildren();
+    const standalone = document.getElementById("items-assemblies");
+    standalone.replaceChildren();
+    for (const item of items)
+      if (item.destinationRevision && item.components?.length)
+        standalone.append(
+          new Option(partLabel(item, item.name), "part:" + item.partId),
+        );
+    standalone.hidden = !standalone.childElementCount;
     for (const project of projects.values())
       group.append(new Option(projectLabel(project), project.id));
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
     prefs.setup(items, people, features, params);
+    views.refresh({
+      items,
+      projects,
+      inventory: features.inventory,
+      ...organization,
+    });
     setupTable(params);
     for (const control of controls) control.disabled = false;
     render(pageSize);
     openRequestedEditor(params);
+    document.getElementById("parts-rail").inert = false;
     view.shell.inert = false;
     const assign = params.get("assign");
     if (
@@ -371,7 +437,7 @@ function openRequestedEditor(params) {
         ? items.find((row) => row.partId === partId)
         : membershipTarget(items, membership, project);
     if (item?.membershipRevision) editMembership(item);
-    else error.textContent = "This item is unavailable for Workshop.";
+    else error.textContent = "This item is unavailable for catalog listing.";
   } else newItem(true, family);
 }
 
@@ -542,7 +608,7 @@ function editMembership(item, checked = item.workshopListed) {
   const membership = membershipForm({ item, checked }),
     pending = new Map();
   edit(
-    "Workshop listing",
+    "Catalog listing",
     "Save",
     [
       node(
@@ -611,8 +677,10 @@ function confirmation(message, ...links) {
 async function onPlaced(result) {
   // Show a confirmed write independently of the refresh. If the refresh
   // fails, Retry only reads the directory and never adds the item twice.
-  const open = node("a", "Open project");
-  open.href = placementHref(result);
+  const open = node("a", "Open assembly");
+  open.href = result.parentPartId
+    ? partHref({ partId: result.parentPartId })
+    : placementHref(result);
   confirmation(result.message, open);
   const left = list.scrollLeft;
   view.shell.inert = true;

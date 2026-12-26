@@ -838,7 +838,7 @@ async function drawSetup(host, context) {
       sheet.append(
         node(
           "p",
-          "Select Workshop parts to assign manufacturing owners. A numbered part is needed for setup instructions.",
+          "Select catalog parts to assign manufacturing owners. A numbered part is needed for setup instructions.",
         ),
       );
       shopSelection(toolbar, context, sheet)(selectable);

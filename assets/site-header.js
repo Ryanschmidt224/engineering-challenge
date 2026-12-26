@@ -10,8 +10,8 @@ import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 
 const parts = [
-  ["items", "All items", "/items.html"],
-  ["commonparts", "Workshop", "/workshop.html"],
+  ["items", "All parts", "/items.html"],
+  ["commonparts", "Catalog", "/workshop.html"],
 ];
 const orders = [
   ["quotes", "Quotes", "/inventory.html#quotes", "inventory"],
@@ -132,11 +132,11 @@ function sectionNavigation(page) {
 }
 
 // Standalone items use the project editor and keep Parts active in the menu.
-export function markItemsActive(active) {
+export function markItemsActive() {
   markCurrent(
     document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
     "page",
-    active ? "items" : "home",
+    "items",
   );
 }
 
@@ -145,7 +145,7 @@ export function initSiteHeader() {
   const header = document.querySelector("[data-site-header]");
   if (!header || header.dataset.headerReady) return;
   header.dataset.headerReady = "1";
-  const projectHref = "/project.html";
+  const projectHref = "/items.html";
   const make = (tag, className, text) => {
     const el = document.createElement(tag);
     el.className = className;
@@ -163,7 +163,6 @@ export function initSiteHeader() {
   for (const [id, label, href, icon] of [
     ["orders", "Orders", "/inventory.html#customer-orders", "orders"],
     ["items", "Parts", "/items.html", "part"],
-    ["home", "Projects", projectHref, "folder"],
     [
       "manufacturing",
       "Work Orders",
@@ -267,7 +266,9 @@ export function initSiteHeader() {
     markCurrent(
       nav.children,
       "page",
-      sectionNavigation(header.dataset.siteHeader),
+      header.dataset.siteHeader === "home"
+        ? "items"
+        : sectionNavigation(header.dataset.siteHeader),
     );
   initProjectSignin();
   initBackupReminder(header);

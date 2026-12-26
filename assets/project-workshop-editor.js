@@ -46,7 +46,7 @@ export function workshopPartEditor(
   feedback.setAttribute("role", "status");
   const editor = editable(
     ctx,
-    item ? "Change Workshop selection" : "Add Workshop part",
+    item ? "Change catalog selection" : "Add catalog part",
     managed ? "Save draft" : "Save as revision",
     () => {
       if (
@@ -55,12 +55,12 @@ export function workshopPartEditor(
           !catalog.products.some((row) => row.id === draft.selection.productId))
       )
         throw Error(
-          "Choose an available Workshop family/product, or explicitly choose Generic family.",
+          "Choose an available Catalog family/product, or explicitly choose Generic family.",
         );
       return structuredClone(draft);
     },
     async (data, token) => {
-      if (!data.selection.familyId) throw Error("Choose a Workshop family.");
+      if (!data.selection.familyId) throw Error("Choose a catalog family.");
       await ctx.client.write(
         ctx.projectId,
         "/items/" + item.id + "/selection",
@@ -76,7 +76,7 @@ export function workshopPartEditor(
       "p",
       managed
         ? "Changing the selection updates specifications and documents in this draft. Earlier versions stay the same."
-        : "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from Workshop.",
+        : "Changing the selection saves the previous part in revision history. Requirements stay the same. Specifications and copied documents refresh from the catalog.",
     ),
   );
   const name = field("Part Name (Specific)", draft.name, (value) => {
@@ -86,17 +86,17 @@ export function workshopPartEditor(
   editor.fields.append(
     ...(!item
       ? [
-          field("Find Workshop parts", query, (value) => (query = value), {
+          field("Find Catalog parts", query, (value) => (query = value), {
             type: "search",
           }),
           button("Find parts", () => void loadChoices()),
         ]
       : []),
-    actions(button("Refresh Workshop choices", () => void loadFamily())),
+    actions(button("Refresh catalog choices", () => void loadFamily())),
     choose,
     name,
     field(
-      ctx.partsView ? "Purpose" : "Purpose in this project",
+      ctx.partsView ? "Purpose" : "Purpose in this assembly",
       draft.purpose,
       (value) => (draft.purpose = value),
       { type: "textarea" },
@@ -138,11 +138,11 @@ export function workshopPartEditor(
         node(
           "p",
           row.label +
-            " changed type or unit in Workshop. Clear its old requirement before reloading. No value is converted automatically.",
+            " changed type or unit in the catalog. Clear its old requirement before reloading. No value is converted automatically.",
           "error",
         ),
       ),
-      node("h3", ctx.partsView ? "Part requirements" : "Project requirements"),
+      node("h3", ctx.partsView ? "Part requirements" : "Assembly requirements"),
       node(
         "p",
         "Requirements stay separate from the selected product. Different values require your engineering review.",
@@ -152,7 +152,7 @@ export function workshopPartEditor(
       }),
     );
     preview.replaceChildren(
-      information("Selected Workshop source", [
+      information("Selected catalog source", [
         ["Family", family.name],
         ["Product", product?.name || "Generic family — no product selected"],
         [
@@ -178,7 +178,7 @@ export function workshopPartEditor(
   function familyPicker() {
     choose.replaceChildren(
       field(
-        "Workshop family",
+        "Catalog family",
         draft.selection.familyId,
         (value) => {
           draft.selection.familyId = value;
@@ -208,7 +208,7 @@ export function workshopPartEditor(
         ),
         button("Find products", () => void loadFamily()),
         field(
-          "Workshop product",
+          "Catalog product",
           draft.selection.productId || "",
           (value) => {
             draft.selection.productId = value || null;
@@ -246,7 +246,7 @@ export function workshopPartEditor(
     feedback.textContent = "";
     const finishActivity = beginActivity(
       editor.fields,
-      "Loading Workshop choices…",
+      "Loading catalog choices…",
     );
     try {
       const result = await ctx.client.request(
@@ -264,7 +264,7 @@ export function workshopPartEditor(
         ? "More matches are available. Refine your search."
         : catalog.families.length
           ? "Choose a family and optional product."
-          : "No matching Workshop families. Add a family in Workshop first.";
+          : "No matching catalog families. Add a family in the catalog first.";
     } catch (error) {
       feedback.textContent = error.message;
     } finally {
@@ -294,7 +294,7 @@ export function workshopPartEditor(
       if (turn !== generation) return;
       catalog = result;
       if (!catalog.families.length)
-        throw Error("This Workshop family is archived or unavailable.");
+        throw Error("This Catalog family is archived or unavailable.");
       familyPicker();
       renderValues();
       feedback.textContent =
@@ -339,13 +339,13 @@ export function workshopSourceView(ctx, item) {
   if (!selection) return null;
   const frozen = selection.snapshot,
     section = window.BSUI.section({
-      title: "Workshop source",
+      title: "Catalog source",
       role: "workshop-source",
     });
   section.body.append(
     node(
       "p",
-      "Workshop changes do not automatically update this part’s saved values or files.",
+      "Catalog changes do not automatically update this part’s saved values or files.",
     ),
     information("Selected source", [
       ["Family", frozen.family.name],
@@ -354,7 +354,7 @@ export function workshopSourceView(ctx, item) {
       ["Product source revision", selection.product_revision],
     ]),
   );
-  const link = node("a", "View in Workshop", "ui-button"),
+  const link = node("a", "View in catalog", "ui-button"),
     url = new URL("workshop.html", location.href);
   url.searchParams.set("family", selection.family_id);
   if (selection.product_id)
@@ -367,7 +367,7 @@ export function workshopSourceView(ctx, item) {
     if (present(value))
       section.body.append(
         information(
-          ctx.partsView ? "Part requirement" : "Project requirement",
+          ctx.partsView ? "Part requirement" : "Assembly requirement",
           [
             [row.label, String(value) + (row.unit ? " " + row.unit : "")],
             [

@@ -21,7 +21,7 @@ import {
   recordLabels,
 } from "./project-presentation.js";
 import { itemTypeLabel } from "./system-labels.js";
-import { projectTree } from "./project-tree-model.js";
+import { projectTree, treeSelectionRoots } from "./project-tree-model.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { partHelp } from "./part-help.js";
 import { projectHelp } from "./project-help.js";
@@ -304,7 +304,11 @@ export function editItem(
   let reuseNumber = false;
   if (copyFrom) details.part_number = "";
   else if (!item && !assembly) details.fields.supply = "made";
-  const placement = () => ({ parentId, build: placementBuild(details, build) });
+  const placement = () => ({
+    parentId,
+    ...(parentId && { autoAssembly: true }),
+    build: placementBuild(details, build),
+  });
   const collect = () =>
     reuseNumber
       ? {
@@ -366,7 +370,7 @@ export function editItem(
 
   editor.saveButton.title = item
     ? partHelp.save
-    : "Save this new part to the project.";
+    : "Save this new part to the assembly.";
   const selection =
     original &&
     ctx.client.state.selections?.find((row) => row.id === original.id);
@@ -396,10 +400,10 @@ export function editItem(
     });
     return trigger;
   };
-  const fromWorkshop = importAction("Import from Workshop", workshopPartEditor);
+  const fromWorkshop = importAction("Import from catalog", workshopPartEditor);
   if (!original) {
     fromWorkshop.title =
-      "Reuse a linked item or import a separate copy with Workshop details.";
+      "Reuse a linked item or import a separate copy with catalog details.";
     importRow.append(
       node("span"),
       actions(importAction("Use existing item", libraryPicker), fromWorkshop),
@@ -480,7 +484,7 @@ export function editItem(
       editor.saveButton.textContent = submitLabel();
       editor.saveButton.title = reuse
         ? "Add another placement."
-        : "Save this new part to the project.";
+        : "Save this new part to the assembly.";
     };
     for (const [reuse, label] of [
       [true, "Reuse Part Number (" + copyFrom.part_number + ")"],
@@ -820,7 +824,13 @@ export function confirmAction(ctx, title, message, label, save) {
 export function parentPicker(ctx, value, change, excluded = []) {
   const state = ctx.client.state,
     tree = projectTree(state.items, state.occurrences);
-  return field(
+  // A Parts workspace can hold unrelated originals. Keep the requested
+  // parent fixed there, so the user cannot accidentally add a second root.
+  const fixed =
+    (ctx.partsView || ctx.client.state.librarySpace) &&
+    value &&
+    !excluded.length;
+  const control = field(
     "Parent subassembly",
     value || "",
     (value) => change(value || null),
@@ -831,7 +841,9 @@ export function parentPicker(ctx, value, change, excluded = []) {
           .filter(
             (row) =>
               tree.active(row) &&
-              tree.definitions.get(row.item_id).is_assembly &&
+              (tree.definitions.get(row.item_id).is_assembly ||
+                (row.id === value &&
+                  tree.definitions.get(row.item_id).kind === "part")) &&
               !excluded.includes(row.id),
           )
           .map((row) => ({
@@ -844,11 +856,61 @@ export function parentPicker(ctx, value, change, excluded = []) {
       ],
     },
   );
+  if (fixed) control.querySelector("select").disabled = true;
+  return control;
 }
+// Phone and keyboard users choose the same gap as a drag between rows.
+// Rebuild choices on every parent change so a stale sibling cannot follow
+// the selection to a different assembly.
+export function positionPicker(tree, ids, allowed = null) {
+  const host = node("div"),
+    moving = treeSelectionRoots(tree, ids),
+    selected = new Set(ids);
+  let beforeId;
+  function useParent(parentId) {
+    const siblings = (tree.children.get(parentId) || []).filter(
+      (row) =>
+        tree.active(row) &&
+        !selected.has(row.id) &&
+        (!allowed || allowed.has(row.id)),
+    );
+    const keep = moving.every((row) => (row.parent_id || null) === parentId);
+    beforeId = keep ? undefined : null;
+    const options = siblings.map((row, index) => ({
+      value: row.id,
+      label:
+        "Before " +
+        partLabel(tree.definitions.get(row.item_id)) +
+        " · " +
+        (index + 1),
+    }));
+    options.push({ value: "", label: "At the end" });
+    if (keep)
+      options.unshift({ value: "current", label: "Keep current position" });
+    host.hidden = !siblings.length;
+    host.replaceChildren(
+      field(
+        "Position",
+        keep ? "current" : "",
+        (value) => {
+          beforeId = value === "current" ? undefined : value || null;
+        },
+        { options },
+      ),
+    );
+  }
+  return {
+    host,
+    useParent,
+    selection: () => (beforeId === undefined ? {} : { beforeId }),
+  };
+}
+
 export function moveSelectedPlacements(ctx, ids) {
   const state = ctx.client.state,
     tree = projectTree(state.items, state.occurrences),
     selected = new Set(ids),
+    position = positionPicker(tree, ids),
     excluded = state.occurrences
       .filter((row) => tree.path(row).some((entry) => selected.has(entry.id)))
       .map((row) => row.id);
@@ -857,7 +919,7 @@ export function moveSelectedPlacements(ctx, ids) {
     ctx,
     "Move selected items",
     "Move items",
-    () => ({ ids, parentId }),
+    () => ({ ids, parentId, ...position.selection() }),
     async (data, revision) => {
       const result = await ctx.client.write(
         ctx.projectId,
@@ -880,6 +942,7 @@ export function moveSelectedPlacements(ctx, ids) {
     parentId,
     (value) => {
       parentId = value;
+      position.useParent(parentId);
       editor.saveButton.disabled = false;
     },
     excluded,
@@ -894,6 +957,7 @@ export function moveSelectedPlacements(ctx, ids) {
   editor.fields.append(
     node("p", "Selected subassemblies move with their contents."),
     destination,
+    position.host,
   );
 }
 export function placementEditor(
@@ -908,11 +972,13 @@ export function placementEditor(
       build: buildFor(occurrence),
     };
   const software = tree.definitions.get(occurrence.item_id).kind === "code";
+  const position = positionPicker(tree, [occurrence.id]);
+  position.useParent(draft.parentId);
   const editor = editable(
     ctx,
     "Move placement",
     "Save location",
-    () => draft,
+    () => ({ ...draft, ...position.selection() }),
     (data, token) =>
       ctx.client.write(
         ctx.projectId,
@@ -932,11 +998,17 @@ export function placementEditor(
     parentPicker(
       ctx,
       draft.parentId,
-      (value) => (draft.parentId = value),
-      tree
-        .subtree(occurrence.id, { includeRemoved: true })
+      (value) => {
+        draft.parentId = value;
+        position.useParent(value);
+      },
+      state.occurrences
+        .filter((row) =>
+          tree.path(row).some((entry) => entry.id === occurrence.id),
+        )
         .map((row) => row.id),
     ),
+    position.host,
   );
   if (!software)
     editor.fields.append(

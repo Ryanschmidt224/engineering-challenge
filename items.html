@@ -13,14 +13,22 @@
     <link rel="stylesheet" href="assets/backup-reminder.css" />
     <link rel="stylesheet" href="assets/project-catalog.css" />
     <link rel="stylesheet" href="assets/items.css" />
+    <link rel="stylesheet" href="assets/parts-views.css" />
     <link rel="stylesheet" href="assets/bulk-owners.css" />
   </head>
   <body>
     <header class="ui-site-header" data-site-header="items"></header>
     <main class="ui-page items-page">
-      <h1 class="items-heading">Parts</h1>
+      <div class="parts-heading-row items-heading"><h1>Parts</h1><button id="parts-browse" type="button" class="ui-button ui-button--small" aria-controls="parts-rail">Browse parts</button></div>
       <noscript>Enable JavaScript to use this page.</noscript>
       <div id="items-success" role="status"></div>
+      <div id="parts-directory">
+      <nav id="parts-rail" aria-label="Part views" hidden></nav>
+      <div id="parts-results">
+      <div id="parts-warning" role="alert"></div>
+      <section id="parts-context"></section>
+      <section id="parts-organize" aria-label="Part organization" hidden></section>
+      <div id="parts-workspaces"></div>
       <section class="items-panel" aria-label="Item directory">
         <div class="ui-directory-toolbar">
           <div class="items-search-actions">
@@ -89,30 +97,31 @@
             <option value="">All types</option>
             <option>Part</option>
             <option>Modification</option>
-            <option>Subassembly</option>
+            <option value="Subassembly">Assembly</option>
             <option>Tool</option>
             <option>Document</option>
             <option>Software</option>
           </select>
           <select
             id="items-usage"
-            aria-label="Project"
+            aria-label="Assembly"
             class="ui-control"
             disabled
           >
-            <option value="">All projects</option>
-            <option value="workshop">Workshop products</option>
-            <option value="unused">No project</option>
-            <option value="one">One project</option>
-            <option value="multiple">Multiple projects</option>
+            <option value="">All assemblies</option>
+            <option value="workshop">Catalog products</option>
+            <option value="unused">No assembly</option>
+            <option value="one">One assembly</option>
+            <option value="multiple">Multiple assemblies</option>
             <option value="repeated">Repeated names</option>
-            <optgroup id="items-projects" label="Projects"></optgroup>
+            <optgroup id="items-assemblies" label="Assemblies"></optgroup>
+            <optgroup id="items-projects" label="Assembly workspaces"></optgroup>
           </select>
           <select id="items-scope" class="ui-control" aria-label="Usage" hidden>
             <option value="">All usage</option>
-            <option value="one">One project</option>
-            <option value="multiple">Multiple projects</option>
-            <option value="unused">No project</option>
+            <option value="one">One assembly</option>
+            <option value="multiple">Multiple assemblies</option>
+            <option value="unused">No assembly</option>
           </select>
           <select id="items-stock" class="ui-control" aria-label="Stock" hidden>
             <option value="">All stock</option>
@@ -252,6 +261,8 @@
           >
         </div>
       </section>
+      </div>
+      </div>
     </main>
     <dialog class="dialog" id="item-editor" aria-labelledby="item-heading">
       <h2 id="item-heading"></h2>

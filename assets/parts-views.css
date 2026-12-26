@@ -1,0 +1,231 @@
+/* Leave the directory's existing column and preview widths under user control.
+   Only the table region may scroll sideways as the navigation opens. */
+#parts-directory {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+#parts-results {
+  flex: 1;
+  min-width: 0;
+}
+#parts-rail {
+  flex: 0 0 clamp(13rem, 16vw, 17rem);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: var(--color-surface);
+  max-height: calc(100dvh - 10rem);
+  overflow: auto;
+}
+#parts-rail svg,
+.parts-shortcut svg {
+  display: block;
+  flex: none;
+  width: 1.12rem;
+  height: 1.12rem;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.parts-shortcut {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  min-height: 2.6rem;
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: left;
+  text-decoration: none;
+  color: var(--color-text);
+  border: 0;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#parts-rail .parts-shortcut {
+  width: 100%;
+}
+.parts-shortcut span {
+  flex: 1;
+}
+.parts-shortcut small {
+  color: var(--color-text-muted);
+}
+.parts-shortcut:hover,
+.part-star:hover {
+  background: var(--color-hover);
+}
+.parts-shortcut[aria-current] {
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+  background: var(--color-accent-soft);
+}
+.parts-nav-title {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  margin: var(--space-2) 0 var(--space-1);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+}
+#parts-rail summary {
+  font-size: var(--text-small);
+  padding: var(--space-2);
+  cursor: pointer;
+}
+#parts-rail details .parts-shortcut {
+  padding-inline-start: var(--space-3);
+}
+#parts-rail .ui-button {
+  margin: var(--space-2) 0;
+  width: 100%;
+}
+.parts-heading-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.parts-heading-row > :first-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.parts-heading-row :is(h1, h2),
+#parts-organize :is(h3, h4, p),
+#parts-context p {
+  margin: 0;
+}
+#parts-context p {
+  margin-top: var(--space-2);
+}
+#parts-context:not(:empty),
+#parts-organize,
+#parts-warning:not(:empty),
+#parts-workspaces:not(:empty) {
+  background: var(--color-surface);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+  scroll-margin-top: calc(var(--site-header-height, 4rem) + var(--space-4));
+  overflow-wrap: anywhere;
+}
+#parts-organize form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+#parts-organize .ui-control {
+  width: 100%;
+  min-width: 0;
+}
+#parts-organize .parts-heading-row:last-child {
+  justify-content: end;
+}
+#parts-organize .parts-heading-row:last-child .ui-button {
+  flex: none;
+}
+#parts-organize [role="alert"]:empty {
+  display: none;
+}
+.parts-choices {
+  max-height: 39dvh;
+  overflow: auto;
+  padding-inline: var(--space-1);
+}
+.parts-choices strong {
+  display: block;
+  margin-top: var(--space-3);
+}
+.parts-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  cursor: pointer;
+  padding-inline: var(--space-1);
+}
+.parts-check:hover {
+  background: var(--color-hover);
+}
+.parts-check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+.parts-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.parts-compare .parts-heading-row,
+#parts-workspaces > .parts-heading-row + .parts-heading-row {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--space-2);
+}
+.parts-compare a,
+#parts-workspaces a {
+  color: var(--color-accent);
+}
+.parts-compare .parts-heading-row strong {
+  font-size: var(--text-small);
+}
+.parts-compare section > .parts-heading-row:first-of-type {
+  margin-top: var(--space-2);
+}
+.part-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  min-height: 2rem;
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-medium);
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+.part-star svg {
+  stroke: currentColor;
+  fill: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  stroke-width: 1.7;
+}
+.part-star[aria-pressed="true"] svg {
+  color: var(--color-accent);
+  fill: currentColor;
+}
+@media (max-width: 62.5rem) {
+  #parts-directory {
+    display: block;
+  }
+  #parts-rail {
+    max-height: none;
+    margin-bottom: var(--space-3);
+  }
+  #parts-rail .parts-shortcut,
+  .parts-check {
+    min-height: 2.8rem;
+  }
+}
+@media (max-width: 640px) {
+  .parts-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .part-star {
+    min-height: 2.6rem;
+  }
+  .parts-heading-row h2 {
+    flex-basis: 100%;
+  }
+}

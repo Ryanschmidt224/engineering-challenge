@@ -133,7 +133,11 @@ export function validatePlacementPositions(tree, positions) {
   );
 }
 
-export function batchMovePositions(tree, ids, parentId) {
+// A stable sibling ID pins the exact gap the operator chose, even when two
+// siblings have the same old sort order or a selection spans multiple levels.
+// A null anchor means the end. Omission retains the old "move to parent"
+// command, where a selected item already in that parent stays where it is.
+export function placementMovePlan(tree, ids, parentId, beforeId) {
   const destination = tree.placements.get(parentId);
   if (
     parentId !== null &&
@@ -142,9 +146,35 @@ export function batchMovePositions(tree, ids, parentId) {
       !tree.definitions.get(destination.item_id).is_assembly)
   )
     throw Error("Choose an active subassembly in this project.");
-  const moving = treeSelectionRoots(tree, ids).filter(
-      (row) => (row.parent_id || null) !== parentId,
-    ),
+  const roots = treeSelectionRoots(tree, ids);
+  if (beforeId !== undefined) {
+    const selected = new Set(roots.map((row) => row.id));
+    const current = (tree.children.get(parentId) || []).filter(tree.active);
+    const next = current.filter((row) => !selected.has(row.id));
+    const index =
+      beforeId === null
+        ? next.length
+        : next.findIndex((row) => row.id === beforeId);
+    if (index < 0)
+      throw Error("Choose a different active sibling in this destination.");
+    next.splice(index, 0, ...roots);
+    if (
+      next.length === current.length &&
+      next.every((row, i) => row === current[i])
+    )
+      return { positions: [], moved: 0 };
+
+    // Only the destination needs renumbering. Return every changed row so
+    // one undo receipt also restores the displaced siblings' original slots.
+    const positions = next.flatMap((row, sortOrder) =>
+      (row.parent_id || null) === parentId && row.sort_order === sortOrder
+        ? []
+        : [{ id: row.id, parentId, sortOrder }],
+    );
+    validatePlacementPositions(tree, positions);
+    return { positions, moved: roots.length };
+  }
+  const moving = roots.filter((row) => (row.parent_id || null) !== parentId),
     firstOrder =
       Math.max(
         -1,
@@ -156,7 +186,11 @@ export function batchMovePositions(tree, ids, parentId) {
       sortOrder: firstOrder + index,
     }));
   if (positions.length) validatePlacementPositions(tree, positions);
-  return positions;
+  return { positions, moved: positions.length };
+}
+
+export function batchMovePositions(tree, ids, parentId) {
+  return placementMovePlan(tree, ids, parentId).positions;
 }
 
 export function projectBOM(items, occurrences, scope = null) {

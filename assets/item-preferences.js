@@ -8,7 +8,7 @@ const criteria = [
   ["owner", "Engineering owner"],
   ["mfg", "Manufacturing owner"],
   ["type", "Type"],
-  ["usage", "Project"],
+  ["usage", "Assembly"],
   ["scope", "Usage"],
   ["stock", "Stock"],
   ["rev", "Latest rev"],

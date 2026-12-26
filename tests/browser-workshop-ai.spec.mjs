@@ -27,7 +27,7 @@ async function openProductDraft(page, familyId) {
   });
   await page.goto("/workshop.html?" + options);
   await page
-    .getByLabel("Workshop family", { exact: true })
+    .getByLabel("Catalog family", { exact: true })
     .selectOption(familyId);
   await page
     .getByLabel("This is an off-the-shelf product", { exact: true })
@@ -52,7 +52,7 @@ test.beforeEach(async ({ request, context, page }) => {
   ]);
   await openProductDraft(page, "f-resistor");
   await page
-    .getByLabel("Show fields usually filled in for a project", { exact: true })
+    .getByLabel("Show fields usually filled in for an assembly", { exact: true })
     .check();
   await page.getByLabel("Product name", { exact: true }).fill("Resistor");
   await page
@@ -452,7 +452,7 @@ test("document drag/drop and native paste use shared controls; failed upload ret
   });
   await expect(
     page.getByText(
-      "drop.pdf — saved to this Workshop product when you Save product.",
+      "drop.pdf — saved to this catalog product when you Save product.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -469,7 +469,7 @@ test("document drag/drop and native paste use shared controls; failed upload ret
   });
   await expect(
     page.getByText(
-      "paste.pdf — saved to this Workshop product when you Save product.",
+      "paste.pdf — saved to this catalog product when you Save product.",
       { exact: true },
     ),
   ).toBeVisible();

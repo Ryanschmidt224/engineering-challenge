@@ -149,7 +149,7 @@ export function workshopProductPhotos({
       title: "Add photos",
       accept: ".jpg,.jpeg,.png,.gif,.webp",
       onFiles: save,
-      hint: "JPG, PNG, GIF or WebP, up to 10 MB each. Photos save immediately to this Workshop product.",
+      hint: "JPG, PNG, GIF or WebP, up to 10 MB each. Photos save immediately to this catalog product.",
     });
     section
       .querySelector(".panel-heading")

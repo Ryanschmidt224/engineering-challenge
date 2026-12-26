@@ -52,7 +52,7 @@ test("project directory previews, groups and filters saved categories while keep
   await page.setViewportSize({ width: 1440, height: 970 });
   await page.goto("/project.html");
   const panel = page.locator("[data-project-catalog]");
-  const table = panel.getByRole("table", { name: "Projects" });
+  const table = panel.getByRole("table", { name: "Assembly workspaces" });
   const preview = panel.getByLabel("Project preview");
   const filter = panel.getByLabel("Filter projects by category");
   const thumbnails = panel.getByLabel("Thumbnails");
@@ -66,7 +66,7 @@ test("project directory previews, groups and filters saved categories while keep
   const pane = panel.getByRole("checkbox", { name: "Preview pane" });
   await expect(pane).toBeChecked();
   const controls = [
-    byTitle("New project"),
+    byTitle("New workspace"),
     panel.getByLabel("Search projects"),
     filter,
     panel.getByLabel("Filter projects by owner"),
@@ -118,7 +118,7 @@ test("project directory previews, groups and filters saved categories while keep
       page.getByRole("heading", { name: "P1002 — Bench frame", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "All projects", exact: true })
+      .getByRole("button", { name: "All workspaces", exact: true })
       .click();
     await expect(panel).toBeVisible();
   };
@@ -188,7 +188,7 @@ test("project directory previews, groups and filters saved categories while keep
   await panel.getByRole("button", { name: /^Open P\d+ — Test rig$/ }).click();
   await openProjectNavigation(page);
   await page
-    .getByRole("button", { name: "Project settings", exact: true })
+    .getByRole("button", { name: "Workspace settings", exact: true })
     .click();
   await page
     .getByLabel("Project category", { exact: true })
@@ -205,7 +205,7 @@ test("project directory previews, groups and filters saved categories while keep
   await expect(
     page.getByRole("button", { name: "Save settings", exact: true }),
   ).toBeEnabled();
-  await page.getByRole("button", { name: "All projects", exact: true }).click();
+  await page.getByRole("button", { name: "All workspaces", exact: true }).click();
   await filter.selectOption("Major Projects");
   await expect(rows).toHaveCount(2);
 });
@@ -219,7 +219,7 @@ test("Projects reorders and resizes fields without sorting and keeps widths with
   await setup({ request, context, baseURL });
   await page.setViewportSize({ width: 1440, height: 970 });
   await page.goto("/project.html");
-  const table = page.getByRole("table", { name: "Projects" });
+  const table = page.getByRole("table", { name: "Assembly workspaces" });
   const headers = table.getByRole("columnheader");
   const category = table.getByRole("button", { name: "Category", exact: true });
   const divider = table.getByRole("separator", {
@@ -297,7 +297,7 @@ test("Projects keeps the drop marker and moved column clear of the preview", asy
   await setup({ request, context, baseURL });
   await page.setViewportSize({ width: 1110, height: 840 });
   await page.goto("/project.html");
-  const table = page.getByRole("table", { name: "Projects" });
+  const table = page.getByRole("table", { name: "Assembly workspaces" });
   await expect(page.getByLabel("Project preview")).toBeVisible();
   await page.getByRole("button", { name: "Columns", exact: true }).click();
   const options = page.getByRole("group", { name: "Show columns" });
@@ -348,7 +348,7 @@ test("Projects keeps the last divider accessible when resizing beside the previe
   await setup({ request, context, baseURL });
   await page.setViewportSize({ width: 1440, height: 970 });
   await page.goto("/project.html");
-  const table = page.getByRole("table", { name: "Projects" });
+  const table = page.getByRole("table", { name: "Assembly workspaces" });
   const project = table.getByRole("separator", {
     name: "Resize Project column",
   });
@@ -382,7 +382,7 @@ test("Projects keeps a usable link across views and stores its fields separately
   await setup({ request, context, baseURL });
   await page.goto("/project.html");
   const panel = page.locator("[data-project-catalog]");
-  const table = panel.getByRole("table", { name: "Projects" });
+  const table = panel.getByRole("table", { name: "Assembly workspaces" });
   const view = panel.getByLabel("Project view");
   const options = panel.getByRole("group", { name: "Show columns" });
   const field = (name) => options.getByRole("checkbox", { name, exact: true });

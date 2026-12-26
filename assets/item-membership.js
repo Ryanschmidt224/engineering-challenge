@@ -17,7 +17,7 @@ export function membershipForm({
   onFamily = () => {},
 } = {}) {
   const root = node("div"),
-    toggle = checkbox("Include in Workshop", checked, update),
+    toggle = checkbox("Include in catalog", checked, update),
     checkboxInput = toggle.querySelector("input");
   root.append(toggle);
   let setup;
@@ -30,8 +30,8 @@ export function membershipForm({
     const note = node(
       "p",
       item.workshopListed
-        ? "Unchecking removes this product from Workshop for all uses. The item and its linked records stay intact."
-        : "Checking restores this product to Workshop with its saved specifications.",
+        ? "Unchecking removes this product from the catalog for all uses. The item and its linked records stay intact."
+        : "Checking restores this product to the catalog with its saved specifications.",
       "muted",
     );
     root.append(product, note);
@@ -62,7 +62,7 @@ export function membershipForm({
 
 function familyFields(item, familyId, onFamily) {
   const root = node("fieldset", "", "ui-editor-group"),
-    family = field("Workshop family", "", select, {
+    family = field("Catalog family", "", select, {
       required: true,
       options: [],
     }),
@@ -110,7 +110,7 @@ function familyFields(item, familyId, onFamily) {
       if (definitions.some((f) => f.filled_on_use))
         specifications.append(
           checkbox(
-            "Show fields usually filled in for a project",
+            "Show fields usually filled in for an assembly",
             showAll,
             (value) => {
               showAll = value;
@@ -128,7 +128,7 @@ function familyFields(item, familyId, onFamily) {
   }
   async function load() {
     picker.disabled = refresh.disabled = true;
-    status.textContent = "Loading Workshop families…";
+    status.textContent = "Loading catalog families…";
     try {
       const data = await requestWorkshop();
       families = data.families
@@ -160,9 +160,9 @@ function familyFields(item, familyId, onFamily) {
     value() {
       if (picker.disabled)
         throw Error(
-          "Wait for the Workshop families to load or refresh families.",
+          "Wait for the catalog families to load or refresh families.",
         );
-      if (!selected) throw Error("Choose a Workshop family.");
+      if (!selected) throw Error("Choose a catalog family.");
       validateFamilyValues(definitions, values);
       return {
         familyId: selected.id,

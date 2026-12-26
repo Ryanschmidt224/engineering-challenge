@@ -1,0 +1,129 @@
+import { section, button } from "./ui.js";
+import { node } from "./workshop-ui.js";
+
+// Keep this guide independent of account data. A new owner can learn the
+// distinction between membership, usage and stock before creating a part.
+const topics = [
+  {
+    title: "Find an existing project",
+    brief: "Start in Parts. On a phone, tap Browse parts to see the sidebar.",
+    steps: [
+      "Open the collection with the former project name. Follow its numbered workspace link to see the original build, feature tree, files and history.",
+      "The starting collection lists the parts in use when it was created. Later changes to the build and collection are independent. Use Compare with BOM to see the difference.",
+      "If a collection was renamed or removed, choose Open workspaces under Assembly workspaces. Existing project links still open their saved workspaces.",
+    ],
+    links: [
+      ["Open parts", "/items.html"],
+      ["Find a workspace", "/project.html"],
+    ],
+  },
+  {
+    title: "Group related work in a collection",
+    brief: "A collection answers “What do I want to find together?”",
+    steps: [
+      "In Parts, select New collection. Give it a name, then choose Add parts. Check the records you want and select Save selection. A part can belong to several collections.",
+      "For example, collect a slip ring, its bearing, the assembly fixture and test software. A technician can find all four together even though the fixture and software stay in the shop.",
+      "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
+      "For a personal shortcut, select the star beside a part number and find it in Pinned. Removing a collection preserves its parts.",
+    ],
+    links: [
+      ["Open parts", "/items.html"],
+      ["View pinned parts", "/items.html?category=pinned"],
+    ],
+  },
+  {
+    title: "Build an assembly from parts",
+    brief: "A bill of materials (BOM) answers “What does it take to make one?”",
+    steps: [
+      "Search Parts by number first. Create a new item only when the part needs its own identity. Open the parent part, choose Add component and select a part from All parts, Common stock or Collections.",
+      "Enter the quantity for one parent. If one slip ring needs six copper rings, enter six. A build of three slip rings requires 18 copper rings before subtracting available inventory.",
+      "Adding the first physical component makes an eligible part an assembly. It keeps its number. Expanding Components shows its feature tree. A fixture used to build it belongs in the collection unless it also goes into the finished assembly.",
+      "To change the order, drag a row into the gap between two children. On a phone, tap the row’s grip, choose Parent assembly and position, check Quantity per parent and select Save component.",
+    ],
+    links: [
+      ["View assemblies", "/items.html?category=assemblies"],
+      ["Open individual parts", "/items.html?category=individual"],
+    ],
+  },
+  {
+    title: "Find Workshop records in the catalog",
+    brief:
+      "Use the catalog to compare specifications and identify an exact part.",
+    steps: [
+      "In Parts, open Categories & families or the Catalog tab. Browse by family or search for a manufacturer and part number. Check specifications, supplier links and documents before choosing a product.",
+      "An existing catalog listing can be useful even if you order it only once. Use the original numbered part for another assembly so the same component is easy to find under Where used.",
+      "To change a numbered part’s listing, use its Add to menu in Parts and choose Add to catalog or Edit catalog listing.",
+    ],
+    links: [["Browse the catalog", "/workshop.html"]],
+  },
+  {
+    title: "Choose common stock and set replenishment",
+    brief: "Common stock identifies the parts you intend to keep on the shelf.",
+    steps: [
+      "With inventory enabled, open a part and expand Collections & stock. Check Common stock and select Save memberships. For several parts, use Bulk Select in Parts, check the rows, choose Organize, then save your changes.",
+      "The checkmark alone places no orders. Existing reorder rules continue independently. To change replenishment, open Inventory and review the reorder point, target stock or fixed quantity, and whether automation is enabled.",
+      "If 10 bearings are available and the build requires 11, the immediate shortage is one. If replenishment runs and the target after the build is 25, the total need is 26 before incoming orders, supplier minimums or package rounding. The one missing bearing is already included.",
+    ],
+    links: [["Open common stock", "/items.html?category=commonStock"]],
+  },
+  {
+    title: "Review a shared part before release",
+    brief:
+      "A newer design may be available while a build still uses an earlier revision.",
+    steps: [
+      "Open Where used on the original part. Follow each parent link and check its saved revision and quantity against the changes you intend to make.",
+      "If two assemblies use revision B and the original now has revision C, check each assembly separately. Opening the new revision does not update the older build. Confirm fit, approved instructions and existing work before adopting an update.",
+      "Before manufacturing, check the released revision required for the build and its drawing. If they disagree, resolve the revision with the engineering owner before starting.",
+    ],
+    links: [
+      ["Open parts", "/items.html"],
+      ["From quote to shipment", "/knowledge.html?view=quote-to-ship"],
+    ],
+  },
+];
+export function showPartsGuide(root) {
+  const article = node("article", "", "order-guide");
+  const heading = node("div", "", "guide-heading");
+  const toggle = button(
+    "Expand all",
+    () => {
+      const expand = toggle.textContent === "Expand all";
+      for (const block of article.querySelectorAll("details"))
+        block.open = expand;
+    },
+    { small: true },
+  );
+  const sync = () => {
+    toggle.textContent = article.querySelector("details:not([open])")
+      ? "Expand all"
+      : "Collapse all";
+  };
+  heading.append(node("h2", "Parts, assemblies and collections"), toggle);
+  article.append(
+    heading,
+    node(
+      "p",
+      "Use Parts to find a record, Collections to group related work, and the assembly’s bill of materials to define what goes into it.",
+    ),
+  );
+  for (const topic of topics) {
+    const {
+      root: block,
+      header,
+      body,
+    } = section({ title: topic.title, open: topic === topics[0] });
+    block.ontoggle = sync;
+    header.append(node("span", topic.brief, "guide-brief"));
+    const instructions = node("ol"),
+      links = node("div", "", "guide-links");
+    for (const text of topic.steps) instructions.append(node("li", text));
+    for (const [name, href] of topic.links) {
+      const link = node("a", name);
+      link.href = href;
+      links.append(link);
+    }
+    body.append(instructions, links);
+    article.append(block);
+  }
+  root.replaceChildren(article);
+}

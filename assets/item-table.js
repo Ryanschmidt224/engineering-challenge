@@ -2,7 +2,7 @@ import { canAssignOwner, ownerControl, ownerPart } from "./item-owners.js";
 import { itemPhoto, openOrdersLink, partPreview } from "./item-view.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
-import { placementHref } from "./part-links.js";
+import { partHref, placementHref } from "./part-links.js";
 import {
   catalogOnly,
   sortDirectory,
@@ -23,16 +23,19 @@ function link(text, href) {
 }
 
 function locations(row, ctx) {
-  if (!row.item.uses.length) return el("span", "No project", "muted");
+  if (!row.item.uses.length) return el("span", "No assembly", "muted");
   const panel = el("details"),
     summary = el("summary");
   summary.append(el("span", row.where));
-  summary.title = row.where + " · Show project requirements and revisions";
+  summary.title = row.where + " · Show assembly requirements and revisions";
   panel.open = ctx.expanded;
   panel.append(summary);
   for (const use of row.item.uses) {
     const entry = el("div", "", "item-location");
-    entry.append(link(ctx.projectName(use), placementHref(use)));
+    const target = use.parentPartId
+      ? partHref({ partId: use.parentPartId }, { directory: location.search })
+      : placementHref(use);
+    entry.append(link(ctx.projectName(use), target));
     const qty = use.effectiveQuantity ?? use.quantity;
     const info = ["Rev " + revisionLetter(use.revision_level || 1)];
     if (!["document", "code"].includes(row.item.kind)) {
@@ -50,15 +53,17 @@ function locations(row, ctx) {
 }
 
 function addButton(item, ctx) {
-  const project = ctx.add && (!catalogOnly(item) || workshopListed(item));
-  if (!project && !item.membershipRevision) return null;
+  const project =
+    ctx.canAdd(item) && (!catalogOnly(item) || workshopListed(item));
+  const canOrganize = ctx.views.available(item);
+  if (!project && !item.membershipRevision && !canOrganize) return null;
   const add = el("button", "", "item-add");
   add.type = "button";
-  add.title = item.membershipRevision ? "Add to" : "Add to project";
+  add.title =
+    item.membershipRevision || canOrganize ? "Add to" : "Add to assembly";
   add.setAttribute("aria-label", add.title);
   add.append(itemIcon("add"));
-  // Software, documents and other project-only rows keep the one-click action.
-  if (!item.membershipRevision) {
+  if (!item.membershipRevision && !canOrganize) {
     add.onclick = () => ctx.add(item);
     return add;
   }
@@ -75,13 +80,19 @@ function addButton(item, ctx) {
     const actions = [];
     if (project)
       actions.push({
-        label: "Add to project",
+        label: "Add to assembly",
         run: () => openDialog(ctx.add),
       });
-    actions.push({
-      label: workshopListed(item) ? "Edit Workshop listing" : "Add to Workshop",
-      run: () => openDialog(ctx.membership, true),
-    });
+    if (item.membershipRevision)
+      actions.push({
+        label: workshopListed(item) ? "Edit catalog listing" : "Add to catalog",
+        run: () => openDialog(ctx.membership, true),
+      });
+    if (canOrganize)
+      actions.push({
+        label: "Organize",
+        run: () => ctx.views.organize([item]),
+      });
     add.setAttribute("aria-expanded", "true");
     closeMenu = contextMenu(add, null, actions, {
       label: "Add to",
@@ -143,9 +154,11 @@ function renderRow(row, ctx, columns) {
     if (item.short_name && item.short_name !== row.name)
       title.title = item.short_name;
     name.append(title);
+    if (ctx.views.common(item))
+      name.append(el("div", "Common stock", "item-product muted"));
     if (item.productId) {
       const info = el("div", "", "item-product muted");
-      const label = workshopListed(item) ? "Workshop" : "Not in Workshop";
+      const label = workshopListed(item) ? "Catalog" : "Not in catalog";
       if (product) info.append(label);
       else info.append(link(label, ctx.workshop(item)));
       if (item.manufacturer) info.append(" · " + item.manufacturer);
@@ -171,7 +184,11 @@ function renderRow(row, ctx, columns) {
     const label = el("span", "", "item-type");
     label.append(
       itemIcon(
-        item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind,
+        row.type === "Assembly"
+          ? "assembly"
+          : item.is_tool
+            ? "tool"
+            : item.kind,
       ),
       row.type,
     );
@@ -179,7 +196,7 @@ function renderRow(row, ctx, columns) {
   }
   if (rev) {
     rev.textContent = row.revisionLabel;
-    if (product) rev.title = "Workshop product revision";
+    if (product) rev.title = "Catalog product revision";
     else if (item.release) {
       const approved = link(
         "Released " + revisionLetter(item.release.level),
@@ -214,6 +231,7 @@ function renderRow(row, ctx, columns) {
     }
   }
   const add = ctx.bulk.active ? null : addButton(item, ctx);
+  const star = ctx.bulk.active ? null : ctx.views.pin(item);
   const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));
   const thumb = ctx.view.thumbnails && itemPhoto(item);
   const nameLink = name?.querySelector("a");
@@ -228,6 +246,7 @@ function renderRow(row, ctx, columns) {
     if (name) identity.append(name);
     if (number) identity.append(number);
     if (box) title.append(box);
+    if (star) title.append(star);
     title.append(identity);
     if (add) title.append(add);
     if (thumb) card.append(thumb);
@@ -252,6 +271,7 @@ function renderRow(row, ctx, columns) {
     }
     if (thumb) wrap(name || number, "project-catalog-project", thumb);
     if (box) wrap(card.cells[0], "item-choice", box);
+    if (star) wrap(number || name, "item-choice", star);
     if (add) wrap(where || card.lastElementChild, "item-usage", null, add);
   }
   const id = item.partId

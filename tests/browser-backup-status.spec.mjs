@@ -5,11 +5,11 @@ test.beforeEach(async ({ request, context }) => {
   await context.addCookies([{ name: cookie.slice(0, at), value: cookie.slice(at + 1), url: origin, httpOnly: true, sameSite: "Strict" }]);
 });
 
-test("settings show the real nightly result with explicit coverage and Workshop export guidance", async ({ page }, testInfo) => {
+test("settings show the real nightly result with explicit coverage and Catalog export guidance", async ({ page }, testInfo) => {
   await page.goto("/project.html");
-  await page.getByRole("button", { name: "New project", exact: true }).click();
-  await page.getByLabel("Project name", { exact: true }).fill("Nightly backup fixture");
-  await page.getByRole("button", { name: "Create project", exact: true }).click();
+  await page.getByRole("button", { name: "New workspace", exact: true }).click();
+  await page.getByLabel("Workspace name", { exact: true }).fill("Nightly backup fixture");
+  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
   const run = await page.request.post("/__test__/nightly-backup"); expect(run.ok(), await run.text()).toBe(true);
   await page.goto("/website-settings.html");
@@ -17,16 +17,16 @@ test("settings show the real nightly result with explicit coverage and Workshop 
   await backup.locator('[data-section="project-backup-checks"] > summary').click();
   await expect(backup.getByText("Nightly project backup: OK", { exact: true })).toBeVisible();
   await expect(backup).toContainText("1 saved · 0 unchanged · 0 failed");
-  await expect(backup).toContainText("backups cover Projects only");
+  await expect(backup).toContainText("backups cover one workspace at a time");
   await expect(backup).toContainText("Lessons Learned");
   await expect(backup).toContainText("same Cloudflare account");
   const status = await (await page.request.get("/api/backup-status")).json();
   expect(status.lastSuccess.id).toBe(status.lastAttempt.id);
   await page.screenshot({ path: testInfo.outputPath("backup-status-ok.png"), fullPage: true });
   await page.goto("/workshop.html");
-  await page.getByRole("button", { name: "About Workshop export", exact: true }).click();
+  await page.getByRole("button", { name: "About Catalog export", exact: true }).click();
   const help = page.getByRole("tooltip");
-  await expect(help).toContainText("Projects and Lessons Learned are not included");
+  await expect(help).toContainText("Assembly records and Lessons Learned are not included");
   await expect(help).toContainText("Website settings → Data backup → Backup all data");
 });
 

@@ -61,7 +61,7 @@ export function costSection(ctx, bom) {
     e.fields.append(
       node(
         "p",
-        "Enter USD costs per part or package. Blank clears the project override. Workshop products are unchanged.",
+        "Enter USD costs per part or package. Leave a field blank to clear the cost override. Catalog prices stay unchanged.",
         "muted",
       ),
     );

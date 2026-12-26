@@ -194,7 +194,7 @@ export function projectCatalog(ctx, projects, create, account) {
     });
   view.restore(account.initial);
   const table = node("table");
-  table.setAttribute("aria-label", "Projects");
+  table.setAttribute("aria-label", "Assembly workspaces");
   const layout = projectColumns({
     list,
     table,

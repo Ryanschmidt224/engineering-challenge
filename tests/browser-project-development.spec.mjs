@@ -64,7 +64,7 @@ test("development tests can be created, converted, completed and promoted withou
     "Open BOM",
     "Project history",
     "Tests & Development",
-    "Project settings",
+    "Workspace settings",
   ]);
   await expect(tree).not.toContainText("Tests & Development");
   await history.focus();
@@ -136,16 +136,18 @@ test("development tests can be created, converted, completed and promoted withou
   await expect(
     page.getByRole("button", { name: "Edit test", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "All projects", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Projects" })).toContainText(
-    "Launcher",
-  );
-  await expect(page.getByRole("table", { name: "Projects" })).not.toContainText(
-    "Slip ring",
-  );
-  await expect(page.getByRole("table", { name: "Projects" })).not.toContainText(
-    "Wi-Fi joystick",
-  );
+  await page
+    .getByRole("button", { name: "All workspaces", exact: true })
+    .click();
+  await expect(
+    page.getByRole("table", { name: "Assembly workspaces" }),
+  ).toContainText("Launcher");
+  await expect(
+    page.getByRole("table", { name: "Assembly workspaces" }),
+  ).not.toContainText("Slip ring");
+  await expect(
+    page.getByRole("table", { name: "Assembly workspaces" }),
+  ).not.toContainText("Wi-Fi joystick");
   await page.goto("/project.html?project=" + child + "&view=development");
   await page
     .getByRole("button", { name: "Make standalone project", exact: true })
@@ -155,10 +157,12 @@ test("development tests can be created, converted, completed and promoted withou
     .click();
   await page.getByRole("button", { name: "Test details", exact: true }).click();
   await expect(page.getByText("Passed", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "All projects", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Projects" })).toContainText(
-    "Slip ring",
-  );
+  await page
+    .getByRole("button", { name: "All workspaces", exact: true })
+    .click();
+  await expect(
+    page.getByRole("table", { name: "Assembly workspaces" }),
+  ).toContainText("Slip ring");
 });
 
 test("New test and Project details use one set of fields and one intent history", async ({

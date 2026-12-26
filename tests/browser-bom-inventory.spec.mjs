@@ -341,7 +341,7 @@ test("BOM uses product stock across projects and counts only outstanding order q
     page.getByRole("heading", { name: "Axial bearing", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("link", { name: "Open Workshop product", exact: true })
+    .getByRole("link", { name: "Open catalog product", exact: true })
     .click();
   await page
     .locator("#workshop-detail")
@@ -473,7 +473,7 @@ test("Workshop, project BOMs and the inventory detail share native and pinned st
     .click();
   await expect(page).toHaveURL(stockURL);
   await expect(
-    page.getByRole("link", { name: "Open Workshop product" }),
+    page.getByRole("link", { name: "Open catalog product" }),
   ).toHaveAttribute("href", "/workshop.html?product=" + productId);
   await page.getByRole("link", { name: "Open part", exact: true }).click();
   await expect(page).toHaveURL(

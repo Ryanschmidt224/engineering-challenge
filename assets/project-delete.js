@@ -44,7 +44,7 @@ export function showProjectDeletion(ctx, project) {
     ),
     node(
       "p",
-      "Use Archive project to keep your parts. Permanent deletion is blocked when other projects, active records or production history still depend on them. Reusable Workshop templates/products and other projects stay separate.",
+      "Use Archive project to keep your parts. Permanent deletion is blocked when other projects, active records or production history still depend on them. Reusable catalog templates and products stay separate.",
       "muted",
     ),
     name,

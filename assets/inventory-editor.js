@@ -96,14 +96,14 @@ export function itemEditor(ctx, item, source) {
         source.standalone
           ? "Linked to this part. Enter only the quantity physically on hand."
           : source.projectId
-            ? "The project calls for " +
+            ? "The assembly calls for " +
               source.quantity.toLocaleString(undefined, {
                 maximumFractionDigits: 4,
               }) +
               " " +
               source.unit +
               ". Enter only the quantity physically on hand."
-            : "Linked to this Workshop product. Enter only the quantity physically on hand.",
+            : "Linked to this catalog product. Enter only the quantity physically on hand.",
         "muted",
       ),
     );

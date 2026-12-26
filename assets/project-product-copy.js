@@ -12,7 +12,7 @@ import {
 // Project numbers, purpose, quantities, instructions and history stay separate.
 export function productCopyDraft(item, familyId, id = crypto.randomUUID()) {
   if (!item || item.kind !== "part" || item.is_assembly)
-    throw Error("Choose a project-only off-the-shelf part to copy.");
+    throw Error("Choose a standalone off-the-shelf part to copy.");
   const fields = item.fields || {},
     specifications = (fields.specs || []).map(
       (spec) =>
@@ -69,22 +69,22 @@ export async function initProjectProductCopy({
     );
     if (response.selections?.some((selection) => selection.id === partId))
       throw Error(
-        "This part already has a Workshop selection. Open its existing Workshop product instead.",
+        "This part already has a catalog selection. Open its existing catalog product instead.",
       );
     const part = response.items?.find((item) => item.id === partId);
     if (!part)
       throw Error(
-        "The source project part was not found. Return to the project and try again.",
+        "The source part was not found. Return to the part and try again.",
       );
     productCopyDraft(part, "");
     const families = data.families.filter((family) => !family.archived);
-    const section = panel("Copy project part to Workshop", "projectCopy");
+    const section = panel("Copy part to the catalog", "projectCopy");
     detail.replaceChildren(section);
     if (!families.length) {
       section.append(
         node(
           "p",
-          "Add a family first, then return to the project and choose Copy to Workshop again.",
+          "Add a family first, then return to the part and choose Copy to catalog again.",
           "muted",
         ),
       );
@@ -93,7 +93,7 @@ export async function initProjectProductCopy({
     let familyId = "",
       confirmed = false;
     const choice = field(
-      "Workshop family",
+      "Catalog family",
       "",
       (value) => {
         familyId = value;
@@ -119,7 +119,7 @@ export async function initProjectProductCopy({
           return;
         }
         if (!familyId) {
-          message.textContent = "Choose a Workshop family.";
+          message.textContent = "Choose a catalog family.";
           choice.querySelector("select").focus();
           return;
         }
@@ -155,7 +155,7 @@ export async function initProjectProductCopy({
     section.append(
       node(
         "p",
-        "Copy physical product identity and specifications into a reviewed draft. Project quantity, purpose, instructions, records and history stay in the project.",
+        "Copy physical product identity and specifications into a reviewed draft. The original retains quantities, purpose, instructions, records and history.",
       ),
     );
     section.append(
@@ -168,6 +168,6 @@ export async function initProjectProductCopy({
     section.append(choice, actions(next), message);
     status("Choose a family for the product copy.");
   } catch (error) {
-    status("Could not copy project part: " + error.message, true);
+    status("Could not copy the part. " + error.message, true);
   }
 }

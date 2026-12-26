@@ -23,6 +23,7 @@ function filters(search) {
         "stock",
         "rev",
         "scope",
+        "category",
       ].includes(key)
     )
       result.set(key, value);

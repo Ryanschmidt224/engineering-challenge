@@ -24,15 +24,15 @@ test("Workshop and old product bookmarks open the same New item form with the co
   await expect(newItem).toHaveAttribute("href", "/items.html?new=workshop");
   await newItem.click();
   const editor = page.getByRole("dialog", { name: "New item", exact: true });
-  const picker = editor.getByLabel("Workshop family", { exact: true });
-  await expect(editor.getByLabel("Include in Workshop")).toBeChecked();
+  const picker = editor.getByLabel("Catalog family", { exact: true });
+  await expect(editor.getByLabel("Include in catalog")).toBeChecked();
   await expect(picker).toBeEnabled();
   await expect(picker).toHaveValue("");
 
   for (const familyId of ["", "f-resistor"]) {
     const prefix = familyId ? "family=" + familyId + "&" : "";
     await page.goto("/workshop.html?" + prefix + "new=product");
-    await expect(editor.getByLabel("Include in Workshop")).toBeChecked();
+    await expect(editor.getByLabel("Include in catalog")).toBeChecked();
     await expect(picker).toBeEnabled();
     await expect(picker).toHaveValue(familyId);
     await expect(page).toHaveURL(/\/items\.html$/);
@@ -53,7 +53,7 @@ test("A Workshop item retains the full product editor and its saved details when
   await newItem.click();
   const editor = page.getByRole("dialog", { name: "New item", exact: true });
   await expect(
-    editor.getByLabel("Workshop family", { exact: true }),
+    editor.getByLabel("Catalog family", { exact: true }),
   ).toHaveValue("f-resistor");
   await editor
     .getByLabel("Part Name (Specific)", { exact: true })
@@ -67,7 +67,7 @@ test("A Workshop item retains the full product editor and its saved details when
   const productUrl = page.url();
   const id = new URL(productUrl).searchParams.get("product");
   expect(id).toBeTruthy();
-  await expect(link(main, "Remove from Workshop")).toHaveAttribute(
+  await expect(link(main, "Remove from catalog")).toHaveAttribute(
     "href",
     "/items.html?membership=" + id,
   );
@@ -87,15 +87,15 @@ test("A Workshop item retains the full product editor and its saved details when
   await button(main, "Save product").click();
   await expect(main).toContainText("Bench supply");
   const listing = page.getByRole("dialog", {
-    name: "Workshop listing",
+    name: "Catalog listing",
     exact: true,
   });
   for (const listed of [true, false]) {
     await link(
       main,
-      listed ? "Remove from Workshop" : "Add to Workshop",
+      listed ? "Remove from catalog" : "Add to catalog",
     ).click();
-    const include = listing.getByLabel("Include in Workshop");
+    const include = listing.getByLabel("Include in catalog");
     await expect(include).toBeChecked({ checked: listed });
     await include.setChecked(!listed);
     await button(listing, "Save").click();
@@ -104,7 +104,7 @@ test("A Workshop item retains the full product editor and its saved details when
     await page.goto(productUrl);
     await expect(main).toContainText("Bench supply");
     if (listed) {
-      await expect(main).toContainText("Hidden from the Workshop catalog");
+      await expect(main).toContainText("Hidden from the catalog");
       await page
         .getByLabel("Search families & products")
         .fill("Sense resistor");
@@ -113,12 +113,12 @@ test("A Workshop item retains the full product editor and its saved details when
       );
     }
   }
-  await expect(link(main, "Remove from Workshop")).toBeVisible();
+  await expect(link(main, "Remove from catalog")).toBeVisible();
   await button(main, "Archive product").click();
   await button(page.getByRole("dialog"), "Archive product").click();
   await expect(button(main, "Restore product")).toBeVisible();
-  await expect(link(main, "Remove from Workshop")).toHaveCount(0);
-  await expect(link(main, "Add to Workshop")).toHaveCount(0);
+  await expect(link(main, "Remove from catalog")).toHaveCount(0);
+  await expect(link(main, "Add to catalog")).toHaveCount(0);
 });
 
 test("New family opens directly on a phone, protects unsaved edits and updates the next item link", async ({
