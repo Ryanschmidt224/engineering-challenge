@@ -230,7 +230,20 @@ test("A lost part save shows retry guidance, retains the draft and reuses the co
   await save.click();
   const alert = editor.getByRole("alert");
   await expect(alert).toContainText("retry the same action");
-  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(alert).toBeInViewport();
+  // The full message must be inside the scroll pane and clear the fixed
+  // footer. Check physical bounds instead of a rounded intersection ratio.
+  await expect
+    .poll(() =>
+      alert.evaluate((message) => {
+        const box = message.getBoundingClientRect();
+        const pane = message
+          .closest(".project-editor-scroll")
+          .getBoundingClientRect();
+        return Math.min(box.top - pane.top, pane.bottom - box.bottom);
+      }),
+    )
+    .toBeGreaterThan(1);
   await expect(description).toHaveValue("Deburr after drilling");
   await expect(save).toBeEnabled();
   await save.click();

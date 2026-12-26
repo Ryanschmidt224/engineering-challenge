@@ -133,8 +133,8 @@ export function editable(
     if (problem.status === 401 && ctx.signIn)
       error.append(button("Log in again", () => ctx.signIn()));
     reload.hidden = problem.status !== 409;
-    // The fixed footer can leave retry guidance below the visible fields.
-    (reload.hidden ? error : reload).scrollIntoView({ block: "nearest" });
+    // Leave room above the action bar, including at fractional line heights.
+    (reload.hidden ? error : reload).scrollIntoView({ block: "center" });
   }
   form.onsubmit = async (event) => {
     event.preventDefault();
