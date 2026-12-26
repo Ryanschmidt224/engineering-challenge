@@ -1,4 +1,4 @@
-> Historical checkpoint. See [current status](../STATUS.md) and the [combined review plan](../WHOLE-SITE-REVIEW-2026-11-27.md). Earlier rollout gates and retired feature instructions do not apply.
+> Historical checkpoint. See [current status](../STATUS.md) and the [combined review plan](WHOLE-SITE-REVIEW-2026-11-27.md). Earlier rollout gates and retired feature instructions do not apply.
 
 # Preview acceptance and review
 

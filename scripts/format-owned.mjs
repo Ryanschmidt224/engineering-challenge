@@ -3,6 +3,14 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/ui.js",
+  "assets/manufacturing/order-operation.js",
+  "assets/manufacturing/order-summary.js",
+  "functions/api/http.js",
+  "scripts/check-doc-links.mjs",
+  "tests/helpers/legacy-build.mjs",
+  "tests/browser-parallel-load.spec.mjs",
+  "tests/browser-project-loading.spec.mjs",
   "assets/assembly-genealogy.js",
   "assets/assembly-history.js",
   "assets/manufacturing/assembly-fields.js",

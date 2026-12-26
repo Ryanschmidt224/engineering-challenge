@@ -2,7 +2,7 @@
 
 # CSS inventory and migration boundaries
 
-The detailed component specification is [UI_STANDARDS.md](UI_STANDARDS.md). This inventory measures the CSS migration against production baseline f73e021. It is not a claim that the main page has been rebuilt or that every unmatched selector is dead.
+The detailed component specification is [UI_STANDARDS.md](../UI_STANDARDS.md). This inventory measures the CSS migration against production baseline f73e021. It is not a claim that the main page has been rebuilt or that every unmatched selector is dead.
 
 ## Loaded CSS
 

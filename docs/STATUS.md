@@ -4,6 +4,8 @@ December 25, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 
+Direct Work Orders links start the queue and layout reads alongside settings. The page waits for current settings before showing jobs. Stock retrieves movement history when opened. Parts starts reading the selected project as soon as its identity is known, while the editor downloads. If saving part details fails, the editor retains the draft and brings the recovery message into view.
+
 **[Assembly manufacturing and traceability](INVENTORY.md#build-an-assembly)** uses the existing work orders and inventory ledger. Release an assembly from Parts, issue components from My Work or Materials and record inspection when receiving accepted units. Search **Work Orders → Traceability** for component lots, finished serials and affected parent builds. The rollout keeps existing feature settings, orders and stock quantities unchanged.
 
 **[Simple Mode](INVENTORY.md#simple-mode)** starts new workspaces with Parts, Projects and Knowledge. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
