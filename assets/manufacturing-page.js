@@ -19,7 +19,7 @@ import { materialPosition } from "./work-order-stock.js";
 import { resolveEntry } from "./manufacturing/workflow.js";
 import { linkedOrder } from "./manufacturing/route-po-model.js";
 import { requestResult } from "./request-result.js";
-import { sameStockSource } from "./inventory-client.js";
+import { getWorkflow, sameStockSource } from "./inventory-client.js";
 import { createProjectClient } from "./project-client.js";
 
 const { button, fieldRow } = window.BSUI;
@@ -137,15 +137,28 @@ export function renderManufacturing(host, context) {
     } else if (view === "trace") drawTraceability(body, context);
     else if (view === "plan") drawPlan(body, context, plan, pending, show);
     else if (selected && query.has("run")) {
-      const workspace = node("div", "", "shop-workspace");
+      const workspace = node(
+        "div",
+        "Opening " + selected.number + "…",
+        "shop-workspace",
+      );
+      workspace.dataset.href = location.href;
       body.append(workspace);
-      import("./manufacturing/queue-editor.js")
-        .then(({ openQueueEditor }) =>
-          openQueueEditor(workspace, context, selected, view),
+      const client = createProjectClient();
+      // A deep link already has a fresh ledger. From a running queue, recheck
+      // assignments and holds alongside the part, without movement history.
+      Promise.all([
+        import("./manufacturing/queue-editor.js"),
+        context.fromQueue ? getWorkflow() : state,
+        client.load(selected.projectId, { workOrderItem: selected.itemId }),
+      ])
+        .then(([{ openQueueEditor }, latest]) =>
+          openQueueEditor(workspace, context, selected, view, client, latest),
         )
         .catch((error) => {
           if (workspace.isConnected) {
-            workspace.querySelector(".wo-dialog-host")?.replaceChildren();
+            if (!workspace.querySelector(".wo-dialog-host"))
+              workspace.replaceChildren();
             context.showError(error);
           }
         });

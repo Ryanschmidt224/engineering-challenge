@@ -1,3 +1,4 @@
+import {workOrderContext} from "./work-order-context.js";
 import {afterProductionDecision} from "./recheck-production.js";
 import {revisionQueue} from "./revision-queue.js";
 import {changeQueue,partChanges,saveChange} from "./part-changes.js";
@@ -90,6 +91,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(maintenance)return engineJSON(await inventoryProjectOrphans(db,env.PHOTOS,owner.id,url.searchParams));
   if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await projectDirectory(db,owner.id)});}
   const projectId=path[0];
+  if(method==="GET"&&path.length===2&&path[1]==="state"&&url.searchParams.has("workOrderItem"))return engineJSON(await workOrderContext(db,owner.id,projectId,url.searchParams.get("workOrderItem")));
   if(importing){if(await deletionJob(db,projectId))throw new ProjectNotFound("This project ID was permanently deleted. Restore a backup as a new project instead.");return engineJSON(await restoreProject(request,env,owner,projectId,{asCopy:path[1]==="import-copy"}));}
   let input;
   if(body){

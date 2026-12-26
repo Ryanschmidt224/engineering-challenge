@@ -1,3 +1,4 @@
+import { handleProductionReset } from "./production-reset.js";
 // Exact API dispatch is declared once, independent of source formatting.
 import { handleAutomaticSiteBackups } from "./automatic-site-backups.js";
 import { handleAutomaticBackupStatus } from "./automatic-backup-status.js";
@@ -17,6 +18,7 @@ import { handleLessons, handleLessonPhoto } from "./lessons-learned.js";
 import { auth } from "./auth.js";
 
 export const apiRoutes = [
+  ["/api/production-reset", handleProductionReset],
   ["/api/automatic-site-backups", handleAutomaticSiteBackups],
   ["/api/backup-status", handleAutomaticBackupStatus],
   ["/api/site-data-backup", handleSiteDataBackup],

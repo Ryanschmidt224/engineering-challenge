@@ -581,18 +581,19 @@
   font-size: 0.88rem;
   border-bottom: 1px solid var(--mfg-line);
 }
-.mfg-scoped-note label {
+.mfg-scoped-note label,
+.mfg-operation-note label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   font-weight: 600;
 }
 .mfg-scoped-note small,
-.mfg-scoped-note svg {
+.mfg-scoped-note svg,
+.mfg-operation-note svg {
   color: var(--color-text-muted);
 }
-.mfg-scoped-note textarea,
-.mfg-operation-note textarea {
+.mfg-scoped-note textarea {
   field-sizing: content;
   resize: vertical;
   max-height: 12rem;
@@ -601,8 +602,33 @@
 .mfg-operation-note .mfg-read-cell {
   white-space: pre-wrap;
 }
-.mfg-operation-note .mfg-cell {
-  padding-block: 0.15rem;
+.mfg-operation-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-start: 0.75rem;
+}
+.mfg-operation-note {
+  flex: 1 1 17rem;
+  min-width: 0;
+  max-width: 28rem;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.mfg-operation-note label {
+  padding: 0.4rem 0.55rem;
+  background: var(--color-header);
+  font-size: 0.88rem;
+}
+.mfg-operation-notes .mfg-operation-note .mfg-cell {
+  padding: 0.6rem;
+  max-height: 9rem;
+  overflow: auto;
+}
+.mfg-operation-note textarea {
+  resize: none;
 }
 [data-section="manufacturing"] .mfg-operation-note textarea:disabled {
   background: var(--color-surface-raised);

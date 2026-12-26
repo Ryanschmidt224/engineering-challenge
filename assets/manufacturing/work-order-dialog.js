@@ -505,10 +505,13 @@ export function openWorkOrder({
     }
     return false;
   }
-  function dismiss() {
+  function dispose() {
     observer.disconnect();
     autosave.stop();
     dialog.remove();
+  }
+  function dismiss() {
+    dispose();
     onClose();
   }
   function close() {
@@ -524,6 +527,14 @@ export function openWorkOrder({
   }
   async function choose(id, tab) {
     if (!(await flushEdits()) || !canLeave()) return;
+    // Only the Purchase order tab needs vendor and compatible line choices.
+    if (tab === purchase && !state.projectRevision) {
+      try {
+        await update(null);
+      } catch {
+        return; // update reports the error without discarding the current tab.
+      }
+    }
     selected = id;
     page = tab;
     draw();
@@ -1175,5 +1186,10 @@ export function openWorkOrder({
   return {
     id: workOrderId,
     close,
+    async leave() {
+      if (!(await flushEdits()) || !canLeave()) return false;
+      dispose();
+      return true;
+    },
   };
 }

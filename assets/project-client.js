@@ -48,11 +48,16 @@ export function createProjectClient({ fetcher = fetch } = {}) {
       ? state
       : null;
   }
-  async function load(projectId, { revalidate = false } = {}) {
+  async function load(projectId, { revalidate = false, workOrderItem } = {}) {
     const sequence = ++loadSequence,
-      cached = revalidate && cachedProject(projectId),
+      cached = !workOrderItem && revalidate && cachedProject(projectId),
       result = await request(
-        "/" + projectId + "/state",
+        "/" +
+          projectId +
+          "/state" +
+          (workOrderItem
+            ? "?workOrderItem=" + encodeURIComponent(workOrderItem)
+            : ""),
         cached
           ? {
               headers: {
@@ -70,7 +75,7 @@ export function createProjectClient({ fetcher = fetch } = {}) {
     if (result.unchanged) return cached;
     if (sequence === loadSequence) {
       state = result;
-      loadedRevision = result.project.revision;
+      loadedRevision = workOrderItem ? null : result.project.revision;
     }
     return result;
   }

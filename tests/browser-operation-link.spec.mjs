@@ -271,22 +271,27 @@ test("Operation Notes follow the part and collapsed WO notes stay with one opera
   const job = view.locator(".wo-dialog-host");
   const operations = job.locator('[aria-label="Operations"]');
   const picker = job.getByRole("combobox", { name: "Work order", exact: true });
-  const notes = (root, name = "Notes") =>
+  const notes = (root, name = "Part operation notes") =>
     root.getByRole("textbox", { name, exact: true });
   const row = (root, title) =>
     root.getByRole("button", { name: title, exact: true });
   const mill = "Operation 1, Mill";
   const inspect = "Operation 2, Inspect";
   const millRow = operations.locator(".mfg-chain-row").first();
-  const wo = notes(operations, "WO notes");
+  const wo = notes(operations, "Work order operation notes");
 
   // A shared note added after release must reach both existing jobs.
   await page.goto(f.orderUrl(first.workOrderId));
   await row(job, "Close work order").click();
   await expect(page).toHaveURL(f.setupUrl);
   await row(setup, mill).click();
-  await expect(notes(setup, "WO notes")).toBeDisabled();
-  await expect(notes(setup, "WO notes")).toHaveValue("");
+  const headings = (scope) => scope.locator(".mfg-operation-note label");
+  await expect(headings(setup)).toHaveText([
+    "Part operation notes",
+    "Work order operation notes",
+  ]);
+  await expect(notes(setup, "Work order operation notes")).toBeDisabled();
+  await expect(notes(setup, "Work order operation notes")).toHaveValue("");
   await notes(setup).fill("Use soft jaws");
   await row(setup, inspect).click();
   await expect(notes(setup)).toHaveValue("");
@@ -302,6 +307,11 @@ test("Operation Notes follow the part and collapsed WO notes stay with one opera
   await row(view, "Open WO-1001").click();
   await expect(notes(operations)).toHaveValue("Use soft jaws");
   await expect(notes(operations)).not.toBeEditable();
+  await expect(headings(operations)).toHaveText([
+    "Work order operation notes",
+    "Part operation notes",
+  ]);
+  await expect(wo).toBeEditable();
   await expect(wo).toHaveValue("");
   await wo.fill("Use fixture 17");
   await row(operations, mill).click();
@@ -355,7 +365,7 @@ test("Work order details and operation notes save in sequence before completion"
   const first = await f.release();
   await page.goto(f.orderUrl(first.workOrderId));
   const job = page.getByRole("region", { name: "Work order WO-1001" });
-  const wo = job.getByLabel("WO notes", { exact: true });
+  const wo = job.getByLabel("Work order operation notes", { exact: true });
   const order = job.getByLabel("Work order notes", { exact: true });
   const mill = job.getByRole("checkbox", { name: "Mill complete" });
   const millRow = job.getByRole("button", { name: "Operation 1, Mill" });

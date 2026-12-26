@@ -1,5 +1,4 @@
 import { photosFor, galleryEntries } from "../project-media.js";
-import { createProjectClient } from "../project-client.js";
 import { initProjectSignin } from "../project-signin.js";
 import { changeInventory, getWorkflow } from "../inventory-client.js";
 import { node } from "../workshop-ui.js";
@@ -8,9 +7,7 @@ import { partHref, placementHref } from "../part-links.js";
 import { openWorkOrder } from "./work-order-dialog.js";
 import { orderStatus } from "./job-status.js";
 
-// Load live part notes and purchasing choices only when an order is opened.
-// All writes, revisions and completion checks use the regular order editor.
-export async function openQueueEditor(host, context, job, view) {
+export function openQueueEditor(host, context, job, view, client, state) {
   if (!host.isConnected) return;
   const url = new URL(location.href);
   const query = url.searchParams;
@@ -35,18 +32,9 @@ export async function openQueueEditor(host, context, job, view) {
   region.dataset.section = "manufacturing";
   const editor = node("div", "", "wo-dialog-host");
   region.append(editor);
-  host.append(actions, region);
-  editor.textContent = "Loading " + job.number + "…";
-  const client = createProjectClient();
-  const purchasing =
-    context.features.purchasing &&
-    job.operations.some((op) => op.source === "outside");
+  host.replaceChildren(actions, region);
+  const project = client.state;
   const load = () => getWorkflow(job.projectId);
-  const [project, state] = await Promise.all([
-    client.load(job.projectId),
-    purchasing ? load() : context.state,
-  ]);
-  if (!host.isConnected) return;
   if (target && !original) {
     const placement = project.occurrences?.find(
       (row) =>
@@ -64,7 +52,11 @@ export async function openQueueEditor(host, context, job, view) {
   }
   const order = state.workOrders.find((row) => row.id === job.id);
   const item = project.items.find((row) => row.id === job.itemId);
-  if (!order || !item) {
+  if (
+    !item ||
+    order?.projectId !== job.projectId ||
+    order.itemId !== job.itemId
+  ) {
     editor.replaceChildren();
     throw Error(
       "This work order has changed. Refresh to check the latest records.",
@@ -111,13 +103,7 @@ export async function openQueueEditor(host, context, job, view) {
     photo.setAttribute("aria-label", "Enlarge part photo");
     photo.onclick = () => window.BSPhotoViewer.open(image);
   }
-  if (pinned)
-    createProjectClient()
-      .load(pinned.source_project_id)
-      .then((src) => displayPhoto(src, pinned.source_item_id))
-      .catch(() => {
-        photo.textContent = "Part photo unavailable";
-      });
+  if (pinned) displayPhoto(project.sourceGallery, pinned.source_item_id);
   else displayPhoto(project, item.id);
   const ctx = {
     photo,
@@ -138,6 +124,11 @@ export async function openQueueEditor(host, context, job, view) {
   }
   const leave = (href) => {
     window.removeEventListener("beforeunload", guard);
+    if (context.fromQueue && href === back.href && !target) {
+      delete host.leave;
+      history.back();
+      return;
+    }
     location.replace(href);
   };
   const viewer = openWorkOrder({
@@ -160,7 +151,7 @@ export async function openQueueEditor(host, context, job, view) {
     refresh: load,
     async change(command, snapshot) {
       const saved = await changeInventory(snapshot, command);
-      if (!purchasing) return saved;
+      if (!snapshot.projectRevision) return saved;
       try {
         const latest = await load();
         return { ...saved, ...latest, savedRevision: saved.revision };
@@ -178,6 +169,11 @@ export async function openQueueEditor(host, context, job, view) {
     },
     onClose: () => leave(back.href),
   });
+  host.leave = async () => {
+    if (!(await viewer.leave())) return false;
+    window.removeEventListener("beforeunload", guard);
+    return true;
+  };
   window.addEventListener("beforeunload", guard);
   back.onclick = (event) => {
     if (
