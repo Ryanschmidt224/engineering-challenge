@@ -3,8 +3,8 @@ import { assemblyLink } from "./manufacturing/assembly-fields.js";
 import { canAssignOwner } from "./item-owners.js";
 import { shopSelection } from "./shop-selection.js";
 import { node } from "./workshop-ui.js";
-import { orderPath, orderViews, taskViews, workPath } from "./work-tabs.js";
-import { manufacturingHref, partHref } from "./part-links.js";
+import { orderPath, orderViews, workPath } from "./work-tabs.js";
+import { partHref, queueOrderHref } from "./part-links.js";
 import { setupInstructions } from "./manufacturing/setup-instructions.js";
 import { designLabel, reviewLink } from "./manufacturing/job-design.js";
 import {
@@ -13,7 +13,10 @@ import {
   queued,
   routedTo,
 } from "./manufacturing/departments.js";
-import { operationStatus, resolveEntry } from "./manufacturing/workflow.js";
+import { drawOrders } from "./work-order-directory.js";
+import { jobRow } from "./manufacturing/job-status.js";
+import { materialPosition } from "./work-order-stock.js";
+import { resolveEntry } from "./manufacturing/workflow.js";
 import { linkedOrder } from "./manufacturing/route-po-model.js";
 import { requestResult } from "./request-result.js";
 import { sameStockSource } from "./inventory-client.js";
@@ -24,9 +27,6 @@ const qty = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const amount = (count, unit = "pcs") => qty.format(count) + " " + unit;
 const title = (...labels) => labels.filter(Boolean).join(" · ");
 const stockLabel = (item) => title(item.sku, item.name, item.location);
-const unreserved = (m) =>
-  Math.round((m.required - m.consumed - m.reserved) * 10000) / 10000;
-
 function link(label, href) {
   const a = node("a", label);
   a.href = href;
@@ -46,7 +46,16 @@ function fact(label, value) {
 // refresh. A link from Orders always takes precedence over a prior filter.
 function remember(view, target, id) {
   const url = new URL(location.href);
-  for (const key of ["job", "make", "setup", "shop", "build"])
+  for (const key of [
+    "job",
+    "make",
+    "setup",
+    "shop",
+    "build",
+    "run",
+    "materials",
+    "operation",
+  ])
     url.searchParams.delete(key);
   if (target && id) url.searchParams.set(target, id);
   else if (view !== "open") url.searchParams.set("shop", view);
@@ -87,7 +96,10 @@ export function renderManufacturing(host, context) {
   toolbar.append(tabs);
   root.append(toolbar, body);
   host.replaceChildren(root);
-  const taskLinks = new Map();
+  const engineering = link("Engineering", workPath("admin"));
+  const otherWork = link("Other shop work", workPath("tasks"));
+  otherWork.title =
+    "Open department tasks, batches and work started before work orders";
   let clearPart;
   function syncLinks() {
     const rows = assigned.matches();
@@ -103,15 +115,13 @@ export function renderManufacturing(host, context) {
     }
     const person = assigned.control?.value || "all";
     const all = person.startsWith("department:") || person.startsWith("name:");
-    for (const [key, tab] of taskLinks) {
-      const tasks = key === "tasks";
-      const rest = tasks ? { view: "tasks", ...(partId && { partId }) } : {};
-      tab.href = workPath(
-        tasks ? "tasks" : "admin",
-        all ? "all" : person,
-        rest,
-      );
-    }
+    const scope = all ? "all" : person;
+    engineering.href = workPath("admin", scope);
+    otherWork.href = workPath("tasks", scope, {
+      view: "tasks",
+      other: "1",
+      ...(partId && { partId }),
+    });
   }
   function show(view) {
     for (const [key, tab] of views) {
@@ -119,10 +129,27 @@ export function renderManufacturing(host, context) {
       else tab.removeAttribute("aria-current");
     }
     body.replaceChildren();
-    if (view === "setup") void drawSetup(body, context);
-    else if (view === "trace") drawTraceability(body, context);
+    if (view === "setup") {
+      body.append(link("Back to Parts", "/items.html"));
+      const content = node("div", "", "shop-body");
+      body.append(content);
+      void drawSetup(content, context);
+    } else if (view === "trace") drawTraceability(body, context);
     else if (view === "plan") drawPlan(body, context, plan, pending, show);
-    else {
+    else if (selected && query.has("run")) {
+      const workspace = node("div", "", "shop-workspace");
+      body.append(workspace);
+      import("./manufacturing/queue-editor.js")
+        .then(({ openQueueEditor }) =>
+          openQueueEditor(workspace, context, selected, view),
+        )
+        .catch((error) => {
+          if (workspace.isConnected) {
+            workspace.querySelector(".wo-dialog-host")?.replaceChildren();
+            context.showError(error);
+          }
+        });
+    } else {
       if (partId) {
         const part = jobs[0]?.job;
         const scope = node("div", "", "shop-actions");
@@ -136,21 +163,37 @@ export function renderManufacturing(host, context) {
         );
         body.append(scope);
       }
-      drawOrders(body, context, view, assigned, jobs, () => {
-        syncLinks();
-        if (clearPart) clearPart.href = orderPath(view, assigned.person);
-        history.replaceState(history.state, "", views.get(view).href);
-      });
+      drawOrders(
+        body,
+        context,
+        view,
+        assigned,
+        jobs,
+        () => {
+          syncLinks();
+          if (clearPart) clearPart.href = orderPath(view, assigned.person);
+          history.replaceState(history.state, "", views.get(view).href);
+        },
+        { jobDetail, remember, selectInSetup },
+      );
+      if (view === "open") {
+        const actions = node("div", "", "shop-actions");
+        actions.append(otherWork);
+        body.append(actions);
+      }
     }
   }
-  for (const [key, label] of [
-    ...orderViews(features),
-    ...(features.inventory ? [["trace", "Traceability"]] : []),
-  ]) {
+  for (const [key, label] of orderViews(features)) {
     const tab = node("a", label);
     tab.dataset.view = key;
     tab.onclick = (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      if (
+        query.has("run") ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
         return;
       event.preventDefault();
       history.replaceState(history.state, "", tab.href);
@@ -161,14 +204,9 @@ export function renderManufacturing(host, context) {
     if (["open", "done", "plan"].includes(key))
       tab.append(node("span", "", "shop-count"));
     views.set(key, tab);
-    if (key === "trace") toolbar.append(tab);
-    else tabs.append(tab);
-  }
-  for (const [key, label] of taskViews()) {
-    const tab = node("a", label);
-    taskLinks.set(key, tab);
     tabs.append(tab);
   }
+  tabs.append(engineering);
   syncLinks();
   const view = query.has("job")
     ? jobs.some((row) => row.job === selected && row.closed)
@@ -179,90 +217,13 @@ export function renderManufacturing(host, context) {
       : query.has("setup")
         ? "setup"
         : query.get("shop");
-  show(views.has(view) ? view : "open");
-}
-
-function jobRow(job, state, features) {
-  const op =
-    job.operations.find((o) => o.progress?.stage !== "completed") ||
-    job.operations.at(-1);
-  const person = resolveEntry(state.team.people, op.assigneeId, op.assignee);
-  const row = {
-    job,
-    op,
-    person,
-    assignee: person?.name || op.assignee || routedTo(op),
-    stockPaused:
-      !features.inventory && !!(job.stockId || job.materials?.length),
-  };
-  if (job.completedAt || job.cancelledAt || job.scrappedAt)
-    return {
-      ...row,
-      closed: true,
-      status: job.scrappedAt
-        ? "Scrapped"
-        : job.cancelledAt
-          ? "Cancelled"
-          : "Completed",
-    };
-  const waiting = (status, reason) => ({
-    ...row,
-    group: "Waiting",
-    status,
-    reason,
-  });
-  if (op.reviewHold || job.reviewHold)
-    return waiting("Revision hold", op.reviewHold || job.reviewHold);
-  if (row.stockPaused)
-    return waiting(
-      "Paused",
-      "Enable Inventory to continue this stock-linked work order.",
-    );
-  if (job.materials?.some((m) => unreserved(m) > 0))
-    return waiting(
-      "Needs material",
-      "Reserve or issue the remaining material on this order.",
-    );
-  if (op.source === "outside") {
-    const po = linkedOrder(state.orders, { ...job, opId: op.id });
-    const line = po?.lines.find((l) => l.opId === op.id);
-    if (
-      (line && line.received < line.quantity) ||
-      (features.purchasing && op.progress?.stage === "ordered")
-    )
-      return !features.purchasing
-        ? waiting("Paused", "Enable Purchasing to finish this linked order.")
-        : waiting(
-            po?.status === "draft"
-              ? "Draft purchase order"
-              : "Awaiting receipt",
-            "Complete the outside order and record the receipt.",
-          );
-    const vendor = resolveEntry(state.team.vendors, op.vendorId, op.vendor);
-    if (
-      features.purchasing &&
-      (!op.vendor?.trim() ||
-        (op.vendorId && !vendor) ||
-        (!op.progress && vendor?.archived))
-    )
-      return waiting(
-        "Needs vendor",
-        "Assign an active vendor to this operation.",
-      );
-  }
-  if (features.team && (!person || person.archived) && !queued(op))
-    return waiting(
-      "Needs assignment",
-      "Assign this operation to a person or department.",
-    );
-  return {
-    ...row,
-    group: "Ready",
-    status:
-      features.team && queued(op)
-        ? "Ready to claim"
-        : operationStatus(job.operations, op).label,
-  };
+  show(
+    views.has(view) ||
+      view === "setup" ||
+      (features.inventory && view === "trace")
+      ? view
+      : "open",
+  );
 }
 
 function jobDetail(
@@ -271,10 +232,9 @@ function jobDetail(
 ) {
   const { state, openStock, features } = context;
   const panel = node("div", "", "shop-detail");
-  const work = manufacturingHref({ ...job, workOrderId: job.id, opId: op.id });
   const stock = (id) => state.items.find((s) => s.id === id);
   const summary = node("div", "", "shop-actions");
-  const current = link("Open work order", work);
+  const current = link("Open work order", queueOrderHref(job.id));
   current.className = "ui-button ui-button--primary";
   summary.append(
     node("strong", title(job.number, amount(job.quantity, job.unit), status)),
@@ -298,7 +258,13 @@ function jobDetail(
     })
     .join(" → ");
   panel.append(
-    fact("Part", title(job.partNumber, job.partName, designLabel(job))),
+    fact(
+      "Part",
+      link(
+        title(job.partNumber, job.partName, designLabel(job)),
+        partHref(job, { details: true }),
+      ),
+    ),
     fact("Route", route),
   );
   if (job.notes) panel.append(fact("Work order notes", job.notes));
@@ -325,11 +291,9 @@ function jobDetail(
     );
     const material = node("div", "", "shop-actions");
     material.append(
-      closed
-        ? detail
-        : link(detail, work + "&materials=" + encodeURIComponent(m.stockId)),
+      closed ? detail : link(detail, queueOrderHref(job.id, m.stockId)),
     );
-    const quantity = unreserved(m);
+    const quantity = materialPosition(m).unreserved;
     if (!closed && !op.reviewHold && item && quantity > 0) {
       if (item.available >= quantity)
         material.append(
@@ -402,13 +366,39 @@ function jobDetail(
           : person
             ? "View " + person.name + "’s task"
             : "View department task",
-        workPath("tasks", features.team ? person?.id : null, {
-          workOrder: job.id,
-          operation: op.id,
-        }),
+        workPath(
+          "tasks",
+          features.team
+            ? person?.id ||
+                (inDepartment(
+                  state.team.people.find(
+                    (p) => p.id === state.team.ownerPersonId,
+                  ),
+                  op.department,
+                )
+                  ? state.team.ownerPersonId
+                  : null)
+            : null,
+          {
+            workOrder: job.id,
+            operation: op.id,
+          },
+        ),
       ),
     );
   if (features.inventory && job.assembly) actions.append(assemblyLink(job));
+  if (job.partId) {
+    actions.append(link("Part setup", partHref(job) + "&show=manufacturing"));
+    if (features.inventory || features.team)
+      actions.append(
+        link(
+          "Release settings",
+          "/inventory.html?setup=" +
+            encodeURIComponent(job.partId) +
+            "#manufacturing",
+        ),
+      );
+  }
   if (!closed && op.reviewHold && !job.revisionHold?.blocked)
     actions.append(reviewLink(job, op.sourceOpId || op.id, "Review revision"));
   if (destination)
@@ -493,154 +483,6 @@ function assignmentFilter(rows, team, query, selected) {
   };
 }
 
-function drawOrders(host, context, view, assigned, jobs, change) {
-  const rows = () =>
-    assigned.matches().filter((row) => !!row.closed === (view === "done"));
-  const { team } = context.features;
-  const selected = new URLSearchParams(location.search).get("job");
-  let detail,
-    active = selected,
-    stage = "All";
-  const toolbar = node("div", "", "shop-actions");
-  const list = node("div", "", "shop-list");
-  const footer = node("div", "", "shop-footer");
-  const count = node("span");
-  count.setAttribute("role", "status");
-  footer.append(count, node("span", "Select an order for details"));
-  if (assigned.control) {
-    toolbar.append(assigned.control);
-    assigned.control.onchange = () => {
-      change();
-      reset();
-    };
-  }
-  const reset = () => {
-    detail?.remove();
-    active = null;
-    remember(view);
-    render();
-  };
-  const buttons = new Map();
-  if (view === "open")
-    for (const label of ["All", "Ready", "Waiting"]) {
-      const b = button(
-        label,
-        () => {
-          stage = label;
-          reset();
-        },
-        { small: true },
-      );
-      toolbar.append(b);
-      buttons.set(label, b);
-    }
-  const orders = node("div", "", "shop-sheet");
-  orders.append(list, footer);
-  host.append(toolbar, orders);
-  const bulk =
-    team && view === "open" && jobs.some((row) => !row.closed && row.job.partId)
-      ? shopSelection(toolbar, context, orders)
-      : null;
-  if (team && view === "open" && !bulk) toolbar.append(selectInSetup());
-  if (selected && !rows().some(({ job }) => job.id === selected))
-    toolbar.before(node("p", "This work order is unavailable."));
-  function render() {
-    const filtered = rows();
-    const byStage = (label) =>
-      label === "All"
-        ? filtered
-        : filtered.filter((row) => row.group === label);
-    for (const [label, b] of buttons) {
-      b.textContent = label + " " + byStage(label).length;
-      b.setAttribute("aria-pressed", String(stage === label));
-    }
-    const visible = byStage(stage);
-    bulk?.(
-      visible.map(({ job }) => ({
-        partId: job.partId,
-        part_number: job.partNumber,
-        name: job.partName,
-      })),
-    );
-    footer.hidden = !visible.length;
-    count.textContent =
-      visible.length + (visible.length === 1 ? " work order" : " work orders");
-    const heading = node("div", "", "shop-grid");
-    for (const field of [
-      "Work order",
-      "Part",
-      "Qty",
-      "Operation",
-      ...(team ? ["Assigned to"] : []),
-      "Status",
-    ])
-      heading.append(node("span", field));
-    list.replaceChildren(heading);
-    if (!visible.length)
-      list.append(
-        node(
-          "div",
-          assigned.control?.value && !filtered.length
-            ? "No orders for this assignment. Choose Everyone to see all assignments."
-            : filtered.length
-              ? "No matching work orders."
-              : view === "open"
-                ? "No open work orders."
-                : "No closed work orders.",
-          "shop-empty",
-        ),
-      );
-    let prev;
-    for (const row of visible) {
-      const { job, op, assignee, status, group } = row;
-      const toggle = node("button", "", "shop-grid");
-      toggle.type = "button";
-      const part = node("strong", job.partNumber || job.partName);
-      part.append(node("small", " " + designLabel(job)));
-      const badge = node("span", status, "shop-status");
-      if (group) badge.dataset.group = group;
-      const operation = node("span", op.title);
-      if (op.note)
-        operation.append(node("small", "WO notes · " + op.note, "shop-note"));
-      toggle.append(
-        node("span", job.number),
-        part,
-        node(
-          "span",
-          job.unit === "pcs"
-            ? qty.format(job.quantity)
-            : amount(job.quantity, job.unit),
-        ),
-        operation,
-        ...(team ? [node("span", assignee)] : []),
-        badge,
-      );
-      const open = (value) => {
-        toggle.setAttribute("aria-expanded", String(value));
-        if (value) {
-          prev = toggle;
-          detail = jobDetail(row, context);
-          // Keep long queues visible alongside the selected job on a wide screen.
-          if (matchMedia("(min-width: 1100px)").matches) list.after(detail);
-          else toggle.after(detail);
-        }
-      };
-      toggle.onclick = () => {
-        const next = active !== job.id;
-        detail?.remove();
-        prev?.setAttribute("aria-expanded", "false");
-        active = next ? job.id : null;
-        remember(view, "job", active);
-        open(next);
-      };
-      list.append(toggle);
-      open(active === job.id);
-    }
-    prev?.scrollIntoView({ block: "nearest" });
-  }
-  render();
-}
-
 async function save(context, command, success) {
   try {
     const updated = await context.save(command);
@@ -663,10 +505,7 @@ async function save(context, command, success) {
 }
 
 function selectInSetup() {
-  return link(
-    "Assign owners in Setup",
-    "/inventory.html?shop=setup#manufacturing",
-  );
+  return link("Assign owners in Parts", "/items.html");
 }
 function drawPlan(host, context, plan, pending, show) {
   const id = new URLSearchParams(location.search).get("make");

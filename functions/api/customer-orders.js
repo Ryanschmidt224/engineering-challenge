@@ -1,10 +1,13 @@
 // A customer/internal order is demand for a single stock record. The inventory
 // ledger owns authorization, revision checks, deduplication and atomic writes.
-import { buildStockTotals } from "../../assets/work-order-stock.js";
+import {
+  units,
+  scale,
+  buildStockTotals,
+} from "../../assets/work-order-stock.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
 import { adjust } from "./inventory-model.js";
 
-const units = (n) => Math.round(n * 10000);
 function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
@@ -24,7 +27,7 @@ function amount(input, unit) {
     !Number.isFinite(input) ||
     input <= 0 ||
     input > 1e9 ||
-    units(input) / 10000 !== input
+    units(input) / scale !== input
   )
     fail("Enter a positive quantity with up to four decimal places.");
   if (key(unit) === "pcs" && !Number.isInteger(input))
@@ -115,7 +118,7 @@ function fulfill(state, order, command, team, now) {
     customerOrderId: order.id,
     location: bin.location,
   });
-  order.fulfilled = (units(order.fulfilled) + units(quantity)) / 10000;
+  order.fulfilled = (units(order.fulfilled) + units(quantity)) / scale;
   return {
     kind: internal ? "issue" : "ship",
     quantity,
@@ -139,7 +142,7 @@ export function changeCustomerOrder(state, command, team, now) {
   if (open <= 0) fail("This order is already closed.", 409);
   let event;
   if (command.action === "cancelCustomerOrder") {
-    order.cancelled = open / 10000;
+    order.cancelled = open / scale;
     order.cancelledAt = now;
     event = { kind: "cancel", quantity: order.cancelled };
   } else if (command.action === "fulfillCustomerOrder") {

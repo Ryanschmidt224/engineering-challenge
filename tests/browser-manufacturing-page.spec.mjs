@@ -115,15 +115,11 @@ test("Work Orders defaults to Open and keeps bookmarked views and traceability a
     /^To Make\s*\d+$/,
     /^Open\s*\d+$/,
     /^Completed\s*\d+$/,
-    "Setup",
-    "Operations",
     "Engineering",
   ]);
   const current = tabs.locator('[aria-current="page"]');
   await expect(current).toHaveText(/^Open/);
-  await expect(
-    shop.getByRole("link", { name: "Traceability" }),
-  ).toHaveAttribute("href", "/inventory.html?shop=trace#manufacturing");
+  await expect(shop.getByRole("link", { name: "Traceability" })).toHaveCount(0);
   await tabs.getByRole("link", { name: /^Completed/ }).click();
   await expect(page).toHaveURL("/inventory.html?shop=done#manufacturing");
   await page.reload();
@@ -170,9 +166,9 @@ test("Work Orders shows live ready and waiting operations and opens each job’s
       "person=" + ready.operations[0].assigneeId + ".*workOrder=" + ready.id,
     ),
   );
-  await expect(shop.getByRole("button", { name: /WO-1002/ })).toContainText(
-    "Needs material",
-  );
+  await expect(
+    shop.locator(".shop-job").filter({ hasText: "WO-1002" }),
+  ).toContainText("Needs material");
   await expect(shop.getByRole("button", { name: /WO-1003/ })).toHaveCount(0);
   await button(shop, "View setup").click();
   await expect(button(shop, "Detailed")).toBeVisible();
@@ -184,9 +180,9 @@ test("Work Orders shows live ready and waiting operations and opens each job’s
     shop.getByRole("link", { name: /Aluminum bar/ }),
   ).toHaveAttribute("href", new RegExp("materials=" + stockId));
   await button(shop, "Reserve 3 ft").click();
-  await expect(shop.getByRole("button", { name: /WO-1002/ })).toContainText(
-    "Ready",
-  );
+  await expect(
+    shop.locator(".shop-job").filter({ hasText: "WO-1002" }),
+  ).toContainText("Ready");
   await expect(shop).toContainText("3 reserved");
   await shop.getByRole("link", { name: /Completed/ }).click();
   await shop.getByRole("button", { name: /WO-1003/ }).click();
@@ -233,7 +229,7 @@ test("Assigned to separates people, department queues and unassigned work", asyn
   await page.goto("/inventory.html#manufacturing");
   const shop = page.locator(".shop-page");
   const filter = shop.getByRole("combobox", { name: "Assigned to" });
-  const orders = shop.locator("button.shop-grid");
+  const orders = shop.locator(".shop-job");
   await expect(shop.getByLabel("Department", { exact: true })).toHaveCount(0);
   await expect(filter).toHaveValue(direct.operations[0].assigneeId);
   await expect(orders).toHaveCount(1);
@@ -411,7 +407,8 @@ test("To make preserves manual review and automatically releases to the manufact
   await shop.getByRole("button", { name: /WO-1001/ }).click();
   await expect(shop).toContainText("View Wes’s task");
   await expect(shop).toContainText("6 reserved");
-  await shop.getByRole("link", { name: "Setup" }).click();
+  await expect(shop.locator(".shop-detail")).toContainText("Issue material");
+  await shop.getByRole("link", { name: "Release settings" }).click();
   await expect(shop.getByLabel("Setup revision")).toHaveValue("release");
   await expect(button(shop, "Checklist")).toBeVisible();
   expect((await f.inventory()).workOrders).toHaveLength(1);
@@ -455,7 +452,7 @@ test("Parts counts open orders across assignees and links to the exact part", as
   await page.locator("#items-columns-done").click();
   await expect(list.locator('[data-field="openOrders"] a')).toHaveText("2");
   await count.click();
-  const rows = page.locator("button.shop-grid");
+  const rows = page.locator(".shop-job");
   await expect(page.getByLabel("Assigned to")).toHaveValue("");
   await expect(rows).toHaveCount(2);
   for (const job of [first, second])
@@ -469,7 +466,7 @@ test("Parts counts open orders across assignees and links to the exact part", as
   ).toBeVisible();
   await page.goto("/inventory.html?job=" + second.id + "#manufacturing");
   await expect(
-    page.locator("button.shop-grid[aria-expanded=true]"),
+    page.locator(".shop-job:has(button[aria-expanded=true])"),
   ).toContainText(second.number);
   await expect(page.getByLabel("Assigned to")).toHaveValue("");
   expect(f.errors).toEqual([]);
@@ -510,7 +507,7 @@ test("Default assignment follows the account's directory ID and unclaimed depart
     });
   }
   await page.goto("/inventory.html#manufacturing");
-  const rows = page.locator("button.shop-grid");
+  const rows = page.locator(".shop-job");
   await expect(page.getByLabel("Assigned to")).toHaveValue(wes.id);
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText(queued.number);
@@ -518,7 +515,8 @@ test("Default assignment follows the account's directory ID and unclaimed depart
     name: "Work Orders",
     exact: true,
   });
-  await nav.getByRole("link", { name: "Operations" }).click();
+  await rows.first().getByRole("button").click();
+  await page.getByRole("link", { name: "View department task" }).click();
   await expect(page.locator("li.tasks-row")).toHaveCount(1);
   await expect(page.locator("li.tasks-row")).toContainText(queued.number);
   await nav.getByRole("link", { name: "Open", exact: true }).click();
@@ -526,5 +524,260 @@ test("Default assignment follows the account's directory ID and unclaimed depart
   await page.getByLabel("Assigned to").selectOption({ label: "Everyone" });
   await expect(rows).toHaveCount(2);
   await expect(page.locator(".shop-page")).toContainText(direct.number);
+  expect(f.errors).toEqual([]);
+});
+
+test("Work order fields resize, move and follow the account without carrying over search or assignment", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const first = await f.release(2);
+  await f.release(4);
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.goto("/inventory.html#manufacturing");
+  const list = page.locator(".shop-list");
+  const rows = list.locator(".shop-job");
+  await expect(rows).toHaveCount(2);
+  const search = page.getByRole("searchbox", { name: "Search work orders" });
+  await search.fill(first.number);
+  await expect(rows).toHaveCount(1);
+  await button(page, "Columns").click();
+  await page.getByRole("checkbox", { name: "Part name", exact: true }).check();
+  await button(page, "Done").click();
+  await expect(rows).toContainText("End plate");
+  await button(list, "Part").press("Alt+ArrowLeft");
+  await expect(list.locator("thead th").first()).toHaveAttribute(
+    "data-field",
+    "part",
+  );
+  const resize = list.getByRole("separator", { name: "Resize Part column" });
+  const initial = Number(await resize.getAttribute("aria-valuenow"));
+  await resize.press("ArrowRight");
+  await expect(resize).toHaveAttribute("aria-valuenow", String(initial + 16));
+  await page.getByRole("checkbox", { name: "Thumbnails" }).check();
+  await expect(rows.locator(".project-row-photo")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Preview pane" }).check();
+  await expect(
+    page.getByRole("complementary", { name: "Work orders preview" }),
+  ).toContainText(first.number);
+  const endpoint = "/api/project-engine/directory-layout?directory=";
+  await expect
+    .poll(async () => (await f.read(endpoint + "work-orders")).layout)
+    .toMatchObject({
+      preview: true,
+      thumbnails: true,
+      columns: {
+        widths: { part: initial + 16 },
+        visible: expect.arrayContaining(["description"]),
+      },
+    });
+  const saved = await f.read(endpoint + "work-orders");
+  expect(saved.layout.columns.order[0]).toBe("part");
+  expect(JSON.stringify(saved.layout)).not.toContain(first.number);
+  expect((await f.read(endpoint + "orders")).layout).toBeNull();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(search).toHaveValue("");
+  await expect(resize).toHaveAttribute("aria-valuenow", String(initial + 16));
+  await expect(list.locator("thead th").first()).toHaveAttribute(
+    "data-field",
+    "part",
+  );
+  await rows.first().getByRole("button").press("Enter");
+  await expect(page.locator(".shop-detail")).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 790 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  expect(f.errors).toEqual([]);
+});
+
+test("Orders share directory controls and retain entered quantities without changing stock", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  for (const reference of ["S-15", "S-101"])
+    await f.post({
+      action: "recordCustomerOrder",
+      source: "customer",
+      name: "Metalworks",
+      reference,
+      stockId: f.stockId,
+      quantity: 3,
+    });
+  const before = await f.inventory();
+  await page.goto("/inventory.html#customer-orders");
+  const rows = page.locator(".customer-entry");
+  await expect(rows).toHaveCount(2);
+  const row = rows.filter({ hasText: "S-15" });
+  await row.locator("summary").click();
+  const quantity = row.getByLabel("Ship qty", { exact: true });
+  await quantity.fill("1");
+  await button(page, "Columns").click();
+  await page.getByRole("checkbox", { name: "Unit", exact: true }).check();
+  await button(page, "Done").click();
+  await expect(quantity).toHaveValue("1");
+  await expect(row.locator("summary")).toContainText("ft");
+  await button(page, "Reference").click();
+  await expect(rows.first()).toContainText("S-15");
+  await page.getByRole("checkbox", { name: "Group by status" }).check();
+  await expect(page.locator(".project-catalog-group")).toContainText(
+    "Reserved",
+  );
+  await page
+    .getByRole("combobox", { name: "Orders view" })
+    .selectOption("tiles");
+  await button(page, "Bulk Select").click();
+  await page.getByRole("checkbox", { name: "Select all filtered" }).check();
+  await expect(page.locator(".bulk-count")).toHaveText("2 selected");
+  await page.getByLabel("Search orders", { exact: true }).fill("S-15");
+  await expect(page.locator(".bulk-count")).toHaveText("1 selected");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text) => {
+          window.copiedReferences = text;
+        },
+      },
+    });
+  });
+  await button(page, "Copy references").click();
+  await expect(page.locator(".bulk-count")).toHaveText("References copied");
+  expect(await page.evaluate(() => window.copiedReferences)).toBe("S-15");
+  await button(page, "Done").click();
+  await expect(page.locator("input.bulk-pick")).toHaveCount(0);
+  await expect
+    .poll(
+      async () =>
+        (await f.read("/api/project-engine/directory-layout?directory=orders"))
+          .layout,
+    )
+    .toMatchObject({
+      view: "tiles",
+      grouped: true,
+      columns: { visible: expect.arrayContaining(["unit"]) },
+    });
+  expect((await f.inventory()).revision).toEqual(before.revision);
+  expect(f.errors).toEqual([]);
+});
+
+test("Part links in the queue and preview open the original definition independently of order details", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const order = await f.release(2);
+  await page.goto("/inventory.html#manufacturing");
+  const path =
+    "/project.html?partId=" + order.partId + "&from=parts&show=details";
+  const row = page.locator(".shop-job");
+  const part = row.getByRole("link", { name: order.partNumber, exact: true });
+  await expect(part).toHaveAttribute("href", path);
+  await expect(row.locator("button a, a button")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "Preview pane" }).check();
+  await expect(
+    page
+      .locator(".project-preview")
+      .getByRole("link", { name: order.partNumber, exact: true }),
+  ).toHaveAttribute("href", path);
+  const direct = row.getByRole("link", { name: order.number, exact: true });
+  const jobPath = "/inventory.html?job=" + order.id + "&run=1#manufacturing";
+  await expect(direct).toHaveAttribute("href", jobPath);
+  await expect(
+    page
+      .locator(".project-preview")
+      .getByRole("link", { name: order.number, exact: true }),
+  ).toHaveAttribute("href", jobPath);
+  await direct.click();
+  await expect(
+    page.getByRole("region", { name: "Work order " + order.number }),
+  ).toBeVisible();
+  await page.goBack();
+  await part.click();
+  await expect(page).toHaveURL(path);
+  await expect(
+    page.getByRole("heading", { name: /End plate/ }).first(),
+  ).toBeVisible();
+  expect(f.errors).toEqual([]);
+});
+
+test("A separate work order edits only its own summary, notes and actuals and links to the original part", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const first = await f.release(2);
+  const second = await f.release(3);
+  const original = (await f.read(f.route + "/state")).project.revision;
+  await page.goto("/inventory.html#manufacturing");
+  await page
+    .locator(".shop-list")
+    .getByRole("link", { name: first.number, exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp("inventory.*job=" + first.id + ".*#manufacturing"),
+  );
+  const editor = page.getByRole("region", {
+    name: "Work order " + first.number,
+    exact: true,
+  });
+  await expect(editor).toBeVisible();
+  const summary = editor.getByRole("group", { name: "Work order details" });
+  await expect(
+    summary.getByRole("combobox", { name: "Assigned to" }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole("combobox", { name: "Assigned to" }),
+  ).toHaveCount(1);
+  await summary.getByRole("combobox", { name: "Assigned to" }).fill("We");
+  await summary.getByRole("option", { name: "Wes", exact: true }).click();
+  await expect(editor.locator(".mfg-owner").first()).toContainText("Wes");
+  await editor
+    .getByLabel("Work order notes", { exact: true })
+    .fill("Second shift");
+  await editor.getByLabel("WO notes", { exact: true }).fill("Check flatness");
+  await button(editor, "Time & cost").click();
+  await editor.getByLabel("Actual minutes", { exact: true }).fill("12.5");
+  await editor.getByLabel("Actual cost", { exact: true }).fill("7.25");
+  await button(editor, "General").click();
+  await expect(editor.getByLabel("WO notes", { exact: true })).toHaveValue(
+    "Check flatness",
+  );
+  const saved = await f.inventory();
+  const current = saved.workOrders.find((row) => row.id === first.id);
+  expect(current.notes).toBe("Second shift");
+  expect(current.operations[0]).toMatchObject({
+    assignee: "Wes",
+    note: "Check flatness",
+    minutes: 12.5,
+    actualCost: 7.25,
+  });
+  const other = saved.workOrders.find((row) => row.id === second.id);
+  expect(other.operations[0]).toMatchObject({ assignee: "Ryan" });
+  expect(other.notes || "").toBe("");
+  expect((await f.read(f.route + "/state")).project.revision).toBe(original);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBe(320);
+  await editor
+    .locator(".mfg-caption")
+    .getByRole("link", { name: /End plate/ })
+    .click();
+  await expect(page).toHaveURL(
+    new RegExp("partId=" + first.partId + "&from=parts&show=details"),
+  );
+  await expect(page.locator(".wo-dialog-host")).toHaveCount(0);
   expect(f.errors).toEqual([]);
 });

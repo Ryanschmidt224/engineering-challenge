@@ -1,3 +1,4 @@
+import { materialReadiness } from "../../assets/work-order-stock.js";
 // A route order is a normal purchase order with validated references back
 // to the operation or batch that requested each line. Never trust client
 // part names, directory names, file URLs, stock IDs or receipt state.
@@ -60,8 +61,7 @@ const drawingQuery = `SELECT m.item_id,f.id,f.name FROM engine_media m JOIN engi
   AND lower(f.name) LIKE '%.pdf' AND lower(f.content_type) IN ('','application/pdf','application/octet-stream') ORDER BY m.created_at DESC`;
 
 const openOrder = (o) => ["draft", "ordered", "partial"].includes(o.status);
-const awaitingPick = (job) =>
-  job.assembly && job.materials?.some((line) => line.consumed < line.required);
+const awaitingPick = (job) => job.assembly && materialReadiness(job).issue;
 const rowKey = (l) =>
   l.batchId ? "batch/" + l.batchId : [l.projectId, l.itemId, l.opId].join("/");
 const cents = (op, quantity) =>

@@ -104,5 +104,18 @@ export function partPreview(row, ctx) {
   }
   field("Where used", row.where);
   details.append(meta, open);
+  if (ctx.features.production && item.kind === "part" && item.partId) {
+    const setup = node("a", "Manufacturing setup", "ui-button");
+    setup.href = open.href + "&show=manufacturing";
+    details.append(setup);
+    if (ctx.features.inventory || ctx.features.team) {
+      const settings = node("a", "Release settings", "ui-button");
+      settings.href =
+        "/inventory.html?setup=" +
+        encodeURIComponent(item.partId) +
+        "#manufacturing";
+      details.append(settings);
+    }
+  }
   return [itemPhoto(item, true), details];
 }

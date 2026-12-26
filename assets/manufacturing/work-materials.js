@@ -1,3 +1,4 @@
+import { materialPosition, units, scale } from "../work-order-stock.js";
 import {
   componentFields,
   componentLabel,
@@ -11,7 +12,7 @@ import { action, edit, field, labeled, select } from "./controls.js";
 
 const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const amount = (qty, unit) => format.format(qty) + " " + unit;
-const round = (n) => Math.round(n * 10000) / 10000;
+const round = (n) => units(n) / scale;
 const title = (item) => [item.sku, item.name].filter(Boolean).join(" · ");
 const commands = {
   require: "Save requirement",
@@ -55,16 +56,7 @@ function supply(item) {
 // The requirement is the total for this order, not a per-part multiplier.
 // Reserving reduces free stock. Only a separate issue takes it out of a bin.
 function position(item, row) {
-  const remaining = round(row.required - row.consumed);
-  const open = round(remaining - row.reserved);
-  const available = Math.max(0, item.available);
-  return {
-    remaining,
-    reserve: Math.min(open, available),
-    short: Math.max(0, round(open - available)),
-    release: row.reserved,
-    consume: row.reserved,
-  };
+  return materialPosition(row, item.available);
 }
 
 function materialForm({

@@ -1,3 +1,4 @@
+import { combinedStock } from "./work-order-stock.js";
 const endpoint = "/api/inventory";
 const unitKey = (unit) =>
   String(unit ?? "pcs")
@@ -80,7 +81,6 @@ export function stockForDisplay(state, source) {
   if (!state.stockAliases && !state.partAliases && !source.partId)
     return matchStock(state, source);
   const unit = unitKey(source.unit);
-  const totals = { onHand: 0, onOrder: 0, reserved: 0, inProduction: 0 };
   const items = state.items.filter(
     (item) =>
       !item.archived &&
@@ -88,13 +88,7 @@ export function stockForDisplay(state, source) {
       sameStockSource(item, source, state.stockAliases, state.partAliases),
   );
   if (items.length < 2) return items[0];
-  for (const item of items) {
-    for (const field of Object.keys(totals))
-      totals[field] += Math.round((item[field] || 0) * 10000);
-  }
-  const available = (totals.onHand - totals.reserved) / 10000;
-  for (const field of Object.keys(totals)) totals[field] /= 10000;
-  return { ...totals, available, items };
+  return combinedStock(items);
 }
 
 async function request(query, body) {

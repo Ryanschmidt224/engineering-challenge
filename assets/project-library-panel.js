@@ -50,6 +50,22 @@ export function libraryReference(ctx, item) {
     membership.title = "Manage the original item's Workshop listing.";
   }
   const links = [usage];
+  const features = featureVisibility();
+  if (
+    features.production &&
+    (features.team || features.inventory) &&
+    source?.kind === "part" &&
+    source.partId &&
+    !source.archived &&
+    !pin
+  ) {
+    const settings = node("a", "Release settings");
+    settings.href =
+      "/inventory.html?setup=" +
+      encodeURIComponent(source.partId) +
+      "#manufacturing";
+    links.push(settings);
+  }
   if (
     featureVisibility().inventory &&
     item.kind === "part" &&

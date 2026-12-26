@@ -139,7 +139,7 @@ test("an assembly work order reserves the BOM, records the actual lot in My Work
   await expect(view).toBeAttached();
   if ((await view.getAttribute("open")) === null)
     await view.locator(":scope > summary").click();
-  await button(view, "New work order").click();
+  await button(view, "Create work order from part").click();
   await view.getByLabel("Order quantity", { exact: true }).fill("2");
   await button(view, "Release work order").click();
   await expect(
@@ -249,7 +249,7 @@ test("issue and finish retries post once, nested assembly recalls find the finis
   const ledger = await f.read();
   expect(ledger.items.find((i) => i.id === inner.stockId).onHand).toBe(0);
   expect(ledger.items.find((i) => i.id === f.stockId).onHand).toBe(6);
-  await page.goto("/inventory.html#manufacturing");
+  await page.goto("/inventory.html?job=" + outer.id + "#manufacturing");
   await page.getByRole("link", { name: "Traceability" }).click();
   const search = page.getByLabel("Search assemblies");
   await search.fill("SOURCE-902");
@@ -305,11 +305,11 @@ test("Parts starts a new assembly setup and the work order records split compone
   await button(page, "Create work order").click();
   await view.getByLabel("Order quantity", { exact: true }).fill("2");
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const dialog = page.locator(".shop-workspace .wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Assigned to", { exact: true }).fill("Ry");
   await dialog.getByRole("option", { name: "Ryan", exact: true }).click();
-  await button(dialog, "Save changes").click();
+  await expect(dialog.locator(".mfg-owner").first()).toContainText("Ryan");
   await button(dialog, "Issue components in Materials").click();
   await expect(button(dialog, "Edit required")).toHaveCount(0);
   await expect(button(dialog, "Add material")).toHaveCount(0);

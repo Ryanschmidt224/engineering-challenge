@@ -1,0 +1,225 @@
+import { partHref, queueOrderHref } from "./part-links.js";
+import { orderDirectory } from "./order-directory.js";
+import { shopSelection } from "./shop-selection.js";
+import { node } from "./workshop-ui.js";
+import { designLabel } from "./manufacturing/job-design.js";
+
+const { button } = window.BSUI;
+const qty = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
+
+function entry({ job, op, assignee, status, group }, toggle) {
+  const card = node("div", "", "shop-job");
+  // The order and its original part are independent keyboard targets.
+  // Only clicks on the rest of the row should also toggle order details.
+  card.addEventListener("click", (event) => {
+    if (!event.target.closest("a,button")) toggle.click();
+  });
+  function original(label) {
+    if (!job.partId) return node("strong", label);
+    const link = node("a", label);
+    link.href = partHref(job, { details: true });
+    return link;
+  }
+  const order = node("a", job.number);
+  order.href = queueOrderHref(job.id);
+  const number = node("span");
+  number.append(order, toggle);
+  const badge = node("span", status, "shop-status");
+  if (group) badge.dataset.group = group;
+  const operation = node("span", op.title);
+  if (op.note)
+    operation.append(node("small", "WO notes · " + op.note, "shop-note"));
+  const values = {
+    number: job.number,
+    part: job.partNumber || job.partName,
+    qty: job.quantity,
+    operation: op.title,
+    assigned: assignee,
+    status,
+    description: job.partName,
+    revision: designLabel(job),
+    notes: job.notes,
+  };
+  return {
+    id: job.id,
+    card,
+    link: toggle,
+    number: order,
+    partId: job.partId,
+    partName: job.partName,
+    values,
+    cells: {
+      ...values,
+      number,
+      part: original(values.part),
+      description: original(values.description),
+      status: badge,
+      operation,
+      qty:
+        qty.format(job.quantity) + (job.unit === "pcs" ? "" : " " + job.unit),
+    },
+  };
+}
+
+export async function drawOrders(
+  host,
+  context,
+  view,
+  assigned,
+  jobs,
+  change,
+  { jobDetail, remember, selectInSetup },
+) {
+  const rows = () =>
+    assigned.matches().filter((row) => !!row.closed === (view === "done"));
+  const { team } = context.features;
+  const selected = new URLSearchParams(location.search).get("job");
+  let detail,
+    active = selected,
+    stage = "All";
+  const toolbar = node("div", "", "shop-actions");
+  const search = node("input", "", "ui-control");
+  search.type = "search";
+  search.setAttribute("aria-label", "Search work orders");
+  search.placeholder = "WO, part, step…";
+  toolbar.append(search);
+  const list = node("div", "", "shop-list");
+  const footer = node("div", "", "shop-footer");
+  const count = node("span");
+  count.setAttribute("role", "status");
+  footer.append(count, node("span", "Select an order for details"));
+  if (assigned.control) toolbar.append(assigned.control);
+  const orders = node("div", "", "shop-sheet");
+  orders.append(list, footer);
+  host.append(toolbar, orders);
+  const buttons = new Map();
+  if (view === "open")
+    for (const label of ["All", "Ready", "Waiting"]) {
+      const b = button(
+        label,
+        () => {
+          stage = label;
+          reset();
+        },
+        { small: true },
+      );
+      b.disabled = true;
+      toolbar.append(b);
+      buttons.set(label, b);
+    }
+  toolbar.inert = true;
+  const draw = await orderDirectory({
+    directory: "work-orders",
+    title: "Work orders",
+    team,
+    toolbar,
+    list,
+    render,
+    bulk: false,
+    photos: jobs.some(({ job }) => job.partId),
+  });
+  if (!draw) return;
+  toolbar.inert = false;
+  if (assigned.control)
+    assigned.control.onchange = () => {
+      change();
+      reset();
+    };
+  function reset() {
+    active = null;
+    remember(view);
+    render();
+  }
+  search.oninput = reset;
+  const bulk =
+    team && view === "open" && jobs.some((row) => !row.closed && row.job.partId)
+      ? shopSelection(toolbar, context, orders)
+      : null;
+  if (team && view === "open" && !bulk) toolbar.append(selectInSetup());
+  if (selected && !rows().some(({ job }) => job.id === selected))
+    toolbar.before(node("p", "This work order is unavailable."));
+  function render() {
+    detail?.remove();
+    const assignedRows = rows();
+    const query = search.value.trim().toLocaleLowerCase();
+    const filtered = assignedRows.filter(
+      ({ job, op, status, assignee }) =>
+        !query ||
+        [
+          job.number,
+          job.partNumber,
+          job.partName,
+          job.notes,
+          op.title,
+          op.note,
+          status,
+          team ? assignee : "",
+        ]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(query),
+    );
+    const byStage = (label) =>
+      label === "All"
+        ? filtered
+        : filtered.filter((row) => row.group === label);
+    for (const [label, b] of buttons) {
+      b.disabled = false;
+      b.textContent = label + " " + byStage(label).length;
+      b.setAttribute("aria-pressed", String(stage === label));
+    }
+    const visible = byStage(stage);
+    bulk?.(
+      visible.map(({ job }) => ({
+        partId: job.partId,
+        part_number: job.partNumber,
+        name: job.partName,
+      })),
+    );
+    footer.hidden = !visible.length;
+    count.textContent =
+      visible.length + (visible.length === 1 ? " work order" : " work orders");
+    const empty = node(
+      "div",
+      assigned.control?.value && !assignedRows.length
+        ? "No orders for this assignment. Choose Everyone to see all assignments."
+        : assignedRows.length
+          ? "No matching work orders."
+          : view === "open"
+            ? "No open work orders."
+            : "No closed work orders.",
+      "shop-empty",
+    );
+    let prev;
+    function open(row, toggle) {
+      if (!toggle.isConnected) return;
+      prev = toggle;
+      toggle.setAttribute("aria-expanded", "true");
+      detail = jobDetail(row, context);
+      if (matchMedia("(min-width: 1100px)").matches) orders.append(detail);
+      else toggle.closest(".shop-job").after(detail);
+    }
+    const entries = visible.map((row) => {
+      const toggle = node("button", "", "shop-grid");
+      toggle.setAttribute(
+        "aria-label",
+        "Details for " + [row.job.number, row.op.title, row.status].join(" · "),
+      );
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.addEventListener("click", () => {
+        detail?.remove();
+        prev?.setAttribute("aria-expanded", "false");
+        active = active === row.job.id ? null : row.job.id;
+        remember(view, "job", active);
+        if (active) open(row, toggle);
+      });
+      return entry(row, toggle);
+    });
+    draw(entries, empty);
+    const index = entries.findIndex((row) => row.id === active);
+    if (index >= 0) open(visible[index], entries[index].link);
+    prev?.scrollIntoView({ block: "nearest" });
+  }
+  render();
+}

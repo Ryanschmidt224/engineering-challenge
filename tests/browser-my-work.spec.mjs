@@ -87,8 +87,8 @@ async function active(page, title) {
   await expect(
     page.getByRole("heading", { level: 1, name: "Work Orders", exact: true }),
   ).toBeVisible();
-  await expect(work(page).getByRole("link")).toHaveCount(6);
-  if (title !== "Operations") {
+  await expect(work(page).getByRole("link")).toHaveCount(4);
+  if (title !== "Open") {
     await expect(tab(page, "Engineering")).toHaveAttribute(
       "aria-current",
       "page",
@@ -124,7 +124,7 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/tasks.html");
-  await active(page, "Operations");
+  await active(page, "Open");
   await person(page).fill("Wyatt");
   await page.getByRole("option", { name: "Wyatt", exact: true }).click();
 
@@ -200,4 +200,69 @@ test("My Work keeps one person selected across tabs and follows a single sent th
   await expect(
     page.getByRole("combobox", { name: "Department", exact: true }),
   ).toHaveValue("");
+});
+
+test("Engineering keeps one person and search across inbox types and returns to the same queue after a reply", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { ryan, wyatt } = await setup({ context, request, baseURL });
+  const reads = [];
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if ([base + "/changes", base + "/reviews"].includes(path)) reads.push(path);
+  });
+  await page.goto("/tasks.html?view=inbox&person=" + ryan);
+  const type = page.getByRole("combobox", { name: "Inbox type" });
+  const search = page.getByRole("searchbox");
+  await expect(
+    page.getByRole("heading", { name: "Action needed · 2" }),
+  ).toBeVisible();
+  await search.fill("End cap");
+  for (const filter of ["questions", "reviews", "changes", "inbox"]) {
+    await type.selectOption(filter);
+    await expect(person(page)).toHaveValue(ryan);
+    await expect(search).toHaveValue("End cap");
+    await expect(page).toHaveURL(new RegExp("view=" + filter));
+  }
+  expect(reads.sort()).toEqual([base + "/changes", base + "/reviews"]);
+  await person(page).selectOption(wyatt);
+  await expect(row(page, inquiry)).toHaveCount(0);
+  await person(page).selectOption(ryan);
+  await row(page, inquiry).click();
+  await mode(page, "No impact expected").click();
+  await expect(page.getByText("Reply saved.")).toBeVisible();
+  await expect(type).toHaveValue("inbox");
+  await expect(person(page)).toHaveValue(ryan);
+  await expect(
+    page.getByRole("heading", { name: "Action needed · 1" }),
+  ).toBeVisible();
+  await expect(row(page, requestTitle)).toContainText("Review request");
+});
+
+test("a failed inbox source leaves the other engineering work available", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { ryan } = await setup({ context, request, baseURL });
+  const fail = (route) => route.fulfill({ status: 503, json: {} });
+  await page.route("**" + base + "/reviews", fail, { times: 1 });
+  await page.goto("/tasks.html?view=inbox&person=" + ryan);
+  await expect(page.getByRole("alert")).toContainText("Could not load reviews");
+  await expect(row(page, inquiry)).toBeVisible();
+  await page.route("**" + base + "/changes", fail, { times: 1 });
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not load questions and changes",
+  );
+  await page
+    .getByRole("combobox", { name: "Inbox type" })
+    .selectOption("reviews");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(mode(page, "Approved")).toBeVisible();
+  await expect(person(page)).toHaveValue(ryan);
 });

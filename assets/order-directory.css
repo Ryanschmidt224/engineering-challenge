@@ -1,0 +1,147 @@
+.order-section {
+  min-width: 0;
+}
+.order-section .order-directory {
+  overflow: auto;
+  container-type: inline-size;
+}
+.order-section .project-catalog-body {
+  background: var(--color-surface);
+  border-radius: var(--radius-medium);
+}
+.order-directory > table {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.order-rows {
+  width: var(--order-width);
+}
+.order-fields {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--order-tracks);
+  padding: 0;
+  width: 100%;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.order-fields > [data-field] {
+  min-width: 0;
+  padding: var(--space-3) var(--space-2);
+}
+.order-fields > [data-field="number"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.order-fields .ui-button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.order-fields > [data-field]:last-child {
+  padding-right: 2rem;
+}
+.order-fields > [data-field="number"] > :not(input) {
+  min-width: 0;
+}
+.order-fields .project-row-photo {
+  max-width: 36%;
+}
+.order-fields::after {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+}
+.order-directory[data-view="list"] .order-fields > [data-field] {
+  padding-block: var(--space-1);
+}
+.order-rows .project-catalog-group {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
+  justify-content: flex-start;
+  background: var(--color-surface-muted);
+}
+.order-directory[data-view="tiles"] .order-rows {
+  grid-column: 1/-1;
+  display: grid;
+  width: 100%;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+}
+.order-directory[data-view="tiles"] .order-rows > :not(.ui-project-card),
+.order-directory[data-view="tiles"] .order-rows > details[open] {
+  grid-column: 1/-1;
+}
+.order-directory[data-view="tiles"] .ui-project-card {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.order-directory[data-view="tiles"] .order-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.order-directory[data-view="tiles"] [data-caption]::before {
+  content: attr(data-caption);
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.order-directory[data-view="tiles"] [data-field="number"] {
+  grid-column: 1/-1;
+}
+.order-directory[data-view="tiles"] .order-fields::after {
+  top: var(--space-3);
+}
+.shop-sheet:has(.shop-detail) .project-catalog-split {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shop-sheet:has(.shop-detail) :is(.project-catalog-handle, .project-preview) {
+  display: none;
+}
+.shop-actions.ui-directory-toolbar {
+  margin-bottom: 0;
+}
+.shop-actions > input[type="search"] {
+  flex: 1 1 9rem;
+  max-width: min(100%, 22rem);
+}
+.shop-actions:has(.shop-part-filters:not([hidden]))
+  > :is(.project-catalog-view, input, .ui-button[aria-controls]) {
+  display: none;
+}
+@container (max-width: 44rem) {
+  .order-directory > table {
+    display: none;
+  }
+  .order-rows {
+    width: 100%;
+  }
+  .order-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .order-fields > [data-field] {
+    padding-block: var(--space-2);
+  }
+  .order-fields > [data-field="number"] {
+    grid-column: 1/-1;
+  }
+  .order-fields > [data-caption]::before {
+    content: attr(data-caption);
+    display: block;
+    color: var(--color-text-muted);
+    font-size: var(--text-caption);
+  }
+  .order-fields::after {
+    top: var(--space-3);
+  }
+  .receiving-list
+    .order-fields
+    > :is([data-field="remaining"], [data-field="receipt"]) {
+    grid-column: 1/-1;
+  }
+}

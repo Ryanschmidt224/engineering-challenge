@@ -1,10 +1,12 @@
 // The plan is a read-only snapshot. Group project pins, stock and committed
 // work by physical source and unit. Never merge a similar name or SKU.
 import { stockProduct } from "../../assets/inventory-client.js";
-import { buildStockTotals } from "../../assets/work-order-stock.js";
+import {
+  units,
+  scale,
+  buildStockTotals,
+} from "../../assets/work-order-stock.js";
 
-const scale = 10000;
-const units = (n) => Math.round((n ?? 0) * scale);
 const sourceKey = (state, row) => {
   const product = stockProduct(row, state.stockAliases);
   const part =

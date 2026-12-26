@@ -255,16 +255,17 @@ test("Hidden features leave manual production usable and protect work awaiting a
     await expect(view).toBeAttached();
     if ((await view.getAttribute("open")) === null)
       await view.locator(":scope > summary").click();
-    await expect(button(view, "New work order")).toBeVisible();
+    await expect(button(view, "Create work order from part")).toBeVisible();
   }
   async function release(track) {
-    await button(view, "New work order").click();
+    await button(view, "Create work order from part").click();
     await view.getByLabel("Order quantity", { exact: true }).fill("4");
     const checkbox = view.getByLabel("Track finished parts in inventory");
     if (track) await expect(checkbox).toBeChecked();
     else await expect(checkbox).toBeHidden();
     await button(view, "Release work order").click();
     await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(/inventory\.html\?job=.*#manufacturing$/);
   }
   await f.show(false, false);
   await openPart();
@@ -274,6 +275,7 @@ test("Hidden features leave manual production usable and protect work awaiting a
   await button(dialog, "Mark received").click();
   await finish.click();
   await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/project\.html\?.*show=manufacturing$/);
   const manual = await f.stock();
   expect(manual.workOrders[0].completedAt).toBeTruthy();
   expect(manual.items).toHaveLength(0);
@@ -301,6 +303,19 @@ test("Hidden features leave manual production usable and protect work awaiting a
   await expect(button(po, "Receive items")).toBeVisible();
   const before = await f.stock();
   const pending = before.workOrders.find((row) => !row.completedAt);
+  await page.goto("/inventory.html?order=" + before.orders[0].id + "#orders");
+  const source = page.locator(".purchase-source a");
+  await expect(source).toHaveAttribute(
+    "href",
+    "/inventory.html?job=" +
+      pending.id +
+      "&run=1&operation=" +
+      pending.operations[0].id +
+      "#manufacturing",
+  );
+  await source.click();
+  await expect(dialog).toContainText(pending.number);
+  await expect(finish).toBeDisabled();
   await f.show(true, false);
   await openPart();
   await button(view, "Open " + pending.number).click();

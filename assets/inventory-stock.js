@@ -4,7 +4,8 @@ import {
   stockProduct,
 } from "./inventory-client.js";
 import { usd } from "./purchase-cost.js";
-import { partHref, manufacturingHref } from "./part-links.js";
+import { partHref, workOrderHref } from "./part-links.js";
+import { units, scale } from "./work-order-stock.js";
 import { stockLocations } from "./stock-locations.js";
 import { node } from "./workshop-ui.js";
 import {
@@ -39,23 +40,20 @@ function visiblePosition(item, { production, purchasing }) {
     return { ...item, projected, shortage: Math.max(0, -projected) };
   }
   if (purchasing || !item.onOrder) return item;
-  const units = (value) => Math.round((value ?? 0) * 10000);
   const projected =
     (units(item.onHand) +
       units(item.inProduction) -
       units(item.required) -
       units(item.committed) -
       units(item.customerDemand)) /
-    10000;
+    scale;
   return { ...item, projected, shortage: Math.max(0, -projected) };
 }
 const shortageAmount = (count, item) =>
   node("strong", amount(count, item.unit), count ? "stock-shortage" : "muted");
-const workLink = (job, materialId = "") => {
+const workLink = (job, materialId = null) => {
   const link = node("a", job.number);
-  link.href =
-    manufacturingHref({ ...job, workOrderId: job.id }) +
-    (materialId ? "&materials=" + encodeURIComponent(materialId) : "");
+  link.href = workOrderHref(job.id, null, materialId);
   return link;
 };
 
@@ -429,7 +427,7 @@ function history(ctx, item) {
         reason.textContent = entry.reason.replace(" · " + job.number, "");
         reason.append(
           " · ",
-          workLink(job, job.stockId === item.id ? "" : item.id),
+          workLink(job, job.stockId === item.id ? null : item.id),
         );
       }
     }

@@ -123,7 +123,7 @@ test("Manufacturing keeps a reusable setup and an inline operation editor with w
   await expect(rows.first()).not.toHaveAttribute("aria-current", "step");
   await expect(rows.locator(".mfg-owner,.mfg-state")).toHaveCount(0);
   await expect(rows.locator(".wo-source")).toHaveText(["In house", "In house"]);
-  await expect(button(view, "New work order")).toBeVisible();
+  await expect(button(view, "Create work order from part")).toBeVisible();
   await expect(
     view.locator(".mfg-type:visible, .mfg-measures:visible, .route-po:visible"),
   ).toHaveCount(0);

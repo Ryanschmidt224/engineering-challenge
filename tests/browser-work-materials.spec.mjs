@@ -169,6 +169,7 @@ test("work order materials track requirements, bin consumption and unused reserv
     .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
     .click();
   await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/project\.html\?.*show=manufacturing$/);
   const saved = await f.inventory();
   const stock = saved.items.find((item) => item.id === stockId);
   expect(stock).toMatchObject({
@@ -193,7 +194,7 @@ test("work order materials track requirements, bin consumption and unused reserv
   await expect(dialog).toContainText("Automatic release");
 });
 
-test("material reservations survive conflicts, honor read mode, and disappear when inventory is hidden", async ({
+test("material reservations survive conflicts, remain separate from part editing, and disappear when inventory is hidden", async ({
   page,
   context,
   request,
@@ -231,11 +232,15 @@ test("material reservations survive conflicts, honor read mode, and disappear wh
       .evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
   await button(dialog, "Cancel").click();
-  await button(dialog, "Close").click();
+  await button(dialog, "Close work order").click();
   await button(page, "Done editing").click();
   await page.goto(f.url + "&materials=" + stockId);
   await expect(material).toContainText("Aluminum bar");
-  await expect(button(material, "Release")).toBeHidden();
+  await expect(page).toHaveURL(/inventory\.html\?job=.*#manufacturing$/);
+  await expect(button(material, "Release")).toBeEnabled();
+  await expect(
+    page.getByRole("region", { name: "Manufacturing setup" }),
+  ).toHaveCount(0);
   const settings = "/api/project-engine/settings";
   const values = await f.read(settings);
   await f.write(

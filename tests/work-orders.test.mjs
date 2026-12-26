@@ -31,7 +31,13 @@ import {
   commitInventory,
   loadInventory,
 } from "../functions/api/inventory-store.js";
-import { stockPosition } from "../assets/work-order-stock.js";
+import { jobRow, orderStatus } from "../assets/manufacturing/job-status.js";
+import {
+  stockPosition,
+  materialPosition,
+  materialReadiness,
+  combinedStock,
+} from "../assets/work-order-stock.js";
 
 const id = () => crypto.randomUUID();
 const conflict = { status: 409 };
@@ -390,6 +396,27 @@ test("typed vendor aliases respect archives and link active vendors for purchasi
   assert.equal(workOrders[0].operations[0].vendor, vendor.name);
   assert.equal(workOrders[0].operations[0].vendorId, vendor.id);
   assert.equal(orders[0].vendorId, vendor.id);
+});
+
+test("A blank legacy plan accepts a reusable setup on its first edit and cannot issue a partial route", async (t) => {
+  const { plan, save, release, read } = await shop(t, { production: false });
+  const operations = plan.operations.splice(0);
+  await save();
+  plan.workOrders = true;
+  plan.operations = operations;
+  operations[1].title = "";
+  await save();
+  await assert.rejects(release(), conflict);
+  assert.equal((await read()).workOrders.length, 0);
+  operations[1].title = "Inspect";
+  await save();
+  await release({ quantity: 1, trackStock: false });
+  const [job] = (await read()).workOrders;
+  assert.equal(job.quantity, 1);
+  assert.deepEqual(
+    job.operations.map((op) => op.sourceOpId),
+    operations.map((op) => op.id),
+  );
 });
 
 test("Release checks the current setup, stock identity, committed demand and outstanding production", async (t) => {
@@ -1708,4 +1735,48 @@ test("reopening clears only the latest completion while later work and posted st
   const end = await read();
   assert.equal(end.movements.length, 1);
   assert.equal(end.items[0].onHand, job.quantity);
+});
+
+test("queue and job use the same fixed-precision material, issue and assignment state", () => {
+  const op = {
+    id: "step",
+    title: "Inspect",
+    assigneeId: "person",
+    source: "in-house",
+  };
+  const team = { people: [{ id: "person", name: "Assigned" }], vendors: [] };
+  const state = { team, orders: [] };
+  const line = { stockId: "bar", required: 0.3, consumed: 0.1, reserved: 0.1 };
+  const job = { operations: [op], materials: [line], autoRelease: true };
+  function status(label, group) {
+    const row = jobRow(job, state);
+    assert.equal(row.status, label);
+    assert.equal(orderStatus(state, job), label);
+    assert.equal(row.group, group);
+  }
+  status("Needs material", "Waiting");
+  assert.equal(materialPosition(line, 0.1).reserve, 0.1);
+  line.reserved = 0.2;
+  assert.deepEqual(materialReadiness(job), { shortage: false, issue: true });
+  status("Issue material", "Waiting");
+  job.autoRelease = false;
+  status("Ready", "Ready");
+  job.assembly = {};
+  status("Issue material", "Waiting");
+  line.consumed = 0.3;
+  line.reserved = 0;
+  status("Ready", "Ready");
+  op.reviewHold = "Check drawing";
+  status("Revision hold", "Waiting");
+  job.cancelledAt = "2026-01-02";
+  status("Cancelled", undefined);
+});
+test("alias stock totals keep partial reservations at ledger precision", () => {
+  const stock = combinedStock([
+    { onHand: 0.1, reserved: 0.01 },
+    { onHand: 0.2, reserved: 0.02 },
+  ]);
+  assert.equal(stock.onHand, 0.3);
+  assert.equal(stock.reserved, 0.03);
+  assert.equal(stock.available, 0.27);
 });

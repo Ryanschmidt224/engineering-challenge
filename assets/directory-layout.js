@@ -51,7 +51,8 @@ export async function loadDirectoryLayout(directory) {
   const pending = sameUser && cache.pending;
   // Older versions stored settings on every render. Opening a browser
   // with the untouched defaults must not claim the first account layout.
-  const migrate = !cache && !server?.layout;
+  const migrate =
+    ["parts", "projects"].includes(directory) && !cache && !server?.layout;
   const fallback = sameUser ? cache.layout : cache ? {} : null;
   const initial = pending
     ? merge(server?.layout, cache.before, cache.layout)
@@ -126,7 +127,9 @@ export async function loadDirectoryLayout(directory) {
     }
   }
   return {
-    initial,
+    get initial() {
+      return desired ?? initial;
+    },
     notice,
     // Only a layout snapshot enters this function. Never send selected records,
     // project searches, filter values or the current URL to the preferences API.

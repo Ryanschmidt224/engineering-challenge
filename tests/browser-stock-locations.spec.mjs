@@ -216,7 +216,11 @@ test("reservations reduce availability once and shortages link to work order mat
   const target = materials.getByRole("link", { name: order.number });
   await expect(target).toHaveAttribute(
     "href",
-    new RegExp("workOrder=" + workOrderId + "&materials=" + stockId),
+    "/inventory.html?job=" +
+      workOrderId +
+      "&run=1&materials=" +
+      stockId +
+      "#manufacturing",
   );
   await target.click();
   await expect(page.locator(".wo-materials")).toContainText("Bar stock");

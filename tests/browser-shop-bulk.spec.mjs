@@ -184,7 +184,7 @@ test("Setup selects filtered parts only, clears selections on Done and saves the
   await expect(matches(page)).toHaveCount(2);
 });
 
-test("Empty work orders lead to Setup for parts that only have a Workshop listing", async ({
+test("Empty work orders lead to Parts for parts that only have a Workshop listing", async ({
   request,
   context,
   baseURL,
@@ -211,10 +211,14 @@ test("Empty work orders lead to Setup for parts that only have a Workshop listin
     },
   });
   await page.goto("/inventory.html#manufacturing");
-  await page.getByRole("link", { name: "Assign owners in Setup" }).click();
+  await page.getByRole("link", { name: "Assign owners in Parts" }).click();
   await button(page, "Bulk Select").click();
   await page.getByRole("checkbox", { name: "Select AX-8" }).check();
-  await transfer(page, people.Wyatt, 1);
+  await combo(page, "Owner field").selectOption("mfg");
+  await combo(page, "New owner").selectOption(people.Wyatt);
+  await button(page, "Review").click();
+  await button(page, "Transfer").click();
+  await expect(button(page, "Transfer")).toBeHidden();
   expect((await stock()).manufacturingOwners).toEqual([
     expect.objectContaining({ productId, personId: people.Wyatt }),
   ]);

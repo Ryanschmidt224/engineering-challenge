@@ -1,7 +1,45 @@
 // Hold physical pieces once. Outstanding requirements already include their
 // reserved portion, so the projection must never subtract that portion twice.
-const scale = 10000;
-const units = (n) => Math.round((n ?? 0) * scale);
+export const scale = 10000;
+export const units = (n) => Math.round((n ?? 0) * scale);
+
+// Keep reservation and issue separate. All arithmetic uses the ledger's
+// fixed precision, including requirements split across partial issues.
+export function materialPosition(line, available = 0) {
+  const remaining = units(line.required) - units(line.consumed);
+  const open = Math.max(0, remaining - units(line.reserved));
+  const reserve = Math.min(open, Math.max(0, units(available)));
+  return {
+    remaining: remaining / scale,
+    unreserved: open / scale,
+    reserve: reserve / scale,
+    short: (open - reserve) / scale,
+    release: line.reserved,
+    consume: line.reserved,
+  };
+}
+
+export function materialReadiness(order) {
+  let shortage = false,
+    issue = false;
+  for (const line of order.materials || []) {
+    const position = materialPosition(line);
+    if (position.unreserved > 0) shortage = true;
+    // Manual prototype stock can be returned unused on completion.
+    if (position.remaining > 0 && (order.assembly || order.autoRelease))
+      issue = true;
+  }
+  return { shortage, issue };
+}
+
+export function combinedStock(items) {
+  const totals = { onHand: 0, onOrder: 0, reserved: 0, inProduction: 0 };
+  for (const item of items)
+    for (const key of Object.keys(totals)) totals[key] += units(item[key]);
+  const available = (totals.onHand - totals.reserved) / scale;
+  for (const key of Object.keys(totals)) totals[key] /= scale;
+  return { ...totals, available, items };
+}
 
 // Trigger at the minimum itself. Order only whole lots until projected
 // stock exceeds the minimum, using the same units as the inventory ledger.
@@ -11,7 +49,8 @@ export function replenishmentQuantity(item, projected) {
   return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
 }
 
-const closed = (job) => job.completedAt || job.cancelledAt || job.scrappedAt;
+export const closed = (job) =>
+  job.completedAt || job.cancelledAt || job.scrappedAt;
 
 // A job can be released without stock tracking. Count orders by part,
 // independently of the quantity being produced for an inventory bin.

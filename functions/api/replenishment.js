@@ -6,12 +6,13 @@ import { releaseForDemand } from "./work-orders.js";
 import { reserveAssembly } from "./assembly-bom.js";
 import { changeMaterials, materialBin } from "./work-materials.js";
 import {
+  units,
+  scale,
   inventoryPosition,
   replenishmentQuantity,
 } from "../../assets/work-order-stock.js";
 import { sameStockSource } from "../../assets/inventory-client.js";
 
-const units = (n) => Math.round(n * 10000);
 const blocked = (message, status = 409) => {
   throw Object.assign(Error(message), { status });
 };
@@ -83,7 +84,7 @@ export async function changeProductionSettings(
       !Number.isFinite(perPiece) ||
       perPiece <= 0 ||
       perPiece > 1e9 ||
-      units(perPiece) / 10000 !== perPiece
+      units(perPiece) / scale !== perPiece
     )
       blocked(
         "Use a positive material quantity with up to four decimal places.",
@@ -112,9 +113,9 @@ function materialFor(state, item, lot) {
   // Use fixed-point multiplication even when intermediate units exceed
   // Number.MAX_SAFE_INTEGER. The final amount must fit the stock ledger.
   const total = BigInt(units(rule.perPiece)) * BigInt(units(lot));
-  if (total % 10000n || total <= 0n || total > 100000000000000000n)
+  if (total % BigInt(scale) || total <= 0n || total > 100000000000000000n)
     blocked("Review the material quantity for this batch.");
-  const quantity = Number(total / 10000n) / 10000;
+  const quantity = Number(total / BigInt(scale)) / scale;
   if (
     material.unit.trim().toLowerCase() === "pcs" &&
     !Number.isInteger(quantity)

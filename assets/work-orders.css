@@ -1,17 +1,12 @@
 .wo-source {
   overflow-wrap: anywhere;
 }
-.mfg-content.wo-view > .mfg-setup-host,
 .wo-dialog-host:empty,
-.wo-top.wo-view,
 .mfg-toolbar[hidden] {
   display: none;
 }
 .wo-dialog-host {
   scroll-margin-top: 1rem;
-}
-.wo-row[aria-expanded="true"] {
-  box-shadow: inset 3px 0 var(--mfg-blue);
 }
 .wo-top,
 .wo-archive,

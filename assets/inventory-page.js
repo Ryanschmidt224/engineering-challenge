@@ -14,6 +14,7 @@ import {
 } from "./inventory-client.js";
 import { renderPlanning } from "./supply-planning.js";
 import { renderStock } from "./inventory-stock.js";
+import { orderLayout } from "./order-directory.js";
 import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
 import { renderManufacturing } from "./manufacturing-page.js";
@@ -205,6 +206,14 @@ function syncVisibility() {
   )
     return;
   // Keep unsaved drafts intact if another tab changes Website Settings.
+  if (
+    document.querySelector(
+      ".shop-workspace [data-unsaved-page-edit],.shop-workspace [aria-busy=true]",
+    )
+  ) {
+    notify("Finish saving your work order, then refresh to apply settings.");
+    return;
+  }
   const editor = document.querySelector("dialog[open]");
   if (editor) {
     editor.addEventListener("close", syncVisibility, { once: true });
@@ -317,11 +326,24 @@ async function save(snapshot, command) {
     syncVisibility();
   }
 }
-refreshButton.onclick = refresh;
+refreshButton.onclick = () => {
+  if (document.querySelector(".shop-workspace")) return location.reload();
+  return refresh();
+};
 // Start a fresh read alongside settings on a known, enabled shop link.
 // Live settings still select the page, and only its first refresh can reuse it.
 const hint = previousFeatureVisibility();
 const openingTab = hint && selection(hint).tab;
+if (
+  openingTab === "manufacturing" &&
+  !new URLSearchParams(location.search).has("run")
+)
+  void orderLayout("work-orders");
+if (["customer-orders", "internal-orders"].includes(openingTab))
+  void orderLayout("orders");
+if (openingTab === "orders" && !selection(hint).orderId)
+  void orderLayout("purchase-orders");
+if (openingTab === "receiving") void orderLayout("receiving");
 if (["manufacturing", "customer-orders", "orders"].includes(openingTab)) {
   const request = getInventory({ includeSource: false });
   // A disabled or changed tab will never consume this promise in refresh().

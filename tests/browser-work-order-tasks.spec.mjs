@@ -119,10 +119,14 @@ test("work released from Parts opens the exact order with no project, including 
     await expect(page.locator(".wo-dialog-host .mfg-workbook")).toContainText(
       order,
     );
-    const query = new URL(page.url()).searchParams;
-    expect(query.get("partId")).toBe(partId);
-    expect(query.get("workOrder")).toBe(task.workOrderId);
-    expect(query.has("project")).toBe(false);
+    await expect(page).toHaveURL(
+      "/inventory.html?job=" +
+        task.workOrderId +
+        "&run=1&operation=" +
+        task.opId +
+        "#manufacturing",
+    );
+    await expect(page.locator(".project-part-identity")).toHaveCount(0);
   }
 });
 test("simultaneous work orders can be completed from My tasks", async ({
@@ -220,7 +224,14 @@ test("simultaneous work orders can be completed from My tasks", async ({
   );
   await expect(
     rows.last().getByRole("link", { name: "WO-1002" }),
-  ).toHaveAttribute("href", new RegExp("workOrder=" + second.id));
+  ).toHaveAttribute(
+    "href",
+    "/inventory.html?job=" +
+      second.id +
+      "&run=1&operation=" +
+      second.operations[0].id +
+      "#manufacturing",
+  );
   const job = (await inventory()).workOrders.find(
     (o) => o.number === "WO-1001",
   );
@@ -252,7 +263,14 @@ test("simultaneous work orders can be completed from My tasks", async ({
   ).toEqual(job);
   await expect(
     rows.first().locator(".tasks-part").getByRole("link"),
-  ).toHaveAttribute("href", new RegExp("workOrder=" + job.id));
+  ).toHaveAttribute(
+    "href",
+    "/inventory.html?job=" +
+      job.id +
+      "&run=1&operation=" +
+      job.operations[0].id +
+      "#manufacturing",
+  );
   await page.locator("#task-filter").click();
   await page.getByLabel("Search tasks").fill("wo-1002");
   await expect(rows).toHaveCount(1);

@@ -60,6 +60,14 @@ const notices = {
 };
 
 export const sentLabels = {
+  inbox: {
+    open: "In progress",
+    waiting: "Waiting",
+    declined: "Request declined",
+    released: "Released",
+    answered: "Answered",
+    closed: "Closed",
+  },
   questions: {
     open: "Waiting for replies",
     answered: "Answered",

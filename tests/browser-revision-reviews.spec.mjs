@@ -197,7 +197,7 @@ test("operation owner can find, defer and resolve a review when a work order arr
   await expect(decision).toContainText("Decision required");
   await expect(decision).toHaveAttribute(
     "href",
-    new RegExp("workOrder=" + workOrderId),
+    "/inventory.html?job=" + workOrderId + "&run=1#manufacturing",
   );
   await fits(page);
   expect(errors).toEqual([]);

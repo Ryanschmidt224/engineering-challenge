@@ -1,6 +1,8 @@
 # BuildingSchmidt — current status
 
-December 22, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 25, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+
+**[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 
 **[Assembly manufacturing and traceability](INVENTORY.md#build-an-assembly)** uses the existing work orders and inventory ledger. Release an assembly from Parts, issue components from My Work or Materials and record inspection when receiving accepted units. Search **Work Orders → Traceability** for component lots, finished serials and affected parent builds. The rollout keeps existing feature settings, orders and stock quantities unchanged.
 
@@ -14,13 +16,13 @@ December 22, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 **[Plan supply](INVENTORY.md#plan-supply-across-projects)** combines open project quantities, work order inputs and commitments against shared stock, purchase orders and production. Review shortages before starting a job or drafting a PO. Work orders now support reservations and actual issues through **Materials**. Inventory records quantities by location. The project BOM still shows individual row estimates.
 
-**My Work → Engineering → Inbox → [Revision Reviews](PART_RELEASES.md#review-a-manufacturing-operation)** lists the changes since each operation’s last approval. A deferred review returns when a job opens. Shop instructions can advance independently. A newer design requires a recorded decision on affected work already in production.
+**Work Orders → Engineering → Inbox → [Revision Reviews](PART_RELEASES.md#review-a-manufacturing-operation)** lists the changes since each operation’s last approval. A deferred review returns when a job opens. Shop instructions can advance independently. A newer design requires a recorded decision on affected work already in production.
 
-[Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **My Work → Engineering → Inbox → Questions** or **My Work → Engineering → Inbox → Change requests**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
+[Part changes](PART_CHANGES.md) are available in **Revisions / History**. The administrator can select a person in **Work Orders → Engineering → Inbox → Questions** or **Work Orders → Engineering → Inbox → Change requests**. Inquiries are optional. A formal change requires an owner decision and, if accepted, a release checklist. Existing task-only and vendor access stays restricted.
 
 [Released revisions](PART_RELEASES.md) stay available while the next draft changes. Use **Revisions / History** on the original part to release a design or log a conversation. New production on an issued design requires its own operation reviews. Existing orders keep their saved versions. Earlier draft letters stay unchanged.
 
-**My Work → Engineering → Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
+**Work Orders → Engineering → Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
 
 In Projects, click a project number or name to open it. Click elsewhere in its row to select it for preview. New projects use their permanent project number followed by a hyphen unless a custom prefix is selected. Standard numbering reserves 000 for the main assembly and 001–099 for subassemblies. Parts start at 100. Extended numbering uses 0000, 0001–0999 and 1000 onward. Older four-digit padding keeps its original ranges. General items use IT1000 onward. Manual numbers remain available.
 
@@ -30,7 +32,7 @@ Item numbers and names in Parts, part numbers linked from lessons, Open part in 
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-The main navigation follows Orders, Parts, Projects, Work Orders, My Work and Knowledge. Parts holds All items and Workshop. Qty is on hand. Where used shows project requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
+The main navigation follows Orders, Parts, Projects, Work Orders and Knowledge when production is enabled. Parts holds All items and Workshop. Qty is on hand. Where used shows project requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 

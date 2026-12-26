@@ -200,3 +200,33 @@
     flex: 1 0 100%;
   }
 }
+
+.shop-workspace .wo-dialog-host {
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.shop-workspace .mfg-scoped-note > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.wo-facts .mfg-assignment {
+  max-width: 15rem;
+}
+[data-section="manufacturing"] .wo-facts .mfg-assignment .mfg-name {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  padding-inline: 0.45rem;
+  width: 100%;
+  min-width: 0;
+  font-weight: inherit;
+}
+.wo-summary .mfg-caption a {
+  color: var(--color-accent);
+  text-underline-offset: 0.15em;
+}
+.wo-summary .mfg-picker:empty {
+  display: none;
+}
