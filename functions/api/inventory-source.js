@@ -83,7 +83,10 @@ export async function inventorySource(
   db,
   ownerId,
   source,
-  { projectBuild = false } = {},
+  {
+    projectBuild = false,
+    projectReady = () => projectEngineSchemaReady(db),
+  } = {},
 ) {
   if (!source || typeof source !== "object" || Array.isArray(source)) invalid();
   let projectId = field(source.projectId),
@@ -101,7 +104,7 @@ export async function inventorySource(
 
   let item;
   if (projectId || requestedPart) {
-    if (!(await projectEngineSchemaReady(db))) unavailable();
+    if (!(await projectReady())) unavailable();
     if (!projectId) {
       ({ projectId, itemId } = await productionRef(db, ownerId, {
         partId: requestedPart,
@@ -160,7 +163,7 @@ export async function inventorySource(
       !item &&
       product.library_project_id &&
       product.library_item_id &&
-      (await projectEngineSchemaReady(db))
+      (await projectReady())
     ) {
       const native = await statement(
         db,
@@ -243,6 +246,7 @@ export async function resolveProductionStock(
   data,
   source,
   revisions,
+  projectReady = () => projectEngineSchemaReady(db),
 ) {
   const linked = data.items.filter((item) => item.projectId && item.itemId);
   if (source?.projectId) linked.push(source);
@@ -252,7 +256,7 @@ export async function resolveProductionStock(
     delete item.purchased;
     delete item.productionOccurrenceId;
   }
-  if (!(await projectEngineSchemaReady(db))) return;
+  if (!(await projectReady())) return;
   const refs = linked.map((item) => [
     item.projectId,
     item.itemId,
@@ -287,6 +291,7 @@ export async function validateReorderSettings(
   state,
   item,
   revisions,
+  projectReady,
 ) {
   if (!item || typeof item !== "object" || Array.isArray(item)) return;
   const prior = item.id && state.items.find((s) => s.id === item.id);
@@ -295,7 +300,7 @@ export async function validateReorderSettings(
     !item.id &&
     (item.projectId || item.itemId || item.productId || item.partId)
   ) {
-    const source = await inventorySource(db, ownerId, item);
+    const source = await inventorySource(db, ownerId, item, { projectReady });
     for (const key of ["projectId", "productId", "itemId", "partId", "unit"])
       item[key] = source[key];
   }
@@ -312,6 +317,7 @@ export async function validateReorderSettings(
       { items: [ref] },
       undefined,
       buy ? revisions : undefined,
+      projectReady,
     );
     if (ref.purchased === true && ref.projectId) item.purchased = true;
     item.made = ref.made === true;

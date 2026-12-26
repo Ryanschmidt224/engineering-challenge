@@ -58,12 +58,25 @@ const routed = new Map([
 ]);
 const routeKinds = ["templates", "batches", ...routed.values()];
 const kinds = ["items", "orders", "movements", ...routeKinds];
-const routesInstalled = async (db) =>
-  !!(await db
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_routes'",
-    )
-    .first());
+// Inspect the ledger and optional aliases together. A read must work before
+// either Workshop or Projects is installed, without upgrading either one.
+async function inventoryTables(db) {
+  const [tables, columns] = await db.batch([
+    db.prepare(
+      "SELECT name FROM sqlite_master WHERE (type='table' AND name IN ('inventory_heads','inventory_routes')) OR (type IN ('table','view') AND name IN ('engine_item_links','engine_part_keys'))",
+    ),
+    db.prepare("PRAGMA table_info(workshop_products)"),
+  ]);
+  const present = new Set(tables.results.map((row) => row.name));
+  return {
+    installed: present.has("inventory_heads"),
+    routes: present.has("inventory_routes"),
+    partKeys: present.has("engine_part_keys"),
+    aliases:
+      present.has("engine_item_links") &&
+      columns.results.some((column) => column.name === "library_item_id"),
+  };
+}
 const unavailable = () =>
   Object.assign(
     Error(
@@ -71,13 +84,16 @@ const unavailable = () =>
     ),
     { status: 409 },
   );
-const installed = async (db) =>
-  !!(await db
-    .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory_heads'",
-    )
-    .first());
 export async function loadInventory(db, ownerId, view = "all", ownerGuard) {
+  return readInventory(
+    db,
+    ownerId,
+    view,
+    ownerGuard,
+    await inventoryTables(db),
+  );
+}
+async function readInventory(db, ownerId, view, ownerGuard, tables) {
   const data = {
     revision: initial,
     nextNumber: 1001,
@@ -92,30 +108,17 @@ export async function loadInventory(db, ownerId, view = "all", ownerGuard) {
     reorderMaterials: [],
     replenishment: [],
   };
-  if (!(await installed(db))) return data;
+  if (!tables.installed) return data;
   const filter =
     view === "orders" || view === "tasks"
       ? "AND kind='orders'"
       : view === "stock" || view === "workflow"
         ? "AND kind!='movements'"
         : "";
-  // A stock read must work before either Workshop or Projects is installed,
-  // and on an older Workshop schema without installing an upgrade.
-  const [tables, columns] = await db.batch([
-    db.prepare(
-      "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name IN ('inventory_routes','engine_item_links','engine_part_keys')",
-    ),
-    db.prepare("PRAGMA table_info(workshop_products)"),
-  ]);
-  const present = new Set(tables.results.map((row) => row.name));
-  const withPartKeys = present.has("engine_part_keys");
+  const withPartKeys = tables.partKeys;
   const withRoutes =
-    ["tasks", "workflow", "all", "stock"].includes(view) &&
-    present.has("inventory_routes");
-  const withAliases =
-    !["orders", "tasks"].includes(view) &&
-    present.has("engine_item_links") &&
-    columns.results.some((column) => column.name === "library_item_id");
+    ["tasks", "workflow", "all", "stock"].includes(view) && tables.routes;
+  const withAliases = !["orders", "tasks"].includes(view) && tables.aliases;
   const [head, records, ...extra] = await db.batch([
     statement(
       db,
@@ -195,10 +198,12 @@ export async function commitInventory(db, identity, body, apply) {
     );
   const features = await workspaceFeatures(db);
   requireInventoryAction(features, identity, command);
-  if (!(await installed(db))) {
+  let tables = await inventoryTables(db);
+  const setup = [];
+  if (!tables.installed) {
     if (!identity.admin)
       throw Object.assign(Error("Order unavailable."), { status: 404 });
-    await db.batch(schema.map((sql) => db.prepare(sql)));
+    setup.push(...schema);
   }
   if (
     [
@@ -210,9 +215,13 @@ export async function commitInventory(db, identity, body, apply) {
       "setManufacturingOwner",
       "setReorderMaterial",
     ].includes(command.action) &&
-    !(await routesInstalled(db))
+    !tables.routes
   )
-    await db.prepare(routeSchema).run();
+    setup.push(routeSchema);
+  if (setup.length) {
+    await db.batch(setup.map((sql) => db.prepare(sql)));
+    tables = await inventoryTables(db);
+  }
   const hash = await sha256(
     canonicalJSON({ userId, expectedRevision, command }),
   );
@@ -236,11 +245,12 @@ export async function commitInventory(db, identity, body, apply) {
     command.action === "setManufacturingOwner"
   )
     await guardOwnerDirectory(db, identity, ownerGuard);
-  const data = await loadInventory(
+  const data = await readInventory(
     db,
     ownerId,
     command.action === "saveItem" ? "all" : "workflow",
     command.action === "setManufacturingOwners" ? ownerGuard : undefined,
+    tables,
   );
   if (data.revision !== expectedRevision) {
     const retry = await replay();

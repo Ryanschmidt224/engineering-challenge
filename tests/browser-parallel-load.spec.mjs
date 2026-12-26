@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 
 const settings = "/api/project-engine/settings";
 const inventory = "/api/inventory";
+const workflow = inventory + "?view=workflow";
 const mainLink = (page, name) =>
   page
     .getByRole("navigation", { name: "Main navigation" })
@@ -67,13 +68,96 @@ test("Work Orders reads the queue alongside settings and refreshes on demand", a
     "/tasks.html",
     "Work Orders",
     settings,
-    inventory,
+    workflow,
     () => expect(page.locator(".shop-page")).toHaveCount(0),
   );
   await expect(page.locator(".shop-page")).toBeVisible();
   expect(received).toHaveLength(1);
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect.poll(() => received).toEqual([inventory, inventory]);
+  await expect.poll(() => received).toEqual([workflow, workflow]);
+});
+
+test("Bookmarked Work Orders and reload start the layout and queue before settings finish", async ({
+  page,
+}) => {
+  const layout = "/api/project-engine/directory-layout?directory=work-orders";
+  const reads = [];
+  page.on("response", (response) => {
+    const url = new URL(response.url());
+    const path = url.pathname + url.search;
+    if (url.pathname === inventory || path === layout) reads.push(path);
+  });
+  for (const open of [
+    () => page.goto("/inventory.html#manufacturing"),
+    () => page.reload(),
+  ]) {
+    reads.length = 0;
+    const gate = Promise.withResolvers();
+    await page.route(
+      "**" + settings,
+      async (route) => {
+        await gate.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await open();
+      await expect.poll(() => [...reads].sort()).toEqual([workflow, layout]);
+      await expect(page.locator(".shop-page")).toHaveCount(0);
+    } finally {
+      gate.resolve();
+    }
+    await expect(page.locator(".shop-page")).toBeVisible();
+    expect(reads).toHaveLength(2);
+  }
+});
+
+test("A settings sign-in failure keeps a prefetched work queue hidden", async ({
+  page,
+}) => {
+  await page.route("**" + settings, (route) =>
+    route.fulfill({ status: 401, json: { error: "Session expired." } }),
+  );
+  const queue = page.waitForResponse("**" + workflow);
+  await page.goto("/inventory.html#manufacturing");
+  expect((await queue).ok()).toBe(true);
+  await expect(page.locator("#inventory-error")).toContainText(
+    "Session expired.",
+  );
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator(".shop-page")).toHaveCount(0);
+  await page.unroute("**" + settings);
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.locator(".shop-page")).toBeVisible();
+});
+
+test("Switching from Work Orders to Stock retrieves actual movement history", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const saved = await context.request.post(inventory, {
+    headers: { origin: baseURL },
+    data: {
+      operationId: crypto.randomUUID(),
+      expectedRevision: "empty-v1",
+      action: "saveItem",
+      item: { name: "Brass bar", unit: "ft", initialQuantity: 7 },
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBe(true);
+  const { itemId } = await saved.json();
+  const queue = page.waitForResponse("**" + workflow);
+  await page.goto("/inventory.html?stock=" + itemId + "#manufacturing");
+  await expect(page.locator(".shop-page")).toBeVisible();
+  expect((await (await queue).json()).movements).toEqual([]);
+  await page.evaluate(() => {
+    location.hash = "stock";
+  });
+  await expect(
+    page.getByRole("table", { name: "Stock history" }),
+  ).toContainText("Opening balance");
 });
 
 test("Work Orders discards the early response if production is now off", async ({
@@ -87,7 +171,7 @@ test("Work Orders discards the early response if production is now off", async (
     "/website-settings.html",
     "Work Orders",
     settings,
-    inventory,
+    workflow,
     async () => {
       const saved = await context.request.patch(settings, {
         headers: { origin: baseURL },

@@ -3,12 +3,13 @@ import {
   featureVisibility,
   previousFeatureVisibility,
 } from "./feature-visibility.js";
-import { loadFeatureVisibility } from "./website-settings-client.js";
+import { loadWebsiteSettings } from "./website-settings-client.js";
 import { initProjectSignin } from "./project-signin.js";
 import { beginActivity } from "./activity-feedback.js";
 import { getTeam } from "./team-client.js";
 import {
   getInventory,
+  getWorkflow,
   changeInventory,
   stockForLink,
 } from "./inventory-client.js";
@@ -31,6 +32,7 @@ const byId = (id) => document.getElementById(id),
 let features,
   state,
   openingRead,
+  queueOnly = false,
   saving = false,
   reading = false,
   timer;
@@ -82,6 +84,23 @@ function selection(visible = features) {
   };
 }
 
+function needsRead(tab) {
+  return (
+    !state ||
+    (tab === "planning" && !state.planning) ||
+    (tab === "stock" && queueOnly)
+  );
+}
+
+function readTab(tab) {
+  // Workflow includes current balances and jobs, without movement history.
+  if (tab === "manufacturing") return getWorkflow();
+  return getInventory({
+    includeSource: tab === "stock",
+    planning: tab === "planning",
+  });
+}
+
 function render(extra = {}) {
   if (!features) return;
   const { tab, orderId, stockId } = selection();
@@ -124,7 +143,7 @@ function render(extra = {}) {
     "aria-label",
     orderTitle || (tab === "manufacturing" ? section : "Stock"),
   );
-  if (!state || (tab === "planning" && !state.planning)) {
+  if (needsRead(tab)) {
     stock.replaceChildren();
     if (!reading && !saving) void refresh();
     return;
@@ -268,26 +287,21 @@ async function refresh() {
   if (saving || reading) return state;
   refreshButton.disabled = reading = true;
   error.replaceChildren();
-  const loadingPlan = selection().tab === "planning";
+  const tab = selection().tab;
   const finish = beginActivity(
     refreshButton,
-    ["orders", "receiving", "customer-orders", "internal-orders"].includes(
-      selection().tab,
-    )
+    ["orders", "receiving", "customer-orders", "internal-orders"].includes(tab)
       ? "Loading orders…"
-      : selection().tab === "manufacturing"
+      : tab === "manufacturing"
         ? "Loading work orders…"
         : "Loading inventory…",
   );
   try {
     const requested = location.href;
-    const tab = selection().tab;
     state = await (openingRead?.tab === tab
       ? openingRead.request
-      : getInventory({
-          includeSource: tab === "stock",
-          planning: tab === "planning",
-        }));
+      : readTab(tab));
+    queueOnly = tab === "manufacturing";
     if (tab === "planning" && !Array.isArray(state.planning))
       throw Error("Supply planning could not load. Refresh and try again.");
     const { source } = state;
@@ -307,10 +321,11 @@ async function refresh() {
     refreshButton.disabled = reading = false;
     finish();
     syncVisibility();
+    const current = selection().tab;
     if (
-      !loadingPlan &&
-      selection().tab === "planning" &&
-      !state?.planning &&
+      current !== tab &&
+      current !== "paused" &&
+      needsRead(current) &&
       !error.textContent
     )
       void refresh();
@@ -335,6 +350,7 @@ async function save(snapshot, command) {
   try {
     const updated = await changeInventory(snapshot, command);
     state = updated;
+    queueOnly = false;
     if (updated.orderId && selection().tab !== "receiving")
       navigate("orders", updated.orderId, {}, !!selection().orderId);
     else if (
@@ -356,35 +372,45 @@ async function save(snapshot, command) {
   }
 }
 refreshButton.onclick = () => {
-  if (document.querySelector(".shop-workspace")) return location.reload();
+  if (!features || document.querySelector(".shop-workspace"))
+    return location.reload();
   return refresh();
 };
-// Start a fresh read alongside settings on a known, enabled shop link.
-// Live settings still select the page, and only its first refresh can reuse it.
+// A bookmark has no menu hint. Start owner-only reads alongside settings,
+// but only use them once the current settings confirm the same page.
 const hint = previousFeatureVisibility();
-const directOrder =
-  location.hash === "#manufacturing" &&
-  new URLSearchParams(location.search).has("run");
-const openingTab = hint ? selection(hint).tab : directOrder && "manufacturing";
-if (directOrder) void import("./manufacturing/queue-editor.js").catch(() => {});
-if (
-  openingTab === "manufacturing" &&
-  !new URLSearchParams(location.search).has("run")
-)
-  void orderLayout("work-orders");
+const openingTab = hint
+  ? selection(hint).tab
+  : location.hash === "#manufacturing" && "manufacturing";
+if (openingTab === "manufacturing") {
+  if (new URLSearchParams(location.search).has("run"))
+    void import("./manufacturing/queue-editor.js").catch(() => {});
+  else void orderLayout("work-orders");
+}
 if (["customer-orders", "internal-orders"].includes(openingTab))
   void orderLayout("orders");
 if (openingTab === "orders" && !selection(hint).orderId)
   void orderLayout("purchase-orders");
 if (openingTab === "receiving") void orderLayout("receiving");
 if (["manufacturing", "customer-orders", "orders"].includes(openingTab)) {
-  const request = getInventory({ includeSource: false });
+  const request = readTab(openingTab);
   // A disabled or changed tab will never consume this promise in refresh().
   request.catch(() => {});
   openingRead = { tab: openingTab, request };
 }
-void loadFeatureVisibility().then(() => {
-  window.addEventListener("feature-visibility-changed", syncVisibility);
-  syncVisibility();
-  openingRead = null;
-});
+void loadWebsiteSettings().then(
+  () => {
+    window.addEventListener("feature-visibility-changed", syncVisibility);
+    syncVisibility();
+    openingRead = null;
+  },
+  (reason) => {
+    openingRead = null;
+    refreshButton.hidden = false;
+    showError(
+      reason.status
+        ? reason
+        : Error("Could not load website settings. Refresh to try again."),
+    );
+  },
+);
