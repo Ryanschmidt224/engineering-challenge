@@ -527,7 +527,6 @@ export function editItem(
     revision.title = partHelp.saveAsRevision;
     editor.saveButton.after(revision);
   }
-  update();
 }
 export function editRecord(
   ctx,
