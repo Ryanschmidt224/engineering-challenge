@@ -80,12 +80,14 @@ for (const width of [1440, 390, 320]) {
       const orders = nav("Orders");
       await check("Orders", "Customer orders");
       await expect(orders.getByRole("link")).toHaveText([
+        "Quotes",
         "Customer orders",
         "Internal orders",
         "Purchase orders",
         "Receiving",
       ]);
       for (const [title, hash] of [
+        ["Quotes", "quotes"],
         ["Internal orders", "internal-orders"],
         ["Purchase orders", "orders"],
         ["Receiving", "receiving"],

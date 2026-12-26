@@ -112,13 +112,13 @@
 .customer-body .customer-actions label:first-child {
   margin-right: 0;
 }
-.customer-entry summary {
+.customer-entry > summary {
   list-style: none;
 }
-.customer-entry summary::-webkit-details-marker {
+.customer-entry > summary::-webkit-details-marker {
   display: none;
 }
-.customer-entry summary::after {
+.customer-entry > summary::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -126,20 +126,20 @@
   border: solid currentColor;
   border-width: 0 2px 2px 0;
 }
-.customer-entry[open] summary::after {
+.customer-entry[open] > summary::after {
   transform: rotate(225deg);
 }
 .customer-entry:nth-child(odd) {
   background: var(--color-surface-raised);
 }
-.customer-entry summary:hover,
-.customer-entry[open] summary {
+.customer-entry > summary:hover,
+.customer-entry[open] > summary {
   background: var(--color-selected);
 }
-.customer-entry summary:focus-visible {
+.customer-entry > summary:focus-visible {
   outline-offset: -3px;
 }
-.customer-entry summary strong {
+.customer-entry > summary strong {
   color: var(--color-accent);
 }
 .customer-waiting {

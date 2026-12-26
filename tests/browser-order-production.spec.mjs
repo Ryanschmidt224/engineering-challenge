@@ -408,3 +408,63 @@ test("Pending material checks stay with the administrator until a job can be rel
   await expect(page.locator("#results")).toContainText("No ready tasks");
   await expect(row).toHaveCount(0);
 });
+
+test("a customer shortage opens a live production tree and prefills a linked plan without booking more stock", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { call, read, stockId } = await fixture({ request, context, baseURL });
+  const sale = await call("/api/inventory", {
+    action: "recordCustomerOrder",
+    expectedRevision: (await read()).revision,
+    source: "customer",
+    name: "Acme",
+    reference: "WO-tree",
+    stockId,
+    quantity: 14,
+    dueDate: "2030-09-10",
+  });
+  const url =
+    "/inventory.html?customerOrder=" +
+    sale.customerOrderId +
+    "#customer-orders";
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto(url);
+  const panel = page.locator(".sale-progress");
+  await expect(panel).toContainText("10 reserved · 4 waiting");
+  await expect(panel).toContainText("Bottleneck");
+  const branch = panel.getByRole("button", { name: /Bearing mount/ });
+  await expect(branch).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toContainText("Need by 2030-09-10");
+  await expect(panel).toContainText("Op 1 · Mill");
+  await branch.click();
+  const link = panel.getByRole("link", { name: "Plan 4 pcs" });
+  await expect(link).toBeHidden();
+  await branch.click();
+  await expect(link).toBeVisible();
+  expect(
+    await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await link.click();
+  const form = page.locator(".wo-release");
+  await expect(form.getByLabel("Build reason")).toHaveValue("customer");
+  await expect(form.getByLabel("Customer order")).toHaveValue(
+    sale.customerOrderId,
+  );
+  await expect(form.getByLabel("Target date")).toHaveValue("2030-09-10");
+  await expect(form.getByLabel("Order quantity")).toHaveValue("4");
+  await form.getByRole("button", { name: "Plan work order" }).click();
+  await expect(page).toHaveURL(/shop=plan#manufacturing$/);
+  await page.goto(url);
+  await expect(panel).toContainText("PLAN-1001");
+  await expect(panel.getByRole("link", { name: "Plan 4 pcs" })).toHaveCount(0);
+  const ledger = await read();
+  expect(ledger.plannedOrders[0]).toMatchObject({
+    customerOrderId: sale.customerOrderId,
+    quantity: 4,
+    buildReason: "customer",
+  });
+  expect(ledger.items.find((i) => i.id === stockId).onHand).toBe(10);
+});

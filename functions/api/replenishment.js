@@ -1,5 +1,7 @@
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
+import { customerCoverage } from "../../assets/order-schedule.js";
+import { scheduleWork } from "./work-schedule.js";
 import { statement } from "./project-state.js";
 import { assignManufacturingOwners } from "./inventory-owners.js";
 import { releaseForDemand } from "./work-orders.js";
@@ -9,6 +11,7 @@ import {
   units,
   scale,
   inventoryPosition,
+  buildStockTotals,
   reorderLot,
   replenishmentQuantity,
 } from "../../assets/work-order-stock.js";
@@ -226,7 +229,8 @@ export async function reconcileDemand(
   const targets = new Set(
     state.replenishment.filter((r) => r.quantity > 0).map((r) => r.stockId),
   );
-  if (action === "recordCustomerOrder") targets.add(result.stockId);
+  if (action === "recordCustomerOrder" || action === "convertQuote")
+    targets.add(result.stockId);
   // Material requirements and stock issues can create demand without a
   // customer order. Respect deliberate cancellations and existing releases.
   if (
@@ -339,5 +343,29 @@ export async function reconcileDemand(
         reason,
       });
   }
-  if (ids.length) result.releasedWorkOrderIds = ids;
+  if (ids.length) {
+    result.releasedWorkOrderIds = ids;
+    // A replenishment lot can cover several customers. Give it a hard
+    // promise only when the coverage belongs to one accepted quote.
+    // Apply links after cloning lots so extra stock stays uncommitted.
+    if (state.customerOrders.some((o) => o.quoteId)) {
+      const coverage = customerCoverage(
+        state,
+        buildStockTotals(state).allocations,
+      );
+      for (const job of state.workOrders.filter((j) => ids.includes(j.id))) {
+        const covered = coverage.get(job.id);
+        if (covered?.length !== 1) continue;
+        const sale = state.customerOrders.find(
+          (o) => o.id === covered[0].customerOrderId,
+        );
+        if (sale?.quoteId)
+          scheduleWork(state, job, {
+            buildReason: "customer",
+            customerOrderId: sale.id,
+            priority: sale.priority,
+          });
+      }
+    }
+  }
 }

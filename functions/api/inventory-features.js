@@ -20,9 +20,27 @@ function requireFeature(features, key) {
     );
 }
 
+export const salesActions = new Set([
+  "saveQuote",
+  "sendQuote",
+  "acceptQuote",
+  "reviseQuote",
+  "convertQuote",
+  "issueInvoice",
+  "payInvoice",
+  "closeSale",
+]);
+
 export function requireInventoryAction(features, identity, command) {
   if (!identity.admin) requireFeature(features, "team");
   const check = (key) => requireFeature(features, key);
+  if (salesActions.has(command.action)) {
+    if (!identity.admin)
+      throw Object.assign(Error("Owner sign-in required."), { status: 403 });
+    check("inventory");
+    check("production");
+    return;
+  }
   switch (command.action) {
     case "startTracking":
     case "saveItem":

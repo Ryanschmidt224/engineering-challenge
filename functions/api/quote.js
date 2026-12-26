@@ -10,6 +10,9 @@ import {
   buildStockTotals,
   closed,
 } from "../../assets/work-order-stock.js";
+import { progressDemand, progressSnapshot } from "./order-progress.js";
+import { salesDefaults } from "./sales-cost.js";
+import { revisionLetter } from "../../assets/project-presentation.js";
 import { quoteImpacts } from "./quote-impact.js";
 
 function reject(message, status = 409) {
@@ -65,9 +68,14 @@ function operations(plan, orders, job) {
       index: i + 1,
       ...(job && {
         stage: op.progress?.stage,
+        workStatus: op.workStatus,
         hold: !!(op.awaitingApproval || op.reviewHold),
       }),
-      ...(po && { purchase: po.number, expected: po.expectedDate || "" }),
+      ...(po && {
+        purchase: po.number,
+        purchaseId: po.id,
+        expected: po.expectedDate || "",
+      }),
     };
   });
 }
@@ -84,7 +92,7 @@ function jobProjection(job, state) {
     operations: operations(job, state.orders, job),
   };
 }
-function supply(state, totals, stock, subject, features) {
+function supply(state, totals, stock, subject, features, demand) {
   if (!stock || !features.inventory)
     return { available: 0, receipts: [], untracked: true };
   const position = inventoryPosition(state, stock, totals);
@@ -102,12 +110,18 @@ function supply(state, totals, stock, subject, features) {
       )
         receipts.push({
           number: order.number,
+          purchaseId: order.id,
           quantity: line.quantity - line.received,
           expected: order.expectedDate || "",
         });
   }
   for (const j of state.workOrders)
-    if (j.stockId === stock.id && active(j) && j.id !== subject?.id)
+    if (
+      j.stockId === stock.id &&
+      active(j) &&
+      j.id !== subject?.id &&
+      !demand?.work.has(j)
+    )
       receipts.push(jobProjection(j, state));
   // Never subtract the allocated portion of a customer order twice. Only
   // outstanding hard demand has priority over an uncommitted new quote.
@@ -116,7 +130,7 @@ function supply(state, totals, stock, subject, features) {
     position.customerDemand - position.customerReserved,
   );
   const held = state.workOrders
-    .filter((j) => active(j) && j !== subject)
+    .filter((j) => active(j) && j !== subject && !demand?.work.has(j))
     .flatMap((j) => j.materials || [])
     .filter((m) => m.stockId === stock.id)
     .reduce(
@@ -124,7 +138,11 @@ function supply(state, totals, stock, subject, features) {
         n + Math.max(0, m.required - (m.consumed || 0) - (m.reserved || 0)),
       0,
     );
-  const assigned = totals.planAllocations.get(subject?.id)?.get(stock.id);
+  // A sale may be covered by multiple planned batches. Pool their own soft
+  // claims, preserving claims belonging to orders ahead of these batches.
+  const account = demand?.planClaims.get(stock.id);
+  const assigned =
+    account?.held ?? totals.planAllocations.get(subject?.id)?.get(stock.id);
   // The active plan can use its own allocation but cannot take stock from
   // another plan ahead of it in the queue. A new customer quote can.
   const free =
@@ -136,7 +154,7 @@ function supply(state, totals, stock, subject, features) {
   let ahead = 0;
   if (assigned !== undefined) {
     for (const [id, claims] of totals.planAllocations) {
-      if (id === subject.id) break;
+      if (id === (account?.first || subject?.id)) break;
       if (!claims.has(stock.id)) continue;
       const plan = state.plannedOrders.find((j) => j.id === id);
       const need = plan.materials
@@ -159,13 +177,16 @@ function supply(state, totals, stock, subject, features) {
     orderMultiple: stock.orderMultiple,
   };
 }
-export async function quoteSnapshot(db, identity, state, params) {
+export async function quoteSnapshot(db, identity, state, params, guards) {
   const owner = identity.ownerId,
     features = await workspaceFeatures(db);
   if (!features.production) reject("Turn on production to estimate lead time.");
   const totals = buildStockTotals(state),
-    revisions = new Map(),
+    revisions = guards || new Map(),
     projects = new Map();
+  const demand = params.has("customerOrder")
+    ? progressDemand(state, totals, params.get("customerOrder"))
+    : null;
   const subjectId = params.get("job") || params.get("plan");
   const subject =
     subjectId &&
@@ -174,24 +195,35 @@ export async function quoteSnapshot(db, identity, state, params) {
     );
   if (subjectId && !subject) reject("Choose an open or planned job.", 404);
   const stockId =
-    subject?.stockId || subject?.outputSourceId || params.get("stock");
+    demand?.order.stockId ||
+    subject?.stockId ||
+    subject?.outputSourceId ||
+    params.get("stock");
   const stockById = (id) => state.items.find((s) => s.id === id && !s.archived);
   if (stockId && (!stockById(stockId) || !features.inventory))
     reject("Choose active inventory.", 404);
   const projectFor = async (id) => {
-    if (!projects.has(id)) projects.set(id, await ownedProject(db, id, owner));
+    if (!projects.has(id)) {
+      const project = await ownedProject(db, id, owner);
+      // A sales command may have read a pinned design before reaching this
+      // project. Never overwrite an earlier revision guard with a newer one.
+      if (revisions.has(id) && revisions.get(id) !== project.revision)
+        reject("The project changed. Refresh before quoting.");
+      revisions.set(id, project.revision);
+      projects.set(id, project);
+    }
     return projects.get(id);
   };
   let count = 0;
   const catalog = new Map();
-  async function describe(ref, stock, path = [], requiredRelease) {
+  async function describe(ref, stock, path = [], requiredRelease, batch) {
     if (++count > 500 || path.length >= 30)
       reject("Review this large assembly in smaller subassemblies.");
     const { projectId, itemId, occurrenceId } = ref;
     const key = stock?.id || [projectId, itemId, occurrenceId || ""].join("/");
     if (path.includes(key))
       reject("Check the bill of materials for a circular requirement.");
-    const main = !path.length && subject;
+    const main = !path.length && (batch || subject);
     const data = {
       key,
       partId: stock?.partId || ref.partId,
@@ -199,7 +231,7 @@ export async function quoteSnapshot(db, identity, state, params) {
       name: stock?.name || ref.name,
       unit: stock?.unit || ref.unit || "pcs",
       children: [],
-      ...supply(state, totals, stock, subject, features),
+      ...supply(state, totals, stock, subject, features, demand),
     };
     if (!main && catalog.has(key)) {
       const prior = catalog.get(key);
@@ -210,7 +242,16 @@ export async function quoteSnapshot(db, identity, state, params) {
         );
       return prior;
     }
-    if (!main && stock && (stock.purchased || (!projectId && !stock.made))) {
+    if (!path.length && stock && !main && !demand) {
+      data.costDefaults = salesDefaults(undefined, stock);
+      data.partRevision = "";
+    }
+    if (
+      !main &&
+      stock &&
+      ((stock.purchased && (path.length || !itemId || !projectId)) ||
+        (!projectId && !stock.made))
+    ) {
       data.purchase = true;
       return data;
     }
@@ -264,7 +305,7 @@ export async function quoteSnapshot(db, identity, state, params) {
           data.children.push({
             per: remaining / main.quantity,
             item: {
-              key: "reserved-" + m.stockId,
+              key: "reserved-" + main.id + "-" + m.stockId,
               sku: s?.sku,
               name: s?.name || m.name,
               unit: m.unit,
@@ -317,8 +358,9 @@ export async function quoteSnapshot(db, identity, state, params) {
       sku: item.part_number,
       name: item.name,
       assembly: !!item.is_assembly,
+      partRevision: revisionLetter(item.revision_level),
     });
-    if (item.fields?.supply === "purchased" || ref.bought) {
+    if (stock?.purchased || item.fields?.supply === "purchased" || ref.bought) {
       data.purchase = true;
       return data;
     }
@@ -335,6 +377,11 @@ export async function quoteSnapshot(db, identity, state, params) {
       const plan =
         design.release?.manufacturing || design.item.fields?.manufacturing;
       data.operations = operations(plan, state.orders);
+      data.partRevision = revisionLetter(
+        design.release?.level ?? item.revision_level,
+      );
+      if (!path.length && stock && !main && !demand)
+        data.costDefaults = salesDefaults(plan, stock);
       if (design.release?.operations?.some((op) => !op.approvedAt))
         data.problem = "Review the released operation instructions.";
       data.priority = main?.priority || plan?.priority;
@@ -418,6 +465,7 @@ export async function quoteSnapshot(db, identity, state, params) {
     return data;
   }
   const stock = stockById(stockId);
+  if (demand) return progressSnapshot(demand, stock, describe, state.revision);
   const source =
     subject ||
     stock ||
@@ -436,6 +484,7 @@ export async function quoteSnapshot(db, identity, state, params) {
     },
     stock,
   );
+  if (guards) return { tree, revision: state.revision };
   const impact = await quoteImpacts(db, owner, state, tree, subject);
   return { tree, impact, revision: state.revision };
 }

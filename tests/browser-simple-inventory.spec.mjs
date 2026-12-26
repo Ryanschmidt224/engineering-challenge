@@ -56,6 +56,7 @@ test("Fresh Simple Mode bookmarks skip the full inventory read on every direct r
   for (const tab of [
     "stock",
     "orders",
+    "quotes",
     "customer-orders",
     "internal-orders",
     "planning",
@@ -82,6 +83,7 @@ test("Simple Mode pauses bookmarked pages, then tracks stock separately from wor
     "stock",
     "manufacturing",
     "orders",
+    "quotes",
     "customer-orders",
     "planning",
     "receiving",

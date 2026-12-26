@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  beforeWorkdays,
+  progressSchedule,
+} from "../assets/order-progress-model.js";
 import { forecast, finishDate } from "../assets/quote-model.js";
 import { quoteSnapshot } from "../functions/api/quote.js";
 import { engineFixture } from "./helpers/project-engine.mjs";
@@ -171,6 +175,72 @@ test("A1 nets each level once and expediting changes the controlling branch", as
   assert.deepEqual(pin.impact.parents.map((p) => p.name).sort(), ["A1", "A1c"]);
   assert.deepEqual(state, before);
 
+  // Confirming a four-piece sale must give the same bottleneck as the quote.
+  // The one reserved assembly and the three outstanding pieces must not be
+  // added a second time to demand for the downstream components.
+  const sale = {
+    ...state.customerOrders[0],
+    id: "new-sale",
+    reference: "Customer B",
+    sequence: 2,
+    quantity: 4,
+    priority: "p2",
+    dueDate: "2026-12-25",
+  };
+  const ledger = { ...state, customerOrders: [...state.customerOrders, sale] };
+  const live = async () => {
+    const { tree } = await quoteSnapshot(
+      f.db,
+      { ownerId: f.owner.id },
+      ledger,
+      new URLSearchParams({ customerOrder: sale.id }),
+    );
+    return progressSchedule(tree, monday);
+  };
+  const result = await live();
+  assert.equal(result.top.item.reserved, 1);
+  assert.equal(result.top.item.gap, 3);
+  assert.equal(result.days, 13);
+  assert.equal(result.limit.step.title, "Heat treat");
+  assert.equal(
+    result.list.find((r) => r.item.key === "A1c").needBy,
+    "2026-12-24",
+  );
+  assert.equal(
+    result.list.find((r) => r.item.key === "Pin").needBy,
+    "2026-12-23",
+  );
+  assert.equal(result.list.find((r) => r.item.key === "Screw").need, 10);
+  sale.priority = "p1";
+  assert.equal((await live()).limit.receipt.number, "PO-Bearing");
+  ledger.workOrders.push({
+    id: "issued",
+    number: "WO-3",
+    stockId: "A1",
+    customerOrderId: sale.id,
+    quantity: 3,
+    priority: "p2",
+    operations: [
+      { ...shop("Rough"), progress: { stage: "completed" } },
+      shop("Inspect", 2),
+    ],
+    materials: [
+      { stockId: "A1a", required: 3, consumed: 1, reserved: 1, unit: "pcs" },
+    ],
+  });
+  const running = await live();
+  assert.equal(running.top.inputs.length, 1);
+  const batch = running.top.inputs[0].row;
+  assert.equal(batch.item.jobId, "issued");
+  assert.equal(batch.item.covered, 3);
+  assert.equal(batch.inputs[0].need, 1);
+  assert.equal(batch.inputs[0].row.lot, 0);
+  assert.equal(batch.steps.length, 1);
+  assert.equal(batch.steps[0].title, "Inspect");
+  assert.equal(running.days, 2);
+  ledger.workOrders.length = 0;
+  assert.deepEqual(state, before);
+
   // Two plans should not both promise the same incoming bearing.
   const output = items.find((i) => i.id === "A1a");
   state.plannedOrders = ["first", "second"].map((id) => ({
@@ -289,4 +359,97 @@ test("a positive fractional input cannot disappear at ledger precision", () => {
     operations: [shop("Trim")],
   };
   assert.equal(forecast(tree, 0.1, "standard", monday).days, 21);
+});
+
+test("back scheduling uses weekdays, and an unknown duration cannot create a due date", () => {
+  assert.equal(beforeWorkdays("2026-12-27", 0), "2026-12-25");
+  assert.equal(beforeWorkdays("2026-12-28", 6), "2026-12-18");
+  assert.equal(beforeWorkdays("2026-12-27", null), "");
+});
+
+test("order progress uses only the customer's share of a PO and never re-orders materials reserved for split jobs", async (t) => {
+  const f = await engineFixture();
+  t.after(() => f.db.close());
+  const order = (id, sequence, quantity) => ({
+    id,
+    sequence,
+    stockId: "A1",
+    quantity,
+    source: "customer",
+    fulfilled: 0,
+    cancelled: 0,
+    reference: id,
+  });
+  const state = {
+    items: [
+      {
+        id: "A1",
+        name: "Output",
+        unit: "pcs",
+        onHand: 0,
+        purchased: true,
+        leadDays: 10,
+      },
+      { id: "part", name: "Input", unit: "pcs", onHand: 3, purchased: true },
+    ],
+    revision: "snapshot",
+    workOrders: [],
+    plannedOrders: [],
+    reorderMaterials: [],
+    customerOrders: [
+      order("later", 3, 5),
+      order("first", 1, 2),
+      order("second", 2, 4),
+    ],
+    orders: [
+      {
+        number: "PO-1",
+        status: "ordered",
+        expectedDate: "2026-12-08",
+        lines: [{ stockId: "A1", quantity: 5, received: 0 }],
+      },
+    ],
+  };
+  const progress = async (id) =>
+    progressSchedule(
+      (
+        await quoteSnapshot(
+          f.db,
+          { ownerId: f.owner.id },
+          state,
+          new URLSearchParams({ customerOrder: id }),
+        )
+      ).tree,
+      monday,
+    );
+  let second = await progress("second");
+  assert.equal(second.top.inputs[0].row.arrivals[0].used, 3);
+  assert.equal(second.top.inputs[0].row.lot, 1);
+  assert.equal((await progress("later")).top.inputs[0].row.lot, 5);
+  state.workOrders = [1, 2].map((n) => ({
+    id: "work" + n,
+    number: "WO-" + n,
+    customerOrderId: "second",
+    stockId: "A1",
+    quantity: n + 1,
+    operations: [shop("Assembly", 2)],
+    materials: [
+      { stockId: "part", required: n, consumed: 0, reserved: n, unit: "pcs" },
+    ],
+  }));
+  second = await progress("second");
+  assert.equal(second.days, 2);
+  assert.equal(second.top.inputs.length, 2);
+  assert.equal(second.list.filter((row) => row.item.held).length, 2);
+  for (const row of second.list.filter((row) => row.item.held))
+    assert.equal(row.lot, 0);
+  assert.equal(
+    second.top.inputs.reduce((n, e) => n + e.row.item.covered, 0),
+    4,
+  );
+  assert.equal(
+    second.top.inputs.reduce((n, e) => n + e.row.lot, 0),
+    5,
+  );
+  await assert.rejects(progress("missing"), { status: 404 });
 });

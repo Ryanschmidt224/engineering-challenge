@@ -1,6 +1,7 @@
 import { quoteSnapshot } from "./quote.js";
 import { privateJson as json } from "./http.js";
-import { orderDependencies } from "./inventory-features.js";
+import { changeSales } from "./sales-quotes.js";
+import { orderDependencies, salesActions } from "./inventory-features.js";
 import { workspaceFeatures } from "./workspace-features.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { startTracking } from "./track-parts.js";
@@ -314,6 +315,8 @@ async function change(
             "This shortage changed. Refresh Plan supply and review the new quantity.",
           );
       }
+      if (salesActions.has(command.action))
+        return changeSales(db, identity, state, command, team, now, revisions);
       switch (command.action) {
         case "startTracking":
           return startTracking(

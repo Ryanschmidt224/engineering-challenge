@@ -7,6 +7,7 @@ import {
   buildStockTotals,
 } from "../../assets/work-order-stock.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
+import { invoiceShipment } from "./sales-invoices.js";
 import { adjust } from "./inventory-model.js";
 
 function fail(message, status = 400) {
@@ -41,7 +42,7 @@ function active(state, id) {
   return item;
 }
 
-function create(state, command, by, now) {
+function create(state, command, by, now, acceptedId) {
   const { source, stockId } = command;
   if (source !== "customer" && source !== "internal")
     fail("Choose Customer or Internal.");
@@ -52,6 +53,20 @@ function create(state, command, by, now) {
   const reference = field(command.reference, "reference", 80);
   const item = active(state, stockId);
   const quantity = amount(command.quantity, item.unit);
+  // A PO captured at acceptance belongs to that quote. A parallel manual
+  // entry would take the same stock without its locked price or invoices.
+  if (
+    source === "customer" &&
+    state.quotes?.some(
+      (q) =>
+        q.stage === "accepted" &&
+        !q.customerOrderId &&
+        q.id !== acceptedId &&
+        key(q.customer) === key(name) &&
+        key(q.reference) === key(reference),
+    )
+  )
+    fail("Confirm this order from its accepted quote in Orders → Quotes.", 409);
   const orders = (state.customerOrders ??= []);
   let sequence = 1;
   for (const row of orders) {
@@ -137,10 +152,10 @@ function fulfill(state, order, command, team, now) {
   };
 }
 
-export function changeCustomerOrder(state, command, team, now) {
+export function changeCustomerOrder(state, command, team, now, acceptedId) {
   const by = field(team.actorName, "operator name", 240);
   if (command.action === "recordCustomerOrder") {
-    const order = create(state, command, by, now);
+    const order = create(state, command, by, now, acceptedId);
     return { customerOrderId: order.id, stockId: order.stockId };
   }
   const order = state.customerOrders?.find(
@@ -162,7 +177,13 @@ export function changeCustomerOrder(state, command, team, now) {
     if (units(order.quantity) === units(order.fulfilled))
       order.completedAt = now;
   } else fail("Unknown customer order action.");
-  order.history.push({ ...event, by, at: now });
+  const entry = { ...event, by, at: now };
+  const receipt = { customerOrderId: order.id, stockId: order.stockId };
+  if (order.quoteId && event.kind === "ship") {
+    receipt.invoiceId = invoiceShipment(state, order, entry, now);
+    receipt.quoteId = order.quoteId;
+  }
+  order.history.push(entry);
   order.updatedAt = now;
-  return { customerOrderId: order.id, stockId: order.stockId };
+  return receipt;
 }

@@ -118,7 +118,18 @@ export function scheduleFields(state, job) {
           : "Choose an open customer order with a due date."
         : "Optional target only. Customer demand can take priority.";
   }
-  root.addEventListener("change", refresh);
+  // Changing the selected sale adopts its quoted priority. Other edits,
+  // including a deliberate override by the scheduler, must preserve it.
+  root.addEventListener("change", (event) => {
+    if (
+      reason.value === "customer" &&
+      [reason, customer].includes(event.target)
+    ) {
+      const sale = sales.find((s) => s.id === customer.value);
+      if (sale?.priority) priority.value = sale.priority;
+    }
+    refresh();
+  });
   refresh();
   function read() {
     return {
@@ -149,6 +160,14 @@ export function schedulePanel(state, job, save, links) {
     if (!panel.open || panel.childElementCount > 1) return;
     const form = node("form");
     const fields = scheduleFields(state, job);
+    if (job.customerOrderId) {
+      const order = node("a", "Open customer order " + job.customerReference);
+      order.href =
+        "/inventory.html?" +
+        new URLSearchParams({ customerOrder: job.customerOrderId }) +
+        "#customer-orders";
+      form.append(order);
+    }
     const submit = button("Save schedule", null, { small: true });
     submit.type = "submit";
     form.append(fields.root, submit);

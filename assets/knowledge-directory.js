@@ -121,7 +121,21 @@ function rowsFor(bits, items, referenceOnly) {
         ...tool.keywords,
       ],
     }));
-  return [...lessons, ...tools, ...sheets].map((row) => ({
+  // A built-in guide should be findable even in a new workspace with no
+  // saved lessons. Keep it out of the separate reference-tool directory.
+  const rows = [...lessons, ...tools, ...sheets];
+  if (!referenceOnly)
+    rows.unshift({
+      title: "From quote to shipment",
+      type: "Getting started",
+      href: "/knowledge.html?view=quote-to-ship",
+      keywords: [
+        "guide flowchart flow chart workflow quoting quotes RFQ estimate pricing margin lead time",
+        "customer orders approval purchase order PO inventory stock reservation shortage progress tree",
+        "buy parts receiving work orders manufacturing assembly inspection shipping invoice payment",
+      ],
+    });
+  return rows.map((row) => ({
     ...row,
     text: [row.title, row.type, ...row.keywords].join(" ").toLowerCase(),
   }));

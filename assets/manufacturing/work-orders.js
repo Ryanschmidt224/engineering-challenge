@@ -283,7 +283,14 @@ export function workOrderSection({
     else location.assign(href);
   }
 
-  function releaseForm(state, stock, suggested, target, shortage = 0) {
+  function releaseForm(
+    state,
+    stock,
+    suggested,
+    target,
+    shortage = 0,
+    salePlan,
+  ) {
     if (design.blocked || (!canOrder() && !allowBlank)) {
       problem(
         Error(
@@ -418,7 +425,13 @@ export function workOrderSection({
     }
     const schedule = scheduleFields(state, {
       stockId: stock?.id,
-      priority: design.plan.priority,
+      priority: salePlan?.order.priority || design.plan.priority,
+      ...(salePlan && { targetDate: salePlan.needBy }),
+      ...(salePlan &&
+        salePlan.order.stockId === stock?.id && {
+          buildReason: "customer",
+          customerOrderId: salePlan.order.id,
+        }),
     });
     const planButton = action("Plan work order");
     planButton.type = "submit";
@@ -467,10 +480,11 @@ export function workOrderSection({
         quantity: count.valueAsNumber,
         ...(!first.disabled && { firstOperation: first.value.trim() }),
         suggested,
-        ...(planned && {
-          planShortage: shortage,
-          excludePurchases: !featureVisibility().purchasing,
-        }),
+        ...(planned &&
+          !salePlan && {
+            planShortage: shortage,
+            excludePurchases: !featureVisibility().purchasing,
+          }),
         trackStock: track.checked,
         ...(stock ? { stockId: stock.id } : {}),
       });
@@ -759,6 +773,39 @@ export function workOrderSection({
               "Turn on Show inventory in Website Settings to review reorders.",
             ),
           );
+        } else if (
+          new URLSearchParams(location.search).has("sale") &&
+          initial.reorder === stock?.id
+        ) {
+          // The URL proposes a quantity, never a write. Refreshing an older
+          // link after another job was started must not propose it again.
+          const params = new URLSearchParams(location.search);
+          const order = state.customerOrders?.find(
+            (o) =>
+              o.source === "customer" &&
+              o.id === params.get("sale") &&
+              o.quantity > o.fulfilled + o.cancelled,
+          );
+          const gap = Number(params.get("orderGap")),
+            needBy = params.get("needBy") || "";
+          if (
+            !order ||
+            stock.archived ||
+            String(state.revision) !== params.get("ledger") ||
+            !(gap > 0 && gap <= 1e9)
+          ) {
+            problem(
+              Error(
+                "This plan changed. Reopen the customer order to check current demand.",
+              ),
+            );
+            return;
+          }
+          releaseForm(state, stock, false, form, gap, { order, needBy });
+          if (!section.root.closest(".is-editing"))
+            problem(
+              Error("Choose Edit page to review and plan this work order."),
+            );
         } else if (
           (needed || initial.shortage) &&
           stock?.id === initial.reorder &&

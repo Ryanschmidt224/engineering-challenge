@@ -1,0 +1,153 @@
+import { customerCoverage } from "../../assets/order-schedule.js";
+import { units, scale } from "../../assets/work-order-stock.js";
+
+const outstanding = (order, totals) =>
+  units(order.quantity) -
+  units(order.fulfilled) -
+  units(order.cancelled) -
+  units(totals.allocations.get(order.id));
+
+// Separate existing commitments from additional demand. A quote is allowed
+// to see only uncommitted supply. The customer here already owns a place in
+// the queue, and its own reserved pieces and builds must count exactly once.
+export function progressDemand(state, totals, orderId) {
+  const order = state.customerOrders.find(
+    (row) => row.id === orderId && row.source === "customer",
+  );
+  if (!order)
+    throw Object.assign(Error("Customer order unavailable."), { status: 404 });
+  const reserved = totals.allocations.get(order.id) || 0;
+  const gap = Math.max(0, outstanding(order, totals));
+  const coverage = customerCoverage(state, totals.allocations);
+  const work = new Map(),
+    claimed = new Map();
+  let uncovered = gap;
+  for (const job of [...state.workOrders, ...state.plannedOrders]) {
+    if (job.stockId !== order.stockId) continue;
+    for (const claim of coverage.get(job.id) || []) {
+      const id = claim.customerOrderId;
+      claimed.set(id, (claimed.get(id) || 0) + units(claim.quantity));
+      if (id === order.id) {
+        work.set(job, claim.quantity);
+        uncovered -= units(claim.quantity);
+      }
+    }
+  }
+  const own = new Set([...work.keys()].map((job) => job.id));
+  const planClaims = new Map();
+  for (const [id, claims] of totals.planAllocations) {
+    if (!own.has(id)) continue;
+    for (const [stockId, quantity] of claims) {
+      const account = planClaims.get(stockId) || { first: id, held: 0 };
+      account.held += quantity;
+      planClaims.set(stockId, account);
+    }
+  }
+  let prior = 0;
+  for (const sale of state.customerOrders) {
+    if (sale.stockId !== order.stockId || sale.sequence >= order.sequence)
+      continue;
+    prior += Math.max(
+      0,
+      outstanding(sale, totals) - (claimed.get(sale.id) || 0),
+    );
+  }
+  return {
+    order,
+    reserved,
+    gap: gap / scale,
+    planClaims,
+    work,
+    uncovered: uncovered / scale,
+    prior: prior / scale,
+  };
+}
+
+// Purchase receipts serve older unfilled orders first. Cutting the receipt
+// quantities (instead of adding older demand to this order) keeps the new
+// quantity to make or buy specific to this customer.
+function incoming(receipts, prior) {
+  let skip = units(prior);
+  const result = [];
+  for (const receipt of receipts
+    .filter((r) => !r.id)
+    .sort((a, b) =>
+      (a.expected || "9999").localeCompare(b.expected || "9999"),
+    )) {
+    const left = units(receipt.quantity) - skip;
+    skip = Math.max(0, -left);
+    if (left > 0) result.push({ ...receipt, quantity: left / scale });
+  }
+  return result;
+}
+
+export async function progressSnapshot(demand, stock, describe, revision) {
+  const { order, reserved, gap, work, uncovered, prior } = demand;
+  // One synthetic parent lets the estimator aggregate shared inputs across
+  // open batches and the remainder before applying minimums and pack sizes.
+  // Its zero-time join represents all finished pieces being ready together.
+  const tree = {
+    key: "sale-" + order.id,
+    sku: order.sku,
+    name: order.description,
+    priority: order.priority || "standard",
+    dueDate: order.dueDate || "",
+    unit: order.unit,
+    reserved,
+    gap,
+    children: [],
+    operations: [{ timing: { standard: 0, p1: 0, p2: 0, filler: 0 } }],
+  };
+  for (const [job, covered] of work) {
+    const data = await describe(job, stock, [], undefined, job);
+    // A five-piece lot supplying one piece still runs for five. Its own
+    // materials and remaining operations replace the current setup here.
+    const { job: id, operations, children } = data;
+    const item = {
+      key: "batch-" + id,
+      jobId: id,
+      covered,
+      number: job.number,
+      planned: data.planned,
+      stockId: stock.id,
+      sku: data.sku,
+      name: data.name,
+      unit: data.unit,
+      children,
+      priority: job.priority || "standard",
+      targetDate: job.targetDate,
+      dueDate: job.dueDate,
+      problem: data.problem,
+      assembly: data.assembly,
+      materials: (job.materials || []).map(
+        ({ name, required, consumed, reserved, unit }) => ({
+          name,
+          required,
+          consumed,
+          reserved,
+          unit,
+        }),
+      ),
+      operations: operations.map((op) => ({
+        ...op,
+        priority: op.priority ?? job.priority ?? "standard",
+      })),
+    };
+    tree.children.push({ item, per: job.quantity });
+  }
+  if (uncovered > 0) {
+    const data = await describe(
+      { ...stock, occurrenceId: stock.productionOccurrenceId },
+      stock,
+    );
+    const item = {
+      ...data,
+      available: 0,
+      backlog: 0,
+      receipts: incoming(data.receipts, prior),
+      uncovered: true,
+    };
+    tree.children.push({ item, per: uncovered });
+  }
+  return { tree, revision };
+}

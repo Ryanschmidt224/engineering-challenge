@@ -16,6 +16,7 @@ import { workspaceFeatures } from "./workspace-features.js";
 import { guardTracking } from "./track-parts.js";
 import {
   requireInventoryAction,
+  salesActions,
   prepareInventoryAction,
   guardInventoryEffects,
 } from "./inventory-features.js";
@@ -56,6 +57,8 @@ const routed = new Map([
   // its own numbered job and closes the plan inside the same ledger write.
   ["plannedWorkOrder", "plannedOrders"],
   ["customerOrder", "customerOrders"],
+  ["salesQuote", "quotes"],
+  ["salesInvoice", "invoices"],
   ["manufacturingOwner", "manufacturingOwners"],
   ["reorderMaterial", "reorderMaterials"],
   ["replenishment", "replenishment"],
@@ -109,6 +112,8 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
     workOrders: [],
     plannedOrders: [],
     customerOrders: [],
+    quotes: [],
+    invoices: [],
     manufacturingOwners: [],
     reorderMaterials: [],
     replenishment: [],
@@ -117,12 +122,13 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
   const filter =
     view === "orders" || view === "tasks"
       ? "AND kind='orders'"
-      : view === "stock" || view === "workflow"
+      : view === "stock" || view === "workflow" || view === "sales"
         ? "AND kind!='movements'"
         : "";
   const withPartKeys = tables.partKeys;
   const withRoutes =
-    ["tasks", "workflow", "all", "stock"].includes(view) && tables.routes;
+    ["tasks", "workflow", "all", "stock", "sales"].includes(view) &&
+    tables.routes;
   const withAliases = !["orders", "tasks"].includes(view) && tables.aliases;
   const [head, records, ...extra] = await db.batch([
     statement(
@@ -145,8 +151,10 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
               (view === "stock"
                 ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
                 : view === "tasks"
-                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment') "
-                  : "") +
+                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','salesQuote','salesInvoice') "
+                  : view === "workflow"
+                    ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice') "
+                    : "") +
               "ORDER BY rowid",
             ownerId,
           ),
@@ -216,6 +224,7 @@ export async function commitInventory(db, identity, body, apply) {
       "startBatch",
       "releaseWorkOrder",
       "recordCustomerOrder",
+      "saveQuote",
       "setManufacturingOwners",
       "setManufacturingOwner",
       "setReorderMaterial",
@@ -253,7 +262,18 @@ export async function commitInventory(db, identity, body, apply) {
   const data = await readInventory(
     db,
     ownerId,
-    command.action === "saveItem" ? "all" : "workflow",
+    // Read the quote ledger only where an action needs its terms or must
+    // protect an outstanding acceptance from a duplicate or conflicting edit.
+    command.action === "saveItem"
+      ? "all"
+      : salesActions.has(command.action) ||
+          [
+            "fulfillCustomerOrder",
+            "recordCustomerOrder",
+            "archiveItem",
+          ].includes(command.action)
+        ? "sales"
+        : "workflow",
     command.action === "setManufacturingOwners" ? ownerGuard : undefined,
     tables,
   );
@@ -267,6 +287,7 @@ export async function commitInventory(db, identity, body, apply) {
   // A tentative build can expose a shortage, but saving or cancelling the
   // plan alone should never dispatch work or create a purchase proposal.
   const quietEdit =
+    (salesActions.has(command.action) && command.action !== "convertQuote") ||
     (command.action === "releaseWorkOrder" &&
       command.planned === true &&
       !command.plannedOrderId) ||
