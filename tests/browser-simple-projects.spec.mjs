@@ -38,19 +38,19 @@ test("a new notebook can create projects and development tests without assigning
 }) => {
   const { switchFeatures } = await setup({ request, context, baseURL }, true);
   await page.goto("/project.html");
-  await expect(button(page, "New project")).toBeEnabled();
-  const filter = field(page, "Filter projects by owner");
+  await expect(button(page, "New workspace")).toBeEnabled();
+  const filter = field(page, "Filter workspaces by owner");
   await expect(filter).toHaveCount(0);
   await button(page, "Columns").click();
   const columns = page.getByRole("group", { name: "Show columns" });
   await expect(field(columns, "Owner")).toHaveCount(0);
   await expect(button(columns, "Fit all")).toBeDisabled();
   await button(columns, "Done").click();
-  await button(page, "New project").click();
+  await button(page, "New workspace").click();
   await expect(field(page, "Project owner")).toHaveCount(0);
-  await field(page, "Project name").fill("Work stand");
-  await button(page, "Create project").click();
-  await button(page, "Project settings").click();
+  await field(page, "Workspace name").fill("Work stand");
+  await button(page, "Create workspace").click();
+  await button(page, "Workspace settings").click();
   await expect(field(page, "Project owner")).toHaveCount(0);
   await button(page, "Cancel").click();
   await button(page, "Tests & Development").click();
@@ -60,19 +60,19 @@ test("a new notebook can create projects and development tests without assigning
   await expect(field(page, "Assigned to")).toHaveCount(0);
   await button(page, "Create test").click();
   await expect(page.getByRole("dialog")).not.toBeVisible();
-  await button(page, "All projects").click();
-  await expect(button(page, "New project")).toBeEnabled();
+  await button(page, "All workspaces").click();
+  await expect(button(page, "New workspace")).toBeEnabled();
   await switchFeatures({ showTeam: true });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(filter).toBeVisible();
-  await button(page, "New project").click();
-  await field(page, "Project name").fill("A second draft");
+  await button(page, "New workspace").click();
+  await field(page, "Workspace name").fill("A second draft");
   await switchFeatures({ showTeam: false });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator("[data-notice]")).toContainText(
     "Finish your edits",
   );
-  await expect(field(page, "Project name")).toHaveValue("A second draft");
+  await expect(field(page, "Workspace name")).toHaveValue("A second draft");
 });
 
 test("pausing supplies and team preserves part data, costs, BOM quantities and revision tools", async ({

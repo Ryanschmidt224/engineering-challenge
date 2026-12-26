@@ -41,6 +41,7 @@ export const eventLabels = {
   instruction_revision: "Instruction history",
   record_edited: "Record edited",
   part_renumbered: "Part number changed",
+  component_parent: "First component added",
   part_linked: "Linked to original",
   software_source_removed: "Software source removed",
   revision: "Revision",

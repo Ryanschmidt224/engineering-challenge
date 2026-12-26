@@ -56,3 +56,5 @@ export {
 } from "./project-workshop-editor.js";
 export { projectSummary } from "./project-summary.js";
 export { downloadProjectHTML } from "./project-html-export.js";
+
+export { appendPartComponents } from "./part-components.js";

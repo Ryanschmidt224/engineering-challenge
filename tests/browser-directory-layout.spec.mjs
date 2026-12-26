@@ -48,10 +48,10 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
     {
       directory: "projects",
       path: "/project.html",
-      view: "Project view",
+      view: "Workspace view",
       group: "Group by category",
-      search: "Search projects",
-      filter: "Filter projects by category",
+      search: "Search workspaces",
+      filter: "Filter workspaces by category",
       choice: "Major Projects",
       hide: "Size",
       resize: "Category",

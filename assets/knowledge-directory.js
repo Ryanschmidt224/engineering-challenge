@@ -62,7 +62,7 @@ function rowsFor(bits, items, referenceOnly) {
     const v = item.variant;
     sheets.push({
       title: item.name,
-      type: isDocument ? "Document" : "Workshop",
+      type: isDocument ? "Document" : "Catalog",
       href,
       parts: number
         ? [{ number: item.projectId ? number : "MPN " + number, href }]
@@ -125,16 +125,29 @@ function rowsFor(bits, items, referenceOnly) {
   // saved lessons. Keep it out of the separate reference-tool directory.
   const rows = [...lessons, ...tools, ...sheets];
   if (!referenceOnly)
-    rows.unshift({
-      title: "From quote to shipment",
-      type: "Getting started",
-      href: "/knowledge.html?view=quote-to-ship",
-      keywords: [
-        "guide flowchart flow chart workflow quoting quotes RFQ estimate pricing margin lead time",
-        "customer orders approval purchase order PO inventory stock reservation shortage progress tree",
-        "buy parts receiving work orders manufacturing assembly inspection shipping invoice payment",
-      ],
-    });
+    rows.unshift(
+      {
+        title: "From quote to shipment",
+        type: "Getting started",
+        href: "/knowledge.html?view=quote-to-ship",
+        keywords: [
+          "guide flowchart flow chart workflow quoting quotes RFQ estimate pricing margin lead time",
+          "customer orders approval purchase order PO inventory stock reservation shortage progress tree",
+          "buy parts receiving work orders manufacturing assembly inspection shipping invoice payment",
+        ],
+      },
+      {
+        title: "Parts, assemblies and collections",
+        type: "Getting started",
+        href: "/knowledge.html?view=parts",
+        keywords: [
+          "guide projects workshop workspaces catalog categories families suppliers specifications",
+          "parts assembly subassembly collections BOM bill of materials compare components quantity feature tree drag drop move pinned",
+          "common stock stocking policy bulk select inventory reorder replenishment target shortage tools fixtures",
+          "revision release where used shared parts original history",
+        ],
+      },
+    );
   return rows.map((row) => ({
     ...row,
     text: [row.title, row.type, ...row.keywords].join(" ").toLowerCase(),
@@ -288,7 +301,7 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
   void load(
     "/api/project-engine/library",
     "items",
-    "documents and Workshop products",
+    "documents and catalog products",
   );
   return search;
 }

@@ -86,11 +86,11 @@
   font-size: var(--text-small);
   color: var(--color-text-muted);
 }
-.guide-flow ol {
+.order-guide ol {
   padding-left: var(--space-5);
   margin-bottom: 0;
 }
-.guide-flow li + li {
+.order-guide li + li {
   margin-top: var(--space-2);
 }
 .guide-links {

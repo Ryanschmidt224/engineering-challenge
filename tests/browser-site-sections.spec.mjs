@@ -23,7 +23,6 @@ for (const width of [1440, 390, 320]) {
         await expect(main.getByRole("link")).toHaveText([
           "Orders",
           "Parts",
-          "Projects",
           "Work Orders",
           "Knowledge",
         ]);
@@ -48,7 +47,7 @@ for (const width of [1440, 390, 320]) {
         }
       }
       await page.goto("/items.html");
-      await check("Parts", "All items");
+      await check("Parts", "All parts");
       for (const [label, target] of [
         ["Orders", "customer-orders"],
         ["Work Orders", "manufacturing"],
@@ -60,18 +59,18 @@ for (const width of [1440, 390, 320]) {
       }
       const parts = nav("Parts");
       await expect(parts.getByRole("link")).toHaveText([
-        "All items",
-        "Workshop",
+        "All parts",
+        "Catalog",
       ]);
-      await link(parts, "Workshop").click();
-      await check("Parts", "Workshop");
+      await link(parts, "Catalog").click();
+      await check("Parts", "Catalog");
       await expect(page.locator("#category-tree")).toBeAttached();
       await expect(page.locator("#catalog-search")).toBeEditable();
       await expect(
         page.locator("#family-list .family-card").first(),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: "Export Workshop" }),
+        page.getByRole("button", { name: "Export catalog" }),
       ).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath("workshop-" + width + ".png"),
@@ -116,8 +115,8 @@ for (const width of [1440, 390, 320]) {
       await check("Parts");
       await page.goBack();
       await check("Work Orders");
-      await link(main, "Projects").click();
-      await check("Projects");
+      await link(main, "Parts").click();
+      await check("Parts", "All parts");
       await link(main, "Work Orders").click();
       await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
       await expect(
@@ -141,7 +140,7 @@ for (const width of [1440, 390, 320]) {
         await check("Knowledge", title);
       }
       await link(main, "Parts").click();
-      await check("Parts", "All items");
+      await check("Parts", "All parts");
       const create = page.getByRole("button", {
         name: "New item",
         exact: true,
@@ -209,7 +208,6 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     await expect(main.getByRole("link")).toHaveText([
       "Orders",
       "Parts",
-      "Projects",
       "My Work",
       "Knowledge",
     ]);
@@ -229,8 +227,8 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
         exact: true,
       });
       await expect(parts.getByRole("link")).toHaveText([
-        "All items",
-        "Workshop",
+        "All parts",
+        "Catalog",
       ]);
     }
   }

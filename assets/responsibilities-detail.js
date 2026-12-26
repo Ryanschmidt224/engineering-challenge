@@ -15,7 +15,7 @@ export const usedIn = (row) =>
   row.uses
     .map((use) => [use.number, use.name].filter(Boolean).join(" · "))
     .join(", ") ||
-  (row.kind === "project" ? "—" : row.workshopOnly ? "Workshop" : "No project");
+  (row.kind === "project" ? "—" : row.workshopOnly ? "Catalog" : "Standalone");
 export const levels = Object.keys(timing);
 export function priority(row) {
   const index = levels.findIndex((level) =>
@@ -130,7 +130,7 @@ export function recordDetails(row, { transfer, save, drafts }) {
   if (row.needsReview) area.append(node("strong", row.reviewReason));
   if (row.parentId) {
     const relation =
-      row.kind === "operation" ? "Part owner" : "Parent project owner";
+      row.kind === "operation" ? "Part owner" : "Parent workspace owner";
     area.append(
       node("p", relation + " · " + (row.parentOwnerName || "Unassigned")),
     );

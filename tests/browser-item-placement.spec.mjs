@@ -33,15 +33,15 @@ async function fixture({ page, context, request, baseURL }) {
   await expect(page).toHaveURL(/project\.html\?partId=/);
   const read = async (path) => (await context.request.get(path)).json();
   const [item] = (await read(library)).items;
-  const dialog = page.getByRole("dialog", { name: "Add to project" });
+  const dialog = page.getByRole("dialog", { name: "Add to assembly" });
   const field = (name) => dialog.getByLabel(name, { exact: true });
   const open = async () => {
     await page.goto("/items.html");
     await button(page.locator("#items-list tr"), "Add to").click();
     await page
-      .getByRole("menuitem", { name: "Add to project", exact: true })
+      .getByRole("menuitem", { name: "Add to assembly", exact: true })
       .click();
-    await expect(field("Project")).toHaveValue(project);
+    await expect(field("Assembly")).toHaveValue(project);
   };
   return {
     open,
@@ -50,7 +50,7 @@ async function fixture({ page, context, request, baseURL }) {
     field,
     dialog,
     read,
-    submit: button(dialog, "Add to project"),
+    submit: button(dialog, "Add to assembly"),
   };
 }
 
@@ -185,12 +185,12 @@ test("Unchanged imports do not edit the part or silently place a newer version",
   expect(response.ok(), await response.text()).toBe(true);
   await submit.click();
   await expect(dialog.getByRole("alert")).toContainText("source part changed");
-  await expect(field("Project")).toHaveValue("");
+  await expect(field("Assembly")).toHaveValue("");
   await expect(field("Part number")).toHaveValue("BE-903");
   expect((await read(projects + "/" + project + "/state")).items).toHaveLength(
     0,
   );
-  await field("Project").selectOption(project);
+  await field("Assembly").selectOption(project);
   await submit.click();
   await expect(dialog).toBeHidden();
   expect(edits).toBe(0);

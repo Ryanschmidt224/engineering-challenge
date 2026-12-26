@@ -21,5 +21,5 @@ test("retired APIs neither read nor mutate old project storage, while owner/orig
 test('the current home and Settings HTML are dispatched through the Worker',async()=>{
  const config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  for(const path of ['/','/index.html','/project.html','/website-settings.html'])assert.ok(config.assets.run_worker_first.includes(path),path);
- const response=await worker.fetch(new Request(origin+'/index.html?legacy=1'),{},{});assert.equal(response.status,302);assert.equal(response.headers.get('location'),origin+'/project.html');
+ const response=await worker.fetch(new Request(origin+'/index.html?legacy=1'),{},{});assert.equal(response.status,302);assert.equal(response.headers.get('location'),origin+'/items.html');
 });

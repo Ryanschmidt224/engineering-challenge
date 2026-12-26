@@ -113,14 +113,14 @@ test("a project and its default owner follow a rename and require a handoff befo
   );
   const project = await context.newPage();
   await project.goto("/project.html");
-  await button(project, "New project").click();
+  await button(project, "New workspace").click();
   await expect(
     project.getByLabel("Project owner", { exact: true }),
   ).toHaveValue("Wes");
   await project
-    .getByLabel("Project name", { exact: true })
+    .getByLabel("Workspace name", { exact: true })
     .fill("Fixture handoff");
-  await button(project, "Create project").click();
+  await button(project, "Create workspace").click();
   await expect(project).toHaveURL(/project=[a-z0-9-]+/);
   const projectId = new URL(project.url()).searchParams.get("project");
   const currentOwner = async () =>
@@ -163,7 +163,7 @@ test("a project and its default owner follow a rename and require a handoff befo
   await expect(person).toHaveCount(0);
   expect(await currentOwner()).toBe("Wyatt");
   await project.reload();
-  await button(project, "Project settings").click();
+  await button(project, "Workspace settings").click();
   await expect(
     project.getByLabel("Project owner", { exact: true }),
   ).toHaveValue("Wyatt");

@@ -60,7 +60,7 @@ export function trackingReview(items, submit, cancel) {
   );
   if (n + skipped < items.length)
     form.append(
-      node("p", "Parts sharing a Workshop product and unit share one balance."),
+      node("p", "Parts sharing a catalog product and unit share one balance."),
     );
   const rows = node("div", "", "tracking-rows");
   for (const { item, numbers } of choices.values()) {

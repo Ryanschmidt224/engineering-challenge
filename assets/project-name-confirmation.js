@@ -31,7 +31,7 @@ export function projectNameConfirmation(
         (matches.length > 5 ? "; and " + (matches.length - 5) + " more" : "") +
         ". Change the name, or keep both with separate permanent project numbers.",
       {
-        title: "Project name already used",
+        title: "Workspace name already used",
         confirmLabel: "Keep same name",
         cancelLabel: "Change name",
       },

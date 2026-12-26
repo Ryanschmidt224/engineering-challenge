@@ -1,3 +1,4 @@
+import { stockClassification } from "./stock-classification.js";
 import {
   stockForDisplay,
   sameStockSource,
@@ -259,7 +260,7 @@ function stockList(host, ctx) {
       const box = !state.items.length
         ? empty(
             "No stock items yet",
-            "Add an item here or open Inventory from a project part or Workshop product.",
+            "Add an item here or open Inventory from a part or catalog product.",
           )
         : empty("No matching items", "Try another search or filter.");
       if (state.items.length)
@@ -673,7 +674,7 @@ function itemDetail(host, ctx, id) {
     }
     fact("Unit price", item.unitCents == null ? "" : usd(item.unitCents));
   }
-  panel.append(heading, fields);
+  panel.append(heading, stockClassification(item, ctx.state), fields);
   const held =
     ctx.features.purchasing &&
     ctx.features.automation &&
@@ -727,7 +728,7 @@ function itemDetail(host, ctx, id) {
   const links = node("div", "", "stock-actions");
   const productId = stockProduct(item, ctx.state.stockAliases);
   if (productId) {
-    const product = node("a", "Open Workshop product");
+    const product = node("a", "Open catalog product");
     product.href =
       "/workshop.html?" + new URLSearchParams({ product: productId });
     links.append(product);

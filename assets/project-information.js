@@ -157,7 +157,7 @@ export function configurationView(
     );
   if (snapshot.selection)
     body.append(
-      information("Frozen Workshop selection", [
+      information("Frozen catalog selection", [
         ["Family", snapshot.selection.snapshot.family.name],
         [
           "Product",

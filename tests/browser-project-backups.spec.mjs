@@ -1,15 +1,15 @@
 import {test,expect} from "@playwright/test";
 import {readFile} from "node:fs/promises";
-test("Project settings lists downloadable automatic backups and retries a failed read without changing a settings draft",async({page,request,context})=>{
+test("Workspace settings lists downloadable automatic backups and retries a failed read without changing a settings draft",async({page,request,context})=>{
  const origin="http://127.0.0.1:4173",{cookie}=await(await request.post("/__test__/reset?engine=1")).json(),at=cookie.indexOf("=");
  await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:"Strict"}]);
- await page.goto("/project.html");await page.getByRole("button",{name:"New project",exact:true}).click();
+ await page.goto("/project.html");await page.getByRole("button",{name:"New workspace",exact:true}).click();
  await expect(page.locator('[data-section="automatic-backups"]')).toHaveCount(0);
- await page.getByLabel("Project name",{exact:true}).fill("Backup notebook");await page.getByRole("button",{name:"Create project",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();
+ await page.getByLabel("Workspace name",{exact:true}).fill("Backup notebook");await page.getByRole("button",{name:"Create workspace",exact:true}).click();await expect(page.getByRole("dialog")).not.toBeVisible();
  const projectId=new URL(page.url()).searchParams.get("project"),endpoint="/api/project-engine/projects/"+projectId+"/automatic-backups",before=await(await page.request.get("/api/project-engine/projects/"+projectId+"/state")).json();
- await page.getByRole("button",{name:"Project settings",exact:true}).click();const dialog=page.locator(".project-main"),section=dialog.locator('[data-section="automatic-backups"]');
+ await page.getByRole("button",{name:"Workspace settings",exact:true}).click();const dialog=page.locator(".project-main"),section=dialog.locator('[data-section="automatic-backups"]');
  await expect(section).not.toHaveAttribute("open");await section.locator(":scope > summary").click();await expect(section).toContainText("No automatic backup is available");
- await dialog.getByLabel("Project name",{exact:true}).fill("Unsaved name stays here");
+ await dialog.getByLabel("Workspace name",{exact:true}).fill("Unsaved name stays here");
  let fail=true;
  const backupId="2026-11-25T03-45-00Z-11111111-1111-4111-8111-111111111111";
  await context.route(url=>url.pathname===endpoint,route=>new URL(route.request().url()).searchParams.has("id")
@@ -22,6 +22,6 @@ test("Project settings lists downloadable automatic backups and retries a failed
  let unexpectedDialogs=0;page.on("dialog",async message=>{unexpectedDialogs++;await message.dismiss();});
  const downloading=new Promise(resolve=>{page.once("download",resolve);context.once("page",popup=>popup.once("download",resolve));});await link.click();const downloaded=await downloading;
  expect(await readFile(await downloaded.path(),"utf8")).toBe('{"type":"complete"}\n');expect(downloaded.suggestedFilename()).toBe("nightly.bsproject");
- expect(unexpectedDialogs).toBe(0);await expect(dialog.getByLabel("Project name",{exact:true})).toHaveValue("Unsaved name stays here");await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
+ expect(unexpectedDialogs).toBe(0);await expect(dialog.getByLabel("Workspace name",{exact:true})).toHaveValue("Unsaved name stays here");await dialog.getByRole("button",{name:"Cancel",exact:true}).click();
  expect(await(await page.request.get("/api/project-engine/projects/"+projectId+"/state")).json()).toEqual(before);
 });

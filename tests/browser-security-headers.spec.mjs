@@ -9,7 +9,7 @@ test("application startup remains usable under CSP and injected scripts are bloc
   if(path==='/workshop.html')await expect(page.getByRole('button',{name:'Resistor 0 products',exact:true})).toBeVisible();
   else if(path.startsWith('/knowledge'))await expect(page.getByRole('button',{name:'+ Add lesson',exact:true})).toBeVisible();
   else if(path==='/calculators.html')await expect(page.getByRole('button',{name:'Open DC wire power',exact:true})).toBeVisible();
-  else if(path==='/project.html')await expect(page.locator('[data-page-title]')).toHaveText('Projects');
+  else if(path==='/project.html')await expect(page.locator('[data-page-title]')).toHaveText('Assembly workspaces');
   else await expect(page.getByRole('heading',{name:'Website settings',exact:true})).toBeVisible();
  }
  expect(errors.filter(text=>/content security policy|violates.*directive/i.test(text))).toEqual([]);

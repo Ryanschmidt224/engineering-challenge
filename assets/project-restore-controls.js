@@ -8,7 +8,7 @@ export function projectRestorePicker({ client, notify, onRestored }) {
   input.setAttribute("aria-label", "Project backup");
   let copyName = "";
   const name = field(
-      "New project name",
+      "New workspace name",
       copyName,
       (value) => (copyName = value),
       { required: true },

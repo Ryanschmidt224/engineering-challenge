@@ -34,9 +34,9 @@ const changeEvents=["part_change","part_change_imported"];
 const filterTypes={
  revisions:["revision"],releases:releaseEvents,part_changes:changeEvents,conversations:["conversation"],
  instruction_revisions:["instruction_revision"],archives:["archived","removed"],
- activity:[...releaseEvents,...changeEvents,"conversation","cad_sent","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","test","problem","note","change_note","file_replaced","restored","step_retired","step_restored"],
+ activity:[...releaseEvents,...changeEvents,"conversation","cad_sent","part_renumbered","component_parent","part_linked","software_source_removed","instruction_revision","record_edited","test","problem","note","change_note","file_replaced","restored","step_retired","step_restored"],
  tests:["test"],problems:["problem"],notes:["note"],
- changes:[...releaseEvents,...changeEvents,"conversation","part_renumbered","part_linked","software_source_removed","instruction_revision","record_edited","archived","revision","change_note","file_replaced","removed","restored","step_retired","step_restored"]
+ changes:[...releaseEvents,...changeEvents,"conversation","part_renumbered","component_parent","part_linked","software_source_removed","instruction_revision","record_edited","archived","revision","change_note","file_replaced","removed","restored","step_retired","step_restored"]
 };
 // Keep release packages out of result lists. Open the event for its evidence.
 const listColumns=`e.id,e.project_id,e.item_id,e.type,e.title,e.summary,e.created_at,

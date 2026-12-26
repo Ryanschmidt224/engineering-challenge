@@ -27,11 +27,23 @@ if (!openLegacyCalculatorLink()) {
     initLessons(root, { newLesson });
   } else {
     root.setAttribute("role", "main");
-    if (url.searchParams.get("view") === "quote-to-ship") {
-      document.title = "From quote to shipment — Building Schmidt";
+    const guide = url.searchParams.get("view");
+    if (guide === "quote-to-ship" || guide === "parts") {
+      document.title =
+        (guide === "parts"
+          ? "Parts, assemblies and collections"
+          : "From quote to shipment") + " — Building Schmidt";
       root.textContent = "Opening guide…";
-      import("./order-guide.js").then(
-        ({ showOrderGuide }) => showOrderGuide(root),
+      const opening =
+        guide === "parts"
+          ? import("./parts-guide.js").then(
+              ({ showPartsGuide }) => showPartsGuide,
+            )
+          : import("./order-guide.js").then(
+              ({ showOrderGuide }) => showOrderGuide,
+            );
+      opening.then(
+        (show) => show(root),
         () => {
           root.textContent = "The guide could not load. ";
           root.append(window.BSUI.button("Reload", () => location.reload()));

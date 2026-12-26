@@ -51,7 +51,7 @@ const projectChecks = window.BSUI.section({
 projectChecks.body.append(
   node(
     "p",
-    "Separate per-project backups cover Projects only. They supplement the whole-site copies above.",
+    "Individual workspace backups cover one workspace at a time. They supplement the whole-site copies above.",
     "muted",
   ),
   automaticBackupStatus(),
@@ -59,7 +59,7 @@ projectChecks.body.append(
 backup.body.append(
   node(
     "p",
-    "Nightly backups run daily at 2:17 am Arizona time and cover Projects, Workshop, Lessons Learned, account data and stored files. The seven latest verified copies are kept in the same Cloudflare account. Backup copies are excluded to prevent recursive growth.",
+    "Nightly backups run daily at 2:17 am Arizona time and cover parts, assemblies, the catalog, Lessons Learned, account data and stored files. The seven latest verified copies are kept in the same Cloudflare account. Backup copies are excluded to prevent recursive growth.",
     "muted",
   ),
   backupReminderSettings(),
@@ -67,7 +67,7 @@ backup.body.append(
   projectChecks.root,
   node(
     "p",
-    "Backup all data downloads Projects, Workshop, Lessons Learned, account data and stored files to your device. Keep a checked copy outside Cloudflare. A Workshop export covers Workshop only.",
+    "Backup all data downloads parts, assemblies, the catalog, Lessons Learned, account data and stored files to your device. Keep a checked copy outside Cloudflare. A catalog export covers only the parts catalog.",
     "muted",
   ),
   backupButton,

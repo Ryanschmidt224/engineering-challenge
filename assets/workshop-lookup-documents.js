@@ -112,7 +112,7 @@ export function lookupDocumentField(
       ? "Using saved document: " + entry.title
       : entry
         ? entry.file.name +
-          " — saved to this Workshop product when you Save product."
+          " — saved to this catalog product when you Save product."
         : prior?.status === "pending"
           ? "Product saved; document upload is unconfirmed. Reselect " +
             prior.name +

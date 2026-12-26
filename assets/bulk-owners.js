@@ -65,6 +65,8 @@ export function createBulkOwners({
   engineering = false,
   trackingReview,
   onModeChange,
+  onOrganize,
+  canOrganize,
   saveManufacturing,
   onSaved,
   onSaving,
@@ -123,6 +125,16 @@ export function createBulkOwners({
     },
     { small: true },
   );
+  const organize =
+    onOrganize &&
+    button(
+      "Organize",
+      () => {
+        if (!saving && chosen.size)
+          onOrganize(Array.from(chosen, (key) => filtered.get(key).item));
+      },
+      { small: true },
+    );
   const reviewLine = node("div", "", "bulk-confirm");
   const summary = node("span");
   summary.setAttribute("aria-live", "polite");
@@ -148,6 +160,7 @@ export function createBulkOwners({
     person,
     review,
     track,
+    ...(organize ? [organize] : []),
     reviewLine,
     problem,
   );
@@ -198,6 +211,10 @@ export function createBulkOwners({
     track.hidden =
       !trackingReview || !visibility.inventory || !!tracking || !!change;
     track.disabled = saving || !chosen.size;
+    if (organize) {
+      organize.disabled = saving || !chosen.size;
+      organize.hidden = !!tracking || !!change || !canOrganize();
+    }
     reviewLine.hidden = !change;
     transfer.disabled = cancel.disabled = saving;
     transfer.textContent = saving ? "Saving…" : "Transfer";

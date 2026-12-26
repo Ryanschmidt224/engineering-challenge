@@ -18,7 +18,7 @@ export function projectArchiveSection(ctx, project, editor, clean, onSaved) {
       "p",
       archived
         ? "Archived. Restore this project to edit its settings and placements."
-        : "Hide this project from active lists. You can restore it from Archived projects.",
+        : "Hide this project from active lists. You can restore it from Archived workspaces.",
       "muted",
     ),
     action,

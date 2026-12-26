@@ -15,7 +15,7 @@ function placementWarning(
     (historyCount
       ? `It also deletes ${history}, including any saved revisions. `
       : "") +
-    "Shared files and any Workshop original are kept. This cannot be undone. Older backups may retain copies."
+    "Shared files and any catalog original are kept. This cannot be undone. Older backups may retain copies."
   );
 }
 export function unusedProjectDeleteControl(

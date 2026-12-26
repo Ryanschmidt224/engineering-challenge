@@ -60,8 +60,8 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     ));
   const editor = editable(
     ctx,
-    create ? "New project" : "Project settings",
-    create ? "Create project" : "Save settings",
+    create ? "New workspace" : "Workspace settings",
+    create ? "Create workspace" : "Save settings",
     () => {
       const { prefix, ...data } = draft;
       const owner = websiteSettings().ownerPeople?.find(
@@ -193,7 +193,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
     ),
   );
   const name = field(
-      "Project name",
+      "Workspace name",
       draft.name,
       (value) => (draft.name = value),
       { required: true },
@@ -248,7 +248,7 @@ export function projectSettings(ctx, { create = false, mount = null } = {}) {
   }
   editor.fields.append(
     name,
-    node("p", "Project names can contain up to 180 characters.", "muted"),
+    node("p", "Workspace names can contain up to 180 characters.", "muted"),
     field(
       "Project category",
       draft.category,

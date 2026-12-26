@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {normalizeOverview} from '../assets/project-overview-model.js';
 test('project details saves grouped content, versions intent with reasons and keeps tools in the full-width stack',async({page,request,context})=>{
- const origin='http://127.0.0.1:4173',{cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.goto('/project.html');await page.getByRole('button',{name:'New project',exact:true}).click();await page.getByLabel('Project name',{exact:true}).fill('Summary rebuild');await page.getByRole('button',{name:'Create project',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
+ const origin='http://127.0.0.1:4173',{cookie}=await(await request.post('/__test__/reset?engine=1')).json(),at=cookie.indexOf('=');await context.addCookies([{name:cookie.slice(0,at),value:cookie.slice(at+1),url:origin,httpOnly:true,sameSite:'Strict'}]);await page.goto('/project.html');await page.getByRole('button',{name:'New workspace',exact:true}).click();await page.getByLabel('Workspace name',{exact:true}).fill('Summary rebuild');await page.getByRole('button',{name:'Create workspace',exact:true}).click();await expect(page.getByRole('dialog')).not.toBeVisible();
  const details=page.locator('[data-section="summary-details"]'), toggle=details.locator(':scope > summary');
  const dialog=page.getByRole('dialog'),save=details.getByRole('button',{name:'Save project details',exact:true});
  await page.getByRole('button',{name:'Done editing',exact:true}).click();

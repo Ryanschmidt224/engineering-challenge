@@ -24,7 +24,7 @@ test("headers preserve streamed bytes, cookies, status, cache validators and str
 });
 test("redirects, owner sign-in pages, API denials and asynchronous failures receive the policy",async()=>{
  const assets={async fetch(){return new Response('<html>Sign in</html>',{headers:{'content-type':'text/html'}});}};
- let response=await worker.fetch(new Request(origin+'/'),{ASSETS:assets},{});assert.equal(response.status,302);assert.equal(response.headers.get('location'),origin+'/project.html');check(response);
+ let response=await worker.fetch(new Request(origin+'/'),{ASSETS:assets},{});assert.equal(response.status,302);assert.equal(response.headers.get('location'),origin+'/items.html');check(response);
  for(const path of ['/project','/project/','/project.html','/website-settings.html']){response=await worker.fetch(new Request(origin+path),{ASSETS:assets},{});assert.equal(response.status,401);check(response);assert.equal(await response.text(),'<html>Sign in</html>');}
  response=await worker.fetch(new Request(origin+'/api/workshop'),{},{});assert.equal(response.status,401);check(response);
  response=await worker.fetch(new Request(origin+'/api/accounts'),{},{});assert.equal(response.status,503);check(response);

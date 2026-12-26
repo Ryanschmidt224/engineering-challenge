@@ -283,3 +283,45 @@ test("owner, production, usage and stock filters use original IDs, active ledger
   assert.equal(cleared.bin, "");
   assert.equal(cleared.availableLabel, "—");
 });
+
+test("Assembly usage distinguishes standalone parents that share storage, including repeated child placements", () => {
+  const placements = ["a", "b", "a"].map((id) => ({
+    ...use("Parent " + id, 2),
+    projectId: "shared",
+    parentPartId: id,
+  }));
+  const records = [
+    item(1, "Bearing", placements),
+    item(2, "Motor", [placements[0]]),
+  ];
+  assert.deepEqual(
+    directoryRows(records, { filter: "multiple" }).map((r) => r.where),
+    ["Parent a, Parent b"],
+  );
+  assert.deepEqual(
+    directoryRows(records, { projectId: "part:b" }).map((r) => r.name),
+    ["Bearing"],
+  );
+});
+
+test("The displayed assembly role changes without mutating the saved engineering record", () => {
+  const revived = {
+    ...item(1, "Holder", []),
+    is_assembly: true,
+    effectiveAssembly: false,
+  };
+  const grouped = {
+    ...item(2, "Clamp", []),
+    is_assembly: true,
+    effectiveAssembly: true,
+  };
+  assert.equal(
+    directoryRows([revived, grouped], { type: "Part" })[0].name,
+    "Holder",
+  );
+  assert.equal(
+    directoryRows([revived, grouped], { type: "Subassembly" })[0].type,
+    "Assembly",
+  );
+  assert.equal(revived.is_assembly, true);
+});

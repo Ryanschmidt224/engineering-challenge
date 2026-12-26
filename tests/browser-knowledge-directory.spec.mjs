@@ -282,3 +282,44 @@ test("The shipping guide keeps buying instructions readable when purchasing is h
     article.getByRole("link", { name: "Open Quotes" }).first(),
   ).toBeVisible();
 });
+
+test("The Parts guide is searchable by earlier names and explains stock and assembly consequences on phones", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/knowledge.html");
+  const search = page.getByRole("searchbox", { name: "Search all knowledge" });
+  const shortcut = page.getByRole("link", {
+    name: "Parts, assemblies and collections",
+  });
+  for (const query of [
+    "projects workshop",
+    "common stock replenishment",
+    "collections BOM",
+    "revision where used",
+  ]) {
+    await search.fill(query);
+    await expect(shortcut).toBeVisible();
+  }
+  await shortcut.click();
+  const article = page.getByRole("article");
+  await expect(
+    article.getByRole("link", { name: "Find a workspace" }),
+  ).toHaveAttribute("href", "/project.html");
+  await article.getByRole("button", { name: "Expand all" }).click();
+  await expect(article.getByText(/immediate shortage is one/)).toBeVisible();
+  await expect(article.getByText(/six copper rings/)).toBeVisible();
+  await expect(
+    article.getByText(/two assemblies use revision B/),
+  ).toBeVisible();
+  await expect(
+    article.getByRole("link", { name: "Open common stock" }),
+  ).toHaveAttribute("href", "/items.html?category=commonStock");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await article.getByRole("button", { name: "Collapse all" }).click();
+  await expect(article.locator("details[open]")).toHaveCount(0);
+});

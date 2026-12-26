@@ -47,11 +47,14 @@ test("archive and restore from settings protect drafts and keep development test
       ),
     ).toBeVisible();
   };
-  const status = page.getByLabel("Filter projects by status");
-  const projects = page.getByRole("table", { name: "Projects", exact: true });
+  const status = page.getByLabel("Filter workspaces by status");
+  const projects = page.getByRole("table", {
+    name: "Assembly workspaces",
+    exact: true,
+  });
   await page.goto("/project.html?project=" + parent);
-  await button("Project settings").click();
-  const projectName = page.getByLabel("Project name", { exact: true });
+  await button("Workspace settings").click();
+  const projectName = page.getByLabel("Workspace name", { exact: true });
   await projectName.fill("Unsaved draft");
   await button("Archive project").click();
   await expect(
@@ -67,7 +70,7 @@ test("archive and restore from settings protect drafts and keep development test
   await expect(projectName).toBeDisabled();
   await expect(button("Save settings")).toBeHidden();
   await expect(page.locator('[data-section="delete-project"]')).toHaveCount(0);
-  await button("All projects").click();
+  await button("All workspaces").click();
   await expect(status).toHaveValue("active");
   await expect(projects).toContainText("Slip ring");
   await expect(projects).not.toContainText("Launcher");
@@ -75,20 +78,20 @@ test("archive and restore from settings protect drafts and keep development test
   await expect(projects).toContainText("Launcher");
   await expect(projects).not.toContainText("Slip ring");
   await projects.getByRole("button", { name: /Launcher/ }).click();
-  await button("Project settings").click();
+  await button("Workspace settings").click();
   await confirm("Restore project");
   await expect(projectName).toBeEnabled();
-  await button("All projects").click();
+  await button("All workspaces").click();
   await expect(projects).toContainText("Launcher");
   await expect(projects).not.toContainText("Slip ring");
 
   await page.goto("/project.html?project=" + child);
-  await button("Project settings").click();
+  await button("Workspace settings").click();
   await confirm("Archive project");
-  await button("All projects").click();
+  await button("All workspaces").click();
   await status.selectOption("archived");
   await projects.getByRole("button", { name: /Slip ring/ }).click();
-  await button("Project settings").click();
+  await button("Workspace settings").click();
   await confirm("Restore project");
   await page.goto("/project.html?project=" + parent);
   await button("Tests & Development").click();

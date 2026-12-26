@@ -7,6 +7,7 @@ import { itemTypeLabel, systemLabel } from "./system-labels.js";
 import { projectLabel } from "./project-identity.js";
 import { partNumberSeparator, partLabel } from "./project-presentation.js";
 import { summaryAssembly } from "./project-root-view.js";
+import { addComponent } from "./project-library-picker.js";
 import { projectTreeSearch } from "./project-tree-search.js";
 import { treeDropPlan } from "./project-tree-drag.js";
 import { projectTree, MAX_SUBTREE } from "./project-tree-model.js";
@@ -121,6 +122,10 @@ export function renderProjectTree(
   nav.dataset.projectId = ctx.projectId;
   const assembly = summaryAssembly(tree),
     newPartParent = assembly?.occurrence.id ?? null;
+  const componentAction = (parentId) => ({
+    label: "Add component",
+    run: () => addComponent(ctx, { parentId }),
+  });
   const addActions = (parentId) => [
     {
       label: "Add Part",
@@ -153,7 +158,12 @@ export function renderProjectTree(
       ),
     { variant: "quiet", small: true },
   );
-  heading.append(add);
+  heading.append(
+    add,
+    button("Add component", componentAction(newPartParent).run, {
+      small: true,
+    }),
+  );
   const selectedIds = new Set(),
     checkboxes = new Map(),
     rows = new Map(),
@@ -244,11 +254,14 @@ export function renderProjectTree(
       delete row.dataset.dropPosition;
   };
   function dropTarget(row, id, assembly = false) {
+    // Aiming between two labels often lands in the gap beside their buttons.
+    // Hit-test the whole line but draw the marker on the indented part card.
+    const line = row.parentElement;
     const position = (event) => {
       if (!id) return "inside";
       // A wrapped assembly can straddle the tree's scroll boundary. Keep
       // the center drop zone on the part of its row the user can see.
-      const box = row.getBoundingClientRect(),
+      const box = line.getBoundingClientRect(),
         viewport = nav.getBoundingClientRect(),
         top = Math.max(box.top, viewport.top + nav.clientTop, 0),
         bottom = Math.min(
@@ -263,7 +276,7 @@ export function renderProjectTree(
           ? "before"
           : "after";
     };
-    row.ondragover = (event) => {
+    line.ondragover = (event) => {
       if (
         busy ||
         !dragging ||
@@ -283,10 +296,10 @@ export function renderProjectTree(
         event.dataTransfer.dropEffect = "none";
       }
     };
-    row.ondragleave = () => {
-      delete row.dataset.dropPosition;
+    line.ondragleave = (event) => {
+      if (!line.contains(event.relatedTarget)) delete row.dataset.dropPosition;
     };
-    row.ondrop = async (event) => {
+    line.ondrop = async (event) => {
       if (busy || !dragging) return;
       event.preventDefault();
       event.stopPropagation();
@@ -305,6 +318,7 @@ export function renderProjectTree(
           plan.method,
           plan.data,
         );
+        if (plan.data.parentId) collapsed.delete(plan.data.parentId);
         await ctx.refresh();
         const previous = tree.placements.get(source);
         const undoMove = moved.moveId
@@ -360,6 +374,7 @@ export function renderProjectTree(
   };
 
   const rootActions = () => [
+    componentAction(newPartParent),
     ...addActions(null),
     sortAction(null),
     ...(assembly
@@ -567,6 +582,13 @@ export function renderProjectTree(
       });
       const menu = (event) =>
         contextMenu(more, event, [
+          ...(item.kind === "part" &&
+          !item.is_tool &&
+          !item.fields?.variant &&
+          !state.selections?.some((selection) => selection.id === item.id) &&
+          !state.libraryLinks?.some((link) => link.item_id === item.id)
+            ? [componentAction(occurrence.id)]
+            : []),
           ...addActions(item.is_assembly ? occurrence.id : parentId),
           ...(item.is_assembly
             ? [sortAction(occurrence.id), assemblyBOM(occurrence)]
@@ -639,7 +661,6 @@ export function renderProjectTree(
         latestDrop = null;
         clearDrop();
       };
-      dropTarget(row, occurrence.id, !!item.is_assembly);
       row.oncontextmenu = (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -665,6 +686,7 @@ export function renderProjectTree(
       line.append(expander, select);
       if (flag) line.append(flag);
       line.append(row, more);
+      dropTarget(row, occurrence.id, !!item.is_assembly);
       holder.append(line);
       if (item.is_assembly) {
         const descendants = children(occurrence.id, holder),
