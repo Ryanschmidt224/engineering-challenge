@@ -133,6 +133,7 @@ function render(extra = {}) {
   const snapshot = state;
   const context = {
     state,
+    fromQueue: extra.fromQueue,
     features,
     notify,
     refresh,
@@ -184,17 +185,45 @@ document.addEventListener("click", (event) => {
     event.shiftKey
   )
     return;
-  const link = event.target.closest(
-    '[data-section-nav="orders"] a[data-section]',
-  );
+  const link = event.target.closest("a[href]");
   if (!link || link.target || link.hasAttribute("download")) return;
+  if (link.closest(".shop-page") && !link.closest(".shop-workspace")) {
+    const url = new URL(link.href);
+    if (
+      url.origin !== location.origin ||
+      url.pathname !== "/inventory.html" ||
+      url.hash !== "#manufacturing" ||
+      url.searchParams.get("run") !== "1" ||
+      !state?.workOrders.some((job) => job.id === url.searchParams.get("job"))
+    )
+      return;
+    event.preventDefault();
+    if (reading || saving)
+      return notify("Wait for the current update to finish.");
+    history.pushState({ fromQueue: true }, "", url);
+    error.replaceChildren();
+    render({ fromQueue: true });
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (!link.matches('[data-section-nav="orders"] a[data-section]')) return;
   event.preventDefault();
   navigate(link.dataset.section);
 });
-window.addEventListener("popstate", () => {
+window.addEventListener("popstate", async (event) => {
   if (!features) return;
+  const workspace = stock.querySelector(".shop-workspace");
+  if (workspace) {
+    if (workspace.leave && !(await workspace.leave())) {
+      history.pushState({ fromQueue: true }, "", workspace.dataset.href);
+      return;
+    }
+    // Edits in the order can change queue membership and stock balances.
+    state = null;
+    error.replaceChildren();
+  }
   if (selection().tab === "planning" && state) delete state.planning;
-  render();
+  render({ fromQueue: event.state?.fromQueue });
 });
 
 function syncVisibility() {
@@ -333,7 +362,11 @@ refreshButton.onclick = () => {
 // Start a fresh read alongside settings on a known, enabled shop link.
 // Live settings still select the page, and only its first refresh can reuse it.
 const hint = previousFeatureVisibility();
-const openingTab = hint && selection(hint).tab;
+const directOrder =
+  location.hash === "#manufacturing" &&
+  new URLSearchParams(location.search).has("run");
+const openingTab = hint ? selection(hint).tab : directOrder && "manufacturing";
+if (directOrder) void import("./manufacturing/queue-editor.js").catch(() => {});
 if (
   openingTab === "manufacturing" &&
   !new URLSearchParams(location.search).has("run")

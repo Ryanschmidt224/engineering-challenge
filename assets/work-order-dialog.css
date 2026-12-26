@@ -331,7 +331,7 @@
 }
 .shop-body .wo-status[data-status="Assigned"] {
   color: #bc292c;
-  font-weight: 700;
+  font-weight: 400;
 }
 .shop-job .shop-status {
   display: grid;

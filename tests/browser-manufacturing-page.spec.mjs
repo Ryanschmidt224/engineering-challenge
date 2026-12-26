@@ -748,14 +748,16 @@ test("A separate work order edits only its own summary, notes and actuals and li
   await editor
     .getByLabel("Work order notes", { exact: true })
     .fill("Second shift");
-  await editor.getByLabel("WO notes", { exact: true }).fill("Check flatness");
+  await editor
+    .getByLabel("Work order operation notes", { exact: true })
+    .fill("Check flatness");
   await button(editor, "Time & cost").click();
   await editor.getByLabel("Actual minutes", { exact: true }).fill("12.5");
   await editor.getByLabel("Actual cost", { exact: true }).fill("7.25");
   await button(editor, "General").click();
-  await expect(editor.getByLabel("WO notes", { exact: true })).toHaveValue(
-    "Check flatness",
-  );
+  await expect(
+    editor.getByLabel("Work order operation notes", { exact: true }),
+  ).toHaveValue("Check flatness");
   const saved = await f.inventory();
   const current = saved.workOrders.find((row) => row.id === first.id);
   expect(current.notes).toBe("Second shift");
@@ -796,6 +798,7 @@ test("Inline queue handoffs reset acknowledgment when the operator changes", asy
   const status = page.getByLabel("Status for " + job.number);
   await expect(status).toHaveValue("Assigned");
   await expect(status).toHaveCSS("color", "rgb(188, 41, 44)");
+  await expect(status).toHaveCSS("font-weight", "400");
   await status.selectOption("Acknowledged");
   await expect(status).toHaveValue("Acknowledged");
   await status.selectOption("In progress");
@@ -820,6 +823,7 @@ test("Inline queue handoffs reset acknowledgment when the operator changes", asy
     "Qty",
   ]);
   await expect(page.locator(".wo-status")).toHaveValue("Assigned");
+  await expect(page.locator(".wo-status")).toHaveCSS("font-weight", "400");
   const panels = page.locator(".wo-panels");
   for (const width of [1280, 2400]) {
     await page.setViewportSize({ width, height: 850 });
@@ -988,4 +992,61 @@ test("Work order header fits the list with saved widths and Status last", async 
   ).resolves.toBe("none");
   await list.locator(".shop-job [data-field=operation]").click();
   await expect(page.locator(".shop-detail")).toBeVisible();
+});
+
+test("A queue click opens in place with live status, then Back saves notes before leaving", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const job = await f.release(2);
+  await page.goto("/inventory.html?person=all#manufacturing");
+  const link = page
+    .locator(".shop-list")
+    .getByRole("link", { name: job.number, exact: true });
+  await expect(link).toBeVisible();
+  const start = await page.evaluate(() => performance.timeOrigin);
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+    workStatus: "In progress",
+  });
+  const calls = [];
+  page.on("request", (request) => {
+    const u = new URL(request.url());
+    if (u.pathname.startsWith("/api/")) calls.push(u.pathname + u.search);
+  });
+  await link.click();
+  const status = page.locator(".wo-facts .wo-status");
+  await expect(status).toHaveValue("In progress");
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start);
+  expect(calls.filter((s) => s.includes("/state"))).toEqual([
+    f.route + "/state?workOrderItem=" + job.itemId,
+  ]);
+  expect(calls).not.toContain("/api/inventory");
+  const notes = page.getByLabel("Work order notes", { exact: true });
+  await notes.fill("Keep on browser Back");
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await expect(page.getByLabel("Status for " + job.number)).toHaveValue(
+    "In progress",
+  );
+  await page.goForward();
+  await expect(notes).toHaveValue("Keep on browser Back");
+  await page.route("**/api/inventory", (route) =>
+    route.fulfill({ status: 409, json: { error: "Test conflict" } }),
+  );
+  await notes.fill("Do not lose this");
+  await page.goBack();
+  await expect(button(page, "Retry save")).toBeVisible();
+  await expect(notes).toHaveValue("Do not lose this");
+  await expect(page).toHaveURL(new RegExp("job=" + job.id));
+  await page.unroute("**/api/inventory");
+  await page.getByRole("link", { name: "Back to Open" }).click();
+  await expect(link).toBeVisible();
+  expect((await f.inventory()).workOrders[0].notes).toBe("Do not lose this");
+  expect(f.errors).toEqual([]);
 });
