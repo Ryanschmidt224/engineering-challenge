@@ -56,15 +56,21 @@ async function setup({ request, context, baseURL }, simple) {
   };
 }
 
-async function saveTime(view) {
+async function saveTime(view, production = false) {
   const sheet = view.getByRole("region", { name: "Manufacturing setup" });
   await expect(sheet).toBeVisible();
   await expect(
     sheet.locator(".mfg-person, .mfg-source, .mfg-task"),
   ).toHaveCount(0);
   await expect(sheet.locator(".mfg-sheet")).not.toContainText(
-    /Assigned to|vendor|department|assignee|work order/i,
+    /Assigned to|vendor|department|assignee/i,
   );
+  const orderNotes = sheet.getByLabel("Work order operation notes", {
+    exact: true,
+  });
+  if (production) await expect(orderNotes).toBeDisabled();
+  else
+    await expect(sheet.locator(".mfg-sheet")).not.toContainText(/work order/i);
   await button(sheet, "Time & cost").click();
   const machine = sheet.getByLabel("Machine time", { exact: true });
   await machine.fill("15");
@@ -272,7 +278,7 @@ test("Solo production keeps existing assignments while saving setup and releasin
   const view = page.locator('[data-section="manufacturing"]');
   await openDetails(view);
   await view.getByRole("button", { name: /^Operation \d+, Mill$/ }).click();
-  await saveTime(view);
+  await saveTime(view, true);
   expect(await f.first()).toMatchObject({
     assigneeId: operation.assigneeId,
     department: operation.department,
