@@ -70,22 +70,15 @@
   background: var(--color-accent);
 }
 button.shop-grid {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  inset-inline-end: 0;
-  top: 0;
-  width: 2rem;
-  height: min(100%, 2.6rem);
+  width: 100%;
   background: transparent;
-  color: var(--color-accent);
+  text-align: start;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
-  padding: 0;
   border: 0;
-  border-radius: var(--radius-small);
-}
-button.shop-grid:is(:hover, :focus-visible) {
-  background: var(--color-accent-soft);
+  padding: 0;
+  overflow-wrap: anywhere;
 }
 .shop-job {
   border-top: 1px solid var(--color-border);
@@ -102,17 +95,6 @@ button.shop-grid:is(:hover, :focus-visible) {
 .shop-job:hover,
 .shop-job:has([aria-expanded="true"]) {
   background: var(--color-hover);
-}
-button.shop-grid::after {
-  content: "";
-  height: 0.45em;
-  width: 0.45em;
-  border-bottom: 2px solid var(--color-text-muted);
-  border-right: 2px solid var(--color-text-muted);
-  transform: rotate(45deg);
-}
-button.shop-grid[aria-expanded="true"]::after {
-  transform: rotate(225deg);
 }
 .shop-job small {
   font-weight: var(--font-normal);

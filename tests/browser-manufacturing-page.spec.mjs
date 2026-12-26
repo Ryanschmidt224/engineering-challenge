@@ -820,7 +820,27 @@ test("Inline queue handoffs reset acknowledgment when the operator changes", asy
     "Qty",
   ]);
   await expect(page.locator(".wo-status")).toHaveValue("Assigned");
-  await expect(page.locator(".wo-panels > *")).toHaveCount(4);
+  const panels = page.locator(".wo-panels");
+  for (const width of [1280, 2400]) {
+    await page.setViewportSize({ width, height: 850 });
+    const boxes = await panels
+      .locator(":scope > *")
+      .evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON()),
+      );
+    expect(boxes).toHaveLength(4);
+    for (const [i, box] of boxes.entries()) {
+      expect(box.top).toBe(boxes[0].top);
+      expect(box.height).toBe(boxes[0].height);
+      expect(box.height).toBeLessThanOrEqual(230);
+      if (i) expect(box.left).toBeGreaterThan(boxes[i - 1].right);
+    }
+    expect(
+      await panels
+        .locator(".wo-facts")
+        .evaluate((el) => el.scrollHeight <= el.clientHeight),
+    ).toBe(true);
+  }
   expect(f.errors).toEqual([]);
 });
 
@@ -896,4 +916,76 @@ test("A blank work order can teach future orders without sharing execution data"
       .operations,
   ).toEqual(old.operations);
   expect(f.errors).toEqual([]);
+});
+
+test("Work order header fits the list with saved widths and Status last", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const job = await f.release(1);
+  const order = ["part", "number", "operation", "qty", "assigned", "status"];
+  await page.route(
+    "**/directory-layout?directory=work-orders",
+    async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      data.layout = {
+        view: "details",
+        thumbnails: true,
+        columns: {
+          order,
+          visible: order,
+          widths: Object.fromEntries(order.map((key) => [key, 208])),
+        },
+      };
+      await route.fulfill({ response, json: data });
+    },
+  );
+  await page.goto("/inventory.html#manufacturing");
+  const list = page.locator(".shop-list");
+  const status = list.getByLabel("Status for " + job.number);
+  await expect(status).toBeVisible();
+  for (const width of [1740, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await expect
+      .poll(() =>
+        list.evaluate((el) => {
+          const header = el.querySelector("table");
+          const fields = el.querySelectorAll(".shop-job > [data-field]");
+          return (
+            el.scrollWidth === el.clientWidth &&
+            Math.abs(header.offsetWidth - el.clientWidth) <= 1 &&
+            Math.abs(
+              fields[fields.length - 1].getBoundingClientRect().right -
+                (el.getBoundingClientRect().left +
+                  el.clientLeft +
+                  el.clientWidth),
+            ) <= 1 &&
+            (el.clientWidth < 208 * fields.length ||
+              Array.from(fields)
+                .slice(0, -1)
+                .every((cell) => cell.offsetWidth === 208)) &&
+            Array.from(header.rows[0].cells).every(
+              (cell, i) =>
+                Math.abs(
+                  cell.getBoundingClientRect().right -
+                    fields[i].getBoundingClientRect().right,
+                ) < 1,
+            )
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  await expect(status).toBeEnabled();
+  await expect(
+    list
+      .locator(".shop-job button")
+      .evaluate((b) => getComputedStyle(b, "::after").content),
+  ).resolves.toBe("none");
+  await list.locator(".shop-job [data-field=operation]").click();
+  await expect(page.locator(".shop-detail")).toBeVisible();
 });
