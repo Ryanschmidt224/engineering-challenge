@@ -1127,9 +1127,13 @@ test("History can restore selected instructions and repeat a job without editing
   await review.getByLabel("Update Mill to Finish mill").check();
   await review.getByLabel(/Estimate 9 labor min/).check();
   await expect(review).toContainText("Future sequence · Finish mill → Inspect");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    360,
-  );
+  // The revision, date and result must wrap even with wide system fonts.
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 780 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
   await button(review, "Save selected changes").click();
   await expect(editor).toContainText(
     "Part instructions updated for future orders",

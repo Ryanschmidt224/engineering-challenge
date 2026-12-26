@@ -250,11 +250,16 @@ test("Work Orders defers stock controls and a late download cannot replace anoth
   expect(modules).toEqual(["stock", "planning"]);
 });
 
-test("Direct stock opens its data and editor alongside settings, then recovers a missing editor on reload", async ({
+test("Direct stock preloads its editor, waits for settings before reading records and recovers on reload", async ({
   page,
 }) => {
   const gate = Promise.withResolvers();
   const stock = page.waitForResponse("**" + inventory);
+  const reads = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === inventory)
+      reads.push(request.url());
+  });
   const editor = page.waitForRequest(stockModule);
   await page.route(stockModule, (route) => route.abort());
   await page.route("**" + settings, async (route) => {
@@ -263,12 +268,14 @@ test("Direct stock opens its data and editor alongside settings, then recovers a
   });
   try {
     await page.goto("/inventory.html#stock");
-    expect((await stock).ok()).toBe(true);
     await editor;
+    expect(reads).toHaveLength(0);
     await expect(page.locator("#stock")).toBeHidden();
   } finally {
     gate.resolve();
   }
+  expect((await stock).ok()).toBe(true);
+  expect(reads).toHaveLength(1);
   await expect(page.getByRole("alert")).toContainText("could not load");
   await page.unroute(stockModule);
   await page.getByRole("button", { name: "Reload page" }).click();

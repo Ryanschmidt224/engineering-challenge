@@ -425,10 +425,11 @@ refreshButton.onclick = () => {
     return location.reload();
   return refresh();
 };
-// A bookmark has no menu hint. Start owner-only reads alongside settings,
-// but only use them once the current settings confirm the same page.
-const hint = previousFeatureVisibility() ?? featureVisibility();
-const openingTab = selection(hint).tab;
+// A bookmark has no confirmed menu switches. The default flags can
+// predict which code to fetch, but Simple Mode may pause the entire ledger.
+const hint = previousFeatureVisibility();
+const opening = selection(hint ?? featureVisibility());
+const openingTab = opening.tab;
 if (openingTab === "manufacturing") {
   if (new URLSearchParams(location.search).has("run"))
     void import("./manufacturing/queue-editor.js").catch(() => {});
@@ -436,14 +437,21 @@ if (openingTab === "manufacturing") {
 }
 if (["customer-orders", "internal-orders"].includes(openingTab))
   void orderLayout("orders");
-if (openingTab === "orders" && !selection(hint).orderId)
+if (openingTab === "orders" && !opening.orderId)
   void orderLayout("purchase-orders");
 if (openingTab === "receiving") void orderLayout("receiving");
-if (openingTab !== "paused") {
+// Only the dedicated work queue can start without a menu hint. It omits
+// movement history and its result is discarded if production is disabled.
+// A full inventory read must wait for settings on a fresh bookmark.
+if (openingTab === "manufacturing" || (hint && openingTab !== "paused")) {
   const request = readTab(openingTab);
   // A disabled or changed tab will never consume this promise in refresh().
   request.catch(() => {});
   openingRead = { tab: openingTab, url: location.href, request };
+} else {
+  // Load only the view code. renderStockView handles failed downloads
+  // once the requested page is confirmed to be available.
+  stockView(openingTab)?.catch(() => {});
 }
 void loadWebsiteSettings().then(
   () => {

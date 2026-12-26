@@ -152,7 +152,11 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.wo-summary .mfg-caption strong {
+/* Dates, revisions and accepted quantities vary in width. Keep them readable
+   without forcing the entire order past the edge of a phone screen. */
+.wo-summary .mfg-caption strong,
+.wo-summary .mfg-caption > .wo-meta {
+  min-width: 0;
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -277,7 +281,6 @@
 }
 .wo-meta {
   font-size: 0.82rem;
-  overflow-wrap: anywhere;
 }
 .wo-history-results > * {
   padding-block: 0.25rem;
