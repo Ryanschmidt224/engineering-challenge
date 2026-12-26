@@ -1,3 +1,5 @@
+import { drawPlannedOrders } from "./manufacturing/planned-orders.js";
+import { quoteControl } from "./quote-control.js";
 import { button } from "./ui.js";
 import { historyStatsText } from "./manufacturing/history-stats.js";
 import { drawTraceability } from "./assembly-history.js";
@@ -17,7 +19,7 @@ import {
 } from "./manufacturing/departments.js";
 import { drawOrders } from "./work-order-directory.js";
 import { jobRow } from "./manufacturing/job-status.js";
-import { materialPosition } from "./work-order-stock.js";
+import { materialPosition, reorderLot } from "./work-order-stock.js";
 import { resolveEntry } from "./manufacturing/workflow.js";
 import { linkedOrder } from "./manufacturing/route-po-model.js";
 import { requestResult } from "./request-result.js";
@@ -86,6 +88,9 @@ export function renderManufacturing(host, context) {
       row,
     ]),
   );
+  const plannedOrders = (state.plannedOrders || []).filter(
+    (row) => !row.cancelledAt && !row.releasedAt,
+  );
   const plan = state.items.filter(
     (item) => !item.archived && (pending.has(item.id) || item.needsReorder),
   );
@@ -97,6 +102,8 @@ export function renderManufacturing(host, context) {
   const body = node("div", "", "shop-body");
   toolbar.append(tabs);
   root.append(toolbar, body);
+  if (features.inventory && state.items.some((i) => !i.archived))
+    toolbar.after(quoteControl({ items: state.items }));
   host.replaceChildren(root);
   const engineering = link("Engineering", workPath("admin"));
   const otherWork = link("Other shop work", workPath("tasks"));
@@ -109,7 +116,7 @@ export function renderManufacturing(host, context) {
     const counts = {
       open: rows.length - closed,
       done: closed,
-      plan: plan.length,
+      plan: plan.length + plannedOrders.length,
     };
     for (const [key, tab] of views) {
       tab.href = orderPath(key, assigned.person, partId);
@@ -137,7 +144,8 @@ export function renderManufacturing(host, context) {
       body.append(content);
       void drawSetup(content, context);
     } else if (view === "trace") drawTraceability(body, context);
-    else if (view === "plan") drawPlan(body, context, plan, pending, show);
+    else if (view === "plan")
+      drawPlan(body, context, plan, pending, show, plannedOrders);
     else if (selected && query.has("run")) {
       const workspace = node(
         "div",
@@ -539,13 +547,22 @@ async function save(context, command, success) {
 function selectInSetup() {
   return link("Assign owners in Parts", "/items.html");
 }
-function drawPlan(host, context, plan, pending, show) {
+function drawPlan(host, context, plan, pending, show, plannedOrders) {
+  if (plannedOrders.length)
+    drawPlannedOrders(host, context.state, plannedOrders, (command, message) =>
+      save(context, command, message),
+    );
   const id = new URLSearchParams(location.search).get("make");
-  if (id && !plan.some((item) => item.id === id))
+  if (
+    id &&
+    !plannedOrders.some((p) => p.stockId === id) &&
+    !plan.some((item) => item.id === id)
+  )
     host.append(
       node("p", "This stock item has no outstanding production request."),
     );
   if (!plan.length) {
+    if (plannedOrders.length) return;
     if (!id)
       host.append(
         node("div", "No parts are due for replenishment.", "shop-empty"),
@@ -579,8 +596,9 @@ function drawPlan(host, context, plan, pending, show) {
       ["On hand", item.onHand],
       ["Available", item.available],
       ["In production", item.inProduction],
+      ...(item.planned ? [["Planned", item.planned]] : []),
       ["Reorder point", item.minStock],
-      ["To make", request?.quantity ?? item.reorderQty],
+      ["To make", request?.quantity ?? reorderLot(item, item.projected)],
     ]) {
       const cell = node("div");
       cell.append(

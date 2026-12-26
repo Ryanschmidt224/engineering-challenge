@@ -93,9 +93,8 @@ export function operationHandoff({
     if (!advance.hidden) advance.replaceChildren(icon("check"), labels[action]);
     undo.disabled = advance.disabled =
       draft.busy || draft.dirty || !!entryDrafts.size || !routes.ready;
-    undo.title = advance.title = entryDrafts.size
-      ? "Finish or cancel the open detail first."
-      : "";
+    if (entryDrafts.size && (!advance.hidden || !undo.hidden))
+      info.textContent = "Finish or cancel the open detail first.";
   };
   root.update();
   return root;

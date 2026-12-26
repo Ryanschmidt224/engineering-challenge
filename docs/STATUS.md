@@ -4,6 +4,8 @@ December 26, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 
+**[Planning and quotes](MANUFACTURING_TASKS.md#estimate-a-ready-date)** distinguish customer orders, builds for inventory and internal work. Check saved operations and material availability before committing to a date. Work Orders shows the chain of dependencies and compares Standard, Priority 2, Priority 1 and Filler. [Supply planning](INVENTORY.md#plan-supply-across-projects) combines shared parts and rounds proposed orders to purchasing or production lots.
+
 **[Instructions and production history](MANUFACTURING_TASKS.md)** supports blank prototype orders, a selection of changes to keep on the part, and starting another eligible job from a previous order. Closing a job preserves its text and results without saving photo references. The history list stays searchable while the full instructions load on request. [Storage details](INVENTORY.md#work-order-history-storage) cover private monthly archives and failure recovery.
 
 Stock and Supply planning load their editors when requested. A fresh inventory bookmark can load the editor while settings are pending. The full inventory read waits for those settings so Simple Mode can keep it paused.

@@ -419,3 +419,86 @@ test("assembly inputs retain the released Workshop product when the draft select
     [first, first],
   );
 });
+
+test("Planning an assembly makes soft claims without dispatching replenishment until release", async (t) => {
+  const { assembly, add, directory, read, track, release, write } =
+    await shop(t);
+  const pin = await add("Pin", assembly.occurrenceId, 2);
+  const pinId = await track(pin, 4, 2);
+  await track(assembly, 0);
+  await write({
+    action: "setManufacturingOwner",
+    partId: pin.partId,
+    personId: directory.ownerPersonId,
+  });
+  const { plannedOrderId } = await release({ planned: true });
+  const state = await read();
+  const position = (state) =>
+    inventoryPosition(
+      state,
+      state.items.find((row) => row.id === pinId),
+    );
+  assert.equal(state.workOrders.length, 0);
+  assert.equal(state.replenishment.length, 0);
+  assert.equal(position(state).softReserved, 4);
+  assert.equal(position(state).available, 4);
+  assert.equal(position(state).projected, 0);
+  await write({ action: "releaseWorkOrder", plannedOrderId });
+  const released = await read();
+  assert.equal(released.workOrders.length, 1);
+  assert.equal(position(released).softReserved, 0);
+  assert.equal(position(released).available, 0);
+  assert.equal(position(released).reserved, 4);
+  assert.equal(position(released).projected, 0);
+  assert.equal(
+    released.replenishment.find((row) => row.stockId === pinId)?.quantity,
+    2,
+  );
+});
+
+test("an automatic top-up sizes the actual assembly and its reservations from the same rounded quantity", async (t) => {
+  const { add, approve, assembly, directory, read, track, write } =
+    await shop(t);
+  const pin = await add("Hinge pin", assembly.occurrenceId, 2);
+  await approve(pin);
+  await approve();
+  const pins = await track(pin, 16);
+  const { itemId: stockId } = await write({
+    action: "saveItem",
+    item: {
+      name: assembly.name,
+      partId: assembly.partId,
+      unit: "pcs",
+      location: "A",
+      initialQuantity: 3,
+      minStock: 2,
+      targetStock: 9,
+      reorderQty: 1,
+      orderMultiple: 4,
+    },
+  });
+  const personId = directory.people.find((p) => p.name === "Wes").id;
+  await write({
+    action: "setManufacturingOwner",
+    partId: assembly.partId,
+    personId,
+  });
+  await write({
+    action: "recordCustomerOrder",
+    stockId,
+    quantity: 1,
+    source: "internal",
+    name: "Shop",
+    reference: "Trial",
+  });
+  const state = await read();
+  assert.equal(state.workOrders.length, 1);
+  const [job] = state.workOrders;
+  assert.equal(job.quantity, 8);
+  assert.equal(job.materials[0].stockId, pins);
+  assert.equal(job.materials[0].reserved, 16);
+  assert.equal(
+    state.replenishment.some((row) => row.stockId === stockId && row.quantity),
+    false,
+  );
+});

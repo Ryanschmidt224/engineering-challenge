@@ -1,3 +1,4 @@
+import { schedulePanel } from "./schedule-fields.js";
 import { partHref } from "../part-links.js";
 import { closed as isClosed } from "../work-order-stock.js";
 import { designLink, designLabel } from "./job-design.js";
@@ -31,7 +32,8 @@ export function orderSummary({
   const meta = node("span", "", "wo-meta");
   heading.after(meta);
   panels.append(facts, sharedNotes, photo);
-  summary.append(header, panels, choices);
+  const schedule = node("div");
+  summary.append(header, panels, choices, schedule);
   const caption = [order.partNumber, order.partName]
     .filter(Boolean)
     .join(" · ");
@@ -95,6 +97,7 @@ export function orderSummary({
     const part = node("a", caption);
     part.href = partHref(order, { details: true });
     heading.replaceChildren(order.number + " · ", part);
+    schedule.replaceChildren(schedulePanel(state, order, save));
     picker.replaceChildren(
       ...jobs.map((row) => new Option(row.number, row.id)),
     );

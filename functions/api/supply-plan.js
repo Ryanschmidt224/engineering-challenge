@@ -5,6 +5,8 @@ import {
   units,
   scale,
   buildStockTotals,
+  closed,
+  targetAt,
 } from "../../assets/work-order-stock.js";
 
 const sourceKey = (state, row) => {
@@ -21,7 +23,7 @@ const sourceKey = (state, row) => {
 
 // Round stock needs up once after combining the BOM. A tiny positive
 // demand must remain visible, while 0.1 + 0.2 should stay exactly 0.3.
-function demandUnits(quantity) {
+export function demandUnits(quantity) {
   const value = quantity * scale;
   const rounded = Math.round(value);
   return rounded && Math.abs(rounded - value) <= Number.EPSILON * value * 8
@@ -32,6 +34,7 @@ function demandUnits(quantity) {
 export function supplyPlan(state, demand) {
   const groups = new Map();
   const byStock = new Map();
+  const policies = new Map();
   const totals = buildStockTotals(state);
   function group(row) {
     const key = sourceKey(state, row);
@@ -50,6 +53,8 @@ export function supplyPlan(state, demand) {
         onHand: 0,
         onOrder: 0,
         inProduction: 0,
+        planned: 0,
+        softReserved: 0,
         reserved: 0,
         draftQty: 0,
       });
@@ -61,11 +66,14 @@ export function supplyPlan(state, demand) {
     if (row.stockId) row.multiple = true;
     else row.stockId = item.id;
     byStock.set(item.id, row);
+    policies.set(item.id, item);
     row.onHand += units(item.onHand);
     row.committed +=
       units(item.committed) + (totals.customerDemand.get(item.id) ?? 0);
-    row.onOrder += totals.ordered.get(item.id) ?? 0;
+    row.onOrder += totals.incoming.get(item.id) ?? 0;
     row.inProduction += totals.producing.get(item.id) ?? 0;
+    row.planned += totals.planned.get(item.id) ?? 0;
+    row.softReserved += totals.softReserved.get(item.id) ?? 0;
     row.draftQty += totals.drafts.get(item.id) ?? 0;
     row.required += totals.required.get(item.id) ?? 0;
     row.reserved += totals.reserved.get(item.id) ?? 0;
@@ -78,16 +86,19 @@ export function supplyPlan(state, demand) {
     row.projectDemand += project.quantity;
     row.projects.push(project);
   }
-  for (const job of state.workOrders ?? []) {
-    if (job.completedAt || job.cancelledAt) continue;
+  const plans = (state.plannedOrders || []).filter((p) => !p.releasedAt);
+  for (const job of [...(state.workOrders ?? []), ...plans]) {
+    if (closed(job)) continue;
+    const planned = totals.planAllocations.has(job.id);
     for (const line of job.materials ?? []) {
       const quantity = units(line.required) - units(line.consumed);
       if (quantity <= 0) continue;
       byStock.get(line.stockId)?.jobs.push({
-        number: job.number,
+        number: job.number || "Planned build",
         workOrderId: job.id,
         quantity: quantity / scale,
         reserved: line.reserved,
+        ...(planned && { planned: true }),
         projectId: job.projectId,
         projectName: job.projectName,
         projectNumber: job.projectNumber,
@@ -96,7 +107,6 @@ export function supplyPlan(state, demand) {
   }
   const result = [];
   for (const row of groups.values()) {
-    if (!row.projectDemand && !row.committed && !row.required) continue;
     row.projectDemand = demandUnits(row.projectDemand);
     row.available = row.onHand - row.reserved;
     const net =
@@ -104,9 +114,20 @@ export function supplyPlan(state, demand) {
       row.required +
       row.committed -
       row.onHand -
-      row.inProduction;
-    row.shortage = Math.max(0, net - row.onOrder);
-    row.shortageNoPurchasing = Math.max(0, net);
+      row.inProduction -
+      row.planned;
+    const policy = !row.multiple && policies.get(row.stockId);
+    row.target = targetAt(policy, (row.onOrder - net) / scale);
+    row.targetNoPurchasing = targetAt(policy, -net / scale);
+    if (
+      !row.projectDemand &&
+      !row.committed &&
+      !row.required &&
+      !row.targetNoPurchasing
+    )
+      continue;
+    row.shortage = Math.max(0, net + units(row.target) - row.onOrder);
+    row.shortageNoPurchasing = Math.max(0, net + units(row.targetNoPurchasing));
     for (const key of [
       "onHand",
       "onOrder",
@@ -116,6 +137,8 @@ export function supplyPlan(state, demand) {
       "projectDemand",
       "available",
       "inProduction",
+      "planned",
+      "softReserved",
       "draftQty",
       "shortage",
       "shortageNoPurchasing",

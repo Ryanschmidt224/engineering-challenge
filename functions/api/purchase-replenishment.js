@@ -3,7 +3,7 @@
 import {
   buildStockTotals,
   stockPosition,
-  replenishmentQuantity,
+  purchaseQuantity,
 } from "../../assets/work-order-stock.js";
 import { applyInventory } from "./inventory-model.js";
 import { resolveProductionStock } from "./inventory-source.js";
@@ -23,9 +23,10 @@ export function projectedBefore(state) {
 }
 
 function quantity(item, projected, totals) {
-  return replenishmentQuantity(
-    { minStock: item.minStock, reorderQty: item.purchaseQty },
-    projected + (totals.drafts.get(item.id) || 0) / 10000,
+  return purchaseQuantity(
+    item,
+    projected,
+    (totals.drafts.get(item.id) || 0) / 10000,
   );
 }
 
@@ -97,9 +98,15 @@ export async function draftPurchases(
     const affected =
       (editing &&
         (!old ||
-          ["purchaseQty", "buyerId", "vendorId", "minStock"].some(
-            (key) => old[key] !== item[key],
-          ))) ||
+          [
+            "purchaseQty",
+            "buyerId",
+            "vendorId",
+            "minStock",
+            "targetStock",
+            "minOrderQty",
+            "orderMultiple",
+          ].some((key) => (old[key] || 0) !== (item[key] || 0)))) ||
       (command.action === "recordCustomerOrder" &&
         result.stockId === item.id) ||
       before.get(item.id) > projected;

@@ -191,6 +191,7 @@ export function manufacturingSession(ctx, item, resume) {
               "PATCH",
               {
                 plan: pending.plan,
+                includesTiming: true,
                 newTemplates: pending.newTemplates,
                 occurrenceId,
               },

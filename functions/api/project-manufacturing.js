@@ -101,19 +101,35 @@ async function validateAssignments(
   await validateOperationSpecs(db, item, operations, saved, team);
 }
 
-// Older clients save whole plans without the newer note fields. Match the
-// operation by ID across moves and require an explicit blank to clear a note.
-function retainNotes(plan, prior) {
+// Older tabs save whole plans without newer fields. Match steps by ID
+// across moves, and let timing-aware editors remove a priority override
+// without confusing that deliberate reset with an old tab's omission.
+function retainSettings({ plan, includesTiming }, prior) {
   if (!prior || !Array.isArray(plan?.operations)) return plan;
-  const saved = new Map(prior.operations.map((op) => [op.id, op.partNotes]));
+  const saved = new Map(prior.operations.map((op) => [op.id, op]));
+  const legacy = includesTiming !== true;
   return {
     ...plan,
+    ...(legacy && plan.priority === undefined && { priority: prior.priority }),
     partNotes: plan.partNotes === undefined ? prior.partNotes : plan.partNotes,
-    operations: plan.operations.map((op) =>
-      op?.partNotes === undefined && saved.has(op?.id)
-        ? { ...op, partNotes: saved.get(op.id) }
-        : op,
-    ),
+    operations: plan.operations.map((op) => {
+      const old = saved.get(op?.id);
+      if (!old) return op;
+      const next = { ...op };
+      if (op.partNotes === undefined) next.partNotes = old.partNotes;
+      if (legacy) {
+        if (op.priority === undefined) next.priority = old.priority;
+        // Never transplant lead times or rush fees to a different shop.
+        if (
+          op.timing === undefined &&
+          op.source === old.source &&
+          (op.vendorId || op.vendor || "") ===
+            (old.vendorId || old.vendor || "")
+        )
+          next.timing = old.timing;
+      }
+      return next;
+    }),
   };
 }
 
@@ -132,7 +148,7 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Manufacturing is available on made-in-house parts.");
 
   const prior = item.fields.manufacturing;
-  const draft = normalizeManufacturing(retainNotes(data.plan, prior));
+  const draft = normalizeManufacturing(retainSettings(data, prior));
   if (draft.partNotes !== prior?.partNotes) {
     const pin = await statement(
       db,

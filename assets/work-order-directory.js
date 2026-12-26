@@ -1,3 +1,6 @@
+import { scheduleText } from "./manufacturing/schedule-fields.js";
+import { customerCoverage } from "./order-schedule.js";
+import { buildStockTotals } from "./work-order-stock.js";
 import { handoff } from "./manufacturing/order-handoff.js";
 import { partHref, queueOrderHref } from "./part-links.js";
 import { orderDirectory } from "./order-directory.js";
@@ -14,6 +17,7 @@ function entry(
   context,
   panel,
   render,
+  coverage,
 ) {
   const card = node("div", "", "shop-job");
   // The order and its original part are independent keyboard targets.
@@ -36,6 +40,10 @@ function entry(
   order.href = queueOrderHref(job.id);
   const number = node("span");
   number.append(order);
+  if (job.buildReason || coverage.has(job.id))
+    number.append(
+      node("small", scheduleText(job, coverage.get(job.id)), "shop-note"),
+    );
   const badge = node("span", status, "shop-status");
   if (group) badge.dataset.group = group;
   const operation = toggle;
@@ -177,6 +185,10 @@ export async function drawOrders(
   if (team && view === "open" && !bulk) toolbar.append(selectInSetup());
   if (selected && !rows().some(({ job }) => job.id === selected))
     toolbar.before(node("p", "This work order is unavailable."));
+  const coverage = customerCoverage(
+    context.state,
+    buildStockTotals(context.state).allocations,
+  );
   function render() {
     panel.replaceChildren();
     detail?.remove();
@@ -190,6 +202,7 @@ export async function drawOrders(
           job.partNumber,
           job.partName,
           job.notes,
+          scheduleText(job, coverage.get(job.id)),
           op.title,
           op.note,
           op.workStatus || "Assigned",
@@ -255,7 +268,7 @@ export async function drawOrders(
         remember(view, "job", active);
         if (active) open(row, toggle);
       });
-      return entry(row, toggle, context, panel, render);
+      return entry(row, toggle, context, panel, render, coverage);
     });
     draw(entries, empty);
     // Keep details keyboard-accessible when the Operation column is hidden.

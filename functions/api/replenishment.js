@@ -9,6 +9,7 @@ import {
   units,
   scale,
   inventoryPosition,
+  reorderLot,
   replenishmentQuantity,
 } from "../../assets/work-order-stock.js";
 import { sameStockSource } from "../../assets/inventory-client.js";
@@ -141,7 +142,8 @@ async function releaseLot(
   revisions,
   previous,
 ) {
-  const material = materialFor(state, stock, stock.reorderQty);
+  const lot = reorderLot(stock, inventoryPosition(state, stock).projected);
+  const material = materialFor(state, stock, lot);
   // Do not retain staged mutations or project guards for a blocked release.
   const candidate = { ...state, workOrders: [...state.workOrders] };
   const guards = new Map(revisions);
@@ -162,7 +164,7 @@ async function releaseLot(
       db,
       identity,
       candidate,
-      stock,
+      { ...stock, reorderQty: lot },
       person,
       team,
       now,
@@ -242,11 +244,13 @@ export async function reconcileDemand(
     const stockId = action === "saveItem" ? result.itemId : command.stockId;
     if (
       stockId &&
-      state.customerOrders.some(
+      (state.customerOrders.some(
         (row) =>
           row.stockId === stockId &&
           units(row.quantity) > units(row.fulfilled) + units(row.cancelled),
-      )
+      ) ||
+        (action === "recheckReplenishment" &&
+          findStock(state, stockId)?.targetStock))
     )
       targets.add(stockId);
   }

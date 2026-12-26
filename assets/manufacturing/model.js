@@ -1,3 +1,8 @@
+import {
+  normalizePriority,
+  normalizeTiming,
+  operationLeadTime,
+} from "./lead-time.js";
 import { departmentName } from "./departments.js";
 import { normalizeSpecs } from "./spec-model.js";
 export const operationTypes = [
@@ -189,6 +194,11 @@ function operation(value) {
     source: op.source,
     details: unique(op.details, MAX_DETAILS, detail, "operation details"),
   };
+  if (op.priority !== undefined) row.priority = normalizePriority(op.priority);
+  if (op.timing !== undefined) {
+    const timing = normalizeTiming(op.timing);
+    if (Object.keys(timing).length) row.timing = timing;
+  }
   // The job-specific note belongs only to the issued operation.
   if (op.partNotes !== undefined)
     row.partNotes = text(op.partNotes, 2000, "Operation notes");
@@ -280,6 +290,8 @@ export function normalizeManufacturing(value) {
     quantity: pieces(plan.quantity, 1),
     rate: number(plan.rate, "Hourly labor rate"),
   };
+  if (plan.priority !== undefined)
+    clean.priority = normalizePriority(plan.priority);
   if (clean.workOrders && plan.previousRun)
     clean.previousRun = unique(
       plan.previousRun,
@@ -356,7 +368,11 @@ export function manufacturingReferences(plan, kind) {
     ),
   ];
 }
-export function estimateManufacturing(plan, quantity) {
+export function estimateManufacturing(
+  plan,
+  quantity,
+  priority = plan.priority,
+) {
   const inside = plan.operations.filter(
     (op) => op.title && op.source === "in-house",
   );
@@ -378,19 +394,29 @@ export function estimateManufacturing(plan, quantity) {
   const outside = hasVendorCost
     ? prices.reduce((sum, price) => sum + (price ?? 0), 0)
     : null;
+  const fees = plan.operations
+    .filter((op) => op.title)
+    .map((op) => operationLeadTime(op, quantity, priority).fee);
+  const expedite = fees.reduce((total, fee) => total + (fee ?? 0), 0);
+  const missingExpedite = fees.includes(null);
   const hasLaborCost = plan.rate != null && hasLabor;
   return {
     labor,
     machine,
     outside,
+    ...(expedite > 0 && { expedite }),
+    ...(missingExpedite && { missingExpedite }),
     missingVendorCost: prices.some((price) => price == null),
     incomplete:
+      missingExpedite ||
       prices.some((price) => price == null) ||
       (plan.rate != null &&
         inside.some((op) => op.setup == null || op.labor == null)),
     total:
-      hasVendorCost || hasLaborCost
-        ? (outside ?? 0) + (hasLaborCost ? (plan.rate * labor) / 60 : 0)
+      hasVendorCost || hasLaborCost || expedite > 0
+        ? expedite +
+          (outside ?? 0) +
+          (hasLaborCost ? (plan.rate * labor) / 60 : 0)
         : null,
   };
 }

@@ -283,6 +283,7 @@ test("Solo orders reserve stock with automation off and keep replenishment avail
   });
   await page.goto("/inventory.html#customer-orders");
   await field(page, "Customer").fill("Metal shop");
+  await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-1");
   await field(page, "Qty").fill("3");
   const impact = page.locator(".customer-impact");

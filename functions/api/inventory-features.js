@@ -50,6 +50,7 @@ export function requireInventoryAction(features, identity, command) {
       check("production");
       break;
     case "recordCustomerOrder":
+    case "editCustomerOrder":
     case "fulfillCustomerOrder":
     case "cancelCustomerOrder":
     case "recordAssemblyEvent":
@@ -65,6 +66,8 @@ export function requireInventoryAction(features, identity, command) {
     case "releaseWorkOrder":
       if (
         command.stockId ||
+        command.planned ||
+        command.plannedOrderId ||
         command.suggested ||
         command.planShortage !== undefined
       )
@@ -75,6 +78,7 @@ export function requireInventoryAction(features, identity, command) {
     case "editWorkOrder":
     case "advanceWorkOrder":
     case "cancelWorkOrder":
+      if (command.plannedOrderId) check("inventory");
       check("production");
       break;
     case "saveTemplate":
@@ -111,6 +115,12 @@ export function prepareInventoryAction(features, directory, state, command) {
     if (!features.purchasing) {
       input.vendorId = prior?.vendorId;
       input.unitCents = prior?.unitCents;
+      delete input.leadDays;
+    }
+    if (!features.purchasing && !features.production) {
+      delete input.targetStock;
+      delete input.minOrderQty;
+      delete input.orderMultiple;
     }
     if (!features.purchasing || !features.automation) {
       delete input.purchaseQty;

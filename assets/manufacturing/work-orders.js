@@ -1,3 +1,5 @@
+import { scheduleFields } from "./schedule-fields.js";
+import { orderPath } from "../work-tabs.js";
 import {
   jobDesign,
   designLink,
@@ -5,6 +7,7 @@ import {
   holdSummary,
 } from "./job-design.js";
 import { historyStatsText } from "./history-stats.js";
+import { orderQuantity, reorderLot } from "../work-order-stock.js";
 import { jobRow } from "./job-status.js";
 import { partHref, placementHref, workOrderHref } from "../part-links.js";
 import { routedTo } from "./departments.js";
@@ -303,7 +306,10 @@ export function workOrderSection({
     if (buildOne) buildOne.hidden = true;
     const form = edit(node("form", "", "wo-release"));
     const pieces = item.is_assembly || occurrence.unit.toLowerCase() === "pcs";
-    const planned = pieces ? Math.ceil(shortage) : shortage;
+    const planned = orderQuantity(
+      stock || {},
+      pieces ? Math.ceil(shortage) : shortage,
+    );
     if (planned)
       form.append(
         node(
@@ -314,7 +320,10 @@ export function workOrderSection({
       );
     const count = field(
       "Order quantity",
-      planned || stock?.reorderQty || design.plan.quantity || defaultQuantity,
+      planned ||
+        reorderLot(stock, stock?.projected) ||
+        design.plan.quantity ||
+        defaultQuantity,
       null,
       { kind: "number", required: true },
     );
@@ -387,7 +396,7 @@ export function workOrderSection({
       form.append(
         node(
           "span",
-          "Releasing reserves the components on this assembly’s BOM. Issue them in Materials before advancing. Completion adds accepted assemblies to stock.",
+          "Releasing reserves the components on this assembly’s BOM. Issue them in Materials before advancing. Only stock and customer builds add accepted assemblies to stock.",
           "mfg-secondary",
         ),
       );
@@ -407,7 +416,28 @@ export function workOrderSection({
       );
       submit.textContent = "Release with holds";
     }
-    form.append(cancel, submit);
+    const schedule = scheduleFields(state, {
+      stockId: stock?.id,
+      priority: design.plan.priority,
+    });
+    const planButton = action("Plan work order");
+    planButton.type = "submit";
+    const hint = node(
+      "p",
+      "Plan now to check materials in To Make. Only release when ready to reserve stock.",
+      "mfg-secondary",
+    );
+    function updatePlan() {
+      const internal = schedule.reason.value === "internal";
+      option.hidden = internal;
+      planButton.hidden =
+        planButton.disabled =
+        hint.hidden =
+          !first.disabled || !track.checked || !featureVisibility().inventory;
+    }
+    form.addEventListener("change", updatePlan);
+    updatePlan();
+    form.append(schedule.root, hint, cancel, submit, planButton);
     const incomplete = design.plan.operations.filter(
       (op) =>
         op.source === "outside" &&
@@ -429,8 +459,11 @@ export function workOrderSection({
       );
     form.onsubmit = async (e) => {
       e.preventDefault();
-      submit.disabled = cancel.disabled = true;
+      const planning = e.submitter === planButton;
+      submit.disabled = cancel.disabled = planButton.disabled = true;
       await release(state, {
+        schedule: schedule.read(),
+        ...(planning && { planned: true }),
         quantity: count.valueAsNumber,
         ...(!first.disabled && { firstOperation: first.value.trim() }),
         suggested,
@@ -442,6 +475,7 @@ export function workOrderSection({
         ...(stock ? { stockId: stock.id } : {}),
       });
       submit.disabled = cancel.disabled = false;
+      updatePlan();
     };
     target.replaceChildren(form);
     count.focus({ preventScroll: true });
@@ -500,6 +534,11 @@ export function workOrderSection({
         },
         state,
       );
+      if (options.planned) {
+        editing = false;
+        location.assign(orderPath("plan"));
+        return;
+      }
       const order = latest.workOrders?.find((o) => o.id === latest.workOrderId);
       if (!order) throw Error("Work order saved. Reload the part to view it.");
       editing = false;
@@ -601,7 +640,7 @@ export function workOrderSection({
         node(
           "span",
           "Reorder " +
-            qty(stock.reorderQty, stock.unit) +
+            qty(reorderLot(stock, stock.projected), stock.unit) +
             " · Projected " +
             stock.projected +
             " · Reorder point " +
@@ -623,7 +662,9 @@ export function workOrderSection({
       else releaseForm(state, stock, needed, form);
       if (fromPart) {
         // A job can be released without unlocking the part's design fields.
-        for (const control of form.querySelectorAll("form, button, input")) {
+        for (const control of form.querySelectorAll(
+          "form, button, input, select",
+        )) {
           delete control.dataset.pageEdit;
           control.dataset.pageRead = "";
         }

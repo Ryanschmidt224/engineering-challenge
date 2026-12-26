@@ -1,5 +1,7 @@
+import { quoteSnapshot } from "./quote.js";
 import { privateJson as json } from "./http.js";
 import { orderDependencies } from "./inventory-features.js";
+import { workspaceFeatures } from "./workspace-features.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { startTracking } from "./track-parts.js";
 import { changeCustomerOrder } from "./customer-orders.js";
@@ -293,7 +295,7 @@ async function change(
       ) {
         const plan = supplyPlan(
           state,
-          await projectDemand(db, identity.ownerId, state),
+          await projectDemand(db, identity.ownerId, state, features),
         );
         const target = plan.find(
           (row) => row.stockId === command.stockId && !row.multiple,
@@ -324,6 +326,7 @@ async function change(
             revisions,
           );
         case "recordCustomerOrder":
+        case "editCustomerOrder":
         case "fulfillCustomerOrder":
         case "cancelCustomerOrder":
           return changeCustomerOrder(state, command, team, now);
@@ -632,10 +635,11 @@ export async function handleInventory(request, env) {
         { projectReady },
       );
     }
+    const quoting = request.method === "GET" && params.get("view") === "quote";
     const data = await loadInventory(
       db,
       ownerId,
-      brief ? "stock" : workflow ? "workflow" : "all",
+      brief ? "stock" : workflow || quoting ? "workflow" : "all",
     );
     if (!brief) {
       await resolveProductionStock(
@@ -648,9 +652,13 @@ export async function handleInventory(request, env) {
       );
       await decorateWork(db, ownerId, data);
     }
+    if (quoting) return json(await quoteSnapshot(db, identity, data, params));
     if (request.method === "GET" && params.get("view") === "planning")
       result = {
-        planning: supplyPlan(data, await projectDemand(db, ownerId, data)),
+        planning: supplyPlan(
+          data,
+          await projectDemand(db, ownerId, data, await workspaceFeatures(db)),
+        ),
       };
     if (workflow)
       result = await routeCandidates(db, identity, data, params.get("project"));

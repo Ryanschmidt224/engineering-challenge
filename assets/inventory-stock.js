@@ -5,7 +5,7 @@ import {
 } from "./inventory-client.js";
 import { usd } from "./purchase-cost.js";
 import { partHref, workOrderHref } from "./part-links.js";
-import { units, scale } from "./work-order-stock.js";
+import { units, scale, reorderLot } from "./work-order-stock.js";
 import { stockLocations } from "./stock-locations.js";
 import { node } from "./workshop-ui.js";
 import {
@@ -42,6 +42,7 @@ function visiblePosition(item, { production, purchasing }) {
   if (purchasing || !item.onOrder) return item;
   const projected =
     (units(item.onHand) +
+      units(item.planned) +
       units(item.inProduction) -
       units(item.required) -
       units(item.committed) -
@@ -317,7 +318,22 @@ function stockList(host, ctx) {
         title.append(node("span", "Purchase on hold", "stock-low"));
       if (ctx.features.production && item.needsReorder)
         title.append(
-          node("span", "Make " + amount(item.reorderQty, item.unit)),
+          node(
+            "span",
+            "Make " + amount(reorderLot(item, item.projected), item.unit),
+          ),
+        );
+      if (ctx.features.production && item.softReserved)
+        title.append(
+          node(
+            "span",
+            amount(item.softReserved, item.unit) + " soft reserved",
+            "muted",
+          ),
+        );
+      if (ctx.features.production && item.planned)
+        title.append(
+          node("span", amount(item.planned, item.unit) + " planned", "muted"),
         );
       const bins = stockLocations(item);
       const locations = node("div", "", "stock-bins");
@@ -587,6 +603,12 @@ function itemDetail(host, ctx, id) {
   if (ctx.features.production || item.reserved)
     fact("Reserved", amount(item.reserved, item.unit));
   fact("Available", amount(item.available, item.unit));
+  if (ctx.features.production && item.softReserved) {
+    fact("Soft reserved", amount(item.softReserved, item.unit));
+    fact("Unallocated", amount(item.unallocated, item.unit));
+  }
+  if (ctx.features.production && item.planned)
+    fact("Planned supply", amount(item.planned, item.unit));
   if (ctx.features.purchasing)
     fact("On order", amount(item.onOrder, item.unit));
   if (ctx.features.production && (item.made || item.inProduction > 0))
@@ -620,6 +642,14 @@ function itemDetail(host, ctx, id) {
       item.reorderQty ? amount(item.reorderQty, item.unit) : "Off",
     );
   } else fact("Minimum stock", amount(item.minStock, item.unit));
+  if (ctx.features.production || ctx.features.purchasing) {
+    if (item.targetStock)
+      fact("Target stock", amount(item.targetStock, item.unit));
+    if (item.minOrderQty)
+      fact("Minimum order quantity", amount(item.minOrderQty, item.unit));
+    if (item.orderMultiple)
+      fact("Pack or batch multiple", amount(item.orderMultiple, item.unit));
+  }
   fact(
     item.locations?.length ? "Default location" : "Location",
     label(item.location),
@@ -627,6 +657,8 @@ function itemDetail(host, ctx, id) {
   fact("SKU", item.sku);
   if (ctx.features.purchasing) {
     fact("Preferred vendor", vendorName(ctx.state, item));
+    if (item.leadDays != null && !item.made)
+      fact("Supplier lead time", item.leadDays + " workdays");
     if (
       ctx.features.automation &&
       !item.made &&
@@ -664,7 +696,7 @@ function itemDetail(host, ctx, id) {
     panel.append(
       node(
         "p",
-        "Available excludes reservations. Projected stock includes incoming supply and subtracts remaining work order requirements and other commitments once.",
+        "Available excludes firm reservations. A soft reservation can move to a customer order. Projected stock includes incoming supply and subtracts remaining requirements once.",
         "stock-explanation muted",
       ),
     );
@@ -673,7 +705,8 @@ function itemDetail(host, ctx, id) {
       panel.append(
         node(
           "p",
-          "Suggested work order · " + amount(item.reorderQty, item.unit),
+          "Suggested work order · " +
+            amount(reorderLot(item, item.projected), item.unit),
           "stock-preview",
         ),
       );

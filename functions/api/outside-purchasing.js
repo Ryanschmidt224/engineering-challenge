@@ -22,7 +22,7 @@ function ready(job, team) {
         Math.round(
           (line.required -
             line.consumed -
-            (job.autoRelease ? 0 : line.reserved)) *
+            (job.autoRelease || job.plannedMaterial ? 0 : line.reserved)) *
             10000,
         ) > 0,
     )

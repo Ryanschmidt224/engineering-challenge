@@ -1215,3 +1215,50 @@ test("A finished order opens from the summary list with the notes and time recor
   await expect(editor.locator(".wo-history-results")).toContainText("13 min");
   expect(f.errors).toEqual([]);
 });
+
+test("quote from stock and an open job without changing the ledger", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { stockId, errors, inventory, release } = await setup({
+    page,
+    context,
+    request,
+    baseURL,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const job = await release(2);
+  const before = await inventory();
+  await page.goto("/inventory.html#manufacturing");
+  await button(page, "Quote lead time").click();
+  await page.getByLabel("Part to quote").selectOption(stockId);
+  await expect(page.locator(".quote-summary")).toContainText("1 ready now");
+  await page.getByLabel("Quote quantity").fill("11");
+  await expect(page.locator(".quote-summary")).toContainText("8 ready now");
+  await expect(page.locator(".quote-summary")).toContainText(
+    "Enter the supplier lead time",
+  );
+  await button(page, "Priority 1").click();
+  await expect(button(page, "Priority 1")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByText("What depends on this?", { exact: true }).click();
+  await expect(
+    page.getByText("No open orders linked to this stock."),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+  await page.goto("/inventory.html?job=" + job.id + "&run=1#manufacturing");
+  await button(page, "What’s holding this up?").click();
+  await expect(page.locator(".quote-summary")).toContainText(
+    "Missing operation time",
+  );
+  expect((await inventory()).revision).toBe(before.revision);
+  expect(errors).toEqual([]);
+});

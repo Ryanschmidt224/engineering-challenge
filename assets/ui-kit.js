@@ -1,6 +1,5 @@
-// Shared UI kit (window.BSUI): the one way to build sections and buttons on
-// the project pages. Styling lives in assets/ui-kit.css; rules in
-// docs/UI_STANDARDS.md. Text is always set with textContent.
+// Shared sections and buttons use textContent, assets/ui-kit.css and
+// the conventions in docs/UI_STANDARDS.md.
 (function () {
   "use strict";
   const make = (tag, className, text) => {
@@ -10,23 +9,22 @@
     return element;
   };
 
-  // A collapsible section with the standard header: chevron, title,
-  // "(N records)" count, and an optional area on the right for help or actions.
+  // A section header can include counts, help and actions.
   //   role:    stable hook for code and tests (data-section="...")
   //   quiet:   frameless variant for utility sections (backups, recent changes)
-  //   tooltip: short explanation shown on hover of the header
+  //   tooltip: short explanation available by focus, hover or tap
   function section({title, role = "", count = null, countLabel = ["record", "records"], open = false, quiet = false, tooltip = ""} = {}) {
     const root = make("details", "ui-section" + (quiet ? " ui-section--quiet" : ""));
     if (role) root.dataset.section = role;
     root.open = !!open;
     const header = make("summary", "ui-section__header");
-    if (tooltip) {
-      header.title = tooltip;
-      header.setAttribute("aria-description", tooltip);
-    }
     const titleElement = make("h2", "ui-section__title", title);
     const countElement = make("span", "ui-section__count");
     const aside = make("span", "ui-section__aside");
+    if (tooltip) {
+      if (window.BSDialogs) aside.append(window.BSDialogs.tooltip("About " + title, tooltip));
+      else header.setAttribute("aria-description", tooltip);
+    }
     header.append(titleElement, countElement, aside);
     const body = make("div", "ui-section__body");
     root.append(header, body);

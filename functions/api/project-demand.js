@@ -1,12 +1,20 @@
 import {
   buildStockTotals,
+  orderQuantity,
+  scale,
   stockPosition,
+  targetAt,
+  units,
 } from "../../assets/work-order-stock.js";
+import { demandUnits } from "./supply-plan.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { itemSupply } from "../../assets/project-sourcing.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { statement } from "./project-state.js";
-import { stockAliasesQuery } from "./inventory-source.js";
+import {
+  resolveProductionStock,
+  stockAliasesQuery,
+} from "./inventory-source.js";
 
 // Open projects contribute individual placements. Traverse assemblies before
 // filtering to physical parts so different parent units and quantities still
@@ -14,8 +22,8 @@ import { stockAliasesQuery } from "./inventory-source.js";
 // in the build, and a retired source project can still have active pins.
 // CROSS JOIN keeps SQLite on the indexed children of eligible projects and
 // the matching item keys instead of scanning the entire parts library.
-const openPlacements = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,quantity,unit) AS (
-  SELECT o.project_id,o.id,o.item_id,o.parent_id,o.quantity,o.unit
+const openPlacements = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,quantity,unit,origin) AS (
+  SELECT o.project_id,o.id,o.item_id,o.parent_id,o.quantity,o.unit,''
   FROM engine_projects p CROSS JOIN engine_occurrences o ON o.project_id=p.id
   WHERE p.owner_id=? AND p.restore_job_id IS NULL
     AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
@@ -23,11 +31,29 @@ const openPlacements = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,qu
     AND NOT EXISTS (SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id AND a.archived_at IS NOT NULL)
     AND o.parent_id IS NULL AND o.removed_at IS NULL AND o.quantity>0 AND o.build_status<>'complete'
   UNION ALL
-  SELECT o.project_id,o.id,o.item_id,o.parent_id,o.quantity,o.unit
+  SELECT o.project_id,o.id,o.item_id,o.parent_id,o.quantity,o.unit,d.origin
   FROM demand d JOIN engine_occurrences o ON o.project_id=d.project_id AND o.parent_id=d.id
   WHERE o.removed_at IS NULL AND o.quantity>0 AND o.build_status<>'complete'
-)
-SELECT d.project_id AS projectId,p.name AS projectName,n.project_number,
+)`;
+
+// A customer can order another run after the original project is complete.
+// The design remains useful as a BOM, but its old build quantity must stay
+// closed. Seed the design with zero and expand just the stock shortfall.
+const stockDesigns = `WITH RECURSIVE demand(project_id,id,item_id,parent_id,quantity,unit,origin) AS (
+  SELECT o.project_id,o.id,o.item_id,NULL,0,o.unit,o.id
+  FROM json_each(?) r
+  JOIN engine_projects p ON p.id=json_extract(r.value,'$[0]') AND p.owner_id=? AND p.restore_job_id IS NULL
+  JOIN engine_occurrences o ON o.project_id=p.id AND o.id=json_extract(r.value,'$[1]')
+  JOIN engine_items i ON i.project_id=p.id AND i.id=o.item_id
+  WHERE i.is_assembly=1 AND o.removed_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
+  UNION ALL
+  SELECT o.project_id,o.id,o.item_id,o.parent_id,o.quantity,o.unit,d.origin
+  FROM demand d JOIN engine_occurrences o ON o.project_id=d.project_id AND o.parent_id=d.id
+  WHERE o.removed_at IS NULL AND o.quantity>0
+)`;
+const placementDetails = `
+SELECT d.project_id AS projectId,p.name AS projectName,n.project_number,d.origin,
   d.item_id AS itemId,d.id AS occurrenceId,k.part_id AS partId,
   d.parent_id AS parentId, i.is_assembly AS assembly,
   s.id AS selectionId,coalesce(s.product_id,'') AS productId,
@@ -43,21 +69,78 @@ ORDER BY n.project_number,i.part_number COLLATE NOCASE,d.unit,d.id`;
 // Allocate finished assemblies once across all placements. Open builds
 // already have material requirements in the ledger. Only the uncovered
 // quantities still need to be exploded into their project BOM children.
-function plannedRows(placements, state = {}) {
+const key = (row) =>
+  row.partId + "/" + row.unit.normalize("NFKC").trim().toLowerCase();
+
+function stockCoverage(state = {}, features = {}) {
   const totals = buildStockTotals(state);
   const coverage = new Map();
-  const key = (row) =>
-    row.partId + "/" + row.unit.normalize("NFKC").trim().toLowerCase();
   for (const item of state.items || []) {
     if (item.archived || !item.partId) continue;
     const id = key(item);
-    coverage.set(
-      id,
-      (coverage.get(id) || 0) + stockPosition(state, item, totals).projected,
-    );
+    const incoming = totals.incoming.get(item.id) || 0;
+    // Hidden purchasing must not suppress component demand. When production
+    // is paused, only the stock already reserved remains unavailable.
+    const balance =
+      (features.production === false
+        ? units(item.onHand) - (totals.reserved.get(item.id) || 0) + incoming
+        : units(stockPosition(state, item, totals).projected)) -
+      (features.purchasing === false ? incoming : 0);
+    const prior = coverage.get(id);
+    // A legacy pair of aliases can share stock, but may have conflicting
+    // order rules. Ask for review in the plan instead of picking one.
+    if (prior) {
+      prior.balance += balance;
+      prior.item = { unit: item.unit };
+    } else coverage.set(id, { balance, item, needed: 0, building: 0 });
   }
+  return coverage;
+}
+
+async function stockOnlyRows(db, ownerId, coverage, placements) {
+  const active = new Set(placements.filter((row) => row.assembly).map(key));
+  const candidates = [];
+  for (const [id, { item, balance }] of coverage) {
+    if (
+      active.has(id) ||
+      !item.projectId ||
+      !item.itemId ||
+      item.made === false
+    )
+      continue;
+    if (balance < 0 || targetAt(item, balance / scale))
+      candidates.push({ ...item });
+  }
+  // Writes verify a shortage against the raw ledger. Resolve the same
+  // production placement as a read, on copies that won't be persisted.
+  const missing = candidates.filter((item) => !item.productionOccurrenceId);
+  if (missing.length)
+    await resolveProductionStock(
+      db,
+      ownerId,
+      { items: missing },
+      undefined,
+      undefined,
+      () => true,
+    );
+  const roots = candidates
+    .filter((i) => i.made && i.productionOccurrenceId)
+    .map((i) => [i.projectId, i.productionOccurrenceId]);
+  if (!roots.length) return [];
+  return (
+    await statement(
+      db,
+      stockDesigns + placementDetails,
+      JSON.stringify(roots),
+      ownerId,
+    ).all()
+  ).results;
+}
+
+function plannedRows(placements, coverage) {
+  const placementKey = (row, id) => [row.projectId, row.origin, id].join("/");
   const byPlacement = new Map(
-    placements.map((row) => [row.projectId + "/" + row.occurrenceId, row]),
+    placements.map((row) => [placementKey(row, row.occurrenceId), row]),
   );
   // A component can sort before its parent, and a subassembly can appear
   // under several projects. Calculate each ancestor once per placement.
@@ -65,19 +148,30 @@ function plannedRows(placements, state = {}) {
   function plan(row) {
     if (!calculated.has(row)) {
       const parent =
-        row.parentId && byPlacement.get(row.projectId + "/" + row.parentId);
+        row.parentId && byPlacement.get(placementKey(row, row.parentId));
       const quantity = row.quantity * (parent ? plan(parent).uncovered : 1);
       if (!Number.isFinite(quantity))
         throw Error("Nested quantity total is too large.");
       const id = key(row);
       const tracked = row.assembly && coverage.has(id);
-      const covered = tracked
-        ? Math.min(quantity, Math.max(0, coverage.get(id)))
-        : 0;
-      if (covered) coverage.set(id, coverage.get(id) - covered);
+      let uncovered = quantity;
+      if (tracked) {
+        // A negative opening balance includes customer or work-order demand
+        // without an open build. Count it on the first placement only. Grow
+        // one rounded lot across placements so a shared minimum applies once.
+        const pool = coverage.get(id);
+        pool.needed += quantity;
+        const remaining = (pool.balance - demandUnits(pool.needed)) / scale;
+        const building = orderQuantity(
+          pool.item,
+          targetAt(pool.item, remaining) - remaining,
+        );
+        uncovered = building - pool.building;
+        pool.building = building;
+      }
       calculated.set(row, {
         quantity,
-        uncovered: quantity - covered,
+        uncovered,
         include: !row.assembly || tracked,
       });
     }
@@ -86,8 +180,8 @@ function plannedRows(placements, state = {}) {
   return placements.flatMap((row) => {
     const { quantity, include } = plan(row);
     if (!include || !quantity) return [];
-    const { parentId, assembly, ...fields } = row;
-    return [{ ...fields, quantity }];
+    const { parentId, assembly, origin, ...fields } = row;
+    return [{ ...fields, quantity, ...(origin && { stockDemand: true }) }];
   });
 }
 
@@ -131,11 +225,11 @@ async function ready(db, ownerId) {
   return false;
 }
 
-export async function projectDemand(db, ownerId, state) {
+export async function projectDemand(db, ownerId, state, features) {
   if (!(await ready(db, ownerId))) return [];
   const aliases = await missingAliases(db, ownerId, state);
   const [placements, matches] = await db.batch([
-    statement(db, openPlacements, ownerId),
+    statement(db, openPlacements + placementDetails, ownerId),
     ...(aliases ? [aliases] : []),
   ]);
   if (matches?.results.length)
@@ -143,7 +237,9 @@ export async function projectDemand(db, ownerId, state) {
       matches.results.map(({ ref, product }) => [ref, product]),
     );
   // Keep each pin's own selection, even after its original changes.
-  return plannedRows(placements.results, state).map(
+  const coverage = stockCoverage(state, features);
+  const extra = await stockOnlyRows(db, ownerId, coverage, placements.results);
+  return plannedRows([...placements.results, ...extra], coverage).map(
     ({ project_number, supply, selectionId, ...row }) => {
       const source = itemSupply({ fields: { supply } }, selectionId);
       return {

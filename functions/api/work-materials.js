@@ -62,7 +62,7 @@ export function materialBin(state, material, quantity) {
   const allocated = new Map();
   for (const order of state.workOrders) {
     if (
-      (!order.autoRelease && !order.assembly) ||
+      (!order.autoRelease && !order.assembly && !order.plannedMaterial) ||
       order.completedAt ||
       order.cancelledAt ||
       order.scrappedAt
@@ -148,6 +148,12 @@ export function changeMaterials(state, command, team, now) {
     fail("The order's finished part cannot be its own material.");
   const change = amount(quantity, item.unit, kind === "require");
   const existing = job.materials?.find((row) => row.stockId === stockId);
+  // The released input and bin must match what the operator is asked to
+  // issue. Never reduce that requirement to bypass material readiness.
+  if (job.plannedMaterial && kind !== "consume")
+    fail(
+      "The planned material is fixed. Cancel and release a new work order to change it.",
+    );
   if (job.assembly && kind !== "consume") {
     // Initial reservation is internal. Never let an editor replace an
     // issued revision, reduce the BOM or substitute unrelated stock.

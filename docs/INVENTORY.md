@@ -28,6 +28,14 @@ Open **Orders → Customer orders** for a sale or **Orders → Internal orders**
 
 Use **Orders → Purchase orders** to review drafts and placed orders. **Orders → Receiving** lists outstanding deliveries. A receipt adds stock only for tracked inventory lines.
 
+## Plan stock before release
+
+A plan makes a soft claim on inventory. Ten on hand against a planned requirement of eleven leaves one short. If a customer orders five, the customer gets five firm reservations, the plan keeps five soft allocations and the shortage becomes six. On hand remains ten until shipment or issue. A released job keeps its firm reservations.
+
+Set a **target stock** level to top up to a balance when the reorder point is reached. Leave the target unset for fixed lots. A minimum order quantity and order multiple apply once to the combined net shortage. For example, a gap of 13 with a minimum of 15 and packs of 10 suggests 20. The existing reorder settings still control automation. On a purchased item, set supplier days for quotes. A blank lead time requires confirmation. Zero means same day.
+
+A fixed build of three adds three units even if two are already on the shelf. With one promised sale, that leaves four available after the build and shipment. To finish with five, plan four additional units instead.
+
 ## Set up automatic replenishment
 
 ### Purchased stock
@@ -79,10 +87,10 @@ Use **Add history** for repairs, warranty work, rework, firmware changes, inspec
 Open **Inventory** on a part and choose **Back to stock → Plan supply**. Expand an item to see each project, work order, commitment and source of supply. The project filter selects items and keeps the company totals visible. Select **All demand** to include covered needs.
 
 - Each open physical part placement contributes its quantity multiplied by its parent quantities. A completed or removed assembly closes that branch. Archived projects, tools and nonphysical items are excluded. Project demand describes the current build. Mark placements complete when their demand ends.
-- Tracked assemblies use projected stock and open builds first. Only the uncovered quantity creates additional demand for children. Untracked assemblies still expand to their components in full.
+- Tracked assemblies use stock, incoming supply and planned or released output first. Remaining customer, commitment and project demand drives the additional batch. Each batch creates its component requirements once, including any extra pieces required by its lot size. Untracked assemblies still expand to their components in full.
 - Add remaining work order inputs and any other committed demand. Enter these only for quantities additional to the project BOM. A reservation is part of its work order requirement and counts once.
 - Subtract on-hand stock, outstanding purchase quantities and open production once for each source and unit. For example, two projects needing 10 pieces each with 10 in stock leave a shortage of 10. Hiding purchasing omits purchase quantities from the estimate.
-- **Make** opens a work order with the shortage filled in. Check the setup, quantity and holds before releasing. A changed shortage requires a fresh review. **Draft PO** opens a proposed order. Draft quantities reduce the suggested purchase to avoid duplicate drafts. Only placed orders count as incoming. Nothing is ordered or sent by opening the plan.
+- **Make** opens a work order with the suggested quantity filled in. Check the setup, quantity and holds before releasing. A changed shortage requires a fresh review. **Draft PO** opens a proposed order. Draft quantities reduce the suggested purchase to avoid duplicate drafts. Only placed orders count as incoming. Nothing is ordered or sent by opening the plan.
 - Use **Add stock item** to connect an untracked project part. Check the source for an unresolved supply type or multiple historical stock records. Viewing a plan never merges balances or writes a reservation.
 
 ## Reserve and consume materials
@@ -93,7 +101,7 @@ In **Work Orders → Open**, expand a work order and select **Materials**. Use *
 2. **Consume** posts the actual use from the selected bin and reduces both on-hand and reserved quantities. A revision hold on the current step blocks consumption. **Release** makes unused material available again. Reduce the required quantity separately if demand changed.
 3. Record use before finishing. Completion, cancellation or scrap releases any unused reservation. Stock already consumed remains issued. Open the stock item or work order to review its history.
 
-**Available** is physically on hand less all open reservations. **Projected** adds incoming finished supply and subtracts remaining job requirements and separate commitments. **Order shortages** covers the latter demand. **Plan supply** also includes project demand.
+**Available** is physically on hand less firm reservations. Soft allocations remain available to customers. **Projected** includes planned and incoming finished supply and subtracts remaining job and plan requirements and separate commitments. **Order shortages** covers the latter demand. **Plan supply** also includes project demand.
 
 ## Track bins
 

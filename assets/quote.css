@@ -1,0 +1,96 @@
+.lead-quote {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: 0.4rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.quote-body:not([hidden]) {
+  margin-top: 0.4rem;
+  padding: clamp(0.5rem, 2vw, 1rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.quote-body select {
+  max-width: 100%;
+}
+.quote-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.quote-heading input.ui-control {
+  width: 7rem;
+  max-width: 100%;
+}
+.quote-choices:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: 0.35rem;
+}
+.quote-choices button {
+  height: auto;
+  min-width: 0;
+  padding: 0.45rem;
+  display: grid;
+  gap: 0.15rem;
+  text-align: center;
+  white-space: normal;
+}
+.quote-choices button[aria-pressed="true"] {
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+.quote-summary {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.6rem;
+  padding: 0.65rem;
+  background: var(--color-surface-raised);
+  border-inline-start: 0.25rem solid var(--color-accent);
+}
+.quote-body details {
+  margin-block: 0.45rem;
+  padding: 0.35rem 0.3rem 0.35rem clamp(0.45rem, 1vw, 1rem);
+  border-inline-start: 2px solid var(--color-border);
+}
+.quote-body summary {
+  cursor: pointer;
+  padding: 0.25rem 0;
+  color: var(--color-text);
+}
+.quote-body details.quote-path {
+  border-inline-start-color: var(--color-accent);
+}
+.quote-body .quote-path > summary {
+  color: var(--color-accent-hover);
+  font-weight: 650;
+}
+.quote-body details > a {
+  display: block;
+  width: fit-content;
+  padding-block: 0.15rem;
+}
+.quote-step {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.5rem;
+  padding-block: 0.45rem;
+  border-top: 1px solid var(--color-border);
+}
+.quote-step > div {
+  flex-basis: 100%;
+}
+.quote-note,
+.quote-step > div {
+  font-size: 0.83rem;
+  color: var(--color-text-secondary);
+}

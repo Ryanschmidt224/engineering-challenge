@@ -1,3 +1,4 @@
+import { renderLeadEditor } from "./lead-editor.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { action, compactTime, edit, field, labeled } from "./controls.js";
@@ -107,7 +108,7 @@ function vendorCost(op, state, commit) {
   return wrap;
 }
 
-export function renderEstimate({ content, draft, defaultQuantity, state }) {
+export function renderEstimate({ content, op, draft, defaultQuantity, state }) {
   const { plan } = draft;
   const estimate = node("div", "", "mfg-estimate"),
     bar = node("div", "", "mfg-estimate-bar"),
@@ -157,6 +158,7 @@ export function renderEstimate({ content, draft, defaultQuantity, state }) {
   bar.append(icon("calc"), quantityButton, count, totals, toggle);
   estimate.append(bar, details);
   content.append(estimate);
+  const updateLead = renderLeadEditor({ content, op, plan, save });
 
   function expand(open) {
     state.open = open;
@@ -171,6 +173,7 @@ export function renderEstimate({ content, draft, defaultQuantity, state }) {
   function updateTotals() {
     const n = plan.quantity ?? defaultQuantity;
     const summary = estimateManufacturing(plan, n);
+    updateLead(n);
     count.textContent = quantity.textContent =
       n + (n === 1 ? " part" : " parts");
     totals.replaceChildren();
@@ -184,6 +187,7 @@ export function renderEstimate({ content, draft, defaultQuantity, state }) {
       metric(compactTime(summary.machine), "machine");
     if (summary.outside !== null)
       metric(money.format(summary.outside), "outside");
+    if (summary.expedite) metric(money.format(summary.expedite), "expedite");
     const perPart =
       summary.total == null ? "—" : money.format(summary.total / n);
     const outsideOnly = plan.rate == null && summary.total !== null;
@@ -201,7 +205,12 @@ export function renderEstimate({ content, draft, defaultQuantity, state }) {
       (summary.incomplete ? "Known cost" : "Estimated cost") +
       " per part " +
       perPart +
-      (outsideOnly ? " (outside cost only)" : "") +
+      (outsideOnly
+        ? summary.expedite
+          ? " (excludes labor)"
+          : " (outside cost only)"
+        : "") +
+      (summary.missingExpedite ? " · Confirm expedite fees" : "") +
       (summary.missingVendorCost
         ? featureVisibility().purchasing
           ? " · Some vendor prices are missing"

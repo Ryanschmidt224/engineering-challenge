@@ -81,6 +81,7 @@ export function itemEditor(ctx, item, source) {
   const used =
     item &&
     (item.inProduction > 0 ||
+      item.planned > 0 ||
       item.required > 0 ||
       item.reserved > 0 ||
       ctx.state.movements.some((row) => row.itemId === item.id) ||
@@ -150,6 +151,27 @@ export function itemEditor(ctx, item, source) {
       ),
     );
   }
+  let target, minimum, multiple;
+  if (ctx.features.purchasing || ctx.features.production) {
+    const sizing =
+      unit.value.toLowerCase() === "pcs" && unit.readOnly
+        ? { ...amount, step: 1 }
+        : amount;
+    target = field("Target stock", current.targetStock ?? 0, sizing);
+    minimum = field("Minimum order quantity", current.minOrderQty ?? 0, sizing);
+    multiple = field(
+      "Pack or batch multiple",
+      current.orderMultiple ?? 0,
+      sizing,
+    );
+    content.append(
+      node(
+        "p",
+        "A target tops stock up when the minimum is reached. Zero keeps fixed lots. Minimum order and pack size apply after subtracting available stock.",
+        "muted",
+      ),
+    );
+  }
   const purchasingFields = ctx.features.purchasing
     ? vendorFields(ctx, current, content, field, unit)
     : () => ({});
@@ -166,6 +188,11 @@ export function itemEditor(ctx, item, source) {
       unit: unit.value.trim(),
       location: location.value.trim(),
       minStock: min.valueAsNumber,
+      ...(target && {
+        targetStock: target.valueAsNumber,
+        minOrderQty: minimum.valueAsNumber,
+        orderMultiple: multiple.valueAsNumber,
+      }),
       ...(reorderQty && {
         reorderQty: reorderQty.valueAsNumber,
         committed: committed.valueAsNumber,
@@ -229,6 +256,15 @@ function vendorFields(ctx, current, content, field, unit) {
     current.unitCents == null ? "" : (current.unitCents / 100).toFixed(2),
     { type: "number", min: 0, step: 0.01 },
   );
+  const lead =
+    !current.made &&
+    field("Supplier lead time (workdays)", current.leadDays ?? "", {
+      type: "number",
+      min: 0,
+      max: 3650,
+      step: 1,
+      placeholder: "Unknown",
+    });
   let purchaseQty, buyer, stopPurchasing;
   if (
     ctx.features.automation &&
@@ -263,8 +299,8 @@ function vendorFields(ctx, current, content, field, unit) {
       node(
         "p",
         ctx.features.team
-          ? "When projected stock reaches the minimum or falls below it, a draft PO goes to the purchasing owner in multiples of this quantity. Set it to zero for manual purchasing."
-          : "At or below the minimum, a draft PO is prepared in multiples of this quantity. Set it to zero for manual purchasing.",
+          ? "At or below the minimum, a draft PO goes to the purchasing owner. Set purchase quantity to zero for manual purchasing."
+          : "At or below the minimum, a draft PO is prepared. Set purchase quantity to zero for manual purchasing.",
         "muted",
       ),
     );
@@ -282,6 +318,7 @@ function vendorFields(ctx, current, content, field, unit) {
   }
   return () => ({
     vendorId: vendor.value,
+    ...(lead && { leadDays: lead.value === "" ? null : lead.valueAsNumber }),
     ...(purchaseQty && {
       purchaseQty: purchaseQty.valueAsNumber,
       ...(buyer && { buyerId: buyer.value }),

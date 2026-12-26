@@ -67,6 +67,7 @@ export function repeatSetup(state, sourceId, ref, item, team) {
     plan: normalizeManufacturing({
       ...newManufacturingSetup(),
       rate: saved.rate,
+      priority: saved.priority,
       operations,
     }),
     templates: job.templates || [],
