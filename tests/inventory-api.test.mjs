@@ -163,9 +163,11 @@ test("inventory state and command receipts are isolated by owner, and inventory 
     await worker.fetch(req("/api/tasks", f.owner), env),
   );
   assert.equal(fromTasks.tasks[0].opId, f.orderId);
+  // Random order IDs can contain the same four digits as the private price.
+  // Check for the price as a whole value, including its text representation.
   assert.doesNotMatch(
     JSON.stringify(fromTasks),
-    /unitCents|Owner only|onHand|1520/,
+    /unitCents|Owner only|onHand|(?<![\w-])1520(?![\w-])/,
   );
 });
 test("Stock links and saves check project readiness once per request, including reorder validation", async (t) => {
