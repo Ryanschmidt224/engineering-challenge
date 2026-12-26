@@ -5,7 +5,7 @@ export const partHelp = {
     "Save the current part, instructions, records and files under this revision letter and start the next working revision.",
   saveAsRevision:
     "Saves a copy of the previous saved version to revision history, then saves your changes as the next revision.",
-  save: "Save changes under the current revision letter without creating a historical copy.",
+  save: "Update this revision without creating a revision history copy.",
   specifications:
     "Add a property such as thickness in mm and indicate whether its value is listed or estimated.",
 };
