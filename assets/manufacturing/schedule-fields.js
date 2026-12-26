@@ -1,7 +1,7 @@
 import { node } from "../workshop-ui.js";
 import { button } from "../ui.js";
 import { buildStockTotals, closed, units } from "../work-order-stock.js";
-import { customerCoverage } from "../order-schedule.js";
+import { customerCoverage, dateStatus } from "../order-schedule.js";
 import { priorityLabels } from "./lead-time.js";
 
 const reasons = {
@@ -23,6 +23,7 @@ export function scheduleText(job, links = []) {
     priorityLabels[job.priority || "standard"],
     job.targetDate && "Target " + job.targetDate,
     job.dueDate && "Due " + job.dueDate,
+    dateStatus(job),
     ...links
       .filter((row) => row.customerOrderId !== job.customerOrderId)
       .map(

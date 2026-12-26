@@ -1,7 +1,11 @@
 import { changeMaterials } from "../functions/api/work-materials.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { customerCoverage } from "../assets/order-schedule.js";
+import {
+  customerCoverage,
+  dateStatus,
+  shopDate,
+} from "../assets/order-schedule.js";
 import {
   buildStockTotals,
   inventoryPosition,
@@ -177,5 +181,18 @@ test("Customer deadlines follow linked orders while historical work and unrelate
   assert.throws(
     () => plan("wrong", 1, { buildReason: "stock", dueDate: "2027-01-30" }),
     { status: 400 },
+  );
+});
+
+test("an open job can miss its shop target without missing the promised date", () => {
+  const job = { targetDate: "2026-12-20", dueDate: "2026-12-24" };
+  assert.equal(shopDate(new Date(2026, 11, 24, 23, 59)), "2026-12-24");
+  assert.equal(dateStatus(job, "2026-12-20"), "");
+  assert.equal(dateStatus(job, "2026-12-24"), "Past target");
+  assert.equal(dateStatus(job, "2026-12-25"), "Overdue");
+  assert.equal(dateStatus({ ...job, completedAt: now }, "2026-12-25"), "");
+  assert.equal(
+    dateStatus({ targetDate: job.targetDate }, "2026-12-25"),
+    "Past target",
   );
 });

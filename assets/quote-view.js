@@ -1,3 +1,4 @@
+import { shopDate } from "./order-schedule.js";
 import { forecast, finishDate } from "./quote-model.js";
 import { node } from "./workshop-ui.js";
 import { smallButton } from "./ui.js";
@@ -8,6 +9,7 @@ import { priorityLabels } from "./manufacturing/lead-time.js";
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const fmt = (n) => number.format(n);
+const duration = (n) => n + (n === 1 ? " workday" : " workdays");
 const day = (n) =>
   n == null ? "Unconfirmed" : n === 0 ? "Ready now" : "Day " + n;
 const identity = (item) =>
@@ -86,13 +88,13 @@ function status(result) {
     return [
       step.title,
       person(step),
-      step.days === null ? step.reason : step.days + " workdays",
+      step.days === null ? step.reason : duration(step.days),
       step.purchase,
     ]
       .filter(Boolean)
       .join(" · ");
   return row.item.purchase
-    ? "Order " + fmt(row.lot) + " · " + row.item.leadDays + " workdays"
+    ? "Order " + fmt(row.lot) + " · " + duration(row.item.leadDays)
     : "Check the remaining work";
 }
 
@@ -155,7 +157,7 @@ function branch(row, result, today, edge, critical = true) {
     root.append(line);
   }
   if (item.purchase && lot && item.leadDays != null)
-    root.append(node("div", "Supplier · " + item.leadDays + " workdays"));
+    root.append(node("div", "Supplier · " + duration(item.leadDays)));
   for (const input of inputs) {
     root.append(
       branch(
@@ -182,7 +184,7 @@ function branch(row, result, today, edge, critical = true) {
     const text = [
       person(step),
       step.priority && priorityLabels[step.priority],
-      step.days != null && step.days + " workdays",
+      step.days != null && duration(step.days),
       step.minutes > 0 && fmt(step.minutes) + " min",
       step.purchase,
       step.reason,
@@ -207,12 +209,7 @@ function branch(row, result, today, edge, critical = true) {
 }
 
 function quote(frame, { tree, impact }, options) {
-  const date = new Date();
-  const today = [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
+  const today = shopDate();
   const fixed = options.quantity || tree.qty;
   let priority = tree.priority || "standard";
   const heading = node("div", "", "quote-heading");
@@ -265,20 +262,19 @@ function quote(frame, { tree, impact }, options) {
     const { days, path, top, fees, unpriced } = result;
     const summary = node("div", "", "quote-summary");
     summary.setAttribute("role", "status");
-    const due = options.due || tree.dueDate || tree.targetDate;
+    const deadline = options.due || tree.dueDate;
     const timing =
       days === null
         ? "Confirm timing before promising a date"
         : days === 0
           ? "Ready today"
-          : "Estimated ready " +
-            result.date +
-            " · " +
-            days +
-            (days === 1 ? " workday" : " workdays");
+          : "Estimated ready " + result.date + " · " + duration(days);
     summary.append(node("strong", timing));
-    if (due) {
-      const hard = !!(options.due || tree.dueDate);
+    for (const [due, hard] of [
+      [tree.targetDate, false],
+      [deadline, true],
+    ]) {
+      if (!due) continue;
       summary.append(
         node(
           "span",

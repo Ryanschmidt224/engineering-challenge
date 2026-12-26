@@ -1,3 +1,26 @@
+// Compare promised dates as local calendar days. A UTC timestamp would
+// mark a job overdue the evening before its due date in the US.
+export function shopDate(date = new Date()) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+export function dateStatus(job, today = shopDate()) {
+  if (
+    job.completedAt ||
+    job.cancelledAt ||
+    job.scrappedAt ||
+    (job.recordType === "plannedWorkOrder" && job.releasedAt)
+  )
+    return "";
+  if (job.dueDate && job.dueDate < today) return "Overdue";
+  if (job.targetDate && job.targetDate < today) return "Past target";
+  return "";
+}
+
 // Coverage is recalculated, never booked as a second customer reservation.
 // A shipment, a cancellation or a new stock count can change which build
 // is needed. The original reason for the build stays on its record.
