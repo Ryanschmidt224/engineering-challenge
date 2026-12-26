@@ -117,8 +117,10 @@ for (const width of [1440, 390, 320]) {
       await link(main, "Projects").click();
       await check("Projects");
       await link(main, "Work Orders").click();
-      await link(nav("Work Orders"), "Operations").click();
-      await check("Work Orders", "Operations");
+      await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
+      await expect(
+        nav("Work Orders").locator('[aria-current="page"]'),
+      ).toHaveText(/^Open/);
       await link(nav("Work Orders"), "Engineering").click();
       await check("Work Orders", "Engineering");
       await link(nav("Work Orders"), "Open").click();

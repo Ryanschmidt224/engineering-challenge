@@ -273,7 +273,13 @@ function showBoard(initial) {
       !partId &&
       allTasks.length > 0 &&
       allTasks.every(administrative));
-  const inPath = (task) => administrative(task) === engineering;
+  const other =
+    initial.admin &&
+    !engineering &&
+    !orderId &&
+    url.searchParams.get("other") === "1";
+  const inPath = (task) =>
+    administrative(task) === engineering && (!other || !task.workOrderId);
   const filter = byId("task-filter"),
     filterPanel = byId("task-filters");
   const expanded = new Set();
@@ -296,6 +302,7 @@ function showBoard(initial) {
   }
   const personId = () => person.selectedId;
   main.querySelector(".tasks-heading").after(links.nav);
+  if (other) links.nav.after(node("h2", "Other shop work"));
   if (data.admin) {
     links.refresh?.(personId);
     initSiteHeader();
@@ -895,29 +902,23 @@ async function start() {
   const view = featureVisibility().team
     ? new URLSearchParams(location.search).get("view")
     : null;
-  if (data.admin && ["inbox", "questions", "changes"].includes(view)) {
+  if (
+    data.admin &&
+    ["inbox", "questions", "changes", "reviews"].includes(view)
+  ) {
     initSiteHeader();
     return showChangeTasks(main, view);
   }
-  if (data.admin && ["responsibilities", "reviews"].includes(view)) {
+  if (data.admin && view === "responsibilities") {
     initSiteHeader();
     try {
-      if (view === "reviews") {
-        const { showReviews } = await import("./tasks-reviews.js");
-        return await showReviews(main);
-      }
       const { showResponsibilities } = await import("./responsibilities.js");
       await showResponsibilities(main);
     } catch (error) {
       if (denied(error)) return location.replace("/tasks.html");
       main.replaceChildren(
         node("h1", workHeading()),
-        node(
-          "p",
-          view === "reviews"
-            ? "Could not load revision reviews."
-            : "Could not load responsibilities.",
-        ),
+        node("p", "Could not load responsibilities."),
         button("Try again", () => location.reload()),
       );
     }

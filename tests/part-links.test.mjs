@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   directoryHref,
   manufacturingHref,
+  workOrderHref,
   partHref,
   placementHref,
   standaloneSource,
@@ -46,15 +47,26 @@ test("part links use only the company ID and safe return filters, while placemen
   );
 });
 
-test("manufacturing links preserve the work order and its origin, and batches open their own view", () => {
+test("work order links go directly to the released job, while setup and batch links retain their placement", () => {
   const order = { ...part, workOrderId: "order", opId: "inspect" };
+  const run = "/inventory.html?job=order&run=1&operation=inspect#manufacturing";
+  assert.equal(manufacturingHref(order), run);
+  assert.equal(manufacturingHref({ ...order, fromParts: true }), run);
   assert.equal(
-    manufacturingHref(order),
-    placementHref(part) + "&operation=inspect&workOrder=order",
+    workOrderHref("order", null, ""),
+    "/inventory.html?job=order&run=1&materials=#manufacturing",
   );
   assert.equal(
-    manufacturingHref({ ...order, fromParts: true }),
-    partHref(part) + "&operation=inspect&workOrder=order",
+    workOrderHref("order", null, "bar & stock"),
+    "/inventory.html?job=order&run=1&materials=bar+%26+stock#manufacturing",
+  );
+  assert.equal(
+    manufacturingHref({ ...part, opId: "inspect" }),
+    placementHref(part) + "&operation=inspect",
+  );
+  assert.equal(
+    manufacturingHref({ ...part, fromParts: true, opId: "inspect" }),
+    partHref(part) + "&operation=inspect",
   );
   assert.equal(
     manufacturingHref({

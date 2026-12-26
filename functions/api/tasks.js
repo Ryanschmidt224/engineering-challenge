@@ -1,3 +1,4 @@
+import { materialReadiness } from "../../assets/work-order-stock.js";
 import { taskSetup } from "./task-setup.js";
 import {
   developmentTasks,
@@ -206,7 +207,7 @@ export async function listTasks(db, identity, inventory) {
           !(
             order?.assembly &&
             operationStatus(ops, op).bucket === "ready" &&
-            order.materials?.some((line) => line.consumed < line.required)
+            materialReadiness(order).issue
           )
         )
           continue;
@@ -270,10 +271,11 @@ export async function listTasks(db, identity, inventory) {
                 },
               )
             : [];
-        const shortage = materials.some(
-          (m) => Math.round((m.required - m.consumed - m.reserved) * 10000) > 0,
-        );
-        const issue = materials.some((m) => m.required > m.consumed);
+        const { shortage, issue } = materialReadiness({
+          materials,
+          assembly: order?.assembly,
+          autoRelease: order?.autoRelease,
+        });
         const problem =
           hold ||
           (shortage ? "Waiting for material to be reserved." : "") ||

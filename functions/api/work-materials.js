@@ -1,12 +1,14 @@
 import { sameStockSource } from "../../assets/inventory-client.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
-import { inventoryPosition } from "../../assets/work-order-stock.js";
+import {
+  units,
+  scale,
+  closed,
+  materialPosition,
+  inventoryPosition,
+} from "../../assets/work-order-stock.js";
 import { recordIssue } from "./assembly-trace.js";
 import { adjust } from "./inventory-model.js";
-
-const scale = 10000;
-const units = (n) => Math.round(n * scale);
-const closed = (job) => job.cancelledAt || job.completedAt || job.scrappedAt;
 
 function fail(message, status = 409) {
   throw Object.assign(Error(message), { status });
@@ -183,7 +185,7 @@ export function changeMaterials(state, command, team, now) {
       );
     line.required = quantity;
   } else if (kind === "reserve") {
-    if (reserved + consumed + change > units(line.required))
+    if (change > units(materialPosition(line).unreserved))
       fail("Increase the material requirement before reserving more.");
     const available = units(inventoryPosition(state, item).available);
     if (change > available) fail("Not enough unreserved stock for this order.");

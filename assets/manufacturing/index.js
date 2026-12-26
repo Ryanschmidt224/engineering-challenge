@@ -38,8 +38,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   // A placement's demand is not a default production quantity for the part.
   // Preserve saved estimates, reorder settings and work order quantities.
   if (ctx.partsView) occurrence = { ...occurrence, quantity: 1 };
-  const draft = manufacturingSession(ctx, item);
   const resume = resumeWorkflow(ctx);
+  const draft = manufacturingSession(ctx, item, resume);
   const features = featureVisibility();
   // Older single-build routes retain their progress. With production or
   // team controls off, edit the setup without exposing live handoffs.
@@ -170,7 +170,6 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
   });
   const production = workOrderSection({
     ctx,
-    sharedNotes,
     item,
     occurrence,
     selection,
@@ -239,9 +238,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     ])
       button.setAttribute("aria-pressed", String(view === key));
     instructions.hidden = !steps.length;
+    // An existing direct build may still be finished, but new operations
+    // belong to reusable setups only.
     add.hidden =
       pinned ||
-      (production.design.managed && !draft.plan.workOrders) ||
+      !draft.plan.workOrders ||
       view !== "operations" ||
       steps.length >= MAX_OPERATIONS;
     panel.replaceChildren();
@@ -815,9 +816,11 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
         op,
         operations: steps,
         move,
-        duplicate: () => {
-          if (mayLeave()) insert(copyOperation(op, directory), op);
-        },
+        duplicate:
+          draft.plan.workOrders &&
+          (() => {
+            if (mayLeave()) insert(copyOperation(op, directory), op);
+          }),
         remove: trigger === remove ? deleteOperation : null,
         close,
       });

@@ -1,7 +1,5 @@
+import { units, scale } from "../../assets/work-order-stock.js";
 import { locationKey, stockLocations } from "../../assets/stock-locations.js";
-
-const scale = 10000;
-const units = (quantity) => Math.round(quantity * scale);
 
 function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });

@@ -19,7 +19,7 @@ A missing required field or missing referenced PDF stops placement. You can stil
 
 Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode. **Checklist** and **Detailed** show the selected operation’s instructions. Individual instruction checks stay in the browser and do not advance production.
 
-In edit mode, use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
+Open the work order and use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
 
 The top of an open work order shows its quantity, status, revision, current operation, assignment and release date. **Part notes** follow the original part across project placements, revisions and orders. **Work order notes** apply to the selected order as a whole. Use the work order selector to switch between open jobs for the same part.
 
@@ -31,7 +31,7 @@ To reorder steps, open the setup. In the numbered sequence, drag a row to its ne
 
 To remove the selected step, choose **General → Delete operation** and confirm **Delete**. Started operations and linked work have protections against reordering and deletion. A released work order keeps its original sequence.
 
-Choose **Time & cost** for setup, machine and labor times or outside pricing. On a work order, use that tab for actual minutes and cost. **Website settings → Manufacturing display** controls which fields appear first on General at each screen width. Other General fields appear under **More fields**.
+Choose **Time & cost** for setup, machine and labor times or outside pricing. On a work order, actual minutes and cost save automatically in that tab. **Website settings → Manufacturing display** controls which fields appear first on General at each screen width. Other General fields appear under **More fields**.
 
 ## Assign work
 
@@ -39,19 +39,27 @@ Choose **Time & cost** for setup, machine and labor times or outside pricing. On
 2. In **General**, select **In house** or **OSV** under Source. For OSV, start typing the vendor name and select a suggestion. To keep a unique name on just this operation, press Enter or leave the field. **Save as vendor** adds a reusable entry.
 3. In **Assigned to**, choose a person or a department. A department puts the step in its queue until a person takes responsibility. For OSV work the internal assignee handles ordering and receiving. For unassigned work choose **Unassigned** in the assignment filter under **Work Orders → Open**.
 4. A ready outside operation with a saved vendor and buyer can generate a [linked PO draft](INVENTORY.md#order-from-manufacturing). Review the draft before placement. For a one-off vendor, record **Mark ordered** and **Mark received** in General. These actions do not contact the vendor.
-5. In **Work Orders → Operations**, use the person selector to view assignments. Selecting a status on a part opens the queue filtered to that part.
+5. In **Work Orders → Open**, use **Assigned to** to view assignments. Selecting a status on a part opens the queue filtered to that part.
 
 The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders) in **Work Orders → Engineering → Tasks**. The owner can record direct deliveries in **Orders → Receiving**. For a batch, follow the return and putaway steps in Manufacturing.
 
 ## Create and find a work order
 
-With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
+With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. You can also select **Create work order from part** inside Manufacturing. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
+
+For an in-house prototype in pieces with inventory turned off, **Build 1** releases a standard work order for one piece. It is available for an eligible standalone setup with no active order, assembly, managed release or parent variant. Existing single builds can be finished or converted once their linked work allows it. New setups use work orders.
 
 In **Work Orders → Open**, **Assigned to** starts with the person linked to your sign-in. The queue includes their current operations and unclaimed work in their departments. Choose **Everyone** to include all people, department queues and unassigned jobs. You can also select a specific person or department. A direct job link always reveals that job.
 
 In **Parts**, select the open work order count under the part name or in Preview. **Columns → Open work orders** adds a sortable count. The link opens jobs for that exact part across all assignees, including jobs without stock tracking. Select **Show all parts** to clear the part filter.
 
-In **Work Orders → Operations**, use the **Work order** number to distinguish jobs for the same part. The owner can open the exact order and operation. Task-only operators can expand the assigned operation and instructions in their assigned task list.
+Select the **work order number** to open the job on its own page. The **part number** opens the reusable part. Expand the row to preview job details or use **Release settings** to review replenishment. To change the current operator, choose a person or department in the order summary. The selection saves immediately. Assignment locks when that step starts or a purchase order takes over. The release fixes the order quantity and revision. Status follows progress, material, vendor receipts and any revision holds.
+
+Use **Other shop work** for earlier tasks and batches. Task-only operators can expand the assigned operation and instructions in their assigned task list.
+
+## Review engineering work
+
+Under **Work Orders → Engineering → Inbox**, search questions, change requests and revision reviews together. Choosing an inbox type keeps the person and search in place. Use the linked action for the specific question, change or operation. A release approval and a decision on existing work remain separate decisions.
 
 ## Set up a reusable process
 

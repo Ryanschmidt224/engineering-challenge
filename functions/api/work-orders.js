@@ -6,13 +6,19 @@ import {
 } from "../../assets/manufacturing/departments.js";
 import { availableQueue, changeAssignment } from "./task-routing.js";
 import { matchStock } from "../../assets/inventory-client.js";
-import { manufacturingReferences } from "../../assets/manufacturing/model.js";
+import {
+  canReleaseWorkOrder,
+  manufacturingReferences,
+} from "../../assets/manufacturing/model.js";
 import {
   operationStatus,
   resolveEntry,
 } from "../../assets/manufacturing/workflow.js";
 import { projectNumber } from "../../assets/project-identity.js";
-import { stockPosition } from "../../assets/work-order-stock.js";
+import {
+  materialReadiness,
+  stockPosition,
+} from "../../assets/work-order-stock.js";
 import { assemblyForRelease, reserveAssembly } from "./assembly-bom.js";
 import { changeMaterials } from "./work-materials.js";
 import { finishAssembly, requireAssemblyInputs } from "./assembly-trace.js";
@@ -84,11 +90,7 @@ function stockForRelease(state, source, command, team, now) {
 // A released routing is immutable. Apply a later directory handoff when
 // copying an assignment into a new job, including older pinned revisions.
 function operationsForRelease(plan, team, releasedAt) {
-  if (
-    plan?.workOrders !== true ||
-    !plan.operations.length ||
-    plan.operations.some((op) => !op.title)
-  )
+  if (!canReleaseWorkOrder(plan))
     fail(
       "Save a manufacturing setup with named operations before releasing work.",
       409,
@@ -613,10 +615,7 @@ export async function applyWorkOrder(
         issueReserved(state, order, op, team, now, command.inputs);
       else {
         requireAssemblyInputs(order);
-        if (
-          (order.autoRelease || order.assembly) &&
-          order.materials?.some((line) => line.required > line.consumed)
-        )
+        if (materialReadiness(order).issue)
           fail("Record material use before advancing this operation.", 409);
         advance(state, order, op, command, team, now);
       }

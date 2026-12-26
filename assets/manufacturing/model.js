@@ -22,6 +22,19 @@ export const emptyManufacturing = () => ({
   quantity: null,
   rate: null,
 });
+// A single build already placed its named operations in the task queue.
+// Never replace outstanding work just because no step is checked off yet.
+export const hasOpenBuild = (plan) =>
+  !plan.workOrders &&
+  plan.operations.some((op) => op.title && op.progress?.stage !== "completed");
+export const newManufacturingSetup = () => ({
+  ...emptyManufacturing(),
+  workOrders: true,
+});
+export const canReleaseWorkOrder = (plan) =>
+  plan?.workOrders === true &&
+  plan.operations.length > 0 &&
+  plan.operations.every((op) => !!op.title);
 export const MAX_OPERATIONS = 80;
 export const MAX_BUILDS = 250;
 export const MAX_DETAILS = 12;

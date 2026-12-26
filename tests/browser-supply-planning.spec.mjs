@@ -240,7 +240,7 @@ test("an order-only requirement is searchable by job and project without subtrac
   await stock.getByRole("button", { name: /Blank stock/ }).click();
   await expect(page.getByRole("link", { name: "WO-1001" })).toHaveAttribute(
     "href",
-    new RegExp("workOrder=" + workOrderId),
+    "/inventory.html?job=" + workOrderId + "&run=1#manufacturing",
   );
   await expect(page.locator(".planning-detail")).toContainText("Guide fixture");
   await button(page, "Back to stock").click();

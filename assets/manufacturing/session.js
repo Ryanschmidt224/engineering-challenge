@@ -1,11 +1,16 @@
 import { beginActivity } from "../activity-feedback.js";
 import { advanceTask } from "../task-client.js";
-import { emptyManufacturing, normalizeManufacturing } from "./model.js";
+import {
+  hasOpenBuild,
+  newManufacturingSetup,
+  normalizeManufacturing,
+  productionSetup,
+} from "./model.js";
 
 const drafts = new WeakMap();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const savedPlan = (item) =>
-  item?.fields?.manufacturing ?? { ...emptyManufacturing(), workOrders: true };
+  item?.fields?.manufacturing ?? newManufacturingSetup();
 const templatesFrom = (state) => {
   const overview = state.project.overview;
   return (
@@ -18,7 +23,7 @@ export function hasManufacturingDraft(client) {
   return !!drafts.get(client)?.size;
 }
 
-export function manufacturingSession(ctx, item) {
+export function manufacturingSession(ctx, item, resume) {
   const { client, projectId, occurrenceId } = ctx;
   let cache = drafts.get(client);
   if (!cache) drafts.set(client, (cache = new Map()));
@@ -35,7 +40,17 @@ export function manufacturingSession(ctx, item) {
   const fresh = [],
     uploads = [];
   const draft = {
-    plan: structuredClone(base),
+    // Upgrade old empty or finished plans on the next edit, never on a read.
+    // A returning batch still needs its final handoff and timeline.
+    plan:
+      base.workOrders ||
+      hasOpenBuild(base) ||
+      (resume?.batch && base.operations.some((op) => op.progress))
+        ? structuredClone(base)
+        : productionSetup(base),
+    get needsSetupSave() {
+      return draft.plan.workOrders && !base.workOrders;
+    },
     templates: templatesFrom(client.state),
     update() {},
     advancing: false,

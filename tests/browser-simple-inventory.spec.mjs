@@ -159,15 +159,17 @@ test("Solo production keeps setup instructions and manual work available without
   await expect(main).not.toContainText(
     /Assigned to|Department|To make|Traceability|Needs assignment|Bulk Select|inventory/i,
   );
-  await main.getByRole("button", { name: /Cut plate/ }).click();
+  await main.getByRole("button", { name: "Details for WO-1001" }).click();
   await expect(
     main.getByRole("link", { name: "Open work order" }),
   ).toBeVisible();
   await expect(main).not.toContainText(
     /Ryan|Wyatt|Wes|view inventory|assigned to/i,
   );
-  await main.getByRole("link", { name: "Setup", exact: true }).click();
-  await expect(main.getByRole("link", { name: "Edit setup" })).toBeVisible();
+  await main.getByRole("link", { name: "Part setup", exact: true }).click();
+  await expect(
+    page.locator('[data-section="manufacturing"] .mfg-toolbar'),
+  ).toBeVisible();
   await expect(main).not.toContainText(
     /Manufacturing owner|Release settings|Bulk Select/,
   );

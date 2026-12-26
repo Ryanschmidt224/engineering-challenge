@@ -1,3 +1,4 @@
+import { orderFields } from "../../assets/order-fields.js";
 import { readBounded } from "./project-engine-files.js";
 import { engineJSON as json } from "./project-workspace-api.js";
 
@@ -33,6 +34,14 @@ const parts = new Set([
   "manufacturer",
   "mpn",
 ]);
+const directories = new Map([
+  ["projects", projects],
+  ["parts", parts],
+  ...Object.entries(orderFields).map(([key, fields]) => [
+    key,
+    new Set(fields.map(([field]) => field)),
+  ]),
+]);
 const record = (value) =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const only = (value, keys) =>
@@ -41,7 +50,8 @@ const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 function validColumns(columns, fields) {
   const keys = ["visible", "widths"];
-  if (fields === projects) keys.push("order", "ownerCaption");
+  if (fields !== parts) keys.push("order");
+  if (fields === projects) keys.push("ownerCaption");
   if (!only(columns, keys)) return false;
   const { visible, widths, order, ownerCaption } = columns;
   const distinct = (list) =>
@@ -51,7 +61,7 @@ function validColumns(columns, fields) {
     new Set(list).size === list.length;
   return (
     distinct(visible) &&
-    (visible.includes("name") ||
+    (((fields === projects || fields === parts) && visible.includes("name")) ||
       visible.includes(fields === projects ? "project_number" : "number")) &&
     (order === undefined ||
       (distinct(order) && visible.every((key) => order.includes(key)))) &&
@@ -79,10 +89,10 @@ function validLayout(layout, fields) {
 
 export async function handleDirectoryLayout(request, bucket, account, params) {
   const directory = params.get("directory");
-  if ([...params].length !== 1 || !["projects", "parts"].includes(directory))
-    return json({ error: "Choose Projects or Parts." }, 400);
+  const fields = directories.get(directory);
+  if ([...params].length !== 1 || !fields)
+    return json({ error: "Choose a valid directory." }, 400);
   const key = "directory-layouts/" + account + "/" + directory + ".json";
-  const fields = directory === "projects" ? projects : parts;
   async function current(status) {
     const object = await bucket.get(key);
     if (!object) return json({ account, layout: null, revision: null }, status);

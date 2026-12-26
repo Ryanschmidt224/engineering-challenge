@@ -89,8 +89,8 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
       .filter((task) => task.itemId === itemId && task.bucket === "ready")
       .map((task) => task.title)
       .sort();
-  const view = page.locator('[data-section="manufacturing"]');
-  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const view = page.locator('details[data-section="manufacturing"]');
+  const dialog = page.locator(".shop-workspace .wo-dialog-host .mfg-workbook");
   const chain = dialog.locator(".mfg-chain-row .mfg-reveal");
   const finish = dialog.locator(
     '.mfg-chain-row[aria-current="step"] .mfg-state input[type=checkbox]',
@@ -107,26 +107,37 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
     await expect(view).toBeAttached();
     if ((await view.getAttribute("open")) === null)
       await view.locator(":scope > summary").click();
-    await expect(button(view, "New work order")).toBeVisible();
+    await expect(button(view, "Create work order from part")).toBeVisible();
+  };
+  const expectOrder = async (number) => {
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(number);
+    await expect(view).toHaveCount(0);
+    await expect(page).toHaveURL(
+      /\/inventory\.html\?job=[a-f0-9-]+&run=1.*#manufacturing$/,
+    );
   };
   const release = async (number, quantity) => {
-    await button(view, "New work order").click();
+    await button(view, "Create work order from part").click();
     await view
       .getByLabel("Order quantity", { exact: true })
       .fill(String(quantity));
     await button(view, "Release work order").click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(number);
+    await expectOrder(number);
     await expect(chain.first()).toHaveAttribute("aria-expanded", "true");
   };
   const close = async () => {
+    const back = page.getByRole("link", { name: "Back to part", exact: true });
+    await expect(back).toBeVisible();
+    const origin = await back.getAttribute("href");
     await button(dialog, "Close").click();
-    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(origin);
+    await expect(view).toHaveJSProperty("open", true);
+    await expect(dialog).toHaveCount(0);
   };
   const open = async (number) => {
     await button(view, "Open " + number).click();
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(number);
+    await expectOrder(number);
   };
   await show();
   return {
@@ -190,7 +201,6 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   const assignee = dialog.getByLabel("Assigned to", { exact: true });
   await assignee.fill("Wy");
   await dialog.getByRole("option", { name: "Wyatt", exact: true }).click();
-  await button(dialog, "Save changes").click();
   await expect(chain.first()).toContainText("Wyatt");
   await expect(
     dialog.getByLabel("Actual minutes", { exact: true }),
@@ -201,7 +211,14 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   await button(dialog, "Time & cost").click();
   await dialog.getByLabel("Actual minutes", { exact: true }).fill("12");
   await dialog.getByLabel("Actual cost", { exact: true }).fill("4.25");
-  await button(dialog, "Save changes").click();
+  await dialog.getByLabel("Actual cost", { exact: true }).blur();
+  await expect
+    .poll(
+      async () =>
+        (await inventory()).workOrders.find((job) => job.number === "WO-1002")
+          .operations[0],
+    )
+    .toMatchObject({ minutes: 12, actualCost: 4.25 });
   await expect(chain.first()).toContainText("Wyatt");
   await f.close();
   expect(await ready()).toEqual(["Inspect", "Mill"]);
@@ -278,6 +295,40 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   });
   expect(done.movements).toHaveLength(2);
   expect(f.errors).toEqual([]);
+});
+
+test("Old project links open the exact standalone order and operation and return to their placement", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  const original = new URL(page.url());
+  await f.release("WO-1001", 2);
+  const [job] = (await f.inventory()).workOrders;
+  await expect(f.dialog.locator(".mfg-caption a")).toHaveAttribute(
+    "href",
+    "/project.html?partId=" + job.partId + "&from=parts&show=details",
+  );
+  await expect(f.dialog.locator(".mfg-caption a")).toContainText(
+    job.partNumber,
+  );
+  const legacy = new URL(original);
+  legacy.searchParams.set("workOrder", job.id);
+  legacy.searchParams.set("operation", job.operations[1].id);
+  await page.goto(legacy.href);
+  await expect(f.chain.last()).toHaveAttribute("aria-expanded", "true");
+  const order = new URL(page.url());
+  expect(order.pathname).toBe("/inventory.html");
+  expect(order.searchParams.get("job")).toBe(job.id);
+  expect(order.searchParams.get("operation")).toBe(job.operations[1].id);
+  await page.getByRole("link", { name: "Back to part", exact: true }).click();
+  await expect(button(f.view, "Open WO-1001")).toBeVisible();
+  original.searchParams.set("show", "manufacturing");
+  await expect(page).toHaveURL(original.href);
+  await expect(f.dialog).toHaveCount(0);
+  expect((await f.inventory()).workOrders).toEqual([job]);
 });
 
 test("Shared material PO receipts release only the selected work order and never add finished parts", async ({
@@ -430,7 +481,6 @@ test("Department queues and direct assignments stay independent across work orde
   await f.dialog
     .getByRole("option", { name: "Mill (department)", exact: true })
     .click();
-  await button(f.dialog, "Save changes").click();
   await expect(f.chain.first()).toContainText("Mill queue");
   await f.close();
   await f.release("WO-1002", 3);
@@ -523,7 +573,7 @@ test("an archived project keeps work accessible and starts new production only t
   if ((await f.view.getAttribute("open")) === null)
     await f.view.locator(":scope > summary").click();
   await expect(f.view).toContainText("Start new work from Parts.");
-  await expect(button(f.view, "New work order")).toBeHidden();
+  await expect(button(f.view, "Create work order from part")).toBeHidden();
   await f.open("WO-1001");
   await f.close();
   await page.goto("/project.html?partId=" + partId + "&from=parts");
@@ -576,7 +626,7 @@ test("Approved release remains available after emptying the draft and opens its 
   const saved = operations.splice(0);
   await f.savePlan();
   await f.show();
-  await expect(button(view, "New work order")).toBeDisabled();
+  await expect(button(view, "Create work order from part")).toBeDisabled();
   await expect(view.locator(".wo-bar")).toContainText(
     "Review the released operations",
   );
@@ -588,7 +638,7 @@ test("Approved release remains available after emptying the draft and opens its 
     );
   await f.show();
   await expect(view.locator(".mfg-operation")).toHaveCount(0);
-  await expect(button(view, "New work order")).toBeEnabled();
+  await expect(button(view, "Create work order from part")).toBeEnabled();
   await f.release("WO-1001", 4);
   await expect(f.chain.first()).toContainText("Mill");
   const link = f.dialog.getByRole("link", { name: "Released Rev A" });
@@ -747,7 +797,10 @@ test("decisions keep active work on its issued design and scrap only the selecte
   await expect(
     dialog.locator('[aria-label="Work order details"]'),
   ).toContainText("Released Rev A");
-  await f.close();
+  // This order was opened from the decision queue, without a part backlink.
+  await button(dialog, "Close").click();
+  await expect(dialog).toBeHidden();
+  await f.show();
   await f.open("WO-1002");
   await decide(true, "scrap", "No machining allowance.");
   await expect(dialog).toBeHidden();

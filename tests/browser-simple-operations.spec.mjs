@@ -90,7 +90,8 @@ test("Simple mode supports manufacturing notes, time and revisions without jobs 
   await button(view.locator(".mfg-choices"), "Mill").click();
   await saveTime(view);
   expect(await f.first()).toMatchObject({ title: "Mill", machine: 15 });
-  await expect(button(view, "New work order")).toHaveCount(0);
+  await expect(button(view, "Build 1")).toHaveCount(0);
+  await expect(button(view, "Create work order from part")).toHaveCount(0);
   await expect(button(page, "Create work order")).toHaveCount(0);
   await button(view, "Setup instructions").click();
   const steps = view.locator(".setup-instructions");
@@ -198,6 +199,7 @@ test("Create work order on a part guides setup and releases a specific quantity 
   await expect(view).toHaveJSProperty("open", false);
   await create.click();
   const quantity = view.getByLabel("Order quantity", { exact: true });
+  await expect(button(view, "Build 1")).toHaveCount(0);
   await expect(quantity).toBeFocused();
   await quantity.fill("7");
   await button(view, "Cancel").click();
@@ -205,10 +207,13 @@ test("Create work order on a part guides setup and releases a specific quantity 
   await create.click();
   await quantity.fill("9");
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const dialog = page.locator(".shop-workspace .wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("WO-1001");
+  await expect(page.locator(".mfg-setup-host")).toHaveCount(0);
   await button(dialog, "Close").click();
+  await expect(page).toHaveURL(f.url + "&show=manufacturing");
+  await expect(view).toHaveJSProperty("open", true);
   await expect(button(page, "Edit page")).toBeVisible();
   await expect(button(view, "Add operation")).toBeHidden();
   const jobs = (await f.read("/api/inventory")).workOrders;
@@ -273,13 +278,13 @@ test("Solo production keeps existing assignments while saving setup and releasin
     department: operation.department,
     machine: 15,
   });
-  await button(view, "New work order").click();
+  await button(view, "Create work order from part").click();
   await view.getByLabel("Order quantity", { exact: true }).fill("2");
   await expect(
     view.getByLabel("Track finished parts in inventory"),
   ).toBeHidden();
   await button(view, "Release work order").click();
-  const dialog = view.locator(".wo-dialog-host .mfg-workbook");
+  const dialog = page.locator(".shop-workspace .wo-dialog-host .mfg-workbook");
   await expect(dialog).toBeVisible();
   await expect(dialog).not.toContainText(
     /Assigned to|Department|Ryan|Machining|inventory/i,
@@ -291,4 +296,23 @@ test("Solo production keeps existing assignments while saving setup and releasin
   await expect(
     view.getByText("Production history", { exact: false }),
   ).toBeVisible();
+  // A one-off prototype uses the very same ledger, without a second form
+  // or direct tasks on the part setup.
+  await button(page, "Done editing").click();
+  await button(view, "Build 1").click();
+  await expect(dialog).toContainText("WO-1002");
+  const inventory = await f.read("/api/inventory");
+  expect(inventory.workOrders.map((job) => job.quantity)).toEqual([2, 1]);
+  const prototype = inventory.workOrders[1];
+  expect(prototype).toMatchObject({
+    stockId: "",
+    itemId: f.part.itemId,
+    fromParts: true,
+    operations: [{ sourceOpId: operation.id, assigneeId: team.ownerPersonId }],
+  });
+  expect((await f.first()).progress).toBeUndefined();
+  await button(dialog, "Close").click();
+  await expect(page).toHaveURL(f.url + "&show=manufacturing");
+  await expect(button(view, "Open WO-1002")).toBeVisible();
+  await expect(button(view, "Build 1")).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import {
-  emptyManufacturing,
+  hasOpenBuild,
+  newManufacturingSetup,
   manufacturingReferences,
   normalizeManufacturing,
   productionSetup,
@@ -23,8 +24,14 @@ import {
 
 // Manufacturing edits may change instructions, costs and unstarted work.
 // Project task actions and linked inventory transactions own progress.
-async function validateAssignments(db, env, owner, item, operations) {
-  const previous = item.fields.manufacturing?.operations ?? [];
+async function validateAssignments(
+  db,
+  env,
+  owner,
+  item,
+  operations,
+  previous = [],
+) {
   const saved = new Map(previous.map((op) => [op.id, op]));
   const locked = previous.filter((op) => op.progress);
   const ordered = operations.filter((op) => op.title);
@@ -135,22 +142,30 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
     throw Error("Use work orders for assembly manufacturing.");
   if (prior?.workOrders && !draft.workOrders)
     throw Error("This setup uses work orders. Reload before making changes.");
+  let previous = prior;
   if (draft.workOrders && prior && !prior.workOrders) {
     const linked = managedOperations(
       await loadInventory(db, input.actorId, "tasks"),
     );
     if (prior.operations.some((op) => linked(project.id, itemId, op.id)))
       throw Error("Finish or cancel the linked batch or purchase order first.");
-    if (canonicalJSON(productionSetup(prior)) !== canonicalJSON(draft))
+    previous = productionSetup(prior);
+    if (hasOpenBuild(prior) && canonicalJSON(previous) !== canonicalJSON(draft))
       throw Error("Switch to work orders before editing the setup.");
-  } else {
-    if (
-      canonicalJSON(draft.previousRun ?? null) !==
-      canonicalJSON(prior?.previousRun ?? null)
-    )
-      throw Error("Previous production history cannot be changed.");
-    await validateAssignments(db, env, input.actorId, item, draft.operations);
   }
+  if (
+    canonicalJSON(draft.previousRun ?? null) !==
+    canonicalJSON(previous?.previousRun ?? null)
+  )
+    throw Error("Previous production history cannot be changed.");
+  await validateAssignments(
+    db,
+    env,
+    input.actorId,
+    item,
+    draft.operations,
+    previous?.operations,
+  );
   // The signed name and drawing version also count toward the plan size limit.
   const plan = draft.operations.some((op) => op.specs)
     ? normalizeManufacturing(draft)
@@ -253,7 +268,7 @@ export async function savePartNotes(db, input, project, itemId, { notes }) {
   if (value === (prior?.partNotes ?? ""))
     return { ...(await unchangedProject(db, project, input)), notes: value };
   const plan = {
-    ...(prior ?? { ...emptyManufacturing(), workOrders: true }),
+    ...(prior ?? newManufacturingSetup()),
     partNotes: value,
   };
   // Check the plan size without normalizing unrelated legacy setup fields.

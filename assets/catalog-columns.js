@@ -68,6 +68,7 @@ export function catalogSizing(
     numberKey,
     minWidth = () => 68,
     cellWidth,
+    grid,
   },
 ) {
   const group = document.createElement("colgroup");
@@ -81,6 +82,15 @@ export function catalogSizing(
   function apply(next) {
     sizes = next;
     table.style.width = next.reduce((n, w) => n + w, 0) + "px";
+    // Expandable summaries and order buttons keep their native semantics.
+    // Align those grid rows to the exact same tracks as table cells.
+    if (grid) {
+      grid.style.setProperty(
+        "--order-tracks",
+        next.map((width) => width + "px").join(" "),
+      );
+      grid.style.setProperty("--order-width", table.style.width);
+    }
     table.dataset.pin = String(
       !!numberKey &&
         keys[0] === numberKey &&
@@ -169,6 +179,10 @@ export function catalogSizing(
         r.cells.length === keys.length &&
         r.cells[0]?.hasAttribute("data-field"),
     );
+    if (grid)
+      for (const row of grid.querySelectorAll(".order-fields"))
+        if (row.children.length === keys.length)
+          rows.push({ cells: row.children });
     if (!rows.length) return;
     const next = sizes.slice();
     for (const i of indices) {

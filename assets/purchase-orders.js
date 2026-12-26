@@ -4,6 +4,7 @@ import {
   warnBeforePlacement,
 } from "./po-specifications.js";
 import { vendorBuyer } from "./vendor-buyer.js";
+import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
@@ -101,7 +102,7 @@ function outstandingLines(lines, batches) {
   return summary;
 }
 
-function listing(root, ctx, receiving = false) {
+async function listing(root, ctx, receiving = false) {
   const { team, production } = ctx.features;
   const filters = receiving ? receivingFilters : orderFilters;
   const toolbar = node("div", "", "purchase-toolbar");
@@ -131,6 +132,7 @@ function listing(root, ctx, receiving = false) {
     },
     { variant: "quiet" },
   );
+  clear.hidden = true;
   toolbar.append(clear);
   if (!receiving)
     toolbar.append(
@@ -155,6 +157,17 @@ function listing(root, ctx, receiving = false) {
     : [...ctx.state.orders].sort((a, b) =>
         b.updatedAt.localeCompare(a.updatedAt),
       );
+  root.append(toolbar, results);
+  const draw = await orderDirectory({
+    directory: receiving ? "receiving" : "purchase-orders",
+    title: receiving ? "Receiving" : "Purchase orders",
+    label: receiving ? "Pending deliveries" : "Purchase orders",
+    toolbar,
+    list: results,
+    render,
+    team,
+  });
+  if (!draw) return;
   function render() {
     const query = filters.query.toLocaleLowerCase().trim();
     const matches = orders.filter((order) => {
@@ -202,25 +215,10 @@ function listing(root, ctx, receiving = false) {
                 : "Create a draft for items or outside services.",
         ),
       );
-      results.replaceChildren(empty);
+      draw([], empty);
       return;
     }
-    const heading = node("div", "", "purchase-row purchase-heading");
-    for (const label of [
-      "Purchase order",
-      "Vendor",
-      receiving ? "Expected" : team ? "Buyer" : "Created",
-      "Status",
-      receiving ? "Remaining" : "Expected",
-      receiving ? "Receipt" : "Total (USD)",
-    ])
-      heading.append(node("strong", label));
-    const list = node("ul");
-    list.setAttribute(
-      "aria-label",
-      receiving ? "Pending deliveries" : "Purchase orders",
-    );
-    for (const order of matches) {
+    const rows = matches.map((order) => {
       const item = node("li", "", "purchase-row");
       const link = node("a", order.number);
       link.href =
@@ -234,53 +232,59 @@ function listing(root, ctx, receiving = false) {
       const id = node("div"),
         vendor = node("div");
       id.append(link);
-      if (team || receiving)
-        id.append(
-          node(
-            "span",
-            receiving && team
-              ? order.buyer
-              : date(order.orderedAt || order.createdAt),
-            "muted",
-          ),
-        );
+      id.append(
+        node(
+          "span",
+          receiving && team
+            ? order.buyer
+            : date(order.orderedAt || order.createdAt),
+          "muted",
+        ),
+      );
       vendor.append(node("strong", order.vendor));
       if (order.reference)
         vendor.append(node("span", order.reference, "muted"));
-      item.append(id, vendor);
+      const values = {
+        number: order.number,
+        vendor: order.vendor,
+        buyer: order.buyer,
+        status: states[order.status],
+        expected: order.expectedDate,
+        total: orderAmount(order.lines),
+        created: order.createdAt,
+        items: order.lines.map(lineTitle).join(" · "),
+      };
+      const cells = {
+        ...values,
+        number: id,
+        vendor,
+        expected: date(order.expectedDate),
+        created: date(order.createdAt),
+        status: status(order),
+        total: node("strong", usd(values.total)),
+      };
       if (receiving) {
         const lines = order.lines.filter((line) => remaining(line) > 0);
         const paused = pausedOrder(ctx, order);
         item.setAttribute("aria-label", order.number + " · " + order.vendor);
-        item.append(
-          node("span", date(order.expectedDate)),
-          status(order),
-          outstandingLines(lines, production && team),
-          paused
-            ? node("span", paused, "muted")
-            : lines.some(canReceive)
-              ? receiveButton(ctx, order)
-              : node(
-                  "span",
-                  lines.some((line) => line.reviewHold)
-                    ? "On hold"
-                    : "Batch return",
-                  "muted",
-                ),
-        );
-      } else {
-        item.append(
-          node("span", team ? order.buyer : date(order.createdAt)),
-          status(order),
-          node("span", date(order.expectedDate)),
-          node("strong", usd(orderAmount(order.lines))),
-        );
+        cells.remaining = outstandingLines(lines, production && team);
+        cells.receipt = paused
+          ? node("span", paused, "muted")
+          : lines.some(canReceive)
+            ? receiveButton(ctx, order)
+            : node(
+                "span",
+                lines.some((line) => line.reviewHold)
+                  ? "On hold"
+                  : "Batch return",
+                "muted",
+              );
+        values.receipt = cells.receipt.textContent;
+        values.remaining = cells.remaining.textContent;
       }
-      for (const [i, cell] of Array.from(item.children).entries())
-        cell.dataset.caption = heading.children[i].textContent;
-      list.append(item);
-    }
-    results.replaceChildren(heading, list);
+      return { id: order.id, card: item, link, values, cells };
+    });
+    draw(rows);
   }
   search.oninput = () => {
     filters.query = search.value;
@@ -290,7 +294,6 @@ function listing(root, ctx, receiving = false) {
     filters.status = select.value;
     render();
   };
-  root.append(toolbar, results);
   render();
 }
 

@@ -15,7 +15,6 @@ import {
   workTabs,
   workHeading,
   headingPerson,
-  inboxType,
   workPath as path,
   workTitles as titles,
 } from "./work-tabs.js";
@@ -24,6 +23,14 @@ import { node, actions } from "./workshop-ui.js";
 
 const { button } = window.BSUI;
 const labels = {
+  inbox: {
+    hold: "Work in production",
+    open: "Action needed",
+    waiting: "Waiting",
+    declined: "Request declined",
+    notices: "Notifications",
+    answered: "Answered",
+  },
   questions: {
     open: "Open",
     waiting: "Waiting for information",
@@ -36,17 +43,23 @@ const labels = {
     notices: "Notifications",
   },
 };
+const kinds = {
+  reviews: "Revision review",
+  questions: "Question",
+  changes: "Change request",
+};
 function link(name, href, style = "ui-button") {
   const el = node("a", name, style);
   el.href = href;
   return el;
 }
-export function destination(row, person) {
+export function destination(row, person, combined = false) {
   return row.question
     ? path("questions", person, {
         change: row.record.id,
         question: row.question.id,
         partId: row.scope.partId,
+        ...(combined && { from: "inbox" }),
       })
     : changeHref(row.scope.partId, {
         change: row.record.id,
@@ -54,7 +67,7 @@ export function destination(row, person) {
         ...(row.opId && { opId: row.opId }),
       });
 }
-function countLink(el, count, description = count + " open") {
+function countLink(el, count) {
   el.lastElementChild?.remove();
   if (!count) {
     el.removeAttribute("aria-description");
@@ -63,7 +76,10 @@ function countLink(el, count, description = count + " open") {
   const amount = node("span", " · " + count);
   amount.setAttribute("aria-hidden", "true");
   el.append(amount);
-  el.setAttribute("aria-description", description);
+  el.setAttribute(
+    "aria-description",
+    count + " open or new · Questions, changes and reviews",
+  );
 }
 
 // This browser remembers only notice IDs per directory person. Viewing a
@@ -84,59 +100,55 @@ function newNotices(rows, person, mark = false) {
   }
 }
 
-// Keep task assignment and engineering counts independent. A failed changes
-// request must never hide manufacturing tasks or clear their read markers.
-const loadReviews = () =>
-  import("./tasks-reviews.js")
-    .then((module) => module.loadInboxReviews())
-    .catch(() => null);
+// Changes and reviews are independent reads. A failure of either source
+// must not hide the other queue or clear any read markers.
+async function loadInbox() {
+  function recover(error) {
+    if ([401, 403].includes(error.status)) throw error;
+    return null;
+  }
+  const [changes, reviews] = await Promise.all([
+    changeQueue().catch(recover),
+    import("./tasks-reviews.js")
+      .then((module) => module.loadInboxReviews())
+      .catch(recover),
+  ]);
+  const directory = changes || reviews;
+  if (!directory) throw Error("Could not load inbox.");
+  return {
+    changes,
+    reviews,
+    people: directory.people,
+    personId: directory.personId,
+  };
+}
 
-export function changeShortcuts(view, initial, reviews) {
+const individual = (id) => id && id !== "all" && id !== "unassigned";
+
+export function changeShortcuts(view, data) {
   const { nav, links, setPerson } = workTabs(view);
-  let latest = initial;
   let generation = 0;
-  function render(personId, currentReviews = reviews) {
-    reviews = currentReviews;
-    const person =
-      personId && personId !== "unassigned" && personId !== "all"
-        ? personId
-        : latest?.personId;
-    setPerson(personId, person);
-
-    const openRows = (rows) => rows.filter((row) => row.status === "open");
-    const asked =
-      latest && person ? openRows(questionRows(latest.scopes, person)) : [];
-    const rows = latest && person ? changeRows(latest.scopes, person) : [];
-    const pending = openRows(rows);
-    const notices = person ? newNotices(rows, person) : [];
+  function render(id) {
+    const person = individual(id) ? id : data?.personId;
+    setPerson(id, person);
+    const scopes = data?.changes?.scopes || [];
+    const questions = person ? questionRows(scopes, person) : [];
+    const changes = person ? changeRows(scopes, person) : [];
+    const reviews = person ? data?.reviews?.forPerson(person) || [] : [];
     const count =
-      asked.length +
-      pending.length +
-      notices.length +
-      (reviews?.count(person) || 0);
-    countLink(
-      links.inbox,
-      count,
-      count + " open or new · Questions, changes and reviews",
-    );
+      [...questions, ...changes, ...reviews].filter(
+        (row) => row.status === "open" || row.status === "hold",
+      ).length + (person ? newNotices(changes, person).length : 0);
+    countLink(links.inbox, count);
+    return { questions, changes, reviews };
   }
   async function refresh(getPerson) {
     const stamp = ++generation;
-    try {
-      const [next, pendingReviews] = await Promise.all([
-        changeQueue(),
-        view === "reviews" ? null : loadReviews(),
-      ]);
-      if (stamp !== generation) return;
-      latest = next;
-      if (view !== "reviews") reviews = pendingReviews;
-      render(getPerson());
-      return next;
-    } catch {
-      if (stamp !== generation) return;
-      latest = null;
-      render(getPerson());
-    }
+    const next = await loadInbox().catch(() => null);
+    if (stamp !== generation) return;
+    data = next;
+    render(getPerson());
+    return data?.changes;
   }
   return { nav, render, refresh };
 }
@@ -156,19 +168,60 @@ function rowHeading(row) {
     .filter(Boolean)
     .join(" · ");
 }
-function renderSection(label, rows, person, status) {
+function thread(row, person, combined) {
+  return {
+    status: row.status,
+    heading: rowHeading(row),
+    prompt: row.prompt,
+    search: row.record.what,
+    href: destination(row, person, combined),
+    detail: row.status === "declined" ? row.record.reason : "",
+  };
+}
+
+// Keep one list of actions for a person. Sent uses the original thread
+// instead of each recipient's actions. Reviews have no outgoing thread.
+function inboxEntries(data, personal, view, id, sent) {
+  if (view === "reviews")
+    return individual(id)
+      ? personal.reviews
+      : data.reviews?.forPerson(id) || [];
+  if (!id) return [];
+  const combined = view === "inbox";
+  const rows = [];
+  for (const kind of combined ? Object.keys(kinds) : [view]) {
+    if (kind === "reviews" && sent) continue;
+    const source = sent
+      ? sentRows(data.changes?.scopes || [], id, kind)
+      : personal[kind];
+    for (const item of source) {
+      if (kind === "reviews" && !item.href) continue;
+      const entry = kind === "reviews" ? item : thread(item, id, combined);
+      rows.push(
+        combined && entry.status !== "hold"
+          ? { ...entry, heading: kinds[kind] + " · " + entry.heading }
+          : entry,
+      );
+    }
+  }
+  return rows;
+}
+
+function renderSection(label, rows, status) {
   const section = node("section", "", "change-task-section");
-  const heading = node("h2", label + " · " + rows.length);
   if (status === "declined") section.classList.add("change-task-declined");
-  section.append(heading);
+  if (status === "hold") section.classList.add("review-holds");
+  section.append(node("h2", label + " · " + rows.length));
   for (const row of rows) {
-    const entry = link("", destination(row, person), "change-task-row");
+    const entry = link("", row.href, "change-task-row");
     entry.append(
-      node("span", rowHeading(row), "muted"),
+      node("span", row.heading, "muted"),
       node("strong", row.prompt),
     );
-    if (row.status === "declined")
-      entry.append(node("span", row.record.reason));
+    if (row.detail)
+      entry.append(
+        node("span", row.detail, status === "hold" ? "review-alert" : ""),
+      );
     section.append(entry);
   }
   return section;
@@ -184,7 +237,7 @@ function unavailable(main, view) {
   const error = node(
     "p",
     "This " +
-      (view === "questions" ? "question" : "change") +
+      (kinds[view] || "Inbox").toLowerCase() +
       " is unavailable for this person.",
     "tasks-error",
   );
@@ -195,20 +248,24 @@ function unavailable(main, view) {
   );
 }
 
-async function showQuestion(main, data, person, id, reviews) {
+async function showQuestion(main, data, person, id) {
   const params = new URLSearchParams(location.search);
-  const rows = questionRows(data.scopes, person);
-  const row = rows.find(
-    ({ record, question, scope }) =>
-      question.id === id &&
-      (!params.has("change") || record.id === params.get("change")) &&
-      (!params.has("partId") || scope.partId === params.get("partId")),
-  );
+  const shortcuts = changeShortcuts("questions", data);
+  const row = shortcuts
+    .render(person)
+    .questions.find(
+      ({ record, question, scope }) =>
+        question.id === id &&
+        (!params.has("change") || record.id === params.get("change")) &&
+        (!params.has("partId") || scope.partId === params.get("partId")),
+    );
   if (!row) return unavailable(main, "questions");
   const { inquiryView } = await import("./change-inquiry.js");
-  const shortcuts = changeShortcuts("questions", data, reviews);
-  shortcuts.render(person);
-  const back = link("Back to questions", path("questions", person));
+  const view = params.get("from") === "inbox" ? "inbox" : "questions";
+  const back = link(
+    "Back to " + titles[view].toLowerCase(),
+    path(view, person),
+  );
   const header = titleBar(back);
   document.title =
     "Question for you · " + workHeading() + " — Building Schmidt";
@@ -222,8 +279,7 @@ async function showQuestion(main, data, person, id, reviews) {
     // Commit first. A fresh read failure cannot turn a recorded answer
     // into a second submission from a still-enabled form.
     history.replaceState(null, "", back.href);
-    main.replaceChildren();
-    await showChangeTasks(main, "questions", "Reply saved.");
+    await showChangeTasks(main, view, "Reply saved.");
   };
   const panel = inquiryView(scope, record, {
     participantId: person,
@@ -239,158 +295,168 @@ async function showQuestion(main, data, person, id, reviews) {
   );
 }
 
-function showList(main, data, view, personId, feedback, reviews) {
+function showList(main, data, view, personId, feedback, filters) {
+  const params = new URLSearchParams(location.search);
+  const shortcuts = changeShortcuts(view, data);
+  const heading = titleBar(button("Refresh", () => location.reload()));
   const person = node("select", "", "ui-control");
-  if (!personId) person.add(new Option("Choose a person", ""));
-  for (const entry of data.people)
-    if (!entry.archived) person.add(new Option(entry.name, entry.id));
-  person.value = personId || "";
-
+  headingPerson(heading, person);
+  const field = node("div", "", "change-task-filters");
+  const type = node("select", "", "ui-control");
+  type.setAttribute("aria-label", "Inbox type");
+  for (const key of ["inbox", "questions", "changes", "reviews"])
+    type.add(new Option(key === "inbox" ? "All types" : titles[key], key));
+  type.value = view;
   const text = node("input", "", "ui-control");
   text.type = "search";
-  text.placeholder = "Part number, name or operation";
-  const search = node(
-    "label",
-    view === "inbox"
-      ? "Search inbox"
-      : view === "questions"
-        ? "Search questions"
-        : "Search changes",
-  );
-  search.append(text);
-  const filters = node("div", "", "change-task-filters");
-
-  const results = node("div", "", "change-task-links");
-  const shortcuts = changeShortcuts(view, data, reviews);
-  const heading = titleBar(button("Refresh", () => location.reload()));
+  text.placeholder = "Part, operation or order";
+  text.value = filters.search || "";
+  const caption = node("span");
+  const search = node("label");
+  search.append(caption, text);
   const info = node("p", "", "muted");
-  let sent = new URLSearchParams(location.search).get("sent") === "1";
-  headingPerson(heading, person);
-  filters.append(
-    inboxType(view, person, () => sent),
-    search,
-  );
+  const note = node("p", feedback, "tasks-feedback");
+  note.setAttribute("role", "status");
+  note.tabIndex = -1;
+  const error = node("p", "", "tasks-error");
+  error.setAttribute("role", "alert");
+  const results = node("div", "", "change-task-links");
   const directions = node("div", "", "work-direction");
   directions.setAttribute("role", "group");
-  directions.setAttribute("aria-label", titles[view]);
+  let sent = params.get("sent") === "1";
+  for (const key of ["view", "person", "sent"]) params.delete(key);
   const inbox = button("For me", () => choose(false));
   const outgoing = button("Sent", () => choose(true));
   directions.append(inbox, outgoing);
-  main.replaceChildren(heading, shortcuts.nav, filters, info, directions);
-  if (feedback) {
-    const note = node("p", feedback, "tasks-feedback");
-    note.setAttribute("role", "status");
-    main.append(note);
-    person.addEventListener("change", () => note.remove(), { once: true });
-    directions.addEventListener("click", () => note.remove(), { once: true });
-  }
+  const reviews = data.reviews?.controls(
+    params,
+    update,
+    (message, department) =>
+      showChangeTasks(main, "reviews", message, {
+        search: text.value,
+        department,
+      }),
+    filters.department,
+  );
+  field.append(type);
+  if (reviews) field.append(reviews.field);
+  field.append(search);
+  main.replaceChildren(
+    heading,
+    shortcuts.nav,
+    field,
+    info,
+    directions,
+    note,
+    error,
+  );
+  if (reviews) main.append(reviews.scope, reviews.tabs);
   main.append(results);
-  const render = () => {
+  let personal, entries;
+  function select(id) {
+    view = type.value;
+    const reviewing = view === "reviews";
+    person.replaceChildren();
+    if (reviewing) {
+      person.add(new Option("All people", "all"));
+      person.add(new Option("Unassigned", "unassigned"));
+      id ||= "all";
+      sent = false;
+    } else {
+      if (!individual(id)) id = data.personId;
+      if (!id) person.add(new Option("Choose a person", ""));
+      reviews?.clear();
+      params.delete("status");
+    }
+    for (const entry of data.people)
+      if (!entry.archived) person.add(new Option(entry.name, entry.id));
+    person.value = id || "";
+    document.title =
+      titles[view] + " · " + workHeading() + " — Building Schmidt";
+    directions.hidden = reviewing;
+    directions.setAttribute("aria-label", titles[view]);
+    caption.textContent = "Search " + view;
+    field.classList.toggle("review-filters", reviewing);
+    if (reviews)
+      for (const element of [reviews.field, reviews.scope, reviews.tabs])
+        element.hidden = !reviewing;
+    personal = shortcuts.render(person.value);
+    choose(sent);
+  }
+  function render() {
     const id = person.value;
+    const combined = view === "inbox";
+    const reviewing = view === "reviews";
     inbox.setAttribute("aria-pressed", String(!sent));
     outgoing.setAttribute("aria-pressed", String(sent));
-    shortcuts.render(id);
     const selected = data.people.find((p) => p.id === id);
-    if (!selected) {
-      info.hidden = false;
-      info.textContent = "Select the person whose work you want to review.";
-      results.replaceChildren();
-      return;
-    }
-    info.textContent = (selected.departments || []).join(" · ");
+    info.textContent = id
+      ? (selected?.departments || []).join(" · ")
+      : "Select the person whose work you want to review.";
     info.hidden = !info.textContent;
     const term = text.value.trim().toLocaleLowerCase();
+    const visible = entries.filter(
+      (r) =>
+        !term ||
+        [r.heading, r.prompt, r.detail, r.search]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(term),
+    );
     results.replaceChildren();
-    const combined = view === "inbox";
-    for (const type of combined ? ["questions", "changes"] : [view]) {
-      const source = sent
-        ? sentRows(data.scopes, id, type)
-        : (type === "questions" ? questionRows : changeRows)(data.scopes, id);
-      const rows = source.filter(
-        (r) =>
-          !term ||
-          [rowHeading(r), r.prompt, r.record.what]
-            .join(" ")
-            .toLocaleLowerCase()
-            .includes(term),
-      );
-
+    error.textContent = "";
+    if (!data.changes && !reviewing)
+      error.textContent =
+        "Could not load questions and changes. Refresh to retry.";
+    if (!data.reviews && (reviewing || (combined && !sent)))
+      error.textContent = "Could not load reviews. Refresh to retry.";
+    if (reviewing) reviews?.show(results, visible, term, renderSection);
+    else if (id) {
       for (const [status, label] of Object.entries(
-        (sent ? sentLabels : labels)[type],
+        (sent ? sentLabels : labels)[view],
       )) {
-        const visible = rows.filter((row) => row.status === status);
-        if (!visible.length && (combined || sent || status !== "open"))
-          continue;
-        const section = renderSection(
-          combined ? titles[type] + " · " + label : label,
-          visible,
-          id,
-          status,
-        );
-        if (!visible.length)
-          section.append(
-            node(
-              "p",
-              term
-                ? "No matches."
-                : type === "questions"
-                  ? "No open questions."
-                  : "No changes need your attention.",
-              "muted",
-            ),
-          );
-        results.append(section);
+        const group = visible.filter((row) => row.status === status);
+        if (group.length) results.append(renderSection(label, group, status));
       }
-      if (!combined && sent && !rows.length)
+      if (!sent && !term && data.changes && (combined || view === "changes"))
+        newNotices(personal.changes, id, true);
+      if (!results.childElementCount && !error.textContent)
         results.append(
           node(
             "p",
             term
               ? "No matches."
-              : "No " + titles[type].toLowerCase() + " sent.",
+              : sent
+                ? "Nothing sent."
+                : "Your inbox is empty.",
             "tasks-empty",
           ),
         );
-      if (type === "changes" && !sent && !term) newNotices(rows, id, true);
     }
-    if (combined && !sent) {
-      if (reviews) reviews.render(results, id, term);
-      else
-        results.append(
-          link(
-            "Could not load reviews. Open Revision Reviews to retry.",
-            path("reviews", id),
-          ),
-        );
-    }
-    if (!results.childElementCount)
-      results.append(
-        node(
-          "p",
-          term
-            ? "No matches."
-            : sent
-              ? "Nothing sent."
-              : "Your inbox is empty.",
-          "tasks-empty",
-        ),
-      );
-  };
+    const url = path(view, id, {
+      ...Object.fromEntries(params),
+      ...(sent && { sent: "1" }),
+    });
+    if (location.pathname + location.search !== url)
+      history.replaceState(null, "", url);
+  }
   function choose(outbound) {
+    if (entries) note.textContent = "";
     sent = outbound;
-    history.replaceState(
-      null,
-      "",
-      path(view, person.value, sent ? { sent: "1" } : {}),
-    );
-    text.value = "";
+    entries = inboxEntries(data, personal, view, person.value, sent);
     render();
   }
-  person.onchange = () => choose(sent);
-  text.oninput = render;
-  render();
+  function update() {
+    note.textContent = "";
+    render();
+  }
+  type.onchange = person.onchange = () => select(person.value);
+  text.oninput = update;
+  select(personId);
+  if (feedback) note.focus();
 }
-export async function showChangeTasks(main, view, feedback = "") {
+
+export async function showChangeTasks(main, view, feedback = "", filters = {}) {
   if (!main.classList.contains("tasks-changes")) {
     main.classList.add("tasks-changes");
     window.addEventListener("pagehide", (event) => {
@@ -400,25 +466,30 @@ export async function showChangeTasks(main, view, feedback = "") {
       if (event.persisted) location.reload();
     });
   }
+  // A successful decision should never become resubmittable if its refresh fails.
+  if (feedback) main.replaceChildren();
   const end = beginActivity(
     main,
     "Loading " + titles[view].toLowerCase() + "…",
   );
   try {
-    const [data, reviews] = await Promise.all([changeQueue(), loadReviews()]);
+    const data = await loadInbox();
     const params = new URLSearchParams(location.search);
-    const person = params.get("person") || data.personId;
-    if (person && !data.people.some((p) => !p.archived && p.id === person))
+    const scoped =
+      view === "reviews" &&
+      ["partId", "opId", "releaseId"].some((key) => params.has(key));
+    const person = params.get("person") || (scoped ? "all" : data.personId);
+    if (
+      person &&
+      !(view === "reviews" && !individual(person)) &&
+      !data.people.some((p) => !p.archived && p.id === person)
+    )
       return unavailable(main, view);
-    if (view === "questions" && params.has("question"))
-      return await showQuestion(
-        main,
-        data,
-        person,
-        params.get("question"),
-        reviews,
-      );
-    showList(main, data, view, person, feedback, reviews);
+    if (view === "questions" && params.has("question")) {
+      if (!data.changes) throw Error("Could not load questions.");
+      return await showQuestion(main, data, person, params.get("question"));
+    }
+    showList(main, data, view, person, feedback, filters);
   } catch (error) {
     if ([401, 403].includes(error.status))
       return location.replace("/tasks.html");

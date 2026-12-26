@@ -166,7 +166,7 @@ export function operationActions({
       if (at < operations.length - 1)
         command("Move down", "down", () => move(operations[at + 1].id, true));
     }
-    if (operations.length < MAX_OPERATIONS)
+    if (duplicate && operations.length < MAX_OPERATIONS)
       command("Duplicate", "layers", duplicate);
     command("Close", "close", close).setAttribute(
       "aria-label",

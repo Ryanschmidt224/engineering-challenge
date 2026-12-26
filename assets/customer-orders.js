@@ -1,5 +1,7 @@
 // Outbound orders are distinct from purchase orders. Only the signed-in
 // owner receives the ledger or can record a shipment.
+import { workOrderHref } from "./part-links.js";
+import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { buildStockTotals, replenishmentQuantity } from "./work-order-stock.js";
 import { stockLocations } from "./stock-locations.js";
@@ -21,8 +23,8 @@ const ref = (item) =>
   [item.sku, item.description || item.name].filter(Boolean).join(" · ");
 const stockLink = (id) =>
   "/inventory.html?stock=" + encodeURIComponent(id) + "#stock";
-const shopLink = (key, id) =>
-  "/inventory.html?" + new URLSearchParams({ [key]: id }) + "#manufacturing";
+const makeLink = (id) =>
+  "/inventory.html?" + new URLSearchParams({ make: id }) + "#manufacturing";
 
 function link(title, href) {
   const a = node("a", title);
@@ -224,7 +226,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
         rules.append(
           link(
             "Manufacturing owner · " + (person?.name || "Unassigned"),
-            shopLink("make", item.id),
+            makeLink(item.id),
           ),
         );
       const toMake = replenishmentQuantity(item, projected);
@@ -321,7 +323,7 @@ function releaseStatus({ state, features }, stockId) {
           job.unit +
           " released" +
           (features.team && op?.assignee ? " to " + op.assignee : ""),
-        shopLink("job", job.id),
+        workOrderHref(job.id),
       ),
     );
     if (routed.has(job.id)) continue;
@@ -336,7 +338,7 @@ function releaseStatus({ state, features }, stockId) {
     box.append(
       link(
         number(held.quantity) + " awaiting release · " + held.reason + " →",
-        shopLink("make", stockId),
+        makeLink(stockId),
       ),
     );
   return box;
@@ -453,21 +455,6 @@ function orderEntry(ctx, order, allocated, items) {
   const statusLabel = node("span", status);
   if (waiting) statusLabel.className = "customer-waiting";
   const summary = node("summary", "", "customer-line");
-  function value(n, caption) {
-    const s = node("span", number(n));
-    s.dataset.label = caption;
-    return s;
-  }
-  summary.append(
-    node("strong", order.reference),
-    node("span", order.name),
-    node("span", ref(order)),
-    value(order.quantity, "Qty"),
-    value(allocated, "Reserved"),
-    value(waiting, "Backorder"),
-    value(order.fulfilled, "Fulfilled"),
-    statusLabel,
-  );
   const body = node("div", "", "customer-body");
   const info = node("div", "", "customer-rules");
   info.append(
@@ -505,10 +492,40 @@ function orderEntry(ctx, order, allocated, items) {
   }
   root.append(summary, body);
   root.open = ctx.state.customerOrderId === order.id;
-  return root;
+  const values = {
+    number: order.reference,
+    name: order.name,
+    item: ref(order),
+    qty: order.quantity,
+    reserved: allocated,
+    waiting,
+    fulfilled: order.fulfilled,
+    status,
+    unit: order.unit,
+    created: order.createdAt,
+  };
+  return {
+    id: order.id,
+    card: root,
+    line: summary,
+    link: summary,
+    partId: item?.partId,
+    partName: item?.name,
+    values,
+    cells: {
+      ...values,
+      number: node("strong", order.reference),
+      qty: number(order.quantity),
+      reserved: number(allocated),
+      waiting: number(waiting),
+      fulfilled: number(order.fulfilled),
+      status: statusLabel,
+      created: stamp(order.createdAt),
+    },
+  };
 }
 
-export function renderCustomerOrders(host, ctx, source) {
+export async function renderCustomerOrders(host, ctx, source) {
   const { state } = ctx;
   const orders = (state.customerOrders || [])
     .filter((o) => o.source === source)
@@ -552,47 +569,11 @@ export function renderCustomerOrders(host, ctx, source) {
   filter.type = "search";
   filter.placeholder = "Reference, name or item…";
   filter.setAttribute("aria-label", "Search orders");
-  title.append(node("h2", "Order history"), filter, add);
+  const status = node("select", "", "ui-control");
+  status.setAttribute("aria-label", "Order status");
+  status.add(new Option("All statuses", ""));
+  title.append(add, filter, status);
   const ledger = node("div", "", "customer-card");
-  function draw() {
-    const search = filter.value.trim().toLowerCase();
-    const rows = orders.filter((o) =>
-      [o.name, o.reference, o.sku, o.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(search),
-    );
-    if (!rows.length) {
-      ledger.replaceChildren(
-        node(
-          "div",
-          orders.length
-            ? "No matching orders."
-            : "No orders yet. The oldest open order receives stock first.",
-          "customer-body",
-        ),
-      );
-      return;
-    }
-    const header = node("div", "", "customer-line customer-head");
-    for (const label of [
-      "Reference",
-      source === "internal" ? "Requested by" : "Customer",
-      "Stock item",
-      "Qty",
-      "Reserved",
-      "Backorder",
-      "Fulfilled",
-      "Status",
-    ])
-      header.append(node("span", label));
-    ledger.replaceChildren(
-      header,
-      ...rows.map((o) => orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId)),
-    );
-  }
-  filter.oninput = draw;
-  draw();
   host.replaceChildren(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
@@ -602,4 +583,43 @@ export function renderCustomerOrders(host, ctx, source) {
     }
   }
   host.append(title, ledger);
+  const draw = await orderDirectory({
+    directory: "orders",
+    title: "Orders",
+    toolbar: title,
+    list: ledger,
+    render,
+    internal: source === "internal",
+    photos: orders.some((o) => byId.get(o.stockId)?.partId),
+  });
+  if (!draw) return;
+  // Keep expanded forms, locations and entered quantities through a column change.
+  const records = orders.map((o) =>
+    orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId),
+  );
+  for (const name of new Set(records.map((row) => row.values.status)))
+    status.add(new Option(name, name));
+  function render() {
+    const query = filter.value.trim().toLocaleLowerCase();
+    const matches = records.filter(
+      ({ values: v }) =>
+        (!status.value || status.value === v.status) &&
+        [v.name, v.number, v.item]
+          .join(" ")
+          .toLocaleLowerCase()
+          .includes(query),
+    );
+    draw(
+      matches,
+      node(
+        "div",
+        orders.length
+          ? "No matching orders."
+          : "No orders yet. The oldest open order receives stock first.",
+        "customer-body",
+      ),
+    );
+  }
+  filter.oninput = status.onchange = render;
+  render();
 }

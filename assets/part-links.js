@@ -40,14 +40,36 @@ export function partHref(row, { details = false, directory } = {}) {
   return (row.partId ? "/project.html?" : placementHref(row) + "&") + view;
 }
 
+// A work order is an independent record, identified by its own ID. Only
+// the part number goes to the reusable definition.
+export function workOrderHref(id, operationId, materialId, returnTo) {
+  const query = new URLSearchParams({ job: id, run: "1" });
+  if (operationId) query.set("operation", operationId);
+  if (materialId != null) query.set("materials", materialId);
+  if (returnTo) query.set("returnTo", returnTo);
+  return "/inventory.html?" + query + "#manufacturing";
+}
+
+// Keep a Parts filter or an explicit person when returning from the queue.
+// A stale operation, editor trigger or earlier job must never be carried over.
+export function queueOrderHref(id, materialId) {
+  const url = new URL(workOrderHref(id, null, materialId), location.origin);
+  const scope = new URLSearchParams(location.search);
+  for (const key of ["partId", "person"]) {
+    if (scope.get(key)) url.searchParams.set(key, scope.get(key));
+  }
+  return url.pathname + url.search + url.hash;
+}
+
 // A task or purchase line reopens the exact released job. Even a job for a
 // shared part may have been started against a specific project placement.
 export function manufacturingHref(row) {
+  if (row.workOrderId && !row.batchId)
+    return workOrderHref(row.workOrderId, row.opId);
   const href = row.fromParts ? partHref(row) : placementHref(row);
   const query = new URLSearchParams();
   if (row.batchId) query.set("batch", row.batchId);
   else if (row.opId) query.set("operation", row.opId);
-  if (row.workOrderId) query.set("workOrder", row.workOrderId);
   return href + (query.size ? "&" + query : "");
 }
 

@@ -1,3 +1,4 @@
+import { units } from "../../assets/work-order-stock.js";
 // Build evidence lives on the work order so its stock movements, completion,
 // trace and command receipt are admitted together by the inventory ledger.
 function fail(message, status = 400) {
@@ -5,7 +6,6 @@ function fail(message, status = 400) {
 }
 
 const key = (value) => value.normalize("NFKC").trim().toLowerCase();
-const units = (quantity) => Math.round(quantity * 10000);
 
 function text(value, label, max = 120) {
   if (value == null) return "";

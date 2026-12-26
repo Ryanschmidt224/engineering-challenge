@@ -40,34 +40,10 @@
 .purchase-total {
   font-size: var(--text-body);
 }
-.purchase-row {
-  display: grid;
-  grid-template-columns: 1fr 1.5fr 1fr 1.1fr 1fr 1fr;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-}
 .receiving-lines {
   display: grid;
   gap: var(--space-2);
   font-variant-numeric: tabular-nums;
-}
-.receiving-list .ui-button {
-  justify-self: end;
-}
-@media screen and (min-width: 1025px) {
-  .receiving-list .purchase-row {
-    grid-template-columns: 1fr 1.3fr 1fr 1.1fr 2fr 9rem;
-  }
-}
-.purchase-row > :last-child {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.purchase-heading {
-  background: var(--color-tree-header);
-  padding-block: var(--space-2);
-  border-radius: var(--radius-medium) var(--radius-medium) 0 0;
 }
 li.purchase-row {
   border-top: 1px solid var(--color-border);
@@ -222,31 +198,6 @@ dialog.bs-confirmation.purchase-form.purchase-form--wide:modal {
   .purchase-line > :first-child {
     grid-column: 1/-1;
   }
-  .purchase-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-  }
-  .purchase-heading {
-    display: none;
-  }
-  .purchase-row:first-child {
-    border-top: 0;
-  }
-  .purchase-row > :is(:nth-child(3), :nth-child(5), :last-child)::before {
-    display: block;
-    content: attr(data-caption);
-    font-weight: var(--font-normal);
-    color: var(--color-text-muted);
-  }
-  .receiving-list .ui-button {
-    justify-self: start;
-  }
-  .receiving-list .purchase-row > :last-child::before {
-    content: none;
-  }
-  .purchase-row > :last-child {
-    text-align: left;
-  }
   .purchase-table :is(th, td) {
     padding: var(--space-2);
   }
@@ -256,12 +207,8 @@ dialog.bs-confirmation.purchase-form.purchase-form--wide:modal {
   .purchase-toolbar .ui-button--primary {
     width: 100%;
   }
-  .purchase-row,
   .purchase-line {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .receiving-list .purchase-row > :is(:nth-child(5), :last-child) {
-    grid-column: 1 / -1;
   }
   .purchase-fields {
     grid-template-columns: minmax(0, 1fr);

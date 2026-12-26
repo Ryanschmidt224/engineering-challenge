@@ -44,6 +44,7 @@ export function catalogView({
   storageKey,
   groupLabel,
   previewLabel,
+  photos = true,
   list,
   saved,
   remember,
@@ -68,7 +69,9 @@ export function catalogView({
   let width = saved?.width,
     selected = saved?.selected;
   preview.setAttribute("aria-label", previewLabel);
-  controls.append(mode.root, grouped.outer, thumbs.outer, pane.outer);
+  controls.append(mode.root, grouped.outer);
+  if (photos) controls.append(thumbs.outer);
+  controls.append(pane.outer);
   handle.hidden = preview.hidden = true;
   shell.append(list, handle, preview);
   grouped.input.onchange = () => {

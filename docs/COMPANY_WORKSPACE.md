@@ -4,7 +4,7 @@ Enable **Team management** in **Website settings → [Features](INVENTORY.md#sim
 
 Open **Work Orders → Engineering → Responsibilities** or follow a person’s link in Website settings. The person filter selects whose work to review. Only the existing administrator can use the ownership screen. The signed-in account authorizes a change. Its linked team member supplies the author label. A transfer never gives anyone account access.
 
-**Work Orders** keeps the selected person when switching between Operations and Engineering. When production is off and team management is on, Engineering remains available from **My Work**. Use the Engineering inbox for questions, change requests and revision reviews. Existing task-only accounts retain their restricted task list.
+**Work Orders** keeps the selected person when switching between Open and Engineering. When production is off and team management is on, Engineering remains available from **My Work**. Use the Engineering inbox for questions, change requests and revision reviews. Existing task-only accounts retain their restricted task list.
 
 ## Ownership
 
@@ -16,9 +16,15 @@ Open **Work Orders → Engineering → Responsibilities** or follow a person’s
 - Transfer a project on its own or explicitly include parts held by its outgoing owner. Check the affected projects for each shared part. For a bulk transfer, review every selected row, including selections made on another tab. Flags stay on the record. Completed transfers retain the former and new owner, actor, date and optional note.
 - Use the **Review needed** filter for duplicate numbers and uncertain ownership. Review the source and its uses before acting. Separate numbers can be corrected in Part details. A flag is an advisory note. [Design releases and operation approvals](PART_RELEASES.md) are available on the part. Filter by **Open changes** or **Open inquiries** to find [part changes](PART_CHANGES.md). Pending owner decisions follow a transfer. Earlier decisions retain the recorded participant.
 
+## Customize the directory
+
+Use the view and column controls in Parts, Projects, Orders and Work Orders to show, hide, move and resize fields. Drag a header to move it or its edge to resize it. Keyboard users can move a header with Alt and the arrow keys or use the arrows on a resize handle. Each directory remembers its own layout for your account. Search text and the selected jobs stay out of those preferences.
+
+Use **Bulk Select** on the commercial order lists to copy filtered references. Confirm shipments, receipts and cancellations on the individual order.
+
 ## Change owners for several parts
 
-1. Open **Parts** and choose **Bulk Select**. In **Work Orders**, use **Setup → Bulk Select** for the full parts list. **Open** and **To Make** also offer selection when they have linked parts.
+1. Open **Parts** and choose **Bulk Select**. In **Work Orders**, **Open** and **To Make** also offer selection when they have linked parts.
 2. Check individual parts or use **Select all filtered** to include every matching part, even beyond the first page. Filtering out a part removes it from the selection. Multiple work orders for one part count once.
 3. On any checked row, choose the new person under **Manufacturing owner** or **Engineering owner**. This opens a review for all checked parts. The Work Orders page shows only the manufacturing owner. You can also use the bulk toolbar and choose **Review** when a column is hidden.
 4. Check the affected count and choose **Transfer**. Parts already assigned to that person are skipped. A manufacturing change can release pending work with approved revisions and available material. Existing jobs keep their current operators.

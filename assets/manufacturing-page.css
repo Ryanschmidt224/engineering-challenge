@@ -69,39 +69,38 @@
   border-color: var(--color-accent);
   background: var(--color-accent);
 }
-.shop-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr 0.6fr 1.4fr 1.4fr 1.45fr 1em;
-  align-items: center;
-  width: 100%;
-  text-align: left;
-  padding: var(--space-3) var(--space-4);
-  gap: var(--space-3);
-  font: inherit;
-  border: 0;
-  background: var(--color-header);
-  color: inherit;
-  font-weight: var(--font-semibold);
-  box-sizing: border-box;
-  border-radius: var(--radius-medium) var(--radius-medium) 0 0;
-}
 button.shop-grid {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset-inline-end: 0;
+  top: 0;
+  width: 2rem;
+  height: min(100%, 2.6rem);
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+}
+button.shop-grid:is(:hover, :focus-visible) {
+  background: var(--color-accent-soft);
+}
+.shop-job {
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
-  overflow-wrap: anywhere;
-  font-weight: var(--font-normal);
-  border-radius: 0;
   cursor: pointer;
-  outline-offset: -3px;
 }
-button.shop-grid:last-child {
-  border-radius: 0 0 var(--radius-medium) var(--radius-medium);
+.shop-job a {
+  font-weight: var(--font-semibold);
+  text-underline-offset: 0.15em;
 }
-button.shop-grid:nth-of-type(even) {
+.shop-job:nth-of-type(even) {
   background: var(--color-surface-raised);
 }
-button.shop-grid:hover,
-button.shop-grid[aria-expanded="true"] {
+.shop-job:hover,
+.shop-job:has([aria-expanded="true"]) {
   background: var(--color-hover);
 }
 button.shop-grid::after {
@@ -115,20 +114,12 @@ button.shop-grid::after {
 button.shop-grid[aria-expanded="true"]::after {
   transform: rotate(225deg);
 }
-.shop-grid strong {
-  color: var(--color-accent);
-}
-@media (min-width: 761px) {
-  [data-team="off"] .shop-grid {
-    grid-template-columns: 1fr 1.2fr 0.6fr 1.4fr 1.45fr 1em;
-  }
-}
-.shop-grid small {
+.shop-job small {
   font-weight: var(--font-normal);
   color: var(--color-text-muted);
-  white-space: nowrap;
+  white-space: normal;
 }
-.shop-grid .shop-note {
+.shop-job .shop-note {
   display: -webkit-box;
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
@@ -188,21 +179,7 @@ button.shop-grid[aria-expanded="true"]::after {
     border-radius: var(--radius-medium);
     background: var(--color-surface);
   }
-  .shop-sheet:has(> .shop-detail) .shop-list div.shop-grid {
-    display: none;
-  }
-  .shop-sheet:has(> .shop-detail) button.shop-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--space-2);
-    font-size: var(--text-small);
-  }
-  .shop-sheet:has(> .shop-detail) button.shop-grid::after {
-    display: none;
-  }
-  .shop-sheet:has(> .shop-detail) button.shop-grid span:nth-child(3)::before {
-    content: "Qty ";
-  }
-  .shop-sheet:has(> .shop-detail) button.shop-grid[aria-expanded="true"] {
+  .shop-sheet:has(> .shop-detail) .shop-job:has([aria-expanded="true"]) {
     box-shadow: inset 3px 0 var(--color-info);
   }
 }
@@ -261,30 +238,6 @@ button.shop-grid[aria-expanded="true"]::after {
   width: 10rem;
 }
 @media (max-width: 760px) {
-  .shop-list div.shop-grid {
-    display: none;
-  }
-  button.shop-grid {
-    grid-template-columns: 1fr 1fr 0.7fr 1em;
-    gap: var(--space-2);
-    text-align: left;
-    padding: var(--space-3);
-  }
-  button.shop-grid:first-of-type {
-    border-top: 0;
-    border-top-left-radius: var(--radius-medium);
-    border-top-right-radius: var(--radius-medium);
-  }
-  button.shop-grid::after {
-    grid-column: 4;
-    grid-row: 1/3;
-  }
-  button.shop-grid span:nth-child(3)::before {
-    content: "Qty ";
-  }
-  button.shop-grid .shop-status {
-    grid-column: 3;
-  }
   .shop-page .ui-section-nav {
     gap: var(--space-1) var(--space-3);
     padding-inline: var(--space-2);
@@ -307,20 +260,6 @@ button.shop-grid[aria-expanded="true"]::after {
     flex-basis: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
-  }
-  button.shop-grid {
-    grid-template-columns: 1fr 1fr 1em;
-  }
-  button.shop-grid span:nth-child(3) {
-    grid-column: 1;
-    grid-row: 3;
-  }
-  button.shop-grid .shop-status {
-    grid-column: 2;
-  }
-  button.shop-grid::after {
-    grid-column: 3;
-    grid-row: 1/4;
   }
   .shop-actions > select:only-of-type {
     margin-left: 0;

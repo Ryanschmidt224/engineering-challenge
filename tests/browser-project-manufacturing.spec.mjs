@@ -44,7 +44,7 @@ async function setup(page, context, request) {
     details: { name: "Stock bearing", fields: { supply: "purchased" } },
   });
   // Preserve the one-off build workflow for projects saved before work orders.
-  async function singleBuild() {
+  async function singleBuild(...titles) {
     const result = await context.request.patch(
       base + "/items/" + made.itemId + "/manufacturing",
       {
@@ -53,7 +53,17 @@ async function setup(page, context, request) {
           operationId: crypto.randomUUID(),
           expectedRevision: purchased.revision,
           occurrenceId: made.occurrenceId,
-          plan: { operations: [], builds: [], quantity: null, rate: null },
+          plan: {
+            operations: titles.map((title) => ({
+              id: crypto.randomUUID(),
+              title,
+              source: "in-house",
+              details: [],
+            })),
+            builds: [],
+            quantity: null,
+            rate: null,
+          },
         },
       },
     );
@@ -109,23 +119,22 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1080 });
   const f = await setup(page, context, request);
-  await f.singleBuild();
+  await f.singleBuild("Mill", "Heat treat");
   await f.show(f.purchased);
   await expect(page.locator(".project-part-title")).toHaveText("Stock bearing");
   const view = page.locator('[data-section="manufacturing"]');
   await expect(view).toHaveCount(0);
   await f.show(f.made);
   await view.locator(":scope > summary").click();
-  const add = view.getByRole("button", { name: "Add operation", exact: true });
+  await expect(button(view, "Add operation")).toBeHidden();
   const rows = view.locator(".mfg-operation[data-mfg-operation]");
   const fill = async (scope, label, value) => {
     const input = scope.getByLabel(label, { exact: true });
     await input.fill(value);
     await input.blur();
   };
-  await add.click();
   const mill = workbook(view);
-  await pick(view, "Mill");
+  await button(view, "Operation 1, Mill").click();
   await addName(page, mill, "Ryan");
   await expect(mill.locator(".mfg-task")).toHaveText("Ready");
   await expect(mill.locator(".mfg-task")).toHaveAttribute(
@@ -225,9 +234,8 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
   expect((await f.plan()).operations[0].details).toHaveLength(6);
   await expect(rows.first().locator(".mfg-entry")).toHaveCount(0);
 
-  await add.click();
   const outside = workbook(view);
-  await pick(view, "Heat treat");
+  await button(view, "Operation 2, Heat treat").click();
   const buyer = outside.getByRole("combobox", {
     name: "Assigned to",
     exact: true,
@@ -493,7 +501,7 @@ test("typed suggestions preserve assignments and follow renames and confirmed tr
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const f = await setup(page, context, request);
-  await f.singleBuild();
+  await f.singleBuild("Inspect");
   const directory = async () => (await context.request.get("/api/team")).json();
   const change = async (action, data) => {
     const result = await context.request.post("/api/team", {
@@ -512,8 +520,7 @@ test("typed suggestions preserve assignments and follow renames and confirmed tr
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');
   await view.locator(":scope > summary").click();
-  await view.getByRole("button", { name: "Add operation" }).click();
-  await pick(view, "Inspect");
+  await button(view, "Operation 1, Inspect").click();
   const input = view.getByRole("combobox", { name: "Assigned to" });
   const status = view.locator(".mfg-task");
   await expect(status).toHaveText("Needs assignee");
@@ -757,7 +764,7 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
   request,
 }, testInfo) => {
   const f = await setup(page, context, request);
-  await f.singleBuild();
+  await f.singleBuild("Mill", "Heat treat", "Inspect");
   await page.setViewportSize({ width: 1440, height: 1000 });
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]'),
@@ -789,8 +796,7 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
     [1, "Heat treat", "Wes"],
     [2, "Inspect", "Wyatt"],
   ]) {
-    await button(view, "Add operation").click();
-    await pick(view, title);
+    await chain.nth(i).click();
     await sheet.getByLabel("Assigned to", { exact: true }).fill(person[0]);
     await sheet.getByRole("option", { name: person, exact: true }).click();
     if (i === 1) await addName(page, sheet, "Valley Heat Treat", true);
@@ -951,7 +957,7 @@ test("A single build switches to a reusable setup without duplicating tasks or l
   context,
 }) => {
   const f = await setup(page, context, request);
-  await f.singleBuild();
+  await f.singleBuild("Inspect");
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');
   const reveal = async () => {
@@ -959,8 +965,11 @@ test("A single build switches to a reusable setup without duplicating tasks or l
       await view.locator(":scope > summary").click();
   };
   await reveal();
-  await button(view, "Add operation").click();
-  await pick(view, "Inspect");
+  await expect(button(view, "Add operation")).toBeHidden();
+  await button(view, "Operation 1, Inspect").click();
+  await button(view, "Inspect options").click();
+  await expect(button(view, "Duplicate")).toHaveCount(0);
+  await button(view, "Close options").click();
   const sheet = workbook(view);
   const person = sheet.getByRole("combobox", { name: "Assigned to" });
   await person.fill("R");
@@ -978,7 +987,7 @@ test("A single build switches to a reusable setup without duplicating tasks or l
   await expect.poll(async () => (await f.plan()).workOrders).toBe(true);
   await page.reload();
   await reveal();
-  await expect(button(view, "New work order")).toBeVisible();
+  await expect(button(view, "Create work order from part")).toBeVisible();
   const history = view
     .locator("summary")
     .filter({ hasText: "Production history" });
@@ -989,21 +998,60 @@ test("A single build switches to a reusable setup without duplicating tasks or l
   expect(current.previousRun[0].progress.stage).toBe("completed");
 });
 
+test("A finished legacy build can repeat as a work order without a separate conversion or a write on read", async ({
+  page,
+  context,
+  request,
+}) => {
+  const f = await setup(page, context, request);
+  await f.singleBuild("Inspect");
+  await f.show(f.made);
+  const view = page.locator('[data-section="manufacturing"]');
+  await view.locator(":scope > summary").click();
+  await button(view, "Operation 1, Inspect").click();
+  const sheet = workbook(view);
+  await sheet.getByLabel("Assigned to", { exact: true }).fill("R");
+  await sheet.getByRole("option", { name: "Ryan", exact: true }).click();
+  await saved(view);
+  await button(sheet, "Complete").click();
+  await expect(sheet.locator(".mfg-sheet")).toBeHidden();
+  const before = await f.plan();
+  await page.reload();
+  await button(page, "Create work order").click();
+  await expect(button(view, "Use work orders")).toHaveCount(0);
+  await expect(button(view, "Add operation")).toBeVisible();
+  expect(await f.plan()).toEqual(before);
+  await button(view, "Release work order").click();
+  const order = page.locator(".shop-workspace .wo-dialog-host");
+  await expect(order).toContainText("WO-1001");
+  await button(order, "Close").click();
+  await expect(button(view, "Open WO-1001")).toBeVisible();
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("project")).toBe(f.id);
+  expect(params.get("item")).toBe(f.made.itemId);
+  expect(params.get("occurrence")).toBe(f.made.occurrenceId);
+  expect(params.get("show")).toBe("manufacturing");
+  expect(params.has("workOrder")).toBe(false);
+  const after = await f.plan();
+  expect(after.workOrders).toBe(true);
+  expect(after.operations[0].progress).toBeUndefined();
+  expect(after.previousRun[0].progress).toEqual(before.operations[0].progress);
+});
+
 test("Assigned to switches between a person and a department. OSV accepts one-off names without changing either list", async ({
   page,
   context,
   request,
 }, info) => {
   const f = await setup(page, context, request);
-  await f.singleBuild();
+  await f.singleBuild("Mill");
   const directory = async () => (await context.request.get("/api/team")).json();
   const initial = await directory();
   await f.show(f.made);
   const view = page.locator('[data-section="manufacturing"]');
   const sheet = workbook(view);
   await view.locator(":scope > summary").click();
-  await button(view, "Add operation").click();
-  await pick(view, "Mill");
+  await button(view, "Operation 1, Mill").click();
   const assign = sheet.getByRole("combobox", { name: "Assigned to" });
   const operation = async () => (await f.plan()).operations[0];
   await expect(sheet.getByLabel("Department", { exact: true })).toHaveCount(0);
@@ -1058,19 +1106,20 @@ for (const mode of ["Single build", "Reusable setup"]) {
     async ({ page, context, request }) => {
       const f = await setup(page, context, request);
       const single = mode === "Single build";
-      if (single) await f.singleBuild();
+      const original = ["Saw", "Mill", "Inspect"];
+      if (single) await f.singleBuild(...original);
       await f.show(f.made);
       const view = page.locator('[data-section="manufacturing"]');
       const sheet = workbook(view);
       const rows = sheet.locator(".mfg-chain-row .mfg-reveal");
       const titles = rows.locator(".mfg-overview > span:last-child");
-      const original = ["Saw", "Mill", "Inspect"];
       await view.locator(":scope > summary").click();
-      for (const name of original) {
-        await button(view, "Add operation").click();
-        await pick(view, name);
-        await closeBook(view);
-      }
+      if (!single)
+        for (const name of original) {
+          await button(view, "Add operation").click();
+          await pick(view, name);
+          await closeBook(view);
+        }
       await view.getByRole("button", { name: /^Operation \d+, Mill$/ }).click();
       await button(sheet, "Add detail").click();
       await rows.last().press("Alt+ArrowUp");
