@@ -1,6 +1,15 @@
+import {
+  normalizeCustomItem,
+  normalizeOccurrence,
+} from "./project-item-model.js";
+import {
+  definitionFields,
+  detailsFor,
+  placementFields,
+} from "./project-part-fields.js";
 import { catalogOnly } from "./item-directory.js";
 import { increasedQuantity } from "./placement-quantity.js";
-import { projectLabel } from "./project-identity.js";
+import { itemNameKey, projectLabel } from "./project-identity.js";
 import {
   libraryPlacement,
   placementSummary,
@@ -72,6 +81,75 @@ function replaceOptions(row, options) {
   select.value = "";
 }
 
+// The project receives a linked placement. Only a standalone draft that
+// has never been shared can be edited here before its first use.
+async function prepareDefinition(item, client, host) {
+  const state = await client.load(item.projectId, {
+    placementItem: item.itemId,
+  });
+  const original = state.items.find((row) => row.id === item.itemId);
+  if (!original || original.kind !== "part" || original.is_assembly)
+    throw Error("This part changed. Reopen it from Parts.");
+  const details = detailsFor(original);
+  const editable =
+    state.editable &&
+    item.standalone &&
+    !item.uses.length &&
+    !item.release &&
+    !item.importedRelease;
+  const { container, part, purchase } = definitionFields(details, {
+    selection: state.selections?.find((row) => row.id === item.itemId),
+    lockType: true,
+  });
+  host.disabled = !editable;
+  host.replaceChildren(
+    node(
+      "p",
+      editable
+        ? "Changes here save to the original part before it is added to the project."
+        : "Original part details are shown for reference.",
+      "muted",
+    ),
+    container,
+    part,
+    purchase,
+  );
+  let revision = state.project.revision;
+  let before = normalizeCustomItem(details);
+  return {
+    name: before.name,
+    async save(items) {
+      if (!editable) return revision;
+      const next = normalizeCustomItem(details);
+      if (JSON.stringify(before) === JSON.stringify(next)) return revision;
+      if (itemNameKey(next.name) !== itemNameKey(before.name)) {
+        const confirmed = await projectLibraryChoice(
+          items.filter(
+            (row) => row.partId !== item.partId && !catalogOnly(row),
+          ),
+          next.name,
+          { renaming: true },
+        );
+        if (!confirmed) return null;
+      }
+      const saved = await client.write(
+        item.projectId,
+        "/items/" + item.itemId,
+        "PATCH",
+        { details: next, occurrenceId: item.occurrenceId },
+        revision,
+      );
+      // A failed placement can be retried without replaying the part edit.
+      before = next;
+      this.name = next.name;
+      this.changed = true;
+      revision = saved.revision;
+      client.acknowledge(item.projectId);
+      return revision;
+    },
+  };
+}
+
 // Keep the exact revision that supplied the options for this dialog, even
 // if the directory refreshes while it is open.
 export function placementEditor(
@@ -92,7 +170,8 @@ export function placementEditor(
         ? destinations[0].id
         : "",
     parentId = null,
-    quantity = 1,
+    definition,
+    conflict = "",
     desiredUnit = "",
     rows = [],
     mode = "",
@@ -123,20 +202,30 @@ export function placementEditor(
       (value) => selectTarget(rows.find((row) => row.occurrenceId === value)),
       { options: [] },
     ),
-    amount = field(
-      "Quantity",
-      quantity,
-      (value) => {
-        quantity = value;
-        preview();
-      },
-      { type: "number", required: true },
-    ),
-    unitField = field("Unit", "", (value) => {
-      desiredUnit = value;
-    }),
+    form = node("div", "", "ui-editor-fields"),
     total = node("p", "", "item-placement-total"),
+    build = normalizeOccurrence(),
+    {
+      display,
+      quantity: amount,
+      unit: unitField,
+    } = placementFields(build, item),
     unitInput = unitField.querySelector("input");
+  amount.addEventListener("input", preview);
+  amount.querySelector("input").required = true;
+  unitInput.addEventListener("input", () => {
+    desiredUnit = unitInput.value;
+  });
+  function loadDefinition() {
+    definition = null;
+    if (item.kind !== "part" || item.is_assembly || catalogOnly(item)) return;
+    const host = node("fieldset", "Loading part details…", "ui-editor-group");
+    const ready = prepareDefinition(item, client, host).catch((problem) => {
+      host.textContent = problem.message;
+      return { problem };
+    });
+    definition = { host, ready };
+  }
   total.setAttribute("role", "status");
   note.setAttribute("aria-live", "polite");
   amount.querySelector("input").min = "0";
@@ -199,6 +288,11 @@ export function placementEditor(
     target = row || null;
     const pending = rows.length && (!mode || (mode === "increase" && !target));
     const hide = item.kind === "code" || !!pending;
+    if (definition && !hide && !target) {
+      display.querySelector("legend").after(amount, unitField);
+      form.replaceChildren(definition.host, display);
+    } else if (item.kind !== "code")
+      form.replaceChildren(amount, unitField, total);
     amount.hidden = unitField.hidden = hide;
     amount.querySelector("input").disabled = unitInput.disabled = hide;
     amount.querySelector("label").textContent = target
@@ -216,6 +310,7 @@ export function placementEditor(
     preview();
   }
   function preview() {
+    const { quantity } = build;
     total.textContent = "";
     if (!target || quantity === null) return;
     try {
@@ -234,7 +329,9 @@ export function placementEditor(
     const destination = projects.get(projectId);
     if (!destination) throw Error("Choose an available project.");
     if (rows.length && !mode) throw Error("Choose an action.");
-    let result;
+    const { quantity } = build;
+    let result, original;
+    conflict = "";
     if (mode === "increase") {
       if (!target) throw Error("Choose the placement to increase.");
       increasedQuantity(target.quantity, quantity);
@@ -262,6 +359,7 @@ export function placementEditor(
           // The selected numbered item can have its own existing placements.
           // Review those settings before writing to a different identity.
           item = choice;
+          loadDefinition();
           identity.textContent = caption(item);
           const previous = parentId;
           selectProject(projectId);
@@ -278,25 +376,46 @@ export function placementEditor(
       }
       const placement = {
         parentId,
-        build: { quantity, unit: unitInput.value },
+        build: definition
+          ? normalizeOccurrence({ ...build, unit: unitInput.value })
+          : { quantity, unit: unitInput.value },
       };
-      result = await client.write(
-        projectId,
-        catalogOnly(item) ? "/workshop-items" : "/library-items",
-        "POST",
-        catalogOnly(item)
-          ? {
-              ...placement,
-              selection: {
-                familyId: item.familyId,
-                productId: item.productId,
-                expectedFamilyRevision: item.expectedFamilyRevision,
-                expectedProductRevision: item.expectedProductRevision,
+      try {
+        let sourceRevision;
+        if (definition) {
+          original = await definition.ready;
+          if (original.problem) throw original.problem;
+          sourceRevision = await original.save(items);
+          if (!sourceRevision) return null;
+        }
+        result = await client.write(
+          projectId,
+          catalogOnly(item) ? "/workshop-items" : "/library-items",
+          "POST",
+          catalogOnly(item)
+            ? {
+                ...placement,
+                selection: {
+                  familyId: item.familyId,
+                  productId: item.productId,
+                  expectedFamilyRevision: item.expectedFamilyRevision,
+                  expectedProductRevision: item.expectedProductRevision,
+                },
+              }
+            : {
+                ...libraryPlacement(item, placement),
+                ...(definition && { sourceRevision }),
               },
-            }
-          : libraryPlacement(item, placement),
-        destination.revision,
-      );
+          destination.revision,
+        );
+      } catch (problem) {
+        if (original?.changed)
+          problem.message =
+            "The original part was saved. Project placement was not confirmed. " +
+            problem.message;
+        if (problem.status === 409) conflict = problem.message + " ";
+        throw problem;
+      }
     }
     const assembly = parentId
       ? parent.querySelector("select").selectedOptions[0].textContent
@@ -313,7 +432,7 @@ export function placementEditor(
         (parentId ? " per assembly" : "") +
         " in " +
         location
-      : item.name + " added to " + location;
+      : (original?.name || item.name) + " added to " + location;
     return { ...result, projectId, message };
   }
   // A stale write is never retried against a silently changed destination.
@@ -331,25 +450,21 @@ export function placementEditor(
     }
     ({ projects, items } = directory);
     item = fresh;
+    loadDefinition();
     identity.textContent = caption(item);
     replaceOptions(project, projectOptions());
     selectProject("");
-    return "The item or project changed. Choose the project again to review the latest placements.";
+    return (
+      (conflict || "The item or project changed. ") +
+      "Choose the project again to review the latest placements."
+    );
   }
+  loadDefinition();
   selectProject(projectId);
   edit(
     "Add to project",
     "Add to project",
-    [
-      identity,
-      project,
-      parent,
-      path,
-      note,
-      action,
-      existing,
-      ...(item.kind === "code" ? [] : [amount, unitField, total]),
-    ],
+    [identity, project, parent, path, note, action, existing, form],
     save,
     onPlaced,
     review,
