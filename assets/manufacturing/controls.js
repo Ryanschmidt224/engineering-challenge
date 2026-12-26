@@ -1,6 +1,13 @@
 import { node } from "../workshop-ui.js";
 import { readControl } from "../part-page-mode.js";
 
+export function stamp(at) {
+  return new Date(at).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
 export const edit = (control) => {
   control.dataset.pageEdit = "";
   return control;

@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import { workspaceFeatures } from "./workspace-features.js";
 import { savePersonEdit } from "./person-handoff.js";
 import {
@@ -16,15 +17,6 @@ import {
 } from "./team-directory.js";
 
 export { readDirectory };
-
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 
 export async function taskIdentity(request, env) {
   const session = await accountSession(request, env);

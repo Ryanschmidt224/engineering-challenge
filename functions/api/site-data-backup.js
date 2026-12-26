@@ -1,3 +1,4 @@
+import { privateJson as json } from "./http.js";
 import { isAdmin } from "./auth.js";
 import { SITE_BACKUP_PREFIX } from "./site-backup-state.js";
 export const siteBackupExcluded = (key, automatic = false) =>
@@ -210,13 +211,6 @@ export async function* siteBackupLines(env, date = new Date(), options = {}) {
   yield enc.encode(JSON.stringify({ type: "complete", sha256: digest }) + "\n");
 }
 
-const json = (data) =>
-  Response.json(data, {
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 export async function backupPart(request, env, part) {
   let data = {};
   if (request.method === "POST") {

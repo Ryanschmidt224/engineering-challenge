@@ -2,7 +2,7 @@ import { node } from "../workshop-ui.js";
 import { websiteSettings } from "../website-settings-client.js";
 import { cadDrawings } from "../project-cad-drawings.js";
 import { fileLink } from "../project-information.js";
-import { action, edit, field, select } from "./controls.js";
+import { action, edit, field, select, stamp } from "./controls.js";
 import { isVerified, specIssues, specsFor } from "./spec-model.js";
 
 const defaults = (title) => specsFor(title, websiteSettings().operationFields);
@@ -54,13 +54,6 @@ function checkbox(name, change) {
   const text = node("span", name);
   label.append(input, text);
   return { input, label, text };
-}
-
-function stamp(at) {
-  return new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
 }
 
 function drawingTitle({ file, row, latest }) {

@@ -1,3 +1,4 @@
+import { smallButton } from "../ui.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { hiddenAction, routeRequirement } from "./visibility.js";
@@ -14,7 +15,7 @@ import {
 } from "./template-model.js";
 
 const action = (text, key, variant = "quiet", disabled = false) => {
-  const b = window.BSUI.button(text, null, { small: true, variant });
+  const b = smallButton(text, null, variant);
   b.dataset.action = key;
   b.disabled = disabled;
   return b;

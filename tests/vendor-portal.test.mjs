@@ -183,7 +183,9 @@ test("one invitation exposes only its printed order and shared release, even for
   assert.equal(owner.portal.active, true);
   assert.ok(!JSON.stringify(owner).includes(f.token));
   const response = await f.vendor();
-  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
   const view = await ok(response);
   assert.equal(view.order.number, issued.order.number);
   assert.equal(view.order.notes, "Pack pieces individually.");

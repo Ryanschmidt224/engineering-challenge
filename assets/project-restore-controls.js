@@ -1,6 +1,6 @@
+import { button } from "./ui.js";
 import {beginActivity} from "./activity-feedback.js";
 import { node, field } from "./workshop-ui.js";
-const button = (...args) => window.BSUI.button(...args);
 export function projectRestorePicker({ client, notify, onRestored }) {
   const input = node("input");
   input.type = "file";

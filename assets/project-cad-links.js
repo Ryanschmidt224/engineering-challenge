@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { requestResult } from "./request-result.js";
 import {
@@ -29,7 +30,6 @@ import {
 import { dataTable } from "./data-table.js";
 import { projectTree } from "./project-tree-model.js";
 import { flagField, mountAttentionSummary } from "./project-attention.js";
-const button = (...args) => window.BSUI.button(...args);
 const resolvedLink = (link) => ({
   ...cadDetails(link.url),
   ...link,

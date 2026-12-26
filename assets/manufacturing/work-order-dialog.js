@@ -1,63 +1,40 @@
+import { orderSummary } from "./order-summary.js";
+import { member, source, operationPage } from "./order-operation.js";
 import {
   processEditor,
   modified,
   publishProcess,
   instructions,
 } from "./order-process.js";
-import { handoff } from "./order-handoff.js";
 import { orderAutosave } from "./order-autosave.js";
-import { partHref } from "../part-links.js";
 import { materialReadiness, closed as isClosed } from "../work-order-stock.js";
 import {
   revisionDecision,
   decisionForm,
   needsDecision,
 } from "./revision-decision.js";
-import { designLink, designLabel, reviewLink } from "./job-design.js";
+import { reviewLink } from "./job-design.js";
 import { routedTo } from "./departments.js";
-import { assignmentCell } from "./assignment.js";
-import { revisionLetter } from "../project-presentation.js";
 import { beginActivity } from "../activity-feedback.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { orderAction, orderHelp } from "./visibility.js";
-import { fileLink } from "../project-information.js";
 import { node } from "../workshop-ui.js";
-import { action, cell, edit, field } from "./controls.js";
+import { action, edit, field, stamp } from "./controls.js";
 import { operationDetails } from "./details.js";
-import { operationNotes } from "./part-notes.js";
 import { renderRoutePO } from "./route-po.js";
 import { linkedOrder } from "./route-po-model.js";
-import { assemblyFields, assemblyLink, traceLabel } from "./assembly-fields.js";
+import { assemblyFields } from "./assembly-fields.js";
 import { workMaterials } from "./work-materials.js";
 import { setupWindow } from "./traveler.js";
-import { setupInstructions } from "./setup-instructions.js";
-import { icon } from "./icons.js";
-import { operationStatus, resolveEntry } from "./workflow.js";
+import { operationStatus } from "./workflow.js";
 
 const read = (label, handler) => action(label, handler, { read: true });
 const current = (order) =>
   order.operations.find((op) => op.progress?.stage !== "completed");
-const stamp = (at) =>
-  new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
-const member = (team, op) =>
-  resolveEntry(team.people, op.assigneeId, op.assignee);
-const source = (team, op) => resolveEntry(team.vendors, op.vendorId, op.vendor);
 const general = "General";
 const timeCost = "Time & cost";
 const purchase = "Purchase order";
 const materials = "Materials";
-
-function property(parent, label, value) {
-  const row = node("div", "", "mfg-property");
-  row.append(
-    node("span", label),
-    value instanceof Node ? value : node("span", value || "—", "mfg-note-text"),
-  );
-  parent.append(row);
-}
 
 // Render the same photos, linked documents, instructions and fixtures as
 // setup. Never mount the editor's add/remove actions on a released snapshot.
@@ -73,229 +50,6 @@ function details(parent, ctx, order, op) {
     control.remove();
   parent.append(contents);
 }
-function specifications(parent, ctx, specs, order) {
-  if (!specs?.fields.length) return;
-  const fields = specs.fields.filter(
-    (f) => f.seeDrawing || f.value || f.required,
-  );
-  if (!fields.length) return;
-  const files = order.releaseId
-    ? order.releaseFiles
-    : ctx.client.state.files || [];
-  parent.append(node("strong", "Specifications", "wo-subheading"));
-  for (const f of fields) {
-    let value = f.value;
-    if (f.seeDrawing) value = "See Drawing";
-    else if (f.type === "document" && value) {
-      const file = files.find((row) => row.id === value);
-      value = file
-        ? fileLink(
-            order.releaseId ? { projectId: order.releaseProjectId } : ctx,
-            file,
-          )
-        : "Drawing unavailable";
-    } else if (f.type === "checkbox" && value)
-      value = value === "yes" ? "Yes" : "No";
-    property(parent, f.label, value || "Required");
-  }
-  if (specs.verified)
-    property(
-      parent,
-      "Verified at setup",
-      specs.verified.by + " · " + stamp(specs.verified.at),
-    );
-}
-
-// Purchasing changes stay staged until the buyer confirms the vendor.
-function operationPage({
-  page,
-  sheet,
-  ctx,
-  order,
-  op,
-  state,
-  editable,
-  linked,
-  phase,
-  shared,
-  bindNote,
-  advance,
-  blocked,
-  onChange,
-  cancel,
-}) {
-  const outside = op.source === "outside";
-  const locked = !editable || linked || op.progress;
-  const person = member(state.team, op);
-  const vendor = outside && source(state.team, op);
-  const table = node("div", "", "wo-values");
-  if (order.assembly && featureVisibility().inventory) {
-    const link = assemblyLink(order);
-    link.target = "_blank";
-    link.rel = "noopener";
-    property(table, "Assembly", link);
-    if (order.trace) property(table, "Finished", traceLabel(order.trace));
-  }
-  if (op.instructionLevel) {
-    const versions = ["Instructions " + revisionLetter(op.instructionLevel)];
-    if (op.toolingLevel)
-      versions.push("Tooling " + revisionLetter(op.toolingLevel));
-    property(table, "Approved setup", versions.join(" · "));
-  }
-  if (order.originalPart)
-    property(
-      table,
-      "Starting part",
-      order.originalPart.partNumber +
-        " Rev " +
-        revisionLetter(order.originalPart.revision) +
-        " × " +
-        order.quantity +
-        " " +
-        order.unit,
-    );
-  const draft = { ...op };
-  let vendorText;
-  function track() {
-    const changed = {};
-    if (
-      draft.assigneeId !== op.assigneeId ||
-      draft.assignee !== op.assignee ||
-      draft.department !== op.department
-    ) {
-      changed.assigneeId = draft.assigneeId || "";
-      changed.department = draft.department || "";
-    }
-    if (
-      vendorText !== undefined ||
-      draft.vendorId !== op.vendorId ||
-      draft.vendor !== op.vendor
-    ) {
-      changed.vendorId = vendorText === undefined ? draft.vendorId || "" : "";
-      if (!changed.vendorId) changed.vendor = vendorText ?? draft.vendor ?? "";
-    }
-    onChange(changed);
-  }
-  if (page === timeCost) {
-    for (const [key, label] of [
-      ["minutes", "Actual minutes"],
-      ["actualCost", "Actual cost"],
-    ]) {
-      const control =
-        editable && field(label, op[key], null, { kind: "number" });
-      if (control) {
-        control.max = "1000000000";
-        if (key === "actualCost") {
-          control.placeholder = "$";
-          control.step = "0.01";
-        }
-      }
-      const value =
-        op[key] == null
-          ? ""
-          : key === "minutes"
-            ? String(op[key])
-            : "$" + op[key].toFixed(2);
-      if (!control) property(table, label, value || "—");
-      else {
-        const display = cell(label, control, value || "—");
-        bindNote(
-          op.id,
-          { input: control, reading: display.querySelector(".mfg-read-cell") },
-          key,
-        );
-        property(table, label, display);
-      }
-    }
-
-    sheet.append(table);
-    return;
-  }
-  const { team, purchasing } = featureVisibility();
-  const directory = {
-    choices: (kind) => state.team[kind].filter((entry) => !entry.archived),
-    current: (kind, entry) =>
-      kind === "people" ? member(state.team, entry) : source(state.team, entry),
-  };
-  function assign(label, kind, value) {
-    if (locked) return property(table, label, value);
-    const panel = edit(node("div", "", "mfg-picker"));
-    const control = assignmentCell(directory, draft, kind, track, {
-      panel,
-      steps: order.operations,
-      preview:
-        kind === "vendors"
-          ? (text) => {
-              vendorText = text;
-              track();
-            }
-          : undefined,
-    });
-    property(table, label, control);
-    table.append(panel);
-  }
-  if (team && op.id !== current(order)?.id)
-    assign("Assigned to", "people", routedTo(op, person));
-  if (outside) {
-    if (purchasing)
-      assign("Vendor", "vendors", vendor?.name || op.vendor || "Unassigned");
-    const status = node("div", "", "wo-inline");
-    if (linked && !purchasing)
-      status.append(
-        node("span", linked.label === "Received" ? phase.label : "On hold"),
-      );
-    else if (linked)
-      status.append(read(linked.number + " · " + linked.label, linked.open));
-    else {
-      status.append(
-        node(
-          "span",
-          order.cancelledAt && !op.progress ? "Cancelled" : phase.label,
-        ),
-      );
-      if (editable && ["order", "receive"].includes(phase.action)) {
-        const manual = action(
-          phase.action === "order" ? "Mark ordered" : "Mark received",
-          () => advance(phase.action),
-        );
-        manual.disabled = !!blocked;
-        manual.title = blocked;
-        status.append(manual);
-      }
-    }
-    property(table, "Order", status);
-  }
-  table.append(operationNotes(op, { shared, editable, bindNote }));
-  sheet.append(table);
-  if (op.details.length || op.setups?.length)
-    sheet.append(
-      setupInstructions({
-        inline: true,
-        operations: [op],
-        templates: order.templates,
-        scope: "order:" + order.id,
-        projectId: order.releaseProjectId || order.projectId,
-      }),
-    );
-  specifications(sheet, ctx, op.specs, order);
-  for (const event of op.progress?.events || []) {
-    property(
-      sheet,
-      event.stage[0].toUpperCase() + event.stage.slice(1),
-      event.by + " · " + stamp(event.at),
-    );
-  }
-  if (
-    !order.completedAt &&
-    !order.cancelledAt &&
-    !order.revisionHold?.blocked
-  ) {
-    const actions = node("div", "", "wo-inline");
-    actions.append(action("Cancel work order", cancel));
-    sheet.append(actions);
-  }
-}
-
 export function openWorkOrder({
   ctx,
   sharedNotes,
@@ -329,129 +83,39 @@ export function openWorkOrder({
   const { dialog, sheet, pages, footer, notice } = book;
   dialog.setAttribute("role", "region");
   dialog.setAttribute("aria-label", "Work order " + order.number);
-  const header = dialog.querySelector(".mfg-caption"),
-    heading = header.querySelector("strong"),
-    chain = dialog.querySelector(".mfg-chain"),
-    summary = node("div", "", "wo-summary"),
-    facts = node("dl", "", "wo-facts"),
-    operations = node("div", "", "wo-operations");
-  summary.setAttribute("role", "group");
-  summary.setAttribute("aria-label", "Work order details");
+  const summary = orderSummary({
+    dialog,
+    state,
+    order,
+    sharedNotes,
+    photo: ctx.photo,
+    orderStatus,
+    async save(command) {
+      if (
+        !(await flushEdits()) ||
+        !canLeave() ||
+        confirming ||
+        !(await submit(command))
+      )
+        summary.render(state, order, current(order));
+    },
+    async switchOrder(id) {
+      const target = state.workOrders.find((row) => row.id === id);
+      if (target && (await flushEdits()) && canLeave()) selectOrder(target);
+    },
+  });
+  const operations = node("div", "", "wo-operations");
   operations.setAttribute("role", "group");
   operations.setAttribute("aria-label", "Operations");
-  const choices = edit(node("div", "", "mfg-picker"));
-  const panels = node("div", "", "wo-panels");
-  const meta = node("span", "", "wo-meta");
-  heading.after(meta);
-  panels.append(facts, sharedNotes, ctx.photo);
-  summary.append(header, panels, choices);
-  operations.append(node("h3", "Operations"), chain);
-  dialog.append(summary, operations);
-  const caption = [order.partNumber, order.partName]
-    .filter(Boolean)
-    .join(" · ");
-  heading.title = order.number + " · " + caption;
-  function showDetails(active) {
-    facts.replaceChildren();
-    choices.replaceChildren();
-    function fact(label, value) {
-      const group = node("div");
-      const content = node("dd");
-      content.append(value);
-      group.append(node("dt", label), content);
-      facts.append(group);
-    }
-    const part = node("a", order.partNumber || order.partName);
-    part.href = partHref(order, { details: true });
-    fact("Part number", part);
-    fact("Work order", picks.hidden ? order.number : picker);
-    fact("Current operation", active?.title || "—");
-    const readiness = orderStatus(state, order, active);
-    const team = featureVisibility().team;
-    if (active && !isClosed(order)) {
-      const controls = handoff({
-        job: order,
-        op: active,
-        state,
-        panel: choices,
-        team,
-        async save(command) {
-          if (
-            !(await flushEdits()) ||
-            !canLeave() ||
-            confirming ||
-            !(await submit(command))
-          )
-            showDetails(current(order));
-        },
-      });
-      fact("Status", controls.status);
-      if (team) fact("Assigned to", controls.assigned);
-    } else fact("Status", readiness);
-    fact("Qty", order.quantity + " " + order.unit);
-    meta.replaceChildren(
-      "Revision ",
-      order.releaseId ? designLink(order) : designLabel(order),
-      " · Released " + new Date(order.createdAt).toLocaleDateString(),
-      order.completedAt
-        ? " · Accepted " + order.good + " " + order.unit
-        : readiness === "In progress"
-          ? ""
-          : " · " + readiness,
-    );
-    meta.title = stamp(order.createdAt);
-  }
-  const picker = node("select");
-  picker.dataset.pageRead = "";
-  picker.setAttribute("aria-label", "Work order");
-  const picks = node("label", "Work order", "wo-picker");
-  picks.append(picker);
-
-  function options() {
-    const jobs = state.workOrders.filter(
-      (row) =>
-        row.id === workOrderId ||
-        (row.projectId === order.projectId &&
-          row.itemId === order.itemId &&
-          !isClosed(row)),
-    );
-    picks.hidden = jobs.length <= 1;
-    const part = node("a", caption);
-    part.href = partHref(order, { details: true });
-    heading.replaceChildren(order.number + " · ", part);
-    picker.replaceChildren(
-      ...jobs.map((row) => new Option(row.number, row.id)),
-    );
-    picker.value = workOrderId;
-  }
-  picker.onchange = async () => {
-    const target = state.workOrders.find((row) => row.id === picker.value);
-    picker.value = workOrderId;
-    if (target && (await flushEdits()) && canLeave()) selectOrder(target);
-  };
-  options();
-
-  const notes = field("Work order notes", order.notes, null, {
-    kind: "textarea",
-    max: 2000,
-  });
-  notes.rows = 1;
-  notes.id = "wo-notes-" + workOrderId;
-  notes.placeholder = "Add a note for this order only";
-  notes.readOnly = !!isClosed(order);
-  const noteWrap = node("div", "", "mfg-scoped-note"),
-    label = node("label", "Work order notes"),
-    scope = node("small", order.number + " only"),
-    noteCell = cell("Work order notes", notes, order.notes || "—"),
-    savedText = noteCell.querySelector(".mfg-read-cell");
-  label.htmlFor = notes.id;
-  label.prepend(icon("note"));
-  noteWrap.append(label, noteCell, scope);
-  facts.after(noteWrap);
+  operations.append(
+    node("h3", "Operations"),
+    dialog.querySelector(".mfg-chain"),
+  );
+  dialog.append(summary.root, operations);
   const autosave = orderAutosave({
     host: dialog,
-    noteWrap: panels,
-    notes: { input: notes, reading: savedText },
+    noteWrap: summary.panels,
+    notes: summary.notes,
     readOrder: () => order,
     signIn: ctx.signIn,
     async save(patch) {
@@ -463,7 +127,8 @@ export function openWorkOrder({
       if (!saved) throw Error("Refresh to check the latest work order.");
       state = latest;
       order = saved;
-      if (patch.minutes !== undefined) showDetails(current(order));
+      if (patch.minutes !== undefined)
+        summary.render(state, order, current(order));
       return order;
     },
   });
@@ -562,11 +227,7 @@ export function openWorkOrder({
         });
       state = latest;
       order = saved;
-      notes.value = order.notes || "";
-      savedText.textContent = order.notes || "—";
-      savedText.title = order.notes || "";
-      notes.readOnly = !!isClosed(order);
-      options();
+      summary.refresh(state, order);
       if (command?.reopen) {
         selected = command.opId;
         page = general;
@@ -640,7 +301,7 @@ export function openWorkOrder({
     delete dialog.dataset.unsavedPageEdit;
     const ops = order.operations;
     const active = current(order);
-    showDetails(active);
+    summary.render(state, order, active);
     const op = ops.find((step) => step.id === selected) || active || ops[0];
     const closed = !!isClosed(order);
     const phase = operationStatus(ops, op);
@@ -1155,7 +816,8 @@ export function openWorkOrder({
       if (page === general)
         sheet.append(revisionDecision(order, !closed && decide));
       operationPage({
-        page,
+        showCost: page === timeCost,
+        active,
         sheet,
         ctx,
         order,

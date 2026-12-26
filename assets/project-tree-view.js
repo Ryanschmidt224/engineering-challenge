@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { projectAttention } from "./project-attention.js";
 import { beginActivity } from "./activity-feedback.js";
 import { unusedProjectDeleteControl } from "./project-unused-delete.js";
@@ -18,7 +19,6 @@ import {
 } from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
 import { contextMenu } from "./context-menu.js";
-const button = (...args) => window.BSUI.button(...args);
 const nameOrder = new Intl.Collator(undefined, {
   sensitivity: "base",
   numeric: true,

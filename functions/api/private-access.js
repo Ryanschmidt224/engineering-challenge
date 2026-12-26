@@ -1,14 +1,6 @@
+import { privateJson as json } from "./http.js";
 // One owner boundary for every application API.
 import { isAdmin } from "./auth.js";
-
-const json = (body, status) =>
-  Response.json(body, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 
 export async function guardPrivateApi(request, env) {
   const url = new URL(request.url);

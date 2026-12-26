@@ -1,3 +1,4 @@
+import { button } from "./ui.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { controlledDraft } from "./part-release-status.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
@@ -12,7 +13,6 @@ import { reviewItemName } from "./project-library-choice.js";
 import { information } from "./project-information.js";
 import { present } from "./family-model.js";
 import { isWebUrl } from "./family-model.js";
-const button = (...args) => window.BSUI.button(...args);
 export function workshopPartEditor(
   ctx,
   { item = null, parentId = null, initial = {}, onCancel = null } = {},

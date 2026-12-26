@@ -1,15 +1,8 @@
+import { privateJson as json } from "./http.js";
 import { cadMetadata } from "./cad-metadata.js";
 import { handleDirectoryLayout } from "./directory-layout.js";
 import { handleProjectWorkspace } from "./project-workspace-api.js";
 import { accountUser } from "./accounts.js";
-const json = (data, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: {
-      "cache-control": "private, no-store",
-      "x-content-type-options": "nosniff",
-    },
-  });
 export async function handleProjectEngine(request, env, ctx) {
   const owner = await accountUser(request, env);
   if (owner?.role !== "admin")

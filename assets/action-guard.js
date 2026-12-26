@@ -1,5 +1,5 @@
+import { button } from "./ui.js";
 import { activity } from "./activity-feedback.js";
-const button = (...args) => window.BSUI.button(...args);
 export function guardAction(control, container, check) {
   const label = control.textContent;
   const feedback = activity("Checking linked items…"),

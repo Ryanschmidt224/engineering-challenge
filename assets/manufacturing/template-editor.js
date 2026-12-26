@@ -1,3 +1,4 @@
+import { button, section as createSection } from "../ui.js";
 import { batchesAvailable } from "./display.js";
 import { routeRequirement } from "./visibility.js";
 import { getWorkflow } from "../inventory-client.js";
@@ -17,7 +18,7 @@ import { drawTemplates, syncTemplates, suggestions } from "./template-view.js";
 import { bindTemplateDrag } from "./template-drag.js";
 
 export function initTemplates(anchor) {
-  const section = window.BSUI.section({
+  const section = createSection({
     title: "Manufacturing templates",
     role: "manufacturing-templates",
     countLabel: ["template", "templates"],
@@ -81,12 +82,8 @@ export function initTemplates(anchor) {
         : error.message;
       status.append(node("span", text));
       if (!conflict)
-        status.append(
-          window.BSUI.button("Retry", () => store.retry(), { small: true }),
-        );
-      status.append(
-        window.BSUI.button("Reload templates", reload, { small: true }),
-      );
+        status.append(button("Retry", () => store.retry(), { small: true }));
+      status.append(button("Reload templates", reload, { small: true }));
     } else if (problem) {
       const { field, kind, name, template, item, archived } = problem;
       const requirement = routeRequirement(
@@ -120,7 +117,7 @@ export function initTemplates(anchor) {
         (field === "owner" && (ed.preview || ed.opened !== item.id))
       ) {
         status.append(
-          window.BSUI.button(
+          button(
             "Show field",
             () => {
               select(template);
@@ -134,7 +131,7 @@ export function initTemplates(anchor) {
       }
       if (!archived)
         status.append(
-          window.BSUI.button(
+          button(
             "Add “" + name + "” to " + display,
             () => addName(kind, name),
             { small: true },
@@ -175,7 +172,7 @@ export function initTemplates(anchor) {
     } catch (e) {
       status.replaceChildren(
         node("span", e.message),
-        window.BSUI.button("Try again", reload, { small: true }),
+        button("Try again", reload, { small: true }),
       );
     } finally {
       finish();
