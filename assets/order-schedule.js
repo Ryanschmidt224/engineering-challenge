@@ -30,6 +30,7 @@ export function customerCoverage(state, allocations) {
     .filter(
       (order) =>
         order.source === "customer" &&
+        !order.serviceOnly &&
         units(order.quantity) >
           units(order.fulfilled) +
             units(order.cancelled) +

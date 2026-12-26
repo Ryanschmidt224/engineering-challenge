@@ -1,0 +1,95 @@
+import { finishDate, forecast } from "./quote-model.js";
+import { priceQuote } from "./sales-model.js";
+import { units, scale } from "./work-order-stock.js";
+
+const remaining = (total, used) => (units(total) - units(used)) / scale;
+
+function carryForward(balances, row, lineNumber) {
+  const { item, used, arrivals, lot, short, lotFinish } = row;
+  if (item.job) return;
+  // The first line to need this SKU already covered earlier commitments.
+  // Only untouched stock and the unused end of the receipt queue remain.
+  const next = {
+    available: remaining(item.available, used),
+    backlog: 0,
+    scheduled: item.scheduled,
+  };
+  if (row.scheduled) {
+    next.scheduled = row.scheduled.slice(arrivals.length);
+    const last = arrivals.at(-1);
+    if (last && units(last.quantity) > units(last.used)) {
+      // Splitting an inbound batch doesn't shorten the actual work order.
+      // Keep its original completion day, even when only one piece remains.
+      next.scheduled.unshift({
+        ...last,
+        quantity: remaining(last.quantity, last.used),
+      });
+    }
+  }
+  // A pack or minimum lot is proposed only after all receipts are used.
+  // Its excess can serve another line on the lot date, never as stock now.
+  if (units(lot) > units(short))
+    next.scheduled = [
+      {
+        number: "Surplus from line " + lineNumber,
+        quantity: remaining(lot, short),
+        day: lotFinish,
+        reason: lotFinish === null ? "Lot date unconfirmed" : "",
+      },
+    ];
+  balances.set(item.key, next);
+}
+
+function serviceEstimate(line, date) {
+  const days =
+    Number.isInteger(line.leadDays) && line.leadDays >= 0
+      ? line.leadDays
+      : null;
+  // Standalone work has no bin, so "ready now" must be explicit. Missing
+  // time stays unconfirmed just like a missing operation on a physical part.
+  const result = {
+    days,
+    date: finishDate(date, days),
+    top: { used: 0, lot: 0 },
+    fees: 0,
+    unpriced: 0,
+  };
+  return { result, price: priceQuote(line, 0), choices: [] };
+}
+
+export function forecastLines(lines, trees, date, compare = false) {
+  const balances = new Map();
+  // Customer orders reserve finished stock before production can claim it
+  // for a BOM. If a customer buys a kit and a spare part in that kit, protect
+  // the spare even when the kit is the first line on the quote.
+  const claims = lines.map((line, i) => {
+    if (line.kind === "service") return;
+    const tree = trees.get(line.stockId);
+    if (!tree) throw Error("Check inventory for line " + (i + 1) + ".");
+    const free = balances.get(tree.key)?.available ?? tree.available ?? 0;
+    const reserved = Math.min(free, line.quantity);
+    balances.set(tree.key, { available: remaining(free, reserved) });
+    return { tree, reserved };
+  });
+  return lines.map((line, i) => {
+    if (line.kind === "service") return serviceEstimate(line, date);
+    const { tree, reserved } = claims[i];
+    const balance = balances.get(tree.key);
+    balance.available = (units(balance.available) + units(reserved)) / scale;
+    function option(priority) {
+      const result = forecast(tree, line.quantity, priority, date, balances);
+      return { priority, result, price: priceQuote(line, result.fees) };
+    }
+    // Compare against the same remaining stock. Only the selected option
+    // can consume inventory or supply a later line with an excess lot.
+    const choices = compare
+      ? ["standard", "p2", "p1", "filler"].map(option)
+      : [];
+    const selected =
+      choices.find((o) => o.priority === line.priority) ??
+      option(line.priority);
+    for (const row of selected.result.list)
+      carryForward(balances, row, line.lineNo ?? i + 1);
+    return { ...selected, choices };
+  });
+}

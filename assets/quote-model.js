@@ -99,7 +99,7 @@ function incoming(item, today) {
 // First collect every parent of a shared part. Net that part once, then
 // multiply its own inputs by the lot we really have to produce. Walking one
 // branch to completion at a time could allocate the same seven screws twice.
-function demand(root, quantity, today) {
+function demand(root, quantity, today, balances) {
   const index = new Map(),
     list = [],
     visiting = new Set();
@@ -109,7 +109,11 @@ function demand(root, quantity, today) {
     if (index.has(item.key)) return index.get(item.key);
     visiting.add(item.key);
     const row = {
-      item,
+      // A multi-line estimate carries only remaining supply forward. Keep
+      // each line's own revision, routing and BOM intact.
+      item: balances?.has(item.key)
+        ? { ...item, ...balances.get(item.key) }
+        : item,
       need: 0,
       uses: [],
       inputs: [],
@@ -117,6 +121,8 @@ function demand(root, quantity, today) {
       steps: [],
       problem: "",
     };
+    if (item.available > row.item.available)
+      row.otherLines = rounded(item.available - row.item.available);
     index.set(item.key, row);
     for (const { item: child, per } of item.children) {
       const target = visit(child);
@@ -134,7 +140,9 @@ function demand(root, quantity, today) {
     const job = !!item.job;
     row.used = job ? 0 : Math.min(need, item.available || 0);
     let gap = rounded(need - row.used + (job ? 0 : item.backlog || 0));
-    for (const receipt of !job && gap > 0 ? incoming(item, today) : []) {
+    if (!job && gap > 0)
+      row.scheduled = item.scheduled ?? incoming(item, today);
+    for (const receipt of row.scheduled || []) {
       if (gap <= 0) break;
       const used = Math.min(gap, receipt.quantity);
       row.arrivals.push({ ...receipt, used });
@@ -158,11 +166,11 @@ function demand(root, quantity, today) {
   return { list: list.filter((row) => row.need > 0), top };
 }
 
-export function forecast(tree, quantity, priority, today) {
+export function forecast(tree, quantity, priority, today, balances) {
   if (tree.job) quantity = tree.qty;
   if (!(quantity > 0 && quantity <= 1e9))
     throw Error("Enter a positive quantity up to one billion.");
-  const { list, top } = demand(tree, quantity, today);
+  const { list, top } = demand(tree, quantity, today, balances);
   let fees = 0,
     unpriced = 0;
   // Move back up from the leaves. Independent inputs can arrive in parallel,
@@ -207,6 +215,7 @@ export function forecast(tree, quantity, priority, today) {
       { qty: lot, day: finish },
     ];
     row.start = start;
+    row.lotFinish = finish;
     row.finish = sources.reduce((day, s) => later(day, s.day), 0);
     // Attribute the stock and each receipt only once. A sibling supplied from
     // stock can start even when another use of that screw is waiting on a PO.

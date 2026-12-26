@@ -45,7 +45,11 @@ export function progressDemand(state, totals, orderId) {
   }
   let prior = 0;
   for (const sale of state.customerOrders) {
-    if (sale.stockId !== order.stockId || sale.sequence >= order.sequence)
+    if (
+      sale.serviceOnly ||
+      sale.stockId !== order.stockId ||
+      sale.sequence >= order.sequence
+    )
       continue;
     prior += Math.max(
       0,
@@ -98,6 +102,31 @@ export async function progressSnapshot(demand, stock, describe, revision) {
     children: [],
     operations: [{ timing: { standard: 0, p1: 0, p2: 0, filler: 0 } }],
   };
+  if (order.serviceOnly) {
+    // Standalone work has a quoted duration but no stock or routing. Show
+    // one operation for the open service balance without a fake material.
+    if (gap > 0)
+      tree.children.push({
+        per: gap,
+        item: {
+          key: "service-" + order.id,
+          name: order.description,
+          unit: order.unit,
+          serviceOnly: true,
+          untracked: true,
+          children: [],
+          operations: [
+            {
+              index: 1,
+              title: order.description,
+              priority: "standard",
+              timing: { standard: order.leadDays },
+            },
+          ],
+        },
+      });
+    return { tree, revision };
+  }
   for (const [job, covered] of work) {
     const data = await describe(job, stock, [], undefined, job);
     // A five-piece lot supplying one piece still runs for five. Its own

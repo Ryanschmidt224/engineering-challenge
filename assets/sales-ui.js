@@ -108,3 +108,26 @@ export function snapshot(stock) {
     { cache: "no-store" },
   );
 }
+
+// Older revisions are immutable single-item records. Treat them as one
+// line for display without migrating or rewriting the signed-off terms.
+export function quoteLines(q) {
+  return (
+    q.lines || [
+      {
+        ...q,
+        lineNo: 1,
+        kind: "custom",
+        approval: q.acceptedAt
+          ? "accepted"
+          : q.stage === "declined"
+            ? "declined"
+            : "pending",
+      },
+    ]
+  );
+}
+export const lineName = (l) =>
+  [l.sku, l.description].filter(Boolean).join(" · ");
+export const totalOf = (lines) =>
+  lines.reduce((sum, l) => sum + l.totalCents, 0);

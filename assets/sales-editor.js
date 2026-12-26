@@ -1,10 +1,9 @@
 import { node } from "./workshop-ui.js";
-import { button } from "./ui.js";
+import { button, smallButton } from "./ui.js";
 import { shopDate } from "./order-schedule.js";
 import { priorityLabels } from "./manufacturing/lead-time.js";
-import { forecast } from "./quote-model.js";
+import { forecastLines } from "./sales-forecast.js";
 import { branch, status } from "./quote-view.js";
-import { priceQuote } from "./sales-model.js";
 import {
   action,
   block,
@@ -29,16 +28,11 @@ const costFields = [
   ["service", "Outside work ($/unit)"],
   ["extra", "Other batch costs ($)"],
 ];
-function delivery(tree, quote, choose, open) {
-  const choices = ["standard", "p2", "p1", "filler"].map((priority) => {
-    const result = forecast(tree, quote.quantity, priority, quote.date);
-    const price = priceQuote(quote, result.fees);
-    return { priority, result, price };
-  });
+function delivery(tree, quote, choose, open, radioName, choices) {
   const { price, result } = choices.find((x) => x.priority === quote.priority);
   const metrics = block(
     "sale-metrics",
-    line("Quote total", dollars(price.totalCents)),
+    line("Line total", dollars(price.totalCents)),
     line("Unit price", dollars(price.unitCents)),
     line("Gross margin", price.actual.toFixed(1) + "%"),
     line("Estimated ready", dateLabel(result.date)),
@@ -70,7 +64,7 @@ function delivery(tree, quote, choose, open) {
   rows.append(
     block(
       "sale-choice sale-columns",
-      ...["Priority", "Lead time", "Ready date", "Rush fee", "Quote total"].map(
+      ...["Priority", "Lead time", "Ready date", "Rush fee", "Line total"].map(
         (t) => node("span", t),
       ),
     ),
@@ -79,7 +73,7 @@ function delivery(tree, quote, choose, open) {
     const option = node("label", "", "sale-choice");
     const input = node("input");
     input.type = "radio";
-    input.name = "priority";
+    input.name = radioName;
     input.value = priority;
     input.setAttribute("aria-label", priorityLabels[priority]);
     input.checked = priority === quote.priority;
@@ -125,13 +119,13 @@ function delivery(tree, quote, choose, open) {
         " on hand · " +
         qty(tree.reserved || 0) +
         " reserved · " +
-        qty(tree.available) +
-        " free",
+        qty(top.item.available) +
+        " available to this line",
     ),
   );
   const explanation =
     result.days === 0
-      ? "Covered by stock"
+      ? status(result)
       : (result.days === null ? "Timing unconfirmed" : "Bottleneck") +
         " · " +
         result.path
@@ -170,7 +164,7 @@ function delivery(tree, quote, choose, open) {
         "The proposed lot includes prior shortages or lot-size rules. Check the batch cost before sending.",
       ),
     );
-  return { view, price };
+  return view;
 }
 
 export function editor(host, ctx, saved) {
@@ -185,24 +179,10 @@ export function editor(host, ctx, saved) {
         numeric: true,
       }),
     );
-  if (!items.length) {
-    host.append(
-      note("Track a part in Inventory before quoting it."),
-      link("Open inventory", "/inventory.html#stock"),
-    );
-    return;
-  }
-  const q = saved
-    ? { ...saved, date }
-    : {
-        date,
-        priority: "standard",
-        quantity: 1,
-        margin: 30,
-        valid: shopDate(expires),
-        stockId: params.get("stock") || (items.length === 1 ? items[0].id : ""),
-        notes: "Prices in USD. Freight and sales tax excluded.",
-      };
+  const q = saved || {
+    valid: shopDate(expires),
+    notes: "Prices in USD. Freight and sales tax excluded.",
+  };
   const form = node("form", "", "sale-editor");
   form.onsubmit = (e) => e.preventDefault();
   const fields = block("sale-grid");
@@ -223,7 +203,235 @@ export function editor(host, ctx, saved) {
     required: true,
     min: date,
   });
+  const terms = node("textarea", "", "ui-control");
+  terms.maxLength = 2000;
+  terms.value = q.notes || "";
+  terms.rows = 4;
+  const termsLabel = node("label", "Included on the customer copy");
+  termsLabel.append(terms);
+  const list = block("sale-result");
+  const totals = block("sale-result");
+  const statusLine = note("A quote does not reserve stock.");
+  const rows = [];
+  function save() {
+    if (!form.checkValidity()) {
+      // A collapsed line can still contain a bad value. Make the first
+      // invalid field reachable before the browser moves focus there.
+      for (const details of form.querySelectorAll("details:has(:invalid)"))
+        details.open = true;
+      form.reportValidity();
+      return;
+    }
+    return {
+      action: "saveQuote",
+      date,
+      quote: {
+        ...(q.id && { id: q.id }),
+        customer: customer.value.trim(),
+        rfq: rfq.value.trim(),
+        requested: requested.value,
+        valid: valid.value,
+        notes: terms.value,
+        lines: rows.map((row) => row.inputs()),
+      },
+    };
+  }
+  const draft = action(ctx, "Save draft", save, false);
+  const preview = action(ctx, "Customer preview", save, true, "preview");
+  const add = button("Add line", () => insert());
+  form.append(
+    block("sale-panel", fields),
+    block("sale-line", node("h3", "Line items"), add),
+    note(
+      "Stock is shared across lines. Finished goods are allocated first, then components in line order.",
+    ),
+    list,
+    totals,
+    group("Customer terms", termsLabel),
+    block(
+      "sale-line sale-footer",
+      statusLine,
+      block("sale-actions", draft, preview),
+    ),
+  );
+  host.append(form);
+
+  // Share snapshots only inside this draft. Concurrent duplicate lines
+  // need the same stock revision and must not trigger duplicate requests.
+  const pending = new Map();
+  const trees = new Map();
+  function load(stockId) {
+    if (!pending.has(stockId)) {
+      pending.set(
+        stockId,
+        snapshot(stockId)
+          .then((data) => {
+            if (data.revision !== ctx.state.revision)
+              throw Error("Inventory changed. Refresh before quoting.");
+            trees.set(stockId, data.tree);
+            return data.tree;
+          })
+          .catch((error) => {
+            pending.delete(stockId);
+            throw error;
+          }),
+      );
+    }
+    return pending.get(stockId);
+  }
+  function dirty() {
+    statusLine.textContent = "Unsaved changes · Preview saves a draft.";
+  }
+  form.oninput = dirty;
+  requested.oninput = update;
+  function update() {
+    const active = rows.filter((row) => row.ready());
+    const lines = active.map((row) => ({
+      ...row.inputs(),
+      lineNo: rows.indexOf(row) + 1,
+    }));
+    const incomplete = active.length !== rows.length;
+    const full = rows.length >= 30;
+    add.disabled = full;
+    draft.disabled = preview.disabled = rows.some((row) => row.waiting());
+    totals.replaceChildren();
+    rows.forEach((row, i) => row.number(i + 1, full, rows.length));
+    try {
+      const estimates = forecastLines(lines, trees, date, true);
+      let sum = 0,
+        cost = 0,
+        ready = date;
+      active.forEach((row, i) => {
+        const { price, result } = estimates[i];
+        sum += price.totalCents;
+        cost += price.costCents;
+        ready =
+          ready && result.date
+            ? result.date > ready
+              ? result.date
+              : ready
+            : "";
+        row.render(estimates[i]);
+      });
+      if (![sum, cost].every(Number.isSafeInteger))
+        throw Error("Split this quote into smaller totals.");
+      if (incomplete) {
+        totals.append(
+          note("Complete each line to confirm the total and stock allocation."),
+        );
+      } else if (rows.length > 1) {
+        totals.append(
+          block(
+            "sale-metrics",
+            line("Quote total", dollars(sum)),
+            line("Gross profit", dollars(sum - cost)),
+            line(
+              "Gross margin",
+              (sum ? ((sum - cost) * 100) / sum : 0).toFixed(1) + "%",
+            ),
+            line("All lines ready", dateLabel(ready)),
+          ),
+        );
+      }
+      if (full)
+        totals.append(note("This quote has reached the 30-line limit."));
+    } catch (error) {
+      // Never leave a stale price visible if a new quantity cannot be priced.
+      for (const row of active) row.clear();
+      totals.append(note(error.message, true));
+      draft.disabled = preview.disabled = true;
+    }
+  }
+  function remove(row) {
+    const index = rows.indexOf(row);
+    if (index < 0 || rows.length === 1) return;
+    rows.splice(index, 1);
+    row.card.remove();
+    const focus = rows[Math.min(index, rows.length - 1)].card;
+    focus.open = true;
+    focus.firstChild.focus();
+    statusLine.replaceChildren(
+      "Removed line " + (index + 1) + ". ",
+      smallButton("Undo", () => {
+        // Restore the actual form controls, including any partly entered
+        // value, and recompute the allocation in the original line order.
+        rows.splice(index, 0, row);
+        list.insertBefore(row.card, list.children[index] || null);
+        row.card.open = true;
+        row.card.firstChild.focus();
+        dirty();
+        update();
+      }),
+    );
+    update();
+  }
+  function insert(source, initial = false) {
+    const copy = source ?? {
+      kind: items.length ? "custom" : "service",
+      stockId:
+        (initial && params.get("stock")) ||
+        (items.length === 1 ? items[0].id : ""),
+      priority: "standard",
+      quantity: 1,
+      margin: 30,
+    };
+    const row = lineEditor({
+      copy,
+      date,
+      items,
+      requested,
+      load,
+      update,
+      insert,
+      remove,
+      dirty,
+    });
+    if (!initial) {
+      for (const item of rows) item.card.open = false;
+      dirty();
+    }
+    row.card.open = !initial || !rows.length;
+    rows.push(row);
+    list.append(row.card);
+    row.start(!source);
+    if (!initial) {
+      row.card.scrollIntoView({ block: "start" });
+      row.kind.focus({ preventScroll: true });
+    }
+  }
+  // Old drafts stored the line alongside the customer fields. Upgrade the
+  // shape on the next explicit save without rewriting historical revisions.
+  for (const item of saved?.lines ?? [saved]) insert(item, true);
+}
+
+function lineEditor({
+  copy,
+  date,
+  items,
+  requested,
+  load,
+  update,
+  insert,
+  remove,
+  dirty,
+}) {
+  const card = group("");
+  card.classList.add("sale-entry");
+  const summary = card.firstChild;
+  const heading = node("strong");
+  const detail = node("span");
+  summary.append(heading, detail);
+  const radioName = "priority-" + crypto.randomUUID();
+  const kind = node("select", "", "ui-control");
+  kind.setAttribute("aria-label", "Line type");
+  kind.add(new Option("Custom part", "custom"));
+  kind.add(new Option("Off the shelf", "stock"));
+  kind.add(new Option("Custom work", "service"));
+  kind.value = copy.kind || "custom";
+  const typeLabel = node("label", "Line type");
+  typeLabel.append(kind);
   const part = node("select", "", "ui-control");
+  part.setAttribute("aria-label", "Part");
   part.required = true;
   part.add(new Option("Choose a stock item…", ""));
   for (const item of items)
@@ -233,111 +441,358 @@ export function editor(host, ctx, saved) {
         item.id,
       ),
     );
-  part.value = q.stockId;
-  const wrap = node("label", "Part");
-  wrap.append(part);
-  const partRow = block("sale-part", wrap);
-  const quantity = field(partRow, "Quantity", q.quantity, {
+  part.value = copy.stockId || "";
+  const partLabel = node("label", "Part");
+  partLabel.append(part);
+  const identity = block("sale-part");
+  const quantity = field(identity, "Quantity", copy.quantity, {
     type: "number",
     required: true,
     max: 1000000,
   });
-  const revision = node("span", "", "sale-note");
-  partRow.append(revision);
-  const costs = block("sale-grid");
-  const rates = {};
-  for (const [key, name] of costFields)
-    rates[key] = field(costs, name, q[key] ?? 0, {
+  const customWork = copy.kind === "service";
+  const description = field(
+    identity,
+    "Description",
+    customWork ? copy.description : "",
+    {
+      required: true,
+      maxLength: 180,
+      placeholder: "e.g. Fixture design",
+    },
+  );
+  const unit = field(
+    identity,
+    "Unit",
+    customWork && copy.unit ? copy.unit : "job",
+    {
+      required: true,
+      maxLength: 20,
+    },
+  );
+  const options = block("sale-grid");
+  const target = field(options, "Line ready by", copy.requested, {
+    type: "date",
+  });
+  const approval = field(options, "Approval group", copy.group, {
+    maxLength: 40,
+    placeholder: "Optional",
+  });
+  function amount(name, value) {
+    return field(options, name, value, {
       type: "number",
-      min: 0,
-      max: key === "margin" ? 90 : 999999,
+      min: 0.01,
+      max: 9999999.99,
       step: "0.01",
       required: true,
     });
+  }
+  const servicePrice = amount(
+    "Unit price ($)",
+    customWork && copy.fixedCents != null ? copy.fixedCents / 100 : "",
+  );
+  const catalog = items.find((item) => item.id === copy.stockId)?.sellCents;
+  const itemPrice = amount(
+    "Unit price ($)",
+    copy.kind === "stock"
+      ? copy.fixedCents / 100
+      : catalog == null
+        ? ""
+        : catalog / 100,
+  );
+  const leadDays = field(
+    options,
+    "Lead time (workdays)",
+    customWork ? copy.leadDays : "",
+    {
+      type: "number",
+      min: 0,
+      max: 3650,
+      required: true,
+    },
+  );
+  const serviceCost = field(
+    options,
+    "Cost for all units ($)",
+    customWork ? (copy.extra ?? 0) : 0,
+    {
+      type: "number",
+      min: 0,
+      max: 999999,
+      step: "0.01",
+      required: true,
+    },
+  );
+  const prices = block("sale-grid");
+  const rates = {};
+  for (const [key, name] of costFields)
+    rates[key] = field(
+      prices,
+      name,
+      key === "margin" && copy.kind !== "custom" && copy.kind
+        ? 30
+        : customWork
+          ? 0
+          : (copy[key] ?? 0),
+      {
+        type: "number",
+        min: 0,
+        max: key === "margin" ? 90 : 999999,
+        step: "0.01",
+        required: true,
+      },
+    );
   const calc = block("sale-calcs");
   const costTitle = node("span");
-  const cost = group(
-    "Cost & margin",
-    costs,
-    calc,
+  const costNote = note("");
+  const cost = group("Cost & margin", prices, calc, costNote);
+  cost.firstChild.append(costTitle);
+  const output = block("sale-result");
+  const pricing = block("sale-result");
+  const explanation = note("");
+  const revision = note("");
+  const targetGroup = block(
+    "sale-grid",
+    target.parentNode,
+    approval.parentNode,
     note(
-      "Check all costs before sending. Route defaults use the longer of labor or machine time at the shop rate. Include bought components and subassemblies under material and parts. Setup applies once and stock is priced at replacement cost. Rush fees pass through at cost. Unit prices round up to the next cent.",
+      "Leave the date blank to use the customer request. Give lines the same approval group if their pricing requires buying them together.",
     ),
   );
-  cost.firstChild.append(costTitle);
-  const terms = node("textarea", "", "ui-control");
-  terms.maxLength = 2000;
-  terms.value = q.notes || "";
-  terms.rows = 4;
-  const termsLabel = node("label", "Included on the customer copy");
-  termsLabel.append(terms);
-  const output = block("sale-result");
-  const statusLine = note("A quote does not reserve stock.");
-  const actions = block("sale-actions");
-  form.append(
-    block("sale-panel", fields, partRow),
-    output,
-    cost,
-    group("Customer terms", termsLabel),
-    block("sale-line sale-footer", statusLine, actions),
+  const duplicate = smallButton("Duplicate", () => insert(inputs()));
+  const drop = smallButton("Remove", () => remove(row));
+  const controls = block(
+    "sale-line",
+    revision,
+    block("sale-actions", duplicate, drop),
   );
-  host.append(form);
+  card.append(
+    controls,
+    identity,
+    options,
+    explanation,
+    targetGroup,
+    output,
+    pricing,
+  );
   let tree,
-    request = 0;
+    request = 0,
+    priority = copy.priority || "standard";
+  const service = () => kind.value === "service";
+  const stock = () => kind.value === "stock";
+  const selected = () => items.find((item) => item.id === part.value);
   function inputs() {
+    const costs = Object.fromEntries(
+      Object.entries(rates).map(([key, input]) => [
+        key,
+        service() ? 0 : input.valueAsNumber,
+      ]),
+    );
+    if (service()) costs.extra = serviceCost.valueAsNumber;
+    if (stock()) costs.margin = 0;
     return {
-      ...(q.id && { id: q.id }),
-      stockId: part.value,
-      customer: customer.value.trim(),
-      rfq: rfq.value.trim(),
-      requested: requested.value,
-      valid: valid.value,
-      date,
+      kind: kind.value,
       quantity: quantity.valueAsNumber,
-      priority: q.priority,
-      notes: terms.value,
-      ...Object.fromEntries(
-        Object.entries(rates).map(([key, el]) => [key, el.valueAsNumber]),
-      ),
+      priority: service() ? "standard" : priority,
+      requested: target.value,
+      group: approval.value.trim(),
+      ...costs,
+      ...(service()
+        ? {
+            description: description.value.trim(),
+            unit: unit.value.trim(),
+            leadDays: leadDays.valueAsNumber,
+          }
+        : { stockId: part.value }),
+      ...(kind.value !== "custom" && {
+        fixedCents: Math.round(
+          (service() ? servicePrice : itemPrice).valueAsNumber * 100,
+        ),
+      }),
     };
   }
-  function save() {
-    if (!tree) return;
-    if (!form.checkValidity()) {
-      if (cost.querySelector(":invalid")) cost.open = true;
-      form.reportValidity();
-      return;
-    }
-    return { action: "saveQuote", date, quote: inputs() };
+  function quantityStep() {
+    const measure = service() ? unit.value : selected()?.unit;
+    quantity.min = quantity.step =
+      measure?.normalize("NFKC").trim().toLowerCase() === "pcs"
+        ? "1"
+        : "0.0001";
   }
-  const draft = action(ctx, "Save draft", save, false);
-  const preview = action(ctx, "Customer preview", save, true, "preview");
-  actions.append(draft, preview);
-  function update() {
-    draft.disabled = preview.disabled = !tree;
+  unit.oninput = quantityStep;
+  function showType() {
+    identity.replaceChildren(
+      typeLabel,
+      service() ? description.parentNode : partLabel,
+      quantity.parentNode,
+      ...(service() ? [unit.parentNode] : []),
+    );
+    options.replaceChildren(
+      ...(service()
+        ? [servicePrice, leadDays, serviceCost]
+        : stock()
+          ? [itemPrice]
+          : []
+      ).map((el) => el.parentNode),
+    );
+    revision.textContent = service()
+      ? "No stock movement"
+      : tree?.partRevision
+        ? "Part rev " + tree.partRevision
+        : "";
+    quantityStep();
+    explanation.textContent = service()
+      ? "Enter the total lead time for this work. Add any parts needed as separate lines."
+      : stock()
+        ? "Adjusting the selling price only affects this line. Rush fees reduce profit at a fixed price."
+        : "Price a tracked part from its materials, work and target margin.";
+    rates.margin.disabled = stock();
+    prices.replaceChildren(
+      ...Object.values(rates)
+        .filter((input) => !input.disabled)
+        .map((input) => input.parentNode),
+    );
+    costNote.textContent = stock()
+      ? "Check replacement costs before sending. Changing costs here updates the margin and leaves the unit price fixed."
+      : "Check costs before sending. Route defaults use the longer of labor or machine time at the shop rate. Include bought components and subassemblies under material and parts. Setup applies once. Rush fees pass through at cost. Unit prices round up to the next cent.";
+    pricing.replaceChildren(...(service() || !tree ? [] : [cost]));
+  }
+  let loading = false,
+    error;
+  async function checkPart(reset) {
+    const ticket = ++request;
+    tree = null;
+    error = null;
+    const item = selected();
+    loading = !!item;
+    if (reset) {
+      priority = "standard";
+      itemPrice.value = item?.sellCents == null ? "" : item.sellCents / 100;
+    }
+    showType();
+    update();
+    if (!item) return;
+    try {
+      const next = await load(item.id);
+      // A slow response for the previous selection must never overwrite
+      // costs typed for a newer part or a copied line.
+      if (ticket !== request) return;
+      tree = next;
+      if (reset) {
+        for (const [key, value] of Object.entries(tree.costDefaults || {}))
+          if (rates[key]) rates[key].value = value;
+        cost.open = !stock();
+      }
+    } catch (e) {
+      if (ticket === request)
+        error = { message: e.message, retry: () => checkPart(reset) };
+    } finally {
+      if (ticket === request) {
+        loading = false;
+        if (!service()) {
+          showType();
+          if (card.isConnected) update();
+        }
+      }
+    }
+  }
+  const waiting = () => !service() && !tree;
+  function ready() {
+    return (
+      !waiting() &&
+      quantity.validity.valid &&
+      !options.querySelector(":invalid") &&
+      !pricing.querySelector(":invalid")
+    );
+  }
+  let deferred;
+  card.ontoggle = () => {
+    if (card.open && deferred) render(deferred);
+  };
+  function clear() {
+    deferred = null;
+    detail.textContent = "";
+    output.replaceChildren();
     costTitle.textContent = "";
     calc.replaceChildren();
-    if (!tree) return;
-    const open = output.querySelector("details")?.open;
-    output.replaceChildren();
-    if (!quantity.validity.valid || cost.querySelector(":invalid")) {
+  }
+  function number(index, full, size) {
+    const name = service()
+      ? description.value.trim()
+      : selected()?.sku || selected()?.name;
+    heading.textContent =
+      "Line " + index + " · " + (name || kind.selectedOptions[0].text);
+    duplicate.disabled = full || !ready();
+    drop.disabled = size === 1;
+    if (ready()) return;
+    clear();
+    if (waiting()) {
+      if (error)
+        output.append(note(error.message, true), button("Retry", error.retry));
+      else if (loading)
+        output.append(note("Checking stock, incoming work and lead times…"));
+      else if (!items.length)
+        output.append(
+          note("Track a part in Inventory or choose Custom work."),
+          link("Open inventory", "/inventory.html#stock"),
+        );
+      else output.append(note("Choose an active stock item to continue."));
+    } else {
       output.append(
         note(
-          "Check quantity and pricing fields to refresh this estimate.",
-          true,
+          "Complete the quantity, pricing and lead time to see the estimate.",
         ),
       );
+    }
+  }
+  function render(estimate) {
+    const { price, result, choices } = estimate;
+    const open = output.querySelector("details")?.open;
+    if (card.open) clear();
+    const input = inputs();
+    const due = target.value || requested.value;
+    detail.textContent =
+      " × " +
+      qty(input.quantity) +
+      " · " +
+      dollars(price.totalCents) +
+      " · " +
+      duration(result.days) +
+      " · " +
+      dateLabel(result.date) +
+      (input.group ? " · Group " + input.group : "");
+    // Closed lines still contribute to the shared forecast, but rebuilding
+    // every hidden component tree on each keystroke can stall large quotes.
+    if (!card.open) {
+      deferred = estimate;
       return;
     }
-    function select(p) {
-      q.priority = p;
-      statusLine.textContent = "Unsaved changes · Preview saves a draft.";
-      update();
-      output.querySelector("input:checked")?.focus({ preventScroll: true });
-    }
-    try {
-      const { view, price } = delivery(tree, inputs(), select, open);
-      output.append(view);
+    if (service()) {
+      output.append(
+        block(
+          "sale-metrics",
+          line("Line total", dollars(price.totalCents)),
+          line("Gross profit", dollars(price.profitCents)),
+          line("Lead time", duration(result.days)),
+          line("Estimated ready", dateLabel(result.date)),
+        ),
+      );
+    } else {
+      function choose(value) {
+        priority = value;
+        dirty();
+        update();
+        output.querySelector("input:checked")?.focus({ preventScroll: true });
+      }
+      output.append(
+        delivery(
+          tree,
+          { ...input, date, requested: due },
+          choose,
+          open,
+          radioName,
+          choices,
+        ),
+      );
       costTitle.textContent =
         " · " +
         dollars(price.costCents) +
@@ -349,64 +804,51 @@ export function editor(host, ctx, saved) {
         line("Estimated cost", dollars(price.costCents)),
         line("Gross profit", dollars(price.profitCents)),
       );
-      if (price.totalCents === 0)
-        output.append(
-          note("Enter costs under Cost & margin to set a selling price.", true),
-        );
-    } catch (e) {
-      output.append(note(e.message, true));
-      draft.disabled = preview.disabled = true;
     }
+    if (due && result.date > due)
+      output.append(
+        note("Ready after the requested date of " + dateLabel(due) + ".", true),
+      );
+    if (!price.totalCents)
+      output.append(
+        note(
+          kind.value === "custom"
+            ? "Enter costs under Cost & margin to set a selling price."
+            : "Enter a quantity and unit price worth at least one cent.",
+          true,
+        ),
+      );
+    if (price.profitCents < 0)
+      output.append(note("The selling price is below estimated cost.", true));
   }
-  async function load(reset) {
-    // Ignore an old response if the estimator chose another part meanwhile.
-    const ticket = ++request;
-    tree = null;
-    draft.disabled = preview.disabled = true;
-    revision.textContent = "";
-    output.replaceChildren();
-    const item = items.find((i) => i.id === part.value);
-    if (!item) {
-      if (saved && !part.value)
-        output.append(note("Choose an active stock item to continue.", true));
-      return;
-    }
-    quantity.min = quantity.step =
-      item.unit.trim().toLowerCase() === "pcs" ? "1" : "0.0001";
-    output.append(note("Checking stock, incoming work and lead times…"));
-    try {
-      const data = await snapshot(part.value);
-      if (ticket !== request || !host.isConnected) return;
-      if (data.revision !== ctx.state.revision)
-        throw Error("Inventory changed. Refresh before quoting.");
-      tree = data.tree;
-      revision.textContent = tree.partRevision
-        ? "Part rev " + tree.partRevision
-        : "";
-      if (reset) {
-        q.priority = "standard";
-        for (const [k, v] of Object.entries(tree.costDefaults || {}))
-          if (rates[k]) rates[k].value = v;
-        cost.open = true;
-      }
-      update();
-    } catch (error) {
-      if (ticket === request)
-        output.replaceChildren(
-          note(error.message, true),
-          button("Retry", () => load(reset)),
-        );
-    }
-  }
-  form.oninput = (e) => {
-    statusLine.textContent = "Unsaved changes · Preview saves a draft.";
+  kind.onchange = () => {
+    if (!service() && !tree && !loading) return checkPart(true);
+    showType();
+    update();
+  };
+  part.onchange = () => checkPart(true);
+  card.oninput = (event) => {
     if (
-      e.target === quantity ||
-      e.target === requested ||
-      cost.contains(e.target)
+      event.target !== kind &&
+      event.target !== part &&
+      event.target.type !== "radio"
     )
       update();
   };
-  part.onchange = () => load(true);
-  void load(!saved);
+  const row = {
+    card,
+    kind,
+    inputs,
+    ready,
+    waiting,
+    number,
+    render,
+    clear,
+    start(reset) {
+      if (!service()) return checkPart(reset);
+      showType();
+      update();
+    },
+  };
+  return row;
 }

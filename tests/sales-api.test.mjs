@@ -5,142 +5,11 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { siteBackupLines } from "../functions/api/site-data-backup.js";
 import assert from "node:assert/strict";
-import worker from "../worker.js";
 import { loadInventory } from "../functions/api/inventory-store.js";
-import { initializeProjectEngine } from "../functions/api/project-engine-migrations.js";
 import { requireInventoryAction } from "../functions/api/inventory-features.js";
 import { finishDate } from "../assets/quote-model.js";
 import { TestD1 } from "./helpers/d1.mjs";
-import { TestR2 } from "./helpers/r2.mjs";
-import { provisionTestAccount } from "./helpers/accounts.mjs";
-
-const origin = "https://sales.example.test";
-const today = new Date().toISOString().slice(0, 10);
-const dueDate = finishDate(today, 14);
-const valid = finishDate(today, 30);
-async function fixture(t, item = {}) {
-  const db = new TestD1();
-  t.after(() => db.close());
-  const env = {
-    WORKSHOP_DB: db,
-    PHOTOS: new TestR2(),
-    admin_password: "synthetic-sales-secret",
-  };
-  const req = (path, cookie, body, method) =>
-    new Request(origin + path, {
-      method: method ?? (body ? "POST" : "GET"),
-      headers: { origin, cookie, "content-type": "application/json" },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-  const owner = (
-    await provisionTestAccount(
-      req("/api/accounts", "", {
-        action: "register",
-        email: "owner@sales.test",
-        password: "synthetic-sales-password",
-      }),
-      env,
-      { role: "admin" },
-    )
-  ).headers
-    .get("set-cookie")
-    .split(";")[0];
-  await initializeProjectEngine(db);
-  let state;
-  const api = async (body, status = 200, cookie = owner, query = "") => {
-    const response = await worker.fetch(
-      req("/api/inventory" + query, cookie, body),
-      env,
-    );
-    const result = await response.json();
-    assert.equal(
-      response.status,
-      status,
-      (body?.action || "GET") + ": " + (result.error || "unexpected success"),
-    );
-    if (status === 200 && !query) state = result;
-    return result;
-  };
-  const pack = (data) => ({
-    ...data,
-    operationId: crypto.randomUUID(),
-    expectedRevision: state.revision,
-  });
-  const write = (data, status) => api(pack(data), status);
-  await api();
-  const { itemId: stockId } = await write({
-    action: "saveItem",
-    item: {
-      sku: "A1",
-      name: "Slide",
-      unit: "pcs",
-      initialQuantity: 3,
-      leadDays: 5,
-      ...item,
-    },
-  });
-  const { owner_id: ownerId } = db.sqlite
-    .prepare("SELECT owner_id FROM inventory_heads")
-    .get();
-  const quote = {
-    customer: "Test customer",
-    rfq: "RFQ 33",
-    stockId,
-    quantity: 4,
-    priority: "p2",
-    requested: dueDate,
-    valid,
-    material: 138,
-    setup: 90,
-    cycle: 60,
-    rate: 96,
-    service: 24,
-    extra: 0,
-    margin: 30,
-    notes: "Delivery by pickup.",
-  };
-  const draft = (delta = {}, status = 200) =>
-    write(
-      { action: "saveQuote", date: today, quote: { ...quote, ...delta } },
-      status,
-    );
-  const approve = async (quoteId) => {
-    await write({ action: "sendQuote", quoteId, date: today });
-    return write({
-      action: "acceptQuote",
-      quoteId,
-      date: today,
-      reference: "PO-84",
-    });
-  };
-  return {
-    db,
-    env,
-    api,
-    write,
-    pack,
-    quote,
-    ownerId,
-    draft,
-    approve,
-    stockId,
-    read: () => state,
-    call: async (path, body, method) => {
-      const response = await worker.fetch(
-        req(
-          path,
-          owner,
-          body && { operationId: crypto.randomUUID(), ...body },
-          method,
-        ),
-        env,
-      );
-      const result = await response.json();
-      assert.equal(response.status, 200, path + " " + result.error);
-      return result;
-    },
-  };
-}
+import { fixture, today, dueDate } from "./helpers/sales.mjs";
 
 test("quote revisions are priced by the server, owner-only and independent of inventory demand", async (t) => {
   const { api, draft, ownerId, db, write, pack, stockId, read } =
@@ -667,4 +536,448 @@ test("only confirmation can trigger supplier drafts and retries never duplicate 
   assert.equal(placed.orders[0].status, "draft");
   assert.equal(placed.orders[0].lines[0].quantity, 4);
   assert.deepEqual((await api(command)).orders, placed.orders);
+});
+
+function stockLine(stockId, extra = {}) {
+  return { kind: "stock", stockId, quantity: 2, fixedCents: 501, ...extra };
+}
+
+const labor = {
+  kind: "service",
+  description: "Engineering review",
+  quantity: 1.005,
+  unit: "hr",
+  fixedCents: 100,
+  leadDays: 2,
+  extra: 0.5,
+};
+
+function lineReview({ lineNo, ready, fromStock }, overrides = {}) {
+  return {
+    lineNo,
+    reviewedReady: ready,
+    reviewedStock: fromStock,
+    dueDate,
+    ...overrides,
+  };
+}
+
+test("a multi-line offer nets repeated stock once and reprices no accepted line", async (t) => {
+  const { draft, stockId, write, pack, api, read, quote } = await fixture(t);
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({
+    lines: [
+      stockLine(stockId, { lineNo: 29, totalCents: 1, approval: "accepted" }),
+      stockLine(stockId, { fixedCents: 721 }),
+      { ...quote, kind: "custom", quantity: 1 },
+      labor,
+    ],
+  });
+  const [a, b, c, d] = q.lines;
+  assert.deepEqual(
+    q.lines.map((l) => l.lineNo),
+    [1, 2, 3, 4],
+  );
+  assert.deepEqual(
+    q.lines.map((l) => l.approval),
+    Array(4).fill("pending"),
+  );
+  assert.deepEqual(
+    q.lines.map((l) => l.fromStock),
+    [2, 1, 0, 0],
+  );
+  assert.deepEqual(
+    q.lines.map((l) => l.days),
+    [0, 5, 5, 2],
+  );
+  assert.equal(q.ready, finishDate(today, 5));
+  assert.equal(a.totalCents, 1002);
+  assert.equal(b.totalCents, 1442);
+  assert.equal(c.totalCents, 57429);
+  assert.equal(d.totalCents, 101);
+  assert.equal(q.totalCents, 1002 + 1442 + 57429 + 101);
+  assert.equal(read().items[0].available, 3);
+  await write({ action: "sendQuote", quoteId });
+  const decide = { action: "acceptQuote", quoteId, reference: "PARTIAL-1" };
+  await write({ ...decide, acceptLines: [0] }, 400);
+  await write({ ...decide, acceptLines: [1, 1] }, 409);
+  await write({ ...decide, acceptLines: [1], declineLines: [1] }, 409);
+  await write({ ...decide, acceptLines: [] }, 409);
+  const response = pack({ ...decide, acceptLines: [2], declineLines: [3] });
+  const accepted = await api(response);
+  assert.deepEqual((await api(response)).quotes, accepted.quotes);
+  assert.deepEqual(accepted.customerOrders, []);
+  assert.equal(accepted.items[0].available, 3);
+  const selected = accepted.quotes[0].lines;
+  assert.deepEqual(
+    selected.map((l) => l.approval),
+    ["pending", "accepted", "declined", "pending"],
+  );
+  assert.equal(selected[1].acceptedReady, today);
+  assert.equal(selected[1].acceptedStock, 2);
+  assert.equal(selected[1].ready, b.ready);
+  assert.equal(selected[1].unitCents, b.unitCents);
+  await write({ ...decide, acceptLines: [3] }, 409);
+  await write({ ...decide, declineLines: [2] }, 409);
+  const manual = {
+    action: "recordCustomerOrder",
+    name: quote.customer,
+    source: "customer",
+    reference: "PARTIAL-1",
+    quantity: 1,
+    stockId,
+    dueDate,
+    quoteId,
+  };
+  await write(manual, 409);
+  const convert = { action: "convertQuote", quoteId };
+  await write({ ...convert, lines: [lineReview(b)] }, 409);
+  await write({ ...convert, lines: [lineReview(a)] }, 409);
+  const order = pack({
+    ...convert,
+    lines: [
+      lineReview(b, { reviewedReady: today, reviewedStock: 2, quantity: 99 }),
+    ],
+  });
+  const confirmed = await api(order);
+  assert.deepEqual((await api(order)).customerOrders, confirmed.customerOrders);
+  assert.equal(confirmed.customerOrders.length, 1);
+  assert.equal(confirmed.customerOrders[0].quoteLineNo, 2);
+  assert.equal(confirmed.customerOrders[0].quantity, 2);
+  assert.equal(confirmed.items[0].available, 1);
+  await write(manual, 409);
+  await write({ action: "reviseQuote", quoteId }, 409);
+  await write({ ...decide, acceptLines: [1, 4] });
+  const later = [
+    lineReview(d),
+    lineReview(a, { reviewedStock: 1, reviewedReady: b.ready }),
+  ];
+  await write({ ...convert, lines: later }, 409);
+  assert.equal((await api()).customerOrders.length, 1);
+  later[1].confirmDelay = true;
+  const second = await write({ ...convert, lines: later });
+  assert.equal(second.customerOrderIds.length, 2);
+  assert.deepEqual(second.stockIds, [stockId]);
+  const [first, next, service] = second.customerOrders;
+  assert.equal(first.quoteLineNo, 2);
+  assert.equal(next.quoteLineNo, 1);
+  assert.equal(service.quoteLineNo, 4);
+  assert.ok(next.scheduleConfirmedAt);
+  assert.ok(service.serviceOnly);
+  assert.equal(next.reference, first.reference);
+  assert.equal(next.quoteId, first.quoteId);
+  assert.equal(second.items[0].available, 0);
+  assert.equal(second.items[0].customerDemand, 4);
+  await write({ ...convert, lines: later }, 409);
+  await write({
+    action: "fulfillCustomerOrder",
+    customerOrderId: first.id,
+    quantity: 2,
+  });
+  await write({
+    action: "fulfillCustomerOrder",
+    customerOrderId: next.id,
+    quantity: 1,
+  });
+  assert.deepEqual(
+    read().invoices.map((i) => [i.quoteLineNo, i.totalCents]),
+    [
+      [2, 1442],
+      [1, 501],
+    ],
+  );
+  assert.equal(read().items[0].onHand, 0);
+});
+
+test("service delivery is billable without a stock record, movement, or manufacturing job", async (t) => {
+  const { draft, stockId, write, api, approve, read, pack } = await fixture(t);
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({ lines: [labor] });
+  await approve(quoteId);
+  const {
+    customerOrderId,
+    customerOrders: [order],
+    items: [item],
+    movements,
+  } = await write({
+    action: "convertQuote",
+    quoteId,
+    lines: [lineReview(q.lines[0])],
+  });
+  assert.equal(order.stockId, "");
+  assert.equal(order.serviceOnly, true);
+  assert.equal(order.description, labor.description);
+  assert.equal(item.id, stockId);
+  assert.equal(item.available, 3);
+  assert.deepEqual(read().workOrders, []);
+  const { tree } = await api(
+    null,
+    200,
+    undefined,
+    "?view=quote&customerOrder=" + customerOrderId,
+  );
+  assert.equal(tree.children[0].item.operations[0].timing.standard, 2);
+  const delivery = { action: "fulfillCustomerOrder", customerOrderId };
+  await write({ ...delivery, quantity: 2 }, 409);
+  const first = pack({ ...delivery, quantity: 0.5 });
+  await api(first);
+  await api(first);
+  const done = await write({ ...delivery, quantity: 0.505 });
+  assert.deepEqual(done.movements, movements);
+  assert.deepEqual(
+    done.invoices.map((i) => i.totalCents),
+    [50, 51],
+  );
+  assert.ok(done.invoices.every((i) => !i.movementId && i.quoteLineNo === 1));
+  assert.deepEqual(
+    done.customerOrders[0].history.map((h) => h.kind),
+    ["deliver", "deliver"],
+  );
+  for (const { id: invoiceId } of done.invoices) {
+    await write({ action: "issueInvoice", invoiceId });
+    await write({ action: "payInvoice", invoiceId });
+  }
+  const closed = await write({
+    action: "closeSale",
+    customerOrderId,
+    actualCostCents: 20,
+  });
+  assert.ok(closed.customerOrders[0].closedAt);
+  assert.equal(closed.items[0].onHand, 3);
+  await write(
+    {
+      action: "recordCustomerOrder",
+      source: "customer",
+      name: "Fake",
+      reference: "Fake",
+      serviceOnly: true,
+      stockId: "",
+      quantity: 1,
+      dueDate,
+    },
+    409,
+  );
+});
+
+test("a pricing group requires a joint decision and revisions retain no approval authority", async (t) => {
+  const { draft, stockId, write, read } = await fixture(t, {
+    initialQuantity: 0,
+  });
+  const lines = [
+    stockLine(stockId, { group: "Setup A" }),
+    { ...labor, group: " setup a " },
+    labor,
+  ];
+  const { quoteId } = await draft({ lines });
+  await write({ action: "sendQuote", quoteId });
+  await write({ action: "shareQuote", quoteId, token: "c".repeat(64) });
+  const decide = { action: "acceptQuote", quoteId, reference: "Order A" };
+  await write({ ...decide, acceptLines: [1] }, 409);
+  await write({ ...decide, acceptLines: [1], declineLines: [2] }, 409);
+  await write({ ...decide, declineLines: [3] });
+  assert.equal(read().quotes[0].stage, "sent");
+  await write({ ...decide, acceptLines: [1, 2] });
+  await write({ action: "archiveItem", itemId: stockId }, 409);
+  const second = await draft({ lines });
+  await write({ action: "sendQuote", quoteId: second.quoteId });
+  await write({ ...decide, quoteId: second.quoteId, acceptLines: [1, 2] }, 409);
+  const declined = await write({
+    ...decide,
+    quoteId: second.quoteId,
+    declineLines: [1, 2, 3],
+  });
+  assert.equal(declined.quotes[1].stage, "declined");
+  const updated = await write({ action: "reviseQuote", quoteId });
+  const q = updated.quotes.at(-1);
+  assert.equal(updated.quotes[0].stage, "superseded");
+  assert.ok(updated.quotes[0].approvalHash);
+  assert.equal(q.approvalHash, undefined);
+  assert.equal(q.reference, undefined);
+  assert.ok(
+    q.lines.every(
+      (l) => l.approval === "pending" && !l.acceptedAt && !l.declinedAt,
+    ),
+  );
+  await write({ action: "archiveItem", itemId: stockId });
+});
+
+test("catalog price is optional, independent of cost, and frozen at save", async (t) => {
+  const { draft, stockId, write, read } = await fixture(t, {
+    unitCents: 125,
+    sellCents: 451,
+  });
+  const item = {
+    id: stockId,
+    name: "Slide",
+    sku: "A1",
+    unit: "pcs",
+    unitCents: 125,
+  };
+  await write({ action: "saveItem", item: { ...item, sellCents: -1 } }, 400);
+  await write({ action: "saveItem", item });
+  assert.equal(read().items[0].sellCents, 451);
+  const line = { kind: "stock", stockId, quantity: 2 };
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({ lines: [line] });
+  assert.equal(q.lines[0].unitCents, 451);
+  assert.equal(q.lines[0].totalCents, 902);
+  await write({ action: "saveItem", item: { ...item, sellCents: 623 } });
+  await write({ action: "sendQuote", quoteId });
+  assert.equal(read().quotes[0].totalCents, 902);
+  await write({ action: "saveItem", item: { ...item, sellCents: null } });
+  assert.equal(read().items[0].sellCents, null);
+  for (const lines of [
+    [],
+    [line],
+    [{ ...line, fixedCents: -20 }],
+    Array(31).fill(labor),
+    [{ ...labor, leadDays: -1 }],
+    [{ ...labor, quantity: 0 }],
+    [{ ...labor, stockId }],
+    [null],
+  ])
+    await draft({ lines }, 400);
+});
+
+test("one receipt confirms every approved stock line and drafts the correct supplier lots once", async (t) => {
+  const { call, api, write, pack, stockId, draft, approve } = await fixture(t);
+  const { ownerPersonId: buyerId, revision } = await call("/api/team");
+  const { addedId: vendorId } = await call("/api/team", {
+    action: "add",
+    kind: "vendors",
+    name: "Supply Test",
+    expectedRevision: revision,
+  });
+  const stock = {
+    unit: "pcs",
+    buyerId,
+    vendorId,
+    purchaseQty: 4,
+    unitCents: 250,
+    leadDays: 5,
+  };
+  await write({
+    action: "saveItem",
+    item: { ...stock, id: stockId, name: "Slide", sku: "A1" },
+  });
+  const { itemId: second } = await write({
+    action: "saveItem",
+    item: { ...stock, name: "Bolt", sku: "B1", initialQuantity: 2 },
+  });
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({
+    lines: [
+      labor,
+      stockLine(stockId),
+      stockLine(second, { quantity: 3 }),
+      stockLine(stockId),
+    ],
+  });
+  const accepted = await approve(quoteId);
+  assert.deepEqual(accepted.orders, []);
+  const command = pack({
+    action: "convertQuote",
+    quoteId,
+    lines: q.lines.map((l) => lineReview(l)),
+  });
+  const placed = await api(command);
+  assert.equal(placed.customerOrders.length, 4);
+  assert.equal(placed.orders.length, 2);
+  assert.equal(placed.draftOrderIds.length, 2);
+  assert.deepEqual(
+    placed.orders.map((o) => [
+      o.status,
+      o.lines[0].stockId,
+      o.lines[0].quantity,
+    ]),
+    [
+      ["draft", stockId, 4],
+      ["draft", second, 4],
+    ],
+  );
+  assert.deepEqual((await api(command)).orders, placed.orders);
+});
+
+test("a declined line no longer locks the stock unit while accepted work stays billable", async (t) => {
+  const { stockId, draft, write } = await fixture(t, { initialQuantity: 0 });
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({ lines: [labor, stockLine(stockId)] });
+  await write({ action: "sendQuote", quoteId });
+  const update = {
+    action: "saveItem",
+    item: { id: stockId, name: "Slide", sku: "A1", unit: "pair" },
+  };
+  await write(update, 409);
+  await write({
+    action: "acceptQuote",
+    quoteId,
+    reference: "Engineering only",
+    acceptLines: [1],
+    declineLines: [2],
+  });
+  await write(update);
+  await write({ action: "archiveItem", itemId: stockId });
+  const order = await write({
+    action: "convertQuote",
+    quoteId,
+    lines: [lineReview(q.lines[0])],
+  });
+  assert.deepEqual(order.stockIds, []);
+  assert.equal(order.customerOrders.length, 1);
+  assert.equal(order.customerOrders[0].serviceOnly, true);
+});
+
+test("expired offers reject pending line approvals without erasing decisions made in time", async (t) => {
+  const { stockId, draft, write, read } = await fixture(t);
+  const {
+    quoteId,
+    quotes: [q],
+  } = await draft({ valid: today, lines: [stockLine(stockId), labor] });
+  const followingDay = new Date(Date.parse(today) + 86400000)
+    .toISOString()
+    .slice(0, 10);
+  await write({ action: "sendQuote", quoteId });
+  await write({
+    action: "acceptQuote",
+    quoteId,
+    reference: "PO 1",
+    acceptLines: [1],
+  });
+  await write(
+    {
+      action: "acceptQuote",
+      quoteId,
+      reference: "PO 2",
+      acceptLines: [2],
+      date: followingDay,
+    },
+    409,
+  );
+  assert.deepEqual(
+    read().quotes[0].lines.map((l) => l.approval),
+    ["accepted", "pending"],
+  );
+  const order = await write({
+    action: "convertQuote",
+    quoteId,
+    date: followingDay,
+    lines: [
+      lineReview(q.lines[0], {
+        reviewedReady: followingDay,
+        confirmDelay: true,
+      }),
+    ],
+  });
+  assert.equal(order.customerOrders.length, 1);
+  assert.equal(order.customerOrders[0].reference, "PO 1");
 });

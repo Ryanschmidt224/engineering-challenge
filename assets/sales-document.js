@@ -3,6 +3,8 @@ import { button } from "./ui.js";
 import { priorityLabels } from "./manufacturing/lead-time.js";
 import {
   dollars,
+  quoteLines,
+  lineName,
   rev,
   qty,
   dateLabel,
@@ -15,6 +17,9 @@ import {
 // Never clone the editor, its hidden cost sections, or the inventory tree.
 export function customerPaper(q, invoice) {
   const paper = node("article", "", "sale-paper");
+  const lines = quoteLines(q);
+  const billed =
+    invoice && lines.find((l) => l.lineNo === (invoice.quoteLineNo || 1));
   const doc = invoice || q;
   const issued = invoice ? invoice.issuedAt || invoice.createdAt : q.date;
   const title = invoice ? "Invoice" : "Quotation";
@@ -28,44 +33,89 @@ export function customerPaper(q, invoice) {
     block("sale-line", node("strong", q.customer), node("strong", reference)),
     line(
       invoice ? "Customer reference" : "Customer RFQ",
-      (invoice ? q.reference : q.rfq) || "—",
+      (invoice ? billed.reference : q.rfq) || "—",
     ),
     line("Date", dateLabel(issued)),
   );
   if (invoice)
     paper.append(
-      line("Quote", rev(q)),
-      line("Shipped", dateLabel(invoice.createdAt)),
+      line(
+        "Quote",
+        rev(q) + (lines.length > 1 ? " · Line " + billed.lineNo : ""),
+      ),
+      line(
+        billed.kind === "service" ? "Delivered" : "Shipped",
+        dateLabel(invoice.createdAt),
+      ),
     );
   else paper.append(line("Valid through", dateLabel(q.valid)));
+  for (const l of invoice ? [billed] : lines) {
+    const amount = invoice || l;
+    const row = block(
+      "sale-document-line",
+      line(
+        (!invoice && lines.length > 1 ? "Line " + l.lineNo + " · " : "") +
+          lineName(l),
+        l.partRevision ? "Part rev " + l.partRevision : "",
+      ),
+      line(
+        qty(amount.quantity) + " " + l.unit + " × " + dollars(amount.unitCents),
+        dollars(amount.totalCents),
+      ),
+    );
+    if (!invoice) {
+      row.append(
+        line(
+          [l.kind !== "service" && priorityLabels[l.priority], duration(l.days)]
+            .filter(Boolean)
+            .join(" · "),
+          "Ready " + dateLabel(l.ready),
+        ),
+      );
+      if (l.group)
+        row.append(node("p", "Approve together · " + l.group, "sale-note"));
+      if (
+        lines.length > 1 ||
+        l.approval === "accepted" ||
+        l.approval === "declined"
+      )
+        row.append(
+          node(
+            "span",
+            l.approval === "accepted"
+              ? "Approved"
+              : l.approval === "declined"
+                ? "Declined"
+                : "□ Approve line " + l.lineNo,
+            ["accepted", "declined"].includes(l.approval)
+              ? "sale-note"
+              : "sale-note sale-written",
+          ),
+        );
+    }
+    paper.append(row);
+  }
   paper.append(
-    node("hr"),
-    line(
-      [q.sku, q.description].filter(Boolean).join(" · "),
-      q.partRevision ? "Part rev " + q.partRevision : "",
+    block(
+      "sale-grand",
+      line(
+        !invoice && lines.length > 1 ? "All lines · USD" : "Total · USD",
+        dollars(doc.totalCents),
+      ),
     ),
-    line(
-      qty(doc.quantity) + " " + q.unit + " × " + dollars(doc.unitCents),
-      dollars(doc.totalCents),
-    ),
-    block("sale-grand", line("Total · USD", dollars(doc.totalCents))),
   );
   if (!invoice)
     paper.append(
       node("h3", "Delivery"),
       node(
         "p",
-        priorityLabels[q.priority] +
-          " · " +
-          duration(q.days) +
-          (q.ready
-            ? ". Estimated ready " +
-              dateLabel(q.ready) +
-              " if ordered " +
-              dateLabel(q.date) +
-              "."
-            : ". Timing subject to confirmation.") +
-          " Transit time excluded.",
+        (q.ready
+          ? (lines.length > 1 ? "All lines ready " : "Estimated ready ") +
+            dateLabel(q.ready) +
+            " if ordered " +
+            dateLabel(q.date) +
+            "."
+          : "Timing subject to confirmation.") + " Transit time excluded.",
       ),
     );
   if (q.notes)
@@ -76,6 +126,14 @@ export function customerPaper(q, invoice) {
         "p",
         "Reference " + rev(q) + " on your purchase order.",
         "sale-note",
+      ),
+    );
+  if (!invoice && lines.length > 1)
+    paper.append(
+      node(
+        "p",
+        "For a written reply, mark the lines you approve. Include your name, date and PO or reference. Lines in the same group must be approved together.",
+        "sale-note sale-written",
       ),
     );
   if (invoice?.stage === "paid")

@@ -13,6 +13,7 @@ const pages = [
   "tasks",
   "inventory",
   "vendor",
+  "quotation",
   "workshop",
   "knowledge",
   "calculators",

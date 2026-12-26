@@ -74,8 +74,10 @@ function impactList(impact) {
 
 export function status(result) {
   const { row, receipt, step } = result.limit;
-  if (!result.days && result.days !== null)
-    return result.top.lot ? "Ready today" : "Covered by stock";
+  if (result.days === 0)
+    return result.top.used === result.top.need
+      ? "Covered by stock"
+      : "Ready today";
   if (receipt)
     return [
       receipt.number,
@@ -131,6 +133,8 @@ export function branch(row, result, today, edge, critical = true) {
         fmt(used) + " from stock",
       );
     if (item.soft) counts.push(fmt(item.soft) + " held for plans");
+    if (row.otherLines)
+      counts.push(fmt(row.otherLines) + " allocated to other quote lines");
     if (item.backlog) counts.push(fmt(item.backlog) + " earlier demand");
     if (short) counts.push(fmt(short) + " short");
   }

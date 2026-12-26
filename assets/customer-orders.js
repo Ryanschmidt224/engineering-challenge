@@ -417,7 +417,17 @@ function fulfillment(order, item, reserved, ctx) {
     },
     { variant: "quiet" },
   );
-  if (reserved && item) {
+  if (order.serviceOnly) {
+    const amount = qtyInput(form, "Quantity delivered", order.unit, due(order));
+    amount.value = String(due(order));
+    form.append(
+      action(form, "Record delivery", ctx, () => ({
+        action: "fulfillCustomerOrder",
+        customerOrderId: order.id,
+        quantity: amount.valueAsNumber,
+      })),
+    );
+  } else if (reserved && item) {
     const bins = stockLocations(item).filter((b) => b.quantity > 0);
     // An unnamed default bin is valid. Bind options by their original index.
     const bin = input(
@@ -472,18 +482,24 @@ function orderEntry(ctx, order, allocated, items, coverage) {
   const item = items.get(order.stockId);
   const root = node("details", "", "customer-entry");
   const remaining = due(order);
-  const waiting = round(remaining - allocated);
+  const waiting = order.serviceOnly ? 0 : round(remaining - allocated);
   const status = order.cancelled
     ? "Cancelled"
-    : !remaining
-      ? order.source === "internal"
-        ? "Issued"
-        : "Shipped"
-      : waiting
-        ? "Backordered"
+    : order.serviceOnly
+      ? !remaining
+        ? "Delivered"
         : order.fulfilled
           ? "Partial"
-          : "Reserved";
+          : "Open"
+      : !remaining
+        ? order.source === "internal"
+          ? "Issued"
+          : "Shipped"
+        : waiting
+          ? "Backordered"
+          : order.fulfilled
+            ? "Partial"
+            : "Reserved";
   const statusLabel = node("span", status);
   if (waiting) statusLabel.className = "customer-waiting";
   if (order.dueDate)
@@ -503,7 +519,9 @@ function orderEntry(ctx, order, allocated, items, coverage) {
         order.unit +
         " open",
     ),
-    link("Open inventory", stockLink(order.stockId)),
+    order.serviceOnly
+      ? node("span", "Custom work")
+      : link("Open inventory", stockLink(order.stockId)),
   );
   body.append(info);
   for (const { job, quantity } of coverage || []) {
@@ -521,7 +539,29 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     );
   }
   if (order.source === "customer") {
-    body.append(orderProgress(root, ctx, order, allocated));
+    if (order.serviceOnly) {
+      const progress = node("details", "", "sale-panel");
+      progress.append(
+        node(
+          "summary",
+          "Order progress · " +
+            number(order.fulfilled) +
+            " of " +
+            number(order.quantity) +
+            " " +
+            order.unit +
+            " delivered",
+        ),
+        node(
+          "p",
+          order.description +
+            " · " +
+            order.leadDays +
+            " workdays quoted. Record delivery as the work is completed.",
+        ),
+      );
+      body.append(progress);
+    } else body.append(orderProgress(root, ctx, order, allocated));
     // Build printable invoices only for the customer the owner actually
     // opens. Large order histories should not render every document at once.
     if (order.quoteId) {
@@ -547,7 +587,12 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     body.append(editor);
   }
   if (remaining) body.append(fulfillment(order, item, allocated, ctx));
-  const past = { issue: "Issued", ship: "Shipped", cancel: "Cancelled" };
+  const past = {
+    deliver: "Delivered",
+    issue: "Issued",
+    ship: "Shipped",
+    cancel: "Cancelled",
+  };
   for (const event of order.history) {
     body.append(
       node(
@@ -577,7 +622,9 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     (ctx.state.customerOrderId ||
       new URLSearchParams(location.search).get("customerOrder")) === order.id;
   const values = {
-    number: order.reference,
+    number:
+      order.reference +
+      (order.quoteLineNo ? " · Line " + order.quoteLineNo : ""),
     name: order.name,
     item: ref(order),
     qty: order.quantity,
@@ -598,10 +645,10 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     values,
     cells: {
       ...values,
-      number: node("strong", order.reference),
+      number: node("strong", values.number),
       qty: number(order.quantity),
-      reserved: number(allocated),
-      waiting: number(waiting),
+      reserved: order.serviceOnly ? "—" : number(allocated),
+      waiting: order.serviceOnly ? "—" : number(waiting),
       fulfilled: number(order.fulfilled),
       status: statusLabel,
       created: stamp(order.createdAt),
@@ -661,7 +708,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   host.replaceChildren(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
-    if (row) {
+    if (row && !row.serviceOnly) {
       const status = releaseStatus(ctx, row.stockId);
       if (status.childElementCount) host.append(status);
     }

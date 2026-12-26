@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { priceQuote } from "../assets/sales-model.js";
+import { forecastLines } from "../assets/sales-forecast.js";
+import { status } from "../assets/quote-view.js";
 import { salesDefaults } from "../functions/api/sales-cost.js";
 
 const sample = {
@@ -55,5 +57,190 @@ test("No duplicated stock cost, setup, overlapping machine time or outside lot c
       cycle: 999999,
       margin: 90,
     }),
+  );
+});
+
+const monday = "2026-12-07";
+const item = (key, fields = {}) => ({
+  key,
+  unit: "pcs",
+  available: 0,
+  children: [],
+  ...fields,
+});
+const line = (stockId, quantity, fields = {}) => ({
+  kind: "stock",
+  stockId,
+  priority: "standard",
+  quantity,
+  fixedCents: 5000,
+  ...fields,
+});
+const inventory = (...trees) => new Map(trees.map((tree) => [tree.key, tree]));
+
+test("Fixed prices absorb rush fees while custom work passes them through", () => {
+  const fixed = priceQuote(line("A", 3, { material: 10, margin: 50 }), 15);
+  assert.equal(fixed.unitCents, 5000);
+  assert.equal(fixed.totalCents, 15000);
+  assert.equal(fixed.costCents, 4500);
+  assert.equal(fixed.profitCents, 10500);
+  const custom = priceQuote({ ...sample, kind: "custom", fixedCents: 1 }, 15);
+  assert.equal(custom.totalCents, 169500);
+  assert.equal(
+    priceQuote(line("A", 1.005, { fixedCents: 100 })).totalCents,
+    101,
+  );
+});
+
+test("Each sale uses only remaining stock and approvals are rechecked from scratch", () => {
+  const trees = inventory(
+    item("X", { available: 3, purchase: true, leadDays: 4 }),
+  );
+  const lines = [line("X", 2), line("X", 3, { fixedCents: 2500 })];
+  const before = structuredClone(trees);
+  const [first, second] = forecastLines(lines, trees, monday, true);
+  assert.equal(first.result.days, 0);
+  assert.equal(first.price.totalCents, 10000);
+  assert.equal(second.price.totalCents, 7500);
+  assert.equal(second.result.top.used, 1);
+  assert.equal(second.result.top.otherLines, 2);
+  assert.equal(second.result.top.lot, 2);
+  assert.equal(second.result.date, "2026-12-11");
+  assert.deepEqual(
+    second.choices.map((c) => c.result.top.used),
+    [1, 1, 1, 1],
+  );
+  const [approved] = forecastLines([lines[1]], trees, monday);
+  assert.equal(approved.result.top.used, 3);
+  assert.equal(approved.result.days, 0);
+  assert.deepEqual(trees, before);
+});
+
+test("Split POs and WOs keep their dates and earlier commitments consume supply once", () => {
+  const trees = inventory(
+    item("X", {
+      backlog: 2,
+      purchase: true,
+      leadDays: 9,
+      receipts: [
+        {
+          id: "work",
+          number: "WO",
+          quantity: 4,
+          operations: [{ title: "Turn", machine: 480 }],
+        },
+        { number: "PO", quantity: 5, expected: "2026-12-08" },
+      ],
+    }),
+  );
+  const plans = forecastLines(
+    [1, 3, 3, 1].map((q) => line("X", q)),
+    trees,
+    monday,
+  ).map((p) => p.result);
+  assert.deepEqual(
+    plans.map((p) => p.days),
+    [1, 4, 4, 9],
+  );
+  assert.deepEqual(
+    plans.map((p) => p.top.lot),
+    [0, 0, 0, 1],
+  );
+  assert.deepEqual(
+    plans.flatMap((p) => p.top.arrivals.map((a) => [a.number, a.used])),
+    [
+      ["PO", 3],
+      ["PO", 2],
+      ["WO", 1],
+      ["WO", 3],
+    ],
+  );
+});
+
+test("A direct sale protects its spare, while kits share the remaining component supply", () => {
+  const part = item("pin", { available: 3, purchase: true, leadDays: 6 });
+  const kit = (key) =>
+    item(key, {
+      children: [{ per: 2, item: structuredClone(part) }],
+      operations: [{ title: "Assemble", machine: 45 }],
+    });
+  const trees = inventory(kit("A"), kit("B"), part);
+  const [a, b, spare] = forecastLines(
+    [line("A", 1), line("B", 1), line("pin", 1)],
+    trees,
+    monday,
+  ).map((x) => x.result);
+  assert.equal(a.days, 1);
+  assert.equal(a.list[0].used, 2);
+  assert.equal(b.days, 7);
+  assert.equal(b.list[0].lot, 2);
+  assert.equal(a.list[0].otherLines, 1);
+  assert.equal(b.list[0].otherLines, 3);
+  assert.equal(b.limit.row.item.key, "pin");
+  assert.equal(spare.top.used, 1);
+  assert.equal(spare.days, 0);
+});
+
+test("Lot surplus carries the selected timing and never charges a second rush fee", () => {
+  const part = item("shaft", {
+    minOrderQty: 5,
+    operations: [
+      { title: "Heat treat", source: "outside", timing: { p1Fee: 90 } },
+    ],
+  });
+  const lines = [line("shaft", 2, { priority: "p1" }), line("shaft", 3)];
+  const [a, b] = forecastLines(lines, inventory(part), monday, true).map(
+    (x) => x.result,
+  );
+  assert.equal(a.top.lot, 5);
+  assert.equal(a.fees, 90);
+  assert.equal(b.days, 3);
+  assert.equal(b.top.used, 0);
+  assert.equal(b.top.lot, 0);
+  assert.equal(b.fees, 0);
+  assert.equal(b.limit.receipt.number, "Surplus from line 1");
+  lines[0].priority = "filler";
+  const pending = forecastLines(lines, inventory(part), monday);
+  assert.deepEqual(
+    pending.map((x) => x.result.date),
+    ["", ""],
+  );
+  assert.deepEqual(
+    pending.map((x) => x.result.days),
+    [null, null],
+  );
+});
+
+test("Standalone service uses its explicit duration without reading inventory", () => {
+  const inputs = [0, 5, null].map((leadDays) => ({
+    kind: "service",
+    quantity: 2,
+    fixedCents: 1500,
+    leadDays,
+  }));
+  const result = forecastLines(inputs, new Map(), monday);
+  assert.deepEqual(
+    result.map((x) => x.result.date),
+    [monday, "2026-12-14", ""],
+  );
+  assert.equal(result[1].price.totalCents, 3000);
+  assert.equal(result[1].result.top.used, 0);
+});
+
+test("A receipt due today is distinct from a part already on the shelf", () => {
+  const trees = inventory(
+    item("pin", {
+      available: 1,
+      receipts: [{ number: "PO-14", quantity: 1, expected: monday }],
+    }),
+  );
+  const results = forecastLines(
+    [line("pin", 1), line("pin", 1)],
+    trees,
+    monday,
+  );
+  assert.deepEqual(
+    results.map((x) => status(x.result)),
+    ["Covered by stock", "Ready today"],
   );
 });

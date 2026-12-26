@@ -206,6 +206,7 @@ export function buildStockTotals(state) {
     for (const order of [...state.customerOrders].sort(
       (a, b) => a.sequence - b.sequence,
     )) {
+      if (order.serviceOnly) continue;
       const id = order.stockId;
       const open =
         units(order.quantity) - units(order.fulfilled) - units(order.cancelled);

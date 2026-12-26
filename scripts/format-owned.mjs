@@ -3,6 +3,17 @@
 import { readFile, writeFile } from "node:fs/promises";
 import * as prettier from "prettier";
 export const ownedModules = [
+  "assets/quotation.js",
+  "assets/sales-forecast.js",
+  "assets/sales-invite.js",
+  "assets/sales-response.js",
+  "assets/sales-review.js",
+  "functions/api/quotation.js",
+  "functions/api/sales-lines.js",
+  "tests/browser-quotation.spec.mjs",
+  "tests/browser-sales-editor.spec.mjs",
+  "tests/helpers/sales.mjs",
+  "tests/quotation-api.test.mjs",
   "assets/sales-document.js",
   "assets/sales-editor.js",
   "assets/sales-invoices.js",

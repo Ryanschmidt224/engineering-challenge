@@ -177,13 +177,22 @@ function supply(state, totals, stock, subject, features, demand) {
     orderMultiple: stock.orderMultiple,
   };
 }
-export async function quoteSnapshot(db, identity, state, params, guards) {
+export async function quoteSnapshot(
+  db,
+  identity,
+  state,
+  params,
+  guards,
+  context = {},
+) {
+  // Multiple lines reviewed in one transaction share the same inventory
+  // snapshot and revision guards. Never reuse this cache across requests.
   const owner = identity.ownerId,
-    features = await workspaceFeatures(db);
+    features = (context.features ??= await workspaceFeatures(db));
   if (!features.production) reject("Turn on production to estimate lead time.");
-  const totals = buildStockTotals(state),
+  const totals = (context.totals ??= buildStockTotals(state)),
     revisions = guards || new Map(),
-    projects = new Map();
+    projects = (context.projects ??= new Map());
   const demand = params.has("customerOrder")
     ? progressDemand(state, totals, params.get("customerOrder"))
     : null;
@@ -484,6 +493,12 @@ export async function quoteSnapshot(db, identity, state, params, guards) {
     },
     stock,
   );
+  // Some project parts have no part number. The owner review and the
+  // saved offer must display and verify the same fallback stock identity.
+  if (stock && !subject) {
+    tree.sku ||= stock.sku || "";
+    tree.name ||= stock.name;
+  }
   if (guards) return { tree, revision: state.revision };
   const impact = await quoteImpacts(db, owner, state, tree, subject);
   return { tree, impact, revision: state.revision };
