@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./browser-preferences.js";
 import { catalogView, catalogPhoto } from "./catalog-view.js";
 import { catalogOnly } from "./item-directory.js";
 import { projectPhotoUrl } from "./project-photo-urls.js";
@@ -6,10 +7,7 @@ import { node } from "./workshop-ui.js";
 
 const key = "bs-parts-layout";
 export function partsView(list, render, onLayout) {
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(key));
-  } catch {}
+  const saved = readPreference(key);
   const panel = list.parentElement;
   const view = catalogView({
     label: "Parts view",
@@ -21,9 +19,7 @@ export function partsView(list, render, onLayout) {
     render,
     remember() {
       onLayout();
-      try {
-        localStorage.setItem(key, JSON.stringify(view.settings()));
-      } catch {}
+      savePreference(key, view.settings());
     },
   });
   panel.querySelector("#items-empty").before(view.shell);

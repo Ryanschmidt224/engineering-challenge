@@ -1,3 +1,4 @@
+import { reviewPanel, repeatPanel } from "./instruction-review.js";
 import { orderSummary } from "./order-summary.js";
 import { member, source, operationPage } from "./order-operation.js";
 import {
@@ -207,7 +208,7 @@ export function openWorkOrder({
 
   // Refresh both the list and this panel after each successful write. Keep
   // the order ID fixed even when another order for this part is now current.
-  async function update(command, publish = false) {
+  async function update(command, publish = null) {
     if (!(await flushEdits()) || pending || !dialog.isConnected)
       throw Error("Finish the current change first.");
     pending = true;
@@ -240,12 +241,41 @@ export function openWorkOrder({
         if (isClosed(order)) {
           if (publish) {
             try {
-              await publishProcess(ctx, item, order);
+              // Apply the selection made before closing. The saved history
+              // has already omitted photos, even when the owner explicitly
+              // chose to keep them in the part's reusable instructions.
+              await publishProcess(ctx, item, order, publish);
             } catch (error) {
               draw();
-              notice.textContent =
-                "Order completed. Part instructions were not updated. " +
-                error.message;
+              // The stock receipt is final. Retry only the part write with
+              // the original selection, including its photo references.
+              const retry = action("Retry instruction save", async () => {
+                if (pending || !dialog.isConnected) return;
+                pending = dialog.inert = true;
+                dialog.setAttribute("aria-busy", "true");
+                try {
+                  await publishProcess(ctx, item, order, publish);
+                  dismiss();
+                } catch (reason) {
+                  failed(reason);
+                } finally {
+                  pending = dialog.inert = false;
+                  dialog.removeAttribute("aria-busy");
+                }
+              });
+              function failed(reason) {
+                notice.replaceChildren(
+                  "Order completed. Part instruction update unconfirmed. ",
+                  reason.message,
+                  " ",
+                );
+                if (reason.status === 401) ctx.signIn();
+                else if (reason.status === 409)
+                  notice.append("Reopen this order to review the latest part.");
+                else notice.append(retry);
+                notice.scrollIntoView({ block: "center" });
+              }
+              failed(error);
               return;
             }
           }
@@ -293,7 +323,18 @@ export function openWorkOrder({
     if (dialog.isConnected) draw();
     return result;
   }
+  let panel;
+  function present(next) {
+    confirming = true;
+    panel = next.panel;
+    summary.root.inert = operations.inert = true;
+    operations.before(panel);
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: "nearest" });
+  }
   function draw() {
+    panel?.remove();
+    summary.root.inert = operations.inert = false;
     clearNotice();
     autosave.clearOperation();
     dirty = false;
@@ -407,10 +448,12 @@ export function openWorkOrder({
       const reason = restriction(row, i);
       return {
         complete,
-        owner: routedTo(row, member(state.team, row)),
+        owner: routedTo(row, closed ? null : member(state.team, row)),
         vendor:
           row.source === "outside"
-            ? source(state.team, row)?.name || row.vendor || "Unassigned"
+            ? (!closed && source(state.team, row)?.name) ||
+              row.vendor ||
+              "Unassigned"
             : "In house",
         reason,
         disabled: !!reason,
@@ -474,40 +517,116 @@ export function openWorkOrder({
       !order.reviewHold &&
       !order.autoRelease &&
       !ops.some((step) => step.reviewHold || step.awaitingApproval);
-    const changed = canEdit && modified(order, item);
+    // A job can predate a part release. It must never become a shortcut
+    // around review of a now-managed design, or edit a pinned copy.
+    const reusable =
+      canEdit &&
+      !ctx.client.state.managedSetup &&
+      !ctx.client.state.libraryLinks?.some(
+        (link) => link.item_id === item.id,
+      ) &&
+      !order.revisionHold?.blocked &&
+      !order.cancelledAt &&
+      !order.scrappedAt;
+    const changed = reusable && modified(order, item);
     const title = operations.querySelector("h3");
     title.replaceChildren("Operations");
-    const stale = order.sourceRevision !== ctx.client.state.project.revision;
-    const message = stale
-      ? "The project has changed since release. Replace the current part instructions?"
-      : "Use these instructions for future work orders?";
-    if (changed && !order.cancelledAt && !order.scrappedAt) {
+    async function review(command) {
+      if (!(await flushEdits()) || !canLeave() || confirming) return;
+      const controls = reviewPanel({
+        item,
+        order,
+        state,
+        stale: order.sourceRevision !== ctx.client.state.project.revision,
+        complete: !!command,
+        cancel: draw,
+        async save(selection) {
+          if (pending || !dialog.isConnected) return;
+          if (command) {
+            try {
+              await update(command, selection);
+            } catch (error) {
+              controls.showError(error.message);
+            }
+            return;
+          }
+          pending = dialog.inert = true;
+          dialog.setAttribute("aria-busy", "true");
+          try {
+            await publishProcess(ctx, item, order, selection);
+            draw();
+            notice.textContent = "Part instructions updated for future orders.";
+            notice.scrollIntoView({ block: "nearest" });
+          } catch (error) {
+            if (error.status === 401) ctx.signIn();
+            controls.showError(error.message);
+          } finally {
+            pending = dialog.inert = false;
+            dialog.removeAttribute("aria-busy");
+          }
+        },
+      });
+      present(controls);
+    }
+    if (reusable) {
       title.append(
-        node("small", " · Modified "),
-        action("Update part instructions", async () => {
-          if (!(await flushEdits()) || !canLeave()) return;
-          notice.replaceChildren(
-            message,
-            action("Cancel", clearNotice),
-            action("Update default", async () => {
-              if (!(await flushEdits()) || !canLeave()) return;
-              pending = dialog.inert = true;
-              dialog.setAttribute("aria-busy", "true");
-              try {
-                await publishProcess(ctx, item, order);
-                draw();
-                notice.textContent =
-                  "Part instructions updated for future orders.";
-              } catch (error) {
-                notice.textContent = error.message;
-              } finally {
-                pending = dialog.inert = false;
-                dialog.removeAttribute("aria-busy");
-              }
-            }),
-          );
-        }),
+        node("small", changed && !closed ? " · Modified " : " · "),
+        action(
+          closed
+            ? "Restore manufacturing instructions"
+            : "Save to manufacturing instructions",
+          () => review(),
+        ),
       );
+      if (
+        closed &&
+        order.completedAt &&
+        !item.is_assembly &&
+        order.draftLevel === item.revision_level
+      ) {
+        title.append(
+          " · ",
+          action("Create work order from history", () =>
+            present(
+              repeatPanel(order, draw, async (options) => {
+                if (pending || !dialog.isConnected) return;
+                pending = dialog.inert = true;
+                dialog.setAttribute("aria-busy", "true");
+                try {
+                  const latest = await change(
+                    {
+                      action: "releaseWorkOrder",
+                      ...(order.fromParts
+                        ? { partId: order.partId }
+                        : { projectId: order.projectId, itemId: order.itemId }),
+                      occurrenceId: order.occurrenceId,
+                      projectRevision: ctx.client.state.project.revision,
+                      expectedReleaseId: "",
+                      sourceWorkOrderId: order.id,
+                      ...options,
+                    },
+                    state,
+                  );
+                  const next = latest.workOrders.find(
+                    (row) => row.id === latest.workOrderId,
+                  );
+                  if (!next)
+                    throw Error(
+                      "Order saved. Open Work Orders to see the new job.",
+                    );
+                  selectOrder(next);
+                } catch (error) {
+                  if (error.status === 401) ctx.signIn();
+                  throw error;
+                } finally {
+                  pending = dialog.inert = false;
+                  dialog.removeAttribute("aria-busy");
+                }
+              }),
+            ),
+          ),
+        );
+      }
     }
     if (canEdit && !closed) tab(instructions);
     else if (page === instructions) page = general;
@@ -546,22 +665,7 @@ export function openWorkOrder({
             command.trace = readResults();
           }
           command.good = good.valueAsNumber;
-          if (changed) {
-            confirming = true;
-            footer.replaceChildren(
-              node("span", message, "mfg-hint wo-confirmation"),
-              action("Cancel", draw),
-              action("Complete work order", () => submit(command)),
-              action("Complete and update part instructions", async () => {
-                try {
-                  await update(command, true);
-                } catch {
-                  confirming = false;
-                }
-              }),
-            );
-            return;
-          }
+          if (changed) return review(command);
         }
       }
       submit(command);

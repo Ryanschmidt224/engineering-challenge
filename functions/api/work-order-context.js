@@ -29,7 +29,9 @@ export async function workOrderContext(db, ownerId, projectId, itemId) {
   const [part, placements, local, pins, source] = await db.batch([
     statement(
       db,
-      `SELECT p.revision AS contextRevision,i.*
+      `SELECT p.revision AS contextRevision,i.*,
+      EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id
+        AND e.item_id=i.id AND e.type IN ('part_released','part_release_imported')) AS managedSetup
       FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
       JOIN engine_items i ON i.project_id=p.id
       WHERE ${ownedProjectFilter} AND i.id=? AND i.kind='part'`,
@@ -79,10 +81,11 @@ export async function workOrderContext(db, ownerId, projectId, itemId) {
   const row = part.results[0],
     pin = pins.results[0];
   if (!row || (pin && !pin.notesRevision)) throw new ProjectNotFound();
-  const { contextRevision, ...item } = decode(row);
+  const { contextRevision, managedSetup, ...item } = decode(row);
   const state = {
     project: { id: projectId, revision: contextRevision },
     items: [item],
+    managedSetup: !!managedSetup,
     occurrences: placements.results,
     ...gallery(local.results),
     libraryLinks: [],

@@ -2,6 +2,10 @@
 
 Checkpoint: November 29, 2026. The maintenance/recovery batch and owner-requested usability changes are complete. Application release #191 is `0846106c7f3fbcc94e980e539b3210e21e51b431`: 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. Production deployment evidence belongs to that release. [STATUS.md](STATUS.md) describes current behavior; release PRs own exact checks and Cloudflare receipts. Historical audits describe their original findings and do not create new work.
 
+## Manufacturing history boundary
+
+The December 2026 operational reset predates the work order history rollout. Missing earlier operational records are expected. The new close action records notes and instruction text going forward. Existing parts and project records do not supply evidence of a past production run. Never reconstruct missing completions by replaying inventory movements.
+
 ## Completed
 
 | Work | Evidence |

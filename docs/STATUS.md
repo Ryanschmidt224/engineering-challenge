@@ -1,8 +1,12 @@
 # BuildingSchmidt — current status
 
-December 25, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 26, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
+
+**[Instructions and production history](MANUFACTURING_TASKS.md)** supports blank prototype orders, a selection of changes to keep on the part, and starting another eligible job from a previous order. Closing a job preserves its text and results without saving photo references. The history list stays searchable while the full instructions load on request. [Storage details](INVENTORY.md#work-order-history-storage) cover private monthly archives and failure recovery.
+
+Stock and Supply planning load their editors when requested. Direct Inventory links start an authorized data request alongside settings, and show the requested view only when those settings permit it.
 
 Direct Work Orders links start the queue and layout reads alongside settings. The page waits for current settings before showing jobs. Stock retrieves movement history when opened. Parts starts reading the selected project as soon as its identity is known, while the editor downloads. If saving part details fails, the editor retains the draft and brings the recovery message into view.
 

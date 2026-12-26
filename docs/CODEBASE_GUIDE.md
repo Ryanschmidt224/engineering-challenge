@@ -31,6 +31,7 @@ Browser modules should declare dependencies and initialize explicitly. DOM helpe
 
 ## Shared controls and checks
 
+- Use `assets/browser-preferences.js` for optional JSON display preferences. Leave keys and validation in the feature that owns them. A failed write returns false so the directory can distinguish a local copy from unsaved changes. Keep the server's account layout and checklist error handling separate.
 - Import buttons and sections from `assets/ui.js` in module code. It calls the shared kit when rendering. Classic scripts continue to use that kit directly.
 - The work order editor coordinates navigation and saves in `assets/manufacturing/work-order-dialog.js`. The summary, operation form and autosave queue live in `order-summary.js`, `order-operation.js` and `order-autosave.js` in the same directory.
 - Use `privateJson` from `functions/api/http.js` for private JSON responses. Preserve endpoint-specific policies such as the vendor portal’s referrer header and the sign-in route’s session headers.
@@ -39,6 +40,7 @@ Browser modules should declare dependencies and initialize explicitly. DOM helpe
 ## Page loading
 
 - `npm run build:assets` creates the deployable `dist/` directory. Wrangler runs this automatically. Each HTML page has its own compiled module graph, shared chunks and on-demand imports. Edit source files only. Run `BS_BUILT_ASSETS=1 npm run test:browser` after building to exercise the compiled UI.
+- `node --test tests/asset-build.test.mjs` builds the pages and reports gzip bytes against `scripts/js-baseline.json`. Count each initial script or module preload once, with a separate budget for opening the project editor. These numbers help catch larger downloads. Also measure page readiness and the first useful click on a slow connection when changing loading behavior.
 - The project client sends the last fully loaded revision when switching within an unchanged project. A successful write invalidates that snapshot until a refresh. The mounted tree belongs to a specific snapshot. Refresh it after changes and keep it mounted for simple selections.
 - Private photo handlers check the user's access and the file record before looking up any cached image. A first request for `size=thumb` or `size=preview` uses the Images binding on the original R2 bytes. Derivatives use a separate named cache and are disposable. No original, backup, or database row needs a conversion. Keep full-resolution links free of the size parameter.
 
@@ -59,7 +61,7 @@ Browser modules should declare dependencies and initialize explicitly. DOM helpe
 
 `npm run check` checks syntax, module budgets, incremental formatting, CSS owners/producers and current regression tests, including native local Cloudflare D1/R2 recovery. `npm run test:browser` runs current owner workflows. Retired tests were removed with their feature owners; current backup/restore, history, stale-draft, media, owner and AI controls remain tested.
 
-Use `npm run format:js` for owned modules. Keep the 40,000-byte module limit and existing classic-helper budgets. Split by responsibility when a module outgrows its owner; do not raise a budget to hide growth. New CSS belongs with its shared component or feature, uses theme tokens and removes replaced selectors. The old override cascade has been deleted.
+Use `npm run format:js` for owned modules. Follow the [engineering rules](ENGINEERING_RULES.md) for comments that explain non-obvious decisions to future maintainers. A 40,000-byte source warning prompts review. Modules reaching 60,000 bytes require a documented exception or a split by responsibility. Above 80,000 bytes an exception also needs explicit owner approval. Classic helpers keep their existing limits. New CSS belongs with its shared component or feature, uses theme tokens and removes replaced selectors. The old override cascade has been deleted.
 
 Deployment checks validate source and preview builds. Production data deletion, a real paid lookup, hosted disaster recovery and account changes require their own explicit scope; fixture evidence is not proof those operations occurred.
 

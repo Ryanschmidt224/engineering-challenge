@@ -1,20 +1,11 @@
 import { node } from "../workshop-ui.js";
 import { action, field } from "./controls.js";
 import { operationDetails } from "./details.js";
-import {
-  newManufacturingSetup,
-  normalizeManufacturing,
-  MAX_SETUPS,
-  MAX_OPERATIONS,
-} from "./model.js";
+import { MAX_SETUPS, MAX_OPERATIONS } from "./model.js";
+import { content, reusableContent } from "./process-review.js";
 import { linkedOrder } from "./route-po-model.js";
 
 export const instructions = "Instructions";
-const content = (op) => ({
-  title: op.title,
-  details: op.details,
-  setups: op.setups || [],
-});
 export function modified(order, item) {
   const saved = item.fields.manufacturing?.operations || [];
   return (
@@ -23,33 +14,21 @@ export function modified(order, item) {
       order.operations.some(
         (op, i) =>
           op.sourceOpId !== saved[i]?.id ||
-          JSON.stringify(content(op)) !== JSON.stringify(content(saved[i])),
+          JSON.stringify(reusableContent(order, op, saved[i])) !==
+            JSON.stringify(content(saved[i])),
       ))
   );
 }
 
-// Copy only reusable instructions into the current plan. Preserve the part's
-// estimates, routing, assignments, history and notes, including later edits.
-export async function publishProcess(ctx, item, order) {
-  const plan = item.fields.manufacturing || newManufacturingSetup();
-  const operations = order.operations.map((op) => {
-    const id = op.sourceOpId;
-    const base = plan.operations.find((row) => row.id === id);
-    if (!base && op.source !== "in-house")
-      throw Error("Review the removed vendor operation on the part first.");
-    return { ...(base || { id, source: "in-house" }), ...content(op) };
-  });
-  const project = ctx.client.state.project;
+// Save the reviewed plan against the exact revision the owner saw. Another
+// editor's newer defaults cause a conflict instead of being overwritten.
+export async function publishProcess(ctx, item, order, changes) {
   const result = await ctx.client.write(
     order.projectId,
     "/items/" + item.id + "/manufacturing",
     "PATCH",
-    {
-      occurrenceId: order.occurrenceId,
-      plan: normalizeManufacturing({ ...plan, workOrders: true, operations }),
-      newTemplates: order.templates || [],
-    },
-    project.revision,
+    { occurrenceId: order.occurrenceId, ...changes },
+    ctx.client.state.project.revision,
   );
   item.fields.manufacturing = result.plan;
 }

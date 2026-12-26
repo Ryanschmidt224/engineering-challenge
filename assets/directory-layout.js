@@ -1,13 +1,9 @@
+import { readPreference, savePreference } from "./browser-preferences.js";
+import { smallButton } from "./ui.js";
+
 // Each signed-in account has one layout per directory. Store the browser's
 // pending edit as well so a reload during a save doesn't lose the last drag.
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function read(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
 
 // A stale tab may have changed a different setting. Overlay only the keys the
 // user changed here on the latest account copy, including individual widths.
@@ -44,7 +40,7 @@ export async function loadDirectoryLayout(directory) {
   let server = await get().catch(() => null);
   // A failed first lookup leaves an unclaimed local copy. Keep using the
   // original browser settings until we can associate a layout with an account.
-  const stored = read(key);
+  const stored = readPreference(key);
   const cache = stored?.account ? stored : null;
   let account = server?.account ?? cache?.account;
   const sameUser = !!account && cache?.account === account;
@@ -61,20 +57,12 @@ export async function loadDirectoryLayout(directory) {
     desired,
     busy = false;
   function store(dirty) {
-    try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          account,
-          layout: desired,
-          pending: dirty,
-          before: dirty ? before : undefined,
-        }),
-      );
-      return true;
-    } catch {
-      return false;
-    }
+    return savePreference(key, {
+      account,
+      layout: desired,
+      pending: dirty,
+      before: dirty ? before : undefined,
+    });
   }
   async function flush() {
     if (busy) return;
@@ -117,9 +105,7 @@ export async function loadDirectoryLayout(directory) {
       notice.textContent = local
         ? "Layout saved on this device only. "
         : "Layout could not be saved. ";
-      notice.append(
-        window.BSUI.button("Retry", flush, { variant: "quiet", small: true }),
-      );
+      notice.append(smallButton("Retry", flush));
       notice.hidden = false;
       server = null;
     } finally {

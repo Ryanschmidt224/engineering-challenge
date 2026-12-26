@@ -3,12 +3,26 @@ import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { buildAssets } from "../scripts/build-assets.mjs";
 
 test("the deployment ships compiled modules, lazy tools and protected static assets only", async (t) => {
   const out = await mkdtemp(join(tmpdir(), "bs-web-"));
   t.after(() => rm(out, { recursive: true, force: true }));
   await buildAssets(out);
+  const { initialGzipBytes, projectWithEditorGzipBytes } = JSON.parse(
+    await readFile("scripts/js-baseline.json", "utf8"),
+  );
+  // Count each network resource once, compressed independently. Do not
+  // count on-demand calculators and editors against the page that links them.
+  const compressed = async (path) =>
+    gzipSync(await readFile(join(out, path))).length;
+  function checkTransfer(label, bytes, limit) {
+    const message = label + " JS gzip bytes " + bytes + " / " + limit;
+    t.diagnostic(message);
+    assert.ok(Number.isSafeInteger(limit) && bytes <= limit, message);
+  }
+  let projectShell;
   const files = await readdir(out);
   assert.deepEqual(
     files.sort(),
@@ -51,6 +65,13 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
         page,
       );
     }
+    const scripts = new Set(
+      links.map(([, path]) => path).filter((p) => p.endsWith(".js")),
+    );
+    let bytes = 0;
+    for (const script of scripts) bytes += await compressed(script);
+    checkTransfer(page, bytes, initialGzipBytes[page.slice(0, -5)]);
+    if (page === "project.html") projectShell = bytes;
     for (const [tag, path] of links) {
       assert.match(
         path,
@@ -69,6 +90,11 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   const editor = scripts.find((name) => name.includes("project-views-"));
   const directory = scripts.find((name) => name.endsWith("project-page.js"));
   assert.ok(editor && directory);
+  checkTransfer(
+    "Project with editor",
+    projectShell + (await compressed("static/project/" + editor)),
+    projectWithEditorGzipBytes,
+  );
   const shell = await readFile(join(out, "project.html"), "utf8");
   assert.ok(!shell.includes("project-views-"));
   let initialBytes = 0;

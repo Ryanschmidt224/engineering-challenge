@@ -21,9 +21,9 @@ Open **Manufacturing** on the part and select a numbered operation. Its fields o
 
 Open the work order and use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
 
-The top of an open work order shows its quantity, status, revision, current operation, assignment and release date. **Part notes** follow the original part across project placements, revisions and orders. **Work order notes** apply to the selected order as a whole. Use the work order selector to switch between open jobs for the same part.
+The top of an open work order shows its quantity, status, revision, current operation, assignment and release date. **Part notes** follow the original part across project placements, revisions and open orders. New closed orders retain the notes recorded at close. **Work order notes** apply to the selected order as a whole. Use the work order selector to switch between open jobs for the same part.
 
-Under **Operations**, open an operation and select **General**. Edit **Part operation notes** on the part to share instructions for that operation across work orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
+Under **Operations**, open an operation and select **General**. Edit **Part operation notes** on the part to share instructions for that operation across open orders, including orders already issued. These notes follow the operation when it moves. They appear read-only on the order. If the operation is later removed from the part, its issued copy retains the note it had at release.
 
 **Work order operation notes** are greyed out on the part. Enter them on an unfinished operation of a specific work order. The note appears under the operation when collapsed. The current operation’s note also appears on the part’s active order list and in **Work Orders → Open**. Notes save automatically. A reusable setup defines the sequence for future orders and has no production checkboxes.
 
@@ -45,7 +45,7 @@ The assigned buyer sees [purchase orders](INVENTORY.md#place-and-receive-orders)
 
 ## Create and find a work order
 
-With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. You can also select **Create work order from part** inside Manufacturing. Check the revision and quantity, then select **Release work order**. This works in view mode. Each job uses the part’s existing setup and keeps its revision and review holds. Opening or cancelling the form creates no work.
+With **Production management** enabled, open a made-in-house part and select **Create work order** at the top of the page. You can also select **Create work order from part** inside Manufacturing. Check the revision and quantity, then select **Release work order**. This works in view mode. By default **From part instructions** uses the part’s saved setup. Each order keeps its revision and review holds. Opening or cancelling the form creates no work.
 
 For an in-house prototype in pieces with inventory turned off, **Build 1** releases a standard work order for one piece. It is available for an eligible standalone setup with no active order, assembly, managed release or parent variant. Existing single builds can be finished or converted once their linked work allows it. New setups use work orders. If an older tab tries to start a single build, reload the part and use **Build 1** or **Create work order**. The rejected request leaves the part and its production history unchanged.
 
@@ -56,6 +56,23 @@ In **Parts**, select the open work order count under the part name or in Preview
 Select the **work order number** to open that job. The order checks current assignments and revision holds while it loads the part. Back saves pending notes and returns you to the queue. If saving fails, your notes stay open for review. The **part number** opens the reusable part. Expand the row to preview job details or use **Release settings** to review replenishment. Use **Status** in the queue or order summary to choose **Assigned**, **Acknowledged** or **In progress**. To change the current operator, choose a person or department. Reassigning returns the status to **Assigned**, shown in red. The selection saves immediately. Assignment locks when that step starts or a purchase order takes over. The release fixes the order quantity and revision. Status follows progress, material, vendor receipts and any revision holds.
 
 Use **Other shop work** for earlier tasks and batches. Task-only operators can expand the assigned operation and instructions in their assigned task list.
+
+## Develop instructions on a work order
+
+1. For an in-house prototype, select **Create work order** and choose **Start blank** to build a process from scratch. If the part has no setup, choose **Start blank work order**. Enter the first operation and order quantity, then release the job.
+2. Expand the operation and select **Instructions**. Add setups, steps, tools, fixtures or documents as needed. Only operations that have yet to start and have no linked purchasing can be changed. Edits save to this job.
+3. Choose **Save to manufacturing instructions** above the operations. Expand **Compare instructions** to see a change, select the steps to keep and check the proposed sequence. Removals, optional assignment or vendor changes and any new time estimate require a separate selection. If the project has changed, all choices start unchecked.
+4. Choose **Save selected changes** to update future orders. The current part keeps its estimates, routing, notes and other defaults unless specifically changed. A labor estimate uses the recorded minutes less the part’s setup minutes, divided by the order quantity in pieces. Select this only when the recorded time represents total labor including setup.
+5. If you finish a job with modified instructions, choose **Complete work order** to keep the process on that job only or **Complete and update part instructions** to apply the checked changes. Completion posts first. If updating instructions fails, the finished quantity has already been recorded and should never be posted again.
+
+## Reuse production history
+
+Open **Manufacturing → Production history** on a part or **Work Orders → Completed** and choose the order number. The summary shows recorded results. A partial time or cost means that at least one operation lacks an actual value.
+
+- **Restore manufacturing instructions** compares the historical process with the current part. Select the operations to restore. Historical records omit photos. Matching steps keep the photos already on the part.
+- **Create work order from history** starts another run for the same part, placement and draft revision. Review the quantity and choose **Release work order**. It reuses the preceding sequence, setups and instructions. Matching operations use current part assignments and estimates. The new job gets its own number, progress, notes and actuals. The saved part setup and historical job are unchanged.
+
+These actions are for eligible prototypes. Released designs, pinned copies and held work follow the usual revision and review process. Assemblies use their current parts list for new orders. Cancelled or scrapped work stays in history for reference.
 
 ## Review engineering work
 

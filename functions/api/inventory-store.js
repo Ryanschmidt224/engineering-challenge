@@ -1,6 +1,7 @@
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
 // receipt and per-attempt gate also protect retries after connection loss.
+import { closedJob, freezeOrder } from "./work-order-history.js";
 import {
   attachPartKeys,
   guardPartKeys,
@@ -348,6 +349,15 @@ export async function commitInventory(db, identity, body, apply) {
         );
     }
     delete result.outsideApproval;
+    // Completion, cancellation and a revision scrap all enter through this
+    // gate, including actions submitted by task-only operators. Never change
+    // the closed record when a later service note is appended.
+    if (result.workOrderId) {
+      const job = data.workOrders.find((row) => row.id === result.workOrderId);
+      const saved = snapshot.get("workOrders" + result.workOrderId);
+      if (job && closedJob(job) && saved && !closedJob(JSON.parse(saved)))
+        await freezeOrder(db, ownerId, job, revisions);
+    }
     sync = await routeSync(
       db,
       identity,

@@ -1,4 +1,6 @@
 // Parts Management controls shared by the project and subassembly BOMs.
+import { readPreference, savePreference } from "./browser-preferences.js";
+import { button, section } from "./ui.js";
 import { partLabel } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
 import {
@@ -46,7 +48,6 @@ export function partsToolbar(
   render,
   { inventory, purchasing, production },
 ) {
-  const { button } = window.BSUI;
   const bar = node("div", "", "project-bom-toolbar"),
     scope = node("select", "", "ui-control"),
     count = node("span", "", "muted"),
@@ -58,10 +59,7 @@ export function partsToolbar(
   scope.append(select("bom", "BOM items"), select("all", "All items"));
   scope.value = session.scope;
   count.setAttribute("aria-live", "polite");
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(preferences));
-  } catch {}
+  const saved = readPreference(preferences);
   const options = (session.filters ??= { ...defaults });
   const selected = new Set(
     Array.isArray(saved?.columns)
@@ -99,12 +97,7 @@ export function partsToolbar(
   }
   function save() {
     syncPhoto();
-    try {
-      localStorage.setItem(
-        preferences,
-        JSON.stringify({ columns: [...selected], photos }),
-      );
-    } catch {}
+    savePreference(preferences, { columns: [...selected], photos });
     refresh();
   }
   syncPhoto();
@@ -245,7 +238,7 @@ export function partsToolbar(
 }
 
 export function reservedNumbers(state, tree) {
-  const reserved = window.BSUI.section({
+  const reserved = section({
     title: "Reserved part numbers",
     role: "reserved-numbers",
   });

@@ -57,6 +57,7 @@ export function setupInstructions({
   projectId,
   onSave,
   inline = false,
+  historical = false,
 }) {
   const box = node("div", "", "setup-instructions wi-workspace");
   if (!operations.length) {
@@ -66,7 +67,7 @@ export function setupInstructions({
   const key = "bs-setup:" + scope + ":";
   const checked = new Set(),
     closed = new Set();
-  for (const op of operations) {
+  for (const op of historical ? [] : operations) {
     try {
       const ids = JSON.parse(localStorage.getItem(key + op.id) || "[]");
       if (Array.isArray(ids))
@@ -78,7 +79,9 @@ export function setupInstructions({
             checked.add(id);
     } catch {}
   }
-  let mode = "checklist",
+  // Checkmarks live on the operator’s device and are not evidence of what
+  // happened on an earlier order. Present frozen steps without tick boxes.
+  let mode = historical ? "details" : "checklist",
     focusStep = operations[0].id,
     focusId,
     scroll = { checklist: 0, details: 0 };
@@ -107,6 +110,10 @@ export function setupInstructions({
     box.refresh = () => {
       if (!editor?.busy()) render();
     };
+  }
+  if (historical) {
+    views.remove();
+    message.remove();
   }
   function saved(entry, after) {
     // A revised step must be checked again. Reordering keeps its check.

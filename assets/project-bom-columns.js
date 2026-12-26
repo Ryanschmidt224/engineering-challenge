@@ -1,3 +1,10 @@
+import {
+  clearPreference,
+  readPreference,
+  savePreference,
+} from "./browser-preferences.js";
+import { button } from "./ui.js";
+
 // Labels, rather than column indices, keep widths attached to the same fields
 // as photos and optional columns are toggled.
 // The two summary tables have less space and keep independent widths.
@@ -6,10 +13,7 @@ const storageKey = (view) =>
 const memory = new Map();
 function layout(view = "bom") {
   if (memory.has(view)) return memory.get(view);
-  let saved;
-  try {
-    saved = JSON.parse(localStorage.getItem(storageKey(view)));
-  } catch {}
+  const saved = readPreference(storageKey(view));
   const data = {
     order: Array.isArray(saved?.order)
       ? [...new Set(saved.order.filter((label) => typeof label === "string"))]
@@ -25,17 +29,11 @@ function layout(view = "bom") {
   return data;
 }
 function save(view) {
-  try {
-    localStorage.setItem(storageKey(view), JSON.stringify(layout(view)));
-  } catch {
-    /* Keep the current tab usable with storage disabled. */
-  }
+  savePreference(storageKey(view), layout(view));
 }
 export function resetBOMColumns() {
   memory.set("bom", { order: [], widths: {} });
-  try {
-    localStorage.removeItem(storageKey("bom"));
-  } catch {}
+  clearPreference(storageKey("bom"));
 }
 
 // Newly shown fields keep their default slots until explicitly reordered.
@@ -120,7 +118,7 @@ export function setupBOMColumns(table, { onReorder, view = "bom" } = {}) {
 
   headers.forEach((th, index) => {
     const label = labels[index],
-      handle = window.BSUI.button("", null, {
+      handle = button("", null, {
         variant: "quiet",
         small: true,
         className: "project-column-resizer",

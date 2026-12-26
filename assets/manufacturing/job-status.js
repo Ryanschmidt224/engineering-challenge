@@ -10,7 +10,9 @@ export function jobRow(job, state, features = featureVisibility()) {
   const op =
     job.operations.find((o) => o.progress?.stage !== "completed") ||
     job.operations.at(-1);
-  const person = resolveEntry(state.team.people, op.assigneeId, op.assignee);
+  const person = closed(job)
+    ? undefined
+    : resolveEntry(state.team.people, op.assigneeId, op.assignee);
   const row = {
     job,
     op,

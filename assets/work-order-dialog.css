@@ -279,6 +279,13 @@
   font-size: 0.82rem;
   overflow-wrap: anywhere;
 }
+.wo-history-results > * {
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.wo-history-results > div + div {
+  border-top: 1px solid var(--color-border);
+}
 .wo-photo {
   padding: 0;
   color: var(--color-text-muted);
@@ -311,7 +318,7 @@
   padding: 0.32rem;
 }
 .shop-body .wo-status[data-status="Assigned"] {
-  color: #bc292c;
+  color: var(--color-status-assigned);
   font-weight: 400;
 }
 .shop-job .shop-status {

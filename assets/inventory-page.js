@@ -13,8 +13,6 @@ import {
   changeInventory,
   stockForLink,
 } from "./inventory-client.js";
-import { renderPlanning } from "./supply-planning.js";
-import { renderStock } from "./inventory-stock.js";
 import { orderLayout } from "./order-directory.js";
 import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
@@ -92,13 +90,56 @@ function needsRead(tab) {
   );
 }
 
+// The work queue and order lists do not need stock editing or supply planning.
+// Fetch the requested view alongside its data. The browser reuses each module
+// when returning to that tab, including when navigating with Back or Forward.
+function stockView(tab) {
+  if (tab === "stock") return import("./inventory-stock.js");
+  if (tab === "planning") return import("./supply-planning.js");
+}
+
 function readTab(tab) {
+  // A tab change can abandon this prefetch. Report failures only if the
+  // user still needs this module when rendering the selected view.
+  stockView(tab)?.catch(() => {});
   // Workflow includes current balances and jobs, without movement history.
   if (tab === "manufacturing") return getWorkflow();
   return getInventory({
     includeSource: tab === "stock",
     planning: tab === "planning",
   });
+}
+
+async function renderStockView(tab, context, options) {
+  // A late module must never replace a newer tab, open an old item editor
+  // or redisplay data after sign-out. Scope the loading message to this view.
+  const loading = document.createElement("p");
+  loading.setAttribute("role", "status");
+  loading.textContent = "Loading inventory…";
+  stock.replaceChildren(loading);
+  const current = () =>
+    loading.isConnected && !stock.hidden && context.state === state;
+  let view;
+  try {
+    view = await stockView(tab);
+  } catch {
+    if (!current()) return;
+    loading.remove();
+    showError(
+      Error("The inventory view could not load. Reload the page to retry."),
+    );
+    error.append(
+      " ",
+      window.BSUI.button("Reload page", () => location.reload()),
+    );
+    return;
+  }
+  if (!current()) return;
+  if (tab === "planning") return view.renderPlanning(stock, context);
+  // Keep a part or Workshop link intact until the editor is available. A
+  // reload after a failed download should still open the intended item.
+  if (options.fromSource) setLocation("stock", options.stockId, true);
+  view.renderStock(stock, context, options);
 }
 
 function render(extra = {}) {
@@ -170,17 +211,16 @@ function render(extra = {}) {
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
   else if (tab === "receiving") renderReceiving(orders, context);
-  else if (tab === "planning") renderPlanning(stock, context);
   else if (tab === "customer-orders")
     renderCustomerOrders(stock, context, "customer");
   else if (tab === "internal-orders")
     renderCustomerOrders(stock, context, "internal");
   else if (tab === "manufacturing") renderManufacturing(stock, context);
-  else renderStock(stock, context, { stockId, ...extra });
+  else
+    void renderStockView(tab, context, { stockId, ...extra }).catch(showError);
 }
 
-function navigate(tab, id, extra = {}, replace = false) {
-  notice.textContent = "";
+function setLocation(tab, id, replace) {
   const url = new URL(location.pathname, location.origin);
   if (id) url.searchParams.set(tab === "stock" ? "stock" : "order", id);
   url.hash = tab;
@@ -188,6 +228,11 @@ function navigate(tab, id, extra = {}, replace = false) {
     if (replace) history.replaceState(null, "", url);
     else history.pushState(null, "", url);
   }
+}
+
+function navigate(tab, id, extra = {}, replace = false) {
+  notice.textContent = "";
+  setLocation(tab, id, replace);
   render(extra);
   window.scrollTo(0, 0);
 }
@@ -298,7 +343,7 @@ async function refresh() {
   );
   try {
     const requested = location.href;
-    state = await (openingRead?.tab === tab
+    state = await (openingRead?.tab === tab && openingRead.url === requested
       ? openingRead.request
       : readTab(tab));
     queueOnly = tab === "manufacturing";
@@ -312,7 +357,11 @@ async function refresh() {
         source,
         new URL(requested).searchParams,
       );
-      navigate("stock", existing?.id, existing ? {} : { source }, true);
+      render({
+        fromSource: true,
+        stockId: existing?.id,
+        source: existing ? undefined : source,
+      });
     } else render();
     return state;
   } catch (reason) {
@@ -378,10 +427,8 @@ refreshButton.onclick = () => {
 };
 // A bookmark has no menu hint. Start owner-only reads alongside settings,
 // but only use them once the current settings confirm the same page.
-const hint = previousFeatureVisibility();
-const openingTab = hint
-  ? selection(hint).tab
-  : location.hash === "#manufacturing" && "manufacturing";
+const hint = previousFeatureVisibility() ?? featureVisibility();
+const openingTab = selection(hint).tab;
 if (openingTab === "manufacturing") {
   if (new URLSearchParams(location.search).has("run"))
     void import("./manufacturing/queue-editor.js").catch(() => {});
@@ -392,11 +439,11 @@ if (["customer-orders", "internal-orders"].includes(openingTab))
 if (openingTab === "orders" && !selection(hint).orderId)
   void orderLayout("purchase-orders");
 if (openingTab === "receiving") void orderLayout("receiving");
-if (["manufacturing", "customer-orders", "orders"].includes(openingTab)) {
+if (openingTab !== "paused") {
   const request = readTab(openingTab);
   // A disabled or changed tab will never consume this promise in refresh().
   request.catch(() => {});
-  openingRead = { tab: openingTab, request };
+  openingRead = { tab: openingTab, url: location.href, request };
 }
 void loadWebsiteSettings().then(
   () => {

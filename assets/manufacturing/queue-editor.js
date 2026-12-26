@@ -1,3 +1,5 @@
+import { historyStats } from "./history-stats.js";
+import { closed } from "../work-order-stock.js";
 import { photosFor, galleryEntries } from "../project-media.js";
 import { initProjectSignin } from "../project-signin.js";
 import { changeInventory, getWorkflow } from "../inventory-client.js";
@@ -67,14 +69,27 @@ export function openQueueEditor(host, context, job, view, client, state) {
     !order.operations.some((op) => op.id === query.get("operation"))
   )
     throw Error("This operation is not part of this work order.");
+  if (order.historySummary)
+    throw Error("Reopen the work order to load its complete history.");
+  const historical = !!closed(order);
   const plan = item.fields?.manufacturing;
   const pinned = project.libraryLinks?.find((pin) => pin.item_id === item.id);
   const notes = pinned ? project.manufacturingNotes?.[item.id] : plan;
   const sharedNotes = node("div", "", "mfg-scoped-note");
   sharedNotes.append(
     node("span", "Part notes"),
-    node("span", notes?.partNotes || "—"),
-    node("small", "All orders"),
+    node(
+      "span",
+      (historical ? order.historyNotes?.part : notes?.partNotes) || "—",
+    ),
+    node(
+      "small",
+      historical
+        ? order.historyNotes
+          ? "At close"
+          : "No snapshot available"
+        : "All orders",
+    ),
   );
   document.title = [
     order.number,
@@ -83,10 +98,14 @@ export function openQueueEditor(host, context, job, view, client, state) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const photo = node("button", "", "wo-photo project-photo-gallery");
-  photo.type = "button";
-  photo.disabled = true;
-  photo.textContent = "No part photo";
+  const photo = historical
+    ? node("div", "", "mfg-scoped-note")
+    : node("button", "", "wo-photo project-photo-gallery");
+  if (!historical) {
+    photo.type = "button";
+    photo.disabled = true;
+    photo.textContent = "No part photo";
+  }
   function displayPhoto(source, id) {
     const entries = galleryEntries(
       { client: { state: source }, projectId: source.project.id },
@@ -103,7 +122,17 @@ export function openQueueEditor(host, context, job, view, client, state) {
     photo.setAttribute("aria-label", "Enlarge part photo");
     photo.onclick = () => window.BSPhotoViewer.open(image);
   }
-  if (pinned) displayPhoto(project.sourceGallery, pinned.source_item_id);
+  // Avoid even requesting current gallery images while reading history.
+  if (historical) {
+    const facts = node("div", "", "wo-history-results");
+    const [day, ...measures] = historyStats(order);
+    facts.append(
+      node("strong", day),
+      node("div", order.completedBy || order.cancelledBy || "—"),
+    );
+    for (const measure of measures) facts.append(node("div", measure));
+    photo.append(node("span", "History"), facts, node("small", "Read only"));
+  } else if (pinned) displayPhoto(project.sourceGallery, pinned.source_item_id);
   else displayPhoto(project, item.id);
   const ctx = {
     photo,
@@ -142,6 +171,7 @@ export function openQueueEditor(host, context, job, view, client, state) {
     operationId: query.get("operation"),
     materialStockId: context.features.inventory ? query.get("materials") : null,
     operationNotesFor(job, op) {
+      if (closed(job)) return op.partNotes ?? "";
       const live = pinned
         ? notes?.operationNotes?.[op.sourceOpId]
         : plan?.operations?.find((step) => step.id === op.sourceOpId)

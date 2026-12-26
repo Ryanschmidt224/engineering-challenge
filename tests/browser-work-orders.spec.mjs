@@ -1080,3 +1080,56 @@ test("a one-off OSV name on an issued order can be saved, changed and ordered ma
   ).toBe(directory.vendors.find((v) => v.name === "Foothill Metals").id);
   expect((await f.read("/api/team")).revision).toBe(directory.revision);
 });
+
+test("Starting blank and retrying an unconfirmed instruction save posts stock once", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, "Create work order").click();
+  await expect(
+    f.view.getByRole("radio", { name: "From part instructions" }),
+  ).toBeChecked();
+  await f.view.getByRole("radio", { name: "Start blank" }).check();
+  await f.view.getByLabel("First operation", { exact: true }).fill("Turn");
+  await f.view.getByLabel("Order quantity", { exact: true }).fill("3");
+  await button(f.view, "Release work order").click();
+  await expect(f.dialog.locator(".wo-facts")).toContainText("Turn");
+  await button(f.dialog, "Save to manufacturing instructions").click();
+  const review = f.dialog.getByRole("group", {
+    name: "Review manufacturing instructions",
+  });
+  await expect(review).toContainText("Future sequence · Turn → Mill → Inspect");
+  await button(review, "Cancel").click();
+  const getPlan = async () =>
+    (await f.read(f.base + "/state")).items
+      .find((row) => row.id === f.itemId)
+      .fields.manufacturing.operations.map((op) => op.title);
+  expect(await getPlan()).toEqual(["Mill", "Inspect"]);
+  const attempts = [];
+  await page.route("**/items/" + f.itemId + "/manufacturing", async (route) => {
+    attempts.push(route.request().postDataJSON().operationId);
+    if (attempts.length === 1) {
+      // The server saved the setup, but the browser never got the receipt.
+      await route.fetch();
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await f.finish.click();
+  await button(review, "Complete and update part instructions").click();
+  await expect(f.dialog).toContainText("Order completed.");
+  await button(f.dialog, "Retry instruction save").click();
+  await expect(f.dialog).toHaveCount(0);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toBe(attempts[1]);
+  expect(await getPlan()).toEqual(["Turn", "Mill", "Inspect"]);
+  const inventory = await f.inventory();
+  expect(inventory.workOrders).toHaveLength(1);
+  expect(inventory.movements).toHaveLength(1);
+  expect(inventory.items[0].onHand).toBe(3);
+  expect(f.errors).toEqual([]);
+});

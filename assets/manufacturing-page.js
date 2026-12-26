@@ -1,3 +1,5 @@
+import { button } from "./ui.js";
+import { historyStatsText } from "./manufacturing/history-stats.js";
 import { drawTraceability } from "./assembly-history.js";
 import { assemblyLink } from "./manufacturing/assembly-fields.js";
 import { canAssignOwner } from "./item-owners.js";
@@ -22,7 +24,7 @@ import { requestResult } from "./request-result.js";
 import { getWorkflow, sameStockSource } from "./inventory-client.js";
 import { createProjectClient } from "./project-client.js";
 
-const { button, fieldRow } = window.BSUI;
+const { fieldRow } = window.BSUI;
 const qty = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
 const amount = (count, unit = "pcs") => qty.format(count) + " " + unit;
 const title = (...labels) => labels.filter(Boolean).join(" · ");
@@ -257,11 +259,9 @@ function jobDetail(
   const route = job.operations
     .map((step) => {
       if (!features.team) return step.title;
-      const person = resolveEntry(
-        state.team.people,
-        step.assigneeId,
-        step.assignee,
-      );
+      const person =
+        !closed &&
+        resolveEntry(state.team.people, step.assigneeId, step.assignee);
       return title(
         step.title,
         step.title === step.department && person
@@ -280,6 +280,7 @@ function jobDetail(
     ),
     fact("Route", route),
   );
+  if (closed) panel.append(fact("Production history", historyStatsText(job)));
   if (job.notes) panel.append(fact("Work order notes", job.notes));
   if (!closed) {
     const step = job.operations.indexOf(op) + 1;
@@ -425,12 +426,30 @@ function jobDetail(
   setup.hidden = true;
   const toggle = button(
     "View setup",
-    () => {
+    async () => {
+      // Archived jobs share the same preview. Fetch detail only on demand
+      // and leave the button usable if the network drops during that read.
+      let detail = job;
+      if (job.historySummary && !setup.firstChild) {
+        toggle.disabled = true;
+        try {
+          const snapshot = await getWorkflow(undefined, job.id);
+          detail = snapshot.workOrders.find((row) => row.id === job.id);
+          if (!detail || detail.historySummary)
+            throw Error("Refresh to view this work order.");
+        } catch (error) {
+          context.showError(error);
+          return;
+        } finally {
+          toggle.disabled = false;
+        }
+      }
       if (!setup.firstChild)
         setup.append(
           setupInstructions({
-            operations: job.operations,
-            templates: job.templates,
+            historical: !!closed,
+            operations: detail.operations,
+            templates: detail.templates,
             scope: "order:" + job.id,
             projectId: job.releaseProjectId || job.projectId,
           }),

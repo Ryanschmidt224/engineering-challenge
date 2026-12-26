@@ -8,5 +8,19 @@
   "dataModules": {
     "functions/api/workshop-seed.js": "Declarative seeded catalog; not an application controller."
   },
-  "maximumModuleBytes": 40000
+  "moduleReviews": {},
+  "initialGzipBytes": {
+    "index": 0,
+    "project": 62000,
+    "items": 56000,
+    "project-signin": 13000,
+    "website-settings": 48000,
+    "tasks": 53000,
+    "inventory": 100000,
+    "vendor": 10000,
+    "workshop": 46000,
+    "knowledge": 31000,
+    "calculators": 21000
+  },
+  "projectWithEditorGzipBytes": 254000
 }

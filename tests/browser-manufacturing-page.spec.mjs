@@ -906,6 +906,9 @@ test("A blank work order can teach future orders without sharing execution data"
   ).toBeChecked();
   await button(editor, "General").click();
   await editor.getByRole("checkbox", { name: "Inspect complete" }).click();
+  const remove = editor.getByLabel("Remove Mill from the part");
+  await expect(remove).not.toBeChecked();
+  await remove.check();
   await button(editor, "Complete and update part instructions").click();
   await expect(editor).toHaveCount(0);
   const next = await issue({});
@@ -1048,5 +1051,163 @@ test("A queue click opens in place with live status, then Back saves notes befor
   await page.getByRole("link", { name: "Back to Open" }).click();
   await expect(link).toBeVisible();
   expect((await f.inventory()).workOrders[0].notes).toBe("Do not lose this");
+  expect(f.errors).toEqual([]);
+});
+
+test("History can restore selected instructions and repeat a job without editing the record", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const job = await f.release(2);
+  const op = job.operations[0];
+  const workOrderId = job.id,
+    opId = op.id;
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId,
+    opId,
+    minutes: 18,
+    note: "Lot only",
+  });
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId,
+    process: {
+      steps: [
+        {
+          id: op.id,
+          title: "Finish mill",
+          details: [
+            {
+              id: uid(),
+              kind: "procedure",
+              value: "Check bore after finishing.",
+            },
+          ],
+          setups: [],
+        },
+      ],
+    },
+  });
+  await f.post({
+    action: "advanceWorkOrder",
+    workOrderId,
+    opId,
+    transition: "complete",
+  });
+  const saved = (await f.inventory()).workOrders[0];
+  const current = await f.read(f.route + "/state");
+  const getPlan = (state) =>
+    state.items.find((row) => row.id === f.itemId).fields.manufacturing;
+  const plan = getPlan(current);
+  plan.operations.push({
+    id: uid(),
+    source: "in-house",
+    title: "Inspect",
+    details: [],
+  });
+  await f.write(
+    f.route + "/items/" + f.itemId + "/manufacturing",
+    current.project.revision,
+    { occurrenceId: f.occurrenceId, plan },
+    "PATCH",
+  );
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/inventory.html?job=" + job.id + "&run=1#manufacturing");
+  const editor = page.locator(".wo-dialog-host");
+  await button(editor, "Restore manufacturing instructions").click();
+  const review = editor.getByRole("group", {
+    name: "Review manufacturing instructions",
+  });
+  await expect(review.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(button(review, "Save selected changes")).toBeDisabled();
+  await review.getByLabel("Update Mill to Finish mill").check();
+  await review.getByLabel(/Estimate 9 labor min/).check();
+  await expect(review).toContainText("Future sequence · Finish mill → Inspect");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
+  await button(review, "Save selected changes").click();
+  await expect(editor).toContainText(
+    "Part instructions updated for future orders",
+  );
+  const next = getPlan(await f.read(f.route + "/state"));
+  expect(next.operations.map((op) => op.title)).toEqual([
+    "Finish mill",
+    "Inspect",
+  ]);
+  expect(next.operations[0].labor).toBe(9);
+  expect(next.operations[0].note).toBeUndefined();
+  await button(editor, "Create work order from history").click();
+  await editor.getByLabel("Order quantity", { exact: true }).fill("4");
+  await button(editor, "Release work order").click();
+  await expect(editor.locator(".wo-facts")).toContainText("4 pcs");
+  await expect(editor.locator(".wo-facts")).toContainText("WO-1002");
+  const [old, repeat] = (await f.inventory()).workOrders;
+  expect(old).toEqual(saved);
+  expect(repeat.operations.map((op) => op.title)).toEqual(["Finish mill"]);
+  expect(repeat.operations[0].note).toBeUndefined();
+  expect(repeat.operations[0].progress).toBeUndefined();
+  expect(getPlan(await f.read(f.route + "/state"))).toEqual(next);
+  expect(f.errors).toEqual([]);
+});
+
+test("A finished order opens from the summary list with the notes and time recorded at close", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await setup({ page, context, request, baseURL });
+  const job = await f.release(2);
+  const update = async (text) => {
+    const state = await f.read(f.route + "/state");
+    const plan = state.items.find((row) => row.id === f.itemId).fields
+      .manufacturing;
+    plan.partNotes = text;
+    plan.operations[0].partNotes = text + " step";
+    await f.write(
+      f.route + "/items/" + f.itemId + "/manufacturing",
+      state.project.revision,
+      { occurrenceId: f.occurrenceId, plan },
+      "PATCH",
+    );
+  };
+  await update("Saved at close");
+  const command = { workOrderId: job.id, opId: job.operations[0].id };
+  await f.post({
+    action: "editWorkOrder",
+    ...command,
+    minutes: 13,
+    actualCost: 6.5,
+  });
+  await f.post({
+    action: "advanceWorkOrder",
+    ...command,
+    transition: "complete",
+    good: 1,
+  });
+  await update("Next run only");
+  const summary = (await f.read("/api/inventory?view=workflow")).workOrders[0];
+  expect(summary.historySummary).toBe(true);
+  expect(summary.historyNotes).toBeUndefined();
+  await page.goto("/inventory.html?shop=done&person=all#manufacturing");
+  await page.getByRole("link", { name: job.number, exact: true }).click();
+  const editor = page.locator(".wo-dialog-host");
+  await expect(editor.locator(".wo-panels")).toContainText("Saved at close");
+  await expect(editor.locator(".wo-panels")).not.toContainText("Next run only");
+  await expect(editor.locator(".wo-panels img")).toHaveCount(0);
+  await expect(editor.locator(".wo-history-results")).toContainText(
+    "1 of 2 accepted",
+  );
+  await expect(editor.locator(".wo-history-results")).toContainText("$6.50");
+  await expect(
+    editor.getByLabel("Part operation notes", { exact: true }),
+  ).toHaveValue("Saved at close step");
+  await page.reload();
+  await expect(editor.locator(".wo-history-results")).toContainText("13 min");
   expect(f.errors).toEqual([]);
 });

@@ -204,3 +204,73 @@ test("Orders reuses its opening inventory read when the settings arrive", async 
   ).toBeVisible();
   expect(received).toHaveLength(1);
 });
+
+// Match the readable development name as well as the hashed deployment name.
+const stockModule = /\/inventory-stock(?:-[A-Z0-9]+)?\.js$/;
+const planningModule = /\/supply-planning(?:-[A-Z0-9]+)?\.js$/;
+
+test("Work Orders defers stock controls and a late download cannot replace another tab", async ({
+  page,
+}) => {
+  const modules = [];
+  page.on("request", (request) => {
+    if (stockModule.test(request.url())) modules.push("stock");
+    if (planningModule.test(request.url())) modules.push("planning");
+  });
+  await page.goto("/inventory.html#manufacturing");
+  await expect(page.locator(".shop-page")).toBeVisible();
+  expect(modules).toEqual([]);
+  const gate = Promise.withResolvers();
+  await page.route(stockModule, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  const stock = page.waitForResponse(stockModule);
+  try {
+    await page.evaluate(() => {
+      location.hash = "stock";
+    });
+    await expect(page.locator("#stock")).toContainText("Loading inventory");
+    await page.evaluate(() => {
+      location.hash = "planning";
+    });
+    await expect(
+      page.getByRole("heading", { name: "Supply planning" }),
+    ).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  expect((await stock).ok()).toBe(true);
+  await page.waitForLoadState("networkidle");
+  await expect(
+    page.getByRole("heading", { name: "Supply planning" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("No stock items yet")).toBeVisible();
+  expect(modules).toEqual(["stock", "planning"]);
+});
+
+test("Direct stock opens its data and editor alongside settings, then recovers a missing editor on reload", async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers();
+  const stock = page.waitForResponse("**" + inventory);
+  const editor = page.waitForRequest(stockModule);
+  await page.route(stockModule, (route) => route.abort());
+  await page.route("**" + settings, async (route) => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/inventory.html#stock");
+    expect((await stock).ok()).toBe(true);
+    await editor;
+    await expect(page.locator("#stock")).toBeHidden();
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.getByRole("alert")).toContainText("could not load");
+  await page.unroute(stockModule);
+  await page.getByRole("button", { name: "Reload page" }).click();
+  await expect(page.getByText("No stock items yet")).toBeVisible();
+});
