@@ -381,12 +381,12 @@ export function placementEditor(
           : { quantity, unit: unitInput.value },
       };
       try {
-        let sourceRevision;
+        let placementSourceRevision;
         if (definition) {
           original = await definition.ready;
           if (original.problem) throw original.problem;
-          sourceRevision = await original.save(items);
-          if (!sourceRevision) return null;
+          placementSourceRevision = await original.save(items);
+          if (!placementSourceRevision) return null;
         }
         result = await client.write(
           projectId,
@@ -404,7 +404,7 @@ export function placementEditor(
               }
             : {
                 ...libraryPlacement(item, placement),
-                ...(definition && { sourceRevision }),
+                ...(definition && { placementSourceRevision }),
               },
           destination.revision,
         );

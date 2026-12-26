@@ -73,12 +73,12 @@ test("place an outside part under a chosen number without changing supplier numb
     sourceProjectId: part.projectId,
     sourceItemId: part.itemId,
     sourceOccurrenceId: part.occurrenceId,
-    sourceRevision: before.project.revision,
+    placementSourceRevision: before.project.revision,
     build: { quantity: 4, unit: "pcs" },
   };
   assert.equal((await target.use(place)).status, 409);
   assert.equal((await target.state()).items.length, 0);
-  place.sourceRevision = saved.revision;
+  place.placementSourceRevision = saved.revision;
   const options = {
     operationId: crypto.randomUUID(),
     revision: target.revision(),

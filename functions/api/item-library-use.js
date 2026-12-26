@@ -355,8 +355,8 @@ export async function useLibraryItem(db, input, project, data) {
   const context = await librarySource(db, input, project, data);
   const { source, from, to, localId, sourceRow } = context;
   if (
-    data.sourceRevision !== undefined &&
-    data.sourceRevision !== source.revision
+    data.placementSourceRevision !== undefined &&
+    data.placementSourceRevision !== source.revision
   )
     throw new CommandConflict(
       "The source part changed. Reopen Add to project and review its details.",
