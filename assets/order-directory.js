@@ -182,6 +182,7 @@ export async function orderDirectory({
     render,
     remember,
     metrics: {
+      fitViewport: directory === "work-orders",
       grid,
       widths: Object.fromEntries(
         definitions.map(([key, , width]) => [key, width]),

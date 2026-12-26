@@ -35,10 +35,11 @@ function entry(
   const order = node("a", job.number);
   order.href = queueOrderHref(job.id);
   const number = node("span");
-  number.append(order, toggle);
+  number.append(order);
   const badge = node("span", status, "shop-status");
   if (group) badge.dataset.group = group;
-  const operation = node("span", op.title);
+  const operation = toggle;
+  operation.textContent = op.title;
   if (op.note)
     operation.append(node("small", "WO notes · " + op.note, "shop-note"));
   const controls = closed
@@ -257,6 +258,13 @@ export async function drawOrders(
       return entry(row, toggle, context, panel, render);
     });
     draw(entries, empty);
+    // Keep details keyboard-accessible when the Operation column is hidden.
+    for (const { card, link, number } of entries) {
+      if (card.isConnected && !link.isConnected) {
+        link.textContent = "Details";
+        number.after(link);
+      }
+    }
     const index = entries.findIndex((row) => row.id === active);
     if (index >= 0) open(visible[index], entries[index].link);
     prev?.scrollIntoView({ block: "nearest" });

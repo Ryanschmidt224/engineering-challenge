@@ -65,6 +65,7 @@ export function catalogSizing(
     viewport = table.parentElement,
     widths,
     compact = {},
+    fitViewport = false,
     numberKey,
     minWidth = () => 68,
     cellWidth,
@@ -138,8 +139,40 @@ export function catalogSizing(
     shrink(index + 1, keys.length);
     if (index > 0) shrink(0, index);
   }
+  // Saved work order widths are preferences. Reconcile any leftover space
+  // against the visible list, without overwriting preferences on pane resize.
+  function fillViewport(next, index = -1) {
+    if (!fitViewport || available() < 640) return;
+    let delta = available() - next.reduce((total, n) => total + n, 0);
+    // Keep saved dividers in place and extend the last visible field
+    // through the right edge, including after a drag or Fit all.
+    if (delta >= 0) {
+      next[next.length - 1] += delta;
+      return;
+    }
+    const adjust = (i) => {
+      const change = Math.max(minimum(i) - next[i], delta);
+      next[i] += change;
+      delta -= change;
+    };
+    if (index >= 0) {
+      for (let i = index + 1; i < next.length && delta; i++) adjust(i);
+      for (let i = index - 1; i >= 0 && delta; i--) adjust(i);
+      if (delta) adjust(index);
+    } else {
+      let room = next.reduce((sum, n, i) => sum + n - minimum(i), 0);
+      for (let i = 0; room && delta && i < next.length; i++) {
+        const share = next[i] - minimum(i);
+        const change = Math.max(-share, Math.round((delta * share) / room));
+        next[i] += change;
+        delta -= change;
+        room -= share;
+      }
+    }
+  }
   function resize(next, index) {
     makeRoom(next, index);
+    fillViewport(next, index);
     apply(next);
     revealColumn(viewport, handles[index]);
   }
@@ -168,6 +201,7 @@ export function catalogSizing(
         extra -= addition;
         space -= w;
       });
+    fillViewport(next);
     apply(next);
   }
   // A fresh measure includes all loaded rows, unwrapped, plus the affordance
@@ -205,7 +239,10 @@ export function catalogSizing(
       next[i] = prefs.widths[key] = clamp(width, i);
     }
     if (indices.length === 1) resize(next, indices[0]);
-    else apply(next);
+    else {
+      fillViewport(next);
+      apply(next);
+    }
     save();
   }
   function handle(key, title, index) {

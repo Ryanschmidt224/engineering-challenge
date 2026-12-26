@@ -41,7 +41,7 @@
   max-width: 100%;
   white-space: normal;
 }
-.order-fields > [data-field]:last-child {
+.order-fields:not(.shop-job) > [data-field]:last-child {
   padding-right: 2rem;
 }
 .order-fields > [data-field="number"] > :not(input) {
