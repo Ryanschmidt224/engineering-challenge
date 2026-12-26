@@ -57,6 +57,27 @@ Select the **work order number** to open that job. The order checks current assi
 
 Use **Other shop work** for earlier tasks and batches. Task-only operators can expand the assigned operation and instructions in their assigned task list.
 
+## Plan a build
+
+Choose the reason when preparing a work order. It stays with the job, along with priority, dates and customer references. Saving a process back to the part leaves job commitments on the job.
+
+- **Customer order** links to an open order for this stock item. The promised date comes from that order. A shop target can be earlier. Edit the promised date on the customer order to update linked open work. Set a date on an older undated order before linking it.
+- **Build to stock** produces a fixed additional quantity. A target date is optional. A later sale can use the available pieces or be covered by an open build. Check the coverage displayed on the job before starting another batch.
+- **Internal use** identifies a prototype, tooling or another internal purpose. Enter a target and a hard due date. These builds can consume inventory and never add finished units to sellable stock. To issue an existing part for internal use, use an internal order instead.
+
+**Plan work order** keeps a tracked build in the planning queue. There is no shop task yet. Review allocations, shortages and the schedule under **Work Orders**. Releasing the plan rechecks stock, instructions and revision, reserves its inputs and creates a numbered job. If the saved requirements changed, review the plan before starting work. Cancelling a plan frees its allocation. An earlier target is a planning signal. A due date is a commitment.
+
+## Estimate a ready date
+
+Use **Quote lead time** on a saved manufacturing setup, on the Work Orders page, or when entering a customer order. Enter the *additional* quantity to quote. The customer form uses the quantity already entered. On an existing plan or job choose **What’s holding this up?** to use its remaining work instead. Reopen the estimate to refresh stock and saved settings.
+
+1. Read the amount ready now and the amount still needed. The calculation uses available finished stock first and honors earlier commitments. It counts placed receipts and open work, skips completed steps and keeps issued material out of the shopping list.
+2. Compare **Standard**, **Priority 2**, **Priority 1** and **Filler**. The highlighted path explains the limiting input or operation. Expand other branches to compare quantities, dates and processing times. **What depends on this?** separates open requirements from potential uses in assemblies.
+3. Use **Time & cost** to set queue days for in-house operations or turnaround days for outside services. In-house processing adds one setup plus the longer of machine or labor minutes per piece, rounded up to eight-hour workdays. Operations run in sequence. Parallel inputs can overlap, then each subassembly and the final assembly take their own operation time.
+4. Confirm fees and dates with the shop or supplier. A priority override on one operation takes precedence. Heat treat starts with 15 standard workdays, 9 at Priority 2 and 3 at Priority 1. A missing rush option uses standard timing and is identified in the breakdown. Unknown fees need confirmation. Filler needs an explicit capacity estimate. An overdue or undated receipt requires review.
+
+Dates use weekdays from today. Holidays, shipping, machine contention and unrecorded queue changes require a human check. A quote reads saved data. Comparing priorities never reserves stock, edits work or places an order. Change the actual job or operation separately to authorize a different priority.
+
 ## Develop instructions on a work order
 
 1. For an in-house prototype, select **Create work order** and choose **Start blank** to build a process from scratch. If the part has no setup, choose **Start blank work order**. Enter the first operation and order quantity, then release the job.

@@ -52,6 +52,9 @@ const routeSchema = `CREATE TABLE IF NOT EXISTS inventory_routes(
 // orders in the same transaction, including on pre-upgrade installations.
 const routed = new Map([
   ["workOrder", "workOrders"],
+  // Plans generate demand but are never executable tasks. A release creates
+  // its own numbered job and closes the plan inside the same ledger write.
+  ["plannedWorkOrder", "plannedOrders"],
   ["customerOrder", "customerOrders"],
   ["manufacturingOwner", "manufacturingOwners"],
   ["reorderMaterial", "reorderMaterials"],
@@ -104,6 +107,7 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
     templates: [],
     batches: [],
     workOrders: [],
+    plannedOrders: [],
     customerOrders: [],
     manufacturingOwners: [],
     reorderMaterials: [],
@@ -139,9 +143,9 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
             db,
             "SELECT kind,payload FROM inventory_routes WHERE owner_id=? " +
               (view === "stock"
-                ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
+                ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
                 : view === "tasks"
-                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('customerOrder','manufacturingOwner','reorderMaterial','replenishment') "
+                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment') "
                   : "") +
               "ORDER BY rowid",
             ownerId,
@@ -260,22 +264,42 @@ export async function commitInventory(db, identity, body, apply) {
   }
   // An annotation or a correction to an open job does not create demand.
   // Do not retry pending replenishment or generate unrelated vendor drafts.
+  // A tentative build can expose a shortage, but saving or cancelling the
+  // plan alone should never dispatch work or create a purchase proposal.
   const quietEdit =
-    command.action === "editWorkOrder" &&
-    (command.reopen === true ||
-      command.process !== undefined ||
-      command.workStatus !== undefined ||
-      ((command.notes !== undefined || command.note !== undefined) &&
-        Object.keys(command).every((key) =>
-          ["action", "workOrderId", "opId", "notes", "note"].includes(key),
-        )));
+    (command.action === "releaseWorkOrder" &&
+      command.planned === true &&
+      !command.plannedOrderId) ||
+    (command.action === "cancelWorkOrder" && !!command.plannedOrderId) ||
+    command.action === "editCustomerOrder" ||
+    (command.action === "editWorkOrder" &&
+      (command.reopen === true ||
+        command.schedule !== undefined ||
+        command.operationPriority !== undefined ||
+        command.process !== undefined ||
+        command.workStatus !== undefined ||
+        ((command.notes !== undefined || command.note !== undefined) &&
+          Object.keys(command).every((key) =>
+            ["action", "workOrderId", "opId", "notes", "note"].includes(key),
+          ))));
   const automate =
     !quietEdit &&
     features.inventory &&
     features.automation &&
     command.action !== "startTracking" &&
     command.action !== "recordAssemblyEvent";
-  const before = automate ? projectedBefore(data) : new Map();
+  // At conversion, compare against the ledger without this plan. Otherwise
+  // the soft-to-firm swap hides its new material demand from automation.
+  const beforeRelease =
+    command.action === "releaseWorkOrder" && command.plannedOrderId
+      ? {
+          ...data,
+          plannedOrders: data.plannedOrders.filter(
+            (plan) => plan.id !== command.plannedOrderId,
+          ),
+        }
+      : data;
+  const before = automate ? projectedBefore(beforeRelease) : new Map();
   const snapshot = new Map(
     kinds.flatMap((kind) =>
       data[kind].map((entry) => [kind + entry.id, JSON.stringify(entry)]),

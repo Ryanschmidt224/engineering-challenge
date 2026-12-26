@@ -231,7 +231,7 @@ export async function listTasks(db, identity, inventory) {
           !op.awaitingApproval &&
           status.bucket !== "upcoming";
         const materials =
-          (order?.autoRelease || order?.assembly) &&
+          (order?.autoRelease || order?.plannedMaterial || order?.assembly) &&
           assigned &&
           !hold &&
           status.bucket === "ready"
@@ -268,6 +268,7 @@ export async function listTasks(db, identity, inventory) {
           materials,
           assembly: order?.assembly,
           autoRelease: order?.autoRelease,
+          plannedMaterial: order?.plannedMaterial,
         });
         const problem =
           hold ||

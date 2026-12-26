@@ -1,3 +1,4 @@
+import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
 // A customer/internal order is demand for a single stock record. The inventory
 // ledger owns authorization, revision checks, deduplication and atomic writes.
 import {
@@ -72,6 +73,15 @@ function create(state, command, by, now) {
     source,
     name,
     reference,
+    // Legacy callers did not send a date. Such orders must be dated before linking a build.
+    dueDate:
+      source === "customer"
+        ? scheduleDate(
+            command.dueDate,
+            "customer due date",
+            command.dueDate !== undefined,
+          )
+        : "",
     stockId,
     sku: item.sku || "",
     description: item.name,
@@ -141,7 +151,9 @@ export function changeCustomerOrder(state, command, team, now) {
     units(order.quantity) - units(order.fulfilled) - units(order.cancelled);
   if (open <= 0) fail("This order is already closed.", 409);
   let event;
-  if (command.action === "cancelCustomerOrder") {
+  if (command.action === "editCustomerOrder") {
+    event = rescheduleCustomer(state, order, command.dueDate, now);
+  } else if (command.action === "cancelCustomerOrder") {
     order.cancelled = open / scale;
     order.cancelledAt = now;
     event = { kind: "cancel", quantity: order.cancelled };

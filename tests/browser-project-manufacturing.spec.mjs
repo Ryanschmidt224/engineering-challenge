@@ -12,7 +12,10 @@ async function closeBook(section) {
   await button(workbook(section), "Close").click();
   await expect(workbook(section).locator(".mfg-sheet")).toBeHidden();
 }
-const origin = "http://127.0.0.1:4173";
+let origin;
+test.beforeEach(async ({ baseURL }) => {
+  origin = new URL(baseURL).origin;
+});
 async function setup(page, context, request) {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
@@ -1134,3 +1137,71 @@ for (const mode of ["Single build", "Reusable setup"]) {
     },
   );
 }
+
+test("priority and vendor timing survive reload, apply by batch and reset on source change", async ({
+  page,
+  context,
+  request,
+}) => {
+  const f = await setup(page, context, request);
+  const view = page.locator('[data-section="manufacturing"]');
+  const sheet = workbook(view);
+  const lead = sheet.locator(".mfg-lead");
+  await f.show(f.made);
+  await view.locator(":scope > summary").click();
+  await button(view, "Add operation").click();
+  await pick(view, "Heat treat");
+  await sheet.getByRole("radio", { name: "OSV" }).check();
+  await button(sheet, "Time & cost").click();
+  await expect(lead).toContainText("Standard · 15 workdays");
+  await sheet.getByLabel("Part priority", { exact: true }).selectOption("p1");
+  await expect(lead).toContainText(
+    "Priority 1 · 3 workdays · Confirm expedite fee",
+  );
+  const days = sheet.getByLabel("Priority 1 workdays");
+  await days.fill("2");
+  await days.blur();
+  const fee = sheet.getByLabel("Priority 1 expedite fee");
+  await fee.fill("112.50");
+  await fee.blur();
+  await expect(lead).toContainText("Priority 1 · 2 workdays · $112.50");
+  await expect(sheet.locator(".mfg-time-total")).toContainText(
+    "$112.50 expedite",
+  );
+  await sheet.getByLabel("Operation priority").selectOption("filler");
+  await expect(lead).toContainText("Filler capacity unconfirmed");
+  await expect.poll(f.plan).toMatchObject({
+    priority: "p1",
+    operations: [{ priority: "filler", timing: { p1: 2, p1Fee: 112.5 } }],
+  });
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.reload();
+  const open = button(view, "Operation 1, Heat treat");
+  await expect(view).toBeVisible();
+  if (!(await open.isVisible())) await view.locator(":scope > summary").click();
+  const quote = button(view, "Quote lead time");
+  await quote.click();
+  await expect(view.locator(".quote-summary")).toContainText(
+    "Filler capacity unconfirmed",
+  );
+  await quote.click();
+  await open.click();
+  await button(sheet, "Time & cost").click();
+  await expect(lead).toContainText("Filler capacity unconfirmed");
+  await sheet.getByLabel("Operation priority").selectOption("");
+  await expect(lead).toContainText("Priority 1 · 2 workdays · $112.50");
+  expect(
+    await lead.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await lead.screenshot({ path: test.info().outputPath("mobile-lead.png") });
+  await button(sheet, "General").click();
+  await sheet.getByText("More fields", { exact: true }).click();
+  // The source change rebuilds the row and folds More fields closed.
+  await sheet.getByRole("radio", { name: "In house" }).click();
+  await expect
+    .poll(async () => (await f.plan()).operations[0].source)
+    .toBe("in-house");
+  const [op] = (await f.plan()).operations;
+  expect(op.priority).toBeUndefined();
+  expect(op.timing).toBeUndefined();
+});

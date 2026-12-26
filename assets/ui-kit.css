@@ -508,12 +508,6 @@ summary.ui-button::-webkit-details-marker {
   font-size: var(--text-small);
   font-weight: var(--font-normal);
 }
-/* Help in a section header sits at the right edge, so its tip opens leftward. */
-.ui-section__aside .bs-section-tooltip-content {
-  left: auto;
-  right: 0;
-}
-
 .ui-section > .ui-section__header .ui-section__count:empty {
   display: none;
 }

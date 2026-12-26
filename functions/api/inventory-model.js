@@ -116,8 +116,47 @@ function movement(item, delta, balance, reason, at, by, order) {
 
 const producing = (state, id) =>
   state.workOrders?.some(
-    (job) => job.stockId === id && !job.completedAt && !job.cancelledAt,
+    (job) =>
+      (job.stockId === id || job.outputSourceId === id) &&
+      !job.completedAt &&
+      !job.cancelledAt &&
+      !job.scrappedAt,
+  ) ||
+  state.plannedOrders?.some(
+    (plan) =>
+      !plan.cancelledAt &&
+      !plan.releasedAt &&
+      (plan.stockId === id ||
+        plan.outputSourceId === id ||
+        plan.materials?.some((line) => line.stockId === id)),
   );
+
+// These are optional extensions of a stock record. Omitting a hidden field
+// during an edit preserves its value; a zero explicitly turns that rule off.
+function stockPolicy(data, prior, unit, minStock) {
+  const policy = {};
+  for (const keyName of ["targetStock", "minOrderQty", "orderMultiple"]) {
+    const value =
+      data[keyName] === undefined ? prior?.[keyName] : data[keyName];
+    if (value === undefined) continue;
+    policy[keyName] = units(value) / SCALE;
+    if (key(unit) === "pcs" && !Number.isInteger(value))
+      fail(
+        "Use whole pieces for the stock target, minimum order and pack size.",
+      );
+  }
+  if (policy.targetStock && policy.targetStock <= minStock)
+    fail("The stock target must exceed the reorder point or minimum stock.");
+  const days = data.leadDays === undefined ? prior?.leadDays : data.leadDays;
+  if (days !== undefined) {
+    if (days !== null && (!Number.isInteger(days) || days < 0 || days > 3650))
+      fail(
+        "Use 0 to 3,650 whole workdays for the supplier lead time or leave it blank.",
+      );
+    policy.leadDays = days;
+  }
+  return policy;
+}
 
 // A quantity of zero leaves purchasing manual. Older forms and forms with
 // purchasing hidden omit both fields, so preserve the saved setup on edits.
@@ -255,13 +294,18 @@ function saveItem(state, input, team, now) {
     SCALE;
   if (prior && initial)
     fail("Use a stock adjustment to change the quantity on hand.");
+  const minStock =
+    units(
+      data.minStock === undefined ? (prior?.minStock ?? 0) : data.minStock,
+    ) / SCALE;
   const item = {
     id: prior?.id ?? crypto.randomUUID(),
     sku,
     name,
     unit,
     location: text(data.location, "location", 180),
-    minStock: units(data.minStock === undefined ? 0 : data.minStock) / SCALE,
+    minStock,
+    ...stockPolicy(data, prior, unit, minStock),
     reorderQty,
     committed,
     ...purchase,

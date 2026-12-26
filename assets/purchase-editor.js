@@ -3,6 +3,7 @@ import { addTeamName } from "./team-client.js";
 import { beginActivity } from "./activity-feedback.js";
 import { field, lineTitle, purchaseForm, qtyField } from "./purchase-dialog.js";
 import { orderAmount, lineAmount, usd } from "./purchase-cost.js";
+import { orderQuantity, targetAt } from "./work-order-stock.js";
 
 const { button } = window.BSUI;
 const byName = (a, b) => a.name.localeCompare(b.name);
@@ -287,9 +288,10 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
   );
   reference.maxLength = 180;
   body.append(info);
-  const shortfall = stock
-    ? Number((stock.minStock - stock.onHand - stock.onOrder).toFixed(4))
-    : 0;
+  const projected =
+    stock?.projected ?? (stock ? stock.onHand + stock.onOrder : 0);
+  const target = targetAt(stock, projected);
+  const shortfall = stock ? (target || stock.minStock) - projected : 0;
   const lines = orderLines(
     body,
     ctx.features.inventory ? available(items) : [],
@@ -302,8 +304,11 @@ export function editOrder(ctx, order, stock, suggestedQuantity) {
               unitCents: stock.unitCents,
               quantity:
                 suggestedQuantity ??
-                ((ctx.features.automation && stock.purchaseQty) ||
-                  (shortfall > 0 ? shortfall : 1)),
+                orderQuantity(
+                  stock,
+                  (!target && ctx.features.automation && stock.purchaseQty) ||
+                    (shortfall > 0 ? shortfall : 1),
+                ),
             },
           ]
         : null),

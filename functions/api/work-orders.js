@@ -1,9 +1,19 @@
+import {
+  scheduleWork,
+  planWork,
+  readyPlan,
+  reservePlannedMaterials,
+} from "./work-schedule.js";
 // One released copy of the part's routing owns its own handoffs. The enclosing
 // inventory commit guards both the order and its final stock movement on retry.
 import {
   routedTo,
   departmentName,
 } from "../../assets/manufacturing/departments.js";
+import {
+  priorityLabels,
+  timingDefaults,
+} from "../../assets/manufacturing/lead-time.js";
 import { repeatSetup } from "./work-order-repeat.js";
 import { blankSetup, changeProcess } from "./work-order-process.js";
 import { availableQueue, changeAssignment } from "./task-routing.js";
@@ -35,7 +45,8 @@ function fail(message, status = 400) {
   throw Object.assign(Error(message), { status });
 }
 const key = (value) => value.normalize("NFKC").trim().toLowerCase();
-const open = (order) => !order.completedAt && !order.cancelledAt;
+const open = (order) =>
+  !order.completedAt && !order.cancelledAt && !order.scrappedAt;
 const current = (order) =>
   order.operations.find((op) => op.progress?.stage !== "completed");
 
@@ -98,6 +109,10 @@ function operationsForRelease(plan, team, releasedAt) {
       409,
     );
   return structuredClone(plan.operations).map((op) => {
+    // Keep the batch's original assumptions if a future preset changes.
+    const defaults = timingDefaults(op);
+    if (defaults.standard !== undefined)
+      op.timing = { ...defaults, ...op.timing };
     op.sourceOpId = op.id;
     op.id = crypto.randomUUID();
     delete op.progress;
@@ -322,7 +337,23 @@ async function release(
     completedAt: "",
     cancelledAt: "",
   };
+  scheduleWork(
+    state,
+    order,
+    command.schedule === undefined ? {} : command.schedule,
+    plan.priority || "standard",
+  );
+  if (command.planned === true) return planWork(state, order, command);
+  if (command.plannedOrderId) order.plannedOrderId = command.plannedOrderId;
   state.workOrders.push(order);
+  if (!automatic && !blank && !repeat)
+    reservePlannedMaterials(
+      state,
+      order,
+      team,
+      now,
+      command.plannedOrderId ? command.schedule : null,
+    );
   if (assembly) reserveAssembly(state, order, team, now);
   return { workOrderId: order.id };
 }
@@ -359,7 +390,7 @@ export async function releaseForDemand(
 
 function issueReserved(state, order, op, team, now, inputs) {
   if (
-    (!order.autoRelease && !order.assembly) ||
+    (!order.autoRelease && !order.assembly && !order.plannedMaterial) ||
     op !== current(order) ||
     !order.materials?.some((line) => line.reserved > 0)
   )
@@ -405,12 +436,43 @@ function linkedLine(state, order, op) {
   }
 }
 
+function priorityLocked(state, order, op) {
+  // Draft POs are created automatically at release. A buyer can still
+  // compare rush estimates until the PO is actually placed.
+  const placed =
+    op.source === "outside" &&
+    state.orders.some(
+      (po) =>
+        po.status !== "draft" &&
+        po.status !== "cancelled" &&
+        po.lines.some(
+          (line) => line.workOrderId === order.id && line.opId === op.id,
+        ),
+    );
+  return op.progress || placed || op.workStatus === "In progress";
+}
+
 function edit(state, order, op, command, team) {
   if (op.progress?.stage === "completed")
     fail("Completed operations cannot be changed.", 409);
   const owner = op.assigneeId,
     queue = op.department;
   const locked = op.progress || linkedLine(state, order, op);
+  if (command.operationPriority !== undefined) {
+    if (priorityLocked(state, order, op))
+      fail(
+        "Priority is locked after ordering or starting this operation.",
+        409,
+      );
+    const priority = command.operationPriority;
+    if (priority === "") delete op.priority;
+    else if (
+      typeof priority === "string" &&
+      Object.hasOwn(priorityLabels, priority)
+    )
+      op.priority = priority;
+    else fail("Choose a valid operation priority.");
+  }
   if (
     command.department !== undefined &&
     command.department !== (op.department || "")
@@ -459,6 +521,8 @@ function edit(state, order, op, command, team) {
     const entry =
       value === "" ? null : entries.find((e) => e.id === value && !e.archived);
     if (value !== "" && !entry) fail("Choose an active " + field + ".");
+    // A one-off shop has not agreed to the previous vendor’s rush terms.
+    if (field === "vendor") delete op.timing;
     op[field] = entry?.name || name;
     if (entry) op[id] = entry.id;
     else delete op[id];
@@ -588,6 +652,41 @@ export async function applyWorkOrder(
   const { action, workOrderId, opId } = command;
   if (!identity.admin && !["advanceWorkOrder", "claim"].includes(action))
     fail("Only the owner can manage work orders.", 403);
+  if (command.plannedOrderId !== undefined) {
+    const plan = state.plannedOrders?.find(
+      (p) => p.id === command.plannedOrderId,
+    );
+    if (
+      !identity.admin ||
+      !plan ||
+      !open(plan) ||
+      plan.releasedAt ||
+      workOrderId !== undefined
+    )
+      fail("This plan is closed or unavailable.", 409);
+    plan.updatedAt = now;
+    if (action === "cancelWorkOrder") {
+      plan.cancelledAt = now;
+      plan.cancelledBy = team.actorName;
+    } else if (action === "editWorkOrder")
+      scheduleWork(state, plan, command.schedule);
+    else if (action === "releaseWorkOrder") {
+      // Reconstruct the whole command server-side. The plan and the actual
+      // reservation commit together, or the pending plan stays unchanged.
+      const result = await release(
+        db,
+        identity,
+        state,
+        readyPlan(state, plan, now),
+        team,
+        now,
+        revisions,
+      );
+      plan.workOrderId = result.workOrderId;
+      return { ...result, plannedOrderId: plan.id };
+    } else fail("Choose a plan action.");
+    return { plannedOrderId: plan.id };
+  }
   if (action === "releaseWorkOrder")
     return release(db, identity, state, command, team, now, revisions);
 
@@ -641,7 +740,16 @@ export async function applyWorkOrder(
         fail("Use up to 2,000 characters for the work order notes.");
       order.notes = command.notes.trim();
     }
-    if (command.process !== undefined)
+    if (command.schedule !== undefined) {
+      const prior = order.priority || "standard";
+      scheduleWork(state, order, command.schedule);
+      // New priorities affect future steps. Preserve an inherited commitment
+      // once the shop has started it or the vendor has received an order.
+      if (order.priority !== prior)
+        for (const step of order.operations)
+          if (!step.priority && priorityLocked(state, order, step))
+            step.priority = prior;
+    } else if (command.process !== undefined)
       await changeProcess(db, state, order, command.process, team, linkedLine);
     else if (
       opId !== undefined ||

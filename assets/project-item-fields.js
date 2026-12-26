@@ -20,7 +20,9 @@ export function fieldHelp(row, label, text) {
         row.childNodes[1]?.textContent ||
         label,
     );
-    input.title = text;
+    // Keep the field explanation available to assistive technology without
+    // repeating the adjacent help button every time someone types.
+    input.setAttribute("aria-description", text);
   }
 }
 export function purchaseFields(fields) {

@@ -68,12 +68,22 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await expect(tab(page, "Customer")).toHaveAttribute("aria-current", "page");
   await expect(field(page, "Source")).toHaveCount(0);
   await field(page, "Customer").fill("Maple Tools");
+  await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-309");
   await field(page, "Qty").fill("8");
   await expect(page.locator(".customer-impact")).toContainText("10 → 2");
+  await button(page, "Quote lead time").click();
+  await expect(page.locator(".quote-summary")).toContainText("8 ready now");
+  await expect(page.locator(".quote-summary")).toContainText("Due 2027-07-15");
+  expect((await read()).customerOrders).toHaveLength(0);
   await button(page, "Record order").click();
   const owner = page.locator(".customer-entry").filter({ hasText: "SO-309" });
   await expect(owner.locator("summary")).toContainText("Reserved");
+  await expect(owner.locator("summary")).toContainText("Due 2027-07-15");
+  await field(owner, "Promised date").fill("2027-07-21");
+  await button(owner, "Save due date").click();
+  await expect(owner.locator("summary")).toContainText("Due 2027-07-21");
+  await expect(owner).toContainText("2027-07-15 → 2027-07-21");
   const held = await read();
   expect(held.items[0]).toMatchObject({
     onHand: 10,
@@ -197,6 +207,7 @@ test("order entry previews the buyer's draft and accounts for existing proposals
   });
   await page.goto(url);
   await field(page, "Customer").fill("Maple Tools");
+  await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-77");
   await field(page, "Qty").fill("5");
   const impact = page.locator(".customer-impact");
@@ -243,6 +254,7 @@ test("order entry previews the buyer's draft and accounts for existing proposals
   await page.goto(url);
   await button(page, "New order").click();
   await field(page, "Customer").fill("Maple Tools");
+  await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-78");
   await field(page, "Qty").fill("5");
   await expect(impact).not.toContainText("PO");

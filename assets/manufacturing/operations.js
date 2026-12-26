@@ -122,6 +122,7 @@ export function copyOperation(original, directory) {
       if (key === "vendor") {
         delete op.partCost;
         delete op.batchCost;
+        delete op.timing;
       }
     }
   }

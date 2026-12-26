@@ -295,6 +295,12 @@ export async function guardWork(
   revisions,
 ) {
   const { action } = command;
+  if (
+    action === "cancelWorkOrder" &&
+    command.plannedOrderId &&
+    !command.workOrderId
+  )
+    return;
   const issuing = action === "workMaterial" && command.kind === "consume";
   const reopening = action === "editWorkOrder" && command.reopen === true;
   let targets;

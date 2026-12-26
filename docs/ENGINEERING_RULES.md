@@ -57,6 +57,10 @@ Status: engineering standards under incremental adoption, 2026-11-22. Claude rev
 
 ## 4. Rules for the interface
 
+- Use a tooltip only for context the label leaves out. Remove repeated labels and fully visible values. Keep a way to read truncated text and give icon controls an independent accessible name.
+- Keep each hint to one short sentence. Put longer guidance in expandable help. Explain blocked actions and consequential changes visibly where the decision is made.
+- Use the shared tooltip system. Allow keyboard focus, a short hover delay and a help button on touch screens. Dismiss on Escape, click, scroll or drag. Recheck the hint when the value or action changes. Avoid a tooltip on an input that already has adjacent help.
+
 - Screens are assembled from the shared kit: section, section actions, button, control, chip, dialog, tooltip/help, list card, status message. Never hand-build another `<details>/<summary>/<h2>/count` or another dialog shell.
 - One control height for every button and input on a toolbar row; one section header height; one body padding.
 - Vocabulary is consistent across screens. History uses the owner-refined wording: *Edit details, Create a Revision, Change selected product, Add record, Remove from build, Restore to build, Retire step*. Create a Revision opens an explanation/photo prompt and captures the saved part without opening the part-details editor, retaining its revision level and advancing the working part once. The part editor offers Save as revision (copy previous saved state, then save the next revision) and Save (overwrite at the same revision level), with tooltips. Archive part/subassembly is a tree context-menu action; removed items live in the parent’s History → Archive folder.

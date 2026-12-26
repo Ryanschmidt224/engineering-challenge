@@ -244,7 +244,7 @@ export function workMaterials(
     order.assembly?.components.map((c) => [c.stockId, c]),
   );
   const choices =
-    closed || order.assembly
+    closed || order.assembly || order.plannedMaterial
       ? []
       : state.items
           .filter(
@@ -287,7 +287,8 @@ export function workMaterials(
     actions.append(action("Refresh", refresh, { read: true }));
     if (choices.length)
       actions.append(action("Add material", () => editRow(editor, "require")));
-    else if (!order.assembly) actions.append(inventoryLink());
+    else if (!order.assembly && !order.plannedMaterial)
+      actions.append(inventoryLink());
   }
   header.append(node("strong", order.number + " · Materials"), actions);
   panel.append(header, editor);
@@ -369,7 +370,7 @@ export function workMaterials(
       ["release", "Release"],
       ["consume", "Consume"],
     ]) {
-      if (component && kind !== "consume") continue;
+      if ((component || order.plannedMaterial) && kind !== "consume") continue;
       const button = action(label, () => editRow(card, kind, item, row));
       button.disabled =
         (!pos[kind] && kind !== "require") ||

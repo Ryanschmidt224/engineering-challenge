@@ -1,3 +1,5 @@
+import { customerCoverage } from "./order-schedule.js";
+
 // Hold physical pieces once. Outstanding requirements already include their
 // reserved portion, so the projection must never subtract that portion twice.
 export const scale = 10000;
@@ -26,7 +28,10 @@ export function materialReadiness(order) {
     const position = materialPosition(line);
     if (position.unreserved > 0) shortage = true;
     // Manual prototype stock can be returned unused on completion.
-    if (position.remaining > 0 && (order.assembly || order.autoRelease))
+    if (
+      position.remaining > 0 &&
+      (order.assembly || order.autoRelease || order.plannedMaterial)
+    )
       issue = true;
   }
   return { shortage, issue };
@@ -41,16 +46,105 @@ export function combinedStock(items) {
   return { ...totals, available, items };
 }
 
-// Trigger at the minimum itself. Order only whole lots until projected
-// stock exceeds the minimum, using the same units as the inventory ledger.
+// Round the net gap once, after all parents have shared the available stock.
+// A minimum order never creates demand by itself.
+export function orderQuantity(item, shortage) {
+  const gap = units(shortage);
+  if (gap <= 0) return 0;
+  const whole = item.unit?.trim().toLowerCase() === "pcs";
+  const multiple = units(item.orderMultiple) || (whole ? scale : 1);
+  return (
+    (Math.ceil(Math.max(gap, units(item.minOrderQty)) / multiple) * multiple) /
+    scale
+  );
+}
+
+export const targetAt = (item, projected) =>
+  item?.targetStock && units(projected) <= units(item.minStock)
+    ? item.targetStock
+    : 0;
+
+// An explicit target switches from fixed lots to a single top-up. A positive
+// reorder quantity remains the opt-in, so adding pack sizes cannot start work.
+export function reorderLot(item, projected) {
+  if (!item?.reorderQty) return 0;
+  const target = targetAt(item, projected);
+  const gap = target
+    ? (units(target) - units(projected)) / scale
+    : item.reorderQty;
+  return orderQuantity(item, gap);
+}
+
 export function replenishmentQuantity(item, projected) {
-  const lot = units(item.reorderQty);
+  const lot = units(reorderLot(item, projected));
   const gap = units(item.minStock) - units(projected);
   return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
 }
 
+// Drafts reduce only a proposed purchase. Check the target trigger against
+// firm receipts, otherwise even a small draft could hide a large target gap.
+export function purchaseQuantity(item, projected, drafts = 0) {
+  if (!item.purchaseQty) return 0;
+  const target = targetAt(item, projected);
+  return target
+    ? orderQuantity(item, target - projected - drafts)
+    : replenishmentQuantity(
+        { ...item, reorderQty: item.purchaseQty },
+        projected + drafts,
+      );
+}
+
 export const closed = (job) =>
   job.completedAt || job.cancelledAt || job.scrappedAt;
+
+// Plans are replaceable claims. Recalculate after hard allocations, never
+// write an issue or change on-hand stock to satisfy a plan.
+function allocatePlans(state, totals) {
+  const plans = (state.plannedOrders || []).filter(
+    (p) => !p.releasedAt && !closed(p),
+  );
+  if (!plans.length) return;
+  const free = new Map(
+    (state.items || []).map((item) => [
+      item.id,
+      Math.max(0, units(item.onHand) - (totals.reserved.get(item.id) || 0)),
+    ]),
+  );
+  const rank = { p1: 0, p2: 1, standard: 2, filler: 3 };
+  const coverage = customerCoverage(state, totals.allocations);
+  const score = (p) =>
+    coverage.has(p.id) ? 0 : p.buildReason === "stock" ? 2 : 1;
+  const date = (p) =>
+    coverage.get(p.id)?.[0].dueDate ||
+    p.dueDate ||
+    p.targetDate ||
+    "9999-12-31";
+  plans.sort(
+    (a, b) =>
+      score(a) - score(b) ||
+      (rank[a.priority] ?? 2) - (rank[b.priority] ?? 2) ||
+      date(a).localeCompare(date(b)) ||
+      (a.createdAt || "").localeCompare(b.createdAt || "") ||
+      a.id.localeCompare(b.id),
+  );
+  function add(map, id, value) {
+    map.set(id, (map.get(id) || 0) + value);
+  }
+  for (const plan of plans) {
+    if (plan.stockId) add(totals.planned, plan.stockId, units(plan.quantity));
+    const allocation = new Map();
+    totals.planAllocations.set(plan.id, allocation);
+    for (const line of plan.materials || []) {
+      const id = line.stockId;
+      const needed = units(line.required) - units(line.consumed);
+      const held = Math.min(needed, free.get(id) || 0);
+      add(totals.required, id, needed);
+      add(totals.softReserved, id, held);
+      allocation.set(id, (units(allocation.get(id)) + held) / scale);
+      free.set(id, (free.get(id) || 0) - held);
+    }
+  }
+}
 
 // A job can be released without stock tracking. Count orders by part,
 // independently of the quantity being produced for an inventory bin.
@@ -124,7 +218,7 @@ export function buildStockTotals(state) {
       allocations.set(order.id, allocated / scale);
     }
   }
-  return {
+  const totals = {
     incoming,
     ordered,
     producing,
@@ -134,7 +228,12 @@ export function buildStockTotals(state) {
     customerDemand,
     customerReserved,
     allocations,
+    planned: new Map(),
+    softReserved: new Map(),
+    planAllocations: new Map(),
   };
+  allocatePlans(state, totals);
+  return totals;
 }
 
 export function stockPosition(state, item, totals = buildStockTotals(state)) {
@@ -143,6 +242,7 @@ export function stockPosition(state, item, totals = buildStockTotals(state)) {
   const projected =
     units(item.onHand) +
     incoming +
+    (totals.planned.get(item.id) ?? 0) +
     inProduction -
     units(item.committed) -
     (totals.customerDemand.get(item.id) ?? 0) -
@@ -168,10 +268,15 @@ export function inventoryPosition(
 ) {
   const position = stockPosition(state, item, totals);
   const reserved = totals.reserved.get(item.id) ?? 0;
+  const softReserved = totals.softReserved.get(item.id) ?? 0;
   return {
     ...position,
     onOrder: (totals.ordered.get(item.id) ?? 0) / scale,
     reserved: reserved / scale,
+    hardReserved: reserved / scale,
+    planned: (totals.planned.get(item.id) || 0) / scale,
+    softReserved: softReserved / scale,
+    unallocated: (units(item.onHand) - reserved - softReserved) / scale,
     customerDemand: (totals.customerDemand.get(item.id) ?? 0) / scale,
     customerReserved: (totals.customerReserved.get(item.id) ?? 0) / scale,
     required: (totals.required.get(item.id) ?? 0) / scale,

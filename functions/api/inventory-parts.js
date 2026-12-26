@@ -115,6 +115,8 @@ export function guardPartKeys(sync, ownerId, state, snapshot) {
   }
   for (const row of state.items) check("items", row);
   for (const row of state.workOrders) check("workOrders", row, true);
+  for (const row of state.plannedOrders || [])
+    check("plannedOrders", row, true);
   for (const row of state.batches) check("batches", row, true);
   for (const row of state.orders) check("orders", row);
   if (!refs.length) return;

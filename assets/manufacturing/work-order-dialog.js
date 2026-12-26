@@ -1,3 +1,4 @@
+import { quoteControl } from "../quote-control.js";
 import { reviewPanel, repeatPanel } from "./instruction-review.js";
 import { orderSummary } from "./order-summary.js";
 import { member, source, operationPage } from "./order-operation.js";
@@ -113,6 +114,10 @@ export function openWorkOrder({
     dialog.querySelector(".mfg-chain"),
   );
   dialog.append(summary.root, operations);
+  if (!isClosed(order))
+    summary.root.after(
+      quoteControl({ job: order.id }, "What’s holding this up?"),
+    );
   const autosave = orderAutosave({
     host: dialog,
     noteWrap: summary.panels,

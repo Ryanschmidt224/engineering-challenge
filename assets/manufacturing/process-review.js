@@ -140,6 +140,7 @@ export function processReview(order, item, { stale, team, features }) {
       optional("Use vendor " + name, {
         vendorId: vendor?.id,
         vendor: name,
+        timing: undefined,
       });
     }
     const setup = base?.setup || 0;

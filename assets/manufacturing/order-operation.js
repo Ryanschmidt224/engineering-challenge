@@ -4,7 +4,9 @@ import { revisionLetter } from "../project-presentation.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { fileLink } from "../project-information.js";
 import { node } from "../workshop-ui.js";
-import { action, cell, edit, field, stamp } from "./controls.js";
+import { action, cell, edit, field, select, stamp } from "./controls.js";
+import { operationLeadTime, priorityLabels } from "./lead-time.js";
+import { operationEstimateText } from "./lead-editor.js";
 import { operationNotes } from "./part-notes.js";
 import { assemblyLink, traceLabel } from "./assembly-fields.js";
 import { setupInstructions } from "./setup-instructions.js";
@@ -111,6 +113,8 @@ export function operationPage({
   let vendorText;
   function track() {
     const changed = {};
+    if (op.priority !== draft.priority)
+      changed.operationPriority = draft.priority || "";
     if (
       draft.assigneeId !== op.assigneeId ||
       draft.assignee !== op.assignee ||
@@ -130,6 +134,49 @@ export function operationPage({
     onChange(changed);
   }
   if (showCost) {
+    // Legacy history has no priority snapshot. Avoid presenting today's
+    // example lead times as something the buyer agreed to in the past.
+    if (!historical || order.priority || op.priority || op.timing) {
+      const label = "Operation priority";
+      const job = order.priority || "standard";
+      const estimate = node("span");
+      const describe = () => {
+        const lead = operationLeadTime(draft, order.quantity, job);
+        estimate.textContent =
+          operationEstimateText(lead) +
+          (outside && !historical && lead.fee !== 0
+            ? " · Verify fee separately on the purchase order"
+            : "");
+      };
+      if (
+        !editable ||
+        historical ||
+        op.progress ||
+        (linked && linked.label !== "Draft") ||
+        op.workStatus === "In progress"
+      )
+        property(table, label, priorityLabels[op.priority || job]);
+      else {
+        const options = [
+          ["", "Use job priority · " + priorityLabels[job]],
+          ...Object.entries(priorityLabels),
+        ];
+        const picker = select(label, options, op.priority || "", (next) => {
+          if (next) draft.priority = next;
+          else delete draft.priority;
+          describe();
+          track();
+        });
+        property(
+          table,
+          label,
+          cell(label, picker, priorityLabels[op.priority || job]),
+        );
+      }
+      describe();
+      property(table, "Estimated lead", estimate);
+    }
+
     for (const [key, label] of [
       ["minutes", "Actual minutes"],
       ["actualCost", "Actual cost"],
@@ -233,7 +280,6 @@ export function operationPage({
           () => advance(phase.action),
         );
         manual.disabled = !!blocked;
-        manual.title = blocked;
         status.append(manual);
       }
     }

@@ -1133,3 +1133,169 @@ test("Starting blank and retrying an unconfirmed instruction save posts stock on
   expect(inventory.items[0].onHand).toBe(3);
   expect(f.errors).toEqual([]);
 });
+
+test("Plan, review and release a build to stock with a soft target", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await button(f.view, "Create work order from part").click();
+  await f.view.getByLabel("Order quantity", { exact: true }).fill("3");
+  await f.view
+    .getByLabel("Build priority", { exact: true })
+    .selectOption("filler");
+  await f.view.getByLabel("Target date", { exact: true }).fill("2027-05-18");
+  await button(f.view, "Plan work order").click();
+  await expect(page).toHaveURL(/shop=plan#manufacturing$/);
+  const plan = page.locator(".shop-panel").filter({ hasText: "PLAN-1001" });
+  await expect(plan).toContainText("Target 2027-05-18");
+  await expect(plan).toContainText("Filler");
+  expect((await f.inventory()).workOrders).toHaveLength(0);
+  await button(plan, "What’s holding this up?").click();
+  await expect(plan.locator(".quote-summary")).toContainText(
+    "Filler capacity unconfirmed",
+  );
+  await button(plan, "What’s holding this up?").click();
+  await plan.locator(".job-schedule summary").click();
+  await plan.getByLabel("Build priority", { exact: true }).selectOption("p2");
+  await button(plan, "Save schedule").click();
+  await expect(plan.locator(".job-schedule summary")).toContainText(
+    "Priority 2",
+  );
+  await button(plan, "Release planned order").click();
+  await expect(plan).toHaveCount(0);
+  const released = await f.inventory();
+  expect(released.workOrders).toHaveLength(1);
+  expect(released.workOrders[0]).toMatchObject({
+    quantity: 3,
+    priority: "p2",
+    buildReason: "stock",
+    targetDate: "2027-05-18",
+  });
+  await f.show();
+  await f.open("WO-1001");
+  await f.dialog.locator(".job-schedule summary").click();
+  await f.dialog
+    .getByLabel("Build priority", { exact: true })
+    .selectOption("p1");
+  await button(f.dialog, "Save schedule").click();
+  await expect(f.dialog.locator(".job-schedule summary")).toContainText(
+    "Priority 1",
+  );
+  expect(f.errors).toEqual([]);
+});
+
+test("a buyer can expedite one operation before placing its draft purchase order", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL }, true);
+  f.operations[0].timing = { standard: 12, p1: 4, p1Fee: 35 };
+  await f.savePlan();
+  await f.show();
+  await f.release("WO-1001", 5);
+  const { dialog } = f;
+  await button(dialog, "Time & cost").click();
+  await expect(dialog).toContainText("12 workdays");
+  const priority = dialog.getByLabel("Operation priority", { exact: true });
+  await priority.selectOption("p1");
+  await expect(dialog).toContainText("4 workdays · $35.00 expedite fee");
+  await button(dialog, "Save changes").click();
+  await expect
+    .poll(
+      async () => (await f.inventory()).workOrders[0].operations[0].priority,
+    )
+    .toBe("p1");
+  const state = await f.inventory();
+  expect(state.orders[0].status).toBe("draft");
+  expect(state.orders[0].lines[0].unitCents).toBe(1200);
+  expect(state.workOrders[0].operations[1].priority).toBeUndefined();
+  expect(f.errors).toEqual([]);
+});
+
+test("Customer builds link to a promised date and reflect subsequent order edits", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await f.release("WO-1001", 2);
+  const state = await f.inventory();
+  const stockId = state.workOrders[0].stockId;
+  await f.write("/api/inventory", state.revision, {
+    action: "recordCustomerOrder",
+    source: "customer",
+    stockId,
+    name: "Customer",
+    reference: "SO-20",
+    quantity: 5,
+    dueDate: "2027-03-09",
+  });
+  await f.show();
+  await button(f.view, "Create work order from part").click();
+  await f.view.getByLabel("Order quantity", { exact: true }).fill("3");
+  await f.view
+    .getByLabel("Build reason", { exact: true })
+    .selectOption("customer");
+  await expect(f.view.locator(".job-schedule-note")).toContainText(
+    "Due 2027-03-09",
+  );
+  await button(f.view, "Release work order").click();
+  await expect(f.dialog.locator(".job-schedule summary")).toContainText(
+    "Customer order · SO-20",
+  );
+  await expect(f.dialog.locator(".job-schedule summary")).toContainText(
+    "Due 2027-03-09",
+  );
+  const updated = await f.inventory();
+  const sale = updated.customerOrders[0];
+  const linked = updated.workOrders[1];
+  expect(linked.customerOrderId).toBe(sale.id);
+  await f.write("/api/inventory", updated.revision, {
+    action: "editCustomerOrder",
+    customerOrderId: sale.id,
+    dueDate: "2027-03-14",
+  });
+  await page.reload();
+  await expect(f.dialog.locator(".job-schedule summary")).toContainText(
+    "Due 2027-03-14",
+  );
+  expect(f.errors).toEqual([]);
+});
+
+test("A tooling build requires both dates and excludes accepted pieces from sellable stock", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await page.setViewportSize({ width: 380, height: 760 });
+  await button(f.view, "Create work order from part").click();
+  await f.view.getByLabel("Order quantity", { exact: true }).fill("2");
+  await f.view
+    .getByLabel("Build reason", { exact: true })
+    .selectOption("internal");
+  await f.view.getByLabel("Purpose", { exact: true }).selectOption("tooling");
+  const due = f.view.getByLabel("Due date", { exact: true }),
+    target = f.view.getByLabel("Target date", { exact: true });
+  await expect(target).toHaveJSProperty("required", true);
+  await expect(due).toHaveJSProperty("required", true);
+  await due.fill("2027-03-12");
+  await target.fill("2027-03-19");
+  await expect(target).toHaveAttribute("max", "2027-03-12");
+  await target.fill("2027-03-10");
+  await button(f.view, "Release work order").click();
+  const summary = f.dialog.locator(".job-schedule");
+  await expect(summary).toContainText("Internal use · Tooling");
+  await expect(summary).toContainText("Target 2027-03-10 · Due 2027-03-12");
+  const state = await f.inventory();
+  expect(state.workOrders[0].stockId).toBe("");
+  expect(state.items.every((item) => !item.inProduction)).toBe(true);
+  expect(f.errors).toEqual([]);
+});

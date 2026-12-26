@@ -27,7 +27,7 @@ export async function publishProcess(ctx, item, order, changes) {
     order.projectId,
     "/items/" + item.id + "/manufacturing",
     "PATCH",
-    { occurrenceId: order.occurrenceId, ...changes },
+    { occurrenceId: order.occurrenceId, includesTiming: true, ...changes },
     ctx.client.state.project.revision,
   );
   item.fields.manufacturing = result.plan;

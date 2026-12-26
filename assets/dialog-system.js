@@ -1,109 +1,212 @@
 /* Centralized, accessible confirmation and input popups.
    Browser unload warnings remain native; application prompts use the shared frame. */
-(()=>{
- "use strict";
- if(window.BSDialogs)return;
- const open=options=>window.BSConfirmation.open(options);
- // Site-wide help popup. Native title tooltips cannot be styled, so move
- // their message into one viewport-aware, shared tooltip surface on demand.
- // Delegation includes newly created project/workshop controls.
- const globalTooltip=document.createElement("div");
- globalTooltip.className="bs-global-tooltip";
- globalTooltip.id="bs-global-tooltip";
- globalTooltip.setAttribute("role","tooltip");
- globalTooltip.hidden=true;
- document.body.append(globalTooltip);
- let activeTooltip=null,pendingTooltip=null,tooltipTimer=null;
- const tooltipTarget=node=>{
-  const el=node instanceof Element?node.closest("[data-bs-tooltip],[title]"):null;
-  // This control already includes an interactive, built-in popover.
-  return el&&!el.closest(".bs-action-input-help")?el:null;
- };
- const dismissTooltip=()=>{
-  clearTimeout(tooltipTimer);tooltipTimer=null;pendingTooltip=null;
-  if(activeTooltip){
-   const previous=activeTooltip.getAttribute("aria-describedby")||"";
-   const restored=previous.split(/\s+/).filter(id=>id!==globalTooltip.id).join(" ");
-   if(restored)activeTooltip.setAttribute("aria-describedby",restored);
-   else activeTooltip.removeAttribute("aria-describedby");
-  }
-  activeTooltip=null;globalTooltip.hidden=true;
- };
- const positionTooltip=target=>{
-  const bounds=target.getBoundingClientRect();
-  const margin=12,gap=9;
-  const w=globalTooltip.offsetWidth,h=globalTooltip.offsetHeight;
-  const x=Math.max(margin,Math.min(window.innerWidth-w-margin,bounds.left+bounds.width/2-w/2));
-  let top=bounds.bottom+gap;
-  if(top+h>window.innerHeight-margin&&bounds.top-h-gap>=margin)top=bounds.top-h-gap;
-  else top=Math.max(margin,Math.min(top,window.innerHeight-h-margin));
-  globalTooltip.style.left=x+"px";
-  globalTooltip.style.top=top+"px";
- };
- const showTooltip=target=>{
-  if(!target)return;
-  const text=(target.getAttribute("data-bs-tooltip")||target.getAttribute("title")||"").trim();
-  if(!text)return;
-  if(target.hasAttribute("title")){
-   target.dataset.bsTooltip=text;
-   target.removeAttribute("title");
-   if(!target.hasAttribute("aria-label")&&!target.textContent.trim()&&!target.querySelector("img[alt]"))
-    target.setAttribute("aria-label",text);
-  }
-  if(activeTooltip===target)return;
-  dismissTooltip();
-  // A modal dialog lives in the browser's top layer. A tooltip under body
-  // cannot paint above it, even with an arbitrarily high z-index.
-  // Mount the same shared tooltip inside the active modal when needed.
-  const modal=target.closest("dialog[open]");
-  const host=modal&&modal.matches(":modal")?modal:document.body;
-  if(globalTooltip.parentNode!==host)host.append(globalTooltip);
-  activeTooltip=target;globalTooltip.textContent=text;
-  globalTooltip.hidden=false;
-  const ids=target.getAttribute("aria-describedby")||"";
-  target.setAttribute("aria-describedby",[ids,globalTooltip.id].filter(Boolean).join(" "));
-  positionTooltip(target);
- };
- document.addEventListener("pointerover",event=>{
-  if(event.pointerType==="touch"||event.buttons)return;
-  const target=tooltipTarget(event.target);
-  if(!target||target===activeTooltip||target===pendingTooltip)return;
-  dismissTooltip();pendingTooltip=target;
-  // Passing over the page must not immediately cover the next control.
-  tooltipTimer=setTimeout(()=>{if(target.isConnected)showTooltip(target);},650);
- },true);
- document.addEventListener("pointerout",event=>{
-  const target=pendingTooltip||activeTooltip;
-  if(!target||!target.contains(event.target))return;
-  if(event.relatedTarget instanceof Node&&target.contains(event.relatedTarget))return;
-  dismissTooltip();
- },true);
- document.addEventListener("focusin",()=>requestAnimationFrame(()=>{
-  const el=tooltipTarget(document.activeElement);
-  el?showTooltip(el):dismissTooltip();
- }),true);
- document.addEventListener("focusout",event=>{
-  if(activeTooltip===event.target)dismissTooltip();
- },true);
- document.addEventListener("keydown",event=>{
-  if(event.key==="Escape")dismissTooltip();
- },true);
- document.addEventListener("pointerdown",dismissTooltip,true);
- document.addEventListener("click",event=>{
-  const target=tooltipTarget(event.target);
-  if(!target)return;
-  // Help icons are keyboard focusable and tappable; do not intercept the
-  // underlying radio, checkbox or page-navigation interaction.
-  if(target.matches(".library-function-tip,.library-auto-number-tip,.library-workshop-scope-tip,.library-workshop-search-tip,.bs-help-button"))
-   activeTooltip===target?dismissTooltip():showTooltip(target);
- },true);
- window.addEventListener("scroll",dismissTooltip,true);
- window.addEventListener("resize",dismissTooltip);
+(() => {
+  "use strict";
+  if (window.BSDialogs) return;
+  const open = (options) => window.BSConfirmation.open(options);
+  // Delegate to newly rendered controls. Only one shared surface can be
+  // active, including controls inside a dialog in the browser's top layer.
+  const globalTooltip = document.createElement("div");
+  globalTooltip.className = "bs-global-tooltip";
+  globalTooltip.id = "bs-global-tooltip";
+  globalTooltip.setAttribute("role", "tooltip");
+  globalTooltip.hidden = true;
+  document.body.append(globalTooltip);
 
- // Reusable help detail: hover remains concise; double-click opens examples.
- // Pages can supply examples through data-bs-examples (JSON string array).
- const helpSelector=".library-function-tip,.library-auto-number-tip,.part-option-help,.bs-help-button";
- const helpTarget=node=>node instanceof Element?node.closest(helpSelector):null;
+  const helpTarget = (node) =>
+    node instanceof Element ? node.closest(".bs-help-button") : null;
+  let activeTooltip, pendingTooltip, tooltipTimer;
+  let keyboard = true,
+    pressedHelp;
+
+  function tooltipTarget(node) {
+    const el =
+      node instanceof Element && node.closest("[data-bs-tooltip],[title]");
+    if (!el || el.closest(".bs-action-input-help")) return null;
+    // A nested action should not inherit help from its containing panel.
+    const control = node.closest("a,button,select,textarea,input");
+    return control && control !== el && el.contains(control) ? null : el;
+  }
+
+  function message(target) {
+    // Remove the native popup before its own timer fires. Re-read title
+    // whenever a control's owner has updated or cleared its explanation.
+    if (target.hasAttribute("title")) {
+      const text = target.getAttribute("title").trim();
+      target.removeAttribute("title");
+      if (text) target.dataset.bsTooltip = text;
+      else delete target.dataset.bsTooltip;
+      if (
+        text &&
+        target.matches("a,button,[role=button]") &&
+        !target.matches("[aria-label],[aria-labelledby]") &&
+        !target.querySelector('img[alt]:not([alt=""])') &&
+        !/[\p{L}\p{N}]/u.test(target.textContent)
+      )
+        target.setAttribute("aria-label", text);
+    }
+    return target.dataset.bsTooltip?.trim() || "";
+  }
+
+  const comparable = (text) =>
+    text.trim().replace(/\s+/g, " ").replace(/\.$/, "").toLowerCase();
+  const clipped = (el) =>
+    (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) ||
+    (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1);
+
+  function repeatsVisibleText(target, text) {
+    // An icon's accessible name may match its tip without being visible.
+    // Read the rendered label, not aria-label, and only measure after dwell.
+    const visible = target.matches("select")
+      ? target.selectedOptions[0]?.textContent
+      : target.matches("input,textarea")
+        ? target.value
+        : target.innerText;
+    if (!visible || comparable(visible) !== comparable(text)) return false;
+    return !clipped(target) && !Array.from(target.children).some(clipped);
+  }
+
+  function dismissTooltip() {
+    clearTimeout(tooltipTimer);
+    pendingTooltip = null;
+    if (activeTooltip) {
+      const previous = activeTooltip.getAttribute("aria-describedby") || "";
+      const restored = previous
+        .split(/\s+/)
+        .filter((id) => id !== globalTooltip.id)
+        .join(" ");
+      if (restored) activeTooltip.setAttribute("aria-describedby", restored);
+      else activeTooltip.removeAttribute("aria-describedby");
+    }
+    activeTooltip = null;
+    globalTooltip.hidden = true;
+  }
+
+  function positionTooltip(target) {
+    const bounds = target.getBoundingClientRect();
+    const margin = 12,
+      gap = 9;
+    const w = globalTooltip.offsetWidth,
+      h = globalTooltip.offsetHeight;
+    const x = Math.max(
+      margin,
+      Math.min(
+        window.innerWidth - w - margin,
+        bounds.left + bounds.width / 2 - w / 2,
+      ),
+    );
+    let top = bounds.bottom + gap;
+    if (top + h > window.innerHeight - margin && bounds.top - h - gap >= margin)
+      top = bounds.top - h - gap;
+    else top = Math.max(margin, Math.min(top, window.innerHeight - h - margin));
+    globalTooltip.style.left = x + "px";
+    globalTooltip.style.top = top + "px";
+  }
+
+  function showTooltip(target) {
+    dismissTooltip();
+    if (!target?.isConnected) return;
+    const text = message(target);
+    if (!text || repeatsVisibleText(target, text)) return;
+    const host = target.closest("dialog:modal") || document.body;
+    if (globalTooltip.parentNode !== host) host.append(globalTooltip);
+    activeTooltip = target;
+    globalTooltip.textContent = text;
+    globalTooltip.hidden = false;
+    if (
+      target.getAttribute("aria-label") !== text &&
+      target.getAttribute("aria-description") !== text
+    ) {
+      const ids = target.getAttribute("aria-describedby") || "";
+      target.setAttribute(
+        "aria-describedby",
+        [ids, globalTooltip.id].filter(Boolean).join(" "),
+      );
+    }
+    positionTooltip(target);
+  }
+
+  document.addEventListener(
+    "pointerover",
+    (event) => {
+      if (event.pointerType === "touch" || event.buttons) return;
+      const target = tooltipTarget(event.target);
+      if (!target || target === activeTooltip || target === pendingTooltip)
+        return;
+      dismissTooltip();
+      if (!message(target)) return;
+      pendingTooltip = target;
+      tooltipTimer = setTimeout(() => showTooltip(target), 650);
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerout",
+    (event) => {
+      if (event.pointerType === "touch") return;
+      const target = pendingTooltip || activeTooltip;
+      if (!target || !target.contains(event.target)) return;
+      if (
+        event.relatedTarget instanceof Node &&
+        target.contains(event.relatedTarget)
+      )
+        return;
+      dismissTooltip();
+    },
+    true,
+  );
+
+  // A pointer click also moves focus, including on text boxes. Never let
+  // that synthetic focus reopen a tip that the user just dismissed.
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      if (keyboard) showTooltip(tooltipTarget(event.target));
+    },
+    true,
+  );
+  document.addEventListener("focusout", dismissTooltip, true);
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      keyboard = true;
+      if (event.key !== "Escape") return;
+      if (activeTooltip) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      dismissTooltip();
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      keyboard = false;
+      pressedHelp =
+        helpTarget(event.target) === activeTooltip ? activeTooltip : null;
+      dismissTooltip();
+    },
+    true,
+  );
+  document.addEventListener(
+    "click",
+    (event) => {
+      const help = helpTarget(event.target);
+      dismissTooltip();
+      if (help && help !== pressedHelp) showTooltip(help);
+      pressedHelp = null;
+    },
+    true,
+  );
+  for (const type of ["dragstart", "pointercancel"])
+    document.addEventListener(type, dismissTooltip, true);
+  window.addEventListener("scroll", dismissTooltip, true);
+  window.addEventListener("resize", dismissTooltip);
+  window.addEventListener("blur", dismissTooltip);
+
+  // Reusable help detail: hover remains concise; double-click opens examples.
+  // Pages can supply examples through data-bs-examples (JSON string array).
  const examplesFor=target=>{
   try{
    const data=JSON.parse(target.getAttribute("data-bs-examples")||"[]");
@@ -167,45 +270,43 @@
   document.body.append(dialog);
   dialog.showModal();close.focus();
  };
+ // Two taps on simple help mean open and dismiss. Only interrupt that
+ // toggle for a dialog when there is additional material to read.
+ const detailTarget=node=>{
+  const target=helpTarget(node);
+  return target&&(target.dataset.bsHelpTopic || examplesFor(target).length)?target:null;
+ };
  document.addEventListener("dblclick",event=>{
-  const target=helpTarget(event.target);
+  const target=detailTarget(event.target);
   if(!target)return;
   event.preventDefault();event.stopPropagation();showHelpDetail(target);
  },true);
  document.addEventListener("keydown",event=>{
-  const target=helpTarget(event.target);
+  const target=detailTarget(event.target);
   if(!target||!["Enter"," "].includes(event.key))return;
   event.preventDefault();showHelpDetail(target);
  },true);
- const helpButton=(label,message,examples=[])=>{
-  const button=document.createElement("button");button.type="button";
-  button.className="bs-help-button";button.textContent="ⓘ";
-  button.dataset.bsTooltip=message;button.dataset.bsHelpTitle=label;
-  button.dataset.bsExamples=JSON.stringify(examples);
-  button.setAttribute("aria-label",label+": "+message);
-  button.title=message;
-  return button;
- };
-
- let tooltipId=0;
- function tooltip(label,message){
-  const wrapper=document.createElement("span");wrapper.className="bs-section-tooltip";
-  const button=document.createElement("button");button.type="button";button.textContent="ⓘ";
-  button.setAttribute("aria-label",label);
-  const tip=document.createElement("span");tip.id="bs-section-tooltip-"+(++tooltipId);
-  tip.className="bs-section-tooltip-content";tip.setAttribute("role","tooltip");tip.textContent=message;
-  button.setAttribute("aria-describedby",tip.id);
-  button.onclick=event=>{event.preventDefault();event.stopPropagation();button.focus()};
-  button.onkeydown=event=>{
-   if(event.key==="Escape"){
-    event.stopPropagation();
-    wrapper.classList.add("tooltip-dismissed");
-   }
+  const helpButton = (label, message, examples = []) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bs-help-button";
+    button.textContent = "ⓘ";
+    button.dataset.bsTooltip = message;
+    button.dataset.bsHelpTitle = label;
+    button.dataset.bsExamples = JSON.stringify(examples);
+    button.setAttribute("aria-label", label);
+    return button;
   };
-  button.onblur=()=>wrapper.classList.remove("tooltip-dismissed");
-  wrapper.append(button,tip);
-  return wrapper;
- }
+
+  // A help button inside a summary must not expand or collapse the section.
+  function tooltip(label, message) {
+    const button = helpButton(label, message);
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    return button;
+  }
  window.BSDialogs=Object.freeze({
   tooltip,
   helpButton,

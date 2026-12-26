@@ -1,9 +1,15 @@
+import { customerCoverage } from "./order-schedule.js";
 // Outbound orders are distinct from purchase orders. Only the signed-in
 // owner receives the ledger or can record a shipment.
+import { quoteControl } from "./quote-control.js";
 import { workOrderHref } from "./part-links.js";
 import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
-import { buildStockTotals, replenishmentQuantity } from "./work-order-stock.js";
+import {
+  buildStockTotals,
+  purchaseQuantity,
+  replenishmentQuantity,
+} from "./work-order-stock.js";
 import { stockLocations } from "./stock-locations.js";
 
 const { button } = window.BSUI;
@@ -74,17 +80,15 @@ function purchasePreview(rules, { state, features }, item, projected, drafts) {
   );
   // A draft reduces the next proposal, never the projected stock balance.
   const pending = (drafts.get(item.id) || 0) / 10000;
-  const toBuy = replenishmentQuantity(
-    { minStock: item.minStock, reorderQty: item.purchaseQty },
-    round(projected + pending),
-  );
+  const toBuy = purchaseQuantity(item, projected, pending);
   rules.append(
     node(
       "span",
       "Reorder point " +
         number(item.minStock) +
-        " · Purchase quantity " +
-        number(item.purchaseQty),
+        (item.targetStock
+          ? " · Target stock " + number(item.targetStock)
+          : " · Purchase quantity " + number(item.purchaseQty)),
     ),
   );
   if (pending)
@@ -136,6 +140,9 @@ function orderForm(ctx, items, source, drafts, onClose) {
     120,
   );
   const reference = input(controls, "Reference", null, 80);
+  const deadline =
+    source === "customer" && input(controls, "Customer due date");
+  if (deadline) deadline.type = "date";
   const stock = input(controls, "Stock item", [
     ["", "Select a stock item…"],
     ...items.map((item) => [item.id, ref(item) + " · " + item.unit]),
@@ -151,6 +158,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
     source,
     name: name.value,
     reference: reference.value,
+    ...(deadline && { dueDate: deadline.value }),
     stockId: stock.value,
     quantity: quantity.valueAsNumber,
   }));
@@ -161,7 +169,17 @@ function orderForm(ctx, items, source, drafts, onClose) {
     save,
   );
   form.append(heading, controls, detail, actions);
+  let priorImpact;
   function impact() {
+    // Leaving Qty fires change just before the next click. Keep the quote
+    // control mounted when input already drew the same stock and quantity.
+    const currentImpact = JSON.stringify([
+      stock.value,
+      quantity.value,
+      deadline?.value,
+    ]);
+    if (currentImpact === priorImpact) return;
+    priorImpact = currentImpact;
     const item = items.find((row) => row.id === stock.value);
     detail.replaceChildren();
     detail.hidden = !item;
@@ -189,6 +207,13 @@ function orderForm(ctx, items, source, drafts, onClose) {
     const projected = round(item.projected - q);
     fact("On hand", item.onHand);
     fact("Available", item.available, round(item.available - reserve));
+    if (item.softReserved)
+      fact(
+        "Held for plans",
+        item.softReserved,
+        Math.min(item.softReserved, round(item.available - reserve)),
+      );
+    if (item.planned) fact("Planned output", item.planned);
     const purchasing =
       ctx.features.automation &&
       ctx.features.purchasing &&
@@ -218,8 +243,9 @@ function orderForm(ctx, items, source, drafts, onClose) {
           "span",
           "Reorder point " +
             number(item.minStock) +
-            " · Batch size " +
-            number(item.reorderQty),
+            (item.targetStock
+              ? " · Target stock " + number(item.targetStock)
+              : " · Batch size " + number(item.reorderQty)),
         ),
       );
       if (ctx.features.team)
@@ -257,6 +283,10 @@ function orderForm(ctx, items, source, drafts, onClose) {
       );
     }
     detail.append(figures, rules);
+    if (source === "customer" && ctx.features.production)
+      detail.append(
+        quoteControl({ stock: item.id, quantity: q, due: deadline.value }),
+      );
     explanation.textContent =
       "Reserve " +
       number(reserve) +
@@ -436,7 +466,7 @@ function fulfillment(order, item, reserved, ctx) {
   return form;
 }
 
-function orderEntry(ctx, order, allocated, items) {
+function orderEntry(ctx, order, allocated, items, coverage) {
   const item = items.get(order.stockId);
   const root = node("details", "", "customer-entry");
   const remaining = due(order);
@@ -454,6 +484,8 @@ function orderEntry(ctx, order, allocated, items) {
           : "Reserved";
   const statusLabel = node("span", status);
   if (waiting) statusLabel.className = "customer-waiting";
+  if (order.dueDate)
+    statusLabel.append(node("small", " · Due " + order.dueDate));
   const summary = node("summary", "", "customer-line");
   const body = node("div", "", "customer-body");
   const info = node("div", "", "customer-rules");
@@ -472,6 +504,34 @@ function orderEntry(ctx, order, allocated, items) {
     link("Open inventory", stockLink(order.stockId)),
   );
   body.append(info);
+  for (const { job, quantity } of coverage || []) {
+    const planned = job.recordType === "plannedWorkOrder";
+    info.append(
+      link(
+        job.number +
+          " · " +
+          number(quantity) +
+          " " +
+          job.unit +
+          (planned ? " planned" : " in production"),
+        planned ? makeLink(job.stockId) : workOrderHref(job.id),
+      ),
+    );
+  }
+  if (order.source === "customer" && remaining) {
+    const editor = node("form", "", "customer-actions");
+    const deadline = input(editor, "Promised date");
+    deadline.type = "date";
+    deadline.value = order.dueDate || "";
+    editor.append(
+      action(editor, "Save due date", ctx, () => ({
+        action: "editCustomerOrder",
+        customerOrderId: order.id,
+        dueDate: deadline.value,
+      })),
+    );
+    body.append(editor);
+  }
   if (remaining) body.append(fulfillment(order, item, allocated, ctx));
   const past = { issue: "Issued", ship: "Shipped", cancel: "Cancelled" };
   for (const event of order.history) {
@@ -480,7 +540,15 @@ function orderEntry(ctx, order, allocated, items) {
         "div",
         [
           stamp(event.at),
-          past[event.kind] + " " + number(event.quantity) + " " + order.unit,
+          event.kind === "reschedule"
+            ? "Due date " +
+              (event.previous ? event.previous + " → " : "") +
+              event.dueDate
+            : past[event.kind] +
+              " " +
+              number(event.quantity) +
+              " " +
+              order.unit,
           event.location,
           event.by,
         ]
@@ -594,8 +662,23 @@ export async function renderCustomerOrders(host, ctx, source) {
   });
   if (!draw) return;
   // Keep expanded forms, locations and entered quantities through a column change.
+  // A backorder may already have a build. Show its source before suggesting
+  // more work, and keep planned coverage separate from shippable pieces.
+  const bySale = new Map();
+  if (source === "customer") {
+    const coverage = customerCoverage(state, allocations);
+    for (const job of [
+      ...(state.workOrders || []),
+      ...(state.plannedOrders || []),
+    ])
+      for (const row of coverage.get(job.id) || []) {
+        const rows = bySale.get(row.customerOrderId) || [];
+        rows.push({ job, quantity: row.quantity });
+        bySale.set(row.customerOrderId, rows);
+      }
+  }
   const records = orders.map((o) =>
-    orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId),
+    orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId, bySale.get(o.id)),
   );
   for (const name of new Set(records.map((row) => row.values.status)))
     status.add(new Option(name, name));

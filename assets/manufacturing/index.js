@@ -1,3 +1,4 @@
+import { quoteControl } from "../quote-control.js";
 import { section as createSection } from "../ui.js";
 import { setupInstructions } from "./setup-instructions.js";
 import { focusStepEditor } from "./step-editor.js";
@@ -126,6 +127,18 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           : "operations";
   const sharedNotes = partNotes(ctx, item, draft);
   section.body.append(sharedNotes, nav, status, content);
+  if (features.production)
+    status.after(
+      quoteControl(
+        ctx.partsView && ctx.partId
+          ? { partId: ctx.partId }
+          : {
+              project: ctx.projectId,
+              item: item.id,
+              ...(occurrence?.id && { occurrence: occurrence.id }),
+            },
+      ),
+    );
   content.append(panel);
   dialog.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || !selected) return;
@@ -647,6 +660,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       let total;
       fields.append(...prices(op, () => total()));
       total = renderEstimate({
+        op,
         content: sheet,
         draft,
         defaultQuantity,
@@ -708,6 +722,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     const clearPrice = () => {
       delete op.partCost;
       delete op.batchCost;
+      delete op.timing;
       estimateState.basis?.delete(op.id);
     };
     for (const [value, label] of [
@@ -723,6 +738,8 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
       radio.onchange = () => {
         if (!radio.checked || radio.disabled || op.source === value) return;
         op.source = value;
+        // Vendor lead time and a shop queue are not interchangeable.
+        delete op.timing;
         if (value === "outside") {
           delete op.setup;
           delete op.machine;

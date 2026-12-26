@@ -120,8 +120,7 @@ dialog.bs-dialog:not([open]) {
   --bs-tooltip-border: var(--bs-dialog-border, #d1dbd5);
   --bs-tooltip-shadow: 0 10px 28px rgba(16, 29, 22, 0.16);
 }
-.bs-global-tooltip,
-.bs-section-tooltip-content {
+.bs-global-tooltip {
   box-sizing: border-box;
   width: max-content;
   max-width: min(var(--bs-tooltip-width), calc(100vw - 28px));
@@ -137,8 +136,6 @@ dialog.bs-dialog:not([open]) {
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.bs-global-tooltip {
   position: fixed;
   z-index: 2147483000;
   pointer-events: none;
@@ -146,13 +143,6 @@ dialog.bs-dialog:not([open]) {
 .bs-global-tooltip[hidden] {
   display: none !important;
 }
-.bs-section-tooltip-content {
-  pointer-events: none;
-  z-index: 500;
-  top: calc(100% + 8px);
-  left: 0;
-}
-
 /* Shared interactive help: hover for a short explanation, double-click for examples. */
 .bs-help-button {
   display: inline-grid;

@@ -220,3 +220,33 @@ test("adding a preferred vendor in settings preserves the item being entered", a
   await button(editor, "Add item").click();
   await expect(page.locator(".stock-facts")).toContainText("Supplies");
 });
+
+test("order sizing and supplier lead time survive reload and explain a rounded proposal", async ({
+  page,
+}) => {
+  await button(page, "Add item").click();
+  const editor = dialog(page);
+  await field(editor, "Name").fill("Spare shim");
+  await field(editor, "Opening quantity").fill("2");
+  await field(editor, "Minimum stock").fill("3");
+  await field(editor, "Target stock").fill("7");
+  await field(editor, "Minimum order quantity").fill("8");
+  await field(editor, "Pack or batch multiple").fill("6");
+  await field(editor, "Supplier lead time (workdays)").fill("15");
+  await button(editor, "Add item").click();
+  await expect(editor).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#stock")).toContainText("15 workdays");
+  await page.goto("/inventory.html#planning");
+  const row = page.getByRole("row").filter({ has: button(page, "Spare shim") });
+  await expect(row.locator('td[data-label="Shortage"]')).toHaveText("5 pcs");
+  await button(row, "Spare shim").click();
+  await expect(page.locator(".planning-detail")).toContainText(
+    "Minimum order8 pcs",
+  );
+  await expect(page.locator(".planning-detail")).toContainText(
+    "Pack or batch multiple6 pcs",
+  );
+  await button(row, "Draft PO · 12 pcs").click();
+  await expect(field(dialog(page), "Quantity")).toHaveValue("12");
+});

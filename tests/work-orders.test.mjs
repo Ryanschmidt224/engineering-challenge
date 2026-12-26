@@ -2106,3 +2106,195 @@ test("Repeat uses only an eligible completed prototype on the same part and alwa
   for (const op of plan.operations) await approve(releaseId, op);
   await assert.rejects(release(source), /saved setup/);
 });
+
+test("issued operation priorities are separate from the part and lock on ordering", async (t) => {
+  const { read, write, release, save, plan, identity } = await shop(t, {
+    outside: true,
+  });
+  plan.priority = "p2";
+  plan.operations[0].priority = "standard";
+  plan.operations[0].timing = { standard: 7, p1: 2, p1Fee: 45, p2: 4 };
+  await save();
+  await release();
+  const [job] = (await read()).workOrders;
+  assert.equal(job.priority, "p2");
+  assert.equal(job.operations[0].priority, "standard");
+  assert.deepEqual(job.operations[0].timing, plan.operations[0].timing);
+  const command = {
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+    operationPriority: "p1",
+  };
+  await assert.rejects(write(command, { ...identity, admin: false }), {
+    status: 403,
+  });
+  await assert.rejects(write({ ...command, operationPriority: "unknown" }), {
+    status: 400,
+  });
+  await write(command);
+  const operation = async () =>
+    (await read()).workOrders.find((row) => row.id === job.id).operations[0];
+  assert.equal((await operation()).priority, "p1");
+  await write({ ...command, operationPriority: "" });
+  assert.equal((await operation()).priority, undefined);
+  const [draft] = (await read()).orders;
+  await write({ action: "cancel", orderId: draft.id });
+  await write({ ...command, vendorId: "", vendor: "Other shop" });
+  assert.equal((await operation()).timing, undefined);
+  await write(step(job, 0, "order"));
+  await assert.rejects(
+    write({ ...command, operationPriority: "p2" }),
+    conflict,
+  );
+  await write({
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    schedule: { buildReason: "stock", priority: "filler" },
+  });
+  const changed = (await read()).workOrders[0];
+  assert.equal(changed.priority, "filler");
+  assert.equal(changed.operations[0].priority, "p1");
+  assert.equal(changed.operations[1].priority, undefined);
+  await release();
+  const fresh = (await read()).workOrders.find((row) => row.id !== job.id);
+  assert.equal(fresh.operations[0].priority, "standard");
+  assert.deepEqual(fresh.operations[0].timing, plan.operations[0].timing);
+});
+
+test("A plan does not start work. Releasing it once honors the stored schedule, quantity and revision", async (t) => {
+  const { release, read, write, save, plan } = await shop(t);
+  const { plannedOrderId } = await release({
+    planned: true,
+    quantity: 3,
+    schedule: {
+      buildReason: "stock",
+      targetDate: "2027-02-11",
+      priority: "filler",
+    },
+  });
+  const pending = await read();
+  assert.equal(pending.workOrders.length, 0);
+  assert.equal(pending.plannedOrders.length, 1);
+  assert.equal(pending.plannedOrders[0].operations, undefined);
+  assert.equal(pending.plannedOrders[0].templates, undefined);
+  assert.equal(stockPosition(pending, pending.items[0]).projected, 3);
+  await assert.rejects(
+    write({
+      action: "advanceWorkOrder",
+      workOrderId: plannedOrderId,
+      transition: "complete",
+    }),
+    conflict,
+  );
+  const command = {
+    action: "releaseWorkOrder",
+    plannedOrderId,
+    quantity: 9,
+    schedule: { priority: "p1" },
+  };
+  await write(command);
+  await assert.rejects(write(command), conflict);
+  const state = await read();
+  const [job] = state.workOrders;
+  assert.equal(job.quantity, 3);
+  assert.equal(job.priority, "filler");
+  assert.equal(job.targetDate, "2027-02-11");
+  assert.equal(job.plannedOrderId, plannedOrderId);
+  assert.equal(state.plannedOrders[0].workOrderId, job.id);
+  assert.ok(state.plannedOrders[0].releasedAt);
+  assert.equal(stockPosition(state, state.items[0]).projected, 3);
+  const stale = await release({ planned: true });
+  plan.operations[0].title = "Revise setup";
+  await save();
+  await assert.rejects(
+    write({ ...command, plannedOrderId: stale.plannedOrderId }),
+    conflict,
+  );
+  const cancel = {
+    action: "cancelWorkOrder",
+    plannedOrderId: stale.plannedOrderId,
+  };
+  await write(cancel);
+  await assert.rejects(write(cancel), conflict);
+  assert.equal((await read()).workOrders.length, 1);
+});
+
+test("Internal tooling has a target and a deadline and never increases sellable stock", async (t) => {
+  const { release, read, write } = await shop(t);
+  const schedule = {
+    buildReason: "internal",
+    purpose: "tooling",
+    targetDate: "2027-02-17",
+    dueDate: "2027-02-19",
+  };
+  for (const patch of [
+    { purpose: "" },
+    { targetDate: "" },
+    { dueDate: "" },
+    { targetDate: "2027-02-20" },
+    { dueDate: "2027-02-29" },
+    { priority: "high" },
+  ])
+    await assert.rejects(release({ schedule: { ...schedule, ...patch } }));
+  await release({ schedule });
+  const state = await read();
+  const [job] = state.workOrders;
+  assert.equal(job.purpose, "tooling");
+  assert.equal(job.priority, "standard");
+  assert.equal(job.stockId, "");
+  assert.equal(stockPosition(state, state.items[0]).inProduction, 0);
+  await write(step(job));
+  await write(step(job, 1));
+  const finished = await read();
+  assert.equal(finished.items[0].onHand, 0);
+  assert.equal(finished.workOrders[0].good, 10);
+  assert.equal(finished.workOrders[0].dueDate, schedule.dueDate);
+});
+
+test("Changing priority preserves the old inherited priority on operations already started", async (t) => {
+  const { release, read, write } = await shop(t);
+  await release({ schedule: { priority: "p2" } });
+  const [job] = (await read()).workOrders;
+  await write(step(job));
+  await write({
+    action: "editWorkOrder",
+    workOrderId: job.id,
+    schedule: { buildReason: "stock", priority: "p1" },
+  });
+  const [updated] = (await read()).workOrders;
+  assert.equal(updated.priority, "p1");
+  assert.equal(updated.operations[0].priority, "p2");
+  assert.equal(updated.operations[1].priority, undefined);
+});
+
+test("earlier clients preserve timing by step until the shop changes", async (t) => {
+  const { f, plan, save, release, read } = await shop(t, { outside: true });
+  const [op] = plan.operations;
+  op.title = "Heat treat";
+  const timing = { p1: 2, p1Fee: 50 };
+  op.timing = timing;
+  op.priority = "p1";
+  plan.priority = "p2";
+  await save();
+  delete op.timing;
+  delete op.priority;
+  delete plan.priority;
+  plan.operations.reverse();
+  await save();
+  const current = async () =>
+    ok(await f.call("/state")).items[0].fields.manufacturing;
+  const after = await current();
+  assert.equal(after.priority, "p2");
+  assert.equal(after.operations[1].priority, "p1");
+  assert.deepEqual(after.operations[1].timing, timing);
+  await release();
+  assert.deepEqual((await read()).workOrders[0].operations[1].timing, {
+    standard: 15,
+    p2: 9,
+    ...timing,
+  });
+  op.vendor = "Another vendor";
+  await save();
+  assert.equal((await current()).operations[1].timing, undefined);
+});
