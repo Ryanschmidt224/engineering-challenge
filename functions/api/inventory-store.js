@@ -1,3 +1,4 @@
+import { guardShipment } from "./rfq-revision.js";
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
 // receipt and per-attempt gate also protect retries after connection loss.
@@ -58,6 +59,7 @@ const routed = new Map([
   ["plannedWorkOrder", "plannedOrders"],
   ["customerOrder", "customerOrders"],
   ["salesQuote", "quotes"],
+  ["vendorRequest", "rfqs"],
   ["salesConfiguration", "configurations"],
   ["salesInvoice", "invoices"],
   ["manufacturingOwner", "manufacturingOwners"],
@@ -114,6 +116,7 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
     plannedOrders: [],
     customerOrders: [],
     quotes: [],
+    rfqs: [],
     configurations: [],
     invoices: [],
     manufacturingOwners: [],
@@ -124,12 +127,12 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
   const filter =
     view === "orders" || view === "tasks"
       ? "AND kind='orders'"
-      : view === "stock" || view === "workflow" || view === "sales"
+      : ["stock", "workflow", "sales", "sourcing"].includes(view)
         ? "AND kind!='movements'"
         : "";
   const withPartKeys = tables.partKeys;
   const withRoutes =
-    ["tasks", "workflow", "all", "stock", "sales"].includes(view) &&
+    ["tasks", "workflow", "all", "stock", "sales", "sourcing"].includes(view) &&
     tables.routes;
   const withAliases = !["orders", "tasks"].includes(view) && tables.aliases;
   const [head, records, ...extra] = await db.batch([
@@ -153,10 +156,14 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
               (view === "stock"
                 ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
                 : view === "tasks"
-                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','salesQuote','salesInvoice','salesConfiguration') "
+                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','vendorRequest','salesQuote','salesInvoice','salesConfiguration') "
                   : view === "workflow"
-                    ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice','salesConfiguration') "
-                    : "") +
+                    ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice','salesConfiguration','vendorRequest') "
+                    : view === "sourcing"
+                      ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice','salesConfiguration') "
+                      : view === "sales"
+                        ? "AND coalesce(json_extract(payload,'$.recordType'),'')!='vendorRequest' "
+                        : "") +
               "ORDER BY rowid",
             ownerId,
           ),
@@ -227,6 +234,7 @@ export async function commitInventory(db, identity, body, apply) {
       "releaseWorkOrder",
       "recordCustomerOrder",
       "saveQuote",
+      "rfq",
       "saveConfiguration",
       "setManufacturingOwners",
       "setManufacturingOwner",
@@ -276,7 +284,9 @@ export async function commitInventory(db, identity, body, apply) {
             "archiveItem",
           ].includes(command.action)
         ? "sales"
-        : "workflow",
+        : ["rfq", "receive", "cancel", "place"].includes(command.action)
+          ? "sourcing"
+          : "workflow",
     command.action === "setManufacturingOwners" ? ownerGuard : undefined,
     tables,
   );
@@ -290,6 +300,7 @@ export async function commitInventory(db, identity, body, apply) {
   // A tentative build can expose a shortage, but saving or cancelling the
   // plan alone should never dispatch work or create a purchase proposal.
   const quietEdit =
+    command.action === "rfq" ||
     (salesActions.has(command.action) && command.action !== "convertQuote") ||
     (command.action === "releaseWorkOrder" &&
       command.planned === true &&
@@ -406,11 +417,16 @@ export async function commitInventory(db, identity, body, apply) {
       if (job && closedJob(job) && saved && !closedJob(JSON.parse(saved)))
         await freezeOrder(db, ownerId, job, revisions);
     }
+    // A revision cancels its prior PO in the same transaction. Reuse the
+    // normal cancellation path to release the reservation on an outside step.
+    const routeCommand = result.cancelledOrderId
+      ? { action: "cancel", orderId: result.cancelledOrderId }
+      : command;
     sync = await routeSync(
       db,
       identity,
       data,
-      command,
+      routeCommand,
       now,
       gate,
       gateValues,
@@ -419,6 +435,11 @@ export async function commitInventory(db, identity, body, apply) {
     );
     // A service PO can advance a linked job during route synchronization.
     guardInventoryEffects(features, data, snapshot);
+    if (
+      routeCommand.action === "cancel" &&
+      data.orders.some((o) => o.id === routeCommand.orderId && o.rfqId)
+    )
+      await guardShipment(db, ownerId, routeCommand.orderId, sync);
     guardPartKeys(sync, ownerId, data, snapshot);
     guardWorkshopOwner(sync, ownerId, command);
     guardTracking(sync, command);

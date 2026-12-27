@@ -1,3 +1,4 @@
+import { lineAmount } from "../../assets/purchase-cost.js";
 import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
 // A customer/internal order tracks one stock item, configured set or service. The inventory
 // ledger owns authorization, revision checks, deduplication and atomic writes.
@@ -114,8 +115,28 @@ function create(state, command, by, now, acceptance) {
     }
   } else if ((demand?.get(stockId) ?? 0) + units(quantity) > 1e13)
     fail("This exceeds the open order quantity limit.");
+  // The customer's PO is an external reference. Use a shop number for
+  // our own order, shared by approved lines from the same quote and PO.
+  const prior =
+    quoteId &&
+    orders.find(
+      (o) => o.quoteId === quoteId && key(o.reference) === key(reference),
+    );
+  const salesNumber =
+    prior?.salesNumber || "SO-" + (prior?.sequence || sequence);
+  const unitCents = acceptance ? line.unitCents : command.unitCents;
+  if (
+    unitCents != null &&
+    (source !== "customer" ||
+      !Number.isSafeInteger(unitCents) ||
+      unitCents < 0 ||
+      !Number.isSafeInteger(lineAmount({ quantity, unitCents })))
+  )
+    fail("Check the customer unit price.");
   const order = {
     id: crypto.randomUUID(),
+    ...(source === "customer" && { salesNumber }),
+    ...(unitCents != null && { unitCents }),
     recordType: "customerOrder",
     sequence,
     source,

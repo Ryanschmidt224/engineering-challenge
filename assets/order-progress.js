@@ -1,3 +1,4 @@
+import { requestQuoteLink } from "./request-quote-link.js";
 import { shopDate } from "./order-schedule.js";
 import { finishDate } from "./quote-model.js";
 import { progressSchedule } from "./order-progress-model.js";
@@ -69,6 +70,7 @@ function actions(row, model) {
   );
   if (!short || item.jobId) return links;
   if (item.purchase && ctx.features.purchasing) {
+    links.append(requestQuoteLink({ stockId: stock.id }));
     const drafts = purchaseLines(ctx.state, item);
     for (const { po } of drafts)
       links.append(poLink(po.id, "Review draft " + po.number));

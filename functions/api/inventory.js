@@ -1,3 +1,5 @@
+import { verifyRfqPlacement } from "./rfq-sources.js";
+import { changeRfq, reflectPurchase, ownerRfqs } from "./rfq.js";
 import { quoteSnapshot } from "./quote.js";
 import { privateJson as json } from "./http.js";
 import { shareQuote } from "./quotation.js";
@@ -88,6 +90,7 @@ function summary(state, identity, brief, directory) {
     // Draft recovery belongs to the signed-in owner, even when that account
     // isn't assigned a person in the team directory.
     account: identity.ownerId,
+    rfqs: ownerRfqs(state.rfqs),
     purchaseNeeds: purchaseNeeds(items, totals, identity.directory),
     replenishment: state.replenishment.filter((row) => row.quantity > 0),
     items,
@@ -229,7 +232,7 @@ export async function orderTasks(db, identity, state) {
         expectedDate: order.expectedDate,
         reference: order.reference,
         lines: taskLines.map(
-          ({ id, stockId, description, sku, unit, quantity, received }) => ({
+          ({
             id,
             stockId,
             description,
@@ -237,6 +240,17 @@ export async function orderTasks(db, identity, state) {
             unit,
             quantity,
             received,
+            pendingInspection,
+          }) => ({
+            id,
+            stockId,
+            description,
+            sku,
+            unit,
+            quantity,
+            received,
+            ...(order.rfqId && { inspectionRequired: true }),
+            ...(pendingInspection && { pendingInspection }),
           }),
         ),
         completedAt: order.receivedAt || null,
@@ -335,6 +349,17 @@ async function change(
       if (salesActions.has(command.action))
         return changeSales(db, identity, state, command, team, now, revisions);
       switch (command.action) {
+        case "rfq":
+          return changeRfq(
+            { WORKSHOP_DB: db, PHOTOS: archive },
+            identity,
+            state,
+            command,
+            team,
+            now,
+            revisions,
+          );
+
         case "startTracking":
           return startTracking(
             db,
@@ -410,7 +435,8 @@ async function change(
             revisions,
           );
         default:
-          if (command.action === "place")
+          if (command.action === "place") {
+            await verifyRfqPlacement(db, identity, state, command, revisions);
             await validateRoutePlacement(
               db,
               identity,
@@ -418,7 +444,12 @@ async function change(
               command,
               revisions,
             );
-          return changeOrder(state, command, team, now);
+          }
+          {
+            const result = changeOrder(state, command, team, now);
+            reflectPurchase(state, command, team, now);
+            return result;
+          }
       }
     },
   );
@@ -692,6 +723,31 @@ export async function handleInventory(request, env) {
       else if (workflow) data.workOrders[index] = jobSummary(job);
       else textOnlyJob(job);
     }
+    // The register shows vendor commitments, while task users keep the
+    // narrower projection above. Never copy storage paths into the client.
+    if (!brief && !workflow && data.orders.length) {
+      const progress = await vendorProgress(db, ownerId);
+      for (const order of data.orders) {
+        const portal = progress.get(order.id);
+        if (portal)
+          order.shipping = {
+            ship: portal.ship,
+            shipped: portal.shipped,
+            shipmentCount: portal.shipmentCount,
+            lastShipment: portal.lastShipment,
+          };
+      }
+    }
+    for (const order of data.orders)
+      if (order.rfqFiles)
+        order.rfqFiles = order.rfqFiles.map(
+          ({ name, fileId, projectId, size }) => ({
+            name,
+            fileId,
+            projectId,
+            size,
+          }),
+        );
     return json({
       ...result,
       ...summary(data, identity, brief, params.get("directory") === "1"),

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker.js";
+import {
+  loadDirectory,
+  saveDirectory,
+} from "../functions/api/team-directory.js";
 import { myParts } from "../functions/api/my-parts.js";
 import { listsKey } from "../functions/api/part-migration-store.js";
 import { siteBackupEntries } from "../functions/api/site-data-backup.js";
@@ -184,4 +188,189 @@ test("only distinct ordered references and a valid revision are accepted", async
     "catalog:tool",
     "project/item",
   ]);
+});
+
+test("List profiles stay in the owner's directory when Team is hidden, with separate lists and no sign-in or assignment changes", async (t) => {
+  const env = {
+    PHOTOS: new TestR2(),
+    WORKSHOP_DB: new TestD1(),
+    admin_password: "example-owner-lists-test",
+  };
+  t.after(() => env.WORKSHOP_DB.close());
+  const first = await signIn(env, "profile-first");
+  const second = await signIn(env, "profile-second");
+  const member = await signIn(env, "profile-member", "member");
+  const get = (id) => "?profile=" + encodeURIComponent(id);
+  async function call(cookie, query = "", body, status = 200) {
+    const response = await worker.fetch(
+      new Request(endpoint + query, {
+        method: body === undefined ? "GET" : "PUT",
+        headers: { ...headers, cookie },
+        body: JSON.stringify(body),
+      }),
+      env,
+    );
+    const reply = await response.json();
+    assert.equal(response.status, status, JSON.stringify(reply).slice(0, 160));
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return reply;
+  }
+  const { account } = await call(first);
+  const directory = await loadDirectory(env, account);
+  const [owner, person, former] = directory.data.people;
+  person.credentials = {
+    email: "member@parts.example.test",
+    private: "Should not be exposed",
+  };
+  person.aliases = ["Private alias"];
+  former.archived = true;
+  former.transferredTo = person.id;
+  directory.data.vendors = [{ id: crypto.randomUUID(), name: "Supplier" }];
+  await saveDirectory(env, directory);
+  const stamp = (await env.PHOTOS.get(directory.key)).etag;
+  await env.PHOTOS.put(
+    listsKey(account),
+    JSON.stringify({
+      pinned: ["P23"],
+      commonStock: [],
+      collections: [
+        {
+          id: "fixtures",
+          name: "Fixtures",
+          description: "",
+          partIds: ["P23"],
+          pinned: true,
+        },
+      ],
+    }),
+  );
+  const ownerLists = await call(first, get("owner"));
+  const profiles = [
+    { id: "owner", name: owner.name },
+    { id: person.id, name: person.name },
+  ];
+  assert.deepEqual(ownerLists, {
+    account,
+    profile: "owner",
+    profiles,
+    parts: ["P23"],
+    collections: ["fixtures"],
+    revision: null,
+  });
+  const ordinary = await call(first);
+  const byOwner = await call(first, get("owner"), {
+    ...ordinary,
+    parts: ["P41"],
+    profile: "owner",
+  });
+  assert.deepEqual(await call(first), {
+    ...ordinary,
+    parts: ["P41"],
+    revision: byOwner.revision,
+  });
+  await call(first, "", ordinary, 409);
+  const fresh = await call(first, get(person.id));
+  const initial = {
+    account,
+    profile: person.id,
+    revision: null,
+    parts: [],
+    collections: [],
+  };
+  assert.deepEqual(fresh, { ...initial, profiles });
+  const write = {
+    ...initial,
+    parts: ["P11", "P12"],
+    collections: ["tools", "fixtures"],
+  };
+  const saved = await call(first, get(person.id), write);
+  assert.ok(saved.revision);
+  assert.deepEqual(await call(first, get(person.id)), saved);
+  assert.deepEqual(await call(first, get("owner")), byOwner);
+  assert.equal((await env.PHOTOS.get(directory.key)).etag, stamp);
+
+  await call(first, get(person.id), write, 409);
+  await call(first, get(person.id), ordinary, 409);
+  await call(first, get("owner"), write, 409);
+  await call(first, "", write, 400);
+  await call(first, get("owner") + "&profile=" + person.id, undefined, 400);
+  await call(first, get("owner") + "&account=" + account, undefined, 400);
+  await call(first, get(""), undefined, 400);
+  for (const profile of [
+    owner.id,
+    former.id,
+    directory.data.vendors[0].id,
+    crypto.randomUUID(),
+    "../owner",
+  ]) {
+    await call(first, get(profile), undefined, 404);
+    await call(first, get(profile), { ...write, profile }, 404);
+  }
+  for (const extra of [
+    { profiles },
+    { ownerPersonId: person.id },
+    { transferredTo: owner.id },
+    { role: "admin" },
+    { accountId: account },
+  ]) {
+    await call(
+      first,
+      get(person.id),
+      { ...write, revision: saved.revision, ...extra },
+      400,
+    );
+  }
+  await call(second, get(person.id), undefined, 404);
+  await call(second, get(person.id), write, 409);
+  await call(
+    second,
+    get(person.id),
+    { ...write, account: (await call(second)).account },
+    404,
+  );
+  await call(member, get("owner"), undefined, 401);
+  await call(member, get(person.id), write, 401);
+  assert.equal((await env.PHOTOS.get(directory.key)).etag, stamp);
+
+  const changed = await loadDirectory(env, account);
+  changed.data.people[1].name = "Renamed";
+  await saveDirectory(env, changed);
+  assert.deepEqual(await call(first, get(person.id)), {
+    ...saved,
+    profiles: [profiles[0], { id: person.id, name: "Renamed" }],
+  });
+  const archived = await loadDirectory(env, account);
+  archived.data.people[1].archived = true;
+  await saveDirectory(env, archived);
+  await call(first, get(person.id), undefined, 404);
+  await call(
+    first,
+    get(person.id),
+    { ...write, revision: saved.revision },
+    404,
+  );
+  assert.deepEqual((await call(first, get("owner"))).profiles, [profiles[0]]);
+  const path =
+    "directory-layouts/" + account + "/my-parts/" + person.id + ".json";
+  const stored = await env.PHOTOS.get(path);
+  assert.deepEqual(await stored.json(), {
+    parts: write.parts,
+    collections: write.collections,
+  });
+  assert.equal(stored.etag, saved.revision);
+  const detached = await loadDirectory(env, account);
+  detached.data.ownerPersonId = null;
+  await saveDirectory(env, detached);
+  const fallback = await call(first, get("owner"));
+  assert.deepEqual(fallback.profiles, [
+    { id: "owner", name: "Owner" },
+    { id: owner.id, name: owner.name },
+  ]);
+  assert.equal(fallback.revision, byOwner.revision);
+  for (const automatic of [false, true]) {
+    const keys = [];
+    for await (const entry of siteBackupEntries(env, new Date(), { automatic }))
+      if (entry.type === "object") keys.push(entry.key);
+    assert.ok(keys.includes(path));
+  }
 });

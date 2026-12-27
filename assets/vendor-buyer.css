@@ -93,19 +93,7 @@
 .vb-file:has(:checked) {
   background: var(--color-selected);
 }
-.vb-model {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
-  align-items: end;
-  gap: var(--space-2);
-}
 @media (max-width: 640px) {
-  .vb-model {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vb-model .ui-button {
-    justify-self: end;
-  }
   .vb-header h3 {
     flex: auto;
   }

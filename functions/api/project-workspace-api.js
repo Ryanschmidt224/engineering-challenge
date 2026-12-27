@@ -43,6 +43,7 @@ import {addMedia,editMedia,removeMedia,reorderMedia,selectMainPicture} from "./p
 import {projectBOM} from "../../assets/project-tree-model.js";
 import {deleteProjectStep} from "./project-delete.js";
 import {deletionJob} from "./project-delete-status.js";
+import {modelReleases,recordCadModel} from "./project-cad-models.js";
 import {recordCadSend} from "./project-cad-sends.js";
 export const engineJSON=(data,status=200)=>Response.json(data,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 export async function commandBody(request,max=256000,membership=false){
@@ -139,6 +140,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   }
   if(method==="PUT"&&area==="files"&&path.length===4&&action==="bytes")return engineJSON(await uploadFile(request,env,owner,project,id));
   if(method==="GET"){
+   if(area==="items"&&action==="cad-models"&&path.length===4)return engineJSON({releases:await modelReleases(db,owner.id,projectId,id)});
    if(area==="development"&&path.length===2)return engineJSON({projects:await developmentDirectory(db,owner.id,projectId)});
    if(area==="records"&&path.length===4&&action==="delete-preview")return engineJSON(await recordDeletePreview(db,project,id));
    if(area==="occurrences"&&path.length===4&&action==="delete-preview")return engineJSON(await placementDeletePreview(db,project,id));
@@ -205,6 +207,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
      if(["archive","restore"].includes(action))return engineJSON(await commands.changeItemLife(db,input,project,id,action==="restore",body));
      if(action==="instruction-order")return engineJSON(await orderInstructions(db,input,project,id,body));
      if(action==="steps")return engineJSON(await commands.createStep(db,input,project,id,body));
+     if(action==="cad-models")return engineJSON(await recordCadModel(db,input,project,id,body,owner));
      if(action==="cad-sends")return engineJSON(await recordCadSend(db,input,project,id,body));
      if(action==="records")return engineJSON(await commands.createRecord(db,input,project,id,body));
     }

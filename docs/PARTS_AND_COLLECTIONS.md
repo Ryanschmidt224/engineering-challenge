@@ -12,11 +12,21 @@ Existing collections and manual membership edits survive. Old workspace shortcut
 
 ## Find and organize parts
 
-Open **My settings → Parts & collections** from the account menu or the Parts sidebar. Search and check the parts and collections you use often. The arrows change their order. Your choices save automatically for your signed-in account across devices. Earlier pins seed your lists until the first save. Clearing a list leaves it empty. These choices leave ownership, permissions, stock and shared memberships unchanged.
+At the top of the Parts sidebar, **List profile** shows whose **My parts** and **My collections** you are viewing. On a phone open **Browse parts** first. Choose an active person from People to switch both lists for this browser tab. To see the sign-in email or sign out, open **Account → My settings → View signed-in account**.
 
-**My parts** shows your selected items. **My collections** opens by default. Expand **Collections** for the full list and combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
+The owner account manages all these profiles. Choosing another name leaves login, permissions, assignments, ownership and edit history unchanged. The owner keeps the original selections. Other people start with empty lists. Select the same profile on another device to see the saved choices.
 
-Choose **Collections** in **Columns** to see every membership and in **Filters** to show a specific collection, any membership or no membership. Use **Bulk Select → Organize** to add or remove selected parts across lists. Leave a mixed box untouched to preserve its memberships. To remove a whole list, select it and confirm **Delete collection**. This keeps the original parts.
+Open **My settings** from the sidebar or account menu. Check the parts and collections you use often. Use the arrows to change their order. Changes save automatically. Switching profiles waits until saving finishes. Clearing a list leaves it empty.
+
+**My parts** shows your selected items. **My collections** opens by default. Expand **Collections** for the full list. Both lists support filtering by name, description, visible owner or a member’s part number or name. Searching in one list leaves the other list unchanged. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
+
+### Bulk changes and filters
+
+- To change which collections contain **parts**, choose **Bulk Select**, check parts or select all filtered parts and choose **Change collections**. Choose **Add to collections** or **Remove from collections** to keep unrelated memberships. **Replace all memberships** removes every other membership for the selected parts. Review the counts and confirm before applying. You can still use **Organize** to create a new collection.
+- To change several **collections**, choose **Manage collections** in the sidebar. Search or filter by owner or inclusion in My collections. Check individual rows or **Select visible**. The count includes checked rows hidden by a subsequent search. Use **Clear selection** to start over. Choose **Change owner** when team management is enabled, or add and remove shortcuts for the displayed list profile.
+- To filter **parts**, enable **Collections** in **Filters**. Choose a specific collection, **In my collections**, **Multiple collections**, **Any collection** or **No collection**. To display memberships in the table, enable **Collections** in **Columns**.
+
+These changes leave the bill of materials, quantities and original part records intact.
 
 Open **Components → Contains** to edit a part’s children. **Used in** shows direct parents with the quantity needed per parent. Expand **Higher assemblies** to follow each path. These are physical relationships. Membership in a collection alone never creates a parent.
 

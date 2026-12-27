@@ -17,7 +17,7 @@ const model = {
 };
 const release = {
   label: "B",
-  models: [model],
+  models: [],
   instructions: "Use the released drawing.",
   drawings: [],
 };
@@ -198,7 +198,7 @@ test("one invitation exposes only its printed order and shared release, even for
       unitCents: 3800,
     },
   ]);
-  assert.deepEqual(view.portal.models, [model]);
+  assert.deepEqual(view.portal.models, []);
   const serialized = JSON.stringify(view);
   assert.doesNotMatch(
     serialized,
@@ -343,7 +343,7 @@ test("vendor confirmations and approvals stay on the issued revision without cha
     (await buyerTask()).vendorUpdate,
     "Awaiting vendor confirmation",
   );
-  assert.deepEqual(current.portal.releases[0].models, [model]);
+  assert.deepEqual(current.portal.releases[0].models, []);
   const { portal } = await ok(f.vendor());
   assert.equal(portal.label, "C");
   assert.equal(portal.request, null);
@@ -388,7 +388,12 @@ test("vendor confirmations and approvals stay on the issued revision without cha
   assert.equal(before.revision, after.revision);
   assert.deepEqual(before.items, after.items);
   assert.deepEqual(before.movements, after.movements);
-  assert.deepEqual(before.orders, after.orders);
+  // Portal summaries are projected alongside a PO at read time only.
+  assert.equal(after.orders[0].shipping.ship, "2099-02-12");
+  assert.deepEqual(
+    before.orders,
+    after.orders.map(({ shipping, ...record }) => record),
+  );
 });
 
 test("invalid invitations, malformed models and Dropbox folders fail before sharing", async (t) => {
@@ -396,6 +401,7 @@ test("invalid invitations, malformed models and Dropbox folders fail before shar
   const draft = await f.newOrder(false);
   await rejected(f.buyer(f.issue, draft), [409]);
   const badURLs = [
+    model.url,
     "https://www.dropbox.com/scl/fo/team/project?dl=0",
     "https://www.dropbox.com/sh/folder/H5BH",
     "http://www.dropbox.com/scl/fi/id/model.step",
@@ -586,4 +592,106 @@ test("Pausing purchasing suspends active vendor links and messages without erasi
     f.vendor(command(live.revision, { action: "note", text: "Received." })),
   );
   assert.notEqual(sent.revision, live.revision);
+});
+
+test("Shipment notices require confirmation, cap split quantities, resist retries and leave receipts unchanged", async (t) => {
+  const f = await setup(t);
+  const initial = await f.inventory();
+  let state = await ok(f.buyer(f.issue));
+  const payload = {
+    action: "ship",
+    line: 0,
+    quantity: 4,
+    tracking: "Carton A",
+  };
+  await rejected(f.vendor(command(state.revision, payload)), [409]);
+  state = await ok(
+    f.vendor(
+      command(state.revision, { action: "confirm", shipDate: "2099-01-01" }),
+    ),
+  );
+  for (const invalid of [
+    { line: -1 },
+    { line: 1 },
+    { quantity: 0 },
+    { quantity: 13 },
+    { quantity: 1.00001 },
+  ]) {
+    await rejected(
+      f.vendor(command(state.revision, { ...payload, ...invalid })),
+      [400],
+    );
+  }
+  const ship = command(state.revision, payload);
+  state = await ok(f.vendor(ship));
+  assert.deepEqual(await ok(f.vendor(ship)), state);
+  assert.deepEqual(state.portal.remaining, [8]);
+  await rejected(
+    f.vendor(command(state.revision, { ...payload, quantity: 9 })),
+    [400],
+  );
+  state = await ok(
+    f.vendor(command(state.revision, { ...payload, quantity: 8 })),
+  );
+  assert.deepEqual(state.portal.remaining, [0]);
+  const buyer = await ok(f.buyer());
+  assert.equal(buyer.portal.shipments.length, 2);
+  assert.equal(buyer.portal.shipments[0].tracking, "Carton A");
+  const final = await f.inventory();
+  assert.equal(initial.revision, final.revision);
+  assert.deepEqual(initial.items, final.items);
+  assert.equal(final.orders[0].status, "ordered");
+  assert.equal(final.orders[0].shipping.shipped, 12);
+  assert.equal(final.orders[0].shipping.shipmentCount, 2);
+});
+
+test("Revising an RFQ turns an unexpired PO invitation into a stop notice without files, replies or shipment actions", async (t) => {
+  const f = await setup(t);
+  const issued = await ok(f.buyer(f.issue));
+  const update = (changes) =>
+    f.db.sqlite
+      .prepare(
+        "UPDATE inventory_records SET payload=json_patch(payload,?) WHERE kind='orders' AND id=?",
+      )
+      .run(JSON.stringify(changes), f.orderId);
+  update({
+    rfqId: crypto.randomUUID(),
+    rfqRevision: "B",
+    rfqTerms: "Buyer and vendor agreed",
+    rfqLeadDays: 5,
+  });
+  const released = await ok(f.vendor());
+  assert.equal(released.order.rfqTerms, "Buyer and vendor agreed");
+  assert.equal(released.order.rfqLeadDays, 5);
+  await rejected(
+    f.buyer(
+      command(issued.revision, { ...release, label: "C", action: "reissue" }),
+    ),
+    [409],
+  );
+  update({ status: "cancelled", rfqRevisionCancelled: true });
+  const notice = await ok(f.vendor());
+  assert.deepEqual(notice, {
+    order: { number: issued.order.number, status: "cancelled" },
+    cancelled: true,
+    revision: issued.revision,
+    portal: null,
+  });
+  for (const change of [
+    { action: "confirm", shipDate: "2099-01-01" },
+    { action: "ship", line: 0, quantity: 1 },
+    { action: "note", text: "Old reply" },
+  ])
+    await rejected(f.vendor(command(issued.revision, change)), [410]);
+  await rejected(
+    f.fetch(vendorURL + "?file=" + crypto.randomUUID(), { token: f.token }),
+    [410],
+  );
+  const archive = await ok(f.buyer());
+  assert.equal(archive.portal.active, false);
+  assert.equal(archive.portal.instructions, release.instructions);
+  f.db.sqlite.exec(
+    "UPDATE vendor_portals SET expires_at='2000-01-01T00:00:00Z'",
+  );
+  await rejected(f.vendor());
 });

@@ -144,24 +144,32 @@ When a released work order reaches a ready outside operation, the system prepare
 
 1. For an outside operation without a draft or the **Create PO** step of a [batch](MANUFACTURING_TASKS.md), choose **Create PO** or add the line to an existing manufacturing draft. Select other ready parts for the same project and vendor. Each batch gets its own line, even if the part number repeats.
 2. Choose a buyer. Check the quantity, price and type of each line. Buying a physical item adds stock when received. Outside processing of your own parts is a service. A batch line always covers the full batch as a service. Use separate batches if part of the quantity might come back on a different trip.
-3. Check the [shared operation specifications](MANUFACTURING_TASKS.md#check-the-print) on each line. Shared document fields preselect their saved PDFs. Internal fields stay off the PO. Selecting a separate PDF or Dropbox link for the vendor is an explicit choice. Choose **Save draft** or **Review PO → Place order**. Placement advances linked work. Sharing the reviewed order and files with the vendor is a separate action.
+3. Check the [shared operation specifications](MANUFACTURING_TASKS.md#check-the-print) on each line. Shared document fields preselect their saved PDFs. Internal fields stay off the PO. Choose saved PDFs and dated model copies explicitly for a vendor release. Choose **Save draft** or **Review PO → Place order**. Placement advances linked work. Sharing the reviewed order and files with the vendor is a separate action.
 4. Record direct deliveries under **Orders → Receiving**. For a batch, confirm the return in Manufacturing or **Work Orders → Open → Other shop work**. Only the batches marked returned are received. When no pickup step follows the PO, the paperwork step or the final receipt step records the service receipt. Stock changes only at a **Put into stock** step.
 
 Cancelling a draft frees its lines for another order. Resolve outstanding batch returns before closing a placed order.
 
 An assigned buyer can draft an order from their eligible batch tasks. The server fills in saved prices. The owner supplies any missing prices before placement. Team members see only their assigned tasks and order lines. Prices, private notes, the full inventory and other buyers’ orders are owner-only.
 
+## Save and compare models
+
+Open the part’s **CAD files → Saved models**. In edit mode, choose **Save model**, select a CAD file of up to 20 MB from your synced folder and confirm the revision. This leaves the original file alone. Each saved copy has a separate ID, a dated name, a timestamp and the person who saved it. Refer to the timestamp and ID when two copies have the same name.
+
+Use **Compare saved models** to check whether two copies have identical file contents. Download both for geometry comparison in PartCheck. Even an export or metadata change can alter the bytes. If you keep the same revision after changing a file, check the previous copy and document why. For a design change, use a new revision.
+
+**Record send** logs an earlier delivery of the exact saved copy. It can include your PartCheck status and internal notes. **RFQ and PO release history** lists when a copy became available through an invitation. The recipient may open that invitation later. Neither action sends email.
+
 ## Share a purchase order with a vendor
 
 1. In **Orders → Purchase orders**, open an ordered or partially received PO and select **Vendor portal**. Placing an order alone never shares it.
-2. Enter the contact, email and revision label. Select saved PDFs from **CAD files**. Use **Add Dropbox model** for individual file links. Give each revision its own Dropbox file and check its permissions. The portal keeps a copy of each selected PDF. Dropbox controls the model and can change its contents or access independently.
+2. Enter the contact, email and revision label. Select saved PDFs and models from **CAD files**. The portal preserves the exact files independently of future changes in Dropbox. On a purchase order converted from an RFQ, the first release uses the approved RFQ package.
 3. Use **Preview vendor view** to review the order, including prices, printed order notes and files. Keep internal notes in **Private buyer notes**. Use **Create vendor link** and copy the link or open the invitation draft in your mail app. Review the recipient before sending. The website sends no email.
-4. The contact opens the link to print the PO, download drawings, confirm the promised ship date and vendor job number, post a note or request approval. A split shipment is one example. Both sides can refresh to see replies. The buyer’s order in **Work Orders → Engineering** shows follow-up status. The owner reviews and answers requests in the portal.
-5. To change a released drawing, use **Issue new revision**, supply a new label, review the entire file selection and publish. Tell the vendor to reopen the link. The new revision requires fresh confirmation. The shared conversation retains past decisions with their original revision labels. Earlier file lists and PDFs remain available to the owner.
+4. The contact opens the link to print the PO, download drawings, confirm the promised ship date and vendor job number, post a note or request approval. After confirmation the vendor can report partial shipments by line with tracking details. The buyer still receives and inspects the goods separately. Both sides can refresh to see replies. The buyer’s order in **Work Orders → Engineering** shows follow-up status. The owner reviews and answers requests in the portal.
+5. For a PO converted from an RFQ, request a revised quote before shipment to change the package. The old PO is cancelled. Its existing invitation shows a stop notice until it expires. For a direct PO, use **Issue new revision**, supply a new label, review the entire file selection and publish. Tell the vendor to reopen the link. The new revision requires fresh confirmation. The shared conversation retains past decisions with their original revision labels. Earlier file lists and stored copies remain available to the owner.
 
 Anyone holding the invitation can use it and respond as the listed contact. Share it privately. There is one active link per PO, valid for up to 30 days. The link is available to copy on the page that created it. **Renew link** creates a replacement and disables the old link. **Revoke link**, cancelling the remaining order or receiving the final balance ends portal access. Downloaded files and Dropbox links already shared remain outside this control. Vendors can reopen the original invitation after closing or reloading the page.
 
-The owner manages invitations and approvals. Vendor messages and approvals leave PO lines, stock and manufacturing progress unchanged. Record direct deliveries through **Receive items** and batch returns through the batch handoff. Whole-site backups cover the portal records and issued PDF copies.
+The owner manages invitations and approvals. Vendor messages and approvals leave PO lines, stock and manufacturing progress unchanged. Record direct deliveries through **Receive items** and batch returns through the batch handoff. Whole-site backups cover the portal records and issued file copies.
 
 ## Consistency and recovery
 

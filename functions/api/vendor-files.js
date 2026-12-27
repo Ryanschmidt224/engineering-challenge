@@ -1,4 +1,8 @@
-// A release owns its PDF copies independently of a project's lifetime.
+import {
+  isCadModelName,
+  vendorCopyType,
+} from "../../assets/cad-vendor-model.js";
+// A release owns its exact files independently of a project's lifetime.
 // Only the owner selects files. Vendor downloads use the saved manifest
 // selected by the portal handler, never a project path from the request.
 import {
@@ -14,7 +18,7 @@ import { bytesHash, MAX_ENGINE_FILE } from "./project-engine-files.js";
 import { rows, uuid } from "./project-state.js";
 
 const hashPattern = /^[a-f0-9]{64}$/;
-const missing = () => fail(404, "PDF drawing unavailable.");
+const missing = () => fail(404, "File unavailable.");
 function fail(status, message) {
   throw Object.assign(Error(message), { status });
 }
@@ -22,15 +26,21 @@ function fail(status, message) {
 // A shared part can have more than one placement. At least one full path
 // to the project root has to be active for that part to appear.
 const sourceQuery = `WITH RECURSIVE
-  drawings AS (
+  choices AS (
+    SELECT project_id,item_id,file_id,created_at,NULL AS model_rev FROM engine_media WHERE active=1 AND role='drawing'
+    UNION ALL
+    SELECT e.project_id,e.item_id,l.file_id,e.created_at,json_extract(e.payload,'$.revision')
+    FROM engine_events e JOIN engine_file_links l ON l.project_id=e.project_id AND l.event_id=e.id
+    WHERE e.type='cad_model' AND l.active=1 AND l.file_id=json_extract(e.payload,'$.fileId')
+  ), drawings AS (
     SELECT p.id AS projectId,p.name,n.project_number,m.item_id,m.created_at AS createdAt,
-           f.id AS fileId,f.name AS filename,f.content_type,f.r2_key,f.size,f.sha256
+           f.id AS fileId,f.name AS filename,f.content_type,f.r2_key,f.size,f.sha256,m.model_rev
       FROM engine_projects p JOIN engine_project_numbers n ON n.project_id=p.id
-      JOIN engine_media m ON m.project_id=p.id
+      JOIN choices m ON m.project_id=p.id
       JOIN engine_files f ON f.project_id=p.id AND f.id=m.file_id
      WHERE p.owner_id=? AND p.restore_job_id IS NULL
        AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
-       AND m.active=1 AND m.role='drawing' AND f.state='ready'
+       AND f.state='ready'
        AND (? IS NULL OR (p.id,f.id) IN (
          SELECT json_extract(value,'$.projectId'),json_extract(value,'$.fileId') FROM json_each(?)
        ))
@@ -46,9 +56,15 @@ const sourceQuery = `WITH RECURSIVE
   SELECT d.*,i.name AS partName,i.short_name,i.part_number FROM drawings d
     LEFT JOIN engine_items i ON i.project_id=d.projectId AND i.id=d.item_id
    WHERE d.item_id IS NULL OR (d.projectId,i.id) IN (SELECT project_id,item_id FROM active)
+      OR ((d.projectId,i.id) IN (SELECT storage_id,item_id FROM engine_company_parts)
+          AND NOT EXISTS (SELECT 1 FROM engine_occurrences p WHERE p.project_id=d.projectId AND p.item_id=i.id))
+      OR (d.projectId,i.id) IN (SELECT project_id,item_id FROM engine_detached_parts)
    ORDER BY d.createdAt DESC,d.projectId,d.fileId,d.item_id`;
 
-function validFile({ fileId, projectId, name, size, sha256: hash }, type) {
+function validFile(
+  { fileId, projectId, name, size, sha256: hash, model },
+  type,
+) {
   if (
     !uuid(fileId) ||
     !uuid(projectId) ||
@@ -62,6 +78,8 @@ function validFile({ fileId, projectId, name, size, sha256: hash }, type) {
     /[\x00-\x1f\x7f/\\]/.test(name)
   )
     return false;
+  if (model)
+    return model === true && type === vendorCopyType && isCadModelName(name);
   try {
     requirePdfDrawing(name, type);
     return true;
@@ -76,7 +94,18 @@ async function available(env, ownerId, selection = null) {
   const selected = selection ? JSON.stringify(selection) : null;
   for (const row of await rows(db, sourceQuery, ownerId, selected, selected)) {
     const { projectId, fileId, filename: name, size, sha256: hash } = row;
-    const file = { projectId, fileId, name, size, sha256: hash };
+    const file = {
+      projectId,
+      fileId,
+      name,
+      size,
+      sha256: hash,
+      ...(row.model_rev && {
+        model: true,
+        revision: row.model_rev,
+        partNumber: row.part_number,
+      }),
+    };
     const id = projectId + "/" + fileId;
     if (byFile.has(id) || !validFile(file, row.content_type)) continue;
     // Only admit bytes in the same project-owned namespaces as its lifecycle.
@@ -102,7 +131,12 @@ export async function drawingCatalog(env, ownerId) {
   const files = await available(env, ownerId);
   return Array.from(
     files.values(),
-    ({ file: { projectId, fileId, name }, source, createdAt }) => ({
+    ({
+      file: { projectId, fileId, name, model, revision, partNumber },
+      source,
+      createdAt,
+    }) => ({
+      ...(model && { model, revision, partNumber }),
       projectId,
       fileId,
       name,
@@ -114,27 +148,28 @@ export async function drawingCatalog(env, ownerId) {
 
 // Verify the actual bytes, including on retries and downloads. A successful
 // object write or a matching size alone does not identify a released drawing.
-async function verifiedPdf(bucket, key, file) {
+async function verifiedAttachment(bucket, key, file) {
   const object = await bucket.get(key);
   if (!object) missing();
   if (object.size !== file.size) {
     await object.body.cancel();
-    fail(409, "PDF drawing size changed.");
+    fail(409, "File size changed.");
   }
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (bytes.length !== file.size || (await bytesHash(bytes)) !== file.sha256)
-    fail(409, "PDF drawing failed verification.");
-  try {
-    requirePdfBytes(bytes.subarray(0, 16), bytes.subarray(-1024));
-  } catch {
-    fail(409, "The saved drawing is not a complete PDF.");
-  }
+    fail(409, "File failed verification.");
+  if (!file.model)
+    try {
+      requirePdfBytes(bytes.subarray(0, 16), bytes.subarray(-1024));
+    } catch {
+      fail(409, "The saved drawing is not a complete PDF.");
+    }
   return { bytes, etag: object.etag };
 }
 
 export async function selectDrawings(env, ownerId, orderId, drawings = []) {
   if (!Array.isArray(drawings) || drawings.length > 20)
-    fail(400, "Choose up to 20 PDF drawings.");
+    fail(400, "Choose up to 20 saved files.");
   if (!drawings.length) return [];
   if (!uuid(orderId) || !ownerId) missing();
   const seen = new Set();
@@ -144,7 +179,7 @@ export async function selectDrawings(env, ownerId, orderId, drawings = []) {
       !uuid(entry?.fileId) ||
       seen.has(entry.fileId)
     )
-      fail(400, "Choose distinct PDF drawings from the catalog.");
+      fail(400, "Choose distinct saved files from the catalog.");
     seen.add(entry.fileId);
     return { projectId: entry.projectId, fileId: entry.fileId };
   });
@@ -168,7 +203,7 @@ export async function selectDrawings(env, ownerId, orderId, drawings = []) {
   const retain =
     chosen.reduce((sum, row) => sum + row.file.size, 0) <= MAX_ENGINE_FILE;
   for (const row of chosen) {
-    const verified = await verifiedPdf(bucket, row.source, row.file);
+    const verified = await verifiedAttachment(bucket, row.source, row.file);
     if (retain) row.bytes = verified.bytes;
     else row.etag = verified.etag;
   }
@@ -181,16 +216,24 @@ export async function selectDrawings(env, ownerId, orderId, drawings = []) {
     const put = await bucket.put(file.key, body, {
       onlyIf: { etagDoesNotMatch: "*" },
       sha256: file.sha256,
-      httpMetadata: { contentType: "application/pdf" },
+      httpMetadata: {
+        contentType: file.model
+          ? "application/octet-stream"
+          : "application/pdf",
+      },
       customMetadata: { sha256: file.sha256 },
     });
-    if (!put) await verifiedPdf(bucket, file.key, file);
+    if (!put) await verifiedAttachment(bucket, file.key, file);
   }
   return chosen.map(({ file }) => file);
 }
 
 export async function downloadDrawing(env, drawing) {
-  if (!drawing || !validFile(drawing, "application/pdf")) missing();
+  if (
+    !drawing ||
+    !validFile(drawing, drawing.model ? vendorCopyType : "application/pdf")
+  )
+    missing();
   const { key, fileId, projectId, name, size, sha256: hash } = drawing;
   if (
     typeof key !== "string" ||
@@ -198,14 +241,16 @@ export async function downloadDrawing(env, drawing) {
     key.split("/").slice(2).join("/") !== [projectId, fileId, hash].join("/")
   )
     missing();
-  const { bytes } = await verifiedPdf(env.PHOTOS, key, drawing);
+  const { bytes } = await verifiedAttachment(env.PHOTOS, key, drawing);
   const filename = encodeURIComponent(name).replace(
     /['()*]/g,
     (c) => "%" + c.charCodeAt(0).toString(16),
   );
   return new Response(bytes, {
     headers: {
-      "content-type": "application/pdf",
+      "content-type": drawing.model
+        ? "application/octet-stream"
+        : "application/pdf",
       "content-disposition": "attachment; filename*=UTF-8''" + filename,
       "content-length": String(size),
       "cache-control": "private, no-store",

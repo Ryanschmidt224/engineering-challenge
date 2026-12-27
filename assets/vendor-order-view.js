@@ -96,8 +96,14 @@ function fileRow(type, control, hint) {
 function drawingRow(drawing, client, label) {
   const download = node("button", drawing.name, "vp-download");
   download.type = "button";
-  download.title = "Download PDF drawing";
-  const row = fileRow("PDF", download, "Drawing · Download PDF");
+  download.title = drawing.model
+    ? "Download saved model"
+    : "Download PDF drawing";
+  const row = fileRow(
+    drawing.model ? "CAD" : "PDF",
+    download,
+    drawing.model ? "Model · Download saved copy" : "Drawing · Download PDF",
+  );
   const error = node("span", "", "vp-download-error");
   error.setAttribute("role", "alert");
   download.after(error);
@@ -149,6 +155,23 @@ function documentCard(order, portal, client, interactive) {
     "Order & files",
     "PO issued " + date(order.orderedDate || order.orderedAt),
   );
+  if (order.scope) {
+    card.append(node("strong", order.scope));
+    if (Number.isInteger(order.rfqLeadDays))
+      card.append(
+        node(
+          "p",
+          "Accepted lead time · " +
+            order.rfqLeadDays +
+            (order.rfqLeadDays === 1 ? " day" : " days"),
+          "vp-caption",
+        ),
+      );
+    if (order.rfqTerms)
+      card.append(
+        node("p", "Accepted terms · " + order.rfqTerms, "vp-caption"),
+      );
+  }
   const lines = node("ol", "", "vp-lines");
   for (const line of order.lines) {
     const row = node("li");
@@ -216,6 +239,7 @@ const eventKinds = {
   issue: "Order issued",
   reissue: "New revision",
   note: "Note",
+  ship: "Shipment",
   confirm: "Confirmation",
   request: "Approval requested",
   decide: "Buyer decision",
@@ -262,6 +286,28 @@ export function orderPreview({ order, portal }, client, controls = null) {
     orderStack = node("div", "", "vp-stack");
   orderStack.append(documentCard(order, portal, client, interactive));
   if (controls?.response) orderStack.append(controls.response);
+  if (portal.shipments?.length) {
+    const list = portalCard("Shipment history");
+    for (const item of [...portal.shipments].reverse()) {
+      const line = order.lines[item.line];
+      list.append(
+        node(
+          "p",
+          [
+            timestamp(item.at),
+            "Rev " + item.label,
+            line.sku || line.description,
+            item.quantity + " " + line.unit,
+            item.tracking,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          "vp-caption",
+        ),
+      );
+    }
+    orderStack.append(list);
+  }
   layout.append(orderStack, conversation(portal, controls?.composer));
   root.append(summary(order, portal, interactive), layout);
   return root;

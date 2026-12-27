@@ -85,6 +85,14 @@ async function route(request, env, admin) {
     }
     const ctx = await load();
     ctx.settingsRevision = features.revision;
+    if (!admin && ctx.cancelled) {
+      if (request.method !== "GET" || url.searchParams.size)
+        return json(
+          { error: "Order cancelled. Do not ship. Contact the buyer." },
+          410,
+        );
+      return json(publicOrder(ctx));
+    }
     if (request.method === "POST") {
       const body = await command(request);
       if (
@@ -128,9 +136,15 @@ async function route(request, env, admin) {
           : admin
             ? ctx.portal?.releases.find((row) => row.label === label)
             : null;
-      const drawing = release?.drawings.find((file) => file.fileId === fileId);
+      // Previews must use the retained package even if a project file
+      // has since been archived. Unissued copies are never vendor-visible.
+      const files =
+        admin && !ctx.portal && ctx.order.rfqId
+          ? ctx.order.rfqFiles
+          : release?.drawings;
+      const drawing = files?.find((file) => file.fileId === fileId);
       if (!drawing) reject(404, "Drawing unavailable.");
-      return downloadDrawing(env, drawing).catch((error) => {
+      const response = await downloadDrawing(env, drawing).catch((error) => {
         if (error.status === 404)
           return json({ error: "Drawing unavailable." }, 404);
         return json(
@@ -138,6 +152,16 @@ async function route(request, env, admin) {
           503,
         );
       });
+      // A model read can span a cancellation, link rotation, or reissue.
+      // Recheck access before returning the verified bytes to the vendor.
+      if (!admin) {
+        const current = await load();
+        if (current.cancelled)
+          return json({ error: "Order cancelled. Do not ship." }, 410);
+        if (current.portal.label !== ctx.portal.label)
+          reject(409, "Refresh the new revision before downloading files.");
+      }
+      return response;
     }
     return json(publicOrder(ctx));
   } catch (error) {

@@ -1,8 +1,9 @@
-import { savePersonalLists } from "./personal-lists.js";
+import { listProfile, savePersonalLists } from "./personal-lists.js";
 import { organizationKey } from "./part-organization.js";
 import { titleOf } from "./parts-views.js";
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
+import { initProjectSignin } from "./project-signin.js";
 
 const names = { parts: "My parts", collections: "My collections" };
 const compare = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -59,7 +60,7 @@ export function showMySettings({ items, projects, data, personal }) {
       compare.compare(a.label, b.label),
     );
   }
-  let current = "parts",
+  let current = location.hash === "#collections" ? "collections" : "parts",
     pending = false,
     busy = false,
     failed = false,
@@ -87,6 +88,7 @@ export function showMySettings({ items, projects, data, personal }) {
   const done = button("Done", () => location.assign("/items.html"), {
     variant: "primary",
   });
+  const profile = listProfile(personal);
   const bar = node("div", "", "personal-bar");
   bar.append(node("h2", "Parts & collections"), status, retry, reload, done);
   const tabs = node("div", "", "personal-tabs");
@@ -108,11 +110,17 @@ export function showMySettings({ items, projects, data, personal }) {
   browse.append(summary, search, all);
   order.append(orderHeading, selected);
   body.append(browse, order);
+  const profileBar = node("div", "", "personal-bar");
+  profileBar.append(
+    profile.label,
+    button("View signed-in account", initProjectSignin(), { small: true }),
+  );
   area.append(
     bar,
+    profileBar,
     node(
       "p",
-      "Choose shortcuts for your Parts sidebar. Your choices follow your account and leave ownership, stock and collection membership unchanged.",
+      "Choose whose My parts and My collections to show in this tab. Anyone using the owner account can edit these lists. Switching lists leaves sign-in and permissions unchanged.",
       "muted",
     ),
     tabs,
@@ -131,7 +139,7 @@ export function showMySettings({ items, projects, data, personal }) {
     window.addEventListener("beforeunload", warn);
     if (busy || failed) return;
     busy = true;
-    done.disabled = true;
+    done.disabled = profile.select.disabled = true;
     retry.hidden = reload.hidden = true;
     status.className = "muted";
     status.textContent = "Saving…";
@@ -142,7 +150,7 @@ export function showMySettings({ items, projects, data, personal }) {
         personal.revision = saved.revision;
       }
       status.textContent = "Saved";
-      done.disabled = false;
+      done.disabled = profile.select.disabled = false;
       window.removeEventListener("beforeunload", warn);
     } catch (e) {
       failed = pending = true;
@@ -277,7 +285,16 @@ export function showMySettings({ items, projects, data, personal }) {
     all.scrollTop = selected.scrollTop = 0;
   }
   for (const [key, label] of Object.entries(names)) {
-    const tab = button(label, () => choose(key));
+    const tab = button(label, () => {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname +
+          location.search +
+          (key === "collections" ? "#collections" : ""),
+      );
+      choose(key);
+    });
     tab.dataset.list = key;
     tabs.append(tab);
   }

@@ -1,3 +1,4 @@
+import { requestQuoteLink } from "../request-quote-link.js";
 import { quoteControl } from "../quote-control.js";
 import { section as createSection } from "../ui.js";
 import { setupInstructions } from "./setup-instructions.js";
@@ -880,6 +881,27 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
     fields.append(
       operationNotes(op, { draft, production: features.production }),
     );
+    if (
+      outside &&
+      purchasing &&
+      features.inventory &&
+      features.production &&
+      !op.progress &&
+      op.title
+    ) {
+      const request = requestQuoteLink({
+        projectId: ctx.projectId,
+        itemId: item.id,
+        opId: op.id,
+      });
+      request.onclick = (event) => {
+        if (draft.dirty || draft.busy || entryDrafts.size) {
+          event.preventDefault();
+          ctx.notify("Finish saving the operation before requesting prices.");
+        }
+      };
+      fields.append(property("Vendor RFQ", request));
+    }
     sheet.append(fields, panel, more);
 
     // Refresh locks in place when the inventory snapshot arrives.

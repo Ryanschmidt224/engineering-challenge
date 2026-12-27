@@ -47,3 +47,30 @@ export function normalizeCadSend(data) {
     notes: value("notes", "notes", 2000, false),
   };
 }
+
+// Some neutral model formats can be archived even without a local opener.
+export const isCadModelName = (name) =>
+  isCadFileName(name) || /\.(sat|parasolid)$/i.test(name);
+// Preview and save use the shop's calendar day. The server chooses the
+// commit timestamp, so a midnight boundary can change the final name.
+export function archivedName(original, revision, createdAt) {
+  const dot = original.lastIndexOf(".");
+  const date = new Date(createdAt)
+    .toLocaleDateString("en-US", {
+      timeZone: "America/Phoenix",
+      year: "numeric",
+      month: "short",
+      day: "2-digit",
+    })
+    .replace(",", "")
+    .replaceAll(" ", "_");
+  const name =
+    original.slice(0, dot) +
+    " Rev " +
+    revision +
+    " " +
+    date +
+    original.slice(dot);
+  checkVendorFile(name);
+  return name;
+}

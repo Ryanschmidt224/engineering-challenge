@@ -182,7 +182,9 @@ test("combine manufacturing parts from two operations, review files and receive 
   ).toBe(1);
   await panel.getByRole("link", { name: "Vendor portal", exact: true }).click();
   const portal = page.locator(".vendor-buyer");
-  await expect(portal.getByLabel("Dropbox link")).toHaveValue(model);
+  await expect(portal.getByLabel("Dropbox link")).toHaveCount(0);
+  await expect(portal).toContainText("Dropbox links are excluded");
+  await expect(portal).toContainText("Clamp.step");
   await expect(
     portal.getByRole("checkbox", { name: /Clamp.pdf/ }),
   ).toBeChecked();

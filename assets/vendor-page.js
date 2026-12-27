@@ -18,6 +18,67 @@ function action(label, type = "button", primary = false) {
   return button;
 }
 
+// Shipment notices are independent from the buyer's receiving records.
+// Bound the form to one order line so different units can never be mixed.
+function shipmentForm(order, portal, save) {
+  const candidates = order.lines
+    .map((line, i) => ({ line, i, remaining: portal.remaining[i] }))
+    .filter((x) => x.remaining > 0);
+  if (!candidates.length)
+    return node("p", "All quantities have been shipped.", "vp-caption");
+  const form = node("form", "", "vp-form"),
+    fields = node("div", "", "vp-fields");
+  const select = node("select", "", "ui-control");
+  for (const { line, i } of candidates) {
+    const option = node(
+      "option",
+      [i + 1 + ".", line.sku, line.description].filter(Boolean).join(" "),
+    );
+    option.value = i;
+    select.append(option);
+  }
+  const quantity = node("input", "", "ui-control"),
+    tracking = node("input", "", "ui-control");
+  quantity.type = "number";
+  quantity.min = "0.0001";
+  quantity.step = "0.0001";
+  quantity.required = true;
+  tracking.maxLength = 180;
+  tracking.placeholder = "Optional";
+  const remaining = node("small");
+  const update = () => {
+    const current = candidates[select.selectedIndex];
+    quantity.max = quantity.value = current.remaining;
+    remaining.textContent =
+      current.remaining + " " + current.line.unit + " remaining";
+  };
+  select.onchange = update;
+  update();
+  for (const [caption, control] of [
+    ["Order line", select],
+    ["Quantity to ship", quantity],
+    ["Carrier or tracking", tracking],
+  ]) {
+    const label = node("label", caption);
+    label.append(control);
+    if (control === select) form.append(label);
+    else fields.append(label);
+  }
+  const buttons = node("div", "", "vp-actions");
+  buttons.append(action("Record shipment", "submit", true));
+  form.append(fields, remaining, buttons);
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    save({
+      action: "ship",
+      line: Number(select.value),
+      quantity: quantity.valueAsNumber,
+      tracking: tracking.value.trim(),
+    });
+  };
+  return form;
+}
+
 function responseForm({ order, portal }, draft, save, request) {
   const card = portalCard("Vendor response", order.vendor);
   card.classList.add("vp-interactive");
@@ -68,6 +129,8 @@ function responseForm({ order, portal }, draft, save, request) {
   };
   form.append(fields, estimate, buttons);
   card.append(form);
+  if (portal.confirmedAt && portal.remaining)
+    card.append(node("h3", "Shipment"), shipmentForm(order, portal, save));
   return card;
 }
 
@@ -144,6 +207,20 @@ function unavailable() {
   );
 }
 
+function cancelled(number) {
+  document.title = "Order cancelled — Building Schmidt";
+  refresh.hidden = guidance.hidden = true;
+  notice.textContent = error.textContent = "";
+  host.replaceChildren(
+    node("h1", (number ? number + " · " : "") + "Order cancelled"),
+    node("strong", "Stop work. Do not ship."),
+    node(
+      "p",
+      "The buyer requested a revised quote. Do not use the previous files. Contact the buyer before restarting work.",
+    ),
+  );
+}
+
 function openOrder(client) {
   let state,
     draft = {},
@@ -153,7 +230,7 @@ function openOrder(client) {
     busy = true;
     refresh.disabled = true;
     const inputs = [
-      ...host.querySelectorAll("form :is(input, textarea, button)"),
+      ...host.querySelectorAll("form :is(input, textarea, button, select)"),
     ];
     for (const input of inputs) input.disabled = true;
     error.textContent = "";
@@ -162,6 +239,7 @@ function openOrder(client) {
       const next = await (command
         ? client.save(command, state.revision)
         : client.load());
+      if (next?.cancelled) return cancelled(next.order.number);
       if (!next?.portal) return unavailable();
       let message = "";
       if (state && next.portal.label !== state.portal.label) {
@@ -173,6 +251,9 @@ function openOrder(client) {
           " replaces Rev " +
           state.portal.label +
           ". Review the new files and any draft messages before responding.";
+      } else if (command?.action === "ship") {
+        message =
+          "Shipment recorded. The buyer can now receive and inspect the parts.";
       } else if (command?.action === "confirm") {
         delete draft.day;
         delete draft.job;
@@ -196,7 +277,8 @@ function openOrder(client) {
       notice.textContent = message;
       document.title = state.order.number + " — Building Schmidt";
     } catch (reason) {
-      if ([401, 403, 404, 410].includes(reason.status)) return unavailable();
+      if (reason.status === 410) return cancelled(state?.order.number);
+      if ([401, 403, 404].includes(reason.status)) return unavailable();
       notice.textContent = "";
       error.textContent =
         reason.status === 409
@@ -221,6 +303,15 @@ function openOrder(client) {
 function start() {
   const token = location.hash.slice(1);
   history.replaceState(null, "", location.pathname);
+  if (token.startsWith("rfq=")) {
+    void import("./rfq-vendor.js")
+      .then(({ vendorRequest }) => vendorRequest(token.slice(4)))
+      .catch(() => {
+        error.textContent =
+          "Could not load the request. Reopen your invitation.";
+      });
+    return;
+  }
   if (!/^[a-f0-9]{64}$/.test(token)) return unavailable();
   openOrder(vendorClient({ token }));
 }

@@ -2,6 +2,8 @@
 
 December 27, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**[Orders and vendor quotes](ORDERS_AND_QUOTES.md)** connects customer demand with supplier pricing, approval, purchase orders, shipment and inspection. Each issued package retains the selected files.
+
 **[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Website settings → Legacy records → Original records. Parts owns the component tree, category catalog, manual collections and Common parts. Choose and reorder My parts and My collections in My settings. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
 
 **[Assembly configurations](PARTS_AND_COLLECTIONS.md#configure-an-assembly)** live in Parts. Numbered builds keep their selected components and operations. Each occurrence can use a different build. **Contains** and **Used in** connect the two directions of the component tree. Collections have optional owners, filters and bulk membership editing.

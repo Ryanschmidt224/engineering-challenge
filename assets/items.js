@@ -230,11 +230,13 @@ function render(pageSize = 100) {
   if (selected)
     count.prepend(button("All items", prefs.clear, { small: true }), " ");
   // Include every matching original, even when Show more has not rendered it.
-  // Collections work without the stock ledger. Enabling this column or
-  // filter in Simple Mode should make Organize available on the same rows.
+  // Existing collections should be editable even in Simple Mode, without
+  // first asking the user to add a column or enable purchasing.
   const organize =
     views.ready &&
-    (showMemberships || !document.getElementById("items-collection").hidden);
+    (views.hasCollections ||
+      showMemberships ||
+      !document.getElementById("items-collection").hidden);
   const selectable = visible
     .map((row) => row.item)
     .filter((item) =>

@@ -98,7 +98,13 @@ function filesFor(row, drawings, job) {
   return { drawings: drawings.get(row.id) || [], models };
 }
 
-export async function routeCandidates(db, identity, state, projectId) {
+export async function routeCandidates(
+  db,
+  identity,
+  state,
+  projectId,
+  sourcing = false,
+) {
   const candidates = [];
   if (!projectId) return { candidates };
   const project = await ownedProject(db, projectId, identity.ownerId);
@@ -185,7 +191,7 @@ export async function routeCandidates(db, identity, state, projectId) {
           op.vendorId,
           op.vendor,
         );
-        if (!vendor || vendor.archived) continue;
+        if ((!vendor || vendor.archived) && !sourcing) continue;
         const person = resolveEntry(
           identity.directory.people,
           op.assigneeId,
@@ -206,8 +212,8 @@ export async function routeCandidates(db, identity, state, projectId) {
           opTitle: op.title,
           quantity,
           unitCents: cents(op, quantity),
-          vendorId: vendor.id,
-          vendor: vendor.name,
+          vendorId: vendor?.id || "",
+          vendor: vendor?.name || "",
           buyerId: person?.archived ? "" : person?.id || "",
           buyer: person?.archived ? "" : person?.name || "",
           batchId: "",
@@ -320,6 +326,7 @@ export async function saveRouteOrder(
   team,
   now,
   revisions,
+  approvedRfq = null,
 ) {
   const input = command.order;
   if (
@@ -329,6 +336,8 @@ export async function saveRouteOrder(
   )
     fail("Select between 1 and 40 parts.");
   const prior = input.id ? state.orders.find((o) => o.id === input.id) : null;
+  if (prior?.rfqId)
+    fail("Cancel this quoted order before changing its approved scope.", 409);
   if (input.id && (!prior?.routeOrder || prior.status !== "draft"))
     fail("Choose a manufacturing draft.", 409);
   const projectId = input.lines[0]?.projectId;
@@ -339,6 +348,7 @@ export async function saveRouteOrder(
     identity,
     state,
     projectId,
+    !!approvedRfq,
   );
   if (revisions.has(projectId) && revisions.get(projectId) !== projectRevision)
     fail(
@@ -368,7 +378,9 @@ export async function saveRouteOrder(
       (line.partId && line.partId !== part.partId) ||
       projectId !== line.projectId ||
       (line.opId || "") !== part.opId ||
-      part.vendorId !== input.vendorId ||
+      // Only a server-resolved, approved RFQ may override the setup's
+      // preferred vendor. Manual route orders retain the normal restriction.
+      (!approvedRfq && part.vendorId !== input.vendorId) ||
       (part.orderId && part.orderId !== prior?.id)
     )
       fail(
@@ -576,6 +588,7 @@ export async function validateRoutePlacement(
     identity,
     state,
     projectId,
+    !!order.rfqId,
   );
   revisions.set(projectId, projectRevision);
   const ready = new Map(candidates.map((c) => [rowKey(c), c]));
@@ -591,7 +604,8 @@ export async function validateRoutePlacement(
     if (
       !part ||
       line.workOrderId !== part.workOrderId ||
-      part.vendorId !== order.vendorId ||
+      part.vendorId !==
+        (order.rfqId ? order.rfqSourceVendorId : order.vendorId) ||
       line.specState?.revision !== part.specState?.revision
     )
       fail(
@@ -627,6 +641,8 @@ export function changeOrder(state, command, team, now) {
     command.action === "saveOrder" ? command.order?.id : command.orderId;
   if (id && !uuid(id)) fail("Choose an existing order.");
   const order = id && state.orders.find((o) => o.id === id);
+  if (order?.rfqId && command.action === "saveOrder")
+    fail("Cancel this quoted order before changing its approved scope.", 409);
   if (!order?.routeOrder) return applyInventory(state, command, team, now);
   const batchLines = order.lines.filter((l) => l.batchId);
   switch (command.action) {

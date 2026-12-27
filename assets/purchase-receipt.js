@@ -1,3 +1,4 @@
+import { inspectDelivery } from "./purchase-inspection.js";
 import { node } from "./workshop-ui.js";
 import {
   field,
@@ -10,7 +11,26 @@ import {
 // Members receive a projection limited to their own order. The same controls
 // work on both pages and need no pricing, directory or inventory records.
 export function receiveOrder(order, save) {
+  if (
+    order.lines.some((l) => l.pendingInspection && !l.reviewHold && !l.batchId)
+  )
+    return inspectDelivery(order, save);
   const body = node("div", "", "purchase-receipt");
+  const required =
+    !!order.rfqId || order.lines.some((line) => line.inspectionRequired);
+  const hold = node("input");
+  hold.type = "checkbox";
+  hold.checked = hold.disabled = required;
+  const label = node("label", "", "purchase-hold");
+  label.append(hold, "Inspect before accepting");
+  const purpose = node("p", "", "muted");
+  function describe() {
+    purpose.textContent = hold.checked
+      ? "This delivery waits for inspection. Stock and work progress stay unchanged."
+      : "Record only accepted items. Stock and linked orders update immediately.";
+  }
+  hold.onchange = describe;
+  describe();
   const header = node("div", "", "purchase-receipt-head");
   const entries = [];
   const fill = window.BSUI.button("Fill remaining", () => {
@@ -46,6 +66,7 @@ export function receiveOrder(order, save) {
     entries.push({ lineId: line.id, input });
     body.append(row);
   }
+  body.append(label, purpose);
   const note = field(body, "Receipt note", node("textarea"));
   note.maxLength = 2000;
   note.rows = 2;
@@ -61,7 +82,15 @@ export function receiveOrder(order, save) {
         entries[0]?.input.focus();
         throw Error("Enter a positive quantity for at least one line.");
       }
-      return { lines, note: note.value.trim() };
+      return {
+        lines: hold.checked
+          ? lines.map(({ lineId, quantity }) => ({
+              lineId,
+              delivered: quantity,
+            }))
+          : lines,
+        note: note.value.trim(),
+      };
     },
     save,
   });

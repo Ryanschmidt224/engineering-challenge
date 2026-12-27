@@ -172,7 +172,9 @@ function previousReleases(portal, client) {
         },
         quiet,
       );
-      section.append(row(node("span", "PDF"), download, error));
+      section.append(
+        row(node("span", drawing.model ? "CAD" : "PDF"), download, error),
+      );
     }
     for (const model of release.models) {
       const link = node("a", model.name);
@@ -318,7 +320,9 @@ export function vendorBuyer(order) {
       ? "Link expires " + stamp(portal.expiresAt)
       : writable
         ? "Link inactive"
-        : "Order closed · Link inactive";
+        : data.cancelled
+          ? "Order cancelled · Vendor can see a stop notice only"
+          : "Order closed · Link inactive";
     controls.append(
       node("strong", portal.contact + " · " + portal.email),
       node("span", access, "muted"),
@@ -341,7 +345,16 @@ export function vendorBuyer(order) {
       );
       if (active)
         actions.append(button("Revoke link", () => linkAction(false), quiet));
-      actions.append(button("Issue new revision", revision, { small: true }));
+      if (order.rfqPackage)
+        controls.append(
+          node(
+            "span",
+            "Request a revised quote in RFQs to change the approved package before shipment.",
+            "muted",
+          ),
+        );
+      else
+        actions.append(button("Issue new revision", revision, { small: true }));
       controls.append(actions);
     }
     if (writable || portal.privateNotes.length)
