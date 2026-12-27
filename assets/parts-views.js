@@ -1,3 +1,4 @@
+import { listProfile } from "./personal-lists.js";
 import { organizationKey, saveOrganization } from "./part-organization.js";
 import { projectLabel } from "./project-identity.js";
 import { asAssembly } from "./item-directory.js";
@@ -351,6 +352,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     rail.replaceChildren(
       ...shown.map(([id, name, icon]) => choice(id, name, icon)),
     );
+    if (last.personal) rail.prepend(listProfile(last.personal).label);
     rail.append(iconLink("Categories & families", "/workshop.html", "book"));
     if (data) {
       collections(myOpen, allOpen);

@@ -12,7 +12,11 @@ Existing collections and manual membership edits survive. Old workspace shortcut
 
 ## Find and organize parts
 
-Open **My settings → Parts & collections** from the account menu or the Parts sidebar. Search and check the parts and collections you use often. The arrows change their order. Your choices save automatically for your signed-in account across devices. Earlier pins seed your lists until the first save. Clearing a list leaves it empty. These choices leave ownership, permissions, stock and shared memberships unchanged.
+At the top of the Parts sidebar, **List profile** shows whose **My parts** and **My collections** you are viewing. On a phone open **Browse parts** first. Choose an active person from People to switch both lists for this browser tab. To see the sign-in email or sign out, open **Account → My settings → View signed-in account**.
+
+The owner account manages all these profiles. Choosing another name leaves login, permissions, assignments, ownership and edit history unchanged. The owner keeps the original selections. Other people start with empty lists. Select the same profile on another device to see the saved choices.
+
+Open **My settings** from the sidebar or account menu. Check the parts and collections you use often. Use the arrows to change their order. Changes save automatically. Switching profiles waits until saving finishes. Clearing a list leaves it empty.
 
 **My parts** shows your selected items. **My collections** opens by default. Expand **Collections** for the full list and combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
 

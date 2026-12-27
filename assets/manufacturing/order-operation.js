@@ -1,3 +1,4 @@
+import { requestQuoteLink } from "../request-quote-link.js";
 import { routedTo } from "./departments.js";
 import { assignmentCell } from "./assignment.js";
 import { revisionLetter } from "../project-presentation.js";
@@ -367,6 +368,20 @@ export function operationPage({
         status.append(manual);
       }
     }
+    if (
+      !historical &&
+      !op.progress &&
+      purchasing &&
+      featureVisibility().inventory
+    )
+      status.append(
+        requestQuoteLink({
+          projectId: order.projectId,
+          itemId: order.itemId,
+          opId: op.id,
+          workOrderId: order.id,
+        }),
+      );
     property(table, "Order", status);
   }
   table.append(operationNotes(op, { shared, editable, bindNote }));

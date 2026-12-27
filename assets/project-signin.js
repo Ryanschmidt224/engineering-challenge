@@ -32,6 +32,11 @@ export function initProjectSignin(callbacks = {}) {
       await run(async () => {
         await account("DELETE");
         dialog.close();
+        try {
+          sessionStorage.removeItem("bs-list-profile");
+        } catch {
+          // Session storage may be disabled on a shared computer.
+        }
         window.dispatchEvent(new Event("bs:owner-session-changed"));
         handlers.onSignOut();
       });

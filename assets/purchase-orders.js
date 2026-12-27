@@ -4,6 +4,7 @@ import {
   warnBeforePlacement,
 } from "./po-specifications.js";
 import { vendorBuyer } from "./vendor-buyer.js";
+import { orderStockLines } from "./order-schedule.js";
 import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
@@ -39,7 +40,9 @@ function status(order) {
 
 function receiveButton(ctx, order) {
   return button(
-    "Receive items",
+    order.lines.some((line) => line.pendingInspection && canReceive(line))
+      ? "Inspect delivery"
+      : "Receive items",
     async () => {
       const posted = await receiveOrder(order, (receipt) =>
         ctx.save({ action: "receive", orderId: order.id, ...receipt }),
@@ -354,11 +357,12 @@ function orderActions(ctx, order) {
     return toolbar;
   }
   if (order.status === "draft") {
-    toolbar.append(
-      order.routeOrder
-        ? manufacturingLink(order.lines[0], "Edit draft in Manufacturing")
-        : button("Edit draft", () => editOrder(ctx, order)),
-    );
+    if (!order.rfqId)
+      toolbar.append(
+        order.routeOrder
+          ? manufacturingLink(order.lines[0], "Edit draft in Manufacturing")
+          : button("Edit draft", () => editOrder(ctx, order)),
+      );
     const place = button(
       "Place order",
       () => transition(ctx, order, "place", "Place order"),
@@ -373,8 +377,9 @@ function orderActions(ctx, order) {
   }
   toolbar.append(button("Print PO", () => window.print()));
   if (
-    order.status === "draft" ||
-    (open(order) && !order.lines.some((l) => l.batchId && remaining(l) > 0))
+    !order.lines.some((l) => l.pendingInspection) &&
+    (order.status === "draft" ||
+      (open(order) && !order.lines.some((l) => l.batchId && remaining(l) > 0)))
   ) {
     const caption =
       order.status === "partial"
@@ -474,7 +479,21 @@ function receiptHistory(order) {
       entry.append(
         node(
           "div",
-          lineTitle(line) + " · " + received.quantity + " " + line.unit,
+          lineTitle(line) +
+            " · " +
+            (received.delivered
+              ? received.delivered +
+                " " +
+                line.unit +
+                " delivered for inspection"
+              : received.quantity +
+                " " +
+                line.unit +
+                (received.rejected
+                  ? " accepted · " +
+                    received.rejected +
+                    " rejected for replacement"
+                  : "")),
         ),
       );
     }
@@ -482,6 +501,43 @@ function receiptHistory(order) {
     section.append(entry);
   }
   return section;
+}
+
+function relatedSales(root, ctx, order) {
+  // A stock purchase can cover several jobs. Show the demand for these
+  // items without promising a particular shipment to any one customer.
+  if (!ctx.features.inventory) return;
+  const ids = new Set(
+    order.lines
+      .filter((l) => l.stockId && !l.opId && !l.batchId)
+      .map((l) => l.stockId),
+  );
+  if (!ids.size) return;
+  const area = node("div", "", "purchase-source");
+  for (const sale of ctx.state.customerOrders || []) {
+    if (
+      sale.source !== "customer" ||
+      sale.quantity <= sale.fulfilled + sale.cancelled
+    )
+      continue;
+    if (!orderStockLines(sale).some((part) => ids.has(part.stockId))) continue;
+    const label = [
+      sale.salesNumber || "SO-" + sale.sequence,
+      sale.name,
+      sale.reference,
+      sale.quoteLineNo && "Line " + sale.quoteLineNo,
+    ].filter(Boolean);
+    const link = node("a", label.join(" · "));
+    link.href =
+      "/inventory.html?customerOrder=" +
+      encodeURIComponent(sale.id) +
+      "#customer-orders";
+    area.append(link);
+  }
+  if (area.childElementCount) {
+    area.prepend(node("strong", "Open customer orders using these items"));
+    root.append(area);
+  }
 }
 
 function detail(root, ctx, order) {
@@ -503,6 +559,43 @@ function detail(root, ctx, order) {
     if (new URLSearchParams(location.search).get("portal") === "1")
       toggle.click();
   }
+  if (order.rfqId) {
+    const source = node(
+      "a",
+      "RFQ-" + order.rfqNumber + " · Package " + order.rfqRound,
+    );
+    source.href =
+      "/inventory.html?rfq=" + encodeURIComponent(order.rfqId) + "#quotes";
+    const info = node("div", "", "purchase-source");
+    info.append(
+      source,
+      node(
+        "span",
+        "Rev " + order.rfqRevision + " · " + order.rfqLeadDays + " days",
+      ),
+    );
+    if (order.orderedAt && open(order)) {
+      const review = node("a", "Review or revise RFQ");
+      review.href = source.href;
+      info.append(review);
+    }
+    const previous = ctx.state.orders.find(
+      (o) => o.id === order.replacesOrderId,
+    );
+    const next = ctx.state.orders.find((o) => o.replacesOrderId === order.id);
+    for (const [other, caption] of [
+      [previous, "Replaces "],
+      [next, "Replaced by "],
+    ]) {
+      if (!other) continue;
+      const jump = node("a", caption + other.number);
+      jump.href =
+        "/inventory.html?order=" + encodeURIComponent(other.id) + "#orders";
+      info.append(jump);
+    }
+    root.append(info);
+  }
+  relatedSales(root, ctx, order);
   const sheet = node("article", "", "purchase-document");
   const heading = node("div", "", "purchase-title");
   heading.append(node("h2", order.number), status(order));
@@ -525,6 +618,15 @@ function detail(root, ctx, order) {
     ],
     ["Expected", date(order.expectedDate)],
   ];
+  if (order.shipping?.ship)
+    values.push(["Promised shipment", date(order.shipping.ship)]);
+  if (order.shipping?.shipmentCount)
+    values.push(["Shipped", String(order.shipping.shipped)]);
+  if (order.rfqId)
+    values.push(
+      ["Revision", order.rfqRevision],
+      ["Vendor terms", order.rfqTerms || "—"],
+    );
   if (order.cancelledAt) values.push(["Cancelled", date(order.cancelledAt)]);
   if (order.receivedAt) values.push(["Received", date(order.receivedAt)]);
   for (const [label, value] of values) {
@@ -565,6 +667,21 @@ function detail(root, ctx, order) {
   sheet.append(meta, linesTable(order, ctx), total);
   if (order.notes) sheet.append(node("p", order.notes, "purchase-notes"));
   root.append(sheet);
+  for (const line of order.lines)
+    if (line.pendingInspection || line.rejected) {
+      const counts = [
+        line.pendingInspection &&
+          line.pendingInspection + " " + line.unit + " awaiting inspection",
+        line.rejected && line.rejected + " " + line.unit + " rejected to date",
+      ].filter(Boolean);
+      root.append(
+        node(
+          "p",
+          lineTitle(line) + " · " + counts.join(" · "),
+          "purchase-warning",
+        ),
+      );
+    }
   if (order.receipts.length) root.append(receiptHistory(order));
 }
 

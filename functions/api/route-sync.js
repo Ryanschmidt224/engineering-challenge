@@ -27,7 +27,10 @@ const prior = (snapshot, kind, row) =>
 // actions, even though no stage changes until the order or batch is processed.
 function transitions(state, command, snapshot) {
   const changes = [];
-  if (command.action === "saveRouteOrder") {
+  if (
+    command.action === "saveRouteOrder" ||
+    (command.action === "rfq" && command.task === "convert")
+  ) {
     for (const order of state.orders) {
       if (!order.routeOrder || order.status !== "draft") continue;
       const old = prior(snapshot, "orders", order);
@@ -116,6 +119,12 @@ function syncOperation(plan, change, identity, now) {
   const actor = people.find((p) => p.id === identity.personId)?.name || "Owner";
   const events = op.progress?.events || [];
   if (kind === "order") {
+    // An approved supplier change applies to this released job only.
+    // Later lots still use the preferred supplier from the part setup.
+    if (order.rfqId && ref.workOrderId) {
+      op.vendorId = order.vendorId;
+      op.vendor = order.vendor;
+    }
     const buyer = resolveEntry(people, op.assigneeId, op.assignee);
     if (buyer && !buyer.archived) op.assigneeId = buyer.id;
     else {

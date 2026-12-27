@@ -13,13 +13,18 @@ import { cadLinkEditor } from "./cad-link-editor.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { projectLabel } from "./project-identity.js";
 import { normalizeOverview } from "./project-overview-model.js";
-import { field, node } from "./workshop-ui.js";
+import { checkbox, field, node } from "./workshop-ui.js";
 import { editable, detailsFor } from "./project-editors.js";
 import { fileLink } from "./project-information.js";
 import { localAccess } from "./cad-helper-ui.js";
 import { cadLinkAnchor } from "./cad-link-view.js";
 import { readControl } from "./part-page-mode.js";
-import { vendorHistory } from "./cad-vendor-history.js";
+import {
+  archivedName,
+  isCadModelName,
+  checkVendorFile,
+} from "./cad-vendor-model.js";
+import { recordEditor, vendorHistory } from "./cad-vendor-history.js";
 import {
   addDrawingButton,
   cadDrawings,
@@ -387,6 +392,9 @@ export function projectCadLinks(ctx, item = null) {
     { item, placement: { id: ctx.occurrenceId }, links, drawings, files },
     ...parts,
   ];
+  const models = (state.cad_models || []).filter(
+    (row) => row.item_id === item?.id,
+  );
   const sends = (state.cad_sends || []).filter(
     (row) => !item || row.item_id === item.id,
   );
@@ -397,7 +405,12 @@ export function projectCadLinks(ctx, item = null) {
       links.length +
       drawings.length +
       files.length +
-      sends.reduce((sum, row) => sum + row.payload.fileIds.length, 0) +
+      models.length +
+      sends.reduce(
+        (sum, row) =>
+          sum + row.payload.fileIds.length - Number(!!row.payload.modelId),
+        0,
+      ) +
       parts.reduce(
         (total, part) =>
           total + part.links.length + part.files.length + part.drawings.length,
@@ -568,6 +581,56 @@ export function projectCadLinks(ctx, item = null) {
     if (rendered || (!section.root.open && !files.length)) return;
     rendered = true;
     section.root.removeEventListener("toggle", render);
+    if (
+      item?.kind === "part" &&
+      !state.libraryLinks?.some((link) => link.item_id === item.id)
+    ) {
+      // Existing uploads may render while collapsed for restore. The optional
+      // model editor and comparison controls only load on opening CAD files.
+      const pending = node("div", "", "muted");
+      section.body.append(pending);
+      async function loadModels() {
+        if (!section.root.open) return;
+        section.root.removeEventListener("toggle", loadModels);
+        pending.textContent = "Loading saved models…";
+        try {
+          const { modelHistory } = await import("./cad-model-history.js");
+          pending.replaceWith(
+            modelHistory({
+              ctx,
+              source: sources[0],
+              models,
+              sends,
+              files: filesById,
+              purchasing: featureVisibility().purchasing,
+              controls: {
+                archivedName,
+                isCadModelName,
+                checkVendorFile,
+                recordEditor,
+                editable,
+                fileLink,
+                revisionLetter,
+                checkbox,
+                field,
+                node,
+                readControl,
+                requestResult,
+              },
+            }),
+          );
+        } catch {
+          pending.replaceChildren(
+            node("span", "Saved models could not be loaded. "),
+            readControl(
+              button("Reload page", () => location.reload(), { small: true }),
+            ),
+          );
+        }
+      }
+      if (section.root.open) void loadModels();
+      else section.root.addEventListener("toggle", loadModels);
+    }
     if (featureVisibility().purchasing)
       section.body.append(vendorHistory(ctx, sources, sends, filesById, !item));
     const hasLinks = renderLinkTables(ctx, section, sources, {

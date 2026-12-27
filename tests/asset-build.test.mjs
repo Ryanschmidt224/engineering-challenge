@@ -90,10 +90,14 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   const scripts = project.filter((name) => name.endsWith(".js"));
   const editor = scripts.find((name) => name.includes("project-views-"));
   const directory = scripts.find((name) => name.endsWith("project-page.js"));
-  const assembly = scripts.find((name) =>
-    name.includes("assembly-config-editor-"),
+  const optional = ["assembly-config-editor-", "cad-model-history-"].map(
+    (prefix) => {
+      const file = scripts.find((name) => name.includes(prefix));
+      assert.ok(file, "expected a separate editor chunk for " + prefix);
+      return file;
+    },
   );
-  assert.ok(editor && directory && assembly);
+  assert.ok(editor && directory);
   checkTransfer(
     "Project with editor",
     projectShell + (await compressed("static/project/" + editor)),
@@ -101,20 +105,26 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   );
   const shell = await readFile(join(out, "project.html"), "utf8");
   assert.ok(!shell.includes("project-views-"));
-  // Only opening the group and build editor should download its model.
-  assert.ok(!shell.includes("assembly-config-editor-"));
-  assert.ok(
-    (await readFile(join(out, "static/project", editor), "utf8")).includes(
-      assembly.split("/").pop(),
-    ),
+  // Assembly and CAD controls must stay out of the initial editor transfer.
+  const editorSource = await readFile(
+    join(out, "static/project", editor),
+    "utf8",
   );
+  for (const chunk of optional) {
+    const name = chunk.split("/").pop();
+    assert.ok(!shell.includes(name), "editor must not preload " + name);
+    assert.ok(
+      editorSource.includes('import("./' + name + '")'),
+      "dynamically import " + name,
+    );
+  }
   let initialBytes = 0;
   for (const script of scripts) {
-    if (script === editor || script === assembly) continue;
+    if (script === editor || optional.includes(script)) continue;
     assert.ok(shell.includes(script), "preload shared imports " + script);
     initialBytes += (await stat(join(out, "static/project", script))).size;
   }
-  assert.ok(scripts.filter((s) => s !== assembly).length <= 6);
+  assert.ok(scripts.filter((s) => !optional.includes(s)).length <= 6);
   assert.ok(
     initialBytes < 160 * 1024,
     "keep the editor out of the project list",

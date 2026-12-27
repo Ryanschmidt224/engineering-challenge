@@ -111,3 +111,141 @@ test("A stale settings tab protects a newer selection until the user reloads", a
   await expect(check(second, /Drive hub/)).toBeChecked();
   await expect(check(second, /Plate/)).not.toBeChecked();
 });
+
+test("Switching list profiles keeps each person's parts and collections together across the directory and phone settings", async ({
+  page,
+  context,
+}) => {
+  const { people, ownerPersonId } = await (
+    await context.request.get("/api/team")
+  ).json();
+  const active = people.filter((p) => !p.archived && p.id !== ownerPersonId);
+  const member = active[0];
+  const settingsPanel = page.locator(".my-settings");
+  const rail = page.locator("#parts-rail");
+  const rows = page.locator("#items-list [data-catalog-id]");
+  const collections = rail.locator("#parts-my-collections button span");
+  const profile = (root) =>
+    root.getByRole("combobox", { name: "List profile", exact: true });
+  const choice = (name) => settingsPanel.getByRole("checkbox", { name });
+  async function selectList(root, id) {
+    // Check the newly loaded list, not just the native select value that
+    // changes immediately while the previous person's choices are visible.
+    await Promise.all([
+      page.waitForEvent("domcontentloaded"),
+      profile(root).selectOption(id),
+    ]);
+  }
+  async function save(name) {
+    await choice(name).check();
+    await expect(
+      settingsPanel.getByText("Saved", { exact: true }),
+    ).toBeVisible();
+  }
+  async function checkPhone(root) {
+    await expect(profile(root)).toBeVisible();
+    expect(
+      await profile(root).evaluate((select) => {
+        const bounds = select.getBoundingClientRect();
+        return (
+          bounds.left >= 0 &&
+          bounds.right <= innerWidth &&
+          document.documentElement.scrollWidth <= innerWidth
+        );
+      }),
+    ).toBe(true);
+  }
+
+  await page.goto(settings);
+  await expect(profile(settingsPanel)).toHaveValue("owner");
+  for (const person of active)
+    await expect(
+      profile(settingsPanel).locator('option[value="' + person.id + '"]'),
+    ).toContainText(person.name);
+  await save(/Drive hub/);
+  await button(settingsPanel, "My collections").click();
+  await save("Machining");
+  await button(settingsPanel, "Done").click();
+  await expect(profile(rail)).toHaveValue("owner");
+  await expect(collections).toHaveText(["Machining"]);
+  await button(rail, "My parts").click();
+  await expect(rows).toHaveText([/Drive hub/]);
+
+  await selectList(rail, member.id);
+  await expect(profile(rail)).toHaveValue(member.id);
+  await expect(collections).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
+  await rail.getByRole("link", { name: "My settings" }).click();
+  await expect(profile(settingsPanel)).toHaveValue(member.id);
+  await expect(choice(/Drive hub/)).not.toBeChecked();
+  await save(/Plate/);
+  await button(settingsPanel, "My collections").click();
+  await expect(choice("Machining")).not.toBeChecked();
+  await save("Assembly");
+
+  await page.setViewportSize({ width: 360, height: 760 });
+  await checkPhone(settingsPanel);
+  await selectList(settingsPanel, "owner");
+  await expect(profile(settingsPanel)).toHaveValue("owner");
+  await button(settingsPanel, /^My parts$/).click();
+  await expect(choice(/Drive hub/)).toBeChecked();
+  await expect(choice(/Plate/)).not.toBeChecked();
+  await button(settingsPanel, "My collections").click();
+  await expect(choice("Machining")).toBeChecked();
+  await expect(choice("Assembly")).not.toBeChecked();
+  await button(settingsPanel, "Done").click();
+  await expect(
+    rail.locator('select[aria-label="List profile"]'),
+  ).toBeAttached();
+  await button(page, "Browse parts").click();
+  await checkPhone(rail);
+  await expect(profile(rail)).toHaveValue("owner");
+  await expect(collections).toHaveText(["Machining"]);
+
+  await selectList(rail, member.id);
+  await expect(
+    rail.locator('select[aria-label="List profile"]'),
+  ).toBeAttached();
+  await button(page, "Browse parts").click();
+  await checkPhone(rail);
+  await expect(profile(rail)).toHaveValue(member.id);
+  await expect(collections).toHaveText(["Assembly"]);
+  await button(rail, "My parts").click();
+  await expect(rows).toHaveText([/Plate/]);
+  await page.reload();
+  await expect(rows).toHaveText([/Plate/]);
+});
+
+test("The owner can check the active sign-in and a pending save locks the list profile", async ({
+  page,
+  context,
+}) => {
+  const { user } = await (await context.request.get("/api/accounts")).json();
+  await page.goto(settings);
+  const panel = page.locator(".my-settings");
+  await button(panel, "View signed-in account").click();
+  const account = page.getByRole("dialog", { name: "Owner account" });
+  await expect(account).toContainText(user.email);
+  await expect(button(account, "Sign out")).toBeVisible();
+  await button(account, "Cancel").click();
+  const profile = panel.getByRole("combobox", { name: "List profile" });
+  let resume;
+  const blocked = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await page.route(
+    "**/api/project-engine/my-parts?profile=owner",
+    async (route) => {
+      if (route.request().method() === "PUT") await blocked;
+      await route.continue();
+    },
+  );
+  try {
+    await panel.getByRole("checkbox", { name: /Plate/ }).check();
+    await expect(profile).toBeDisabled();
+  } finally {
+    resume();
+  }
+  await expect(profile).toBeEnabled();
+  await expect(panel.getByText("Saved", { exact: true })).toBeVisible();
+});

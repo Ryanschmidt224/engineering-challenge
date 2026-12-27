@@ -446,7 +446,7 @@ test("a failed personal list read leaves the shared directory usable and can be 
   });
   expect(shared.ok(), await shared.text()).toBe(true);
   await page.route(
-    "**/api/project-engine/my-parts",
+    "**/api/project-engine/my-parts?profile=owner",
     (route) => route.fulfill({ status: 503, json: { error: "Please retry." } }),
     { times: 1 },
   );

@@ -46,6 +46,7 @@ export const eventLabels = {
   software_source_removed: "Software source removed",
   revision: "Revision",
   archived: "Archived",
+  cad_model: "CAD models",
   cad_sent: "Vendor history",
   conversation: "Change log",
   part_change: "Part change",
@@ -294,6 +295,19 @@ export async function showEvent(ctx, id, container) {
     body.append(
       conversationEntry(event, releaseSource(ctx, { id: event.item_id })),
     );
+  if (event.type === "cad_model") {
+    const saved = event.payload;
+    body.append(
+      information("Saved model", [
+        ["Model", saved.name],
+        ["Source file", saved.original],
+        ["Revision", saved.revision],
+        ["Saved by", saved.savedBy],
+        ["Change", saved.change],
+        ["Review", saved.reason],
+      ]),
+    );
+  }
   if (event.type === "cad_sent") {
     const packet = event.payload;
     body.append(

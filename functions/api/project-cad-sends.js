@@ -9,6 +9,9 @@ import {
   addFileLinks,
   itemContext,
   readyFiles,
+  statement,
+  text,
+  uuid,
 } from "./project-state.js";
 
 // This records a past send only. A single project transaction freezes both
@@ -25,6 +28,31 @@ export async function recordCadSend(db, input, project, id, data) {
     files.some((file) => file.content_type !== vendorCopyType || !file.size)
   )
     throw Error("Attach the exact files sent to the vendor.");
+  // A resend belongs to a specific stored file, even when the filename
+  // or revision is identical to another copy. Never infer it by label.
+  if (data.modelId) {
+    const saved =
+      uuid(data.modelId) &&
+      (await statement(
+        db,
+        "SELECT payload FROM engine_events WHERE project_id=? AND item_id=? AND id=? AND type='cad_model'",
+        project.id,
+        id,
+        data.modelId,
+      ).first());
+    const model = saved && JSON.parse(saved.payload);
+    if (
+      !model ||
+      model.revision !== packet.revision ||
+      !files.some((f) => f.id === model.fileId && f.sha256 === model.sha256)
+    )
+      throw Error("Select the saved model and its revision for this part.");
+    if (!["Complete", "Not complete"].includes(data.check))
+      throw Error("Choose a checklist status.");
+    packet.modelId = data.modelId;
+    packet.check = data.check;
+    packet.checkNotes = text(data.checkNotes, 1000, "Check notes");
+  }
   return commitProjectCommand(db, input, (w) => {
     const eventId = addEvent(
       w,

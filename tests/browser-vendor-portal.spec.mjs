@@ -1,13 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-const origin = "http://127.0.0.1:4173";
+let origin;
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
 const field = (scope, name) => scope.getByLabel(name, { exact: true });
-const model = (label) =>
-  "https://www.dropbox.com/scl/fi/demo/SP104-" +
-  label +
-  ".step?rlkey=demo&dl=0";
 const futureDate = (days) =>
   new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 
@@ -32,7 +28,7 @@ async function projectDrawings(page) {
   const { itemId } = await write("/items", {
     details: { name: "Spacer plate" },
   });
-  const pdfs = {};
+  const pdfs = { history: base + "/items/" + itemId + "/cad-models" };
   for (const label of ["B", "C"]) {
     await page.setContent("<h1>SP104 spacer plate, Rev " + label + "</h1>");
     const bytes = await page.pdf();
@@ -51,6 +47,27 @@ async function projectDrawings(page) {
     expect(res.ok(), await res.text()).toBe(true);
     await write("/files/" + fileId + "/admit", { role: "support" });
     await write("/media", { role: "drawing", itemId, fileId });
+    const copy = await write("/files/prepare", {
+      name: "SP104.step",
+      content_type: "application/vnd.buildingschmidt.cad-copy",
+    });
+    const upload = await page.request.put(
+      base + "/files/" + copy.fileId + "/bytes",
+      {
+        headers: {
+          origin,
+          "x-operation-id": crypto.randomUUID(),
+          "x-project-revision": revision,
+        },
+        data: Buffer.from("sample model " + label),
+      },
+    );
+    expect(upload.ok(), await upload.text()).toBe(true);
+    await write("/files/" + copy.fileId + "/admit", { role: "support" });
+    await write("/items/" + itemId + "/cad-models", {
+      fileId: copy.fileId,
+      revision: label,
+    });
     pdfs[label] = bytes;
   }
   return pdfs;
@@ -115,16 +132,20 @@ async function release(panel, label) {
     panel.getByRole("checkbox", {
       name: new RegExp("SP104-" + revision + "\\.pdf"),
     });
+  const model = (rev) =>
+    panel.getByRole("checkbox", {
+      name: new RegExp("SP104 Rev " + rev + " .*step"),
+    });
   if (label === "B") {
     await field(panel, "Contact name").fill("Pat Jones");
     await field(panel, "Contact email").fill("pat@example.test");
-    await button(panel, "Add Dropbox model").click();
+    await expect(button(panel, "Add Dropbox model")).toHaveCount(0);
   } else {
     await drawing("B").uncheck();
+    await model("B").uncheck();
   }
   await drawing(label).check();
-  await field(panel, "Dropbox link").fill(model(label));
-  await field(panel, "Model name").fill("SP104-" + label + ".step");
+  await model(label).check();
   await field(panel, "Instructions for vendor").fill(
     "Use drawing revision " + label + ".",
   );
@@ -156,7 +177,8 @@ async function downloadAndCheck(page, label, expected) {
 for (const width of [1440, 390]) {
   test(
     "vendor exchanges, approvals, release changes and revocation at " + width,
-    async ({ page, browser, context, request }, info) => {
+    async ({ page, browser, context, request, baseURL }, info) => {
+      origin = new URL(baseURL).origin;
       const viewport = { width, height: 980 };
       await page.setViewportSize(viewport);
       const pdfs = await placeOrder({ page, context, request });
@@ -206,8 +228,9 @@ for (const width of [1440, 390]) {
         await expect(body).toContainText("Clear anodize");
         await expect(body).toContainText("$456.00");
         await expect(
-          vendor.getByRole("link", { name: "SP104-B.step", exact: true }),
-        ).toHaveAttribute("href", model("B"));
+          vendor.getByRole("button", { name: /SP104 Rev B .*step/ }),
+        ).toBeVisible();
+        await expect(vendor.locator("a[href*='dropbox.com']")).toHaveCount(0);
         await downloadAndCheck(vendor, "B", pdfs.B);
         await fits(vendor);
         await vendor.screenshot({
@@ -223,6 +246,10 @@ for (const width of [1440, 390]) {
         await field(vendor, "Vendor job number").fill("SM-7381");
         await button(vendor, "Confirm PO & Rev B").click();
         await expect(button(vendor, "Update ship date")).toBeVisible();
+        await field(vendor, "Quantity to ship").fill("4");
+        await field(vendor, "Carrier or tracking").fill("Sample 503");
+        await button(vendor, "Record shipment").click();
+        await expect(field(vendor, "Quantity to ship")).toHaveValue("8");
         const vendorNote = "Please send your receiving hours.";
         await field(vendor, "Note to Ryan").fill(vendorNote);
         await button(vendor, "Post note").click();
@@ -234,6 +261,7 @@ for (const width of [1440, 390]) {
         await expect(body).toContainText("Buyer approval needed");
         await button(panel, "Refresh portal").click();
         await expect(panel).toContainText(question);
+        await expect(panel).toContainText("Sample 503");
         await expect(panel).toContainText(vendorNote);
         await fits(page);
         await page.screenshot({
@@ -251,6 +279,13 @@ for (const width of [1440, 390]) {
         await expect(body).toContainText(reply);
         await button(panel, "Issue new revision").click();
         await release(panel, "C");
+        const history = await page.request.get(pdfs.history);
+        expect(history.ok(), await history.text()).toBe(true);
+        const { releases } = await history.json();
+        expect(releases.map((row) => row.label)).toEqual(["C", "B"]);
+        expect(releases[0].actor).toBeTruthy();
+        expect(releases[0].fileId).not.toBe(releases[1].fileId);
+        expect(JSON.stringify(releases)).not.toContain("vendor-orders/");
         await expect(button(panel, "Publish revision")).toBeHidden();
         // A vendor with Rev B still open cannot confirm a newly issued drawing.
         await field(vendor, "Promised ship date").fill(futureDate(23));
@@ -261,8 +296,9 @@ for (const width of [1440, 390]) {
         await expect(field(vendor, "Promised ship date")).toHaveValue("");
         await expect(button(vendor, "SP104-B.pdf")).toHaveCount(0);
         await expect(
-          vendor.getByRole("link", { name: "SP104-C.step", exact: true }),
-        ).toHaveAttribute("href", model("C"));
+          vendor.getByRole("button", { name: /SP104 Rev C .*step/ }),
+        ).toBeVisible();
+        await expect(vendor.locator("a[href*='dropbox.com']")).toHaveCount(0);
         await downloadAndCheck(vendor, "C", pdfs.C);
         expect((await getOriginal()).status()).toBe(404);
         await expect(vendor.locator(".vp-history")).toContainText(reply);

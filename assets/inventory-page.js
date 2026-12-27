@@ -164,6 +164,7 @@ async function renderStockView(tab, context, options) {
 function render(extra = {}) {
   if (!features) return;
   const { tab, orderId, stockId } = selection();
+  stock.classList.remove("trade-home");
   refreshButton.hidden = tab === "paused";
   byId("inventory-hidden").hidden = tab !== "paused";
   if (tab === "paused") {
@@ -220,6 +221,7 @@ function render(extra = {}) {
     showError,
     save: (command, nextView) => save(snapshot, command, nextView),
     openOrder: (id) => navigate("orders", id),
+    newPurchase: () => navigate("orders", null, { newOrder: true }),
     openStock: (id) => navigate("stock", id),
     reorder: (id, quantity) =>
       navigate("orders", null, { stockId: id, newOrder: true, quantity }),
@@ -449,9 +451,12 @@ async function save(snapshot, command, nextView) {
   );
   try {
     const updated = await changeInventory(snapshot, command);
-    // A saved build changes only named selections. Keep the unsaved quote
-    // controls and advance their ledger revision together after this write.
-    if (command.action === "saveConfiguration" && nextView === "preset") {
+    // The configuration and RFQ editors own their next screen. Keep their
+    // snapshot current without destroying an unsaved form or a one-time link.
+    if (
+      (command.action === "saveConfiguration" && nextView === "preset") ||
+      command.action === "rfq"
+    ) {
       Object.assign(snapshot, updated);
       state = snapshot;
       return updated;

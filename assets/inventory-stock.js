@@ -1,3 +1,4 @@
+import { requestQuoteLink } from "./request-quote-link.js";
 import { stockClassification } from "./stock-classification.js";
 import {
   stockForDisplay,
@@ -726,6 +727,8 @@ function itemDetail(host, ctx, id) {
   }
   if (item.notes) panel.append(node("p", item.notes, "stock-notes"));
   const links = node("div", "", "stock-actions");
+  if (ctx.features.purchasing && ctx.features.production && !item.archived)
+    links.append(requestQuoteLink({ stockId: item.id }));
   const productId = stockProduct(item, ctx.state.stockAliases);
   if (productId) {
     const product = node("a", "Open catalog product");

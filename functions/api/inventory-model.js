@@ -537,15 +537,49 @@ function receive(order, state, command, team, now) {
   const received = lines(command.lines).map((data) => {
     const line = find(order.lines, data.lineId, "order line");
     if (changes.has(line)) fail("Enter each order line once per receipt.");
-    const quantity = positive(data.quantity);
-    const amount = units(quantity);
+    // A delivery can be held for inspection. Only accepted units ever reach
+    // inventory or complete an operation. Rejections reopen that quantity for
+    // replacement, so they must never count against future good deliveries.
+    const arrived = units(data.delivered ?? 0);
+    const rejected = units(data.rejected ?? 0);
+    const amount = units(data.quantity ?? 0);
+    const outstanding = units(line.quantity) - units(line.received);
+    const held = units(line.pendingInspection ?? 0);
+    const inspection = held > 0 || !!order.rfqId;
+    if (arrived) {
+      if (arrived + held > outstanding || amount || rejected)
+        fail("Enter just the outstanding delivery before inspecting it.", 409);
+    } else {
+      if (!(amount + rejected)) fail("Enter a quantity greater than zero.");
+      if (inspection && amount + rejected > held)
+        fail("Record this delivery before accepting or rejecting it.", 409);
+      if (rejected && (!held || !notes(command.note)))
+        fail("Enter a reason for the rejected pieces.");
+    }
+    if (
+      order.rfqId &&
+      line.unit.toLowerCase() === "pcs" &&
+      [arrived, amount, rejected].some((n) => n % SCALE)
+    )
+      fail("Use whole pieces on this order.");
+    const quantity = amount / SCALE;
     const next = units(line.received) + amount;
     if (next > units(line.quantity))
       fail("The receipt exceeds the outstanding quantity on a line.", 409);
-    changes.set(line, next / SCALE);
-    if (line.stockId)
+    const update = { received: next / SCALE };
+    if (held || arrived)
+      update.pendingInspection = (held + arrived - amount - rejected) / SCALE;
+    if (rejected)
+      update.rejected = (units(line.rejected || 0) + rejected) / SCALE;
+    changes.set(line, update);
+    if (line.stockId && amount)
       stock.set(line.stockId, (stock.get(line.stockId) ?? 0) + amount);
-    return { lineId: line.id, quantity };
+    return {
+      lineId: line.id,
+      quantity,
+      ...(arrived && { delivered: arrived / SCALE }),
+      ...(rejected && { rejected: rejected / SCALE }),
+    };
   });
 
   const by = actor(team);
@@ -579,10 +613,14 @@ function receive(order, state, command, team, now) {
     state.movements.push(entry);
     item.onHand = entry.balance;
   }
-  for (const [line, quantity] of changes) line.received = quantity;
+  for (const [line, update] of changes) Object.assign(line, update);
   order.receipts.push(receipt);
   const complete = order.lines.every((line) => line.received === line.quantity);
-  order.status = complete ? "received" : "partial";
+  order.status = complete
+    ? "received"
+    : order.lines.some((l) => l.received)
+      ? "partial"
+      : "ordered";
   if (complete) order.receivedAt = now;
 }
 
@@ -607,6 +645,8 @@ export function applyInventory(state, command, team, now) {
       else {
         if (!OPEN.includes(order.status))
           fail("This order is already closed.", 409);
+        if (order.lines.some((line) => line.pendingInspection))
+          fail("Finish inspecting delivered pieces before cancelling.", 409);
         order.status = "cancelled";
         order.cancelledAt = now;
       }

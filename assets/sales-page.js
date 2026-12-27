@@ -1,3 +1,12 @@
+import {
+  register as tradeRegister,
+  tradeTabs,
+  tradeTable,
+  withDetail,
+  findControl,
+  matches,
+} from "./trade-register.js";
+import { renderRFQs } from "./rfq-page.js";
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
 import { review } from "./sales-review.js";
@@ -60,16 +69,105 @@ function list(host, quotes, ctx) {
   const newest = quotes
     .filter((q) => q.stage !== "superseded")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const heading = block(
-    "sale-line",
-    node("h2", "Quotes"),
-    block(
-      "sale-actions",
-      link("Configurations", "/inventory.html?setup=all#quotes"),
-      link("New quote", quoteURL("new"), true),
+  host.classList.add("trade-home");
+  const open = newest.filter((q) =>
+    ["Sent", "Partly accepted", "Accepted", "Partly ordered"].includes(
+      label(q),
     ),
   );
-  host.append(heading);
+  const drafts = newest.filter((q) => q.stage === "draft");
+  // An unfinished first quote should remain immediately reachable when
+  // returning to an otherwise empty register.
+  let mode = open.length ? 0 : drafts.length ? 1 : newest.length ? 2 : 0;
+  const search = findControl("Search quotes");
+  const tabs = tradeTabs(
+    [
+      "Outstanding (" + open.length + ")",
+      "Drafts (" + drafts.length + ")",
+      "All quotes",
+    ],
+    mode,
+    (i) => {
+      mode = i;
+      draw();
+    },
+  );
+  const body = tradeRegister(host, "Customer quotes", [
+    tabs,
+    search,
+    link("Configurations", "/inventory.html?setup=all#quotes"),
+    link("New quote", quoteURL("new"), true),
+  ]);
+  function draw() {
+    const rows = [];
+    for (const q of [open, drafts, newest][mode]) {
+      if (
+        !matches(
+          search,
+          q.customer,
+          q.reference,
+          q.rfq,
+          rev(q),
+          label(q),
+          ...quoteLines(q).flatMap((l) => [lineName(l), l.reference]),
+        )
+      )
+        continue;
+      const accepted = q.stage === "accepted";
+      const value = accepted
+        ? totalOf(quoteLines(q).filter((l) => l.approval === "accepted"))
+        : q.totalCents;
+      rows.push([
+        withDetail(
+          link(rev(q), quoteURL(q.id)),
+          (q.sentAt ? "Sent " : "Saved ") + dateLabel(q.sentAt || q.updatedAt),
+        ),
+        withDetail(
+          node("strong", q.customer || "Untitled quote"),
+          q.reference || q.rfq,
+        ),
+        withDetail(itemName(q), q.ready ? "Ready " + dateLabel(q.ready) : ""),
+        withDetail(
+          node("strong", q.worksheet ? "—" : dollars(value)),
+          accepted ? "Accepted" : "",
+        ),
+        q.valid ? dateLabel(q.valid) : "—",
+        node(
+          "span",
+          label(q),
+          "trade-badge" +
+            (accepted ? " is-good" : label(q) === "Expired" ? " is-wait" : ""),
+        ),
+        link(
+          q.stage === "draft" ? "Resume draft" : "View quote",
+          quoteURL(q.id),
+        ),
+      ]);
+    }
+    body.replaceChildren(
+      tradeTable(
+        [
+          "Quote",
+          "Customer",
+          "Part or service",
+          "Total",
+          "Valid through",
+          "Status",
+          "",
+        ],
+        rows,
+        search.value
+          ? "No matching quotes."
+          : mode === 1
+            ? "No drafts."
+            : "No quotes in this view.",
+        "sale-row",
+      ),
+    );
+  }
+  search.oninput = draw;
+  draw();
+  renderRFQs(host, ctx);
   const bills = (ctx.state.invoices || []).filter((i) => i.stage !== "paid");
   if (bills.length) {
     const due = group("Invoices awaiting action · " + bills.length);
@@ -93,93 +191,7 @@ function list(host, quotes, ctx) {
     }
     host.append(due);
   }
-  if (!newest.length) {
-    host.append(
-      block(
-        "sale-panel",
-        node("h3", "Quote parts, assemblies or custom work"),
-        note(
-          "Combine catalog items and custom work, check prices and compare delivery options. Drafts and sent quotes leave stock available.",
-        ),
-      ),
-    );
-    return;
-  }
-  const search = node("input", "", "ui-control");
-  search.type = "search";
-  search.placeholder = "Search by customer, part, quote or reference";
-  search.setAttribute("aria-label", "Search quotes");
-  const filter = node("select", "", "ui-control");
-  filter.setAttribute("aria-label", "Quote status");
-  for (const s of [
-    "All quotes",
-    "Draft",
-    "Sent",
-    "Partly accepted",
-    "Accepted",
-    "Partly ordered",
-    "Declined",
-    "Ordered",
-    "Expired",
-  ])
-    filter.add(new Option(s, s));
-  const results = block("sale-register");
-  function draw() {
-    const term = search.value.trim().toLowerCase();
-    results.replaceChildren();
-    for (const q of newest) {
-      if (filter.selectedIndex && label(q) !== filter.value) continue;
-      if (
-        ![
-          q.customer,
-          q.reference,
-          q.rfq,
-          rev(q),
-          ...quoteLines(q).flatMap((l) => [lineName(l), l.reference]),
-        ]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)
-      )
-        continue;
-      const row = link("", quoteURL(q.id));
-      row.className = "sale-row";
-      row.append(
-        block(
-          "sale-name",
-          node("strong", rev(q)),
-          node("span", q.customer || "Untitled quote"),
-        ),
-        block(
-          "sale-name",
-          node("span", itemName(q)),
-          note(
-            [q.reference || q.rfq, "Ready " + dateLabel(q.ready)]
-              .filter(Boolean)
-              .join(" · "),
-          ),
-        ),
-        node("span", label(q), "sale-badge"),
-        node(
-          "strong",
-          q.stage === "accepted"
-            ? dollars(
-                totalOf(quoteLines(q).filter((l) => l.approval === "accepted")),
-              ) + " accepted"
-            : dollars(q.totalCents),
-        ),
-      );
-      results.append(row);
-    }
-    if (!results.children.length) results.append(note("No matching quotes."));
-  }
-  search.oninput = filter.onchange = draw;
-  host.append(
-    block("sale-panel", block("sale-actions", search, filter), results),
-  );
-  draw();
 }
-
 function locked(host, q, ctx, preview) {
   const paper = customerPaper(q);
   const controls = block("sale-actions");
@@ -351,6 +363,13 @@ export function renderQuotes(parent, ctx) {
   parent.replaceChildren(host);
   const quotes = ctx.state.quotes || [];
   const params = new URLSearchParams(location.search);
+  if (params.has("rfq")) {
+    if (!ctx.features.purchasing) {
+      host.append(note("Purchasing is off."));
+      return;
+    }
+    return renderRFQs(host, ctx);
+  }
   if (params.has("setup"))
     return import("./configuration-setup.js")
       .then(({ configurationSetup }) =>

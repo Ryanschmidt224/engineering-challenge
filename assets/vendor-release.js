@@ -1,6 +1,5 @@
 import { node } from "./workshop-ui.js";
 import { field } from "./purchase-dialog.js";
-import { cadDetails, normalizeCadLinks } from "./cad-link-model.js";
 import { invitationToken } from "./vendor-client.js";
 import { orderPreview } from "./vendor-order-view.js";
 
@@ -36,10 +35,10 @@ function drawingPicker(form, client, previous) {
   const selected = new Map(previous.map((d) => [id(d), d]));
   let catalog = null;
   search.type = "search";
-  search.placeholder = "Search project, part or PDF name";
-  search.setAttribute("aria-label", "Find PDF drawings");
+  search.placeholder = "Part, model or drawing";
+  search.setAttribute("aria-label", "Find models and drawings");
   search.hidden = true;
-  heading.append(node("strong", "PDF drawings"), count);
+  heading.append(node("strong", "Saved models and PDF drawings"), count);
   area.append(heading, search, list, message);
   form.append(area);
   function recount() {
@@ -53,8 +52,14 @@ function drawingPicker(form, client, previous) {
     for (const [key, file] of rows) {
       const exists = catalog.has(key);
       const info = exists
-        ? [file.source, new Date(file.createdAt).toLocaleString()].join(" · ")
-        : "No longer available. Uncheck this drawing to continue.";
+        ? [
+            file.source,
+            new Date(file.createdAt).toLocaleString(),
+            file.model && "Copy " + file.fileId.slice(0, 8),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : "No longer available. Uncheck this file to continue.";
       if (
         !selected.has(key) &&
         filter &&
@@ -81,11 +86,11 @@ function drawingPicker(form, client, previous) {
       shown++;
     }
     message.textContent = !catalog.size
-      ? "Save drawings under CAD files in a part, subassembly or project."
+      ? "Save a model or PDF under CAD files on the part."
       : !shown
-        ? "No drawings match this search."
+        ? "No files match this search."
         : shown === 100
-          ? "Showing the first 100 drawings. Narrow your search to see others."
+          ? "Showing the first 100 files. Narrow your search to see others."
           : "";
   }
   async function load() {
@@ -106,87 +111,16 @@ function drawingPicker(form, client, previous) {
   recount();
   void load();
   return () => {
-    if (selected.size > 20) throw Error("Choose up to 20 PDF drawings.");
+    if (selected.size > 20) throw Error("Choose up to 20 files.");
     if (selected.size && !catalog)
-      throw Error("Wait for the drawing list to load before reissuing.");
+      throw Error("Wait for the file list to load before reissuing.");
     const files = [...selected.keys()].map((key) => catalog.get(key));
     if (files.some((file) => !file))
-      throw Error("Remove unavailable drawings from this revision.");
+      throw Error("Remove unavailable files from this revision.");
     if (new Set(files.map((d) => d.fileId)).size !== files.length)
-      throw Error("Choose one copy of each drawing.");
+      throw Error("Choose one copy of each file.");
     return files;
   };
-}
-
-function modelFields(form, existing, invalidate) {
-  const area = node("div", "", "vb-stack"),
-    heading = node("div", "", "purchase-actions"),
-    models = new Map(),
-    add = button(
-      "Add Dropbox model",
-      () => {
-        invalidate();
-        addRow();
-      },
-      { small: true },
-    );
-  heading.append(node("strong", "Models"), add);
-  area.append(heading);
-  form.append(area);
-  function addRow(model) {
-    const row = node("div", "", "vb-model"),
-      url = field(row, "Dropbox link", node("input"), model?.url),
-      name = field(row, "Model name", node("input"), model?.name);
-    url.type = "url";
-    url.placeholder = "Paste a link to one Dropbox file";
-    url.maxLength = 4096;
-    name.maxLength = 200;
-    url.required = name.required = true;
-    let inferred = model?.url ? cadDetails(model.url).dropboxName : "";
-    url.oninput = () => {
-      const detected = cadDetails(url.value.trim()).dropboxName.slice(0, 200);
-      if (!name.value || name.value === inferred) name.value = detected;
-      inferred = detected;
-    };
-    row.append(
-      button(
-        "Remove model",
-        () => {
-          invalidate();
-          models.delete(row);
-          row.remove();
-          add.disabled = false;
-          add.focus();
-        },
-        quiet,
-      ),
-    );
-    models.set(row, { id: crypto.randomUUID(), name, url });
-    area.append(row);
-    add.disabled = models.size >= 20;
-    if (!model) url.focus();
-  }
-  for (const model of existing) addRow(model);
-  area.append(
-    node(
-      "span",
-      "Choose individual files. Dropbox permissions and file contents can change independently of this order.",
-      "muted",
-    ),
-  );
-  return () =>
-    normalizeCadLinks(
-      [...models.values()].map(({ id, name, url }) => ({
-        id,
-        kind: "file",
-        name: name.value.trim(),
-        url: url.value.trim(),
-      })),
-    ).map(({ name, url }) => {
-      if (!/^\/(?:scl\/fi|s)\/[^/]+\//.test(new URL(url).pathname))
-        throw Error("Choose one Dropbox file per model.");
-      return { name, url };
-    });
 }
 
 // A preview never changes the live order. Drawings chosen for a draft are
@@ -238,23 +172,59 @@ export function releaseEditor(data, client, save, cancel, initialFiles = []) {
       ),
     ).values(),
   ];
-  const drawings = drawingPicker(
-    form,
-    client,
-    portal?.drawings ??
-      planned("drawings", (d) => d.projectId + "/" + d.fileId),
-  );
-  const models = modelFields(
-    form,
-    portal?.models ?? planned("models", (m) => m.url),
-    clearPreview,
-  );
+  const approved = !portal && order.rfqPackage;
+  if (approved) {
+    label.value = approved.label;
+    label.readOnly = true;
+    form.append(
+      node("strong", "Approved RFQ package"),
+      node(
+        "p",
+        approved.drawings.length
+          ? approved.drawings.map((f) => f.name).join(" · ")
+          : "No files were included in this RFQ.",
+        "muted",
+      ),
+    );
+  }
+  const drawings = approved
+    ? () => approved.drawings
+    : drawingPicker(
+        form,
+        client,
+        portal?.drawings ??
+          planned("drawings", (d) => d.projectId + "/" + d.fileId),
+      );
+  const advisory = portal?.models ?? planned("models", (m) => m.url);
+  const reviewed = node("input");
+  if (!approved && advisory.length) {
+    // Do not automatically convert a live URL into permission to share
+    // model bytes. Require an explicit review of the outgoing package.
+    const check = node("label", "", "vb-file");
+    reviewed.type = "checkbox";
+    reviewed.required = true;
+    check.append(
+      reviewed,
+      node("span", "I reviewed the saved files. Dropbox links are excluded."),
+    );
+    form.append(
+      node(
+        "p",
+        "Select the matching saved model above if required. Live files on the previous selection include " +
+          advisory.map((f) => f.name).join(", ") +
+          ".",
+        "muted",
+      ),
+      check,
+    );
+  }
   const instructions = field(
     form,
     "Instructions for vendor",
     node("textarea"),
-    portal?.instructions,
+    approved ? approved.instructions : portal?.instructions,
   );
+  instructions.readOnly = !!approved;
   instructions.rows = 2;
   instructions.maxLength = 2000;
   form.append(
@@ -286,7 +256,7 @@ export function releaseEditor(data, client, save, cancel, initialFiles = []) {
     return {
       label: revision,
       drawings: drawings(),
-      models: models(),
+      models: [],
       instructions: instructions.value.trim(),
     };
   }
@@ -313,7 +283,7 @@ export function releaseEditor(data, client, save, cancel, initialFiles = []) {
               events: portal?.events || [],
             },
           },
-          previewFiles(release.drawings),
+          approved ? client : previewFiles(release.drawings),
         ),
       );
       previewButton.textContent = "Hide preview";
@@ -340,10 +310,12 @@ export function releaseEditor(data, client, save, cancel, initialFiles = []) {
           action: portal ? "reissue" : "issue",
           ...contact?.(),
           ...release,
-          drawings: release.drawings.map(({ projectId, fileId }) => ({
-            projectId,
-            fileId,
-          })),
+          drawings: approved
+            ? []
+            : release.drawings.map(({ projectId, fileId }) => ({
+                projectId,
+                fileId,
+              })),
         });
       } catch (cause) {
         error.textContent = cause.message;

@@ -19,17 +19,25 @@ function localToday() {
     .slice(0, 10);
 }
 
-function recordEditor(ctx, choices, project) {
+export function recordEditor(ctx, choices, project, model = null) {
   let choice = project && choices.length > 1 ? null : choices[0];
   const draft = {
     sent: localToday(),
-    revision: choice ? revisionLetter(choice.item.revision_level || 1) : "",
+    revision:
+      model?.payload.revision ||
+      (choice ? revisionLetter(choice.item.revision_level || 1) : ""),
+    check: "Not complete",
     sender: ctx.client.state.project.owner_name || "",
   };
-  const files = field("Exact files sent", "", () => {}, {
-    type: "file",
-    required: true,
-  });
+  const files = field(
+    model ? "Other files sent (optional)" : "Exact files sent",
+    "",
+    () => {},
+    {
+      type: "file",
+      required: !model,
+    },
+  );
   const input = files.querySelector("input");
   input.multiple = true;
   const attachments = node("div", "", "muted");
@@ -40,18 +48,30 @@ function recordEditor(ctx, choices, project) {
   });
   const editor = editable(
     ctx,
-    "Record sent files",
+    model ? "Record model send" : "Record sent files",
     "Save record",
     () => {
       if (!choice) throw Error("Select the part the files were sent for.");
       const copies = Array.from(input.files);
-      if (!copies.length || copies.length > vendorFileLimit)
+      if (
+        (!model && !copies.length) ||
+        copies.length + Number(!!model) > vendorFileLimit
+      )
         throw Error("Choose 1 to " + vendorFileLimit + " files.");
       for (const file of copies) checkVendorFile(file.name, file.size);
       return {
         itemId: choice.item.id,
         occurrenceId: choice.placement.id,
-        packet: normalizeCadSend(draft),
+        packet: {
+          ...normalizeCadSend(draft),
+          ...(model
+            ? {
+                modelId: model.id,
+                check: draft.check,
+                checkNotes: draft.checkNotes,
+              }
+            : {}),
+        },
         copies,
       };
     },
@@ -63,7 +83,7 @@ function recordEditor(ctx, choices, project) {
             await file.slice(0, 16).arrayBuffer(),
             await file.slice(-1024).arrayBuffer(),
           );
-      const fileIds = [];
+      const fileIds = model ? [model.payload.fileId] : [];
       for (const file of copies) {
         const result = await ctx.client.upload(ctx.projectId, file, {
           expectedRevision: token,
@@ -94,6 +114,20 @@ function recordEditor(ctx, choices, project) {
   const revision = entry("Revision", "revision"),
     sent = entry("Date sent", "sent", { type: "date" });
   sent.querySelector("input").max = localToday();
+  if (model) {
+    revision.querySelector("input").readOnly = true;
+    editor.fields.append(
+      node("strong", model.payload.name),
+      node(
+        "p",
+        "Saved " +
+          new Date(model.created_at).toLocaleString() +
+          " by " +
+          model.payload.savedBy,
+        "muted",
+      ),
+    );
+  }
   if (project)
     editor.fields.append(
       field(
@@ -126,6 +160,19 @@ function recordEditor(ctx, choices, project) {
   );
   if (featureVisibility().purchasing)
     editor.fields.append(entry("PO number", "po", { required: false }));
+  if (model)
+    editor.fields.append(
+      entry("PartCheck status", "check", {
+        options: ["Not complete", "Complete"].map((label) => ({
+          label,
+          value: label,
+        })),
+      }),
+      entry("PartCheck notes (internal)", "checkNotes", {
+        required: false,
+        type: "textarea",
+      }),
+    );
   editor.fields.append(
     entry("Notes", "notes", { required: false, type: "textarea" }),
     files,
@@ -218,6 +265,15 @@ export function vendorHistory(ctx, sources, sends, files, project) {
     reveal.hidden = true;
     cell.colSpan = row.cells.length;
     cell.append(node("strong", "Saved copies · Rev " + payload.revision));
+    if (payload.check)
+      cell.append(
+        node(
+          "p",
+          "PartCheck · " +
+            payload.check +
+            (payload.checkNotes ? " · " + payload.checkNotes : ""),
+        ),
+      );
     if (payload.notes)
       cell.append(node("p", payload.notes, "project-instruction-text"));
     for (const id of payload.fileIds) {

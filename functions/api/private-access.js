@@ -13,6 +13,7 @@ export async function guardPrivateApi(request, env) {
       "/api/tasks",
       "/api/team/activate",
       "/api/vendor-portal",
+      "/api/rfq-portal",
       "/api/quotation",
     ].includes(url.pathname)
   )

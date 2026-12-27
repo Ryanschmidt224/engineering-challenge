@@ -46,6 +46,22 @@ export function requireInventoryAction(features, identity, command) {
     requireFeature(features, "production");
     return;
   }
+  // A vendor link is only a capability for one invitation. It can never
+  // authorize a purchase or perform owner actions on the ledger.
+  if (identity.rfqLink || command.action === "rfq") {
+    if (
+      !identity.admin &&
+      !(
+        identity.rfqLink &&
+        command.action === "rfq" &&
+        command.rfqId === identity.rfqLink.id &&
+        ["offer", "message"].includes(command.task)
+      )
+    )
+      throw Object.assign(Error("Owner sign-in required."), { status: 403 });
+    requireFeature(features, "purchasing");
+    return;
+  }
   if (!identity.admin) requireFeature(features, "team");
   const check = (key) => requireFeature(features, key);
   if (salesActions.has(command.action)) {

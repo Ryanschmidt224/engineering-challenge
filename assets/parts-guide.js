@@ -25,7 +25,7 @@ const topics = [
       "For example, collect a slip ring, its bearing, the assembly fixture and test software. A technician can find all four together even though the fixture and software stay in the shop.",
       "Choose an optional Owner from People when creating a collection or under Edit collection. Use the owner filter to find their collections or choose Unassigned. The parts keep their own engineering and manufacturing owners.",
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
-      "Open Account → My settings. Check the parts and collections you use most. Use the arrows to put them in order. Your selections appear in My parts and My collections on your devices. Open Collections to search all available lists.",
+      "Choose a List profile at the top of the Parts sidebar. Open My settings to choose and order that person’s My parts and My collections. Switching profiles leaves sign-in and permissions unchanged. Open Collections to search all available lists.",
       "Enable Collections in Columns to see memberships. Enable Collections in Filters to find one collection, any collection or parts without a collection. Select rows with Bulk Select, then choose Organize to add or remove memberships. A mixed box stays unchanged until you click it.",
       "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
     ],

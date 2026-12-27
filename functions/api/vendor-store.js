@@ -64,15 +64,21 @@ export async function ownerRecord(db, ownerId, orderId) {
 }
 function record(raw, row, admin) {
   const order = JSON.parse(raw);
-  const active =
-    !!row?.access_hash &&
-    outstanding(order) &&
-    Date.parse(row.expires_at) > Date.now();
-  if (!admin && !active) invalidLink();
+  const liveLink =
+    !!row?.access_hash && Date.parse(row.expires_at) > Date.now();
+  const active = liveLink && outstanding(order);
+  // A revised RFQ stops work on the old PO. Keep a cancellation notice
+  // available to its existing recipient, never the old files or messages.
+  const cancelled =
+    liveLink &&
+    order.status === "cancelled" &&
+    order.rfqRevisionCancelled === true;
+  if (!admin && !active && !cancelled) invalidLink();
   return {
     order,
     admin,
     active,
+    cancelled,
     revision: row?.revision || "",
     portal: row ? JSON.parse(row.payload) : null,
     hash: row?.access_hash || null,
@@ -99,6 +105,9 @@ export async function vendorProgress(db, ownerId) {
     db,
     `SELECT order_id,
      json_extract(payload,'$.shipDate') AS ship,
+     (SELECT COALESCE(SUM(json_extract(value,'$.quantity')),0) FROM json_each(payload,'$.shipments')) AS shipped,
+     COALESCE(json_array_length(payload,'$.shipments'),0) AS shipmentCount,
+     json_extract(payload,'$.shipments[#-1].at') AS lastShipment,
      json_extract(payload,'$.request.decision') AS decision,
      json_extract(payload,'$.events[#-1].at') AS last_event,
      access_hash IS NOT NULL AND expires_at>? AS active

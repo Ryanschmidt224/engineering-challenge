@@ -1,4 +1,3 @@
-import { normalizeCadLinks } from "../../assets/cad-link-model.js";
 import { sha256 } from "./project-command.js";
 import { selectDrawings } from "./vendor-files.js";
 import { reject } from "./vendor-store.js";
@@ -26,7 +25,7 @@ const ownerActions = [
   "decide",
   "note",
 ];
-const vendorActions = ["note", "confirm", "request"];
+const vendorActions = ["note", "confirm", "request", "ship"];
 function value(
   input = "",
   label,
@@ -63,20 +62,62 @@ async function invite(ctx, body, now) {
   portal.invitationId = crypto.randomUUID();
   ctx.expiresAt = new Date(Date.parse(now) + 30 * 86400000).toISOString();
 }
-function modelLinks(models = []) {
-  if (!Array.isArray(models) || models.length > 20)
-    reject(400, "Choose up to 20 model files.");
-  return models.map((model) => {
-    const name = value(model?.name, "a model filename", 200, true);
-    const url = value(model?.url, "a Dropbox file link", 4096, true);
-    try {
-      normalizeCadLinks([{ name, url, kind: "file", id: crypto.randomUUID() }]);
-      if (/^\/(?:scl\/fi|s)\/[^/]+\//.test(new URL(url).pathname))
-        return { name, url };
-    } catch {}
-    reject(400, "Choose a Dropbox link to an individual model file.");
-  });
+// A shipment is a vendor statement only. It never receives a part or
+// increments on-hand stock. Prior physical receipts may predate the link.
+function remainingToShip(order, portal, index) {
+  const line = order.lines[index];
+  const dispatched = (portal.shipments || []).reduce(
+    (total, row) => (row.line === index ? row.dispatched : total),
+    0,
+  );
+  const rejected = line.rejected || 0;
+  const arrived =
+    (line.received || 0) + (line.pendingInspection || 0) + rejected;
+  return Math.max(
+    0,
+    Math.round(
+      (line.quantity + rejected - Math.max(dispatched, arrived)) * 10000,
+    ) / 10000,
+  );
 }
+function recordShipment(body, order, portal, at) {
+  if (!portal.confirmedAt)
+    reject(409, "Confirm this PO revision before recording a shipment.");
+  const { line, quantity } = body;
+  if (!Number.isInteger(line) || line < 0 || line >= order.lines.length)
+    reject(400, "Select an order line.");
+  if (
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    Math.round(quantity * 10000) / 10000 !== quantity ||
+    quantity > remainingToShip(order, portal, line)
+  )
+    reject(400, "Choose a positive quantity up to the remaining amount.");
+  const tracking = value(body.tracking, "shipment tracking", 180);
+  const item = order.lines[line];
+  const dispatched =
+    item.quantity +
+    (item.rejected || 0) -
+    remainingToShip(order, portal, line) +
+    quantity;
+  (portal.shipments ??= []).push({
+    line,
+    quantity,
+    tracking,
+    at,
+    label: portal.label,
+    dispatched,
+  });
+  return [
+    "Line " + (line + 1),
+    item.sku || item.description,
+    quantity + " " + item.unit + " shipped",
+    tracking,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function releaseOf({ label, issuedAt, drawings, models, instructions }) {
   return { label, issuedAt, drawings, models, instructions };
 }
@@ -99,8 +140,25 @@ async function release(env, ctx, body, now) {
     false,
     true,
   );
-  const models = modelLinks(body.models);
-  const drawings = await selectDrawings(env, ownerId, order.id, body.drawings);
+  if (
+    body.models !== undefined &&
+    (!Array.isArray(body.models) || body.models.length)
+  )
+    reject(400, "Select saved models instead of sharing a live link.");
+  const models = [];
+  // A quote was approved against one package. A newer CAD upload must
+  // never silently change the first vendor release of that purchase.
+  const fromQuote = !!(order.rfqId && !portal.label);
+  if (
+    fromQuote &&
+    (label !== order.rfqRevision ||
+      body.drawings?.length ||
+      instructions !== (order.rfqInstructions || "").trim())
+  )
+    reject(409, "Issue the approved RFQ package before changing a revision.");
+  const drawings = fromQuote
+    ? order.rfqFiles || []
+    : await selectDrawings(env, ownerId, order.id, body.drawings);
   Object.assign(portal, {
     label,
     instructions,
@@ -143,6 +201,11 @@ export async function changeRelease(env, ctx, body, now) {
       ctx.hash = null;
       break;
     case "reissue":
+      if (order.rfqId)
+        reject(
+          409,
+          "Revise the RFQ to obtain fresh approval for a changed package.",
+        );
       await release(env, ctx, body, now);
       event(
         "Updated files and instructions issued. Please review the revision and confirm again.",
@@ -181,6 +244,9 @@ export async function changeRelease(env, ctx, body, now) {
       );
       break;
     }
+    case "ship":
+      event(recordShipment(body, order, p, now));
+      break;
     case "request":
       if (p.request && !p.request.decision)
         reject(409, "A change request is already awaiting a decision.");
@@ -209,6 +275,13 @@ export async function changeRelease(env, ctx, body, now) {
 // An explicit projection keeps account details, internal IDs, R2 keys,
 // private notes, prior file manifests and receiving records off vendor clients.
 export function publicOrder(ctx) {
+  if (!ctx.admin && ctx.cancelled)
+    return {
+      order: { number: ctx.order.number, status: "cancelled" },
+      cancelled: true,
+      revision: ctx.revision,
+      portal: null,
+    };
   const {
     number,
     vendor,
@@ -241,13 +314,37 @@ export function publicOrder(ctx) {
       }),
     ),
   };
-  const data = { order, revision: ctx.revision, portal: null };
+  const safeFile = ({ fileId, name, projectId, model }) => ({
+    fileId,
+    name,
+    ...(ctx.admin && { projectId }),
+    ...(model && { model: true }),
+  });
+  if (ctx.order.rfqId) {
+    // Only the successful supplier's terms belong on this document.
+    order.rfqTerms = ctx.order.rfqTerms || "";
+    order.rfqLeadDays = ctx.order.rfqLeadDays;
+    order.scope =
+      ctx.order.rfqScope === "operation"
+        ? "Outside operation"
+        : "Finished part";
+  }
+  if (ctx.admin && ctx.order.rfqId)
+    order.rfqPackage = {
+      label: ctx.order.rfqRevision,
+      instructions: ctx.order.rfqInstructions || "",
+      drawings: (ctx.order.rfqFiles || []).map(safeFile),
+    };
+  const data = {
+    order,
+    revision: ctx.revision,
+    portal: null,
+    ...(ctx.admin && ctx.cancelled && { cancelled: true }),
+  };
   if (!ctx.portal) return data;
   const display = (entry) => ({
     ...releaseOf(entry),
-    drawings: entry.drawings.map(({ fileId, name, projectId }) =>
-      ctx.admin ? { fileId, name, projectId } : { fileId, name },
-    ),
+    drawings: entry.drawings.map(safeFile),
   });
   const {
     shipDate,
@@ -262,6 +359,18 @@ export function publicOrder(ctx) {
   } = ctx.portal;
   data.portal = {
     ...display(ctx.portal),
+    shipments: (ctx.portal.shipments || []).map(
+      ({ line, quantity, tracking, at, label }) => ({
+        line,
+        quantity,
+        tracking,
+        at,
+        label,
+      }),
+    ),
+    remaining: lines.map((_, index) =>
+      remainingToShip(ctx.order, ctx.portal, index),
+    ),
     shipDate,
     jobNumber,
     confirmedAt,

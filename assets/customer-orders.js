@@ -1,3 +1,5 @@
+import { purchaseOverview, tradeTabs, withDetail } from "./trade-register.js";
+import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
 import { appendSale } from "./sales-invoices.js";
 import { customerCoverage, orderStockLines } from "./order-schedule.js";
@@ -142,6 +144,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
     120,
   );
   const reference = input(controls, "Reference", null, 80);
+  if (source === "customer") reference.placeholder = "Customer PO or reference";
   const deadline =
     source === "customer" && input(controls, "Customer due date");
   if (deadline) deadline.type = "date";
@@ -152,6 +155,14 @@ function orderForm(ctx, items, source, drafts, onClose) {
   if (items.length === 1) stock.value = items[0].id;
   const quantity = qtyInput(controls, "Qty", "pcs");
   quantity.value = "1";
+  const unitPrice = source === "customer" && input(controls, "Unit price ($)");
+  if (unitPrice) {
+    unitPrice.type = "number";
+    unitPrice.min = "0";
+    unitPrice.step = "0.01";
+    unitPrice.placeholder = "Optional";
+    unitPrice.required = false;
+  }
   const detail = node("div", "", "customer-impact");
   detail.setAttribute("aria-live", "polite");
   const actions = node("div", "", "customer-actions");
@@ -161,6 +172,10 @@ function orderForm(ctx, items, source, drafts, onClose) {
     name: name.value,
     reference: reference.value,
     ...(deadline && { dueDate: deadline.value }),
+    ...(unitPrice &&
+      unitPrice.value !== "" && {
+        unitCents: Math.round(unitPrice.valueAsNumber * 100),
+      }),
     stockId: stock.value,
     quantity: quantity.valueAsNumber,
   }));
@@ -636,6 +651,23 @@ function orderEntry(ctx, order, allocations, items, coverage) {
         ? node("span", "Configured " + order.configuration.kind.toLowerCase())
         : link("Open inventory", stockLink(order.stockId)),
   );
+  const salesNumber =
+    order.source === "customer"
+      ? order.salesNumber || "SO-" + order.sequence
+      : "";
+  if (salesNumber) {
+    info.prepend(
+      node("strong", salesNumber),
+      node("span", "Customer PO or reference · " + order.reference),
+    );
+    if (order.unitCents != null)
+      info.append(
+        node(
+          "span",
+          usd(order.unitCents) + " each · " + usd(lineAmount(order)) + " total",
+        ),
+      );
+  }
   body.append(info);
   if (order.configuration)
     body.append(configurationDetails(order, allocations, items));
@@ -740,6 +772,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
     number:
       order.reference +
       (order.quoteLineNo ? " · Line " + order.quoteLineNo : ""),
+    salesNumber,
     name: order.name,
     item: ref(order),
     qty: order.quantity,
@@ -760,7 +793,17 @@ function orderEntry(ctx, order, allocations, items, coverage) {
     values,
     cells: {
       ...values,
-      number: node("strong", values.number),
+      number: salesNumber
+        ? withDetail(node("strong", salesNumber), values.number)
+        : node("strong", values.number),
+      name:
+        salesNumber && order.unitCents != null
+          ? withDetail(
+              order.name,
+              usd(lineAmount(order)) +
+                (order.quoteLineNo ? " line total" : " total"),
+            )
+          : order.name,
       qty: number(order.quantity),
       reserved: order.serviceOnly ? "—" : number(allocated),
       waiting: order.serviceOnly ? "—" : number(waiting),
@@ -809,7 +852,11 @@ export async function renderCustomerOrders(host, ctx, source) {
       }),
     );
   }
-  open(!orders.length);
+  const selling = source === "customer";
+  open(
+    !orders.length &&
+      (!selling || !ctx.features.purchasing || !state.orders.length),
+  );
   const title = node("div", "", "customer-toolbar");
   const filter = node("input", "", "ui-control");
   filter.type = "search";
@@ -820,7 +867,42 @@ export async function renderCustomerOrders(host, ctx, source) {
   status.add(new Option("All statuses", ""));
   title.append(add, filter, status);
   const ledger = node("div", "", "customer-card");
-  host.replaceChildren(editor);
+  let mode = 2;
+  const openOrders = orders.filter((o) => due(o) > 0);
+  const ready = new Set(
+    openOrders
+      .filter((o) => o.serviceOnly || (allocations.get(o.id) || 0) >= due(o))
+      .map((o) => o.id),
+  );
+  const openIds = new Set(openOrders.map((o) => o.id));
+  // Keep completed and cancelled rows visible after a save or a return
+  // from another tab. Open and Ready are deliberate queue filters.
+  const root = host;
+  root.replaceChildren();
+  root.classList.toggle("trade-home", selling);
+  if (selling) {
+    host = node("section", "", "trade-register trade-customers");
+    host.setAttribute("aria-label", "Customer orders");
+    const bar = node("div", "", "trade-bar");
+    const tabs = tradeTabs(
+      [
+        "Open (" + openOrders.length + ")",
+        "Ready to ship (" + ready.size + ")",
+        "All orders",
+      ],
+      mode,
+      (i) => {
+        mode = i;
+        status.value = "";
+        render();
+      },
+    );
+    bar.append(node("h2", "Customer orders"), tabs, add);
+    host.append(bar);
+    root.append(host);
+    if (ctx.features.purchasing) purchaseOverview(root, ctx);
+  }
+  host.append(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
     if (row && !row.serviceOnly) {
@@ -868,9 +950,10 @@ export async function renderCustomerOrders(host, ctx, source) {
   function render() {
     const query = filter.value.trim().toLocaleLowerCase();
     const matches = records.filter(
-      ({ values: v }) =>
+      ({ id, values: v }) =>
+        (mode === 2 || (mode === 0 ? openIds : ready).has(id)) &&
         (!status.value || status.value === v.status) &&
-        [v.name, v.number, v.item]
+        [v.name, v.number, v.item, v.salesNumber]
           .join(" ")
           .toLocaleLowerCase()
           .includes(query),
