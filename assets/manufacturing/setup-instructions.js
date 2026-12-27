@@ -318,6 +318,31 @@ export function setupInstructions({
       checking = mode === "checklist";
     if (inline) {
       box.hidden = !steps[0].entries.length && !editor;
+      // The part editor already lists loose notes, tools and attachments in
+      // Details. Keep the full viewer on orders where it is their only home.
+      const { source, entries } = steps[0];
+      const hasInstructions = entries.some(
+        ({ setup, detail }) =>
+          setup ||
+          detail?.kind === "procedure" ||
+          detail?.kind === "instructions",
+      );
+      if (editor && !hasInstructions) {
+        // Save the first step through the normal editor. Cancelling it (or
+        // deleting the last step) leaves no empty instruction record behind.
+        const create = button(
+          "Create instructions",
+          () => {
+            box.replaceChildren();
+            editor.open(box, source);
+          },
+          true,
+        );
+        box.hidden = source.details.length >= MAX_DETAILS;
+        box.replaceChildren(create);
+        return;
+      }
+      box.replaceChildren(toolbar, grid, message);
       message.hidden = !checking;
     }
     box.classList.toggle("wi-checklist-view", checking);

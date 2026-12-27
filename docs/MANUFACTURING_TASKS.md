@@ -19,7 +19,9 @@ A missing required field or missing referenced PDF stops placement. You can stil
 
 ## Edit an operation
 
-Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode. **Checklist** and **Detailed** show the selected operation’s instructions. Individual instruction checks stay in the browser and do not advance production.
+Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode.
+
+Instructions are optional. Choose **Create instructions**, enter a title and any notes, then select **Save step**. **Checklist** and **Detailed** show two views of the same steps. Use **Add step** for the next one. You can keep notes or tools in **Details** without creating instructions. Individual instruction checks stay in the browser and do not advance production.
 
 Under **Assigned to**, type the first letters of a name or department. Select a match or use the arrow keys and Enter. Choosing a department routes work to its queue. **Done** leaves the operation without advancing its status.
 

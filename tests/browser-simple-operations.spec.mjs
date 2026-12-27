@@ -143,16 +143,29 @@ test("Reusable setup saves an inline step while checkmarks leave production prog
   await button(view, "Add operation").click();
   await button(view.locator(".mfg-choices"), "Mill").click();
   const steps = view.locator(".mfg-operation .setup-instructions");
+  const create = button(steps, "Create instructions");
+  await expect(steps.getByRole("button")).toHaveText(["Create instructions"]);
+  await create.click();
+  const title = steps.getByLabel("Title", { exact: true });
+  await expect(title).toBeFocused();
+  await title.fill("Discard this step");
+  await button(steps, "Cancel").click();
+  await expect(steps.getByRole("button")).toHaveText(["Create instructions"]);
+  await create.click();
+  await expect(title).toHaveValue("");
+  await expect(title).toBeFocused();
+  await title.fill("Check blank");
+  await steps.getByLabel("Checklist Note").fill("Confirm stock width");
+  await steps.getByLabel("Detailed Note").fill("Use the calipers.");
+  await button(steps, "Save step").click();
+  await expect(create).toBeHidden();
   await button(steps, "Detailed").click();
   await button(steps, "Collapse all").click();
   await expect(steps.locator(".wi-step[open]")).toHaveCount(0);
   await button(steps, "Checklist").click();
   await button(steps, "Add step").click();
-  await expect(steps.getByLabel("Title", { exact: true })).toBeFocused();
-  await steps.getByLabel("Title", { exact: true }).fill("Check blank");
-  await steps.getByLabel("Checklist Note").fill("Confirm stock width");
-  await steps.getByLabel("Detailed Note").fill("Use the calipers.");
-  await button(steps, "Save step").click();
+  await expect(title).toBeFocused();
+  await button(steps, "Cancel").click();
   await button(steps, "Checklist").click();
   await expect(steps).toContainText("Confirm stock width");
   await expect(view.locator(".mfg-content")).toHaveAttribute(
@@ -176,6 +189,26 @@ test("Reusable setup saves an inline step while checkmarks leave production prog
   await step.uncheck();
   await expect(steps).toContainText("0 / 1 complete");
   expect(await f.first()).toEqual(original);
+
+  // A shop note belongs to the operation even when no steps are required.
+  const sheet = view.getByRole("region", { name: "Manufacturing setup" });
+  await button(sheet, "Add detail").click();
+  await sheet.getByLabel("Add to operation").selectOption("note");
+  await sheet.getByLabel("Note", { exact: true }).fill("Stock bin 14");
+  await button(sheet.locator("form.mfg-entry"), "Done").click();
+  await button(steps, "Detailed").click();
+  await button(steps, "Edit step").click();
+  await button(steps, "Remove step").click();
+  await button(steps, "Confirm removal").click();
+  await expect(steps.getByRole("button")).toHaveText(["Create instructions"]);
+  await expect(sheet.locator(".mfg-saved-detail")).toContainText(
+    "Stock bin 14",
+  );
+  await expect
+    .poll(async () => (await f.first()).details)
+    .toEqual([
+      expect.objectContaining({ kind: "note", value: "Stock bin 14" }),
+    ]);
 });
 
 test("Create work order on a part guides setup and releases a specific quantity in view mode", async ({
