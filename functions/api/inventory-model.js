@@ -4,6 +4,7 @@ import {
   sameStockSource,
   exactStockSource,
 } from "../../assets/inventory-client.js";
+import { usesStock } from "../../assets/order-schedule.js";
 import { inventoryPosition } from "../../assets/work-order-stock.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 
@@ -13,6 +14,22 @@ const OPEN = ["draft", "ordered", "partial"];
 
 function fail(message, status = 400) {
   throw Object.assign(new Error(message), { status });
+}
+
+// A component must remain selectable until the owner retires or changes
+// the offering. Already accepted quotes retain their own component lists.
+function guardOffering(state, id) {
+  if (
+    state.configurations?.some(
+      (c) =>
+        !c.archived &&
+        c.groups.some((g) => g.options.some((o) => o.stockId === id)),
+    )
+  )
+    fail(
+      "Remove this item from active configurations or archive those configurations first.",
+      409,
+    );
 }
 
 function record(value) {
@@ -209,6 +226,8 @@ function saveItem(state, input, team, now) {
       ? null
       : active(state.items, data.id, "stock item");
   const sku = text(data.sku, "SKU", 120);
+  if (sku && state.configurations?.some((c) => key(c.number) === key(sku)))
+    fail("That SKU is already used by a configured assembly or kit.", 409);
   const name = text(data.name, "a stock item name", 240, true);
   const unit = text(data.unit, "a unit", 40, true);
   const vendorId = text(data.vendorId, "vendor", 180);
@@ -260,16 +279,17 @@ function saveItem(state, input, team, now) {
         409,
       );
   }
+  if (prior && unit !== prior.unit) guardOffering(state, prior.id);
   if (
     prior &&
     unit !== prior.unit &&
     (state.movements.some((m) => m.itemId === prior.id) ||
-      state.customerOrders?.some((order) => order.stockId === prior.id) ||
+      state.customerOrders?.some((order) => usesStock(order, prior.id)) ||
       state.quotes?.some(
         (q) =>
           ["sent", "accepted"].includes(q.stage) &&
           (q.lines ?? [q]).some(
-            (line) => line.stockId === prior.id && line.approval !== "declined",
+            (line) => usesStock(line, prior.id) && line.approval !== "declined",
           ),
       ) ||
       state.orders.some((order) =>
@@ -374,13 +394,14 @@ function archive(state, command) {
   if (item.archived === archived)
     fail("The item status has already changed.", 409);
   if (archived) {
+    guardOffering(state, item.id);
     if (
       state.quotes?.some(
         (q) =>
           q.stage === "accepted" &&
           (q.lines ?? [q]).some(
             (line) =>
-              line.stockId === item.id &&
+              usesStock(line, item.id) &&
               !line.customerOrderId &&
               (!q.lines || line.approval === "accepted"),
           ),
@@ -393,7 +414,7 @@ function archive(state, command) {
     if (
       state.customerOrders?.some(
         (order) =>
-          order.stockId === item.id &&
+          usesStock(order, item.id) &&
           units(order.quantity) >
             units(order.fulfilled) + units(order.cancelled),
       )

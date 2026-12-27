@@ -22,6 +22,7 @@ function requireFeature(features, key) {
 
 export const salesActions = new Set([
   "saveQuote",
+  "saveConfiguration",
   "sendQuote",
   "shareQuote",
   "acceptQuote",

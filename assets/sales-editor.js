@@ -1,3 +1,5 @@
+import { configurationLine } from "./configuration-line.js";
+import { coverLoader } from "./configuration-choice.js";
 import { node } from "./workshop-ui.js";
 import { button, smallButton } from "./ui.js";
 import { shopDate } from "./order-schedule.js";
@@ -34,7 +36,12 @@ function delivery(tree, quote, choose, open, radioName, choices) {
     "sale-metrics",
     line("Line total", dollars(price.totalCents)),
     line("Unit price", dollars(price.unitCents)),
-    line("Gross margin", price.actual.toFixed(1) + "%"),
+    tree.configured
+      ? line(
+          "Known component costs",
+          dollars(price.costCents - Math.round((result.fees || 0) * 100)),
+        )
+      : line("Gross margin", price.actual.toFixed(1) + "%"),
     line("Estimated ready", dateLabel(result.date)),
   );
   metrics.setAttribute("aria-live", "polite");
@@ -109,20 +116,31 @@ function delivery(tree, quote, choose, open, radioName, choices) {
     rows.append(option);
   }
   const top = result.top;
-  const stock = block(
-    "sale-stock",
-    line("From stock", qty(top.used)),
-    line("Still needed", qty(quote.quantity - top.used)),
-    line(tree.purchase ? "To buy" : "To build", qty(top.lot)),
-    note(
-      qty(tree.onHand ?? 0) +
-        " on hand · " +
-        qty(tree.reserved || 0) +
-        " reserved · " +
-        qty(top.item.available) +
-        " available to this line",
-    ),
-  );
+  const stock = tree.configured
+    ? block(
+        "sale-stock",
+        line(
+          "To " + (tree.configuration.kind === "Kit" ? "pack" : "assemble"),
+          qty(quote.quantity),
+        ),
+        note(
+          "Components share inventory across lines. Expand the lead time tree for net quantities.",
+        ),
+      )
+    : block(
+        "sale-stock",
+        line("From stock", qty(top.used)),
+        line("Still needed", qty(quote.quantity - top.used)),
+        line(tree.purchase ? "To buy" : "To build", qty(top.lot)),
+        note(
+          qty(tree.onHand ?? 0) +
+            " on hand · " +
+            qty(tree.reserved || 0) +
+            " reserved · " +
+            qty(top.item.available) +
+            " available to this line",
+        ),
+      );
   const explanation =
     result.days === 0
       ? status(result)
@@ -232,16 +250,39 @@ export function editor(host, ctx, saved) {
         requested: requested.value,
         valid: valid.value,
         notes: terms.value,
-        lines: rows.map((row) => row.inputs()),
+        // Keep the request small and let the server resolve the validated
+        // selection again. The draft UI needs a richer local forecast tree.
+        lines: rows.map((row) => {
+          const input = row.inputs();
+          if (input.configuration) {
+            const { id, revision, selection } = input.configuration;
+            input.configuration = { id, revision, selection };
+            delete input.material;
+          }
+          return input;
+        }),
       },
     };
   }
   const draft = action(ctx, "Save draft", save, false);
   const preview = action(ctx, "Customer preview", save, true, "preview");
   const add = button("Add line", () => insert());
+  const cover = coverLoader();
+  const configured = button("Configure a build", () =>
+    insert({ kind: "configured", quantity: 1 }),
+  );
+  const setups = ctx.state.configurations?.some((c) => !c.archived);
+  const actions = block(
+    "sale-actions",
+    setups
+      ? configured
+      : link("Set up configurations", "/inventory.html?setup=all#quotes"),
+    add,
+  );
+
   form.append(
     block("sale-panel", fields),
-    block("sale-line", node("h3", "Line items"), add),
+    block("sale-line", node("h3", "Line items"), actions),
     note(
       "Stock is shared across lines. Finished goods are allocated first, then components in line order.",
     ),
@@ -292,7 +333,7 @@ export function editor(host, ctx, saved) {
     }));
     const incomplete = active.length !== rows.length;
     const full = rows.length >= 30;
-    add.disabled = full;
+    configured.disabled = add.disabled = full;
     draft.disabled = preview.disabled = rows.some((row) => row.waiting());
     totals.replaceChildren();
     rows.forEach((row, i) => row.number(i + 1, full, rows.length));
@@ -324,9 +365,16 @@ export function editor(host, ctx, saved) {
           block(
             "sale-metrics",
             line("Quote total", dollars(sum)),
-            line("Gross profit", dollars(sum - cost)),
             line(
-              "Gross margin",
+              lines.some((l) => l.kind === "configured")
+                ? "After known costs"
+                : "Gross profit",
+              dollars(sum - cost),
+            ),
+            line(
+              lines.some((l) => l.kind === "configured")
+                ? "Before final labor"
+                : "Gross margin",
               (sum ? ((sum - cost) * 100) / sum : 0).toFixed(1) + "%",
             ),
             line("All lines ready", dateLabel(ready)),
@@ -365,6 +413,36 @@ export function editor(host, ctx, saved) {
     );
     update();
   }
+  function replace(previous, kind) {
+    const index = rows.indexOf(previous);
+    if (index === -1) return;
+    const next = makeRow({ kind, quantity: 1 });
+    rows[index] = next;
+    previous.card.replaceWith(next.card);
+    next.card.open = true;
+    next.start(true);
+    dirty();
+    next.kind.focus({ preventScroll: true });
+  }
+  function makeRow(copy) {
+    const make = copy.kind === "configured" ? configurationLine : lineEditor;
+    return make({
+      ctx,
+      copy,
+      date,
+      items,
+      requested,
+      load,
+      update,
+      insert,
+      remove,
+      dirty,
+      replace,
+      delivery,
+      cover,
+      setups,
+    });
+  }
   function insert(source, initial = false) {
     const copy = source ?? {
       kind: items.length ? "custom" : "service",
@@ -375,17 +453,7 @@ export function editor(host, ctx, saved) {
       quantity: 1,
       margin: 30,
     };
-    const row = lineEditor({
-      copy,
-      date,
-      items,
-      requested,
-      load,
-      update,
-      insert,
-      remove,
-      dirty,
-    });
+    const row = makeRow(copy);
     if (!initial) {
       for (const item of rows) item.card.open = false;
       dirty();
@@ -401,10 +469,21 @@ export function editor(host, ctx, saved) {
   }
   // Old drafts stored the line alongside the customer fields. Upgrade the
   // shape on the next explicit save without rewriting historical revisions.
-  for (const item of saved?.lines ?? [saved]) insert(item, true);
+  if (!saved && params.has("configure"))
+    insert(
+      {
+        kind: "configured",
+        quantity: 1,
+        configuration: { id: params.get("configure") },
+      },
+      true,
+    );
+  else for (const item of saved?.lines ?? [saved]) insert(item, true);
 }
 
 function lineEditor({
+  replace,
+  setups,
   copy,
   date,
   items,
@@ -427,6 +506,7 @@ function lineEditor({
   kind.add(new Option("Custom part", "custom"));
   kind.add(new Option("Off the shelf", "stock"));
   kind.add(new Option("Custom work", "service"));
+  if (setups) kind.add(new Option("Configured assembly or kit", "configured"));
   kind.value = copy.kind || "custom";
   const typeLabel = node("label", "Line type");
   typeLabel.append(kind);
@@ -494,7 +574,7 @@ function lineEditor({
   const catalog = items.find((item) => item.id === copy.stockId)?.sellCents;
   const itemPrice = amount(
     "Unit price ($)",
-    copy.kind === "stock"
+    copy.kind === "stock" && copy.fixedCents != null
       ? copy.fixedCents / 100
       : catalog == null
         ? ""
@@ -822,6 +902,7 @@ function lineEditor({
       output.append(note("The selling price is below estimated cost.", true));
   }
   kind.onchange = () => {
+    if (kind.value === "configured") return replace(row, kind.value);
     if (!service() && !tree && !loading) return checkPart(true);
     showType();
     update();

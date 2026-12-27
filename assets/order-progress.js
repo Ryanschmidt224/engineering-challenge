@@ -361,7 +361,7 @@ export function orderProgress(root, ctx, order, allocated) {
     ),
     content,
   );
-  if (!waiting) {
+  if (!waiting && !(allocated && order.configuration)) {
     content.append(
       node(
         "strong",
@@ -413,6 +413,9 @@ export function orderProgress(root, ctx, order, allocated) {
         target.append(line("Bottleneck", bottleneck(result)));
       for (const edge of result.top.inputs)
         target.append(branch(edge, model, edge === result.top.driver));
+      if (order.configuration)
+        for (const step of result.top.steps)
+          target.append(operationView(step, result.top, model));
       target.append(
         node(
           "div",

@@ -1,3 +1,10 @@
+import { configurationSnapshot } from "../../assets/configuration-model.js";
+import {
+  componentCost,
+  salesTree,
+  salesStockIds,
+  sameComponents,
+} from "../../assets/configured-sale.js";
 // Build clean offer inputs on every save, including a revision cloned from
 // a sent offer. Never inherit approvals, links or client-computed amounts.
 import { quoteSnapshot } from "./quote.js";
@@ -40,14 +47,34 @@ function lineFields(state, input, lineNo) {
   if (!input || typeof input !== "object" || Array.isArray(input))
     fail("Enter the quote line details.", 400);
   const kind = lineNo ? input.kind : "custom";
-  if (!["custom", "stock", "service"].includes(kind))
+  if (!["custom", "stock", "service", "configured"].includes(kind))
     fail("Choose a valid line type.", 400);
   const service = kind === "service";
-  const item = service
-    ? null
-    : state.items.find((i) => i.id === input.stockId && !i.archived);
-  if (!service && !item) fail("Choose an active inventory item.");
-  const unit = service ? text(input.unit, "service unit", 20, true) : item.unit;
+  const configured = kind === "configured";
+  let configuration;
+  if (configured) {
+    if (input.stockId)
+      fail("A configured line draws stock from its selected components.", 400);
+    const { id, revision, selection } = input.configuration || {};
+    // Resolve prices, timing and allowed combinations from the owner's
+    // ledger. No client-supplied BOM or computed amount is authoritative.
+    try {
+      configuration = configurationSnapshot(state, { id, revision, selection });
+    } catch (e) {
+      fail(e.message, 400);
+    }
+  }
+  const item =
+    service || configured
+      ? null
+      : state.items.find((i) => i.id === input.stockId && !i.archived);
+  if (!service && !configured && !item)
+    fail("Choose an active inventory item.");
+  const unit = configured
+    ? "pcs"
+    : service
+      ? text(input.unit, "service unit", 20, true)
+      : item.unit;
   const { quantity, priority = "standard" } = input;
   if (
     !Number.isFinite(quantity) ||
@@ -68,7 +95,9 @@ function lineFields(state, input, lineNo) {
     // A catalog price is a starting value. Freeze the negotiated selling
     // price at draft time even if the stock record is later repriced.
     const fixed =
-      input.fixedCents === undefined ? item?.sellCents : input.fixedCents;
+      input.fixedCents === undefined
+        ? (configuration?.unitCents ?? item?.sellCents)
+        : input.fixedCents;
     if (!Number.isSafeInteger(fixed) || fixed < 0 || fixed > 999999999)
       fail("Enter a unit selling price up to $9,999,999.99.", 400);
     pricing.fixedCents = fixed;
@@ -102,7 +131,10 @@ function lineFields(state, input, lineNo) {
     unit,
     priority,
     requested: scheduleDate(input.requested, "requested ready date", false),
-    material: amount(input.material ?? 0, "material"),
+    ...(configured && { configuration }),
+    material: configured
+      ? componentCost(state, configuration)
+      : amount(input.material ?? 0, "material"),
     setup: amount(input.setup ?? 0, "setup time"),
     cycle: amount(input.cycle ?? 0, "shop time"),
     service: amount(input.service ?? 0, "outside services"),
@@ -151,7 +183,7 @@ export function draftFields(state, input) {
 // SKU once, then share stock and receipts across the selected lines.
 export async function reviewLines(db, identity, state, lines, date, revisions) {
   const trees = new Map();
-  const ids = new Set(lines.map((l) => l.stockId).filter(Boolean));
+  const ids = new Set(salesStockIds(lines));
   if (ids.size) {
     const projected = {
       ...state,
@@ -186,9 +218,10 @@ export async function reviewLines(db, identity, state, lines, date, revisions) {
   }
   return plans.map(({ result, price }, i) => {
     const line = lines[i];
-    const tree = trees.get(line.stockId);
+    const tree = salesTree(line, trees);
     const { costCents, unitCents, totalCents } = price;
     return {
+      ...(tree?.configured && { configuration: tree.configuration }),
       sku: tree?.sku || "",
       description: tree?.name || line.description,
       unit: tree?.unit || line.unit,
@@ -230,6 +263,8 @@ export function priceDraft(draft, checks) {
 
 export function verifyDesign(line, check) {
   if (
+    (line.configuration &&
+      !sameComponents(line.configuration, check.configuration)) ||
     ["sku", "description", "partRevision", "releaseId", "unit"].some(
       (k) => line[k] !== check[k],
     )

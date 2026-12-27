@@ -21,12 +21,54 @@ export function dateStatus(job, today = shopDate()) {
   return "";
 }
 
+export function usesStock(order, stockId) {
+  return (
+    !!stockId &&
+    (order.stockId === stockId ||
+      !!order.configuration?.parts.some((part) => part.stockId === stockId))
+  );
+}
+
+// Every unit sold by configuration consumes a fixed selection. Allocate each
+// component in its own stock queue, but keep one customer order, promise and
+// invoice. Only the allocation key is synthetic and never goes into storage.
+export function orderStockLines(order) {
+  if (order.serviceOnly) return [];
+  if (!order.configuration) return [order];
+  return order.configuration.parts.map(
+    ({ stockId, quantity, unit, sku, name, partRevision }) => {
+      // System quantities are whole. Multiplying scaled component quantities
+      // preserves fractional requirements at the stock ledger's precision.
+      const per = Math.round(quantity * 10000);
+      return {
+        id: order.id,
+        allocationKey: order.id + "/" + stockId,
+        sequence: order.sequence,
+        source: order.source,
+        reference: order.reference,
+        dueDate: order.dueDate,
+        priority: order.priority,
+        stockId,
+        unit,
+        sku,
+        partRevision,
+        description: name,
+        per: quantity,
+        quantity: (per * order.quantity) / 10000,
+        fulfilled: (per * order.fulfilled) / 10000,
+        cancelled: (per * order.cancelled) / 10000,
+      };
+    },
+  );
+}
+
 // Coverage is recalculated, never booked as a second customer reservation.
 // A shipment, a cancellation or a new stock count can change which build
 // is needed. The original reason for the build stays on its record.
 export function customerCoverage(state, allocations) {
   const units = (n) => Math.round((n || 0) * 10000);
   const sales = (state.customerOrders || [])
+    .flatMap(orderStockLines)
     .filter(
       (order) =>
         order.source === "customer" &&
@@ -34,7 +76,7 @@ export function customerCoverage(state, allocations) {
         units(order.quantity) >
           units(order.fulfilled) +
             units(order.cancelled) +
-            units(allocations.get(order.id)),
+            units(allocations.get(order.allocationKey ?? order.id)),
     )
     .sort(
       (a, b) =>
@@ -75,7 +117,7 @@ export function customerCoverage(state, allocations) {
       units(order.quantity) -
       units(order.fulfilled) -
       units(order.cancelled) -
-      units(allocations.get(order.id));
+      units(allocations.get(order.allocationKey ?? order.id));
     if (need <= 0) continue;
     // Never silently redirect a job that names a different customer.
     for (const id of [order.id, ""]) {

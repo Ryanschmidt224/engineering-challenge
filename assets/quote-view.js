@@ -123,7 +123,7 @@ export function branch(row, result, today, edge, critical = true) {
       ),
     );
   const counts = [];
-  if (!item.job) {
+  if (!item.job && !item.configured) {
     if (item.held) counts.push(fmt(used) + " reserved for this job");
     else if (item.untracked) counts.push("Stock untracked");
     else
@@ -140,7 +140,13 @@ export function branch(row, result, today, edge, critical = true) {
   }
   if (lot)
     counts.push(
-      (item.purchase ? "Buy " : item.assembly ? "Assemble " : "Make ") +
+      (item.configuration?.kind === "Kit"
+        ? "Pack "
+        : item.purchase
+          ? "Buy "
+          : item.assembly
+            ? "Assemble "
+            : "Make ") +
         fmt(lot) +
         " " +
         item.unit,

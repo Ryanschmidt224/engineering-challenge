@@ -1,4 +1,4 @@
-import { customerCoverage } from "./order-schedule.js";
+import { customerCoverage, orderStockLines } from "./order-schedule.js";
 
 // Hold physical pieces once. Outstanding requirements already include their
 // reserved portion, so the projection must never subtract that portion twice.
@@ -206,17 +206,24 @@ export function buildStockTotals(state) {
     for (const order of [...state.customerOrders].sort(
       (a, b) => a.sequence - b.sequence,
     )) {
-      if (order.serviceOnly) continue;
-      const id = order.stockId;
-      const open =
-        units(order.quantity) - units(order.fulfilled) - units(order.cancelled);
-      if (open <= 0) continue;
-      const allocated = Math.min(open, available.get(id) ?? 0);
-      add(customerDemand, id, open);
-      add(customerReserved, id, allocated);
-      add(reserved, id, allocated);
-      available.set(id, (available.get(id) ?? 0) - allocated);
-      allocations.set(order.id, allocated / scale);
+      let sets = Infinity;
+      for (const line of orderStockLines(order)) {
+        const id = line.stockId;
+        const open =
+          units(line.quantity) - units(line.fulfilled) - units(line.cancelled);
+        if (open <= 0) continue;
+        const allocated = Math.min(open, available.get(id) ?? 0);
+        add(customerDemand, id, open);
+        add(customerReserved, id, allocated);
+        add(reserved, id, allocated);
+        available.set(id, (available.get(id) ?? 0) - allocated);
+        allocations.set(line.allocationKey ?? order.id, allocated / scale);
+        if (line.per)
+          sets = Math.min(sets, Math.floor(allocated / units(line.per)));
+      }
+      // A shortage on one choice holds back only incomplete systems. The
+      // other choices stay committed so a later order cannot take them.
+      if (sets !== Infinity) allocations.set(order.id, sets);
     }
   }
   const totals = {

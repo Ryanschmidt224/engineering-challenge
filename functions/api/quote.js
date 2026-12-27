@@ -474,7 +474,8 @@ export async function quoteSnapshot(
     return data;
   }
   const stock = stockById(stockId);
-  if (demand) return progressSnapshot(demand, stock, describe, state.revision);
+  if (demand)
+    return progressSnapshot(demand, stock, describe, state.revision, stockById);
   const source =
     subject ||
     stock ||

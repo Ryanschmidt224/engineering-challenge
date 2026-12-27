@@ -4,7 +4,8 @@ import { lineAmount } from "./purchase-cost.js";
 // replacement cost of every unit, including any we can ship from stock.
 // Setup is a lot cost. Pass rush fees through after applying the target margin.
 export function priceQuote(q, fees = q.fees || 0) {
-  const fixed = q.kind === "stock" || q.kind === "service";
+  const fixed =
+    q.kind === "configured" || q.kind === "stock" || q.kind === "service";
   const {
     material = 0,
     setup = 0,

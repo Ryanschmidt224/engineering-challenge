@@ -1,5 +1,6 @@
 // Calendar commitments are days in the shop, not instants. Validate the
 // civil date and retain it verbatim to avoid moving midnight across zones.
+import { usesStock } from "../../assets/order-schedule.js";
 import { priorityLabels } from "../../assets/manufacturing/lead-time.js";
 import {
   closed,
@@ -65,7 +66,7 @@ export function scheduleWork(
       !sale ||
       sale.source !== "customer" ||
       sale.serviceOnly ||
-      sale.stockId !== source ||
+      !usesStock(sale, source) ||
       units(sale.quantity) <= units(sale.fulfilled) + units(sale.cancelled)
     )
       fail("Choose an open customer order for this stock item.", 409);

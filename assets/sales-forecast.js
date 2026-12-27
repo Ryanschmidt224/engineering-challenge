@@ -1,3 +1,4 @@
+import { salesTree } from "./configured-sale.js";
 import { finishDate, forecast } from "./quote-model.js";
 import { priceQuote } from "./sales-model.js";
 import { units, scale } from "./work-order-stock.js";
@@ -64,18 +65,27 @@ export function forecastLines(lines, trees, date, compare = false) {
   // the spare even when the kit is the first line on the quote.
   const claims = lines.map((line, i) => {
     if (line.kind === "service") return;
-    const tree = trees.get(line.stockId);
+    const tree = salesTree(line, trees);
     if (!tree) throw Error("Check inventory for line " + (i + 1) + ".");
-    const free = balances.get(tree.key)?.available ?? tree.available ?? 0;
-    const reserved = Math.min(free, line.quantity);
-    balances.set(tree.key, { available: remaining(free, reserved) });
-    return { tree, reserved };
+    // A configured order reserves its selected components directly.
+    // Protect those bins in customer line order, including when another
+    // quoted assembly needs the same stock deeper in its own BOM.
+    const demand = tree.configured ? tree.children : [{ item: tree, per: 1 }];
+    const holds = demand.map(({ item, per }) => {
+      const free = balances.get(item.key)?.available ?? item.available ?? 0;
+      const reserved = Math.min(free, line.quantity * per);
+      balances.set(item.key, { available: remaining(free, reserved) });
+      return { key: item.key, reserved };
+    });
+    return { tree, holds };
   });
   return lines.map((line, i) => {
     if (line.kind === "service") return serviceEstimate(line, date);
-    const { tree, reserved } = claims[i];
-    const balance = balances.get(tree.key);
-    balance.available = (units(balance.available) + units(reserved)) / scale;
+    const { tree, holds } = claims[i];
+    for (const { key, reserved } of holds) {
+      const balance = balances.get(key);
+      balance.available = (units(balance.available) + units(reserved)) / scale;
+    }
     function option(priority) {
       const result = forecast(tree, line.quantity, priority, date, balances);
       return { priority, result, price: priceQuote(line, result.fees) };
@@ -90,6 +100,6 @@ export function forecastLines(lines, trees, date, compare = false) {
       option(line.priority);
     for (const row of selected.result.list)
       carryForward(balances, row, line.lineNo ?? i + 1);
-    return { ...selected, choices };
+    return { ...selected, choices, tree };
   });
 }

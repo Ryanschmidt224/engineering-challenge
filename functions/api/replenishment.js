@@ -1,6 +1,6 @@
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
-import { customerCoverage } from "../../assets/order-schedule.js";
+import { customerCoverage, usesStock } from "../../assets/order-schedule.js";
 import { scheduleWork } from "./work-schedule.js";
 import { statement } from "./project-state.js";
 import { assignManufacturingOwners } from "./inventory-owners.js";
@@ -256,7 +256,7 @@ export async function reconcileDemand(
       stockId &&
       (state.customerOrders.some(
         (row) =>
-          row.stockId === stockId &&
+          usesStock(row, stockId) &&
           units(row.quantity) > units(row.fulfilled) + units(row.cancelled),
       ) ||
         (action === "recheckReplenishment" &&
@@ -271,7 +271,7 @@ export async function reconcileDemand(
   if (
     completed?.stockId &&
     state.customerOrders.some(
-      (r) => r.stockId === completed.stockId && r.quantity > r.cancelled,
+      (r) => usesStock(r, completed.stockId) && r.quantity > r.cancelled,
     )
   )
     targets.add(completed.stockId);

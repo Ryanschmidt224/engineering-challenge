@@ -35,6 +35,16 @@ For a walkthrough, open **Knowledge → From quote to shipment**. Expand each st
 
 Quotes and invoices use the owner inventory ledger and whole-site recovery. Existing single-item records remain readable. Direct orders remain available. The site does not send email, process payments, calculate tax or arrange freight.
 
+## Sell a configurable assembly or kit
+
+1. Track the numbered parts in pieces and group the alternatives in Parts collections. In **Orders → Quotes → Configurations**, choose **New configuration**. Give the offer a unique sales number and enter its base price. Use Assembly for integration and test, or Kit for packing and inspection.
+2. Offer the eligible options from each collection. Choose one, optional and required groups support alternatives, extras and fixed components. A price adjustment applies once per system. A quantity of two consumes two components. Block incompatible pairs and set the final workdays per batch at each priority. Unspecified final times use Standard.
+3. Choose **Configure** to prepare a line. For example, an inspection system can offer one machine and one compatible computer plus a required cable. A change can suggest a compatible choice later in the form. A named build recalls the selection at current prices and availability. An agreed selling price applies only to its quote line.
+4. Check the lead time tree. The slowest component path determines when final work can begin. Three systems at two per batch require two batches. Estimates include recorded component costs and known rush fees. Allow for unrecorded costs and final labor separately.
+5. After approval and order confirmation, the selected components share the normal stock queues. The order holds the agreed configuration and price. Ship whole systems, including partial shipments where the components are ready. Each shipment deducts its component picks and invoices the system once.
+
+Setup and presets use the owner inventory ledger and participate in its revision check and whole-site backup. Changes to collections do not edit published options. Part setup changes create a new sales revision. Quotes retain component identities, quantities, prices and release references. A changed engineering release requires review. The sales number has no separate stock balance. Final work is tracked on the customer order.
+
 ## Record an order
 
 Open **Orders → Customer orders** for a sale or **Orders → Internal orders** for an internal request. Each entry has one stock item, quantity and reference. Recording the order reserves available pieces immediately. On-hand stock stays the same until you ship to a customer or issue to an internal requester. Unfilled quantities wait for stock in the order received. Open the entry to ship or issue part of the quantity, choose a bin or cancel the balance. Cancellation frees unissued stock and removes any remaining shortage from the calculation. Review any existing work orders and purchase orders separately before cancelling them.

@@ -58,6 +58,7 @@ const routed = new Map([
   ["plannedWorkOrder", "plannedOrders"],
   ["customerOrder", "customerOrders"],
   ["salesQuote", "quotes"],
+  ["salesConfiguration", "configurations"],
   ["salesInvoice", "invoices"],
   ["manufacturingOwner", "manufacturingOwners"],
   ["reorderMaterial", "reorderMaterials"],
@@ -113,6 +114,7 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
     plannedOrders: [],
     customerOrders: [],
     quotes: [],
+    configurations: [],
     invoices: [],
     manufacturingOwners: [],
     reorderMaterials: [],
@@ -151,9 +153,9 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
               (view === "stock"
                 ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
                 : view === "tasks"
-                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','salesQuote','salesInvoice') "
+                  ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','salesQuote','salesInvoice','salesConfiguration') "
                   : view === "workflow"
-                    ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice') "
+                    ? "AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('salesQuote','salesInvoice','salesConfiguration') "
                     : "") +
               "ORDER BY rowid",
             ownerId,
@@ -225,6 +227,7 @@ export async function commitInventory(db, identity, body, apply) {
       "releaseWorkOrder",
       "recordCustomerOrder",
       "saveQuote",
+      "saveConfiguration",
       "setManufacturingOwners",
       "setManufacturingOwner",
       "setReorderMaterial",

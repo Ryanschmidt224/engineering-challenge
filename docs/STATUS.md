@@ -4,6 +4,8 @@ December 26, 2026. One private owner application on Cloudflare Workers, D1 and R
 
 **[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Original records. Parts owns the component tree, category catalog, pins, manual collections and Common stock. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
 
+**[Configurations](INVENTORY.md#sell-a-configurable-assembly-or-kit)** under Orders → Quotes turns curated choices from Parts collections into sellable assemblies or kits. Quotes keep selected components and terms through customer response, order confirmation, stock reservation, delivery and invoicing.
+
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 
 **[Quotes through shipment](INVENTORY.md#quote-to-shipment)** supports catalog parts, custom parts and standalone services on a single offer. Inventory is shared across lines. Buyers can use a private link to approve some or all lines. The shop confirms dates and reserves stock before tracking each order line through delivery, invoicing and actual cost review. Open **Knowledge → From quote to shipment** for the illustrated A1 walkthrough.

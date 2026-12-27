@@ -14,7 +14,20 @@ export function beforeWorkdays(deadline, days) {
 }
 
 export function progressSchedule(tree, today) {
-  const result = forecast(tree, 1, tree.priority, today);
+  // A spare can also be a component of another selection. Its open deficit
+  // already appears as a direct branch. Keep that branch's net supply even
+  // if the estimator sees the nested use first, or the same shortage would
+  // enter twice through the nested stock record's customer backlog.
+  const balances = new Map();
+  for (const { item } of tree.children)
+    if (item.uncovered)
+      balances.set(item.key, {
+        available: 0,
+        backlog: 0,
+        receipts: item.receipts,
+        uncovered: true,
+      });
+  const result = forecast(tree, 1, tree.priority, today, balances);
   result.top.needBy = tree.dueDate;
   // Reverse topological order visits every parent before a shared component.
   // If several branches need a common lot, plan it against the earliest use.

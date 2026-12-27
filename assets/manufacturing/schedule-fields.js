@@ -1,7 +1,7 @@
 import { node } from "../workshop-ui.js";
 import { button } from "../ui.js";
 import { buildStockTotals, closed, units } from "../work-order-stock.js";
-import { customerCoverage, dateStatus } from "../order-schedule.js";
+import { customerCoverage, dateStatus, usesStock } from "../order-schedule.js";
 import { priorityLabels } from "./lead-time.js";
 
 const reasons = {
@@ -59,7 +59,7 @@ export function scheduleFields(state, job) {
   const sales = (state.customerOrders || []).filter(
     (s) =>
       s.source === "customer" &&
-      s.stockId === stockId &&
+      usesStock(s, stockId) &&
       units(s.quantity) > units(s.fulfilled) + units(s.cancelled),
   );
   const options = { ...reasons };
