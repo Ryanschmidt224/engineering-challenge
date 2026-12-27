@@ -89,3 +89,33 @@ input.bulk-pick {
 .bulk-error:empty {
   display: none;
 }
+.parts-check.membership-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--color-border);
+}
+.membership-choice small {
+  font-size: var(--text-small);
+}
+.membership-choice:has(:checked) {
+  background: var(--color-selected);
+}
+.membership-choice:has(:disabled) {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+.membership-summary {
+  font-weight: var(--font-semibold);
+  font-size: var(--text-small);
+}
+.membership-review summary {
+  cursor: pointer;
+  color: var(--color-accent);
+}
+.membership-review ul {
+  max-height: 25dvh;
+  overflow: auto;
+}
+.parts-check[hidden] {
+  display: none;
+}

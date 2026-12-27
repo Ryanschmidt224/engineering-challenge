@@ -187,7 +187,178 @@ function editCollection({
   );
 }
 
-function organize({ data, items, stockable, inventory, add, finish, owners }) {
+function collectionSearch(onChange) {
+  const search = input("Filter collections", "", 180);
+  search.type = "search";
+  search.oninput = () => onChange();
+  // Enter finishes a search. It must not save a partially reviewed edit.
+  search.onkeydown = (e) => {
+    if (e.key === "Enter") e.preventDefault();
+  };
+  return search;
+}
+
+function memberships({ data, items, add, finish, matches }) {
+  const ids = new Set(items.map(organizationKey));
+  const parts =
+    ids.size + (ids.size === 1 ? " selected part" : " selected parts");
+  add("Change collections for " + parts);
+  if (!data.collections.length) {
+    add(null, note("Use Organize to create a collection for these parts."));
+    return;
+  }
+  const mode = node("select", "", "ui-control");
+  mode.setAttribute("aria-label", "Collection action");
+  mode.add(new Option("Add to collections", "add"));
+  mode.add(new Option("Remove from collections", "remove"));
+  mode.add(new Option("Replace all memberships", "replace"));
+  const search = collectionSearch(draw);
+  const instructions = note("");
+  const choices = node("div", "", "parts-choices");
+  const count = node("span", "", "muted");
+  const summary = node("p", "", "membership-summary");
+  summary.setAttribute("role", "status");
+  const review = node("details", "", "membership-review");
+  const effects = node("ul");
+  review.append(node("summary", "Review changes"), effects);
+  const confirm = check(
+    "Replace all memberships for the " + parts + ".",
+    false,
+    () => update(false),
+  );
+  // Each action starts with its own explicit choices. A filter only changes
+  // which rows are visible, and switching actions never reverses a prior edit.
+  const selections = { add: new Set(), remove: new Set(), replace: new Set() };
+  const included = new Map(
+    data.collections.map((g) => [
+      g.id,
+      g.partIds.reduce((n, id) => n + Number(ids.has(id)), 0),
+    ]),
+  );
+  let visible;
+  function target(group) {
+    const selected = selections[mode.value].has(group.id);
+    if (mode.value === "replace") return selected;
+    return selected ? mode.value === "add" : null;
+  }
+  function update(reset = true) {
+    const replace = mode.value === "replace";
+    if (reset) confirm.box.checked = false;
+    confirm.label.hidden = !replace;
+    const selected = selections[mode.value];
+    const hidden =
+      selected.size - visible.filter((g) => selected.has(g.id)).length;
+    count.textContent =
+      visible.length + " of " + data.collections.length + " collections";
+    let added = 0,
+      removed = 0;
+    effects.replaceChildren();
+    for (const group of data.collections) {
+      const wanted = target(group);
+      if (wanted === null) continue;
+      const n = included.get(group.id);
+      const delta = wanted ? ids.size - n : n;
+      if (!delta) continue;
+      if (wanted) added += delta;
+      else removed += delta;
+      effects.append(
+        node(
+          "li",
+          group.name +
+            " · " +
+            (wanted ? "Add " : "Remove ") +
+            delta +
+            (delta === 1 ? " part" : " parts"),
+        ),
+      );
+    }
+    const changed = added + removed > 0;
+    summary.textContent =
+      selected.size +
+      " chosen" +
+      (hidden ? " (" + hidden + " hidden by filter)" : "") +
+      " · Memberships to add " +
+      added +
+      " · To remove " +
+      removed;
+    review.hidden = !changed;
+    instructions.textContent = replace
+      ? selected.size
+        ? "Every selected part will belong only to the checked collections. This removes other memberships, including those hidden by the filter."
+        : "No collections chosen. Replacing now will remove the selected parts from every collection."
+      : mode.value === "add"
+        ? "Add the selected parts to the checked collections. Keep all other memberships."
+        : "Remove the selected parts from the checked collections. Keep all other memberships.";
+    submit.disabled = !changed || (replace && !confirm.box.checked);
+  }
+  function draw(limit = 100) {
+    choices.replaceChildren();
+    visible = data.collections.filter((g) => matches(g, search.value));
+    const selected = selections[mode.value];
+    for (const group of visible.slice(0, limit)) {
+      const n = included.get(group.id);
+      const { label, box } = check(group.name, selected.has(group.id), (on) => {
+        if (on) selected.add(group.id);
+        else selected.delete(group.id);
+        update();
+      });
+      box.setAttribute("aria-label", group.name);
+      box.disabled =
+        (mode.value === "add" && n === ids.size) ||
+        (mode.value === "remove" && n === 0);
+      label.classList.add("membership-choice");
+      label.append(
+        node("small", n + " of " + ids.size + " already in", "muted"),
+      );
+      choices.append(label);
+    }
+    if (visible.length > limit)
+      choices.append(action("Show more collections", () => draw(limit + 100)));
+    if (!visible.length) choices.append(note("No matching collections."));
+    choices.scrollTop = 0;
+    update();
+  }
+  add(
+    null,
+    mode,
+    instructions,
+    row(search, count),
+    choices,
+    summary,
+    review,
+    confirm.label,
+  );
+  const submit = finish(
+    "Apply changes",
+    () => {
+      if (submit.disabled)
+        throw Error("Review the collection changes before applying.");
+      return {
+        ...data,
+        collections: data.collections.map((group) => {
+          const wanted = target(group);
+          return wanted === null
+            ? group
+            : { ...group, partIds: editSet(group.partIds, ids, wanted) };
+        }),
+      };
+    },
+    "Collection memberships updated.",
+  );
+  mode.onchange = () => draw();
+  draw();
+}
+
+function organize({
+  data,
+  items,
+  stockable,
+  inventory,
+  add,
+  finish,
+  owners,
+  matches,
+}) {
   const keys = items.map(organizationKey);
   const draft = structuredClone(data);
   const area = node("div", "", "parts-choices");
@@ -216,7 +387,16 @@ function organize({ data, items, stockable, inventory, add, finish, owners }) {
     );
   }
   area.append(node("strong", "Collections"));
-  for (const c of draft.collections) toggle(c.name, c, "partIds");
+  const search = collectionSearch(() => {
+    for (const [group, label] of collectionLabels)
+      label.hidden = !matches(group, search.value);
+  });
+  const collectionLabels = new Map();
+  if (draft.collections.length > 6) area.append(search);
+  for (const c of draft.collections) {
+    toggle(c.name, c, "partIds");
+    collectionLabels.set(c, area.lastElementChild);
+  }
   const create = input("New collection (optional)");
   add(
     items.length === 1
@@ -370,11 +550,16 @@ export function organizationPanel(options) {
     form.onsubmit = (event) => {
       event.preventDefault();
       try {
+        if (options.isCurrent && !options.isCurrent())
+          throw Error(
+            "The selected parts changed. Reopen the editor to review the current selection.",
+          );
         void save(value(), notice, destination);
       } catch (e) {
         error.textContent = e.message;
       }
     };
+    return submit;
   }
   const ctx = { ...options, add, finish };
   if (kind === "delete") {
@@ -397,6 +582,7 @@ export function organizationPanel(options) {
       "all",
     );
   } else if (kind === "members") chooseMembers(ctx);
+  else if (kind === "memberships") memberships(ctx);
   else if (kind === "organize") organize(ctx);
   else if (kind === "compare") {
     cancel.textContent = "Close";

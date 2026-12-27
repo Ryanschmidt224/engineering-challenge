@@ -26,7 +26,9 @@ const topics = [
       "Choose an optional Owner from People when creating a collection or under Edit collection. Use the owner filter to find their collections or choose Unassigned. The parts keep their own engineering and manufacturing owners.",
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
       "Choose a List profile at the top of the Parts sidebar. Open My settings to choose and order that person’s My parts and My collections. Switching profiles leaves sign-in and permissions unchanged. Open Collections to search all available lists.",
-      "Enable Collections in Columns to see memberships. Enable Collections in Filters to find one collection, any collection or parts without a collection. Select rows with Bulk Select, then choose Organize to add or remove memberships. A mixed box stays unchanged until you click it.",
+      "Choose Bulk Select, check parts and open Change collections to add, remove or replace their memberships. Review hidden choices and confirm any replacement.",
+      "Use Manage collections to search by name, description, owner or a member part. Select several collections to change their owner or update My collections.",
+      "Use Filters → Collections to find parts in a collection, in My collections, in several collections or in none. Turn on Columns → Collections to see their memberships.",
       "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
     ],
     links: [

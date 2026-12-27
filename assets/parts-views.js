@@ -1,4 +1,4 @@
-import { listProfile } from "./personal-lists.js";
+import { listProfile, savePersonalLists } from "./personal-lists.js";
 import { organizationKey, saveOrganization } from "./part-organization.js";
 import { projectLabel } from "./project-identity.js";
 import { asAssembly } from "./item-directory.js";
@@ -119,7 +119,36 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     token = 0;
   let owners,
     ownerFilter = "",
-    collectionFilter = "";
+    collectionFilter = "",
+    mineFilter = "";
+  // Build the search text only for groups that someone actually filters.
+  // Cache by collection ID until a new part directory replaces the index.
+  const searchText = new Map();
+  function matches(group, query) {
+    const text = query.trim().toLocaleLowerCase();
+    if (!text) return true;
+    if (!searchText.has(group.id)) {
+      const members = [];
+      for (const id of index.sets.get(group.id) || []) {
+        const p = index.records.get(id);
+        if (p) members.push(titleOf(p));
+      }
+      searchText.set(
+        group.id,
+        [
+          group.name,
+          group.description,
+          owners && collectionOwnerName(owners, group.ownerId),
+          ...members,
+        ]
+          .join(" ")
+          .toLocaleLowerCase(),
+      );
+    }
+    return text
+      .split(/\s+/)
+      .every((word) => searchText.get(group.id).includes(word));
+  }
   function reveal(open) {
     rail.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
@@ -147,7 +176,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     if (message)
       warning.append(node("span", message), action("Reload parts", reload));
   }
-  async function save(next, notice, goTo) {
+  function saveProfile(next, notice) {
+    return save(next, notice, null, true);
+  }
+  async function save(next, notice, goTo, profile = false) {
     if (saving) return;
     saving = true;
     const target = editor.hidden
@@ -156,7 +188,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     target.replaceChildren();
     byId("parts-directory").inert = true;
     try {
-      const updated = await saveOrganization(next);
+      // Shared owner changes and personal shortcuts have independent
+      // revisions. Send each edit only to the list it actually changes.
+      const updated = profile
+        ? await savePersonalLists(next)
+        : await saveOrganization(next);
+      if (profile || goTo) mineFilter = "";
       // A newly created or renamed collection must be findable immediately,
       // even when the old filter wouldn't match its name or owner.
       if (goTo && goTo !== "all") {
@@ -164,7 +201,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         collectionFilter = "";
         byId("parts-all-collections").open = true;
       }
-      refresh({ ...last, data: updated });
+      refresh({
+        ...last,
+        ...(profile ? { personal: updated } : { data: updated }),
+      });
       if (goTo) choose(goTo);
       else repaint();
       confirm(notice);
@@ -184,10 +224,17 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
   async function open(kind, props = {}) {
     const request = ++token;
     try {
-      const module = await import("./parts-organize.js");
+      const manager = kind === "manage";
+      const render = manager
+        ? (await import("./manage-collections.js")).renderCollectionManager
+        : (await import("./parts-organize.js")).organizationPanel;
       if (request !== token || !data) return;
 
-      module.organizationPanel({
+      editor.replaceChildren();
+      render({
+        matches,
+        saveProfile,
+        personal: last.personal,
         kind,
         editor,
         close,
@@ -203,7 +250,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         ...props,
       });
       if (phone.matches) reveal(false);
-      head.hidden = kind === "edit" || kind === "delete";
+      head.hidden = manager || kind === "edit" || kind === "delete";
       editor.hidden = false;
       editor.scrollIntoView({ block: "nearest" });
       editor
@@ -213,8 +260,8 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       problem(e.message);
     }
   }
-  function organize(items) {
-    if (data && items.length) void open("organize", { items });
+  function organize(items, kind = "organize", isCurrent) {
+    if (data && items.length) void open(kind, { items, isCurrent });
   }
   function collectionSection(id, title, expanded) {
     const panel = node("details", "", "collection-section");
@@ -230,7 +277,26 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       "My collections",
       myOpen,
     );
-    for (const c of index.myGroups) my.append(choice(c.id, c.name, "folder"));
+    if (index.myGroups.length) {
+      const search = node("input", "", "ui-control");
+      search.type = "search";
+      search.placeholder = "Filter my collections";
+      search.setAttribute("aria-label", search.placeholder);
+      search.value = mineFilter;
+      const list = node("div", "", "collection-list");
+      function showMine() {
+        mineFilter = search.value;
+        list.replaceChildren();
+        for (const c of index.myGroups)
+          if (matches(c, mineFilter))
+            list.append(choice(c.id, c.name, "folder"));
+        if (!list.childElementCount)
+          list.append(node("p", "No matching collections.", "muted"));
+      }
+      search.oninput = showMine;
+      showMine();
+      my.append(search, list);
+    }
     if (!index.myGroups.length)
       my.append(
         node(
@@ -284,7 +350,6 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     // Filtering only changes shortcuts. Never select another collection
     // or disturb the part search as the user types in this box.
     function list() {
-      const words = collectionFilter.trim().toLowerCase().split(/\s+/);
       results.replaceChildren();
       for (const c of index.groups) {
         const id = !c.ownerId
@@ -294,7 +359,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
             : ":missing";
         if (
           (ownerFilter && ownerFilter !== id) ||
-          !words.every((w) => c.name.toLowerCase().includes(w))
+          !matches(c, collectionFilter)
         )
           continue;
         results.append(choice(c.id, c.name, "folder"));
@@ -358,7 +423,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       collections(myOpen, allOpen);
       const create = action("New collection", () => open("new"));
       create.prepend(itemIcon("add"));
-      rail.append(create);
+      rail.append(
+        action("Manage collections", () => open("manage")),
+        create,
+      );
     }
     rail.append(
       iconLink("My settings", "/items.html?view=my-settings", "settings"),
@@ -426,6 +494,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
   function refresh(options) {
     close();
     last = options;
+    searchText.clear();
     data = options.data;
     inventory = options.inventory;
     owners =
@@ -445,7 +514,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     );
     const collection = byId("items-collection");
     const prior = collection.value;
-    // The two special values contain a colon, which cannot occur in a
+    // The special values contain a colon, which cannot occur in a
     // collection ID. A real collection named “None” remains addressable.
     collection.replaceChildren(
       new Option(data ? "All collections" : "Collections unavailable", ""),
@@ -453,6 +522,9 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     if (data) {
       collection.add(new Option("No collection", ":none"));
       collection.add(new Option("Any collection", ":any"));
+      collection.add(new Option("Multiple collections", ":multiple"));
+      if (options.personal)
+        collection.add(new Option("In my collections", ":personal"));
       for (const group of index.groups)
         collection.add(new Option(group.name, group.id));
     }
@@ -495,11 +567,18 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       ).filter((item) => !item.workspaceId);
     const filter = filters.collection;
     if (data && filter) {
-      const members = index.sets.get(filter);
+      const members =
+        filter === ":personal"
+          ? (index.profileMembers ??= new Set(
+              index.myGroups.flatMap((group) => group.partIds),
+            ))
+          : index.sets.get(filter);
       items = items.filter((item) => {
         const key = organizationKey(item);
         if (filter === ":none") return !index.memberships.has(key);
         if (filter === ":any") return index.memberships.has(key);
+        if (filter === ":multiple")
+          return index.memberships.get(key)?.length > 1;
         return members?.has(key);
       });
     }
@@ -555,6 +634,9 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     },
     get rootCount() {
       return byId("parts-workspaces").childElementCount;
+    },
+    get hasCollections() {
+      return !!data?.collections.length;
     },
     get ready() {
       return !!data;

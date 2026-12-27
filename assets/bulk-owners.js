@@ -125,16 +125,38 @@ export function createBulkOwners({
     },
     { small: true },
   );
-  const organize =
-    onOrganize &&
-    button(
-      "Organize",
-      () => {
-        if (!saving && chosen.size)
-          onOrganize(Array.from(chosen, (key) => filtered.get(key).item));
-      },
-      { small: true },
-    );
+  const organize = [];
+  if (onOrganize) {
+    for (const [label, kind] of [
+      ["Change collections", "memberships"],
+      ["Organize", "organize"],
+    ]) {
+      organize.push(
+        button(
+          label,
+          () => {
+            if (saving || !chosen.size) return;
+            // The editor stays above the directory while filters and checkboxes
+            // can still change. Never apply a review to a different selection.
+            const keys = [...chosen];
+            const isCurrent = () =>
+              active &&
+              !saving &&
+              !tracking &&
+              !change &&
+              chosen.size === keys.length &&
+              keys.every((key) => chosen.has(key));
+            onOrganize(
+              keys.map((key) => filtered.get(key).item),
+              kind,
+              isCurrent,
+            );
+          },
+          { small: true },
+        ),
+      );
+    }
+  }
   const reviewLine = node("div", "", "bulk-confirm");
   const summary = node("span");
   summary.setAttribute("aria-live", "polite");
@@ -160,7 +182,7 @@ export function createBulkOwners({
     person,
     review,
     track,
-    ...(organize ? [organize] : []),
+    ...organize,
     reviewLine,
     problem,
   );
@@ -211,9 +233,9 @@ export function createBulkOwners({
     track.hidden =
       !trackingReview || !visibility.inventory || !!tracking || !!change;
     track.disabled = saving || !chosen.size;
-    if (organize) {
-      organize.disabled = saving || !chosen.size;
-      organize.hidden = !!tracking || !!change || !canOrganize();
+    for (const control of organize) {
+      control.disabled = saving || !chosen.size;
+      control.hidden = !!tracking || !!change || !canOrganize();
     }
     reviewLine.hidden = !change;
     transfer.disabled = cancel.disabled = saving;

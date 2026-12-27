@@ -96,7 +96,19 @@ test("My collections stay in the chosen order while the full list can be searche
     "Drive fixtures",
   ]);
   await expect(rail.getByRole("button", { name: /pin/i })).toHaveCount(0);
+  const mine = my.getByRole("searchbox", { name: "Filter my collections" });
+  await mine.fill("DH101");
+  await expect(selected).toHaveText(["Drive fixtures"]);
+  await expect(all.locator("button span")).toHaveCount(3);
+  await mine.fill("missing");
+  await expect(my).toContainText("No matching collections");
+  await mine.clear();
   const filter = all.getByRole("searchbox", { name: "Filter collections" });
+  await filter.fill("hub");
+  await expect(all.locator("button span")).toHaveText([
+    "Drive assemblies",
+    "Drive fixtures",
+  ]);
   await filter.fill("FIX drive");
   await expect(all.locator("button span")).toHaveText(["Drive fixtures"]);
   await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
@@ -191,7 +203,11 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   const prefs = "/api/project-engine/my-parts";
   const choices = await api.put(prefs, {
     headers: { origin },
-    data: { ...(await get(prefs)), parts: [part("D3"), part("D1")] },
+    data: {
+      ...(await get(prefs)),
+      parts: [part("D3"), part("D1")],
+      collections: ["b"],
+    },
   });
   expect(choices.ok(), await choices.text()).toBe(true);
   const stock = [];
@@ -203,6 +219,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   const labels = rows.locator('[data-field="collections"]');
   await expect(rows).toHaveCount(3);
   await expect(labels).toHaveCount(0);
+  await expect(button(page, "Bulk Select")).toBeVisible();
   await button(page, "My parts").click();
   await expect(rows).toHaveText([/Pulley/, /Drive/]);
   await page.reload();
@@ -246,6 +263,10 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
     name: "Collections",
     exact: true,
   });
+  await filter.selectOption({ label: "In my collections" });
+  await expect(rows).toHaveCount(2);
+  await filter.selectOption({ label: "Multiple collections" });
+  await expect(labels).toHaveText(["Assembly, Service"]);
   await filter.selectOption({ label: "Service" });
   await expect(rows).toHaveCount(2);
   await page.reload();
