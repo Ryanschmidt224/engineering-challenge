@@ -43,7 +43,17 @@ export function validOrganization(data) {
     names = new Set();
   for (const c of data.collections) {
     if (
-      !only(c, ["name", "id", "description", "partIds", "pinned", "ownerId"]) ||
+      !only(c, [
+        "name",
+        "id",
+        "description",
+        "partIds",
+        "pinned",
+        "ownerId",
+        "ownerHandoffAt",
+      ]) ||
+      (Object.hasOwn(c, "ownerHandoffAt") &&
+        (!c.ownerId || !clean(c.ownerHandoffAt, 32))) ||
       (Object.hasOwn(c, "ownerId") && !uuid(c.ownerId)) ||
       (Object.hasOwn(c, "pinned") && typeof c.pinned !== "boolean") ||
       typeof c.id !== "string" ||
@@ -86,15 +96,30 @@ async function checkOwners(data, revision, env, account, key) {
   // migration projects the handoff on GET until its first ordinary write.
   if (resolveCollectionOwners(before, directory.data) && !pending)
     return json({ error: "Collection ownership changed. Reload Parts." }, 409);
-  const prior = new Map(before.collections.map((c) => [c.id, c.ownerId]));
-  const changed = data.collections.filter((c) => prior.get(c.id) !== c.ownerId);
+  const prior = new Map(before.collections.map((c) => [c.id, c]));
+  const people = new Map(directory.data.people.map((p) => [p.id, p]));
+  const changed = [];
+  for (const group of data.collections) {
+    const previous = prior.get(group.id);
+    const assigning = previous?.ownerId !== group.ownerId;
+    if (assigning) changed.push(group);
+    // Only the server can acknowledge a previous handoff. A person who
+    // once transferred duties may receive new collections at any time.
+    const handoff = assigning
+      ? people.get(group.ownerId)?.transferredAt
+      : previous?.ownerHandoffAt;
+    if (handoff) group.ownerHandoffAt = handoff;
+    else delete group.ownerHandoffAt;
+  }
   if (!changed.length) return;
   if (!(await workspaceFeatures(env.WORKSHOP_DB)).team)
     return json({ error: "Team management is off in Website settings." }, 403);
-  const active = new Set(
-    directory.data.people.filter((p) => !p.archived).map((p) => p.id),
-  );
-  if (changed.some((c) => c.ownerId && !active.has(c.ownerId)))
+  if (
+    changed.some(
+      (c) =>
+        c.ownerId && (!people.has(c.ownerId) || people.get(c.ownerId).archived),
+    )
+  )
     return json(
       {
         error:
@@ -207,6 +232,8 @@ export async function partOrganization(request, bucket, account, db) {
   if (!body || typeof body !== "object")
     return json({ error: "Invalid parts list." }, 400);
   const { account: loaded, revision, ...data } = body;
+  if (Array.isArray(data.collections))
+    for (const group of data.collections) delete group?.ownerHandoffAt;
   if (loaded !== account)
     return json({ error: "Reload Parts before saving." }, 409);
   if (

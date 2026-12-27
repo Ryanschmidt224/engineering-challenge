@@ -11,6 +11,7 @@ import {
   taskIdentity,
 } from "../functions/api/team.js";
 import { provisionTestAccount } from "./helpers/accounts.mjs";
+import { partOrganization } from "../functions/api/part-organization.js";
 import { TestR2 } from "./helpers/r2.mjs";
 
 const origin = "https://team.example.test";
@@ -754,4 +755,61 @@ test("archiving a collection owner requires a handoff and restoring them leaves 
   await update(env, admin, archived, "restore", { id: from.id });
   lists.collections[0].ownerId = to.id;
   assert.deepEqual(await (await env.PHOTOS.get(key)).json(), lists);
+});
+
+test("Transfer and change moves collections once and permits later assignment back to an active person", async () => {
+  const env = fixture();
+  const admin = await owner(env);
+  const team = await directory(env, admin);
+  const [first, second] = team.people;
+  const lists = async (body, status = 200) => {
+    const req = new Request(
+      origin + "/api/project-engine/part-organization",
+      body
+        ? {
+            method: "PUT",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+    const response = await partOrganization(req, env.PHOTOS, admin.user.id);
+    assert.equal(response.status, status);
+    return response.json();
+  };
+  const collection = {
+    name: "Tooling",
+    description: "",
+    id: "cutters",
+    partIds: ["fixture"],
+    ownerId: first.id,
+  };
+  const old = await lists({ ...(await lists()), collections: [collection] });
+  const handoff = await update(env, admin, team, "setOwner", {
+    id: second.id,
+    transferTo: second.id,
+  });
+  assert.ok(!handoff.people.find((p) => p.id === first.id).archived);
+  await lists({ ...old, collections: [] }, 409);
+  const moved = await lists();
+  assert.equal(moved.collections[0].ownerId, second.id);
+  const returned = await lists({ ...moved, collections: [collection] });
+  assert.equal((await lists()).collections[0].ownerId, first.id);
+  const renamed = await lists({
+    ...returned,
+    collections: [{ ...collection, name: "Jigs" }],
+  });
+  assert.deepEqual(await lists(), renamed);
+  assert.equal(renamed.collections[0].ownerId, first.id);
+  const back = await update(env, admin, handoff, "setOwner", {
+    id: first.id,
+    transferTo: first.id,
+  });
+  await update(env, admin, back, "setOwner", {
+    id: second.id,
+    transferTo: second.id,
+  });
+  const final = await lists();
+  assert.equal(final.collections[0].ownerId, second.id);
+  assert.deepEqual(await lists(), final);
 });

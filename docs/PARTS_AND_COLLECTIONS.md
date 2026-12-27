@@ -12,7 +12,7 @@ Existing collections and manual membership edits survive. Old workspace shortcut
 
 ## Find and organize parts
 
-Use the pushpin next to a number to pin a part. Pin a collection separately and select **Pinned** under Collections to see just those lists. Combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Collection ownership follows a transfer of duties in People. It grants no extra access and leaves engineering and manufacturing assignments unchanged.
+Use the pushpin next to a number to pin a part. Pin a collection separately and select **Pinned** under Collections to see just those lists. Combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
 
 Choose **Collections** in **Columns** to see every membership and in **Filters** to show a specific collection, any membership or no membership. Use **Bulk Select → Organize** to add or remove selected parts across lists. Leave a mixed box untouched to preserve its memberships. To remove a whole list, select it and confirm **Delete collection**. This keeps the original parts.
 
