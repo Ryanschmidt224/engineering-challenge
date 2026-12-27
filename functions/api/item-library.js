@@ -427,17 +427,24 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         projectId,
         itemId,
         occurrenceId,
-        ...((sources || partsOnly || parent) && {
+        ...((sources || partsOnly) && {
           parentId: placement.parent_id,
           ...(parent && {
             parentName: parent.name,
-            ...((project.space || !sources) && {
+            ...(project.space && {
               parentPartId: parent.partId,
               parentNumber: parent.part_number,
             }),
           }),
           sortOrder: placement.sort_order,
         }),
+        // Used in needs both IDs to follow the actual branch of a shared
+        // subassembly. Read labels from the directory already in the editor.
+        ...(!sources &&
+          parent && {
+            parentId: placement.parent_id,
+            parentPartId: parent.partId,
+          }),
         quantity,
         // Show what one immediate parent consumes. A historical build
         // quantity at the storage root must never multiply a Parts BOM.
