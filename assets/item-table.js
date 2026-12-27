@@ -121,7 +121,22 @@ function renderRow(row, ctx, columns) {
     const cell = tile ? el("div") : card.insertCell();
     cell.dataset.field = key;
     cells.set(key, cell);
-    if (key === "owner" || key === "mfg") {
+    if (key === "collections") {
+      const text =
+        row.collections === null ? "Unavailable" : row.collections || "None";
+      if (ctx.bulk.active || !ctx.views.available(item))
+        cell.textContent = text;
+      else {
+        const edit = el("button", text, "item-collections");
+        edit.type = "button";
+        edit.setAttribute(
+          "aria-label",
+          "Edit collections for " + ownerPart(item) + " · " + text,
+        );
+        edit.onclick = () => ctx.views.organize([item]);
+        cell.append(edit);
+      }
+    } else if (key === "owner" || key === "mfg") {
       if (canAssignOwner(item) && ctx.people.length) {
         cell.append(ownerControl(item, ctx, key));
       } else {

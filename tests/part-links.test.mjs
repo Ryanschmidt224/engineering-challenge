@@ -21,7 +21,8 @@ test("part links use only the company ID and safe return filters, while placemen
   const direct = new URL(
     partHref(part, {
       details: true,
-      directory: "?q=NR&partId=other&usage=multiple&new=workshop&project=other",
+      directory:
+        "?q=NR&partId=other&usage=multiple&collection=grp1&new=workshop&project=other",
     }),
     "https://example.test",
   );
@@ -30,11 +31,11 @@ test("part links use only the company ID and safe return filters, while placemen
     partId: part.partId,
     from: "parts",
     show: "details",
-    list: "q=NR&usage=multiple",
+    list: "q=NR&usage=multiple&collection=grp1",
   });
   assert.equal(
     directoryHref(direct.searchParams),
-    "/items.html?q=NR&usage=multiple",
+    "/items.html?q=NR&usage=multiple&collection=grp1",
   );
   const placement = placementHref(part);
   assert.equal(

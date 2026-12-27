@@ -1,0 +1,146 @@
+.assembly-config,
+.assembly-editor,
+.assembly-stack,
+.assembly-card,
+.assembly-select {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assembly-editor > fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.assembly-note,
+.assembly-card,
+.assembly-select {
+  padding: var(--space-3);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.assembly-card .assembly-card {
+  background: var(--color-surface);
+}
+.assembly-card legend,
+.assembly-card summary,
+.assembly-note strong {
+  font-weight: 650;
+  color: var(--color-accent);
+}
+.assembly-note {
+  border-inline-start: 3px solid var(--color-accent);
+}
+.assembly-tag {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+  font-size: 0.825rem;
+}
+.assembly-current {
+  max-width: min(32%, 15rem);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.assembly-config :is(p, fieldset, ul),
+.assembly-select p {
+  margin: 0;
+}
+.assembly-config ul {
+  padding-inline-start: var(--space-4);
+}
+.assembly-config .error:empty,
+.assembly-select .error:empty {
+  display: none;
+}
+.assembly-config :is(.ui-actions, .field-row, .field-row > *),
+.assembly-select .ui-actions {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assembly-config .ui-actions,
+.assembly-select .ui-actions,
+.assembly-note.ui-actions,
+[data-section="collections-stock"] .ui-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.assembly-config :is(select, input.field),
+.assembly-select select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+.assembly-config .field-row {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.assembly-config .assembly-line > .field-row:nth-child(2) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.assembly-config details.assembly-card[open] > * + * {
+  margin-block-start: var(--space-3);
+}
+.assembly-config label.checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-height: 2.2rem;
+  cursor: pointer;
+}
+.assembly-config .checkbox input {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  margin: 0;
+}
+.assembly-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.75rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+.assembly-line + .assembly-line {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+.assembly-line > :only-child,
+.assembly-line > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+.assembly-config .assembly-data {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+}
+.assembly-select {
+  margin: var(--space-2) 0;
+  background: var(--color-selected);
+}
+@media (max-width: 640px) {
+  .assembly-line {
+    grid-template-columns: minmax(0, 1fr) 5rem;
+  }
+  .assembly-config label.checkbox {
+    min-height: 2.6rem;
+  }
+  .assembly-config .assembly-card {
+    padding: var(--space-2);
+  }
+  .component-tree-line:has(.assembly-current) {
+    flex-wrap: wrap;
+  }
+  .component-tree-line > .assembly-current {
+    order: 1;
+    max-width: 32%;
+  }
+}

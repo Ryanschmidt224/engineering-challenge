@@ -20,15 +20,18 @@ export function jobDesign(ctx, item, draft) {
   // Only the server can distinguish an operation hold from a part-wide
   // restriction. Keep the previous gate when the response has no breakdown.
   const holds = release?.reviewHolds || [];
-  const blocked = imported
-    ? "Release the restored part before starting production."
-    : pin && managed && !release
-      ? "This project copy has no matching release. Review the original part before starting work."
-      : release?.globalHold || (!holds.length && release?.pendingActions)
-        ? "Complete the change actions due before manufacture on the released part."
-        : release && !release.approved && !holds.length
-          ? "Review the released operations, then refresh this page."
-          : "";
+  const template = !!(item.fields?.assemblyConfig || source?.assemblyConfig);
+  const blocked = template
+    ? "Choose a numbered configuration in Parts to start a work order."
+    : imported
+      ? "Release the restored part before starting production."
+      : pin && managed && !release
+        ? "This project copy has no matching release. Review the original part before starting work."
+        : release?.globalHold || (!holds.length && release?.pendingActions)
+          ? "Complete the change actions due before manufacture on the released part."
+          : release && !release.approved && !holds.length
+            ? "Review the released operations, then refresh this page."
+            : "";
   return {
     partId: source?.partId,
     releaseId: release?.releaseId || "",
@@ -36,6 +39,7 @@ export function jobDesign(ctx, item, draft) {
     draftLevel: item.revision_level,
     plan: managed ? release?.manufacturing : draft,
     original: release ? release.originalPart : item.fields?.variant?.original,
+    template,
     blocked,
     holds,
     allHeld:

@@ -1,3 +1,4 @@
+import { requireConcreteAssembly } from "./assembly-routing.js";
 // Only the owner can request this projection. A quote is a simulation. It
 // must never run the command path which reserves stock and generates drafts.
 import { itemContext, ownedProject, rows, uuid } from "./project-state.js";
@@ -348,6 +349,7 @@ export async function quoteSnapshot(
       }));
     if (item.kind !== "part" || item.is_tool)
       reject("Choose a physical part.", 400);
+    requireConcreteAssembly(item, item.master);
     const link = projectId + "/" + itemId;
     const companyId = state.partAliases?.[link] || ref.partId;
     const unit = occurrence.unit || "pcs";
@@ -422,6 +424,7 @@ export async function quoteSnapshot(
             db,
             `SELECT o.id AS oid,o.quantity,o.unit,i.id,i.name,i.part_number,i.is_assembly,i.kind,i.revision_level,
          json_extract(i.fields,'$.manufacturing') AS route,json_extract(i.fields,'$.supply') AS source,
+         json_type(i.fields,'$.assemblyConfig') AS master,
          s.id AS selection,s.product_id AS productId,k.part_id AS partId,
          EXISTS(SELECT 1 FROM engine_item_links l WHERE l.project_id=i.project_id AND l.item_id=i.id) OR
          EXISTS(SELECT 1 FROM engine_events e WHERE e.project_id=i.project_id AND e.item_id=i.id AND e.type IN ('part_released','part_release_imported')) AS managed

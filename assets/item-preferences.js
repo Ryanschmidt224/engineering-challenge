@@ -9,6 +9,7 @@ const criteria = [
   ["mfg", "Manufacturing owner"],
   ["type", "Type"],
   ["usage", "Assembly"],
+  ["collection", "Collections"],
   ["scope", "Usage"],
   ["stock", "Stock"],
   ["rev", "Latest rev"],

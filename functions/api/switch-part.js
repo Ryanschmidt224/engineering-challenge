@@ -1,3 +1,4 @@
+import { assemblySwitchPlan, editableAncestors } from "./assembly-switch.js";
 import { pinDefinition } from "./release-pins.js";
 import { MAX_PROJECT_PLACEMENTS } from "../../assets/project-tree-model.js";
 import { librarySource, pinComposition } from "./item-library-use.js";
@@ -62,10 +63,15 @@ async function originalDefinition(db, project, item) {
 // A swap, including undo, can only take a placement out of retirement if
 // this exact position replaced it. Ordinary archives and identical parts at
 // other positions must remain untouched. Follow A -> B -> C back to A too.
-function previousPosition(tree, current, itemId) {
+function previousPosition(tree, current, itemId, assembly) {
   const prior = new Map();
   for (const row of tree.placements.values()) {
-    if (!row.removed_at || row.archive_group_id || !row.removed_path) continue;
+    if (
+      !row.removed_at ||
+      !!row.archive_group_id !== assembly ||
+      !row.removed_path
+    )
+      continue;
     const next = JSON.parse(row.removed_path)?.replacedBy;
     if (!next) continue;
     if (!prior.has(next)) prior.set(next, []);
@@ -82,7 +88,7 @@ function previousPosition(tree, current, itemId) {
 
 // Inventory has a separate writer and is installed lazily. Recheck the same
 // open-work guards inside command admission to catch concurrent releases.
-async function workGuards(db, project, position) {
+async function workGuards(db, project, positions) {
   const installed = new Set(
     (
       await rows(
@@ -93,7 +99,10 @@ async function workGuards(db, project, position) {
   );
   const guard = (table, sql) =>
     installed.has(table)
-      ? { sql, values: [project.owner_id, project.id, position.id] }
+      ? {
+          sql,
+          values: [project.owner_id, project.id, JSON.stringify(positions)],
+        }
       : {
           sql: "NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)",
           values: [table],
@@ -102,7 +111,7 @@ async function workGuards(db, project, position) {
     guard(
       "inventory_routes",
       `NOT EXISTS(SELECT 1 FROM inventory_routes WHERE owner_id=? AND kind='batches'
-      AND json_extract(payload,'$.projectId')=? AND json_extract(payload,'$.occurrenceId')=?
+      AND json_extract(payload,'$.projectId')=? AND json_extract(payload,'$.occurrenceId') IN (SELECT value FROM json_each(?))
       AND coalesce(json_extract(payload,'$.completedAt'),'')=''
       AND coalesce(json_extract(payload,'$.cancelledAt'),'')='')`,
     ),
@@ -110,7 +119,7 @@ async function workGuards(db, project, position) {
       "inventory_records",
       `NOT EXISTS(SELECT 1 FROM inventory_records r, json_each(r.payload,'$.lines') l
       WHERE r.owner_id=? AND r.kind='orders' AND json_extract(l.value,'$.projectId')=?
-      AND json_extract(l.value,'$.occurrenceId')=?
+      AND json_extract(l.value,'$.occurrenceId') IN (SELECT value FROM json_each(?))
       AND json_extract(r.payload,'$.status') NOT IN ('received','cancelled')
       AND coalesce(json_extract(l.value,'$.received'),0)<json_extract(l.value,'$.quantity'))`,
     ),
@@ -145,10 +154,25 @@ export async function switchPart(db, input, project, data) {
     : await pinDefinition(db, source.id, sourceItem);
   const localTarget = localId ? to.definitions.get(localId) : target;
   const original = await originalDefinition(db, project, current);
+  const previous =
+    localId && previousPosition(to, old, localId, !!current.is_assembly);
+  const ancestors = await editableAncestors(db, project, to, old);
+  const assembly = current.is_assembly
+    ? assemblySwitchPlan(
+        project,
+        context,
+        old,
+        original,
+        target,
+        localTarget,
+        previous,
+      )
+    : null;
   if (
-    ![current, target, localTarget, original.item].every(part) ||
-    localId === old.item_id ||
-    !related(original.item, target)
+    !assembly &&
+    (![current, target, localTarget, original.item].every(part) ||
+      localId === old.item_id ||
+      !related(original.item, target))
   )
     throw Error(
       "Choose a different configuration or its corresponding original or modified part.",
@@ -174,8 +198,15 @@ export async function switchPart(db, input, project, data) {
     throw new CommandConflict(
       "Finish the active operation before changing this part.",
     );
-  const guards = await workGuards(db, project, old);
-  const previous = localId && previousPosition(to, old, localId);
+  // Retiring a whole branch affects open jobs against the parent and its
+  // inputs. A single set check also keeps wide trees within D1's bind limit.
+  const guards = await workGuards(
+    db,
+    project,
+    assembly
+      ? [...ancestors, ...assembly.retiring.map((row) => row.id)]
+      : [old.id],
+  );
   if (!previous && to.placements.size >= MAX_PROJECT_PLACEMENTS)
     throw Error(
       "This project has reached its placement limit. The position was not changed.",
@@ -194,7 +225,8 @@ export async function switchPart(db, input, project, data) {
     ...originalPath(project, current),
     ancestors: to.path(old).slice(0, -1),
   };
-  function write(w, projectId, [row]) {
+  function write(w, projectId, placed) {
+    const row = placed[0];
     for (const check of guards) w.require(check.sql, ...check.values);
     for (const origin of new Set([original.project, source])) {
       if (origin.id === projectId || (!localId && origin.id === source.id))
@@ -218,51 +250,56 @@ export async function switchPart(db, input, project, data) {
         old.parent_id,
         siblings.map((s) => s.id),
       );
-    w.update(
-      "engine_occurrences",
-      {
-        removed_at: w.createdAt,
-        removed_path: JSON.stringify({ ...path, replacedBy: row.id }),
-      },
-      {
-        project_id: projectId,
-        id: old.id,
-        item_id: current.id,
-        removed_at: null,
-      },
-    );
     const position = {
       ...storedBuild(build),
       parent_id: old.parent_id,
       sort_order: ties ? siblings.indexOf(old) : old.sort_order,
     };
-    if (previous) {
+    let details;
+    if (assembly) details = assembly.write(w, placed, position);
+    else {
       w.update(
         "engine_occurrences",
-        { ...position, removed_at: null, removed_path: null },
+        {
+          removed_at: w.createdAt,
+          removed_path: JSON.stringify({ ...path, replacedBy: row.id }),
+        },
         {
           project_id: projectId,
-          id: previous.id,
-          item_id: localId,
-          removed_at: previous.removed_at,
-          archive_group_id: null,
+          id: old.id,
+          item_id: current.id,
+          removed_at: null,
         },
       );
-    } else {
-      w.insert("engine_occurrences", {
-        project_id: projectId,
-        id: row.id,
-        item_id: row.item_id,
-        ...position,
-      });
+      if (previous) {
+        w.update(
+          "engine_occurrences",
+          { ...position, removed_at: null, removed_path: null },
+          {
+            project_id: projectId,
+            id: previous.id,
+            item_id: localId,
+            removed_at: previous.removed_at,
+            archive_group_id: null,
+          },
+        );
+      } else {
+        w.insert("engine_occurrences", {
+          project_id: projectId,
+          id: row.id,
+          item_id: row.item_id,
+          ...position,
+        });
+      }
     }
     const eventId = addEvent(
       w,
       projectId,
       current.id,
-      "archived",
-      "Replaced part in build",
+      assembly?.type || "archived",
+      assembly?.title || "Replaced part in build",
       {
+        ...details,
         occurrence_id: old.id,
         parent_item_id: to.placements.get(old.parent_id)?.item_id || null,
         path,
@@ -275,9 +312,13 @@ export async function switchPart(db, input, project, data) {
   }
   if (localId)
     return commitProjectCommand(db, input, (w) =>
-      write(w, project.id, [
-        { id: previous?.id || crypto.randomUUID(), item_id: localId },
-      ]),
+      write(
+        w,
+        project.id,
+        assembly?.localRows || [
+          { id: previous?.id || crypto.randomUUID(), item_id: localId },
+        ],
+      ),
     );
   // The new pin, its frozen engineering record, the old archive and the
   // replacement belong to the same atomic project write.
@@ -286,7 +327,9 @@ export async function switchPart(db, input, project, data) {
     input,
     project,
     context,
-    [sourceRow || { id: crypto.randomUUID(), item_id: target.id }],
+    assembly?.sourceRows || [
+      sourceRow || { id: crypto.randomUUID(), item_id: target.id },
+    ],
     { parentId: old.parent_id, build },
     write,
   );

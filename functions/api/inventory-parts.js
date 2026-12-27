@@ -110,6 +110,9 @@ export function guardPartKeys(sync, ownerId, state, snapshot) {
           ref.itemId,
           ref.partId,
           build && !old && !ref.fromParts ? 1 : 0,
+          // A template can be enabled between loading Parts and the stock
+          // write. Recheck the original for both direct and pinned sources.
+          kind === "items" && !old ? 1 : 0,
         ]);
     }
   }
@@ -125,7 +128,9 @@ export function guardPartKeys(sync, ownerId, state, snapshot) {
       AND k.item_id=json_extract(r.value,'$[1]')
       AND k.part_id=json_extract(r.value,'$[2]') AND k.owner_id=?
     LEFT JOIN engine_project_archives a ON a.project_id=k.project_id
-    WHERE json_extract(r.value,'$[3]')=0 OR a.archived_at IS NULL)=?`;
+    JOIN engine_items src ON src.project_id=k.source_project_id AND src.id=k.source_item_id
+    WHERE (json_extract(r.value,'$[3]')=0 OR a.archived_at IS NULL)
+      AND (json_extract(r.value,'$[4]')=0 OR json_type(src.fields,'$.assemblyConfig') IS NULL))=?`;
   sync.values.push(JSON.stringify(refs), ownerId, refs.length);
 }
 

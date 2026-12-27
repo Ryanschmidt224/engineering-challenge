@@ -10,6 +10,22 @@
 
 Existing collections and manual membership edits survive. Old workspace shortcuts are recorded in the receipt data. Their presence never pins every member or turns an entire group into common stock. Shared parts keep one identity across collections. Top-level items stay separate until an engineer defines their physical relationship.
 
+## Find and organize parts
+
+Use the pushpin next to a number to pin a part. Pin a collection separately and select **Pinned** under Collections to see just those lists. Combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Collection ownership follows a transfer of duties in People. It grants no extra access and leaves engineering and manufacturing assignments unchanged.
+
+Choose **Collections** in **Columns** to see every membership and in **Filters** to show a specific collection, any membership or no membership. Use **Bulk Select → Organize** to add or remove selected parts across lists. Leave a mixed box untouched to preserve its memberships. To remove a whole list, select it and confirm **Delete collection**. This keeps the original parts.
+
+Open **Components → Contains** to edit a part’s children. **Used in** shows direct parents with the quantity needed per parent. Expand **Higher assemblies** to follow each path. These are physical relationships. Membership in a collection alone never creates a parent.
+
+## Configure an assembly
+
+1. Start with an untracked, unreleased assembly. For an existing stocked or released design, make a separate template. Under **Components** add the shared parts and all alternatives. Add any manufacturing operations that the different builds may require.
+2. Under **Configurations → Set up configurations**, group alternatives, mark optional extras and block combinations that cannot fit together. Leave shared lines required.
+3. Save a named plan for each design. Choose quantities, nested configurations and manufacturing operations. A plan without a number stays in the editor. Giving a plan its own unique part number publishes a separate build. Check the component revisions, drawing and routing before releasing it. The template itself is a list of choices and cannot serve as finished stock.
+4. For a machine using two different actuator strokes, add two actuator lines. Right-click a position in **Contains** and choose **Select configuration**, or use the configuration button on a phone. Select the short build for one position and the long build for the other. Quantity two on a single line always means two identical configurations.
+5. Track and replenish each numbered build independently. Use **Quote configuration** to quote the specific assembly. For a customer-selected bundle use [sales configurations](INVENTORY.md#sell-a-configurable-assembly-or-kit). When the design needs another combination, copy the configuration and give it another number. Earlier numbered combinations and released work orders keep their components.
+
 ## What moves stock
 
 A collection is a list of references. **Compare with BOM** checks its members against the direct components of one assembly. For example, collect a fixture with the part it helps make. Only add the fixture to the bill of materials if a build actually consumes it. Collecting a bearing, removing a member or deleting the collection leaves its quantity and all release records unchanged.

@@ -1,5 +1,6 @@
 // One atomic D1 command. Every dependent statement checks this *attempt's*
 // admission receipt, never changes() or a receipt from an earlier retry.
+import {checkAssemblyEdits} from "./assembly-integrity.js";
 import {backupColumns} from "./project-backup-schema.js";
 import {PROJECT_ENGINE_SCHEMA_VERSION} from "./project-engine-migrations.js";
 import {openRestoreOperation} from "./project-restore-guards.js";
@@ -39,7 +40,7 @@ export async function commitProjectCommand(db,input,build){
  const previous=await replayProjectCommand(db,input);if(previous)return previous.result;
  const attemptId=crypto.randomUUID(),revision=crypto.randomUUID(),createdAt=new Date().toISOString();
  const gate="EXISTS(SELECT 1 FROM engine_operations WHERE project_id=? AND actor_id=? AND operation_id=? AND attempt_id=?)";
- const gateValues=[projectId,actorId,operationId,attemptId],writes=[],guards=[];
+ const gateValues=[projectId,actorId,operationId,attemptId],writes=[],guards=[],edits=[];
  let projectInserted=false;
  const statement=(sql,values)=>db.prepare(sql).bind(...values);
  const match=where=>{const keys=Object.keys(where);if(!keys.length)throw Error("A guarded write requires an explicit target.");return {sql:keys.map(name=>key(name)+(where[name]===null?" IS NULL":"=?")).join(" AND "),values:keys.filter(name=>where[name]!==null).map(name=>where[name])};};
@@ -51,6 +52,7 @@ export async function commitProjectCommand(db,input,build){
    const scoped=table==="engine_projects"?row.id===projectId&&row.owner_id===actorId:row.project_id===projectId;
    if(!scoped)throw Error("A command cannot write another project's rows.");
    if(table==="engine_projects"){if(expectedRevision!==null||projectInserted||row.revision!==revision)throw Error("Invalid project creation.");projectInserted=true;}
+   if(table==="engine_occurrences"&&row.parent_id)edits.push(row);
    const keys=Object.keys(row).map(key);
    writes.push(statement(`INSERT INTO ${table}(${keys.join(",")}) SELECT ${keys.map(()=>"?").join(",")} WHERE ${gate}`,[...keys.map(name=>row[name]),...gateValues]));
   },
@@ -89,6 +91,9 @@ export async function commitProjectCommand(db,input,build){
   },
   archiveOccurrences(members,{restore,groupId}){
    if(!members.length||members.length>100||members.some(row=>!uuid(row.id)||row.project_id!==projectId))throw Error("Invalid archive placement group.");
+   // An archive moves a branch as a unit. Its internal BOM stays intact.
+   const group=new Set(members.map(m=>m.id));
+   for(const member of members)if(!group.has(member.parent_id))edits.push({id:member.id,removed:true});
    const serialized=JSON.stringify(members.map(row=>({id:row.id,removed_at:row.removed_at,archive_group_id:row.archive_group_id||null,path:row.path})));
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences o JOIN json_each(?) j ON o.id=json_extract(j.value,'$.id') WHERE o.project_id=? AND o.removed_at IS json_extract(j.value,'$.removed_at') AND o.archive_group_id IS json_extract(j.value,'$.archive_group_id'))=?",values:[serialized,projectId,members.length]});
    writes.push(statement(`UPDATE engine_occurrences SET removed_at=?,archive_group_id=?,removed_path=CASE WHEN ? THEN removed_path ELSE (SELECT json_extract(value,'$.path') FROM json_each(?) WHERE json_extract(value,'$.id')=engine_occurrences.id) END WHERE project_id=? AND id IN(SELECT json_extract(value,'$.id') FROM json_each(?)) AND ${gate}`,[restore?null:createdAt,restore?null:groupId,restore?1:0,serialized,projectId,serialized,...gateValues]));
@@ -97,6 +102,7 @@ export async function commitProjectCommand(db,input,build){
    if(!positions.length||new Set(positions.map(row=>row.id)).size!==positions.length||
       positions.some(({id,parentId,sortOrder})=>!uuid(id)||parentId!==null&&!uuid(parentId)||!Number.isSafeInteger(sortOrder)||sortOrder<0))
     throw Error("Use active placements and a valid destination order.");
+   for(const row of positions)edits.push({id:row.id,parent_id:row.parentId});
    const serialized=JSON.stringify(positions);
    guards.push({
     sql:"(SELECT COUNT(*) FROM engine_occurrences o JOIN json_each(?) m ON o.id=json_extract(m.value,'$.id') WHERE o.project_id=? AND o.removed_at IS NULL)=?",
@@ -114,6 +120,7 @@ export async function commitProjectCommand(db,input,build){
    writes.push(statement(`UPDATE engine_occurrences SET sort_order=(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND ${gate}`,[serialized,projectId,parentId,...gateValues]));
   },
   deleteUnusedPlacement(id,itemId,contents){
+   edits.push({id,deleted:true});
    if(!uuid(id)||!uuid(itemId))throw Error("Use exact placement and part IDs.");
    guards.push({sql:"EXISTS(SELECT 1 FROM engine_occurrences WHERE project_id=? AND id=? AND item_id=?)",values:[projectId,id,itemId]});
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND item_id=?)"+(contents?"=1":">1"),values:[projectId,itemId]});
@@ -143,6 +150,7 @@ export async function commitProjectCommand(db,input,build){
    if(!changes.length||new Set(changes.map(row=>row.itemId)).size!==changes.length||
       changes.some(({itemId,from,to})=>!uuid(itemId)||!from||!to||typeof from!=="string"||typeof to!=="string"||to.length>80))
     throw Error("Review the part numbers before applying this change.");
+   for(const {itemId} of changes)edits.push({renumber:itemId});
    const serialized=JSON.stringify(changes.map(({itemId,from,to})=>[itemId,from,to]));
    guards.push({
     sql:`(SELECT COUNT(*) FROM engine_items i JOIN json_each(?) j ON i.id=json_extract(j.value,'$[0]')
@@ -171,12 +179,17 @@ export async function commitProjectCommand(db,input,build){
    if(table==="engine_projects"?(where.id!==projectId||where.owner_id!==actorId):where.project_id!==projectId)throw Error("Unsupported update target.");
    // Identity is immutable. The project header's revision is set centrally.
    if(Object.keys(patch).some(name=>["id","project_id","owner_id","revision"].includes(name)))throw Error("Identity and concurrency tokens cannot be edited.");
+   if(table==="engine_occurrences")edits.push({id:where.id,...patch,removed:patch.removed_at!==undefined});
    const target=match(where),keys=Object.keys(patch).map(key);if(!keys.length)throw Error("An update requires fields.");
    guards.push({sql:`EXISTS(SELECT 1 FROM ${table} WHERE ${target.sql})`,values:target.values});
    writes.push(statement(`UPDATE ${table} SET ${keys.map(name=>name+"=?").join(",")} WHERE ${target.sql} AND ${gate}`,[...keys.map(name=>patch[name]),...target.values,...gateValues]));
   }
  };
  const result=await build(writer);
+ // The switch command validates entire retiring and restored branches and
+ // is allowed to detach an embedded template without losing its original.
+ if(expectedRevision!==null&&!input.payload?.path?.endsWith("/switch-part"))
+  await checkAssemblyEdits(db,projectId,edits);
  if(expectedRevision===null&&!projectInserted)throw Error("Project creation must insert its header.");
  if(!writes.length)throw Error("Do not create receipts for an unchanged save.");
  const response={...result,revision};

@@ -22,7 +22,6 @@ import { createProjectClient } from "./project-client.js";
 import { projectLabel } from "./project-identity.js";
 import { genericPartNameLimit } from "./project-item-model.js";
 import { projectLibraryChoice } from "./project-library-choice.js";
-import { placementEditor } from "./item-placement.js";
 import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
@@ -207,6 +206,11 @@ function render(pageSize = 100) {
     views.visible(items, selected, filters),
     filters,
   );
+  const showMemberships = prefs
+    .columns()
+    .some(([key]) => key === "collections");
+  if (showMemberships)
+    for (const row of visible) row.collections = views.memberships(row.item);
   count.textContent =
     visible.length +
     (visible.length === 1 ? " item" : " items") +
@@ -214,18 +218,24 @@ function render(pageSize = 100) {
   if (selected)
     count.prepend(button("All items", prefs.clear, { small: true }), " ");
   // Include every matching original, even when Show more has not rendered it.
+  // Collections work without the stock ledger. Enabling this column or
+  // filter in Simple Mode should make Organize available on the same rows.
+  const organize =
+    views.ready &&
+    (showMemberships || !document.getElementById("items-collection").hidden);
   const selectable = visible
     .map((row) => row.item)
     .filter((item) =>
-      features.team
+      features.team || organize
         ? canAssignOwner(item)
         : features.inventory &&
           item.tracking &&
           !item.archived &&
           !item.stockIds?.length,
     );
-  bulk.update(selectable, inventory, features);
-  if (!inventory) bulk.toggle.disabled = true;
+  bulk.update(selectable, inventory, features, organize);
+  if (!inventory && (features.inventory || features.team))
+    bulk.toggle.disabled = true;
   create.disabled = bulk.active;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;
@@ -372,14 +382,16 @@ async function load() {
     group.hidden = !!result.partsOnly;
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
-    prefs.setup(items, people, features, params);
     views.refresh({
       partsOnly: !!result.partsOnly,
       items,
       projects,
       inventory: features.inventory,
+      team: features.team,
+      people: inventory ? people : null,
       ...organization,
     });
+    prefs.setup(items, people, features, params);
     setupTable(params);
     for (const control of controls) control.disabled = false;
     render(pageSize);
@@ -447,6 +459,7 @@ cancel.onclick = () => dialog.close();
 dialog.oncancel = (event) => {
   if (submit.disabled) event.preventDefault();
 };
+let editorRequest = 0;
 function edit(
   title,
   label,
@@ -455,6 +468,7 @@ function edit(
   done = (url) => location.assign(url),
   review = null,
 ) {
+  editorRequest++;
   dialog.querySelector("h2").textContent = title;
   submit.textContent = label;
   fields.replaceChildren(...controls);
@@ -655,16 +669,29 @@ function editMembership(item, checked = item.workshopListed) {
   );
 }
 
-function addToProject(item) {
-  success.replaceChildren();
-  placementEditor(item, {
-    items,
-    projects,
-    projectFilter: usage.value,
-    client,
-    edit,
-    onPlaced,
-  });
+async function addToProject(item) {
+  const request = ++editorRequest;
+  const finish = beginActivity(list, "Loading assembly form…");
+  try {
+    // Browsing Parts never needs the placement form. A slow first load
+    // must not replace a newer editor or place a stale directory record.
+    const { placementEditor } = await import("./item-placement.js");
+    if (request !== editorRequest || !items.includes(item) || bulk.active)
+      return;
+    success.replaceChildren();
+    placementEditor(item, {
+      items,
+      projects,
+      projectFilter: usage.value,
+      client,
+      edit,
+      onPlaced,
+    });
+  } catch (problem) {
+    if (request === editorRequest) showError(error, problem);
+  } finally {
+    finish();
+  }
 }
 
 function confirmation(message, ...links) {

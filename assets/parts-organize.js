@@ -1,5 +1,5 @@
 import { organizationKey } from "./part-organization.js";
-import { titleOf, assemblyHref } from "./parts-views.js";
+import { titleOf, assemblyHref, collectionOwnerName } from "./parts-views.js";
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
 
@@ -89,7 +89,7 @@ function chooseMembers({ group, index, data, stockable, finish, add }) {
   }
   search.oninput = () => paint();
   add(
-    group ? "Choose members for " + group.name : "Choose common stock",
+    group ? "Choose members for " + group.name : "Choose common parts",
     note(
       group
         ? "Check to add or uncheck to remove. The original records and bills of materials stay intact."
@@ -102,15 +102,50 @@ function chooseMembers({ group, index, data, stockable, finish, add }) {
   finish(
     "Save selection",
     () => applyMembers(data, group, [...ids]),
-    group ? "Collection updated." : "Common stock updated.",
+    group ? "Collection updated." : "Common parts updated.",
   );
 }
-function editCollection({ kind, group, data, open, add, finish }) {
+function collectionOwner(owners, prior = "", title = "Collection owner") {
+  const label = node("label", title);
+  const field = node("select", "", "ui-control");
+  field.add(new Option("Unassigned", ""));
+  for (const person of owners.values())
+    if (!person.archived) field.add(new Option(person.name, person.id));
+  if (prior && (!owners.has(prior) || owners.get(prior).archived)) {
+    const previous = new Option(collectionOwnerName(owners, prior), prior);
+    previous.disabled = true;
+    field.add(previous);
+  }
+  field.value = prior;
+  label.append(field);
+  return { label, field };
+}
+function editCollection({
+  kind,
+  group,
+  data,
+  open,
+  add,
+  finish,
+  owners,
+  team,
+}) {
   const isNew = kind === "new";
   const name = input("Collection name", group?.name),
     description = input("Description (optional)", group?.description, 220);
   name.required = true;
   add(isNew ? "New collection" : "Edit collection", name, description);
+  const owner = owners && collectionOwner(owners, group?.ownerId);
+  if (owner)
+    add(
+      null,
+      owner.label,
+      note(
+        "This leaves each part’s engineering and manufacturing owners unchanged.",
+      ),
+    );
+  else if (team)
+    add(null, note("People could not load. Reload Parts to change the owner."));
   if (group)
     add(
       null,
@@ -120,11 +155,15 @@ function editCollection({ kind, group, data, open, add, finish }) {
   finish(
     isNew ? "Create collection" : "Save collection",
     () => {
+      // A disabled team or a failed directory read must preserve the link.
+      const ownerId = owner ? owner.field.value : group?.ownerId;
       const record = {
         id,
         name: name.value.trim(),
         description: description.value.trim(),
         partIds: group?.partIds || [],
+        ...(group?.pinned && { pinned: true }),
+        ...(ownerId && { ownerId }),
       };
       if (!record.name) throw Error("Enter a collection name.");
       if (
@@ -148,7 +187,7 @@ function editCollection({ kind, group, data, open, add, finish }) {
   );
 }
 
-function organize({ data, items, stockable, inventory, add, finish }) {
+function organize({ data, items, stockable, inventory, add, finish, owners }) {
   const keys = items.map(organizationKey);
   const draft = structuredClone(data);
   const area = node("div", "", "parts-choices");
@@ -168,7 +207,7 @@ function organize({ data, items, stockable, inventory, add, finish }) {
   toggle("Pinned", draft, "pinned");
   const physical = items.filter(stockable).map(organizationKey);
   if (inventory && physical.length) {
-    toggle("Common stock", draft, "commonStock", physical);
+    toggle("Common parts", draft, "commonStock", physical);
     area.append(
       note(
         (physical.length < keys.length
@@ -187,6 +226,12 @@ function organize({ data, items, stockable, inventory, add, finish }) {
     area,
     create,
   );
+  const owner = owners && collectionOwner(owners, "", "New collection owner");
+  if (owner) {
+    owner.label.hidden = true;
+    create.oninput = () => (owner.label.hidden = !create.value.trim());
+    add(null, owner.label);
+  }
   finish(
     "Save changes",
     () => {
@@ -203,7 +248,13 @@ function organize({ data, items, stockable, inventory, add, finish }) {
             ...draft,
             collections: [
               ...draft.collections,
-              { name, id: crypto.randomUUID(), description: "", partIds: keys },
+              {
+                name,
+                id: crypto.randomUUID(),
+                description: "",
+                partIds: keys,
+                ...(owner?.field.value && { ownerId: owner.field.value }),
+              },
             ],
           }
         : draft;
@@ -331,7 +382,10 @@ export function organizationPanel(options) {
     add(
       "Delete " + group.name + "?",
       note(
-        "Only this collection will be removed. Its parts, stock and assembly records will remain available.",
+        "This collection has " +
+          group.partIds.length +
+          (group.partIds.length === 1 ? " member." : " members.") +
+          " Deleting it keeps all parts, inventory, assemblies and published configurations.",
       ),
     );
     finish(

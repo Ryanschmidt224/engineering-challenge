@@ -1,3 +1,4 @@
+import { requireConcreteAssembly } from "./assembly-routing.js";
 import {
   MAX_SUBTREE,
   MAX_TREE_DEPTH,
@@ -13,9 +14,12 @@ async function targetsFor(db, project, composition) {
     db,
     `WITH components AS (
        SELECT i.id AS localId, COALESCE(l.source_project_id, i.project_id) AS projectId,
-         COALESCE(l.source_item_id, i.id) AS itemId, l.source_revision AS pin
+         COALESCE(l.source_item_id, i.id) AS itemId, l.source_revision AS pin,
+         json_type(src.fields,'$.assemblyConfig') AS master
        FROM engine_items i LEFT JOIN engine_item_links l
          ON i.project_id=l.project_id AND i.id=l.item_id
+       JOIN engine_items src ON src.project_id=COALESCE(l.source_project_id,i.project_id)
+         AND src.id=COALESCE(l.source_item_id,i.id)
        WHERE i.project_id=? AND i.id IN (SELECT value FROM json_each(?))
      ), versions AS (
        SELECT c.*, e.id AS releaseId, json_extract(e.payload,'$.level') AS level,
@@ -47,6 +51,7 @@ export async function freezeComposition(db, project, snapshot) {
     const target = targets.get(row.item.id);
     if (!target)
       throw Error("A component changed. Reload the assembly before releasing.");
+    requireConcreteAssembly(row.item, target.master);
     direct.push(row);
     if (target.releaseId && target.projectId === project.id) {
       replaced.add(row.id);

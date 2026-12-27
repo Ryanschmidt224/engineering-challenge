@@ -1,5 +1,6 @@
 // Names are labels. A rename retains the ID. Replacing a person reassigns
 // only live responsibilities and never moves a login, invite, or signature.
+import { checkCollectionTransfer } from "./collection-owners.js";
 import { commitDirectory } from "./directory-commit.js";
 import { inventoryDuties } from "./inventory-duties.js";
 import { projectDuties } from "./project-duties.js";
@@ -101,6 +102,7 @@ export async function savePersonEdit(env, current, prior, body) {
       entry.transferredAt = new Date().toISOString();
     }
   }
+  await checkCollectionTransfer(env, prior, body);
   if (!db) return saveDirectory(env, current);
   const args = [db, prior.ownerId, from, to || null, prior];
   const plans = await Promise.all([

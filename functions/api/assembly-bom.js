@@ -188,7 +188,19 @@ export async function assemblyForRelease(
   }
   if (!inputs.size)
     fail("Add physical components to the assembly BOM before releasing work.");
-  return { components: [...inputs.values()] };
+  // Freeze only the actual build identity alongside its consumed components.
+  // A later edit to the master's alternatives must not rewrite a traveler.
+  const build = design.item.fields?.assemblyBuild;
+  return {
+    components: [...inputs.values()],
+    ...(build && {
+      build: {
+        masterNumber: build.masterNumber,
+        buildId: build.buildId,
+        name: build.name,
+      },
+    }),
+  };
 }
 
 // The inventory transaction discards the entire candidate if any component

@@ -24,6 +24,7 @@ function filters(search) {
         "rev",
         "scope",
         "category",
+        "collection",
       ].includes(key)
     )
       result.set(key, value);
@@ -39,6 +40,16 @@ export function partHref(row, { details = false, directory } = {}) {
   const returnTo = filters(directory);
   if (returnTo) view.set("list", returnTo);
   return (row.partId ? "/project.html?" : placementHref(row) + "&") + view;
+}
+
+// The numbered assembly already specifies every option. Open the same part
+// from Parts and after the user adds its first finished-stock record.
+export function assemblyQuoteHref({ projectId, itemId }) {
+  const params = new URLSearchParams({
+    quote: "new",
+    assembly: projectId + "/" + itemId,
+  });
+  return "/inventory.html?" + params + "#quotes";
 }
 
 // A work order is an independent record, identified by its own ID. Only

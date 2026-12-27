@@ -717,3 +717,41 @@ test("legacy project owners become stable people without creating credentials or
   assert.equal(settings().defaultOwner, "Buyer");
   assert.equal(renamed.people.find((p) => p.name === "Buyer").id, lead.id);
 });
+
+test("archiving a collection owner requires a handoff and restoring them leaves the new owner in place", async () => {
+  const env = fixture(),
+    admin = await owner(env);
+  const original = await directory(env, admin);
+  const [, from, to] = original.people;
+  const key = "part-organization/" + admin.user.id + ".json";
+  const lists = {
+    pinned: ["example"],
+    commonStock: [],
+    collections: [
+      {
+        name: "Fixture parts",
+        description: "",
+        id: "fixture",
+        ownerId: from.id,
+        partIds: ["example"],
+      },
+    ],
+  };
+  await env.PHOTOS.put(key, JSON.stringify(lists));
+  assert.equal(
+    (await edit(env, admin, original, "archive", { id: from.id })).status,
+    409,
+  );
+  const renamed = await update(env, admin, original, "rename", {
+    id: from.id,
+    name: "Assembly lead",
+  });
+  const archived = await update(env, admin, renamed, "archive", {
+    id: from.id,
+    transferTo: to.id,
+  });
+  // No visit to Parts between the handoff and the restore.
+  await update(env, admin, archived, "restore", { id: from.id });
+  lists.collections[0].ownerId = to.id;
+  assert.deepEqual(await (await env.PHOTOS.get(key)).json(), lists);
+});

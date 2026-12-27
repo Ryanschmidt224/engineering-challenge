@@ -96,14 +96,15 @@ function pinnedSelection(row, projectId, id) {
   return { ...selection, project_id: projectId, id };
 }
 
-export async function pinComposition(
+// Plan pins without committing so that publishing a parent and resolving
+// all of its nested choices is one revision-checked transaction.
+export async function prepareCompositionPins(
   db,
   input,
   project,
   context,
   originals,
-  data,
-  write = writePlacements,
+  pending = new Map(),
 ) {
   const { source, from, to, links } = context;
   const design = await pinDesign(db, source, from, originals);
@@ -183,7 +184,15 @@ export async function pinComposition(
   for (const sourceId of sourceIds) {
     const original = design.definitions.get(sourceId);
     const link = links.get(sourceId);
-    const id = link?.item_id || crypto.randomUUID();
+    // Several nested configurations can bring the same purchased part
+    // into one command. Share the definition while keeping every placement.
+    const origin = inherited.get(sourceId);
+    const identity =
+      (origin?.source_project_id ?? source.id) +
+      "/" +
+      (origin?.source_item_id ?? sourceId);
+    const earlier = pending.get(identity);
+    const id = link?.item_id || earlier?.id || crypto.randomUUID();
     ids.set(sourceId, id);
     const details = pinnedDetails(original);
     const selectedRow = design.select(sourceId, sourceSelections.get(sourceId));
@@ -206,6 +215,19 @@ export async function pinComposition(
         );
       continue;
     }
+    if (earlier) {
+      if (
+        earlier.original.revision_level !== original.revision_level ||
+        canonicalJSON(earlier.details) !== canonicalJSON(details) ||
+        canonicalJSON(earlier.selection) !== canonicalJSON(selection)
+      )
+        throw new CommandConflict(
+          "Review the two versions of " +
+            details.part_number +
+            " before publishing the assembly.",
+        );
+      continue;
+    }
     const key = projectNumberKey(details.part_number);
     if (used.has(key))
       throw new CommandConflict(
@@ -220,9 +242,57 @@ export async function pinComposition(
       original,
       details,
       selection,
-      origin: inherited.get(sourceId),
+      origin,
     });
+    pending.set(identity, pins.at(-1));
   }
+
+  function writePins(w) {
+    w.require(
+      `EXISTS(SELECT 1 FROM engine_projects p WHERE ${ownedProjectFilter} AND p.revision=?)`,
+      source.id,
+      input.actorId,
+      source.revision,
+    );
+
+    for (const { id, original, details, selection, origin } of pins) {
+      w.insert("engine_items", {
+        id,
+        project_id: project.id,
+        ...storedItem(details),
+        revision_level: original.revision_level,
+        created_at: w.createdAt,
+      });
+      w.insert("engine_item_links", {
+        project_id: project.id,
+        item_id: id,
+        source_project_id: origin?.source_project_id ?? source.id,
+        source_item_id: origin?.source_item_id ?? original.id,
+        source_revision: original.revision_level,
+      });
+      if (selection)
+        w.insert("engine_selections", {
+          ...selection,
+          snapshot: JSON.stringify(selection.snapshot),
+          requirements: JSON.stringify(selection.requirements),
+        });
+    }
+  }
+  return { originals, ids, selected, pins, configurations, writePins };
+}
+
+export async function pinComposition(
+  db,
+  input,
+  project,
+  context,
+  components,
+  data,
+  write = writePlacements,
+) {
+  const { to } = context;
+  const { originals, ids, selected, pins, configurations, writePins } =
+    await prepareCompositionPins(db, input, project, context, components);
   const promote = await prepareComponentParent(db, to, project, data);
   const rows = placementsForBuild(to, originals, data, ids);
   const tree = projectTree(
@@ -255,35 +325,8 @@ export async function pinComposition(
     { cache },
   );
   return commitProjectCommand(db, input, (w) => {
-    w.require(
-      `EXISTS(SELECT 1 FROM engine_projects p WHERE ${ownedProjectFilter} AND p.revision=?)`,
-      source.id,
-      input.actorId,
-      source.revision,
-    );
     promote?.(w);
-    for (const { id, original, details, selection, origin } of pins) {
-      w.insert("engine_items", {
-        id,
-        project_id: project.id,
-        ...storedItem(details),
-        revision_level: original.revision_level,
-        created_at: w.createdAt,
-      });
-      w.insert("engine_item_links", {
-        project_id: project.id,
-        item_id: id,
-        source_project_id: origin?.source_project_id ?? source.id,
-        source_item_id: origin?.source_item_id ?? original.id,
-        source_revision: original.revision_level,
-      });
-      if (selection)
-        w.insert("engine_selections", {
-          ...selection,
-          snapshot: JSON.stringify(selection.snapshot),
-          requirements: JSON.stringify(selection.requirements),
-        });
-    }
+    writePins(w);
     const result = write(w, project.id, rows);
     configuration.write(w);
     return { ...result, configurationId: configuration.id };

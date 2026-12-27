@@ -23,8 +23,11 @@ const topics = [
     steps: [
       "In Parts, select New collection. Give it a name, then choose Add parts. Check the records you want and select Save selection. A part can belong to several collections.",
       "For example, collect a slip ring, its bearing, the assembly fixture and test software. A technician can find all four together even though the fixture and software stay in the shop.",
+      "Choose an optional Owner from People when creating a collection or under Edit collection. Use the owner filter to find their collections or choose Unassigned. The parts keep their own engineering and manufacturing owners.",
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
-      "For a personal shortcut, select the star beside a part number and find it in Pinned. Removing a collection preserves its parts.",
+      "Use the pushpin next to a part number to find it under Pinned. A pushpin next to a collection keeps that list handy. Under Collections, select Pinned or type part of the collection name to narrow the list.",
+      "Enable Collections in Columns to see memberships. Enable Collections in Filters to find one collection, any collection or parts without a collection. Select rows with Bulk Select, then choose Organize to add or remove memberships. A mixed box stays unchanged until you click it.",
+      "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
     ],
     links: [
       ["Open parts", "/items.html"],
@@ -44,6 +47,19 @@ const topics = [
       ["View assemblies", "/items.html?category=assemblies"],
       ["Open individual parts", "/items.html?category=individual"],
     ],
+  },
+  {
+    title: "Choose a configuration for each position",
+    brief: "Use the same actuator twice with a different stroke on each axis.",
+    steps: [
+      "Create a template in Parts. Use an assembly that has no inventory or released revisions. Add the shared housing and each rail option under Components. Set up manufacturing operations if the steps differ by rail.",
+      "Open Configurations → Set up configurations. Add a group named Stroke and choose one rail per build. Leave shared components required. Use optional extras for accessories and block pairs that cannot fit together.",
+      "Save the 100 mm and 250 mm designs as named configurations. Choose component quantities, any nested builds and the operations for each. A plan can stay unnumbered while you work. Assign a unique number to publish a build that can be placed, tracked, made or quoted.",
+      "In the parent, add the actuator twice as two separate lines. Under Components → Contains, right-click the first position and choose Select configuration. Choose the 100 mm build. On the second position, use the configuration button and choose 250 mm. Each line keeps its own quantity. A single line with quantity two uses one configuration for both.",
+      "Open a rail and select Used in to see each direct parent and the quantity per assembly. Expand Higher assemblies to follow its actual path. A template lists alternatives. Only the selected components in a numbered build are required to make it.",
+      "Check the numbered build before release. Review its drawing, operation setup and component revisions. To change the combination later, copy the configuration and give the new design its own number. Released work orders retain their original components.",
+    ],
+    links: [["Find an assembly", "/items.html?category=assemblies"]],
   },
   {
     title: "Sell a configurable assembly or kit",

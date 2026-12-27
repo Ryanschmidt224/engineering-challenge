@@ -1,3 +1,4 @@
+import { requireConcreteAssembly } from "./assembly-routing.js";
 import { partStoreSQL, partsOnlySQL } from "./part-storage.js";
 import { productionRef } from "./inventory-parts.js";
 import { projectNumber } from "../../assets/project-identity.js";
@@ -72,10 +73,12 @@ const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit
 SELECT i.name,i.part_number,n.project_number,s.family_id,s.product_id,
   CASE WHEN ${partsOnlySQL("k.owner_id")} AND a.detached=0 THEN 1 ELSE SUM(a.quantity) END AS quantity,
   k.part_id, a2.archived_at, a.detached,
+  json_type(src.fields,'$.assemblyConfig') AS master,
   ${partStoreSQL("i.project_id", "k.owner_id")} AS standalone
 FROM sources a JOIN engine_items i ON i.project_id=a.project_id AND i.id=a.item_id
 JOIN engine_project_numbers n ON n.project_id=i.project_id
 JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id
+JOIN engine_items src ON src.project_id=k.source_project_id AND src.id=k.source_item_id
 LEFT JOIN engine_project_archives a2 ON a2.project_id=i.project_id
 LEFT JOIN engine_selections s ON s.project_id=i.project_id AND s.id=i.id
 WHERE i.kind='part' AND i.id=? AND a.unit=?
@@ -196,6 +199,7 @@ export async function inventorySource(
     if (!active) unavailable();
   }
 
+  if (item) requireConcreteAssembly(item, item.master);
   return {
     sku: product
       ? product.mpn || ""

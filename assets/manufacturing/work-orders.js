@@ -132,7 +132,7 @@ export function workOrderSection({
     buildOne,
     creating = false,
     converted = false;
-  if (jobs && !archivedPlacement) {
+  if (jobs && !archivedPlacement && !design.template) {
     const create = node("button", "Create work order", "ui-button");
     create.type = "button";
     ctx.pageActions.append(create);
@@ -853,7 +853,8 @@ export function workOrderSection({
         return;
       }
       const named = canOrder();
-      releaseButton.hidden = archivedPlacement || (production && !named);
+      releaseButton.hidden =
+        design.template || archivedPlacement || (production && !named);
       releaseButton.disabled = !!design.blocked || design.allHeld || !ready();
       if (heldButton) heldButton.disabled = !ready();
       if (buildOne) buildOne.disabled = !ready() || !named || editing;

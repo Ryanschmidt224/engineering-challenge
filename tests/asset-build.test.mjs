@@ -90,7 +90,10 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   const scripts = project.filter((name) => name.endsWith(".js"));
   const editor = scripts.find((name) => name.includes("project-views-"));
   const directory = scripts.find((name) => name.endsWith("project-page.js"));
-  assert.ok(editor && directory);
+  const assembly = scripts.find((name) =>
+    name.includes("assembly-config-editor-"),
+  );
+  assert.ok(editor && directory && assembly);
   checkTransfer(
     "Project with editor",
     projectShell + (await compressed("static/project/" + editor)),
@@ -98,13 +101,20 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   );
   const shell = await readFile(join(out, "project.html"), "utf8");
   assert.ok(!shell.includes("project-views-"));
+  // Only opening the group and build editor should download its model.
+  assert.ok(!shell.includes("assembly-config-editor-"));
+  assert.ok(
+    (await readFile(join(out, "static/project", editor), "utf8")).includes(
+      assembly.split("/").pop(),
+    ),
+  );
   let initialBytes = 0;
   for (const script of scripts) {
-    if (script === editor) continue;
+    if (script === editor || script === assembly) continue;
     assert.ok(shell.includes(script), "preload shared imports " + script);
     initialBytes += (await stat(join(out, "static/project", script))).size;
   }
-  assert.ok(scripts.length <= 6);
+  assert.ok(scripts.filter((s) => s !== assembly).length <= 6);
   assert.ok(
     initialBytes < 160 * 1024,
     "keep the editor out of the project list",

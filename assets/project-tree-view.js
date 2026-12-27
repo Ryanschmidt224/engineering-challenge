@@ -19,6 +19,7 @@ import {
   placementEditor,
 } from "./project-editors.js";
 import { partHistoryPrompt } from "./project-part-history.js";
+import { assemblyOptions, selectionAction } from "./assembly-choices.js";
 import { contextMenu } from "./context-menu.js";
 const nameOrder = new Intl.Collator(undefined, {
   sensitivity: "base",
@@ -580,11 +581,16 @@ export function renderProjectTree(
         label: item.is_assembly ? "Delete subassembly" : "Delete part",
         placement: true,
       });
+      const options = assemblyOptions(state, tree, item, occurrence);
       const menu = (event) =>
         contextMenu(more, event, [
+          ...(options
+            ? [selectionAction(ctx, item, occurrence, options, line, more)]
+            : []),
           ...(item.kind === "part" &&
           !item.is_tool &&
           !item.fields?.variant &&
+          !item.fields?.assemblyBuild &&
           !state.selections?.some((selection) => selection.id === item.id) &&
           !state.libraryLinks?.some((link) => link.item_id === item.id)
             ? [componentAction(occurrence.id)]

@@ -1,4 +1,6 @@
+import { componentPanel, componentUses } from "./component-uses.js";
 import { addComponent } from "./project-library-picker.js";
+import { configurationSection, buildSummary } from "./assembly-section.js";
 import { componentTree } from "./component-tree.js";
 import {
   loadOrganization,
@@ -7,21 +9,21 @@ import {
 } from "./part-organization.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { node } from "./workshop-ui.js";
-import { button } from "./ui.js";
+import { button, section } from "./ui.js";
 import { readControl } from "./part-page-mode.js";
 
 function membership(item) {
-  const panel = node("details", "", "ui-section");
-  const summary = node("summary", "Collections & stock");
-  panel.append(summary);
+  const { root: panel, body: area } = section({
+    title: "Collections & stock",
+    role: "collections-stock",
+  });
+  area.classList.add("project-stack");
   let busy = false,
     done = false;
   panel.ontoggle = async () => {
     if (!panel.open || done || busy) return;
     busy = true;
-    const area = node("div", "", "project-stack");
-    area.append(node("span", "Loading…", "muted"));
-    panel.replaceChildren(summary, area);
+    area.replaceChildren(node("span", "Loading…", "muted"));
     try {
       const data = await loadOrganization(),
         key = organizationKey(item);
@@ -76,7 +78,9 @@ function membership(item) {
       };
       const directory = node("a", "Manage collections");
       directory.href = "/items.html";
-      area.append(save, directory, status);
+      const actions = node("div", "", "ui-actions");
+      actions.append(save, directory, status);
+      area.append(actions);
       done = true;
     } catch (error) {
       area.replaceChildren(node("p", error.message, "error"));
@@ -99,6 +103,7 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
     occ.removed_at != null
   )
     return;
+  const groups = componentUses(state.libraryItems, source);
   const parent =
     item.kind === "part" &&
     !item.is_tool &&
@@ -119,27 +124,39 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
         { small: true },
       ),
     );
-    actions.append(
-      add,
-      node(
-        "span",
-        kids.length
-          ? kids.length + " component lines per assembly"
-          : "Add the first component to make this part an assembly. Its number stays the same.",
-        "muted",
-      ),
-    );
-    container.append(actions);
-    if (kids.length) container.append(componentTree(ctx, item, occ));
-    const uses = source.uses.filter((u) => u.occurrenceId !== occ.id);
-    if (uses.length)
-      container.append(
+    if (item.fields.assemblyBuild) container.append(buildSummary(ctx, item));
+    else
+      actions.append(
+        add,
         node(
-          "small",
-          "Shared part. Review Where used before changing the draft. Existing releases keep their saved components.",
+          "span",
+          kids.length
+            ? kids.length + " component lines per assembly"
+            : "Add the first component to make this part an assembly. Its number stays the same.",
           "muted",
         ),
       );
-  }
+    container.append(actions);
+    if (item.fields.assemblyConfig)
+      container.append(
+        node(
+          "p",
+          "Configuration template · The tree shows all alternatives. Build or stock a numbered configuration.",
+          "assembly-note",
+        ),
+      );
+    if (kids.length || groups.length)
+      container.append(componentTree(ctx, item, occ, source, groups));
+    if (
+      !item.fields.assemblyBuild &&
+      (item.fields.assemblyConfig ||
+        kids.some((k) => {
+          const child = state.items.find((i) => i.id === k.item_id);
+          return child?.kind === "part" && !child.is_tool;
+        }))
+    )
+      container.append(configurationSection(ctx, item, occ));
+  } else if (groups.length)
+    container.append(componentPanel(source, groups, 0).root);
   container.append(membership(source));
 }

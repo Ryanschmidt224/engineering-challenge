@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { engineFixture, engineOrigin } from "./helpers/project-engine.mjs";
 import { destination, ok } from "./helpers/project-destination.mjs";
 import { partOrganization } from "../functions/api/part-organization.js";
+import {
+  loadDirectory,
+  saveDirectory,
+} from "../functions/api/team-directory.js";
 import { libraryDirectory } from "../functions/api/item-library.js";
 import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
 import { initializeWorkshop } from "../functions/api/workshop-db.js";
@@ -42,12 +46,22 @@ test("part organization isolates owners, rejects stale and malformed saves and n
       {
         id: "testing",
         name: "Testing",
+        pinned: true,
         description: "",
         partIds: ["catalog:abc"],
       },
     ],
   });
   await owner(data, 409);
+  await owner(
+    {
+      ...saved,
+      collections: [{ ...saved.collections[0], pinned: "yes" }],
+    },
+    400,
+  );
+  assert.equal((await owner()).collections[0].pinned, true);
+  assert.deepEqual((await owner()).pinned, []);
   await other(saved, 409);
   assert.deepEqual((await other()).commonStock, []);
   await owner(
@@ -190,4 +204,98 @@ test("a standalone parent can include an existing workspace child and be reused 
         l.source_item_id === old.itemId && l.source_project_id === f.projectId,
     ),
   );
+});
+
+test("collection owners are scoped to active People and missing owners can be retained or cleared", async () => {
+  const env = { PHOTOS: new TestR2() };
+  const org = client(env.PHOTOS, "owner");
+  const directory = await loadDirectory(env, "owner");
+  const [first, second] = directory.data.people;
+  const foreign = (await loadDirectory(env, "other")).data.people[0];
+  const base = await org();
+  const collection = {
+    name: "Tooling",
+    description: "",
+    id: "tooling",
+    partIds: ["part-1"],
+  };
+  for (const ownerId of [
+    "",
+    null,
+    first.name,
+    foreign.id,
+    crypto.randomUUID(),
+  ]) {
+    await org({ ...base, collections: [{ ...collection, ownerId }] }, 400);
+  }
+  const linked = await org({
+    ...base,
+    collections: [{ ...collection, ownerId: first.id }],
+  });
+  assert.deepEqual(linked.collections, [{ ...collection, ownerId: first.id }]);
+  first.archived = true;
+  await saveDirectory(env, directory);
+  const pinned = await org({
+    ...linked,
+    collections: [{ ...linked.collections[0], pinned: true }],
+  });
+  assert.equal(pinned.collections[0].ownerId, first.id);
+  const clone = {
+    ...collection,
+    id: "second",
+    name: "Extra",
+    ownerId: first.id,
+  };
+  await org({ ...pinned, collections: [...pinned.collections, clone] }, 400);
+  const fresh = await loadDirectory(env, "owner");
+  fresh.data.people = fresh.data.people.filter((p) => p.id !== first.id);
+  await saveDirectory(env, fresh);
+  const renamed = await org({
+    ...pinned,
+    collections: [{ ...pinned.collections[0], name: "Fixtures" }],
+  });
+  assert.equal(renamed.collections[0].ownerId, first.id);
+  const cleared = await org({ ...renamed, collections: [collection] });
+  assert.deepEqual((await org()).collections, [collection]);
+  await org({
+    ...cleared,
+    collections: [{ ...collection, ownerId: second.id }],
+  });
+  await org(renamed, 409);
+});
+
+test("a committed People handoff invalidates an old collection draft and persists once", async () => {
+  const env = { PHOTOS: new TestR2() };
+  const org = client(env.PHOTOS, "owner");
+  const directory = await loadDirectory(env, "owner");
+  const [first, second, third] = directory.data.people;
+  const draft = await org({
+    ...(await org()),
+    collections: [
+      {
+        name: "Final inspection",
+        description: "",
+        partIds: ["part-1"],
+        ownerId: first.id,
+        id: "qa",
+      },
+    ],
+  });
+  first.archived = true;
+  first.transferredTo = second.id;
+  second.archived = true;
+  second.transferredTo = third.id;
+  await saveDirectory(env, directory);
+  await org({ ...draft, pinned: ["part-1"] }, 409);
+  await org({ ...draft, collections: [] }, 409);
+  const cleared = structuredClone(draft);
+  delete cleared.collections[0].ownerId;
+  await org(cleared, 409);
+  const current = await org();
+  assert.notEqual(current.revision, draft.revision);
+  assert.deepEqual(current.collections, [
+    { ...draft.collections[0], ownerId: third.id },
+  ]);
+  assert.deepEqual(await org(), current);
+  await org(draft, 409);
 });

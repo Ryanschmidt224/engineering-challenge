@@ -63,7 +63,7 @@ export function stockClassification(item, state) {
       organization = await loadOrganization();
       toggle.checked = organization.commonStock.includes(key);
       note.textContent =
-        "Shown in Parts → Common stock when checked. Edit item controls replenishment.";
+        "Shown in Parts → Common parts when checked. Edit item controls replenishment.";
       toggle.disabled = false;
     } catch (error) {
       failure(error);

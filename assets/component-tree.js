@@ -1,28 +1,21 @@
 import { node, field } from "./workshop-ui.js";
-import { button, section } from "./ui.js";
+import { componentPanel } from "./component-uses.js";
+import { button } from "./ui.js";
 import { partHref } from "./part-links.js";
 import { readControl } from "./part-page-mode.js";
 import { partLabel, revisionLetter } from "./project-presentation.js";
 import { positionPicker, buildFor } from "./project-editors.js";
+import { addChoiceControl } from "./assembly-choices.js";
 import { componentScope } from "./component-tree-model.js";
 
 // Work with the same occurrence IDs as the full feature tree. Only the
 // visible branch is editable here. The quantity on each line is per parent.
-export function componentTree(ctx, item, occ) {
+export function componentTree(ctx, item, occ, source, groups) {
   const state = ctx.client.state;
   const scope = componentScope(state, occ.id);
   const root = scope.entries.get(occ.id);
-  const panel = section({
-    title: "Components",
-    role: "components",
-    count: root.children.length,
-    countLabel: ["line", "lines"],
-    open: !!root.children.length,
-  });
-  if (!root.children.length) {
-    panel.body.append(node("p", "No components in this part.", "muted"));
-    return panel.root;
-  }
+  const panel = componentPanel(source, groups, root.children.length);
+  if (!root.children.length) return panel.root;
   const nav = node("nav", "", "component-tree");
   nav.setAttribute("aria-label", "Feature tree");
   panel.body.append(nav);
@@ -361,6 +354,7 @@ export function componentTree(ctx, item, occ) {
       line.append(toggle);
     } else line.append(node("span"));
     line.append(label);
+    if (entry !== root) addChoiceControl(ctx, scope, entry, line);
     if (pin) {
       const rev = revisionLetter(pin.release?.level || item.revision_level);
       line.append(node("small", rev ? "Rev " + rev : "Linked", "muted"));

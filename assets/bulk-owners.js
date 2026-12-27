@@ -232,14 +232,26 @@ export function createBulkOwners({
     edit();
   };
   role.onchange = person.onchange = edit;
-  function update(items, state, features = featureVisibility()) {
+  function update(
+    items,
+    state,
+    features = featureVisibility(),
+    organizeCollections = false,
+  ) {
     if (saving && active) return;
     visibility = features;
     toggle.hidden =
-      !visibility.team && !(trackingReview && visibility.inventory);
+      !visibility.team &&
+      !(trackingReview && visibility.inventory) &&
+      !organizeCollections &&
+      !active;
     bar.setAttribute(
       "aria-label",
-      visibility.team ? "Bulk edit owners" : "Bulk inventory",
+      visibility.team
+        ? "Bulk edit owners"
+        : visibility.inventory
+          ? "Bulk inventory"
+          : "Bulk collections",
     );
     filtered.clear();
     controls.clear();

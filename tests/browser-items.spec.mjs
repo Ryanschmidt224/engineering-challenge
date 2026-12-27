@@ -1951,18 +1951,18 @@ test("Pins and common stock are independent of inventory and survive bulk collec
     "indeterminate",
     true,
   );
-  await editor.getByLabel("Common stock").check();
+  await editor.getByLabel("Common parts").check();
   await editor.getByLabel("New collection (optional)").fill("Spares");
   await button(editor, "Save changes").click();
   await expect(page.locator("#items-success")).toContainText("Saved pins");
-  await button(browser, "Common stock").click();
+  await button(browser, "Common parts").click();
   await expect(rows).toHaveCount(2);
   await chooseDestination(
     page,
     rows.filter({ hasText: "Bushing" }),
     "Organize",
   );
-  await editor.getByLabel("Common stock").uncheck();
+  await editor.getByLabel("Common parts").uncheck();
   await button(editor, "Save changes").click();
   await expect(rows).toHaveCount(1);
   await page.reload();
