@@ -46,6 +46,19 @@ const topics = [
     ],
   },
   {
+    title: "Sell a configurable assembly or kit",
+    brief:
+      "A sales number identifies the offer. Each quote records the exact selection.",
+    steps: [
+      "Track each eligible numbered part or assembly in Inventory in pieces (pcs). Put alternatives in collections such as Machines and Computers. The list itself makes no claim on stock.",
+      "Go to Orders → Quotes → Configurations → New configuration. Enter the sales number, base price and final workdays per batch. Choose Assembly for integration and test or Kit for packing and inspection.",
+      "Choose one alternative per group, include required parts or offer optional extras. Set component quantities, price adjustments and blocked combinations. Save the configuration. Adding parts to a collection later does not automatically offer them for sale.",
+      "Choose Configure. Check the build summary, priority and expandable lead time tree. Save a named combination to reuse its choices with current prices. Add each build as a separate quote line and review Customer preview.",
+      "After approval, confirm the customer order to reserve the selected parts. Ship complete systems from the order. Each shipment deducts the selected components and bills the agreed system price.",
+    ],
+    links: [["Open configurations", "/inventory.html?setup=all#quotes"]],
+  },
+  {
     title: "Find Workshop records in the catalog",
     brief:
       "Use the catalog to compare specifications and identify an exact part.",

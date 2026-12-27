@@ -1,11 +1,15 @@
-import { customerCoverage } from "../../assets/order-schedule.js";
+import {
+  customerCoverage,
+  orderStockLines,
+} from "../../assets/order-schedule.js";
+import { finalOperation } from "../../assets/configured-sale.js";
 import { units, scale } from "../../assets/work-order-stock.js";
 
 const outstanding = (order, totals) =>
   units(order.quantity) -
   units(order.fulfilled) -
   units(order.cancelled) -
-  units(totals.allocations.get(order.id));
+  units(totals.allocations.get(order.allocationKey ?? order.id));
 
 // Separate existing commitments from additional demand. A quote is allowed
 // to see only uncommitted supply. The customer here already owns a place in
@@ -16,22 +20,57 @@ export function progressDemand(state, totals, orderId) {
   );
   if (!order)
     throw Object.assign(Error("Customer order unavailable."), { status: 404 });
-  const reserved = totals.allocations.get(order.id) || 0;
-  const gap = Math.max(0, outstanding(order, totals));
   const coverage = customerCoverage(state, totals.allocations);
-  const work = new Map(),
-    claimed = new Map();
-  let uncovered = gap;
-  for (const job of [...state.workOrders, ...state.plannedOrders]) {
-    if (job.stockId !== order.stockId) continue;
-    for (const claim of coverage.get(job.id) || []) {
-      const id = claim.customerOrderId;
-      claimed.set(id, (claimed.get(id) || 0) + units(claim.quantity));
-      if (id === order.id) {
-        work.set(job, claim.quantity);
-        uncovered -= units(claim.quantity);
+  const sales = state.customerOrders.flatMap(orderStockLines);
+  const jobs = [...state.workOrders, ...state.plannedOrders];
+  // A configured sale has one promise and several independent stock queues.
+  // Share the coverage pass across queues, including a plan's held materials.
+  function forStock(order) {
+    const reserved =
+      totals.allocations.get(order.allocationKey ?? order.id) || 0;
+    const gap = Math.max(0, outstanding(order, totals));
+    const work = new Map(),
+      claimed = new Map();
+    let uncovered = gap;
+    for (const job of jobs) {
+      if (job.stockId !== order.stockId) continue;
+      for (const claim of coverage.get(job.id) || []) {
+        const id = claim.customerOrderId;
+        claimed.set(id, (claimed.get(id) || 0) + units(claim.quantity));
+        if (id === order.id) {
+          work.set(job, claim.quantity);
+          uncovered -= units(claim.quantity);
+        }
       }
     }
+    let prior = 0;
+    for (const sale of sales) {
+      if (
+        sale.serviceOnly ||
+        sale.stockId !== order.stockId ||
+        sale.sequence >= order.sequence
+      )
+        continue;
+      prior += Math.max(
+        0,
+        outstanding(sale, totals) - (claimed.get(sale.id) || 0),
+      );
+    }
+    return {
+      order,
+      reserved,
+      gap: gap / scale,
+      work,
+      uncovered: uncovered / scale,
+      prior: prior / scale,
+    };
+  }
+  const demand = forStock(order);
+  const work = demand.work;
+  if (order.configuration) {
+    demand.parts = orderStockLines(order).map(forStock);
+    for (const part of demand.parts)
+      for (const [job, amount] of part.work) work.set(job, amount);
   }
   const own = new Set([...work.keys()].map((job) => job.id));
   const planClaims = new Map();
@@ -43,28 +82,7 @@ export function progressDemand(state, totals, orderId) {
       planClaims.set(stockId, account);
     }
   }
-  let prior = 0;
-  for (const sale of state.customerOrders) {
-    if (
-      sale.serviceOnly ||
-      sale.stockId !== order.stockId ||
-      sale.sequence >= order.sequence
-    )
-      continue;
-    prior += Math.max(
-      0,
-      outstanding(sale, totals) - (claimed.get(sale.id) || 0),
-    );
-  }
-  return {
-    order,
-    reserved,
-    gap: gap / scale,
-    planClaims,
-    work,
-    uncovered: uncovered / scale,
-    prior: prior / scale,
-  };
+  return { ...demand, planClaims };
 }
 
 // Purchase receipts serve older unfilled orders first. Cutting the receipt
@@ -85,8 +103,14 @@ function incoming(receipts, prior) {
   return result;
 }
 
-export async function progressSnapshot(demand, stock, describe, revision) {
-  const { order, reserved, gap, work, uncovered, prior } = demand;
+export async function progressSnapshot(
+  demand,
+  stock,
+  describe,
+  revision,
+  stockById,
+) {
+  const { order, reserved, gap } = demand;
   // One synthetic parent lets the estimator aggregate shared inputs across
   // open batches and the remainder before applying minimums and pack sizes.
   // Its zero-time join represents all finished pieces being ready together.
@@ -102,6 +126,37 @@ export async function progressSnapshot(demand, stock, describe, revision) {
     children: [],
     operations: [{ timing: { standard: 0, p1: 0, p2: 0, filler: 0 } }],
   };
+  if (order.configuration) {
+    const open = order.quantity - order.cancelled - order.fulfilled;
+    // Reuse the offer's frozen final operation. Shipments reduce the number
+    // of batches still to integrate without changing the customer's price.
+    tree.operations = [finalOperation(order.configuration, open)];
+    for (const component of demand.parts) {
+      const { order: line, reserved: held } = component;
+      const item = stockById(line.stockId);
+      if (!item)
+        throw Object.assign(
+          Error("Restore the configured stock item to view progress."),
+          { status: 409 },
+        );
+      if (held)
+        tree.children.push({
+          per: held,
+          item: {
+            key: "reserved-" + line.allocationKey,
+            sku: line.sku,
+            name: line.description,
+            unit: line.unit,
+            stockId: item.id,
+            available: held,
+            held: true,
+            children: [],
+          },
+        });
+      await includeShortage(tree, component, item, describe);
+    }
+    return { tree, revision };
+  }
   if (order.serviceOnly) {
     // Standalone work has a quoted duration but no stock or routing. Show
     // one operation for the open service balance without a fake material.
@@ -127,6 +182,16 @@ export async function progressSnapshot(demand, stock, describe, revision) {
       });
     return { tree, revision };
   }
+  await includeShortage(tree, demand, stock, describe);
+  return { tree, revision };
+}
+
+async function includeShortage(
+  tree,
+  { work, uncovered, prior },
+  stock,
+  describe,
+) {
   for (const [job, covered] of work) {
     const data = await describe(job, stock, [], undefined, job);
     // A five-piece lot supplying one piece still runs for five. Its own
@@ -178,5 +243,4 @@ export async function progressSnapshot(demand, stock, describe, revision) {
     };
     tree.children.push({ item, per: uncovered });
   }
-  return { tree, revision };
 }

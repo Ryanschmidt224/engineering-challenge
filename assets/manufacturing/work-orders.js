@@ -1,3 +1,4 @@
+import { usesStock } from "../order-schedule.js";
 import { scheduleFields } from "./schedule-fields.js";
 import { orderPath } from "../work-tabs.js";
 import {
@@ -428,7 +429,7 @@ export function workOrderSection({
       priority: salePlan?.order.priority || design.plan.priority,
       ...(salePlan && { targetDate: salePlan.needBy }),
       ...(salePlan &&
-        salePlan.order.stockId === stock?.id && {
+        usesStock(salePlan.order, stock?.id) && {
           buildReason: "customer",
           customerOrderId: salePlan.order.id,
         }),

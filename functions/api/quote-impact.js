@@ -1,4 +1,5 @@
 import { rows } from "./project-state.js";
+import { orderStockLines } from "../../assets/order-schedule.js";
 import { closed } from "../../assets/work-order-stock.js";
 
 // An assembly placement tells us where a part is used. Only the actual
@@ -67,6 +68,7 @@ export async function quoteImpacts(db, owner, state, tree, subject) {
     }
   } while (added);
   const orders = state.customerOrders
+    .flatMap(orderStockLines)
     .filter(
       (o) => stocks.has(o.stockId) && o.quantity > o.fulfilled + o.cancelled,
     )

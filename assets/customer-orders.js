@@ -1,6 +1,6 @@
 import { orderProgress } from "./order-progress.js";
 import { appendSale } from "./sales-invoices.js";
-import { customerCoverage } from "./order-schedule.js";
+import { customerCoverage, orderStockLines } from "./order-schedule.js";
 // Outbound orders are distinct from purchase orders. Only the signed-in
 // owner receives the ledger or can record a shipment.
 import { quoteControl } from "./quote-control.js";
@@ -12,7 +12,7 @@ import {
   purchaseQuantity,
   replenishmentQuantity,
 } from "./work-order-stock.js";
-import { stockLocations } from "./stock-locations.js";
+import { stockLocations, configurationPicks } from "./stock-locations.js";
 
 const { button } = window.BSUI;
 const fmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
@@ -376,7 +376,115 @@ function releaseStatus({ state, features }, stockId) {
   return box;
 }
 
-function fulfillment(order, item, reserved, ctx) {
+// Engineering numbers on the signed offer and the SKU on a stock label
+// can differ. Show both so picking never depends on recognizing the name.
+function partLabel(part, items) {
+  const sku = items.get(part.stockId)?.sku;
+  return [
+    ref(part),
+    part.partRevision && "Rev " + part.partRevision,
+    sku && sku !== part.sku && "Stock " + sku,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function configurationDetails(order, allocations, items) {
+  const box = node("section", "", "sale-panel");
+  const configuration = order.configuration;
+  box.append(
+    node(
+      "strong",
+      configuration.kind +
+        " · " +
+        configuration.number +
+        " · Revision " +
+        configuration.revision,
+    ),
+  );
+  // The accepted selection is an order record. Renaming or retiring an
+  // offering cannot change the pick list for an existing order.
+  for (const part of orderStockLines(order)) {
+    const held = allocations.get(part.allocationKey) || 0;
+    const needed = due(part);
+    const row = node("div", "", "customer-rules");
+    row.append(
+      link(partLabel(part, items), stockLink(part.stockId)),
+      node("span", number(part.per) + " " + part.unit + " each"),
+    );
+    if (needed) {
+      row.append(
+        node("span", number(held) + " of " + number(needed) + " reserved"),
+      );
+      if (held < needed)
+        row.append(
+          node(
+            "strong",
+            number(round(needed - held)) + " short",
+            "customer-waiting",
+          ),
+        );
+    }
+    box.append(row);
+  }
+  return box;
+}
+
+function shipConfiguration(form, order, reserved, ctx, items) {
+  const amount = qtyInput(form, "Ship qty", "pcs", reserved);
+  amount.value = String(reserved);
+  const preview = node("div");
+  preview.setAttribute("aria-live", "polite");
+  const submit = action(form, "Ship order", ctx, () => ({
+    action: "fulfillCustomerOrder",
+    customerOrderId: order.id,
+    quantity: amount.valueAsNumber,
+  }));
+  function draw() {
+    preview.replaceChildren();
+    submit.disabled = true;
+    if (!amount.validity.valid) return;
+    try {
+      const picks = configurationPicks(
+        order.configuration,
+        items,
+        amount.valueAsNumber,
+      );
+      preview.append(node("strong", "Pick for this shipment"));
+      for (const { part, quantity, location } of picks)
+        preview.append(
+          node(
+            "div",
+            partLabel(part, items) +
+              " · " +
+              number(quantity) +
+              " " +
+              part.unit +
+              " · " +
+              (location || "Default bin"),
+            "customer-rules",
+          ),
+        );
+      preview.append(
+        node(
+          "div",
+          order.configuration.kind === "Assembly"
+            ? "Ship after integration and test. Shipping deducts all listed components."
+            : "Ship after packing and inspection. Shipping deducts all listed components.",
+          "muted",
+        ),
+      );
+      submit.disabled = false;
+    } catch (error) {
+      preview.append(node("span", error.message, "customer-waiting"));
+    }
+  }
+  amount.oninput = draw;
+  draw();
+  form.append(preview, submit);
+}
+
+function fulfillment(order, item, reserved, ctx, items) {
   const internal = order.source === "internal";
   const form = node("form", "", "customer-actions");
   const cancel = button(
@@ -427,6 +535,8 @@ function fulfillment(order, item, reserved, ctx) {
         quantity: amount.valueAsNumber,
       })),
     );
+  } else if (reserved && order.configuration) {
+    shipConfiguration(form, order, reserved, ctx, items);
   } else if (reserved && item) {
     const bins = stockLocations(item).filter((b) => b.quantity > 0);
     // An unnamed default bin is valid. Bind options by their original index.
@@ -478,7 +588,8 @@ function fulfillment(order, item, reserved, ctx) {
   return form;
 }
 
-function orderEntry(ctx, order, allocated, items, coverage) {
+function orderEntry(ctx, order, allocations, items, coverage) {
+  const allocated = allocations.get(order.id) ?? 0;
   const item = items.get(order.stockId);
   const root = node("details", "", "customer-entry");
   const remaining = due(order);
@@ -521,9 +632,13 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     ),
     order.serviceOnly
       ? node("span", "Custom work")
-      : link("Open inventory", stockLink(order.stockId)),
+      : order.configuration
+        ? node("span", "Configured " + order.configuration.kind.toLowerCase())
+        : link("Open inventory", stockLink(order.stockId)),
   );
   body.append(info);
+  if (order.configuration)
+    body.append(configurationDetails(order, allocations, items));
   for (const { job, quantity } of coverage || []) {
     const planned = job.recordType === "plannedWorkOrder";
     info.append(
@@ -586,7 +701,7 @@ function orderEntry(ctx, order, allocated, items, coverage) {
     );
     body.append(editor);
   }
-  if (remaining) body.append(fulfillment(order, item, allocated, ctx));
+  if (remaining) body.append(fulfillment(order, item, allocated, ctx, items));
   const past = {
     deliver: "Delivered",
     issue: "Issued",
@@ -709,8 +824,13 @@ export async function renderCustomerOrders(host, ctx, source) {
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
     if (row && !row.serviceOnly) {
-      const status = releaseStatus(ctx, row.stockId);
-      if (status.childElementCount) host.append(status);
+      for (const part of orderStockLines(row)) {
+        const status = releaseStatus(ctx, part.stockId);
+        if (status.childElementCount) {
+          if (row.configuration) status.prepend(node("strong", ref(part)));
+          host.append(status);
+        }
+      }
     }
   }
   host.append(title, ledger);
@@ -741,7 +861,7 @@ export async function renderCustomerOrders(host, ctx, source) {
       }
   }
   const records = orders.map((o) =>
-    orderEntry(ctx, o, allocations.get(o.id) ?? 0, byId, bySale.get(o.id)),
+    orderEntry(ctx, o, allocations, byId, bySale.get(o.id)),
   );
   for (const name of new Set(records.map((row) => row.values.status)))
     status.add(new Option(name, name));

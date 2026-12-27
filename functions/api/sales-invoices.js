@@ -44,6 +44,7 @@ export function invoiceShipment(state, order, shipment, now) {
     quoteId: q.id,
     ...(order.quoteLineNo && { quoteLineNo: order.quoteLineNo }),
     ...(shipment.movementId && { movementId: shipment.movementId }),
+    ...(shipment.movementIds && { movementIds: shipment.movementIds }),
     quantity: shipment.quantity,
     unitCents: line.unitCents,
     totalCents,

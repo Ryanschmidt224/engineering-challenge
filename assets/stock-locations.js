@@ -26,3 +26,32 @@ export function locationQuantity(item, location = item.location) {
       ?.quantity ?? 0
   );
 }
+
+// Show the same pick path that the ledger will post. A system may need
+// more of one component than fits in a single bin. Use its default bin
+// first, then the remaining stored locations in their displayed order.
+export function configurationPicks(configuration, items, quantity) {
+  const picks = [];
+  for (const part of configuration.parts) {
+    const item = items.get(part.stockId);
+    if (!item || item.archived || item.unit !== part.unit)
+      throw Object.assign(
+        Error("Check the stock record and unit for " + part.name + "."),
+        { status: 409 },
+      );
+    let remaining = units(part.quantity) * quantity;
+    for (const bin of stockLocations(item)) {
+      if (!remaining) break;
+      const taken = Math.min(remaining, units(bin.quantity));
+      if (taken <= 0) continue;
+      picks.push({ part, location: bin.location, quantity: taken / 10000 });
+      remaining -= taken;
+    }
+    if (remaining)
+      throw Object.assign(
+        Error("Insufficient stock for " + part.name + ". Refresh the order."),
+        { status: 409 },
+      );
+  }
+  return picks;
+}

@@ -1,3 +1,4 @@
+import { salesStockIds, sameComponents } from "./configured-sale.js";
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
 import { forecastLines } from "./sales-forecast.js";
@@ -31,10 +32,22 @@ function reviewLine(panel, q, item, tree, result, multi) {
   );
   const metrics = block("sale-metrics");
   if (!service) {
-    metrics.append(
-      line("From stock", qty(result.top.used) + " of " + qty(item.quantity)),
-      line("Still needed", qty(item.quantity - result.top.used)),
-    );
+    if (tree.configured) {
+      for (const edge of result.top.inputs)
+        metrics.append(
+          line(
+            edge.row.item.sku || edge.row.item.name,
+            qty(Math.min(edge.need, edge.row.used)) +
+              " of " +
+              qty(edge.need) +
+              " in stock",
+          ),
+        );
+    } else
+      metrics.append(
+        line("From stock", qty(result.top.used) + " of " + qty(item.quantity)),
+        line("Still needed", qty(item.quantity - result.top.used)),
+      );
     if (item.fromStock !== result.top.used)
       panel.append(
         note(
@@ -49,6 +62,8 @@ function reviewLine(panel, q, item, tree, result, multi) {
         ),
       );
     if (
+      (item.configuration &&
+        !sameComponents(item.configuration, tree.configuration)) ||
       String(tree.partRevision || "") !== item.partRevision ||
       (tree.releaseId || "") !== item.releaseId ||
       tree.unit !== item.unit ||
@@ -144,7 +159,7 @@ export async function review(root, q, ctx, open) {
   try {
     // Drop unapproved lines before running the shared forecast. This also
     // removes any excess lot that depended on a now-unselected purchase.
-    const ids = [...new Set(open.map((l) => l.stockId).filter(Boolean))];
+    const ids = salesStockIds(open);
     const trees = new Map();
     for (let at = 0; at < ids.length; at += 4) {
       await Promise.all(
@@ -165,7 +180,7 @@ export async function review(root, q, ctx, open) {
         panel,
         q,
         l,
-        trees.get(l.stockId),
+        estimates[i].tree,
         estimates[i].result,
         q.lines?.length > 1,
       ),

@@ -1,3 +1,4 @@
+import { usesStock } from "./order-schedule.js";
 import { node } from "./workshop-ui.js";
 import {
   stockLocations,
@@ -85,7 +86,7 @@ export function itemEditor(ctx, item, source) {
       item.required > 0 ||
       item.reserved > 0 ||
       ctx.state.movements.some((row) => row.itemId === item.id) ||
-      ctx.state.customerOrders?.some((order) => order.stockId === item.id) ||
+      ctx.state.customerOrders?.some((order) => usesStock(order, item.id)) ||
       ctx.state.orders.some((order) =>
         order.lines.some((line) => line.stockId === item.id),
       ));

@@ -1,12 +1,16 @@
 import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
-// A customer/internal order tracks one stock item or service. The inventory
+// A customer/internal order tracks one stock item, configured set or service. The inventory
 // ledger owns authorization, revision checks, deduplication and atomic writes.
 import {
   units,
   scale,
   buildStockTotals,
 } from "../../assets/work-order-stock.js";
-import { locationKey, stockLocations } from "../../assets/stock-locations.js";
+import {
+  locationKey,
+  stockLocations,
+  configurationPicks,
+} from "../../assets/stock-locations.js";
 import { invoiceShipment } from "./sales-invoices.js";
 import { adjust } from "./inventory-model.js";
 
@@ -55,7 +59,9 @@ function create(state, command, by, now, acceptance) {
   // order's payload to bypass stock checks or duplicate PO protection.
   const { quoteId, line } = acceptance ?? {};
   const serviceOnly = line?.kind === "service" && !line.stockId;
-  const item = serviceOnly ? line : active(state, stockId);
+  const configuration =
+    line?.kind === "configured" && !line.stockId && line.configuration;
+  const item = serviceOnly || configuration ? line : active(state, stockId);
   const quantity = amount(command.quantity, item.unit);
   // A PO captured at acceptance belongs to that quote. A parallel manual
   // entry would take the same stock without its locked price or invoices.
@@ -87,10 +93,26 @@ function create(state, command, by, now, acceptance) {
       fail("This order was already recorded. Check the reference.", 409);
     sequence = Math.max(sequence, row.sequence + 1);
   }
-  const current = serviceOnly
-    ? 0
-    : (buildStockTotals(state).customerDemand.get(stockId) ?? 0);
-  if (current + units(quantity) > 1e13)
+  const demand = serviceOnly ? null : buildStockTotals(state).customerDemand;
+  if (configuration) {
+    // Validate every frozen component before opening the order. A later
+    // catalog revision cannot substitute another SKU or change quantities.
+    const seen = new Set();
+    if (!Number.isInteger(quantity) || !configuration.parts.length)
+      fail("Choose complete systems with at least one part.");
+    for (const part of configuration.parts) {
+      const stock = active(state, part.stockId);
+      if (seen.has(stock.id) || stock.unit !== part.unit)
+        fail(
+          "Review duplicate selections and stock units before ordering.",
+          409,
+        );
+      seen.add(stock.id);
+      const required = units(amount(part.quantity, stock.unit)) * quantity;
+      if (required + (demand.get(stock.id) ?? 0) > 1e13)
+        fail("This exceeds the open order quantity limit.");
+    }
+  } else if ((demand?.get(stockId) ?? 0) + units(quantity) > 1e13)
     fail("This exceeds the open order quantity limit.");
   const order = {
     id: crypto.randomUUID(),
@@ -112,6 +134,7 @@ function create(state, command, by, now, acceptance) {
     sku: item.sku || "",
     description: line?.description || item.name,
     ...(serviceOnly && { serviceOnly }),
+    ...(configuration && { configuration: structuredClone(configuration) }),
     unit: item.unit,
     quantity,
     fulfilled: 0,
@@ -124,7 +147,46 @@ function create(state, command, by, now, acceptance) {
   orders.push(order);
   return order;
 }
+function shipConfiguration(state, order, command, team, now) {
+  const quantity = amount(command.quantity, "pcs");
+  const reserved = buildStockTotals(state).allocations.get(order.id) || 0;
+  if (quantity > reserved)
+    fail(
+      "Only complete systems with all selected components reserved can ship.",
+      409,
+    );
+  // Compute the whole pick list before the first deduction. In one ledger
+  // transaction each pick gets a location and movement, while the customer
+  // gets one shipment and one invoice at the frozen system price.
+  const picks = configurationPicks(
+    order.configuration,
+    new Map(state.items.map((i) => [i.id, i])),
+    quantity,
+  );
+  const movementIds = [];
+  for (const { part, location, quantity: picked } of picks) {
+    adjust(
+      state,
+      {
+        itemId: part.stockId,
+        delta: -picked,
+        reason: "Customer shipment · " + order.reference + " · " + order.sku,
+      },
+      team,
+      now,
+      true,
+    );
+    const movement = state.movements.at(-1);
+    Object.assign(movement, { customerOrderId: order.id, location });
+    movementIds.push(movement.id);
+  }
+  order.fulfilled += quantity;
+  return { kind: "ship", quantity, movementIds };
+}
+
 function fulfill(state, order, command, team, now, open) {
+  if (order.configuration)
+    return shipConfiguration(state, order, command, team, now);
   // Labor is delivered in billable units. No bin, reservation or physical
   // movement belongs in the stock ledger for those deliveries.
   if (order.serviceOnly) {
@@ -173,11 +235,21 @@ function fulfill(state, order, command, team, now, open) {
   };
 }
 
+function orderReceipt(order) {
+  return {
+    customerOrderId: order.id,
+    stockId: order.stockId,
+    ...(order.configuration && {
+      stockIds: order.configuration.parts.map((p) => p.stockId),
+    }),
+  };
+}
+
 export function changeCustomerOrder(state, command, team, now, acceptance) {
   const by = field(team.actorName, "operator name", 240);
   if (command.action === "recordCustomerOrder") {
     const order = create(state, command, by, now, acceptance);
-    return { customerOrderId: order.id, stockId: order.stockId };
+    return orderReceipt(order);
   }
   const order = state.customerOrders?.find(
     (row) => row.id === command.customerOrderId,
@@ -199,7 +271,7 @@ export function changeCustomerOrder(state, command, team, now, acceptance) {
       order.completedAt = now;
   } else fail("Unknown customer order action.");
   const entry = { ...event, by, at: now };
-  const receipt = { customerOrderId: order.id, stockId: order.stockId };
+  const receipt = orderReceipt(order);
   if (order.quoteId && ["ship", "deliver"].includes(event.kind)) {
     receipt.invoiceId = invoiceShipment(state, order, entry, now);
     receipt.quoteId = order.quoteId;

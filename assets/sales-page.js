@@ -66,6 +66,7 @@ function list(host, quotes, ctx) {
     block(
       "sale-actions",
       link("From quote to shipment", guide),
+      link("Configurations", "/inventory.html?setup=all#quotes"),
       link("New quote", quoteURL("new"), true),
     ),
   );
@@ -319,7 +320,12 @@ function locked(host, q, ctx, preview) {
     const cost = group(
       "Internal pricing",
       line("Estimated cost", dollars(q.costCents)),
-      line("Gross profit on all lines", dollars(q.totalCents - q.costCents)),
+      line(
+        lines.some((l) => l.kind === "configured")
+          ? "After known costs"
+          : "Gross profit on all lines",
+        dollars(q.totalCents - q.costCents),
+      ),
     );
     for (const l of lines)
       cost.append(
@@ -328,7 +334,9 @@ function locked(host, q, ctx, preview) {
           dollars(l.costCents) +
             " cost · " +
             dollars(l.totalCents - l.costCents) +
-            " profit",
+            (l.kind === "configured"
+              ? " before final labor and missing costs"
+              : " profit"),
         ),
         note("Expedite fees · " + dollars(Math.round(l.fees * 100))),
       );
@@ -340,7 +348,13 @@ export function renderQuotes(parent, ctx) {
   parent.replaceChildren(host);
   const quotes = ctx.state.quotes || [];
   const params = new URLSearchParams(location.search);
-  const id = params.get("quote");
+  if (params.has("setup"))
+    return import("./configuration-setup.js")
+      .then(({ configurationSetup }) =>
+        configurationSetup(host, ctx, params.get("setup")),
+      )
+      .catch((e) => host.append(note(e.message, true)));
+  const id = params.get("quote") || (params.has("configure") ? "new" : null);
   if (!id) return list(host, quotes, ctx);
   const q = quotes.find((row) => row.id === id);
   const preview = params.get("preview") === "1";

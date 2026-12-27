@@ -17,7 +17,6 @@ import { orderLayout } from "./order-directory.js";
 import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
 import { renderManufacturing } from "./manufacturing-page.js";
-import { renderCustomerOrders } from "./customer-orders.js";
 
 initSiteHeader();
 
@@ -96,6 +95,10 @@ function needsRead(tab) {
 // Fetch the requested view alongside its data. The browser reuses each module
 // when returning to that tab, including when navigating with Back or Forward.
 function stockView(tab) {
+  // Keep bin picking and progress trees out of the manufacturing queue,
+  // where an operator only needs the work already released to the shop.
+  if (tab === "customer-orders" || tab === "internal-orders")
+    return import("./customer-orders.js");
   if (tab === "quotes") return import("./sales-page.js");
   if (tab === "stock") return import("./inventory-stock.js");
   if (tab === "planning") return import("./supply-planning.js");
@@ -138,6 +141,12 @@ async function renderStockView(tab, context, options) {
     return;
   }
   if (!current()) return;
+  if (tab === "customer-orders" || tab === "internal-orders")
+    return view.renderCustomerOrders(
+      stock,
+      context,
+      tab === "customer-orders" ? "customer" : "internal",
+    );
   if (tab === "quotes") return view.renderQuotes(stock, context);
   if (tab === "planning") return view.renderPlanning(stock, context);
   // Keep a part or Workshop link intact until the editor is available. A
@@ -216,10 +225,6 @@ function render(extra = {}) {
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
   else if (tab === "receiving") renderReceiving(orders, context);
-  else if (tab === "customer-orders")
-    renderCustomerOrders(stock, context, "customer");
-  else if (tab === "internal-orders")
-    renderCustomerOrders(stock, context, "internal");
   else if (tab === "manufacturing") renderManufacturing(stock, context);
   else
     void renderStockView(tab, context, { stockId, ...extra }).catch(showError);
@@ -409,6 +414,13 @@ async function save(snapshot, command, nextView) {
   );
   try {
     const updated = await changeInventory(snapshot, command);
+    // A saved build changes only named selections. Keep the unsaved quote
+    // controls and advance their ledger revision together after this write.
+    if (command.action === "saveConfiguration" && nextView === "preset") {
+      Object.assign(snapshot, updated);
+      state = snapshot;
+      return updated;
+    }
     state = updated;
     queueOnly = false;
     // Keep a confirmed order in the customer register. Its original quote

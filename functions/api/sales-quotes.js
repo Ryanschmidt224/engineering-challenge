@@ -1,3 +1,4 @@
+import { salesStockIds } from "../../assets/configured-sale.js";
 import { scheduleDate } from "./work-schedule.js";
 import { changeCustomerOrder } from "./customer-orders.js";
 import { changeInvoice, closeSale } from "./sales-invoices.js";
@@ -232,7 +233,7 @@ async function convert(state, q, cmd, estimate, team, now) {
     customerOrderId: first.id,
     stockId: first.stockId,
     ...(q.lines && {
-      stockIds: [...new Set(orders.map((o) => o.stockId).filter(Boolean))],
+      stockIds: salesStockIds(open),
       customerOrderIds: orders.map((o) => o.id),
     }),
   };

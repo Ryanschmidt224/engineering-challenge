@@ -1,0 +1,113 @@
+.setup-retire summary {
+  color: var(--color-text-muted);
+  cursor: pointer;
+  width: fit-content;
+}
+.setup-retire[open] > * + * {
+  margin-top: var(--space-2);
+}
+.setup-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.setup-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.setup-option:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(20rem, 42%);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.setup-option > label {
+  min-width: 0;
+  gap: var(--space-3);
+}
+.setup-adjustment {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+.setup-adjustment:empty {
+  display: none;
+}
+.setup-adjustment label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--font-semibold);
+  min-width: 0;
+}
+.setup-adjustment .ui-control {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.setup-matrix {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.setup-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.setup-matrix th,
+.setup-matrix td {
+  min-width: 8rem;
+  border: 1px solid var(--color-border);
+}
+.setup-matrix th {
+  padding: var(--space-2);
+  background: var(--color-surface-inset);
+}
+.setup-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+}
+.setup-matrix label {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  min-height: 2.75rem;
+}
+.setup-matrix input {
+  cursor: pointer;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--color-accent);
+}
+.setup-matrix label:has(:not(:checked)) {
+  background: var(--color-danger-soft);
+}
+.sale-editor:has(.setup-fields) .sale-footer > :first-child {
+  flex: 1 1 16rem;
+}
+@container (max-width:46rem) {
+  .setup-fields,
+  .setup-option:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .setup-option > .sale-radio {
+    min-height: 2.2rem;
+  }
+}
+
+@container (max-width: 26rem) {
+  .sale-grid.setup-days {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .setup-matrix th,
+  .setup-matrix td {
+    min-width: 5.5rem;
+  }
+  .setup-matrix th {
+    padding: var(--space-1);
+  }
+  .sale-editor:has(.setup-fields) .sale-footer > :empty {
+    display: none;
+  }
+}
