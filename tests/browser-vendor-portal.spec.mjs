@@ -279,6 +279,10 @@ for (const width of [1440, 390]) {
         await expect(body).toContainText(reply);
         await button(panel, "Issue new revision").click();
         await release(panel, "C");
+        // Publishing stores the frozen files asynchronously. Wait for the
+        // buyer's confirmation before reading history in a separate request.
+        await expect(panel).toContainText("Revision published.");
+        await expect(button(panel, "Publish revision")).toBeHidden();
         const history = await page.request.get(pdfs.history);
         expect(history.ok(), await history.text()).toBe(true);
         const { releases } = await history.json();
@@ -286,7 +290,6 @@ for (const width of [1440, 390]) {
         expect(releases[0].actor).toBeTruthy();
         expect(releases[0].fileId).not.toBe(releases[1].fileId);
         expect(JSON.stringify(releases)).not.toContain("vendor-orders/");
-        await expect(button(panel, "Publish revision")).toBeHidden();
         // A vendor with Rev B still open cannot confirm a newly issued drawing.
         await field(vendor, "Promised ship date").fill(futureDate(23));
         await button(vendor, "Update ship date").click();
