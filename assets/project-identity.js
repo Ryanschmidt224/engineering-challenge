@@ -17,3 +17,17 @@ export const itemNameKey = (name) =>
     .trim()
     .replace(/\s+/g, " ")
     .toUpperCase();
+
+// A catalog-only entry lacks a part ID until first use. Preserve that key
+// when it becomes a numbered part, without combining separate numbered parts
+// that happen to have the same manufacturer or catalog reference.
+export function organizationKey(item) {
+  if (item.workspaceId) return "workspace:" + item.workspaceId;
+  if (item.partId) return item.partId;
+  if (item.productId) return "catalog:" + item.productId;
+  if (item.projectId && item.itemId) return item.projectId + "/" + item.itemId;
+  return "";
+}
+
+export const asAssembly = (item) =>
+  item.effectiveAssembly ?? (item.is_assembly || !!item.components?.length);

@@ -29,15 +29,13 @@ function membership(item) {
         key = organizationKey(item);
       if (!panel.isConnected) return;
       area.replaceChildren();
+      const checks = new Map();
       const mark = (label, list) => {
         const box = node("input"),
           row = node("label", "", "ui-actions");
         box.type = "checkbox";
-        box.checked = list.includes(key);
-        box.onchange = () => {
-          if (box.checked) list.push(key);
-          else list.splice(list.indexOf(key), 1);
-        };
+        box.defaultChecked = list.includes(key);
+        checks.set(box, list);
         row.append(readControl(box), node("span", label));
         area.append(row);
       };
@@ -59,26 +57,61 @@ function membership(item) {
           "Save memberships",
           async () => {
             save.disabled = true;
+            area.inert = true;
             try {
+              // Keep the original order if a user checks a box and changes
+              // their mind. Only apply outstanding changes when saving.
+              for (const [box, list] of checks) {
+                if (box.checked === list.includes(key)) continue;
+                if (box.checked) list.push(key);
+                else list.splice(list.indexOf(key), 1);
+              }
               const result = await saveOrganization(data);
               data.revision = result.revision;
+              for (const box of checks.keys()) box.defaultChecked = box.checked;
+              cancel.hidden = true;
+              panel.removeAttribute("data-unsaved-page-edit");
+              panel.dispatchEvent(
+                new CustomEvent("part-memberships-saved", {
+                  bubbles: true,
+                  detail: result,
+                }),
+              );
               status.textContent = "Memberships saved.";
             } catch (error) {
               status.textContent = error.message;
             } finally {
               save.disabled = false;
+              area.inert = false;
             }
           },
           { small: true },
         ),
       );
-      area.onchange = () => {
-        status.textContent = "Unsaved changes";
-      };
+      const cancel = readControl(
+        button(
+          "Cancel changes",
+          () => {
+            for (const box of checks.keys()) box.checked = box.defaultChecked;
+            update();
+          },
+          { small: true },
+        ),
+      );
+      function update() {
+        const changed = [...checks.keys()].some(
+          (box) => box.checked !== box.defaultChecked,
+        );
+        panel.toggleAttribute("data-unsaved-page-edit", changed);
+        cancel.hidden = !changed;
+        status.textContent = changed ? "Unsaved changes" : "";
+      }
+      area.onchange = update;
+      update();
       const directory = node("a", "Manage collections");
-      directory.href = "/items.html";
+      directory.href = "/items.html?collections=manage";
       const actions = node("div", "", "ui-actions");
-      actions.append(save, directory, status);
+      actions.append(save, cancel, directory, status);
       area.append(actions);
       done = true;
     } catch (error) {

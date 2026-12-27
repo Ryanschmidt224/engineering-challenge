@@ -13,7 +13,7 @@ import {renumberPreview,renumberProject} from "./project-renumber.js";
 import {responsibilities} from "./company-responsibilities.js";
 import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
-import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
+import {libraryNavigation,libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
 import {saveAssemblyConfigurations} from "./assembly-configurations.js";
 import {changeVariant} from "./part-variants.js";
 import {switchPart} from "./switch-part.js";
@@ -89,6 +89,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db,initialPreset);
   if(library&&method==="GET"&&url.searchParams.get("numberHints")==="1")return engineJSON(await numberHints(db,owner.id));
+  if(library&&method==="GET"&&url.searchParams.get("navigation")==="1")return engineJSON(await libraryNavigation(db,owner.id));
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
   if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));

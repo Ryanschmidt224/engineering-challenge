@@ -769,6 +769,7 @@ export function initProjectWorkspace(root = document) {
       allItems.href = views.directoryHref(url.searchParams);
       pageActions.replaceChildren(allItems);
       content.replaceChildren(main);
+      if (item) void views.mountPartNavigation(ctx(), main, url);
       if (item && url.searchParams.has("release"))
         return views.showRelease(
           ctx(),
@@ -1132,7 +1133,13 @@ export function initProjectWorkspace(root = document) {
   }
   addEventListener("popstate", () => void refresh({ preview: true }));
   addEventListener("beforeunload", (event) => {
-    if (dialog.open || hasManufacturingDraft(client)) {
+    if (
+      dialog.open ||
+      hasManufacturingDraft(client) ||
+      (partsView &&
+        (client.hasPendingChanges ||
+          content.querySelector("[data-unsaved-page-edit]")))
+    ) {
       event.preventDefault();
       event.returnValue = "";
     }
