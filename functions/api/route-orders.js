@@ -1,3 +1,4 @@
+import { partsOnlySQL } from "./part-storage.js";
 import { materialReadiness } from "../../assets/work-order-stock.js";
 // A route order is a normal purchase order with validated references back
 // to the operation or batch that requested each line. Never trust client
@@ -45,6 +46,7 @@ const partsQuery = `WITH RECURSIVE active(id,item_id,qty,unit) AS (
 SELECT i.id,k.part_id,i.part_number,i.name,t.quantity,t.unit,t.occurrenceId,t.placements,t.retired,t.live,s.product_id,
  json_extract(i.fields,'$.cad_links') AS cad,
  json_extract(i.fields,'$.manufacturing.quantity') AS estimate,
+ ${partsOnlySQL("k.owner_id")} AS partsOnly,
  (i.is_assembly OR json_extract(i.fields,'$.manufacturing.workOrders')) AS production,
  json_extract(i.fields,'$.manufacturing.operations') AS operations
 FROM totals t
@@ -210,7 +212,10 @@ export async function routeCandidates(db, identity, state, projectId) {
         (placements.has(w.occurrenceId) ||
           (w.fromParts && retired.has(w.occurrenceId ?? ""))),
     );
-    if (row.live && !row.production) jobs.push({ operations: ops });
+    // A stored routing describes how to make a part. Only released work
+    // can request a vendor PO once project builds have been retired.
+    if (row.live && !row.production && !row.partsOnly)
+      jobs.push({ operations: ops });
     for (const job of jobs) {
       for (const op of job.operations) {
         if (op.source !== "outside" || op.progress || op.reviewHold) continue;
@@ -253,7 +258,7 @@ export async function routeCandidates(db, identity, state, projectId) {
           batchId: "",
           orderId: order?.id || "",
           lot: job.number || "",
-          ...(job.fromParts && { fromParts: true }),
+          ...((job.fromParts || row.partsOnly) && { fromParts: true }),
           ...(job.id && {
             workOrderId: job.id,
             occurrenceId: job.occurrenceId,
@@ -286,7 +291,7 @@ export async function routeCandidates(db, identity, state, projectId) {
         opId: batch.opId || "",
         batchId: batch.id,
         occurrenceId: batch.occurrenceId,
-        ...(batch.fromParts && { fromParts: true }),
+        ...((batch.fromParts || row.partsOnly) && { fromParts: true }),
         opTitle: batch.opTitle || batch.templateName,
         lot: batch.lot,
         quantity: batch.quantity,

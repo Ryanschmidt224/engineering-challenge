@@ -304,8 +304,8 @@ test("The Parts guide is searchable by earlier names and explains stock and asse
   await shortcut.click();
   const article = page.getByRole("article");
   await expect(
-    article.getByRole("link", { name: "Find a workspace" }),
-  ).toHaveAttribute("href", "/project.html");
+    article.getByRole("link", { name: "Original records" }),
+  ).toHaveAttribute("href", "/project.html?view=originals");
   await article.getByRole("button", { name: "Expand all" }).click();
   await expect(article.getByText(/immediate shortage is one/)).toBeVisible();
   await expect(article.getByText(/six copper rings/)).toBeVisible();

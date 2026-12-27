@@ -2,7 +2,7 @@
 
 December 26, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
-**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Existing builds open under Assembly workspaces. Parts owns the component tree, category catalog, pins, manual collections and Common stock. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
+**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Original records. Parts owns the component tree, category catalog, pins, manual collections and Common stock. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
 
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 
@@ -18,7 +18,7 @@ Direct Work Orders links start the queue and layout reads alongside settings. Th
 
 **[Assembly manufacturing and traceability](INVENTORY.md#build-an-assembly)** uses the existing work orders and inventory ledger. Release an assembly from Parts, issue components from My Work or Materials and record inspection when receiving accepted units. Search **Work Orders → Traceability** for component lots, finished serials and affected parent builds. The rollout keeps existing feature settings, orders and stock quantities unchanged.
 
-**[Simple Mode](INVENTORY.md#simple-mode)** starts new accounts with Parts and Knowledge. Assembly workspaces open from Parts. Existing workspaces keep their current setup. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
+**[Simple Mode](INVENTORY.md#simple-mode)** starts new accounts with Parts and Knowledge. Until conversion, Assembly workspaces open from Parts. Use **Account → Website settings → Features** to pause all optional features, restore a saved selection or enable each one individually.
 
 **[People](COMPANY_WORKSPACE.md#ownership)** supplies project owner choices and the editable Engineering owner and Manufacturing owner columns on Parts. Renames follow the person across active assignments. Replacing a person with open duties requires a handoff. Signed history stays intact.
 
@@ -34,7 +34,7 @@ Direct Work Orders links start the queue and layout reads alongside settings. Th
 
 [Released revisions](PART_RELEASES.md) stay available while the next draft changes. Use **Revisions / History** on the original part to release a design or log a conversation. New production on an issued design requires its own operation reviews. Existing orders keep their saved versions. Earlier draft letters stay unchanged.
 
-**Work Orders → Engineering → Responsibilities** gives the administrator a company directory of projects, original items and operations. Filter by person, project or flag. Transfer selected work after checking where it is used. Project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
+**Work Orders → Engineering → Responsibilities** gives the administrator a directory of original items and operations. Legacy accounts also include projects. Filter by person or flag. Transfer selected work after checking where it is used. Before conversion, project transfers leave parts with their owners by default. Flags follow the record. Operators, current orders and access stay in place. Website settings → People includes position, departments and a link to each person's list. See [Company workspace](COMPANY_WORKSPACE.md) for the storage and recovery boundaries.
 
 In Projects, click a project number or name to open it. Click elsewhere in its row to select it for preview. New projects use their permanent project number followed by a hyphen unless a custom prefix is selected. Standard numbering reserves 000 for the main assembly and 001–099 for subassemblies. Parts start at 100. Extended numbering uses 0000, 0001–0999 and 1000 onward. Older four-digit padding keeps its original ranges. General items use IT1000 onward. Manual numbers remain available.
 

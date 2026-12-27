@@ -368,7 +368,7 @@ function renderGroup(group, directory, save) {
     node(
       "p",
       people
-        ? "Use the same people across projects and parts. Invite them to see their assignments in My Work."
+        ? "Use the same people across parts and assemblies. Invite them to see their assignments in My Work."
         : "Manufacturing suggests vendors from this list. Typing a one-off vendor on an operation won’t add it here.",
       "muted",
     ),

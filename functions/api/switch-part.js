@@ -129,12 +129,15 @@ async function workGuards(db, project, position) {
 }
 
 export async function switchPart(db, input, project, data) {
-  const context = await librarySource(db, input, project, data);
+  const context = await librarySource(db, input, project, data, true);
   const { source, from, to, localId, sourceRow, librarySpace } = context;
   const old = to.placements.get(data.occurrenceId);
   if (!old || old.item_id !== data.itemId || !to.active(old))
     throw new ProjectNotFound();
-  if (librarySpace) throw Error("Choose a position in a project.");
+  // A root in private part storage is an original, not a replaceable
+  // position. A child can be switched only under its actual assembly.
+  if (librarySpace && !old.parent_id)
+    throw Error("Choose a component in an assembly.");
   const current = to.definitions.get(old.item_id);
   const sourceItem = from.definitions.get(data.sourceItemId);
   const target = localId

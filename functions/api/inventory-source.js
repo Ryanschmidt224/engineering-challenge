@@ -1,3 +1,4 @@
+import { partStoreSQL, partsOnlySQL } from "./part-storage.js";
 import { productionRef } from "./inventory-parts.js";
 import { projectNumber } from "../../assets/project-identity.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
@@ -48,6 +49,8 @@ export function stockAliasesQuery(db, ownerId) {
 
 // Traverse only from active roots. Filtering by item or unit during the
 // traversal would drop assemblies with different units and lose their totals.
+// A migrated source prefills one unit. Its historical placement totals
+// describe independent BOMs, not a quantity anyone has ordered.
 const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit) AS (
   SELECT o.project_id,o.id,o.item_id,o.quantity,o.unit
   FROM engine_projects p JOIN engine_occurrences o ON o.project_id=p.id
@@ -66,9 +69,10 @@ const projectSource = `WITH RECURSIVE active(project_id,id,item_id,quantity,unit
   WHERE ${ownedProjectFilter} AND (o.id IS NULL OR d.part_id IS NOT NULL)
   GROUP BY c.storage_id,c.item_id,o.unit
 )
-SELECT i.name,i.part_number,n.project_number,s.family_id,s.product_id,SUM(a.quantity) AS quantity,
+SELECT i.name,i.part_number,n.project_number,s.family_id,s.product_id,
+  CASE WHEN ${partsOnlySQL("k.owner_id")} AND a.detached=0 THEN 1 ELSE SUM(a.quantity) END AS quantity,
   k.part_id, a2.archived_at, a.detached,
-  EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=i.project_id) AS standalone
+  ${partStoreSQL("i.project_id", "k.owner_id")} AS standalone
 FROM sources a JOIN engine_items i ON i.project_id=a.project_id AND i.id=a.item_id
 JOIN engine_project_numbers n ON n.project_id=i.project_id
 JOIN engine_part_keys k ON k.project_id=i.project_id AND k.item_id=i.id
@@ -214,14 +218,19 @@ export async function inventorySource(
 // Resolve supply from today's project parts. A saved stock record may
 // predate work orders, have a different source now or belong to an archived
 // assembly. Walk up from just the requested placements to active roots.
+// The Parts editor and stock plan must open the same BOM when the same
+// design has several placements. Prefer an active original root, then tree
+// order. Preserve the previous ID ordering for unmigrated project stock.
 const productionSources = `WITH RECURSIVE
   requested(idx, project_id, item_id, unit, product_id) AS (
     SELECT key, json_extract(value,'$[0]'), json_extract(value,'$[1]'),
       json_extract(value,'$[2]'), json_extract(value,'$[3]') FROM json_each(?)
   ),
-  parents(idx, project_id, placement, parent_id, supply, revision) AS (
+  parents(idx, project_id, placement, parent_id, supply, revision, child, storage_order) AS (
     SELECT r.idx, i.project_id, o.id, CASE WHEN detached.part_id IS NULL THEN o.parent_id END,
-      COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END),p.revision FROM requested r
+      COALESCE(json_extract(i.fields,'$.supply'), CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END),p.revision,
+      o.parent_id IS NOT NULL AND o.removed_at IS NULL,
+      CASE WHEN ${partStoreSQL()} THEN o.sort_order END FROM requested r
     JOIN engine_projects p ON p.id=r.project_id AND p.owner_id=? AND p.restore_job_id IS NULL
     JOIN engine_items i ON i.project_id=p.id AND i.id=r.item_id
     LEFT JOIN engine_occurrences o ON o.project_id=p.id AND o.item_id=i.id AND o.unit=r.unit
@@ -234,11 +243,15 @@ const productionSources = `WITH RECURSIVE
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
       AND COALESCE(s.product_id,'')=r.product_id
     UNION
-    SELECT a.idx, a.project_id, a.placement, o.parent_id, a.supply, a.revision FROM parents a
+    SELECT a.idx, a.project_id, a.placement, o.parent_id, a.supply, a.revision, a.child, a.storage_order FROM parents a
     JOIN engine_occurrences o ON o.project_id=a.project_id AND o.id=a.parent_id
     WHERE o.removed_at IS NULL
+  ), ranked AS (
+    SELECT *, row_number() OVER (PARTITION BY idx ORDER BY
+      CASE WHEN storage_order IS NOT NULL THEN child END,storage_order,placement) AS position
+    FROM parents WHERE parent_id IS NULL
   )
-  SELECT idx, MIN(placement) AS placement, supply, revision FROM parents WHERE parent_id IS NULL GROUP BY idx`;
+  SELECT idx, placement, supply, revision FROM ranked WHERE position=1`;
 
 export async function resolveProductionStock(
   db,

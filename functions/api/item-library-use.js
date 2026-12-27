@@ -1,3 +1,4 @@
+import { partStoreSQL } from "./part-storage.js";
 import { prepareComponentParent } from "./component-parent.js";
 import { pinDefinition, pinDesign, pinnedDetails } from "./release-pins.js";
 import {
@@ -289,7 +290,13 @@ export async function pinComposition(
   });
 }
 
-export async function librarySource(db, input, project, data) {
+export async function librarySource(
+  db,
+  input,
+  project,
+  data,
+  switching = false,
+) {
   const { sourceProjectId, sourceItemId, sourceOccurrenceId } = data;
   if (
     project.id !== input.projectId ||
@@ -304,7 +311,7 @@ export async function librarySource(db, input, project, data) {
   const [space, references, localLinks] = await db.batch([
     statement(
       db,
-      "SELECT 1 FROM engine_library_spaces WHERE project_id=?",
+      `SELECT 1 FROM engine_projects p WHERE p.id=? AND ${partStoreSQL()}`,
       project.id,
     ),
     statement(
@@ -321,10 +328,11 @@ export async function librarySource(db, input, project, data) {
   ]);
   if (
     !sameProject &&
+    !switching &&
     space.results.length &&
     !(data.parentId && data.autoAssembly === true)
   )
-    throw Error("Choose a project to place this item in.");
+    throw Error("Choose a parent part for this component.");
   const linked = new Set(references.results.map((row) => row.item_id));
   if (linked.has(sourceItemId))
     throw Error("Choose the original item from the library.");
@@ -355,7 +363,7 @@ export async function placementItem(db, project, itemId) {
     statement(
       db,
       `SELECT i.*,
-      (EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=i.project_id)
+      (${partStoreSQL()}
         AND NOT EXISTS(SELECT 1 FROM engine_item_links WHERE source_project_id=i.project_id AND source_item_id=i.id)
         AND NOT EXISTS(SELECT 1 FROM engine_events WHERE project_id=i.project_id AND item_id=i.id
           AND type IN ('part_released','part_release_imported'))) AS standaloneDraft

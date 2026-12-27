@@ -53,6 +53,9 @@ export async function createProject(db,input,data,env){
  const initial=extended?JSON.stringify(normalizeOverview({extendedNumbering:true})):"{}";
  const plan=await developmentPlan(db,input,withCategory(initial,data.category),data.developmentTest,data.projectDetails),overview=plan.overview;
  return commitProjectCommand(db,input,w=>{
+  // A tab that opened before conversion cannot create a new top-level build.
+  // The private library is provisioned by its separate creation command.
+  w.require("NOT EXISTS(SELECT 1 FROM engine_parts_owners WHERE owner_id=?)",input.actorId);
   guard?.(w);owner.guard(w);plan.guard(w);
   w.insert("engine_projects",{id:input.projectId,owner_id:input.actorId,name,prefix,digits,owner_name,overview,revision:w.revision,created_at:w.createdAt});
   if(automatic)w.setProjectPrefix();

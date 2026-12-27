@@ -1,0 +1,49 @@
+.part-transfer {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 64rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.part-transfer :is(h2, p) {
+  margin: 0;
+}
+.part-transfer h2,
+.part-transfer summary {
+  font-weight: var(--font-semibold);
+  font-size: var(--text-body);
+}
+.part-transfer summary {
+  cursor: pointer;
+}
+.part-transfer :is(section, details) {
+  background: var(--color-surface);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.part-transfer .transfer-intro {
+  background: var(--color-accent-soft);
+  display: grid;
+  gap: var(--space-2);
+}
+.part-transfer :is(details > a, article) {
+  display: block;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  margin-top: var(--space-2);
+}
+.part-transfer .transfer-row {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.part-transfer .transfer-note {
+  font-weight: var(--font-semibold);
+  color: var(--color-accent);
+}
+.part-transfer p {
+  white-space: pre-wrap;
+}

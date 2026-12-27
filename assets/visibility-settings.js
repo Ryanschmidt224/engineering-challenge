@@ -92,7 +92,7 @@ export function initVisibilitySettings(anchor, initial) {
   host.append(
     node(
       "p",
-      "Parts and Knowledge are always available. Open assembly workspaces from Parts. Changes save for everyone.",
+      "Parts and Knowledge are always available. Changes save for everyone.",
     ),
     choices,
     notes,

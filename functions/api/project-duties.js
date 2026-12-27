@@ -1,3 +1,4 @@
+import { partStoreSQL, partsOnlySQL } from "./part-storage.js";
 // A People edit is admitted by the caller's single, guarded D1 batch. Planning
 // is read-only, including before anyone has opened Responsibilities.
 import { projectNameKey } from "../../assets/project-identity.js";
@@ -8,8 +9,10 @@ import { TeamError } from "./team-directory.js";
 
 const scope = `p.owner_id=? AND p.restore_job_id IS NULL AND NOT EXISTS
   (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)`;
+// A handoff preview can race the move to Parts even though that move
+// deliberately preserves the revision of every engineering definition.
 const versions = `SELECT json_group_object(id,revision) FROM (
-  SELECT p.id,p.revision FROM engine_projects p WHERE ${scope} ORDER BY p.id)`;
+  SELECT p.id,p.revision || ${partsOnlySQL()} AS revision FROM engine_projects p WHERE ${scope} ORDER BY p.id)`;
 
 // Only the most recent handoff for each record is a current responsibility.
 // Historical transfers, flags, signed releases and recorded work stay intact.
@@ -94,7 +97,7 @@ export async function projectDuties(db, ownerId, from, to, directory) {
     statement(
       db,
       `SELECT p.id,p.owner_name,
-      EXISTS(SELECT 1 FROM engine_library_spaces l WHERE l.project_id=p.id) AS library,
+      ${partStoreSQL()} AS library,
       EXISTS(SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id AND a.archived_at IS NOT NULL) AS archived,
       CASE WHEN json_extract(p.overview,'$.developmentTest.status') IS NOT 'complete'
         AND json_extract(p.overview,'$.developmentTest.parentId') IS NOT NULL

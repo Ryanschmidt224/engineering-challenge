@@ -1,3 +1,4 @@
+import { partStoreSQL } from "./part-storage.js";
 import { ProjectNotFound, statement } from "./project-state.js";
 import { CommandConflict } from "./project-command.js";
 
@@ -14,7 +15,9 @@ export async function resolveCompanyPart(db, ownerId, partId) {
      LEFT JOIN engine_occurrences o ON o.project_id=c.storage_id AND o.item_id=c.item_id
      WHERE c.part_id=? AND p.owner_id=? AND p.restore_job_id IS NULL
        AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
-     ORDER BY o.removed_at IS NOT NULL,o.sort_order,o.id LIMIT 1`,
+     ORDER BY o.removed_at IS NOT NULL,
+       CASE WHEN o.removed_at IS NULL AND o.parent_id IS NOT NULL AND ${partStoreSQL()} THEN 1 ELSE 0 END,
+       o.sort_order,o.id LIMIT 1`,
     partId,
     ownerId,
   ).first();

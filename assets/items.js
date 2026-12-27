@@ -369,10 +369,12 @@ async function load() {
     standalone.hidden = !standalone.childElementCount;
     for (const project of projects.values())
       group.append(new Option(projectLabel(project), project.id));
+    group.hidden = !!result.partsOnly;
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
     prefs.setup(items, people, features, params);
     views.refresh({
+      partsOnly: !!result.partsOnly,
       items,
       projects,
       inventory: features.inventory,

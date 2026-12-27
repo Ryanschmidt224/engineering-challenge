@@ -5,16 +5,16 @@ import { node } from "./workshop-ui.js";
 // distinction between membership, usage and stock before creating a part.
 const topics = [
   {
-    title: "Find an existing project",
+    title: "Find parts from an earlier project",
     brief: "Start in Parts. On a phone, tap Browse parts to see the sidebar.",
     steps: [
-      "Open the collection with the former project name. Follow its numbered workspace link to see the original build, feature tree, files and history.",
+      "Open the collection with the former project name. Choose a numbered item to edit it in Parts. Shared numbers open the same original wherever you find them.",
       "The starting collection lists the parts in use when it was created. Later changes to the build and collection are independent. Use Compare with BOM to see the difference.",
-      "If a collection was renamed or removed, choose Open workspaces under Assembly workspaces. Existing project links still open their saved workspaces.",
+      "After moving to Parts, select Original records for earlier files, notes, development tests and history. Old project bookmarks open the same read-only records. A test with no parts can still contain useful notes.",
     ],
     links: [
       ["Open parts", "/items.html"],
-      ["Find a workspace", "/project.html"],
+      ["Original records", "/project.html?view=originals"],
     ],
   },
   {

@@ -1,3 +1,4 @@
+import {isPartsOwner} from "./part-migration.js";
 import {workOrderContext} from "./work-order-context.js";
 import {afterProductionDecision} from "./recheck-production.js";
 import {revisionQueue} from "./revision-queue.js";
@@ -72,7 +73,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   }
   if(company){
    await initializeProjectEngine(db,initialPreset);
-   return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||""});
+   return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||"",...(await isPartsOwner(db,owner.id)&&{partsOnly:true})});
   }
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
   if(library&&!["GET","POST","PATCH"].includes(method))return engineJSON({error:"Method not allowed"},405);
@@ -87,10 +88,18 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
   if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
-  if(settings)return engineJSON(await websiteSettingsResponse(db,body,env,owner.id));
+  if(settings){
+   const [data,converted]=await Promise.all([websiteSettingsResponse(db,body,env,owner.id),isPartsOwner(db,owner.id)]);
+   // The ownership model is read-only account state, not a site preference.
+   return engineJSON(converted?{...data,partsOnly:true}:data);
+  }
   if(maintenance)return engineJSON(await inventoryProjectOrphans(db,env.PHOTOS,owner.id,url.searchParams));
-  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);return engineJSON({projects:await projectDirectory(db,owner.id)});}
+  if(!path.length){if(method!=="GET")return engineJSON({error:"Method not allowed"},405);if(await isPartsOwner(db,owner.id))return engineJSON({projects:[],partsOnly:true});return engineJSON({projects:await projectDirectory(db,owner.id)});}
   const projectId=path[0];
+  // Former build IDs still address engineering data. A stale editor must
+  // never turn a retained storage container back into a live project.
+  if (method!=="GET" && isWorkspaceChange(path,method,body) && await isPartsOwner(db,owner.id))
+   return engineJSON({error:"This account uses Parts. Reopen the part or choose a collection.",code:"PARTS_ONLY"},409);
   if(method==="GET"&&path.length===2&&path[1]==="state"&&url.searchParams.has("workOrderItem"))return engineJSON(await workOrderContext(db,owner.id,projectId,url.searchParams.get("workOrderItem")));
   if(importing){if(await deletionJob(db,projectId))throw new ProjectNotFound("This project ID was permanently deleted. Restore a backup as a new project instead.");return engineJSON(await restoreProject(request,env,owner,projectId,{asCopy:path[1]==="import-copy"}));}
   let input;
@@ -142,9 +151,9 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
     if(url.searchParams.has("placementItem"))return engineJSON(await placementItem(db,project,url.searchParams.get("placementItem")));
     // Only compare after checking current ownership and deletion status.
     const cached=request.headers.get("x-loaded-library-revision");
-    if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id)))return engineJSON({unchanged:true});
+    if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id))&& (cached||!await isPartsOwner(db,owner.id)))return engineJSON({unchanged:true});
     const [state,directory]=await Promise.all([workspaceState(db,project),libraryDirectory(db,owner.id,project.id)]);
-    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,manufacturingNotes:directory.manufacturingNotes,librarySpace:directory.librarySpace,libraryRevision:directory.libraryRevision});
+    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,manufacturingNotes:directory.manufacturingNotes,librarySpace:directory.librarySpace,...(directory.partsOnly&&{partsOnly:true}),libraryRevision:directory.libraryRevision});
    }
    if(area==="history"&&path.length===2)return engineJSON(await historyPage(db,projectId,url.searchParams));
    if(area==="history"&&path.length===3)return engineJSON(await eventDetail(db,projectId,id));
@@ -226,4 +235,17 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(/D1_|SQLITE|constraint|FOREIGN KEY|database|no such|syntax error/i.test(error.message)){console.error("Project workspace command failed",error);return engineJSON({error:"The save failed. Your draft is retained; retry the same save."},500);}
   return engineJSON({error:error.message},400);
  }
+}
+
+
+// Parentless entries in a converted container are independent originals.
+// New ones always enter through the company library, never through an old
+// create-project form or the root of a retained tree.
+function isWorkspaceChange(path,method,data) {
+ const [,area,,action]=path;
+ if(path.length===1||["import","import-copy","overview","archive","delete","renumber","development"].includes(area))return true;
+ if(method!=="POST")return false;
+ if(["items","library-items","workshop-items"].includes(area)&&path.length===2)return !data?.parentId;
+ if(area==="items"&&action==="placements")return !data?.parentId;
+ return false;
 }

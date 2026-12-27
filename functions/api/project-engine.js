@@ -1,3 +1,4 @@
+import { partMigration } from "./part-migration.js";
 import { partOrganization } from "./part-organization.js";
 import { privateJson as json } from "./http.js";
 import { cadMetadata } from "./cad-metadata.js";
@@ -14,6 +15,8 @@ export async function handleProjectEngine(request, env, ctx) {
     !["GET", "HEAD"].includes(request.method)
   )
     return json({ error: "Invalid request origin" }, 403);
+  if (url.pathname === "/api/project-engine/part-migration")
+    return partMigration(request, env, owner);
   if (url.pathname === "/api/project-engine/part-organization")
     return partOrganization(request, env.PHOTOS, owner.id, env.WORKSHOP_DB);
   if (url.pathname === "/api/project-engine/directory-layout")
