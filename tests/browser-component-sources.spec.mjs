@@ -216,7 +216,12 @@ test("an unnumbered catalog choice keeps its stock designation after first use i
     "put",
   );
   await page.goto("/project.html?partId=" + housing.partId);
-  await button(page, "Add component").click();
+  const components = page.locator('[data-section="components"]');
+  await expect(components).toBeVisible();
+  await expect(button(page, "Add component")).toHaveCount(0);
+  await components.locator(":scope > summary").click();
+  await expect(components).toContainText("Add the first component");
+  await button(components, "Add component").click();
   const picker = page.getByRole("dialog", {
     name: "Add component",
     exact: true,
@@ -235,6 +240,10 @@ test("an unnumbered catalog choice keeps its stock designation after first use i
   ).toHaveValue(housing.occurrenceId);
   await button(review, "Add to assembly").click();
   await expect(review).toBeHidden();
+  await expect(button(components, "Contains (1)")).toBeVisible();
+  await expect(button(components, "Add component")).toBeVisible();
+  await components.locator(":scope > summary").click();
+  await expect(button(page, "Add component")).toHaveCount(0);
   const items = (await read(directory)).items;
   const bearing = items.find((item) => item.productId === productId);
   expect(bearing.partId).toBeTruthy();

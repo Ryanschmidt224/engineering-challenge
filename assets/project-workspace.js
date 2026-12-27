@@ -590,8 +590,11 @@ export function initProjectWorkspace(root = document) {
     );
     if (!summary) views.partVariants(context, item, details, reference);
     panels.append(details.root);
-    if (partsView && !summary)
-      views.appendPartComponents(container, context, item, occ, reference);
+    const { components, collections } =
+      partsView && !summary
+        ? views.partSections(context, item, occ, reference)
+        : {};
+    if (components) container.append(components);
     const source = views.workshopSourceView(context, item);
 
     if (!summary)
@@ -607,7 +610,9 @@ export function initProjectWorkspace(root = document) {
         views.revealProjectAttention(container, "build-test:" + recordId),
       ),
       log = views.buildTestLogSection(context, instructions.draftFromLog);
-    container.append(instructions.root, log);
+    container.append(instructions.root);
+    if (collections) container.append(collections);
+    container.append(log);
     if (!summary) container.append(views.projectCadLinks(context, item));
     if (source) container.append(source);
     if (!summary) views.initPartPageMode(container, pageActions, context);

@@ -57,6 +57,6 @@ export {
 export { projectSummary } from "./project-summary.js";
 export { downloadProjectHTML } from "./project-html-export.js";
 
-export { appendPartComponents } from "./part-components.js";
+export { partSections } from "./part-components.js";
 
 export { showMove, showOriginal } from "./part-transfer.js";

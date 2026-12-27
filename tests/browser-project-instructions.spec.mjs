@@ -207,19 +207,9 @@ for (const width of [1440, 390])
         }),
       ).toBeChecked();
       await w.getByRole("button", { name: "Detailed", exact: true }).click();
-      const list = w.getByRole("navigation", {
-        name: "Instruction list",
-        exact: true,
-      });
-      await expect(list.locator(":scope > button").last()).toHaveText(
-        "Add step",
-      );
-      await expect(
-        w
-          .locator(".wi-toolbar")
-          .getByRole("button", { name: "Add step", exact: true }),
-      ).toHaveCount(0);
-      await list.getByRole("button", { name: "Add step", exact: true }).click();
+      const addStep = w.getByRole("button", { name: "Add step", exact: true });
+      await expect(addStep).toHaveCount(1);
+      await addStep.click();
       d = page.getByRole("dialog", { name: "Add step", exact: true });
       await d.getByLabel("Title", { exact: true }).fill("Fit enclosure");
       await d.getByRole("button", { name: "Save step", exact: true }).click();
@@ -269,10 +259,7 @@ test("a lost committed step save retries once, and stale edits retain the draft 
 }) => {
   const f = await setup(page, request, context);
   await f.work.getByRole("button", { name: "Detailed", exact: true }).click();
-  await f.work
-    .getByRole("navigation", { name: "Instruction list", exact: true })
-    .getByRole("button", { name: "Add step", exact: true })
-    .click();
+  await f.work.getByRole("button", { name: "Add step", exact: true }).click();
   let d = page.getByRole("dialog", { name: "Add step", exact: true });
   await d.getByLabel("Title", { exact: true }).fill("One new step");
   let lost = false;

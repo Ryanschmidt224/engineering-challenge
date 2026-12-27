@@ -330,14 +330,15 @@ export function setupInstructions({
       if (editor && !hasInstructions) {
         // Save the first step through the normal editor. Cancelling it (or
         // deleting the last step) leaves no empty instruction record behind.
-        const create = button(
+        const create = smallButton(
           "Create instructions",
           () => {
             box.replaceChildren();
             editor.open(box, source);
           },
-          true,
+          "primary",
         );
+        create.dataset.pageEdit = "";
         box.hidden = source.details.length >= MAX_DETAILS;
         box.replaceChildren(create);
         return;

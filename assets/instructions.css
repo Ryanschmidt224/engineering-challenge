@@ -278,7 +278,7 @@
   }
 }
 
-/* Plain reading/check-off view; editing remains in Detailed. */
+/* Both views can add steps. Edit existing steps from Detailed. */
 .wi-view-choices {
   display: flex;
   gap: var(--space-1);

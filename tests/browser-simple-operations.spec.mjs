@@ -144,6 +144,7 @@ test("Reusable setup saves an inline step while checkmarks leave production prog
   await button(view.locator(".mfg-choices"), "Mill").click();
   const steps = view.locator(".mfg-operation .setup-instructions");
   const create = button(steps, "Create instructions");
+  await expect(create).toHaveClass(/ui-button--primary/);
   await expect(steps.getByRole("button")).toHaveText(["Create instructions"]);
   await create.click();
   const title = steps.getByLabel("Title", { exact: true });

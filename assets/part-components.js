@@ -14,7 +14,7 @@ import { readControl } from "./part-page-mode.js";
 
 function membership(item) {
   const { root: panel, body: area } = section({
-    title: "Collections & stock",
+    title: "Collections",
     role: "collections-stock",
   });
   area.classList.add("project-stack");
@@ -91,7 +91,7 @@ function membership(item) {
   return panel;
 }
 
-export function appendPartComponents(container, ctx, item, occ, reference) {
+export function partSections(ctx, item, occ, reference) {
   const state = ctx.client.state,
     source = reference.source;
   if (
@@ -102,7 +102,10 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
     !occ.id ||
     occ.removed_at != null
   )
-    return;
+    return {};
+  // Both sections use the same editable source, even though the page places
+  // assembly structure near the top and collection membership by the log.
+  const container = document.createDocumentFragment();
   const groups = componentUses(state.libraryItems, source);
   const parent =
     item.kind === "part" &&
@@ -113,30 +116,19 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
     const kids = state.occurrences.filter(
       (o) => o.parent_id === occ.id && !o.removed_at,
     );
-    const actions = node("div", "", "ui-actions");
-    // Keep the original parent selected when a child is saved. An assembly
-    // opened via Parts can live in the same storage space as unrelated parts.
-    const back = () => ctx.refresh();
-    const add = readControl(
-      button(
-        "Add component",
-        () => addComponent({ ...ctx, navigate: back }, { parentId: occ.id }),
-        { small: true },
-      ),
-    );
+    let add;
     if (item.fields.assemblyBuild) container.append(buildSummary(ctx, item));
-    else
-      actions.append(
-        add,
-        node(
-          "span",
-          kids.length
-            ? kids.length + " component lines per assembly"
-            : "Add the first component to make this part an assembly. Its number stays the same.",
-          "muted",
+    else {
+      // Reopen the original parent after saving the new placement.
+      const back = () => ctx.refresh();
+      add = readControl(
+        button(
+          "Add component",
+          () => addComponent({ ...ctx, navigate: back }, { parentId: occ.id }),
+          { small: true },
         ),
       );
-    container.append(actions);
+    }
     if (item.fields.assemblyConfig)
       container.append(
         node(
@@ -145,8 +137,12 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
           "assembly-note",
         ),
       );
-    if (kids.length || groups.length)
-      container.append(componentTree(ctx, item, occ, source, groups));
+    // A standalone part needs the same entry point for its first component
+    // without building the entire workspace tree just to show an empty list.
+    if (kids.length)
+      container.append(componentTree(ctx, occ, source, groups, add));
+    else if (add || groups.length)
+      container.append(componentPanel(source, groups, 0, add).root);
     if (
       !item.fields.assemblyBuild &&
       (item.fields.assemblyConfig ||
@@ -158,5 +154,5 @@ export function appendPartComponents(container, ctx, item, occ, reference) {
       container.append(configurationSection(ctx, item, occ));
   } else if (groups.length)
     container.append(componentPanel(source, groups, 0).root);
-  container.append(membership(source));
+  return { components: container, collections: membership(source) };
 }
