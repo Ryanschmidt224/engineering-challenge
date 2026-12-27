@@ -1,5 +1,8 @@
 import { partStoreSQL } from "./part-storage.js";
-import { projectNumberKey } from "../../assets/project-item-model.js";
+import {
+  allocatePartNumber,
+  projectNumberKey,
+} from "../../assets/project-item-model.js";
 import { itemNameKey } from "../../assets/project-identity.js";
 import { CommandConflict } from "./project-command.js";
 
@@ -46,6 +49,55 @@ export const partNumberReservations = (db, projectId) =>
   db.prepare(partNumberReservationsSQL).bind(projectId);
 export const ownerPartNumberReservations = (db, ownerId) =>
   db.prepare(reservationsSQL("?")).bind(ownerId);
+
+// New item reads this once, on demand. Only return the next number for
+// each series. Archived definitions and old revisions still reserve numbers
+// even though they may be absent from the visible Parts directory.
+export async function numberHints(db, ownerId) {
+  const [numbers, formats] = await db.batch([
+    db
+      .prepare(
+        "SELECT DISTINCT part_number FROM (" + reservationsSQL("?") + ")",
+      )
+      .bind(ownerId),
+    db
+      .prepare(
+        `SELECT p.prefix,p.digits,
+      json_extract(p.overview,'$.extendedNumbering') AS extended
+      FROM engine_projects p WHERE p.owner_id=? AND ${visibleProject}
+      ORDER BY NOT EXISTS(SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id), p.created_at, p.id`,
+      )
+      .bind(ownerId),
+  ]);
+  const series = new Map();
+  const reserved = new Map();
+  const stem = (value) => value.replace(/\d+$/, "");
+  for (const row of numbers.results) {
+    const number = row.part_number.trim().toUpperCase();
+    const prefix = stem(number);
+    if (!prefix || prefix.length > 10 || prefix === number) continue;
+    if (!reserved.has(prefix)) {
+      reserved.set(prefix, []);
+      series.set(prefix, { prefix, digits: 3 });
+    }
+    reserved.get(prefix).push(number);
+  }
+  // Explicit settings override the default, including legacy four-digit
+  // padding. General numbering uses IT1000 even before the first IT item.
+  for (const { prefix: raw, digits, extended } of formats.results) {
+    const prefix = raw.trim().toUpperCase();
+    if (prefix && prefix.length <= 10)
+      series.set(prefix, { prefix, digits, extended: extended === 1 });
+  }
+  series.set("IT", { prefix: "IT", digits: 4, extended: true });
+  const hints = [];
+  for (const format of series.values()) {
+    const { prefix } = format;
+    const number = allocatePartNumber(format, reserved.get(stem(prefix)) || []);
+    hints.push({ prefix, number });
+  }
+  return { hints };
+}
 
 // Read the owner revision set and reservations in one D1 transaction. Compare
 // that same set at admission, before the receipt or any writes. A check of the

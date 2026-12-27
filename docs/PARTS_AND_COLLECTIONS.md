@@ -10,6 +10,12 @@ After the move, **Website settings → Legacy records → Original records** ope
 
 Existing collections and manual membership edits survive. Old workspace shortcuts are recorded in the receipt data. Their presence never pins every member or turns an entire group into common stock. Shared parts keep one identity across collections. Top-level items stay separate until an engineer defines their physical relationship.
 
+## Choose a part number
+
+In **Parts → New item**, leave **Auto assign part number** on to use general IT numbering. To use a different series, turn it off and type a prefix such as `HP` in **Part number**. Choose **Use HP102** if that is the number offered, or type your own complete number. The button only fills the field. **Create item** saves the part.
+
+The suggestion uses the lowest free number in the series. Standard parts start at 100 and extended series start at 1000. For example, if HP100 and HP102 are taken and HP101 has never been used, the suggestion is HP101. Archived and former numbers stay reserved. If another editor saves the suggested number first, the form keeps your draft and refreshes the suggestion.
+
 ## Find and organize parts
 
 At the top of the Parts sidebar, **List profile** shows whose **My parts** and **My collections** you are viewing. On a phone open **Browse parts** first. Choose an active person from People to switch both lists for this browser tab. To see the sign-in email or sign out, open **Account → My settings → View signed-in account**.
@@ -23,7 +29,8 @@ Open **My settings** from the sidebar or account menu. Check the parts and colle
 ### Bulk changes and filters
 
 - To change which collections contain **parts**, choose **Bulk Select**, check parts or select all filtered parts and choose **Change collections**. Choose **Add to collections** or **Remove from collections** to keep unrelated memberships. **Replace all memberships** removes every other membership for the selected parts. Review the counts and confirm before applying. You can still use **Organize** to create a new collection.
-- To change several **collections**, choose **Manage collections** in the sidebar. Search or filter by owner or inclusion in My collections. Check individual rows or **Select visible**. The count includes checked rows hidden by a subsequent search. Use **Clear selection** to start over. Choose **Change owner** when team management is enabled, or add and remove shortcuts for the displayed list profile.
+- Open **Manage collections** and search or filter by owner or inclusion in My collections. Choose **+** beside a collection to change its owner (when team management is enabled) or add it to or remove it from the displayed profile’s **My collections**. Review the change and choose **Save changes**.
+- To change several collections, choose **Bulk Select**. Check individual rows or **Select visible**, choose an action and use **Save changes**. The count includes checked rows hidden by a subsequent search. **Clear selection** starts a fresh selection. **Done** discards unsaved selections and restores the **+** buttons.
 - To filter **parts**, enable **Collections** in **Filters**. Choose a specific collection, **In my collections**, **Multiple collections**, **Any collection** or **No collection**. To display memberships in the table, enable **Collections** in **Columns**.
 
 These changes leave the bill of materials, quantities and original part records intact.
