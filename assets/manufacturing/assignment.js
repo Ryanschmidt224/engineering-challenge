@@ -555,7 +555,9 @@ export function assignmentCell(
     } else if (!visible()) panel.replaceChildren(strip);
     input.setAttribute("aria-controls", list.id);
     input.setAttribute("aria-expanded", "true");
-    activate(picker && matches.length ? 0 : -1);
+    // Erasing an assignment shows all choices. Keep the cursor off the
+    // first person until the operator deliberately moves to a choice.
+    activate(picker && matches.length && (!typed || query) ? 0 : -1);
     list.scrollTop = 0;
   }
   function open() {
@@ -615,6 +617,7 @@ export function assignmentCell(
       event.preventDefault();
       if (active >= 0) list.children[active].click();
       else if (vendor && typed) typedVendor();
+      else if (typed && !query) commit(null);
       // A failed lookup must not create a department just by pressing Enter.
       else if (!query) close();
     }

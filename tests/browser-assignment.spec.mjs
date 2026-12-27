@@ -141,6 +141,11 @@ test("Assigned to matches display-name prefixes only and keeps the form still du
   await sheet.getByLabel("Department name").fill("Mi");
   await button("Assign department").click();
   await expect.poll(async () => (await saved()).department).toBe("Mi");
+  await input.fill("");
+  await input.press("Enter");
+  await expect(input).toHaveValue("");
+  await expect.poll(async () => (await saved()).department).toBeUndefined();
+  expect((await saved()).assigneeId).toBeUndefined();
 });
 
 test.describe("Touch assignments", () => {
