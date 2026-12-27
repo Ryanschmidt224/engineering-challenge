@@ -179,7 +179,7 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
     ).toBeLessThanOrEqual(1);
   }
   await page.setViewportSize({ width: 1440, height: 1050 });
-  await button(sheet, "Close").click();
+  await button(sheet, "Done").click();
   await click("Production records");
   await view.locator(".mfg-history > summary").click();
   await expect(view.locator(".mfg-finished")).toContainText("Mill & label");
@@ -240,7 +240,7 @@ test("linked route keeps physical handoffs separate from paperwork and putaway",
   await expect(sheet.locator(".mfg-task")).toHaveText("Completed");
   await expect(timeline).toContainText("Batch complete");
   await expect(timeline.locator('[data-phase="done"]')).toHaveCount(10);
-  await button(sheet, "Close").click();
+  await button(sheet, "Done").click();
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto(url(b, { batch: lot.batchId }));
   await expect(button(view, "Confirm pickup")).toBeVisible();

@@ -334,7 +334,11 @@ export function catalogSizing(
         table.tHead.rows[0].cells[i].append(grip);
         return grip;
       });
-      layout();
+      // The workspace list builds its table off screen and then mounts
+      // the preview beside it. Measure after that synchronous mount so a
+      // first keyboard resize cannot start from a zero-width viewport.
+      if (viewport.isConnected) layout();
+      else queueMicrotask(layout);
     },
     fitAll() {
       fit(keys.map((_, i) => i));

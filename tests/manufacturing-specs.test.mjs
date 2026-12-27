@@ -189,3 +189,75 @@ test("A task-only buyer sees a verification warning or a required-field block wi
   assert.equal(blocked.action, null);
   assert.doesNotMatch(JSON.stringify(blocked), /Inspection is required/);
 });
+
+test("Order material updates starter fields without rewriting older values or custom fields", () => {
+  const library = defaultOperationFields();
+  const fields = library[0].fields;
+  assert.deepEqual(
+    fields.map((f) => f.label),
+    [
+      "Material type",
+      "Material size",
+      "Quantity",
+      "Drawing",
+      "Material Certs Required?",
+      "Special instructions",
+    ],
+  );
+  const cert = fields.find((f) => f.id === "material-certification");
+  cert.label = "Material certification";
+  cert.defaultValue = "no";
+  fields.push(
+    {
+      ...fields[0],
+      id: "material-grade",
+      label: "Material grade",
+      defaultValue: "6061",
+    },
+    { ...fields[0], id: "cut-length", label: "Cut length", required: true },
+    {
+      ...fields[0],
+      id: crypto.randomUUID(),
+      label: "Stock length",
+      required: true,
+      defaultValue: "6 in",
+      share: false,
+    },
+  );
+  const legacy = specsFor("Order material", library);
+  const current = normalizeWebsiteSettings({
+    ...defaultWebsiteSettings(),
+    operationFields: library,
+  });
+  const fresh = specsFor("Order material", current.operationFields);
+  assert.deepEqual(
+    fresh.fields.map((f) => f.label),
+    [
+      "Material type",
+      "Material size",
+      "Quantity",
+      "Drawing",
+      "Material Certs Required?",
+      "Special instructions",
+      "Stock length",
+    ],
+  );
+  assert.equal(fresh.fields[4].value, "no");
+  assert.equal(fresh.fields[6].value, "6 in");
+  const saved = normalizeSpecs(legacy);
+  assert.deepEqual(saved, legacy);
+  const summary = specSummary(saved, []);
+  assert.deepEqual(summary.issues, []);
+  assert.deepEqual(summary.entries, [
+    { label: "Material certification", value: "No" },
+    { label: "Material grade", value: "6061" },
+  ]);
+  const custom = structuredClone(library);
+  custom[0].fields.find((f) => f.id === "material-grade").id =
+    crypto.randomUUID();
+  assert.ok(
+    normalizeOperationFields(custom)[0].fields.some(
+      (f) => f.label === "Material grade",
+    ),
+  );
+});

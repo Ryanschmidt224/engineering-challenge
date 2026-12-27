@@ -40,8 +40,13 @@ test("per-operation fields keep defaults, order and PO visibility independent of
   await expect(field(rows.first(), "Field name")).toHaveValue("Material type");
   await field(page, "Default project owner").selectOption({ label: "Wes" });
   await field(rows.first(), "Default value").fill("Aluminum");
-  await field(rows.nth(4), "Default value").fill("10");
-  await field(rows.nth(6), "Default value").selectOption("yes");
+  await expect(rows).toHaveCount(6);
+  await expect(field(rows.nth(2), "Field name")).toHaveValue("Quantity");
+  await expect(field(rows.nth(4), "Field name")).toHaveValue(
+    "Material Certs Required?",
+  );
+  await field(rows.nth(2), "Default value").fill("10");
+  await field(rows.nth(4), "Default value").selectOption("yes");
   await field(editor, "Operation").selectOption("Anodize");
   await field(rows.first(), "Dropdown choices").fill(
     "Type I\nType II\nType III\nCustom",
@@ -59,8 +64,8 @@ test("per-operation fields keep defaults, order and PO visibility independent of
   expect(data.defaultOwner).toBe("Ryan");
   const [material, anodize] = data.operationFields;
   expect(material.fields[0].defaultValue).toBe("Aluminum");
-  expect(material.fields[4].defaultValue).toBe("10");
-  expect(material.fields[6].defaultValue).toBe("yes");
+  expect(material.fields[2].defaultValue).toBe("10");
+  expect(material.fields[4].defaultValue).toBe("yes");
   expect(anodize.fields.at(-1)).toMatchObject({
     label: "Shop notes",
     required: true,

@@ -676,7 +676,7 @@ export function openWorkOrder({
       submit(command);
     }
     const hint = node("div", "", "mfg-hint");
-    const done = read("Close", close);
+    const done = read("Done", close);
     const enable = read("Edit to update", () =>
       dialog.closest(".project-part-page")?.bsEditPage(),
     );
@@ -940,6 +940,17 @@ export function openWorkOrder({
         advance,
         blocked,
         onChange,
+        async verify(verifyDrawing, drawingVersion) {
+          if (!(await flushEdits()) || !canLeave() || confirming) return false;
+          return !!(await submit({
+            action: "editWorkOrder",
+            workOrderId,
+            opId: op.id,
+            verifyDrawing,
+            drawingId: op.specs.drawingId,
+            drawingVersion,
+          }));
+        },
         cancel,
       });
       if (page === general && final && completable && readResults)

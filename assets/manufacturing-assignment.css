@@ -97,3 +97,100 @@
     display: none;
   }
 }
+
+/* Keep the input at a constant width as the search, clear and disclosure
+   controls change. The menu floats over the notes and the work-order grid. */
+.mfg-assignee-input {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.mfg-assignment .mfg-assignee-input input.mfg-name {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline-end: 2rem;
+}
+.mfg-assignee-input:has(> button:first-of-type:not([hidden])) input.mfg-name {
+  padding-inline-end: 3.8rem;
+}
+.mfg-assignee-input > button {
+  position: absolute;
+  inset-block: 1px;
+  right: 1px;
+  width: 1.8rem;
+  border-radius: var(--radius-small);
+  color: var(--color-accent);
+}
+.mfg-assignee-input > button:first-of-type {
+  right: 1.8rem;
+}
+.mfg-assignee-input > button:not([hidden]) {
+  display: grid;
+  place-items: center;
+}
+.mfg-assignee-input > button:hover {
+  background: var(--color-hover);
+}
+.mfg-assignee-input > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.mfg-assignee-input input:disabled ~ button:not([hidden]) {
+  display: none;
+}
+.mfg-assignee-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.25rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-medium);
+  box-shadow: var(--shadow-dialog);
+  font-weight: 400;
+  font-size: 0.91rem;
+  text-align: left;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 10;
+}
+.mfg-assignee-menu .mfg-options {
+  display: block;
+  overflow: visible;
+  max-height: none;
+}
+.mfg-assignee-menu .mfg-options > [role="option"] {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  padding: 0.42rem 0.58rem;
+  min-height: 2.4rem;
+  border: 0;
+  color: inherit;
+  font-weight: 500;
+}
+.mfg-assignee-menu .mfg-icon,
+.mfg-assignee-menu small {
+  color: var(--color-text-muted);
+}
+.mfg-assignee-menu small {
+  margin-left: auto;
+  text-align: right;
+}
+.mfg-assignee-menu .mfg-options > .mfg-assignee-action {
+  color: var(--color-info);
+}
+.mfg-assignee-menu
+  .mfg-options
+  > :is([aria-selected="true"], [role="option"]:hover) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-hover);
+}
+@media (pointer: coarse) {
+  .mfg-assignee-menu .mfg-options > [role="option"] {
+    min-height: 2.8rem;
+  }
+}

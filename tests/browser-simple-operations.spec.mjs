@@ -79,7 +79,7 @@ async function saveTime(view, production = false) {
     "aria-busy",
     "false",
   );
-  await button(sheet, "Close").click();
+  await button(sheet, "Done").click();
 }
 
 test("Simple mode supports manufacturing notes, time and revisions without jobs or assignments", async ({
@@ -198,7 +198,7 @@ test("Create work order on a part guides setup and releases a specific quantity 
   );
   await button(
     view.getByRole("region", { name: "Manufacturing setup" }),
-    "Close",
+    "Done",
   ).click();
   await button(page, "Done editing").click();
   await page.reload();
@@ -217,7 +217,7 @@ test("Create work order on a part guides setup and releases a specific quantity 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("WO-1001");
   await expect(page.locator(".mfg-setup-host")).toHaveCount(0);
-  await button(dialog, "Close").click();
+  await button(dialog, "Done").click();
   await expect(page).toHaveURL(f.url + "&show=manufacturing");
   await expect(view).toHaveJSProperty("open", true);
   await expect(button(page, "Edit page")).toBeVisible();
@@ -317,7 +317,7 @@ test("Solo production keeps existing assignments while saving setup and releasin
     operations: [{ sourceOpId: operation.id, assigneeId: team.ownerPersonId }],
   });
   expect((await f.first()).progress).toBeUndefined();
-  await button(dialog, "Close").click();
+  await button(dialog, "Done").click();
   await expect(page).toHaveURL(f.url + "&show=manufacturing");
   await expect(button(view, "Open WO-1002")).toBeVisible();
   await expect(button(view, "Build 1")).toHaveCount(0);

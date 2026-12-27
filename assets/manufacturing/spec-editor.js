@@ -3,7 +3,14 @@ import { websiteSettings } from "../website-settings-client.js";
 import { cadDrawings } from "../project-cad-drawings.js";
 import { fileLink } from "../project-information.js";
 import { action, edit, field, select, stamp } from "./controls.js";
-import { isVerified, specIssues, specsFor } from "./spec-model.js";
+import {
+  asksForCerts,
+  earlierMaterialField,
+  isVerified,
+  materialCerts,
+  specIssues,
+  specsFor,
+} from "./spec-model.js";
 
 const defaults = (title) => specsFor(title, websiteSettings().operationFields);
 const titleKey = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
@@ -83,6 +90,23 @@ function valueField(row, drawings, change) {
       value,
       change,
     );
+  if (asksForCerts(row)) {
+    const group = node("fieldset", "", "spec-answer");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", materialCerts);
+    // Neither answer is selected on an unanswered setup. Explicit No is a
+    // saved purchasing instruction, unlike leaving this optional field blank.
+    for (const answer of ["yes", "no"]) {
+      const button = action(yesNo(answer), () => {
+        change(answer);
+        for (const choice of group.children)
+          choice.setAttribute("aria-pressed", String(choice === button));
+      });
+      button.setAttribute("aria-pressed", String(value === answer));
+      group.append(button);
+    }
+    return group;
+  }
   if (type === "checkbox") {
     const flag = checkbox(label, (checked) => change(checked ? "yes" : "no"));
     flag.input.checked = value === "yes";
@@ -139,7 +163,6 @@ export function operationSpecs({ ctx, item, draft, op }) {
   panel.setAttribute("aria-label", op.title + " specifications");
   const top = node("div", "", "spec-actions");
   const grid = node("div", "", "spec-grid");
-  const bottom = node("div", "", "spec-actions");
   const message = node("span", "", "spec-status");
   message.setAttribute("role", "status");
   const notice = node("span", "", "spec-problem");
@@ -150,20 +173,32 @@ export function operationSpecs({ ctx, item, draft, op }) {
   const useDefaults = action("Apply defaults", () => save());
   useDefaults.title = "Use these defaults for this existing operation.";
   top.append(node("strong", "Specifications"), useDefaults);
-  const eligible = spec.fields.filter((row) => row.type !== "document");
+  const visible = spec.fields.filter((row) => !earlierMaterialField(row));
+  const eligible = visible.filter((row) => row.type !== "document");
   const all = checkbox("See Drawing for all", (checked) => {
     for (const row of eligible) row.seeDrawing = checked;
     save();
   });
   if (eligible.length) top.append(all.label);
   top.append(manage);
-  const verify = checkbox("Verified against drawing", (checked) => {
-    unverify(spec);
-    if (checked) spec.verify = true;
-    save(true);
-  });
-  bottom.append(verify.label, message);
-  panel.append(top, grid, notice, bottom);
+  panel.append(top, grid);
+  // Retain legacy values on the original setup. Make any shared values
+  // visible to purchasing without letting bulk drawing edits change them.
+  const retained = spec.fields.filter(
+    (row) => earlierMaterialField(row) && (row.value || row.seeDrawing),
+  );
+  for (const row of retained)
+    panel.append(
+      node(
+        "div",
+        (row.share ? "Saved for PO · " : "Internal · ") +
+          row.label +
+          " · " +
+          (row.seeDrawing ? "See Drawing" : row.value),
+        "spec-status",
+      ),
+    );
+  panel.append(notice, message);
 
   const primary = spec.fields.find((row) => row.type === "document") || {
     label: "Drawing",
@@ -174,9 +209,11 @@ export function operationSpecs({ ctx, item, draft, op }) {
   function addRow(row) {
     const documentField = row.type === "document";
     const line = node("div", "", "spec-line");
+    const certs = asksForCerts(row);
+    const caption = certs ? materialCerts : row.label;
     const name = node(
-      "label",
-      row.label + (row.required ? " *" : ""),
+      certs ? "span" : "label",
+      caption + (row.required ? " *" : ""),
       "spec-label",
     );
     if (row.required) name.title = "Required";
@@ -189,9 +226,13 @@ export function operationSpecs({ ctx, item, draft, op }) {
       save();
     });
     const control = input.querySelector("input") || input;
-    control.id = "spec-" + crypto.randomUUID();
-    name.htmlFor = control.id;
-    control.setAttribute("aria-required", String(!!row.required));
+    if (!certs) {
+      control.id = "spec-" + crypto.randomUUID();
+      name.htmlFor = control.id;
+      control.setAttribute("aria-required", String(!!row.required));
+    }
+    if (sameTitle(op.title, "Order material") && row.id === "quantity")
+      control.classList.add("spec-quantity");
     const editor = edit(node("div"));
     editor.append(input);
     const read = node("span", "", "mfg-read-cell");
@@ -202,7 +243,7 @@ export function operationSpecs({ ctx, item, draft, op }) {
       row.seeDrawing = checked;
       save();
     });
-    toggle.input.setAttribute("aria-label", "See Drawing for " + row.label);
+    toggle.input.setAttribute("aria-label", "See Drawing for " + caption);
     const download = node("span");
     line.append(documentField ? download : toggle.label);
     grid.append(line);
@@ -241,11 +282,11 @@ export function operationSpecs({ ctx, item, draft, op }) {
     updates.push(update);
     update();
   }
-  for (const row of spec.fields) addRow(row);
+  for (const row of visible) addRow(row);
   if (!spec.fields.includes(primary)) addRow(primary);
 
-  function save(verificationOnly = false) {
-    if (!verificationOnly) unverify(spec);
+  function save() {
+    unverify(spec);
     op.specs = spec;
     for (const update of updates) update();
     draft.save();
@@ -274,34 +315,18 @@ export function operationSpecs({ ctx, item, draft, op }) {
     all.input.indeterminate = count > 0 && !all.input.checked;
     const active = op.specs || spec;
     const issues = specIssues(active, files);
-    const verified = !typing && isVerified(active, files);
-    const stale = active.verified && !verified;
-    const pending = active.verify && !verified;
-    const missing = !docs.has(active.drawingId);
     notice.textContent = issues.join(" ");
     notice.hidden = issues.length === 0;
-    verify.input.checked = !!(verified || pending);
-    verify.input.disabled = missing || issues.length > 0 || !!pending;
-    const info =
-      typing && active.verified
-        ? "Check the revised specifications."
-        : verified
-          ? "Verified by " +
-            active.verified.by +
-            " · " +
-            stamp(active.verified.at)
-          : stale
-            ? "Drawing changed. Verify again."
-            : pending
-              ? draft.error
-                ? "Verification was not saved."
-                : "Saving verification…"
-              : missing
-                ? drawings.length
-                  ? "Select a drawing to verify."
-                  : "Add a PDF in CAD files to verify."
-                : "Not verified";
-    if (message.textContent !== info) message.textContent = info;
+    // An earlier setup check remains part of its history. Changes invalidate
+    // that check and the operator now verifies the drawing on the work order.
+    message.hidden = !active.verified || typing;
+    if (!message.hidden)
+      message.textContent = isVerified(active, files)
+        ? "Previously verified by " +
+          active.verified.by +
+          " · " +
+          stamp(active.verified.at)
+        : "Drawing changed since setup verification.";
   };
   panel.update();
   return panel;

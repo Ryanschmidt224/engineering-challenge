@@ -68,7 +68,7 @@ export function jobSummary(job) {
   return {
     ...fields,
     operations: operations.map((op) => {
-      const { details, setups, specs, partNotes, ...info } = op;
+      const { details, setups, specs, drawingCheck, partNotes, ...info } = op;
       return { ...info, details: [] };
     }),
     templates: [],

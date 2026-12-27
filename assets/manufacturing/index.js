@@ -628,7 +628,7 @@ export function manufacturingSection(ctx, item, occurrence, selection) {
           "mfg-hint",
         ),
         enable,
-        action("Close", closeBook, { read: true }),
+        action("Done", closeBook, { read: true }),
       );
     } else
       controls = handoffControls({

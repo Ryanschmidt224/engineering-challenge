@@ -19,17 +19,32 @@ function starter(label, type = "text", options = []) {
   };
 }
 
+export const materialCerts = "Material Certs Required?";
+
+// Keep stable IDs and stored answers for prior drawings and issued orders.
+// Custom fields added in Settings get their own IDs, even with these labels.
+export const earlierMaterialField = (field) =>
+  field.type === "text" &&
+  ((field.id === "material-grade" && field.label === "Material grade") ||
+    (field.id === "cut-length" && field.label === "Cut length"));
+
+export const asksForCerts = (field) =>
+  field.type === "checkbox" &&
+  field.id === "material-certification" &&
+  (field.label === "Material certification" || field.label === materialCerts);
+
 export const defaultOperationFields = () => [
   {
     title: "Order material",
     fields: [
       starter("Material type"),
-      starter("Material grade"),
       starter("Material size"),
-      starter("Cut length"),
       starter("Quantity", "number"),
       starter("Drawing", "document"),
-      starter("Material certification", "checkbox"),
+      {
+        ...starter("Material certification", "checkbox"),
+        label: materialCerts,
+      },
       starter("Special instructions"),
     ],
   },
@@ -140,6 +155,18 @@ export function normalizeOperationFields(value) {
     title: text(op?.title, 80, "operation name", true).replace(/\s+/g, " "),
     fields: fields(op.fields),
   }));
+  // Upgrade stored starter templates when read. normalizeSpecs deliberately
+  // bypasses this step so editing another value cannot rewrite a snapshot.
+  for (const op of clean) {
+    if (key(op.title) !== "order material") continue;
+    op.fields = op.fields.filter((row) => !earlierMaterialField(row));
+    const certs = op.fields.find(asksForCerts);
+    if (
+      certs &&
+      !op.fields.some((row) => key(row.label) === key(materialCerts))
+    )
+      certs.label = materialCerts;
+  }
   if (JSON.stringify(clean).length > 150000)
     invalid("Reduce the total size of operation fields to 150,000 characters.");
   return clean;
@@ -189,6 +216,23 @@ export function normalizeSpecs(value) {
   return clean;
 }
 
+// The work order and the buyer need the same drawing set. Released jobs
+// keep their signed revision even after a new print is added to the part.
+export function drawingPdf(file) {
+  return (
+    /\.pdf$/i.test(file.name) &&
+    ["", "application/pdf", "application/octet-stream"].includes(
+      (file.content_type || "").toLowerCase(),
+    )
+  );
+}
+
+export function releasedDrawings(order) {
+  return (order.releaseFiles || []).filter(
+    (file) => file.kind === "drawing" && drawingPdf(file),
+  );
+}
+
 // PDF records are immutable. A different set of active records requires
 // another check against the print, even if the file names did not change.
 const fileKey = (file) => file.fileId ?? file.id;
@@ -202,8 +246,13 @@ export function specIssues(specs, files) {
   if (!specs.drawingId && specs.fields.some((f) => f.seeDrawing))
     issues.push("Select the PDF for See Drawing.");
   for (const f of specs.fields) {
-    if (f.seeDrawing) continue;
-    if (f.required && !f.value) issues.push(f.label + " is required.");
+    if (f.seeDrawing || earlierMaterialField(f)) continue;
+    if (f.required && !f.value)
+      issues.push(
+        asksForCerts(f)
+          ? "Choose Yes or No for material certs."
+          : f.label + " is required.",
+      );
     else if (
       f.type === "document" &&
       f.value &&

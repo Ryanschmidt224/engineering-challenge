@@ -886,7 +886,7 @@ test("A blank work order can teach future orders without sharing execution data"
   await editor
     .getByLabel("Manufacturing instructions", { exact: true })
     .fill("Indicate soft jaws");
-  await button(editor, "Done").click();
+  await button(editor.locator("form"), "Done").click();
   const saved = async () =>
     (await f.inventory()).workOrders.find((row) => row.id === id);
   await expect

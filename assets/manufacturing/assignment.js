@@ -131,16 +131,29 @@ export function assignmentDirectory(section, ctx, draft, onRefresh) {
 
 function enterName({ directory, panel, kind, initial, max, commit, restore }) {
   const vendor = kind === "vendors";
+  const department = kind === "departments";
   const group = edit(node("div", "", "mfg-grid mfg-name-row"));
   group.setAttribute("role", "group");
-  group.setAttribute("aria-label", "Enter new name");
-  const label = vendor ? "Vendor name" : "Person name";
+  group.setAttribute(
+    "aria-label",
+    department ? "Enter department" : "Enter new name",
+  );
+  const label = department
+    ? "Department name"
+    : vendor
+      ? "Vendor name"
+      : "Person name";
   const input = field(label, initial, null, { max, required: true });
   input.autocomplete = "off";
   input.placeholder = label;
   const message = node("span", "", "mfg-name-error");
   message.setAttribute("role", "alert");
-  const save = action(vendor ? "Save vendor" : "Save and assign", submit);
+  const saveText = department
+    ? "Assign department"
+    : vendor
+      ? "Save vendor"
+      : "Save and assign";
+  const save = action(saveText, submit);
   const cancel = action("Cancel", dismiss);
   const fields = node("div", "", "mfg-name-fields");
   fields.append(input, save, cancel, message);
@@ -171,15 +184,19 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
     group.setAttribute("aria-busy", "true");
     save.textContent = "Saving…";
     try {
-      const entry = await directory.add(kind, input.value.trim());
+      // Departments are queue names attached to an operation. They do not
+      // create people, credentials or directory memberships.
+      const entry = department
+        ? { name: departmentName(input.value), department: true }
+        : await directory.add(kind, input.value.trim());
       if (!group.isConnected) return;
       removeEditor();
       commit(entry);
-      directory.refresh();
+      if (!department) directory.refresh();
       restore();
     } catch (error) {
       group.removeAttribute("aria-busy");
-      save.textContent = vendor ? "Save vendor" : "Save and assign";
+      save.textContent = saveText;
       message.textContent = error.message;
       input.focus();
     }
@@ -202,6 +219,106 @@ function enterName({ directory, panel, kind, initial, max, commit, restore }) {
   group.addEventListener("focusout", leaveEditor);
   panel.replaceChildren(group);
   input.focus();
+}
+
+// A setup workbook and a shop queue can each have their own scroll area.
+// Use the browser's top layer so neither can clip the list or be pushed down
+// by it. On a phone the keyboard can leave more space above the field.
+function anchorMenu(input, menu, close) {
+  const viewport = window.visualViewport;
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  function place(event) {
+    if (event?.target === menu) return;
+    const box = input.getBoundingClientRect();
+    if (!box.width || input.disabled) return close();
+    const left = viewport?.offsetLeft || 0;
+    const top = viewport?.offsetTop || 0;
+    const width = viewport?.width || window.innerWidth;
+    const height = viewport?.height || window.innerHeight;
+    const below = top + height - box.bottom - 12;
+    const above = box.top - top - 12;
+    const flip = below < 170 && above > below;
+    const size = Math.min(width - 16, Math.max(box.width, 248));
+    menu.style.width = size + "px";
+    menu.style.left =
+      Math.max(left + 8, Math.min(box.left, left + width - size - 8)) + "px";
+    menu.style.maxHeight =
+      Math.max(80, Math.min(286, flip ? above : below)) + "px";
+    menu.style.top = (flip ? box.top - 4 : box.bottom + 4) + "px";
+    menu.style.transform = flip ? "translateY(-100%)" : "";
+  }
+  input.parentNode.append(menu);
+  menu.showPopover?.();
+  const observer = new ResizeObserver(place);
+  observer.observe(input);
+  window.addEventListener("scroll", place, { capture: true, signal });
+  window.addEventListener("resize", place, { signal });
+  viewport?.addEventListener("scroll", place, { signal });
+  viewport?.addEventListener("resize", place, { signal });
+  place();
+  return () => {
+    observer.disconnect();
+    listeners.abort();
+    menu.remove();
+  };
+}
+
+function personPicker(input, list, { close, open, clear }) {
+  const field = edit(node("div", "", "mfg-assignee-input"));
+  const menu = node("div", "", "mfg-assignee-menu");
+  const empty = node("div", "No matching people or departments.", "mfg-empty");
+  empty.setAttribute("role", "status");
+  menu.popover = "manual";
+  menu.append(empty, list);
+  const reset = action("", () => {
+    clear();
+    input.focus({ preventScroll: true });
+    input.select();
+  });
+  reset.append(icon("close"));
+  const toggle = action("", () => {
+    const show = !detach || searching;
+    close();
+    input.focus({ preventScroll: true });
+    input.select();
+    if (show) open();
+  });
+  toggle.append(icon("down"));
+  toggle.setAttribute("aria-haspopup", "listbox");
+  for (const button of [reset, toggle]) {
+    button.tabIndex = -1;
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+  }
+  input.replaceWith(field);
+  field.append(input, reset, toggle);
+  let detach,
+    searching = false;
+  return {
+    update(typed) {
+      searching = typed;
+      reset.hidden = !input.value && !typed;
+      reset.setAttribute(
+        "aria-label",
+        typed ? "Cancel search" : "Clear assignment",
+      );
+      toggle.setAttribute("aria-expanded", String(!!detach));
+      toggle.setAttribute(
+        "aria-label",
+        detach && !typed ? "Close choices" : "Show all choices",
+      );
+    },
+    show(noMatches) {
+      empty.hidden = !noMatches;
+      menu.scrollTop = 0;
+      detach ??= anchorMenu(input, menu, close);
+    },
+    hide() {
+      detach?.();
+      detach = null;
+    },
+    visible: () => !!detach,
+  };
 }
 
 export function assignmentCell(
@@ -228,8 +345,6 @@ export function assignmentCell(
   input.setAttribute("aria-autocomplete", "list");
   input.setAttribute("aria-expanded", "false");
 
-  const strip = edit(node("div", "", "mfg-grid mfg-name-row"));
-  if (vendor) strip.classList.add("mfg-vendor-row");
   const list = node("div", "", "mfg-options");
   list.id = "mfg-names-" + crypto.randomUUID();
   list.setAttribute("role", "listbox");
@@ -237,17 +352,28 @@ export function assignmentCell(
     "aria-label",
     vendor ? "Outside vendors" : "People and departments",
   );
-  const dismiss = action("", close);
-  dismiss.setAttribute("aria-label", "Cancel change");
-  dismiss.tabIndex = -1;
-  dismiss.append(icon("close"));
-  const caption = vendor ? "Vendor" : "Assign to";
-  strip.append(node("span", caption), list, dismiss);
-  const visible = () => strip.parentNode === panel;
   let choices = [],
     query = "",
     active = -1,
     typed = false;
+  const strip =
+    vendor && edit(node("div", "", "mfg-grid mfg-name-row mfg-vendor-row"));
+  const visible = () =>
+    vendor ? strip.parentNode === panel : picker.visible();
+  const picker = vendor
+    ? null
+    : personPicker(input, list, {
+        open,
+        close,
+        clear: () => (typed ? close() : commit(null)),
+      });
+  if (vendor) {
+    const dismiss = action("", close);
+    dismiss.setAttribute("aria-label", "Cancel change");
+    dismiss.tabIndex = -1;
+    dismiss.append(icon("close"));
+    strip.append(node("span", "Vendor"), list, dismiss);
+  }
   function loadChoices() {
     choices = directory.choices(kind);
     if (!vendor)
@@ -266,11 +392,13 @@ export function assignmentCell(
         ? routedTo(op, entry)
         : entry?.name || op.assignee || "";
     if (!typed && input.value !== name) input.value = name;
+    picker?.update(typed);
     reading.textContent = name || (vendor ? "No vendor" : "Unassigned");
     root.classList.toggle("mfg-archived", !!entry?.archived);
   }
   function close() {
-    strip.remove();
+    if (picker) picker.hide();
+    else strip.remove();
     list.replaceChildren();
     input.removeAttribute("aria-activedescendant");
     input.removeAttribute("aria-controls");
@@ -301,23 +429,26 @@ export function assignmentCell(
     close();
     if (dirty) changed();
   }
+  // Former names and second words must not send a job to someone
+  // the operator cannot see in the filtered list. Vendor aliases remain valid.
+  function names(entry) {
+    return vendor ? [entry.name, ...(entry.aliases || [])] : [entry.name];
+  }
   function exact() {
     return choices.filter((entry) =>
-      [entry.name, ...(entry.aliases || [])].some(
-        (value) => normalize(value) === query,
-      ),
+      names(entry).some((value) => normalize(value) === query),
     );
   }
   function typedVendor() {
     const match = exact()[0];
     commit(match || (query ? { name: input.value.trim() } : null));
   }
-  function create(initial) {
+  function create(initial, type = kind) {
     close();
     enterName({
       directory,
       panel,
-      kind,
+      kind: type,
       initial,
       max,
       commit,
@@ -339,8 +470,10 @@ export function assignmentCell(
   function suggest() {
     query = typed ? normalize(input.value) : "";
     const matches = choices.filter((entry) =>
-      [entry.name, ...(entry.aliases || [])].some((value) =>
-        normalize(value).includes(query),
+      names(entry).some((value) =>
+        vendor
+          ? normalize(value).includes(query)
+          : normalize(value).startsWith(query),
       ),
     );
     const rank = (entry) => {
@@ -351,16 +484,42 @@ export function assignmentCell(
     };
     matches.sort((a, b) => rank(a) - rank(b));
     list.replaceChildren();
-    function option(text, choose) {
+    function option(text, choose, entry) {
       const item = node("div", text);
       item.setAttribute("role", "option");
       item.id = list.id + "-" + list.childElementCount;
+      if (picker) {
+        if (entry) {
+          const name = node("span");
+          name.append(
+            node("strong", entry.name.slice(0, query.length)),
+            entry.name.slice(query.length),
+          );
+          const detail = entry.department
+            ? "Department"
+            : entry.departments?.join(", ");
+          item.setAttribute("aria-label", text);
+          item.replaceChildren(
+            icon(entry.department ? "layers" : "person"),
+            name,
+          );
+          if (detail) item.append(node("small", detail));
+        } else item.classList.add("mfg-assignee-action");
+        const index = list.childElementCount;
+        item.addEventListener("pointermove", (event) => {
+          if (event.pointerType === "mouse" && index !== active)
+            activate(index);
+        });
+      }
       item.addEventListener("click", choose);
       list.append(item);
     }
     for (const entry of matches)
-      option(entry.name + (entry.department ? " (department)" : ""), () =>
-        entry.id || entry.department ? commit(entry) : create(entry.name),
+      option(
+        entry.name + (entry.department ? " (department)" : ""),
+        () =>
+          entry.id || entry.department ? commit(entry) : create(entry.name),
+        entry,
       );
     if (vendor) {
       if (query && !exact().length) {
@@ -372,16 +531,14 @@ export function assignmentCell(
     } else {
       if (!query && (op.assignee || op.department))
         option("Unassign", () => commit(null));
-      if (directory.add)
+      if (directory.add && (!query || !matches.length))
         option("Enter new name…", () =>
           create(typed ? input.value.trim() : ""),
         );
-      if (
-        query &&
-        !matches.some(
-          (entry) => entry.department && normalize(entry.name) === query,
-        )
-      ) {
+      // Keep ordinary searches to prefix matches. The full list still
+      // allows a new queue whose name is a prefix of an existing one.
+      if (!query) option("Enter department…", () => create("", "departments"));
+      else if (!matches.length) {
         try {
           const name = departmentName(input.value);
           option("Assign to department “" + name + "”", () =>
@@ -392,10 +549,13 @@ export function assignmentCell(
         }
       }
     }
-    if (!visible()) panel.replaceChildren(strip);
+    if (picker) {
+      picker.show(!matches.length);
+      picker.update(typed);
+    } else if (!visible()) panel.replaceChildren(strip);
     input.setAttribute("aria-controls", list.id);
     input.setAttribute("aria-expanded", "true");
-    activate(-1);
+    activate(picker && matches.length ? 0 : -1);
     list.scrollTop = 0;
   }
   function open() {
@@ -413,7 +573,6 @@ export function assignmentCell(
   input.addEventListener("focus", () => input.select());
   input.addEventListener("click", () => {
     if (!visible()) input.select();
-    if (!vendor) open();
   });
   input.addEventListener("input", () => {
     typed = true;
@@ -421,7 +580,9 @@ export function assignmentCell(
     if (visible()) suggest();
     else open();
   });
-  strip.addEventListener("mousedown", (event) => event.preventDefault());
+  (strip || list).addEventListener("mousedown", (event) =>
+    event.preventDefault(),
+  );
   // Partial person searches never reassign work. Vendor text can stand alone.
   input.addEventListener("blur", () => {
     if (!typed) return close();
@@ -437,7 +598,9 @@ export function assignmentCell(
     const { key } = event;
     if (key === "ArrowDown" || key === "ArrowUp") {
       event.preventDefault();
+      const opened = !visible();
       open();
+      if (picker && opened && key === "ArrowDown") return;
       const n = list.children.length;
       if (!n) return;
       activate(
@@ -452,9 +615,8 @@ export function assignmentCell(
       event.preventDefault();
       if (active >= 0) list.children[active].click();
       else if (vendor && typed) typedVendor();
-      else if (typed && query) list.firstElementChild?.click();
-      else if (typed) commit(null);
-      else close();
+      // A failed lookup must not create a department just by pressing Enter.
+      else if (!query) close();
     }
   });
   display();

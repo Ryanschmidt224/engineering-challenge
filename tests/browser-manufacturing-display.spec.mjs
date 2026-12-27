@@ -37,7 +37,7 @@ test("Manufacturing keeps a reusable setup and an inline operation editor with w
   const sheet = view.getByRole("region", { name: "Manufacturing setup" });
   const chain = sheet.locator(".mfg-chain-row .mfg-reveal");
   const editor = sheet.locator(".mfg-sheet");
-  const close = button(sheet, "Close");
+  const close = button(sheet, "Done");
   const setup = sheet.getByLabel("Setup time", { exact: true });
   const source = sheet.getByRole("radio", { name: "In house" });
   const reveal = view.getByRole("button", { name: /^Operation \d+, Mill$/ });
