@@ -27,7 +27,7 @@ const topics = [
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
       "Choose a List profile at the top of the Parts sidebar. Open My settings to choose and order that person’s My parts and My collections. Switching profiles leaves sign-in and permissions unchanged. Open Collections to search all available lists.",
       "Choose Bulk Select, check parts and open Change collections to add, remove or replace their memberships. Review hidden choices and confirm any replacement.",
-      "Use Manage collections to search by name, description, owner or a member part. Select several collections to change their owner or update My collections.",
+      "In Manage collections, search by name, description, owner or a member part. Choose + beside one collection or use Bulk Select for several. Choose an action, then Save changes.",
       "Use Filters → Collections to find parts in a collection, in My collections, in several collections or in none. Turn on Columns → Collections to see their memberships.",
       "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
     ],

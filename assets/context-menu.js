@@ -4,7 +4,7 @@ export function contextMenu(
   trigger,
   event,
   items,
-  { onClose = () => {}, label = null, alignEnd = false } = {},
+  { onClose = () => {}, label = null, alignEnd = false, flip = alignEnd } = {},
 ) {
   active?.();
   const menu = document.createElement("div");
@@ -83,7 +83,7 @@ export function contextMenu(
     height = menu.offsetHeight;
   const left = alignEnd ? box.right - width : x;
   const top =
-    alignEnd && box.bottom + height > innerHeight && box.top >= height
+    flip && box.bottom + height > innerHeight && box.top >= height
       ? box.top - height
       : y;
   menu.style.left = Math.max(0, Math.min(left, innerWidth - width)) + "px";

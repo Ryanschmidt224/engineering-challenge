@@ -61,6 +61,18 @@ function selector(name) {
   return select;
 }
 
+// The directory and collection manager use the same Bulk Select / Done
+// control. Each view owns its selected records and clears them on exit.
+export function bulkSelectToggle(run) {
+  const toggle = window.BSUI.button("Bulk Select", run, { small: true });
+  function show(active) {
+    toggle.textContent = active ? "Done" : "Bulk Select";
+    toggle.setAttribute("aria-pressed", String(active));
+  }
+  show(false);
+  return { toggle, show };
+}
+
 export function createBulkOwners({
   engineering = false,
   trackingReview,
@@ -81,15 +93,11 @@ export function createBulkOwners({
     filtered = new Map(),
     controls = new Map();
   let people = [];
-  const toggle = button(
-    "Bulk Select",
-    () => {
-      if (saving) return;
-      setMode(!active);
-      onModeChange();
-    },
-    { small: true },
-  );
+  const { toggle, show } = bulkSelectToggle(() => {
+    if (saving) return;
+    setMode(!active);
+    onModeChange();
+  });
   const bar = node("div", "", "bulk-owners");
   bar.setAttribute("role", "group");
   bar.setAttribute("aria-label", "Bulk edit owners");
@@ -189,8 +197,7 @@ export function createBulkOwners({
 
   function setMode(next) {
     active = next;
-    toggle.textContent = next ? "Done" : "Bulk Select";
-    toggle.setAttribute("aria-pressed", String(next));
+    show(next);
     bar.hidden = !next;
     chosen.clear();
     controls.clear();

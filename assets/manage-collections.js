@@ -1,3 +1,6 @@
+import { contextMenu } from "./context-menu.js";
+import { itemIcon } from "./item-icon.js";
+import { bulkSelectToggle } from "./bulk-owners.js";
 import { collectionOwnerName } from "./parts-views.js";
 import { button } from "./ui.js";
 import { node } from "./workshop-ui.js";
@@ -30,6 +33,19 @@ export function renderCollectionManager({
   heading.append(node("h3", "Manage collections"));
   if (profile)
     heading.append(node("span", "List profile · " + profile.name, "muted"));
+  let bulk = false;
+  const { toggle, show } = bulkSelectToggle(() => {
+    bulk = !bulk;
+    show(bulk);
+    resetAction();
+    if (bulk) {
+      rows.before(summary);
+      changes.replaceChildren(action, owner);
+      rows.after(changes);
+    } else summary.remove();
+    renderRows();
+  });
+  if (owners || personal) heading.append(toggle);
   const filters = node("div", "", "collection-manager-controls");
   const search = node("input", "", "ui-control");
   search.type = "search";
@@ -81,7 +97,7 @@ export function renderCollectionManager({
   summary.append(selectLabel, reset);
   const rows = node("div", "", "parts-choices");
   const changes = node("div", "", "collection-manager-controls");
-  const action = menu("Bulk action", [
+  const choices = [
     ["", "Choose action"],
     ...(owners ? [["owner", "Change owner"]] : []),
     ...(personal
@@ -90,8 +106,8 @@ export function renderCollectionManager({
           ["remove", "Remove from My collections"],
         ]
       : []),
-  ]);
-  changes.append(action, owner);
+  ];
+  const action = menu("Bulk action", choices);
   const status = node("span", "", "muted"),
     error = node("div", "", "error");
   status.setAttribute("role", "status");
@@ -103,9 +119,8 @@ export function renderCollectionManager({
   });
   submit.type = "submit";
   footer.append(status, button("Cancel", close, { small: true }), submit);
-  form.append(heading, filters, summary, rows);
-  if (owners || personal) form.append(changes);
-  else
+  form.append(heading, filters, rows);
+  if (!owners && !personal)
     form.append(
       node(
         "p",
@@ -117,6 +132,66 @@ export function renderCollectionManager({
   editor.replaceChildren(form);
 
   let visible = [];
+  let single = null;
+  function resetAction() {
+    single = null;
+    selected.clear();
+    action.value = owner.value = "";
+    changes.remove();
+    error.replaceChildren();
+  }
+  function singleAction(group) {
+    const plus = button(
+      "",
+      () => {
+        if (dismiss) return dismiss();
+        const entries = choices.filter(
+          ([kind]) =>
+            kind === "owner" ||
+            kind === (mine.has(group.id) ? "remove" : "add"),
+        );
+        plus.setAttribute("aria-expanded", "true");
+        dismiss = contextMenu(
+          plus,
+          null,
+          entries.map(([value, label]) => ({
+            label,
+            run() {
+              if (!plus.isConnected) return;
+              // Choosing a menu item prepares one explicit change. Save uses
+              // the same revision checks and write path as a bulk selection.
+              resetAction();
+              single = group;
+              selected.add(group.id);
+              action.value = value;
+              if (value === "owner") {
+                changes.replaceChildren(owner);
+                rows.after(changes);
+              }
+              update();
+              (value === "owner" ? owner : submit).focus();
+            },
+          })),
+          {
+            label: "Actions for " + group.name,
+            flip: true,
+            onClose: () => {
+              dismiss = null;
+              plus.setAttribute("aria-expanded", "false");
+            },
+          },
+        );
+      },
+      { small: true },
+    );
+    let dismiss = null;
+    plus.append(itemIcon("add"));
+    plus.setAttribute("aria-label", "Actions for " + group.name);
+    plus.setAttribute("aria-expanded", "false");
+    plus.setAttribute("aria-haspopup", "menu");
+    plus.disabled = !owners && !personal;
+    return plus;
+  }
   // Filter changes never enlarge a selection. Count hidden checks explicitly
   // so someone gathering collections across searches knows what will be saved.
   function affected(group) {
@@ -133,15 +208,22 @@ export function renderCollectionManager({
     }
   }
   function update() {
+    submit.hidden = !bulk && !single;
+    const total = groups.filter(affected).length;
+    submit.disabled = !total;
+    owner.hidden = action.value !== "owner";
+    if (!bulk) {
+      status.textContent = single
+        ? single.name + " · " + action.selectedOptions[0].textContent
+        : "";
+      return;
+    }
     const count = visible.filter((c) => selected.has(c.id)).length;
     all.disabled = !visible.length;
     all.checked = !!visible.length && count === visible.length;
     all.indeterminate = !!count && !all.checked;
     visibleCount.textContent = "Select visible (" + visible.length + ")";
     reset.disabled = !selected.size;
-    owner.hidden = action.value !== "owner";
-    const total = groups.filter(affected).length;
-    submit.disabled = !total;
     status.textContent = [
       selected.size + " selected",
       selected.size > count && selected.size - count + " hidden",
@@ -155,6 +237,9 @@ export function renderCollectionManager({
       .join(" · ");
   }
   function renderRows() {
+    // Single-row edits cannot stay armed behind a new filter. Multi-select
+    // keeps its visible and hidden counts until the user chooses Done.
+    if (!bulk && single) resetAction();
     const query = search.value.trim();
     visible = groups.filter((group) => {
       const id = !group.ownerId
@@ -171,16 +256,23 @@ export function renderCollectionManager({
     });
     rows.replaceChildren();
     for (const group of visible) {
-      const label = node("label", "", "parts-check collection-manager-choice");
-      const check = node("input");
-      check.type = "checkbox";
-      check.checked = selected.has(group.id);
-      check.setAttribute("aria-label", group.name);
-      check.onchange = () => {
-        if (check.checked) selected.add(group.id);
-        else selected.delete(group.id);
-        update();
-      };
+      const label = node(
+        bulk ? "label" : "div",
+        "",
+        "parts-check collection-manager-choice",
+      );
+      if (bulk) {
+        const check = node("input");
+        check.type = "checkbox";
+        check.checked = selected.has(group.id);
+        check.setAttribute("aria-label", group.name);
+        check.onchange = () => {
+          if (check.checked) selected.add(group.id);
+          else selected.delete(group.id);
+          update();
+        };
+        label.append(check);
+      } else label.append(singleAction(group));
       const details = node("span");
       details.append(
         node("span", group.name),
@@ -197,7 +289,7 @@ export function renderCollectionManager({
           "muted",
         ),
       );
-      label.append(check, details);
+      label.append(details);
       rows.append(label);
     }
     if (!visible.length)

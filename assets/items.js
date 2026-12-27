@@ -1,3 +1,4 @@
+import { manualNumberHint } from "./manual-number-hint.js";
 import { changeInventory, getInventory } from "./inventory-client.js";
 import { createBulkOwners } from "./bulk-owners.js";
 import {
@@ -578,10 +579,12 @@ function newItem(include = false, familyId = "") {
       options: partSourceChoices(source, features.purchasing),
     }),
     manual = field("Part number", number, (value) => (number = value)),
+    hint = manualNumberHint(manual, endpoint),
     automatic = checkbox("Auto assign part number", true, (value) => {
       assignNumber = value;
       manual.hidden = value;
       manual.querySelector("input").required = !value;
+      if (!value) hint.load();
     });
   const membership = membershipForm({
     checked: include,
@@ -659,6 +662,7 @@ function newItem(include = false, familyId = "") {
         return listing ? workshop(result) : workspace(result);
       } catch (problem) {
         if (!problem.uncertain) pending.delete(key);
+        if (!assignNumber && problem.status === 409) hint.load(true);
         throw problem;
       }
     },

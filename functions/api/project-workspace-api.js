@@ -1,3 +1,4 @@
+import {numberHints} from "./project-part-numbers.js";
 import {isPartsOwner} from "./part-migration.js";
 import {workOrderContext} from "./work-order-context.js";
 import {afterProductionDecision} from "./recheck-production.js";
@@ -87,6 +88,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   // Reading a file never creates or migrates a project. Authorize and find it in one query.
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
   await initializeProjectEngine(db,initialPreset);
+  if(library&&method==="GET"&&url.searchParams.get("numberHints")==="1")return engineJSON(await numberHints(db,owner.id));
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
   if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));

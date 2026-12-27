@@ -19,6 +19,7 @@
   overflow: auto;
 }
 #parts-rail svg,
+.collection-manager-choice svg,
 .parts-shortcut svg {
   display: block;
   flex: none;
@@ -257,4 +258,18 @@
 .collection-manager-choice small {
   display: block;
   margin-top: var(--space-1);
+}
+
+/* A Parts bulk selection and a selection of collection records operate
+   on different data. Only show the toolbar for the list in front. */
+#parts-organize:has(.collection-manager-controls) ~ .items-panel,
+#parts-organize:has(.collection-manager-controls) ~ #parts-workspaces {
+  display: none;
+}
+div.collection-manager-choice {
+  cursor: default;
+}
+.collection-manager-choice .ui-button {
+  flex: none;
+  padding-inline: var(--space-2);
 }
