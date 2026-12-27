@@ -36,6 +36,7 @@ import {
 import { partsView } from "./item-view.js";
 import { createPartsViews } from "./parts-views.js";
 import { loadOrganization } from "./part-organization.js";
+import { loadPersonalLists } from "./personal-lists.js";
 import { createItemTable } from "./item-table.js";
 import { partHref, placementHref } from "./part-links.js";
 import { node, field, checkbox } from "./workshop-ui.js";
@@ -66,6 +67,16 @@ const { button } = window.BSUI,
     },
   });
 
+const settingsPage =
+  new URLSearchParams(location.search).get("view") === "my-settings";
+if (settingsPage) {
+  document.title = "My settings — Building Schmidt";
+  document.querySelector(".items-heading h1").textContent = "My settings";
+  document.getElementById("parts-browse").hidden = true;
+  const directory = document.getElementById("parts-directory");
+  directory.hidden = true;
+  directory.before(error);
+}
 let layout;
 function rememberLayout() {
   layout?.remember(
@@ -105,6 +116,7 @@ const views = createPartsViews({
       location.pathname + (params.size ? "?" + params : ""),
     );
     bulk.reset();
+    if (!params.get("sort")) setupTable(params);
     prefs.clear();
   },
   href: workspace,
@@ -169,7 +181,7 @@ function setupTable(params) {
       tiles: document.querySelector("#items-tiles"),
       columns: prefs.columns(),
       sizing: prefs.sizing,
-      column: params.get("sort") || "number",
+      column: params.get("sort") || (views.personalOrder ? null : "number"),
       descending: params.get("dir") === "desc",
       onSort(column, descending) {
         const url = new URL(location.href);
@@ -266,9 +278,10 @@ function render(pageSize = 100) {
   empty.hidden = visible.length > 0 || views.rootCount > 0;
   empty.textContent = selected
     ? "This item is no longer available."
-    : items.length
-      ? "No items match this search."
-      : "No items yet. Create a part here to get started.";
+    : views.emptyListMessage ||
+      (items.length
+        ? "No items match this search."
+        : "No items yet. Create a part here to get started.");
 }
 function filter() {
   view.collapsed.clear();
@@ -304,7 +317,7 @@ async function loadParts(hint) {
   // Only the fresh library response decides which fields can be displayed.
   // A hint lets the directory request overlap the library and layout reads.
   const needsDirectory = (flags) =>
-    flags?.team || flags?.inventory || flags?.production;
+    !settingsPage && (flags?.team || flags?.inventory || flags?.production);
   const pending = needsDirectory(hint) ? readStock() : null;
   const result = await requestResult(
     endpoint,
@@ -328,7 +341,9 @@ async function load() {
   views.close();
   document.getElementById("parts-rail").inert = true;
   view.shell.inert = true;
-  const finish = beginActivity(list, "Loading items…");
+  const finish = settingsPage
+    ? beginActivity(document.querySelector(".items-page"), "Loading settings…")
+    : beginActivity(list, "Loading items…");
   error.replaceChildren();
   // Keep the existing page of a long directory visible after a placement.
   const pageSize = loadedCount();
@@ -339,17 +354,47 @@ async function load() {
   ];
   for (const control of controls) control.disabled = true;
   try {
-    const [{ result, visible, state }, account, organization] =
-      await Promise.all([
-        loadParts(
-          id === 1 ? previousFeatureVisibility() : featureVisibility(null),
-        ),
-        layout || loadDirectoryLayout("parts"),
-        loadOrganization()
-          .then((data) => ({ data }))
-          .catch((problem) => ({ problem })),
-      ]);
+    const [
+      { result, visible, state },
+      account,
+      organization,
+      custom,
+      settings,
+    ] = await Promise.all([
+      loadParts(
+        id === 1 ? previousFeatureVisibility() : featureVisibility(null),
+      ),
+      settingsPage ? null : layout || loadDirectoryLayout("parts"),
+      loadOrganization()
+        .then((data) => ({ data }))
+        .catch((problem) => ({ problem })),
+      loadPersonalLists()
+        .then((personal) => ({ personal }))
+        .catch((personalProblem) => ({ personalProblem })),
+      settingsPage ? import("./my-settings.js") : null,
+    ]);
     if (id !== loadId) return false;
+    projects = new Map(
+      result.projects.filter((p) => !p.deletion_state).map((p) => [p.id, p]),
+    );
+    if (
+      custom.personal &&
+      organization.data?.account &&
+      custom.personal.account !== organization.data.account
+    )
+      throw Error("Sign-in changed. Reload Parts before continuing.");
+    if (settings) {
+      // Don't let a failed read look like an empty list that can be saved.
+      if (organization.problem || custom.personalProblem)
+        throw organization.problem || custom.personalProblem;
+      settings.showMySettings({
+        items: result.items,
+        projects,
+        data: organization.data,
+        personal: custom.personal,
+      });
+      return true;
+    }
     if (!layout) {
       layout = account;
       view.restore(layout.initial);
@@ -364,9 +409,6 @@ async function load() {
     }
     items = result.items;
     people = attachItemContext(items, inventory, features.team);
-    projects = new Map(
-      result.projects.filter((p) => !p.deletion_state).map((p) => [p.id, p]),
-    );
     const group = document.querySelector("#items-projects");
     group.replaceChildren();
     const standalone = document.getElementById("items-assemblies");
@@ -390,6 +432,7 @@ async function load() {
       team: features.team,
       people: inventory ? people : null,
       ...organization,
+      ...custom,
     });
     prefs.setup(items, people, features, params);
     setupTable(params);
@@ -828,6 +871,7 @@ async function assign(select, item, key) {
   }
 }
 window.addEventListener("bs-team-changed", () => {
+  if (settingsPage) return;
   if (assigning || bulk.saving) refreshOwners = true;
   else void load();
 });
@@ -843,6 +887,9 @@ window.addEventListener("feature-visibility-changed", ({ detail }) => {
   else void load();
 });
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) void load();
+  if (!event.persisted) return;
+  // A restored settings form may be for an account that has signed out.
+  if (settingsPage) location.reload();
+  else void load();
 });
 void load();

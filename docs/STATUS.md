@@ -1,12 +1,12 @@
 # BuildingSchmidt — current status
 
-December 26, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 27, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
-**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Original records. Parts owns the component tree, category catalog, pins, manual collections and Common stock. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
+**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Website settings → Legacy records → Original records. Parts owns the component tree, category catalog, manual collections and Common parts. Choose and reorder My parts and My collections in My settings. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
 
-**[Assembly configurations](PARTS_AND_COLLECTIONS.md#configure-an-assembly)** live in Parts. Numbered builds keep their selected components and operations. Each occurrence can use a different build. **Contains** and **Used in** connect the two directions of the component tree. Collections have separate pins, optional owners, filters and bulk membership editing.
+**[Assembly configurations](PARTS_AND_COLLECTIONS.md#configure-an-assembly)** live in Parts. Numbered builds keep their selected components and operations. Each occurrence can use a different build. **Contains** and **Used in** connect the two directions of the component tree. Collections have optional owners, filters and bulk membership editing.
 
-**[Configurations](INVENTORY.md#sell-a-configurable-assembly-or-kit)** under Orders → Quotes turns curated choices from Parts collections into sellable assemblies or kits. Quotes keep selected components and terms through customer response, order confirmation, stock reservation, delivery and invoicing.
+**[Configurations](INVENTORY.md#sell-a-configurable-assembly-or-kit)** under Orders → Quotes turns curated choices from Parts collections into sellable assemblies or kits. An unfinished quote can be saved when leaving the editor. Saved drafts expose customer request and expiration dates. Quotes keep selected components and terms through customer response, order confirmation, stock reservation, delivery and invoicing.
 
 **[Work Orders](MANUFACTURING_TASKS.md#create-and-find-a-work-order)** opens a dedicated job page with a summary and inline operations. Open a part number to edit the reusable setup. The owner queue groups To Make, Open, Completed and Engineering. Invited operators retain their assigned task access. Questions, changes and revision reviews share the Engineering inbox.
 

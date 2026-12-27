@@ -22,7 +22,9 @@ const clean = (s, max) =>
   typeof s === "string" &&
   s.length <= max &&
   !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s);
-const keys = (list) =>
+export const validCollectionId = (id) =>
+  typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+export const validPartReferences = (list) =>
   Array.isArray(list) &&
   list.length <= 30000 &&
   new Set(list).size === list.length &&
@@ -33,8 +35,8 @@ const keys = (list) =>
 export function validOrganization(data) {
   if (
     !only(data, ["collections", "pinned", "commonStock"]) ||
-    !keys(data.pinned) ||
-    !keys(data.commonStock) ||
+    !validPartReferences(data.pinned) ||
+    !validPartReferences(data.commonStock) ||
     !Array.isArray(data.collections) ||
     data.collections.length > 1000
   )
@@ -56,13 +58,12 @@ export function validOrganization(data) {
         (!c.ownerId || !clean(c.ownerHandoffAt, 32))) ||
       (Object.hasOwn(c, "ownerId") && !uuid(c.ownerId)) ||
       (Object.hasOwn(c, "pinned") && typeof c.pinned !== "boolean") ||
-      typeof c.id !== "string" ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(c.id) ||
+      !validCollectionId(c.id) ||
       ids.has(c.id) ||
       !clean(c.name, 72) ||
       !c.name.trim() ||
       !clean(c.description, 220) ||
-      !keys(c.partIds)
+      !validPartReferences(c.partIds)
     )
       return false;
     const name = c.name.trim().toLowerCase();

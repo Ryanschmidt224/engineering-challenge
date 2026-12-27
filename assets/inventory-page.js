@@ -43,6 +43,11 @@ function notify(message) {
 function showError(reason) {
   error.textContent = reason.message;
   if ([401, 403].includes(reason.status)) {
+    // Signing back in reloads the page. Preserve the unsaved form under
+    // its original account before clearing protected information from view.
+    stock
+      .querySelector(".sale-editor[data-unsaved-page-edit]")
+      ?.rememberQuote();
     state = null;
     stock.replaceChildren();
     orders.replaceChildren();
@@ -281,12 +286,35 @@ document.addEventListener("click", (event) => {
     window.scrollTo(0, 0);
     return;
   }
+  // Keep the register and its editors in one history so Back can use the
+  // same three-way draft confirmation as the links on the page.
+  if (
+    link.closest(".sale-workspace") &&
+    link.matches(
+      'a[href^="/inventory.html?quote="],a[href="/inventory.html#quotes"]',
+    ) &&
+    !saving &&
+    !reading
+  ) {
+    event.preventDefault();
+    history.pushState(null, "", link.href);
+    render();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (!link.matches('[data-section-nav="orders"] a[data-section]')) return;
   event.preventDefault();
   navigate(link.dataset.section);
 });
 window.addEventListener("popstate", async (event) => {
   if (!features) return;
+  const quote = stock.querySelector(".sale-editor[data-unsaved-page-edit]");
+  if (quote) {
+    if (!(await quote.leave())) {
+      history.pushState(null, "", quote.dataset.href);
+      return;
+    }
+  }
   const workspace = stock.querySelector(".shop-workspace");
   if (workspace) {
     if (workspace.leave && !(await workspace.leave())) {
@@ -309,6 +337,10 @@ function syncVisibility() {
     (features && Object.keys(next).every((key) => features[key] === next[key]))
   )
     return;
+  if (stock.querySelector(".sale-editor[data-unsaved-page-edit]")) {
+    notify("Save your quote, then refresh to apply settings.");
+    return;
+  }
   // Keep unsaved drafts intact if another tab changes Website Settings.
   if (
     document.querySelector(
@@ -426,6 +458,7 @@ async function save(snapshot, command, nextView) {
     }
     state = updated;
     queueOnly = false;
+    if (command.action === "saveQuote" && nextView === "leave") return updated;
     // Keep a confirmed order in the customer register. Its original quote
     // remains independently addressable even after the job has shipped.
     if (

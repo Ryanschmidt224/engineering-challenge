@@ -153,3 +153,219 @@ test("Standalone work can be quoted without an inventory item", async ({
     totalCents: 8000,
   });
 });
+
+test("New quotes defer dates and can resume a partial line from the register", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const read = await begin({ page, context, request, baseURL });
+  await expect(page.locator(".sale-editor input[type=date]")).toHaveCount(0);
+  await field(page, "Description").fill("Custom bracket");
+  await field(page, "Unit price ($)").fill("13.456");
+  await field(page, "Quantity").fill("");
+  const register = page.getByRole("link", { name: "All quotes", exact: true });
+  await register.click();
+  const dialog = page.getByRole("dialog", {
+    name: "Save this quote as a draft?",
+  });
+  await expect(dialog).toBeVisible();
+  await btn(dialog, "Continue editing").click();
+  await expect(field(page, "Description")).toHaveValue("Custom bracket");
+  expect((await read()).quotes).toHaveLength(0);
+  await register.click();
+  await btn(dialog, "Save draft and leave").click();
+  const draft = page.locator(".sale-row");
+  await expect(draft).toContainText("Incomplete draft");
+  await draft.click();
+  await expect(field(page, "Quantity")).toHaveValue("");
+  await expect(field(page, "Unit price ($)")).toHaveValue("13.456");
+  await expect(field(page, "Description")).toHaveValue("Custom bracket");
+  await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
+  await expect(field(page, "Requested ready date")).toBeVisible();
+  await expect(field(page, "Line ready by")).toBeVisible();
+  await field(page, "Valid through").fill("2090-01-10");
+  await field(page, "Quantity").fill("2");
+  await field(page, "Unit price ($)").fill("17");
+  await field(page, "Lead time (workdays)").fill("1");
+  await btn(page, "Customer preview").click();
+  await expect(page.locator(".sale-paper")).toContainText("$34.00");
+  const { quotes } = await read();
+  expect(quotes).toHaveLength(1);
+  expect(quotes[0].worksheet).toBeUndefined();
+  expect(quotes[0].valid).toBe("2090-01-10");
+});
+
+test("Back, refresh and tab changes guard edits, and a failed save keeps the editor", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const read = await begin({ page, context, request, baseURL }, true);
+  await expect(page.locator(".sale-metrics")).toContainText("$10.00");
+  await page.goBack();
+  const dialog = page.getByRole("dialog", {
+    name: "Save this quote as a draft?",
+  });
+  await btn(dialog, "Continue editing").click();
+  await expect(page).toHaveURL(/quote=new/);
+  const refresh = page.locator("#inventory-refresh");
+  await refresh.click();
+  await btn(dialog, "Continue editing").click();
+  page.once("dialog", async (warning) => {
+    expect(warning.type()).toBe("beforeunload");
+    await warning.accept();
+  });
+  await page.reload();
+  await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
+  const tab = page
+    .locator('[data-section-nav="orders"] a[data-section="customer-orders"]')
+    .first();
+  await tab.click();
+  await page.route("**/api/inventory", (route) =>
+    route.fulfill({ status: 409, json: { error: "Save conflict" } }),
+  );
+  await btn(dialog, "Save draft and leave").click();
+  await expect(dialog).toContainText("Save conflict");
+  await btn(dialog, "Continue editing").click();
+  await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
+  await page.unroute("**/api/inventory");
+  await tab.click();
+  await btn(dialog, "Discard changes").click();
+  await expect(page).toHaveURL(/#customer-orders/);
+  expect((await read()).quotes).toHaveLength(0);
+  await page.goto("/inventory.html?quote=new#quotes");
+  await expect(field(page, "Customer")).toHaveValue("");
+  await page.getByRole("link", { name: "All quotes", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "New quote", exact: true }),
+  ).toBeVisible();
+});
+
+test("Save and leave prices a complete draft once, and discard keeps the last saved values", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const read = await begin({ page, context, request, baseURL }, true);
+  await expect(page.locator(".sale-metrics")).toContainText("$10.00");
+  const register = page.getByRole("link", { name: "All quotes", exact: true });
+  await register.click();
+  await btn(page, "Save draft and leave").click();
+  await expect(page.locator(".sale-row")).toContainText("$10.00");
+  await page.goBack();
+  await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
+  await field(page, "Customer").fill("Unsaved customer");
+  await register.click();
+  await btn(page, "Discard changes").click();
+  await expect(page.locator(".sale-row")).toContainText(
+    "Sample Tool & Machine",
+  );
+  const { quotes } = await read();
+  expect(quotes).toHaveLength(1);
+  expect(quotes[0]).toMatchObject({ stage: "draft", totalCents: 1000 });
+});
+
+test("An expired sign-in preserves the quote only for the original account", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  await begin({ page, context, request, baseURL }, true);
+  await expect(page.locator(".sale-metrics")).toContainText("$10.00");
+  await page.route("**/api/inventory", (route) =>
+    route.fulfill({ status: 401, json: { error: "Owner sign-in required" } }),
+  );
+  await btn(page, "Save draft").click();
+  await expect(page.locator(".sale-editor")).toHaveCount(0);
+  await expect(page.locator("#inventory-error")).toContainText("Sign in");
+  await page.unroute("**/api/inventory");
+  await page.route("**/api/inventory", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      response,
+      json: { ...data, account: "different-account" },
+    });
+  });
+  await page.reload();
+  await expect(field(page, "Customer")).toHaveValue("");
+  await page.unroute("**/api/inventory");
+  await page.reload();
+  await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
+});
+
+test("A new part still needs its own costs after worksheet save or tab recovery", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const read = await begin({ page, context, request, baseURL }, true);
+  const state = await read();
+  const response = await context.request.post("/api/inventory", {
+    headers: { origin: baseURL },
+    data: {
+      action: "saveItem",
+      operationId: crypto.randomUUID(),
+      expectedRevision: state.revision,
+      item: {
+        sku: "B2",
+        name: "Replacement",
+        unit: "pcs",
+        initialQuantity: 4,
+        unitCents: 1400,
+        sellCents: 3200,
+        leadDays: 2,
+      },
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { itemId } = await response.json();
+  page.once("dialog", (warning) => warning.accept());
+  await page.reload();
+  const part = field(page, "Part");
+  const material = field(page, "Material and parts ($/unit)");
+  await expect(material).toHaveValue("7");
+  if (!(await material.isVisible()))
+    await page.locator("summary").filter({ hasText: "Cost & margin" }).click();
+  await material.fill("98");
+  const check = "**/api/inventory?view=quote*";
+  const unavailable = (route) =>
+    route.fulfill({ status: 503, json: { error: "Part data unavailable" } });
+  await page.route(check, unavailable);
+  await part.selectOption(itemId);
+  await expect(btn(page, "Retry")).toBeVisible();
+  await page.getByRole("link", { name: "All quotes", exact: true }).click();
+  await btn(page, "Save draft and leave").click();
+  await expect(page.locator(".sale-row")).toContainText("Incomplete draft");
+  expect((await read()).quotes[0].worksheet[0]).toMatchObject({
+    stockId: itemId,
+    material: null,
+    needsCostDefaults: true,
+  });
+  await page.unroute(check);
+  await page.locator(".sale-row").click();
+  await expect(material).toHaveValue("14");
+  await expect(page.locator(".sale-metrics")).toContainText("$20.00");
+  await field(page, "Line type").selectOption("stock");
+  await page.route(check, unavailable);
+  await part.selectOption(state.items[0].id);
+  await expect(btn(page, "Retry")).toBeVisible();
+  await field(page, "Unit price ($)").fill("23");
+  await page.unroute(check);
+  page.once("dialog", (warning) => warning.accept());
+  await page.reload();
+  await expect(material).toHaveValue("7");
+  await expect(field(page, "Unit price ($)")).toHaveValue("23");
+  await btn(page, "Customer preview").click();
+  await expect(page.locator(".sale-paper")).toContainText("$23.00");
+  expect((await read()).quotes[0].lines[0]).toMatchObject({
+    fixedCents: 2300,
+    material: 7,
+  });
+});

@@ -41,7 +41,6 @@ function membership(item) {
         row.append(readControl(box), node("span", label));
         area.append(row);
       };
-      mark("Pinned", data.pinned);
       if (item.kind === "part" && featureVisibility().inventory) {
         mark("Common stock", data.commonStock);
         area.append(

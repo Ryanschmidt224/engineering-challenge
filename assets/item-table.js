@@ -246,7 +246,6 @@ function renderRow(row, ctx, columns) {
     }
   }
   const add = ctx.bulk.active ? null : addButton(item, ctx);
-  const star = ctx.bulk.active ? null : ctx.views.pin(item);
   const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));
   const thumb = ctx.view.thumbnails && itemPhoto(item);
   const nameLink = name?.querySelector("a");
@@ -261,7 +260,6 @@ function renderRow(row, ctx, columns) {
     if (name) identity.append(name);
     if (number) identity.append(number);
     if (box) title.append(box);
-    if (star) title.append(star);
     title.append(identity);
     if (add) title.append(add);
     if (thumb) card.append(thumb);
@@ -286,7 +284,6 @@ function renderRow(row, ctx, columns) {
     }
     if (thumb) wrap(name || number, "project-catalog-project", thumb);
     if (box) wrap(card.cells[0], "item-choice", box);
-    if (star) wrap(number || name, "item-choice", star);
     if (add) wrap(where || card.lastElementChild, "item-usage", null, add);
   }
   const id = item.partId
@@ -310,7 +307,12 @@ export function createItemTable(
   body,
   { onSort, column, descending, columns, sizing, tiles },
 ) {
-  let active = columns.some(([key]) => key === column) ? column : columns[0][0];
+  let active =
+    column === null
+      ? null
+      : columns.some(([key]) => key === column)
+        ? column
+        : columns[0][0];
   let reverse = active === column && !!descending;
   const headers = new Map();
   head.replaceChildren();

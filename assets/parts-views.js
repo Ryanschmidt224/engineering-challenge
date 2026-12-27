@@ -5,11 +5,14 @@ import { itemIcon } from "./item-icon.js";
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
 
+// Collection IDs cannot contain a colon. A collection called "mine" can
+// therefore coexist with the personal view, including in a bookmarked URL.
+const mine = ":mine";
 const views = [
   ["all", "All parts", "part"],
+  [mine, "My parts", "person"],
   ["assemblies", "Assemblies", "assembly"],
   ["individual", "Individual parts", "part"],
-  ["pinned", "Pinned", "pin"],
   ["commonStock", "Common parts", "inventory"],
   ["tools", "Tools & equipment", "tool"],
 ];
@@ -32,7 +35,7 @@ export const titleOf = (item) =>
 
 // A workspace is a link to a whole build, not a second ledger or part record.
 // Keep it out of owner transfers, stock controls and the ordinary item table.
-export function indexedParts(items, projects, data) {
+export function indexedParts(items, projects, data, personal) {
   const roots = Array.from(projects.values(), (p) => ({
     ...p,
     workspaceId: p.id,
@@ -55,7 +58,7 @@ export function indexedParts(items, projects, data) {
     if (item.is_tool) sets.get("tools").add(id);
   }
 
-  add("pinned", data?.pinned || []);
+  add(mine, personal?.parts || []);
   add(
     "commonStock",
     (data?.commonStock || []).filter((id) => stockable(records.get(id) || {})),
@@ -74,7 +77,11 @@ export function indexedParts(items, projects, data) {
       memberships.get(key).push(group.name);
     }
   }
-  return { records, sets, roots, memberships, groups };
+  const byGroup = new Map(groups.map((group) => [group.id, group]));
+  const myGroups = (personal?.collections || [])
+    .map((id) => byGroup.get(id))
+    .filter(Boolean);
+  return { records, sets, roots, memberships, groups, myGroups };
 }
 // Persist only People IDs. A renamed person automatically gets their
 // current label, while an unresolved ID stays distinct from Unassigned.
@@ -111,8 +118,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     token = 0;
   let owners,
     ownerFilter = "",
-    collectionFilter = "",
-    pinnedOnly = false;
+    collectionFilter = "";
   function reveal(open) {
     rail.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
@@ -151,11 +157,11 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     try {
       const updated = await saveOrganization(next);
       // A newly created or renamed collection must be findable immediately,
-      // even when the old filter wouldn't match its name or pin.
+      // even when the old filter wouldn't match its name or owner.
       if (goTo && goTo !== "all") {
         ownerFilter = "";
         collectionFilter = "";
-        pinnedOnly = false;
+        byId("parts-all-collections").open = true;
       }
       refresh({ ...last, data: updated });
       if (goTo) choose(goTo);
@@ -209,41 +215,47 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
   function organize(items) {
     if (data && items.length) void open("organize", { items });
   }
-  function pinControl(title, on, change) {
-    const control = node("button", "", "part-pin");
-    control.type = "button";
-    control.setAttribute("aria-label", (on ? "Unpin " : "Pin ") + title);
-    control.setAttribute("aria-pressed", String(on));
-    control.append(itemIcon("pin"));
-    control.onclick = () => {
-      // Organization is saved in one versioned record. Don't replace an
-      // open editor's draft by saving a pin from an earlier copy.
-      if (!editor.hidden) {
-        const alert = editor.querySelector('[role="alert"]');
-        alert.textContent =
-          "Save or cancel the current edit before changing pins.";
-        alert.scrollIntoView({ block: "nearest" });
-        return;
-      }
-      change();
-    };
-    return control;
+  function collectionSection(id, title, expanded) {
+    const panel = node("details", "", "collection-section");
+    panel.id = id;
+    panel.open = expanded;
+    panel.append(node("summary", title));
+    rail.append(panel);
+    return panel;
   }
-  function pin(item) {
-    const id = organizationKey(item);
-    if (!data || !id) return null;
-    const on = index.sets.get("pinned").has(id);
-    return pinControl(titleOf(item), on, () => {
-      const pinned = on
-        ? data.pinned.filter((k) => k !== id)
-        : [...data.pinned, id];
-      void save(
-        { ...data, pinned },
-        titleOf(item) + (on ? " unpinned." : " pinned."),
+  function collections(myOpen, allOpen) {
+    const my = collectionSection(
+      "parts-my-collections",
+      "My collections",
+      myOpen,
+    );
+    for (const c of index.myGroups) my.append(choice(c.id, c.name, "folder"));
+    if (!index.myGroups.length)
+      my.append(
+        node(
+          "p",
+          last.personalProblem
+            ? "My collections unavailable."
+            : "Choose collections in My settings.",
+          "muted",
+        ),
       );
-    });
+    const all = collectionSection(
+      "parts-all-collections",
+      "Collections",
+      allOpen,
+    );
+    // Most visits need only the personal list. Defer building the larger
+    // directory and owner filter until the user expands it.
+    const show = () => {
+      if (!all.open) return;
+      all.ontoggle = null;
+      allCollections(all);
+    };
+    all.ontoggle = show;
+    show();
   }
-  function collections() {
+  function allCollections(all) {
     const filter = node("input", "", "ui-control");
     filter.type = "search";
     filter.placeholder = "Filter collections";
@@ -268,21 +280,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     owner.value = ownerFilter;
     if (owner.selectedIndex < 0) ownerFilter = owner.value = "";
     const results = node("div", "", "collection-list");
-    const pinned = node("button", "", "parts-shortcut");
-    pinned.type = "button";
-    pinned.setAttribute("aria-label", "Pinned collections");
-    pinned.append(
-      itemIcon("pin"),
-      node("span", "Pinned"),
-      node("small", String(data.collections.filter((c) => c.pinned).length)),
-    );
     // Filtering only changes shortcuts. Never select another collection
     // or disturb the part search as the user types in this box.
     function list() {
-      pinned.setAttribute("aria-pressed", String(pinnedOnly));
       const words = collectionFilter.trim().toLowerCase().split(/\s+/);
       results.replaceChildren();
-      for (const c of data.collections) {
+      for (const c of index.groups) {
         const id = !c.ownerId
           ? ":none"
           : owners?.has(c.ownerId)
@@ -290,43 +293,22 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
             : ":missing";
         if (
           (ownerFilter && ownerFilter !== id) ||
-          (pinnedOnly && !c.pinned) ||
           !words.every((w) => c.name.toLowerCase().includes(w))
         )
           continue;
-        const row = node("div", "", "collection-shortcut");
-        row.append(
-          choice(c.id, c.name, "folder"),
-          pinControl("collection " + c.name, !!c.pinned, () => {
-            const next = data.collections.map((g) =>
-              g.id === c.id ? { ...g, pinned: !c.pinned } : g,
-            );
-            void save(
-              { ...data, collections: next },
-              c.name + (c.pinned ? " unpinned." : " pinned."),
-            );
-          }),
-        );
-        results.append(row);
+        results.append(choice(c.id, c.name, "folder"));
       }
-      if (
-        !results.childElementCount &&
-        (ownerFilter || pinnedOnly || collectionFilter)
-      )
+      if (!results.childElementCount)
         results.append(
           node(
             "p",
-            pinnedOnly && !collectionFilter && !ownerFilter
-              ? "No pinned collections."
-              : "No matching collections.",
+            ownerFilter || collectionFilter
+              ? "No matching collections."
+              : "No collections yet.",
             "muted",
           ),
         );
     }
-    pinned.onclick = () => {
-      pinnedOnly = !pinnedOnly;
-      list();
-    };
     owner.onchange = () => {
       ownerFilter = owner.value;
       list();
@@ -336,9 +318,9 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       list();
     };
     list();
-    rail.append(heading("Collections"), pinned, filter);
-    if (owners) rail.append(owner);
-    rail.append(results);
+    all.append(filter);
+    if (owners) all.append(owner);
+    all.append(results);
   }
   function choice(id, title, icon) {
     const control = node("button", "", "parts-shortcut");
@@ -357,27 +339,29 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     const group = data?.collections.find((g) => g.id === view);
     const shown = views.filter(
       ([id]) =>
-        (data || !["pinned", "commonStock"].includes(id)) &&
-        (inventory || id !== "commonStock"),
+        (data || id !== "commonStock") && (inventory || id !== "commonStock"),
     );
     const title =
       group?.name || shown.find(([id]) => id === view)?.[1] || "All parts";
-    const expanded = rail.querySelector("details")?.open;
+    const expanded = byId("parts-workspace-list")?.open;
+    const myOpen = byId("parts-my-collections")?.open ?? true;
+    const allOpen =
+      byId("parts-all-collections")?.open ??
+      (!!group && !index.myGroups.includes(group));
     rail.replaceChildren(
       ...shown.map(([id, name, icon]) => choice(id, name, icon)),
     );
     rail.append(iconLink("Categories & families", "/workshop.html", "book"));
     if (data) {
-      collections();
+      collections(myOpen, allOpen);
       const create = action("New collection", () => open("new"));
       create.prepend(itemIcon("add"));
       rail.append(create);
     }
-    if (last.partsOnly) {
-      rail.append(
-        iconLink("Original records", "/project.html?view=originals", "folder"),
-      );
-    } else {
+    rail.append(
+      iconLink("My settings", "/items.html?view=my-settings", "settings"),
+    );
+    if (!last.partsOnly) {
       rail.append(
         heading("Assembly workspaces"),
         iconLink("Open workspaces", "/project.html", "assembly"),
@@ -386,6 +370,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     }
     if (index.roots.length) {
       const links = node("details");
+      links.id = "parts-workspace-list";
       links.open = expanded ?? index.roots.length <= 5;
       links.append(
         node("summary", "Browse workspaces · " + index.roots.length),
@@ -394,7 +379,6 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         links.append(iconLink(titleOf(p), assemblyHref(p.id), "folder"));
       rail.append(links);
     }
-    rail.append(iconLink("Parts guide", "/knowledge.html?view=parts", "book"));
     head.replaceChildren();
     const summary = node("div", "", "parts-heading-row");
     summary.append(node("h2", title));
@@ -451,7 +435,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
           )
         : null;
     if (!owners) ownerFilter = "";
-    index = indexedParts(options.items, options.projects, data);
+    index = indexedParts(
+      options.items,
+      options.projects,
+      data,
+      options.personal,
+    );
     const collection = byId("items-collection");
     const prior = collection.value;
     // The two special values contain a colon, which cannot occur in a
@@ -468,7 +457,11 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     collection.value = prior;
     if (collection.selectedIndex < 0) collection.value = "";
     const params = new URLSearchParams(location.search);
-    const next = params.get("category");
+    const category = params.get("category");
+    const next =
+      ["pinned", "mine"].includes(category) && !index.sets.has(category)
+        ? mine
+        : category;
     view =
       next &&
       index.sets.has(next) &&
@@ -481,7 +474,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     problem(
       options.problem
         ? "Collections could not load. " + options.problem.message
-        : "",
+        : options.personalProblem
+          ? "My parts and My collections could not load. " +
+            options.personalProblem.message
+          : "",
     );
   }
   function visible(items, selected, filters) {
@@ -489,6 +485,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     const roots = byId("parts-workspaces");
     roots.replaceChildren();
     if (selected) return items;
+    // Set insertion order is the saved sequence. Filtering can remove rows
+    // from this list but must never replace that sequence with catalog order.
+    if (view === mine)
+      items = Array.from(index.sets.get(mine), (key) =>
+        index.records.get(key),
+      ).filter((item) => !item.workspaceId);
     const filter = filters.collection;
     if (data && filter) {
       const members = index.sets.get(filter);
@@ -523,11 +525,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
           continue;
         const row = node("div", "", "parts-heading-row");
         row.append(iconLink(titleOf(p), assemblyHref(p.id), "assembly"));
-        if (data)
-          row.append(
-            pin(p),
-            action("Organize", () => organize([p])),
-          );
+        if (data) row.append(action("Organize", () => organize([p])));
         roots.append(row);
       }
     }
@@ -537,7 +535,6 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     refresh,
     visible,
     organize,
-    pin,
     close,
     available: (item) => !!data && !!organizationKey(item),
     memberships: (item) =>
@@ -546,6 +543,14 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         : null,
     common: (item) =>
       inventory && index?.sets.get("commonStock").has(organizationKey(item)),
+    get personalOrder() {
+      return view === mine;
+    },
+    get emptyListMessage() {
+      if (view !== mine) return "";
+      if (last.personalProblem) return "My parts unavailable.";
+      return index.sets.get(mine).size ? "" : "Choose parts in My settings.";
+    },
     get rootCount() {
       return byId("parts-workspaces").childElementCount;
     },

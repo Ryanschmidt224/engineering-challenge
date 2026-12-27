@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const endpoint = "/api/project-engine/part-organization";
-test("collection pins, search and direct editing stay separate from part pins on desktop and phone", async ({
+test("My collections stay in the chosen order while the full list can be searched and edited on desktop and phone", async ({
   page,
   context,
   request,
@@ -47,7 +47,18 @@ test("collection pins, search and direct editing stay separate from part pins on
     },
   });
   expect(save.ok(), await save.text()).toBe(true);
+  const prefs = "/api/project-engine/my-parts";
+  const choices = await api.put(prefs, {
+    headers: { origin },
+    data: {
+      ...(await (await api.get(prefs)).json()),
+      collections: ["group-2", "group-1"],
+    },
+  });
+  expect(choices.ok(), await choices.text()).toBe(true);
   const rail = page.locator("#parts-rail"),
+    my = rail.locator("#parts-my-collections"),
+    all = rail.locator("#parts-all-collections"),
     editor = page.locator("#parts-organize"),
     contextBar = page.locator("#parts-context");
   await page.goto("/items.html");
@@ -59,46 +70,50 @@ test("collection pins, search and direct editing stay separate from part pins on
     .allTextContents();
   expect(shortcuts.slice(0, 8)).toEqual([
     "All parts",
+    "My parts",
     "Assemblies",
     "Individual parts",
-    "Pinned",
     "Common parts",
     "Tools & equipment",
     "Categories & families",
-    "Pinned",
+    "My settings",
   ]);
-  const filter = rail.getByRole("searchbox", { name: "Filter collections" });
-  const onlyPins = button(rail, "Pinned collections");
-  await button(rail, "Pin collection Drive fixtures").click();
-  await expect(button(rail, "Unpin collection Drive fixtures")).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  await expect(rail.getByRole("link", { name: "My settings" })).toHaveAttribute(
+    "href",
+    "/items.html?view=my-settings",
   );
-  expect((await read()).pinned).toEqual([]);
+  await expect(
+    rail.getByRole("link", { name: /Original records|Parts guide/ }),
+  ).toHaveCount(0);
+  await expect(my).toHaveJSProperty("open", true);
+  await expect(all).toHaveJSProperty("open", false);
+  const selected = my.locator("button span");
+  await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
+  await all.locator("summary").click();
+  await expect(all.locator("button span")).toHaveText([
+    "Assembly fixtures",
+    "Drive assemblies",
+    "Drive fixtures",
+  ]);
+  await expect(rail.getByRole("button", { name: /pin/i })).toHaveCount(0);
+  const filter = all.getByRole("searchbox", { name: "Filter collections" });
   await filter.fill("FIX drive");
-  await expect(button(rail, "Drive fixtures")).toBeVisible();
-  await expect(button(rail, "Drive assemblies")).toHaveCount(0);
-  await expect(button(rail, "Assembly fixtures")).toHaveCount(0);
-  await onlyPins.click();
-  await filter.fill("");
-  await expect(button(rail, "Drive assemblies")).toHaveCount(0);
-  await expect(button(rail, "Drive fixtures")).toBeVisible();
+  await expect(all.locator("button span")).toHaveText(["Drive fixtures"]);
+  await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
   await page.screenshot({ path: info.outputPath("desktop.png") });
-  await button(rail, "Drive fixtures").click();
+  await button(all, "Drive fixtures").click();
   await button(contextBar, "Edit collection").click();
   await editor.getByLabel("Collection name").fill("Final fixtures");
   await button(editor, "Save collection").click();
-  await expect(button(rail, "Unpin collection Final fixtures")).toBeVisible();
+  await expect(button(my, "Final fixtures")).toBeVisible();
+  await expect(button(all, "Final fixtures")).toBeVisible();
   await page.setViewportSize({ width: 360, height: 780 });
   await page.reload();
   await button(page, "Browse parts").click();
-  await onlyPins.click();
-  await expect(button(rail, "Final fixtures")).toBeVisible();
+  await expect(button(my, "Final fixtures")).toBeVisible();
+  await expect(all).toHaveJSProperty("open", false);
   await page.screenshot({ path: info.outputPath("phone.png"), fullPage: true });
-  await button(rail, "Unpin collection Final fixtures").click();
-  await expect(rail).toContainText("No pinned collections");
-  await onlyPins.click();
-  await button(rail, "Final fixtures").click();
+  await button(my, "Final fixtures").click();
   await button(contextBar, "Delete collection").click();
   await expect(editor).toContainText("1 member.");
   await expect(editor).toContainText("published configurations");
@@ -114,6 +129,7 @@ test("collection pins, search and direct editing stay separate from part pins on
     "group-1",
   ]);
   await expect(page.locator("#items-list")).toContainText("Drive hub");
+  await expect(selected).toHaveText(["Assembly fixtures"]);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -172,6 +188,12 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
     },
   });
   expect(save.ok(), await save.text()).toBe(true);
+  const prefs = "/api/project-engine/my-parts";
+  const choices = await api.put(prefs, {
+    headers: { origin },
+    data: { ...(await get(prefs)), parts: [part("D3"), part("D1")] },
+  });
+  expect(choices.ok(), await choices.text()).toBe(true);
   const stock = [];
   page.on("request", (r) => {
     if (r.url().includes("/api/inventory")) stock.push(r.method());
@@ -181,6 +203,19 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   const labels = rows.locator('[data-field="collections"]');
   await expect(rows).toHaveCount(3);
   await expect(labels).toHaveCount(0);
+  await button(page, "My parts").click();
+  await expect(rows).toHaveText([/Pulley/, /Drive/]);
+  await page.reload();
+  await expect(rows).toHaveText([/Pulley/, /Drive/]);
+  const number = page.locator('#items-head [data-field="number"]');
+  await expect(number).not.toHaveAttribute("aria-sort");
+  await number.getByRole("button").click();
+  await expect(rows).toHaveText([/Drive/, /Pulley/]);
+  await page.reload();
+  await expect(rows).toHaveText([/Drive/, /Pulley/]);
+  expect((await get(prefs)).parts).toEqual([part("D3"), part("D1")]);
+  await button(page, "All parts").click();
+  await page.locator("#parts-all-collections > summary").click();
   await expect(
     page.getByRole("combobox", { name: "Filter collections by owner" }),
   ).toHaveCount(0);
@@ -261,7 +296,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   expect(current.collections[1].partIds).toEqual([part("D3")]);
 });
 
-test("collection owners follow People, filter with pins and leave member assignments alone", async ({
+test("collection owners follow People, filter by name and leave member assignments alone", async ({
   page,
   context,
   request,
@@ -310,8 +345,6 @@ test("collection owners follow People, filter with pins and leave member assignm
   await editor.getByRole("checkbox", { name: /Fan hub/ }).check();
   await button(editor, "Save selection").click();
   await expect(editor).toBeHidden();
-  await button(rail, "Pin collection Cooling").click();
-  await expect(button(rail, "Unpin collection Cooling")).toBeVisible();
   await button(rail, "New collection").click();
   await editor.getByLabel("Collection name").fill("Controls");
   await button(editor, "Create collection").click();
@@ -319,7 +352,6 @@ test("collection owners follow People, filter with pins and leave member assignm
   await filter.selectOption({ label: "Unassigned" });
   await expect(button(rail, "Cooling")).toHaveCount(0);
   await filter.selectOption(wes.id);
-  await button(rail, "Pinned collections").click();
   await expect(button(rail, "Controls")).toHaveCount(0);
   await button(rail, "Cooling").click();
   const rename = await api.post("/api/team", {
@@ -361,7 +393,6 @@ test("collection owners follow People, filter with pins and leave member assignm
   expect(changed).toMatchObject({
     ownerId: wyatt.id,
     partIds: [member.partId],
-    pinned: true,
   });
   const updated = (await read(library)).items.find(
     (p) => p.partId === member.partId,
@@ -380,4 +411,60 @@ test("collection owners follow People, filter with pins and leave member assignm
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("a failed personal list read leaves the shared directory usable and can be retried", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { cookie } = await (
+    await request.post("/__test__/reset?engine=1")
+  ).json();
+  const [name, value] = cookie.split("=");
+  const { origin } = new URL(baseURL);
+  await context.addCookies([
+    { name, value, url: origin, httpOnly: true, sameSite: "Strict" },
+  ]);
+  const api = context.request;
+  const initial = await (await api.get(endpoint)).json();
+  const shared = await api.put(endpoint, {
+    headers: { origin },
+    data: {
+      ...initial,
+      collections: [
+        {
+          id: "stock",
+          name: "Stock room",
+          description: "",
+          partIds: [],
+          pinned: true,
+        },
+      ],
+    },
+  });
+  expect(shared.ok(), await shared.text()).toBe(true);
+  await page.route(
+    "**/api/project-engine/my-parts",
+    (route) => route.fulfill({ status: 503, json: { error: "Please retry." } }),
+    { times: 1 },
+  );
+  await page.goto("/items.html");
+  const rail = page.locator("#parts-rail"),
+    warning = page.locator("#parts-warning");
+  await expect(warning).toContainText("Please retry.");
+  await button(rail, "My parts").click();
+  await expect(page.locator("#items-empty")).toHaveText(
+    "My parts unavailable.",
+  );
+  await rail.locator("#parts-all-collections > summary").click();
+  await button(rail, "Stock room").click();
+  await expect(page.locator("#parts-context h2")).toHaveText("Stock room");
+  await button(warning, "Reload parts").click();
+  await expect(warning).toBeEmpty();
+  await expect(
+    button(rail.locator("#parts-my-collections"), "Stock room"),
+  ).toBeVisible();
+  await expect(page.locator("#parts-context h2")).toHaveText("Stock room");
 });

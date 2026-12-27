@@ -67,11 +67,14 @@ export function projectCollection(row, seen, includeWorkspace) {
 // Never guess when two independent drawings reference the same product.
 // Project pins resolve to the same canonical part ID through engine_part_keys.
 export async function reconcileCatalog(db, account, data) {
-  const lists = [
+  return reconcileCatalogReferences(db, account, [
     data.pinned,
     data.commonStock,
     ...data.collections.map((group) => group.partIds),
-  ];
+  ]);
+}
+
+export async function reconcileCatalogReferences(db, account, lists) {
   const products = [
     ...new Set(
       lists

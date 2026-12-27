@@ -1,3 +1,4 @@
+import { guardQuote, quoteRecovery, sellingPrice } from "./sales-draft.js";
 import { matchStock } from "./inventory-client.js";
 import { configurationLine } from "./configuration-line.js";
 import { coverLoader } from "./configuration-choice.js";
@@ -242,10 +243,12 @@ export function editor(host, ctx, saved) {
       return;
     }
   }
-  const q = saved || {
-    valid: shopDate(expires),
-    notes: "Prices in USD. Freight and sales tax excluded.",
-  };
+  const recovery = quoteRecovery(ctx.state, saved);
+  const q = recovery.recovered ||
+    saved || {
+      valid: shopDate(expires),
+      notes: "Prices in USD. Freight and sales tax excluded.",
+    };
   const form = node("form", "", "sale-editor");
   form.onsubmit = (e) => e.preventDefault();
   const fields = block("sale-grid");
@@ -258,10 +261,14 @@ export function editor(host, ctx, saved) {
     maxLength: 80,
     placeholder: "Optional",
   });
-  const requested = field(fields, "Requested ready date", q.requested, {
+  // Keep the existing 30-day offer default for direct previews. The first
+  // save opens date editing, including customer requests on individual lines.
+  const showDates = !!saved;
+  const dates = block("sale-grid");
+  const requested = field(dates, "Requested ready date", q.requested, {
     type: "date",
   });
-  const valid = field(fields, "Valid through", q.valid, {
+  const valid = field(dates, "Valid through", q.valid, {
     type: "date",
     required: true,
     min: date,
@@ -285,32 +292,59 @@ export function editor(host, ctx, saved) {
       form.reportValidity();
       return;
     }
+    return { action: "saveQuote", date, quote: inputs() };
+  }
+  function inputs() {
     return {
-      action: "saveQuote",
-      date,
-      quote: {
-        ...(q.id && { id: q.id }),
-        customer: customer.value.trim(),
-        rfq: rfq.value.trim(),
-        requested: requested.value,
-        valid: valid.value,
-        notes: terms.value,
-        // Keep the request small and let the server resolve the validated
-        // selection again. The draft UI needs a richer local forecast tree.
-        lines: rows.map((row) => {
-          const input = row.inputs();
-          if (input.configuration) {
-            const { id, revision, selection } = input.configuration;
-            input.configuration = { id, revision, selection };
-            delete input.material;
-          }
-          return input;
-        }),
-      },
+      ...(saved && { id: saved.id }),
+      customer: customer.value.trim(),
+      rfq: rfq.value.trim(),
+      requested: requested.value,
+      valid: valid.value,
+      notes: terms.value,
+      // Keep the request small and let the server resolve the validated
+      // selection again. The draft UI needs a richer local forecast tree.
+      lines: rows.map((row) => {
+        const input = row.inputs();
+        if (input.configuration) {
+          const { id, revision, selection } = input.configuration;
+          input.configuration = { id, revision, selection };
+          delete input.material;
+        }
+        return input;
+      }),
     };
   }
-  const draft = action(ctx, "Save draft", save, false);
-  const preview = action(ctx, "Customer preview", save, true, "preview");
+  function draftCommand() {
+    // A worksheet is never a priced offer. It lets someone stop with an
+    // empty quantity, an unfinished service line or an unavailable part.
+    const quote = inputs();
+    const worksheet =
+      preview.disabled ||
+      !form.checkValidity() ||
+      !quote.customer ||
+      quote.lines.some(
+        (line) => line.kind === "service" && (!line.description || !line.unit),
+      );
+    return { action: "saveQuote", date, quote, worksheet };
+  }
+  const guard = guardQuote(form, recovery, inputs, () =>
+    ctx.save(draftCommand(), "leave"),
+  );
+  const editing = {
+    showError: ctx.showError,
+    async save(command, next) {
+      form.inert = true;
+      try {
+        await ctx.save(command, next);
+        guard.finish();
+      } finally {
+        form.inert = false;
+      }
+    },
+  };
+  const draft = action(editing, "Save draft", draftCommand, false);
+  const preview = action(editing, "Customer preview", save, true, "preview");
   const add = button("Add line", () => insert());
   const cover = coverLoader();
   const configured = button("Configure a build", () =>
@@ -333,6 +367,9 @@ export function editor(host, ctx, saved) {
     ),
     list,
     totals,
+    ...(showDates
+      ? [block("sale-panel", node("h3", "Quote dates"), dates)]
+      : []),
     group("Customer terms", termsLabel),
     block(
       "sale-line sale-footer",
@@ -365,10 +402,23 @@ export function editor(host, ctx, saved) {
     }
     return pending.get(stockId);
   }
+  let baseline;
   function dirty() {
+    guard.dirty();
+    draft.disabled = false;
+    // Selects fire input before change, and new rows are inserted after
+    // their click handler starts. Compare once those edits have settled.
+    queueMicrotask(() => {
+      if (baseline && JSON.stringify(inputs()) === baseline) {
+        guard.finish();
+        draft.disabled = !saved;
+        statusLine.textContent = "A quote does not reserve stock.";
+      }
+    });
     statusLine.textContent = "Unsaved changes · Preview saves a draft.";
   }
   form.oninput = dirty;
+  form.onchange = dirty;
   requested.oninput = update;
   function update() {
     const active = rows.filter((row) => row.ready());
@@ -379,7 +429,13 @@ export function editor(host, ctx, saved) {
     const incomplete = active.length !== rows.length;
     const full = rows.length >= 30;
     configured.disabled = add.disabled = full;
-    draft.disabled = preview.disabled = rows.some((row) => row.waiting());
+    preview.disabled = rows.some((row) => row.waiting());
+    if (
+      baseline &&
+      !form.hasAttribute("data-unsaved-page-edit") &&
+      !form.matches(":focus-within")
+    )
+      baseline = JSON.stringify(inputs());
     totals.replaceChildren();
     rows.forEach((row, i) => row.number(i + 1, full, rows.length));
     try {
@@ -432,13 +488,14 @@ export function editor(host, ctx, saved) {
       // Never leave a stale price visible if a new quantity cannot be priced.
       for (const row of active) row.clear();
       totals.append(note(error.message, true));
-      draft.disabled = preview.disabled = true;
+      preview.disabled = true;
     }
   }
   function remove(row) {
     const index = rows.indexOf(row);
     if (index < 0 || rows.length === 1) return;
     rows.splice(index, 1);
+    dirty();
     row.card.remove();
     const focus = rows[Math.min(index, rows.length - 1)].card;
     focus.open = true;
@@ -477,6 +534,7 @@ export function editor(host, ctx, saved) {
       date,
       items,
       requested,
+      showDates,
       load,
       update,
       insert,
@@ -519,7 +577,7 @@ export function editor(host, ctx, saved) {
   }
   // Old drafts stored the line alongside the customer fields. Upgrade the
   // shape on the next explicit save without rewriting historical revisions.
-  if (!saved && params.has("configure"))
+  if (!saved && !recovery.recovered && params.has("configure"))
     insert(
       {
         kind: "configured",
@@ -528,7 +586,22 @@ export function editor(host, ctx, saved) {
       },
       true,
     );
-  else for (const item of saved?.lines ?? [saved]) insert(item, true);
+  else for (const item of q.worksheet ?? q.lines ?? [saved]) insert(item, true);
+  if (recovery.recovered) {
+    dirty();
+    form.prepend(
+      note(
+        "Recovered unsaved changes in this tab. Save the draft to keep them.",
+      ),
+    );
+  } else baseline = JSON.stringify(inputs());
+  if (saved?.worksheet)
+    form.prepend(
+      note(
+        "Finish the incomplete lines and preview to check prices and delivery.",
+      ),
+    );
+  if (!saved && !recovery.recovered) draft.disabled = true;
 }
 
 function lineEditor({
@@ -538,6 +611,7 @@ function lineEditor({
   date,
   items,
   requested,
+  showDates,
   load,
   update,
   insert,
@@ -594,7 +668,7 @@ function lineEditor({
   const unit = field(
     identity,
     "Unit",
-    customWork && copy.unit ? copy.unit : "job",
+    customWork ? (copy.unit ?? "job") : "job",
     {
       required: true,
       maxLength: 20,
@@ -617,15 +691,14 @@ function lineEditor({
       required: true,
     });
   }
-  const servicePrice = amount(
-    "Unit price ($)",
-    customWork && copy.fixedCents != null ? copy.fixedCents / 100 : "",
-  );
+  const savedPrice =
+    copy.rawPrice ?? (copy.fixedCents == null ? "" : copy.fixedCents / 100);
+  const servicePrice = amount("Unit price ($)", customWork ? savedPrice : "");
   const catalog = items.find((item) => item.id === copy.stockId)?.sellCents;
   const itemPrice = amount(
     "Unit price ($)",
-    copy.kind === "stock" && copy.fixedCents != null
-      ? copy.fixedCents / 100
+    copy.kind === "stock" && copy.fixedCents !== undefined
+      ? savedPrice
       : catalog == null
         ? ""
         : catalog / 100,
@@ -644,7 +717,7 @@ function lineEditor({
   const serviceCost = field(
     options,
     "Cost for all units ($)",
-    customWork ? (copy.extra ?? 0) : 0,
+    customWork && copy.extra !== undefined ? copy.extra : 0,
     {
       type: "number",
       min: 0,
@@ -663,7 +736,9 @@ function lineEditor({
         ? 30
         : customWork
           ? 0
-          : (copy[key] ?? 0),
+          : copy[key] === undefined
+            ? 0
+            : copy[key],
       {
         type: "number",
         min: 0,
@@ -686,9 +761,11 @@ function lineEditor({
     target.parentNode,
     approval.parentNode,
     note(
-      "Leave the date blank to use the customer request. Give lines the same approval group if their pricing requires buying them together.",
+      (showDates ? "Leave the date blank to use the customer request. " : "") +
+        "Give lines the same approval group if their pricing requires buying them together.",
     ),
   );
+  if (!showDates) target.parentNode.remove();
   const duplicate = smallButton("Duplicate", () => insert(inputs()));
   const drop = smallButton("Remove", () => remove(row));
   const controls = block(
@@ -706,6 +783,7 @@ function lineEditor({
     pricing,
   );
   let tree,
+    needsCostDefaults = copy.needsCostDefaults === true,
     request = 0,
     priority = copy.priority || "standard";
   const service = () => kind.value === "service";
@@ -733,12 +811,12 @@ function lineEditor({
             unit: unit.value.trim(),
             leadDays: leadDays.valueAsNumber,
           }
-        : { stockId: part.value }),
-      ...(kind.value !== "custom" && {
-        fixedCents: Math.round(
-          (service() ? servicePrice : itemPrice).valueAsNumber * 100,
-        ),
-      }),
+        : {
+            stockId: part.value,
+            ...(needsCostDefaults && { needsCostDefaults }),
+          }),
+      ...(kind.value !== "custom" &&
+        sellingPrice(service() ? servicePrice : itemPrice)),
     };
   }
   function quantityStep() {
@@ -795,6 +873,11 @@ function lineEditor({
     const item = selected();
     loading = !!item;
     if (reset) {
+      // A worksheet can be saved before the selected part loads. Don't carry
+      // costs from the previous part or treat empty defaults as real prices.
+      needsCostDefaults = !!item;
+      for (const [key, input] of Object.entries(rates))
+        if (key !== "margin") input.value = "";
       priority = "standard";
       itemPrice.value = item?.sellCents == null ? "" : item.sellCents / 100;
     }
@@ -807,14 +890,15 @@ function lineEditor({
       // costs typed for a newer part or a copied line.
       if (ticket !== request) return;
       tree = next;
-      if (reset) {
+      if (needsCostDefaults) {
         for (const [key, value] of Object.entries(tree.costDefaults || {}))
           if (rates[key]) rates[key].value = value;
+        needsCostDefaults = false;
         cost.open = !stock();
       }
     } catch (e) {
       if (ticket === request)
-        error = { message: e.message, retry: () => checkPart(reset) };
+        error = { message: e.message, retry: () => checkPart(false) };
     } finally {
       if (ticket === request) {
         loading = false;

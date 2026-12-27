@@ -163,7 +163,9 @@ for (const width of [1440, 360])
       await page.goto("/project.html");
       await expect(page).toHaveURL(/items\.html$/);
       await browse();
-      await expect(by("link", "Original records")).toBeVisible();
+      await expect(by("link", "Original records")).toHaveCount(0);
+      await expect(by("link", "Parts guide")).toHaveCount(0);
+      await page.locator("#parts-all-collections > summary").click();
       await expect(by("link", "Open workspaces")).toHaveCount(0);
       await by("button", "Inspection machine").click();
       await expect(page.locator("#parts-context")).toContainText(
@@ -174,6 +176,10 @@ for (const width of [1440, 360])
       await page.screenshot({
         path: info.outputPath("parts-after-" + width + ".png"),
       });
+      await page.goto("/website-settings.html");
+      await page.locator('[data-section="legacy-records"] > summary').click();
+      await by("link", "Original records").click();
+      await expect(by("heading", "Original records")).toBeVisible();
       const denied = await context.request.post(f.root + crypto.randomUUID(), {
         headers: { origin: f.origin },
         data: {

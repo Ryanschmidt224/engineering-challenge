@@ -582,7 +582,7 @@ test("The row Add to menu supports keyboard choice and cancellation before listi
   const row = page.getByRole("row").filter({ hasText: "Shop caliper" });
   const add = button(row, "Add to");
   await expect(add).toHaveAttribute("aria-haspopup", "menu");
-  await expect(row.getByRole("button")).toHaveCount(2);
+  await expect(row.getByRole("button")).toHaveCount(1);
   await add.press("Enter");
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem")).toHaveText([
@@ -757,7 +757,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   const shaft = table.getByRole("row").nth(1);
   await expect(shaft.getByRole("cell")).toHaveCount(9);
   await expect(button(shaft.getByRole("cell").last(), "Add to")).toBeVisible();
-  await expect(shaft.getByRole("button")).toHaveCount(2);
+  await expect(shaft.getByRole("button")).toHaveCount(1);
   await expect(button(table.getByRole("row").nth(3), "Add to")).toBeVisible();
   const sourceURL = await shaft
     .getByRole("link", { name: "AP2" })
@@ -1924,7 +1924,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   expect((await read(library)).items).toEqual(initial.items);
 });
 
-test("Pins and common stock are independent of inventory and survive bulk collection edits", async ({
+test("My parts and common stock are independent of inventory and survive bulk collection edits", async ({
   page,
   request,
   context,
@@ -1938,23 +1938,26 @@ test("Pins and common stock are independent of inventory and survive bulk collec
   const browser = page.locator("#parts-rail"),
     editor = page.locator("#parts-organize"),
     rows = page.locator("#items-list [data-catalog-id]");
+  const personal = "/api/project-engine/my-parts";
+  const contact = initial.items.find((p) => p.name === "Contact ring");
+  const choice = await context.request.put(personal, {
+    headers: { origin: new URL(baseURL).origin },
+    data: { ...(await read(personal)), parts: [contact.partId] },
+  });
+  expect(choice.ok(), await choice.text()).toBe(true);
   await page.goto("/items.html");
-  await rows
-    .filter({ hasText: "Contact ring" })
-    .getByRole("button", { name: /^Pin / })
-    .click();
-  await expect(page.locator("#items-success")).toContainText("pinned.");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.getByRole("button", { name: /^Pin / })).toHaveCount(0);
   await button(page, "Bulk Select").click();
   await page.getByLabel("Select all filtered").check();
   await button(page.locator(".bulk-owners"), "Organize").click();
-  await expect(editor.getByLabel("Pinned")).toHaveJSProperty(
-    "indeterminate",
-    true,
-  );
+  await expect(editor.getByLabel("Pinned")).toHaveCount(0);
   await editor.getByLabel("Common parts").check();
   await editor.getByLabel("New collection (optional)").fill("Spares");
   await button(editor, "Save changes").click();
-  await expect(page.locator("#items-success")).toContainText("Saved pins");
+  await expect(page.locator("#items-success")).toContainText(
+    "Saved collections",
+  );
   await button(browser, "Common parts").click();
   await expect(rows).toHaveCount(2);
   await chooseDestination(
@@ -1967,9 +1970,10 @@ test("Pins and common stock are independent of inventory and survive bulk collec
   await expect(rows).toHaveCount(1);
   await page.reload();
   await expect(rows).toContainText("Contact ring");
+  await browser.locator("#parts-all-collections > summary").click();
   await button(browser, "Spares").click();
   await expect(rows).toHaveCount(2);
-  await button(browser, "Pinned").click();
+  await button(browser, "My parts").click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Contact ring");
   expect((await read(library)).items).toEqual(initial.items);
@@ -1997,6 +2001,7 @@ test("A legacy collection opens its original assembly workspace and compares dir
     build: { quantity: 2 },
   });
   await page.goto("/items.html");
+  await page.locator("#parts-all-collections > summary").click();
   await button(page.locator("#parts-rail"), "Slip Ring Development").click();
   const root = page.locator("#parts-workspaces a");
   await expect(root).toHaveAttribute("href", "/project.html?project=" + id);

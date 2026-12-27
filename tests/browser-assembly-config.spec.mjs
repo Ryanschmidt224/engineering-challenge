@@ -248,16 +248,14 @@ test("Collections sits above the build log and keeps memberships and common stoc
     await page.setViewportSize({ width, height: 860 });
     expect(await style(header)).toEqual(await style(other));
     await header.click();
-    const pinned = field(panel, "Pinned");
+    await expect(field(panel, "Pinned")).toHaveCount(0);
     const stock = field(panel, "Common stock");
-    await expect(pinned).toBeVisible();
+    await expect(stock).toBeVisible();
     if (width === 1360) {
-      await pinned.check();
       await stock.check();
       await button(panel, "Save memberships").click();
       await expect(panel.getByRole("status")).toHaveText("Memberships saved.");
     } else {
-      await expect(pinned).toBeChecked();
       await expect(stock).toBeChecked();
     }
     await fits(page);

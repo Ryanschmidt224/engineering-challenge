@@ -1,3 +1,4 @@
+import { sellingPrice } from "./sales-draft.js";
 import { node } from "./workshop-ui.js";
 import { button, smallButton } from "./ui.js";
 import {
@@ -23,6 +24,7 @@ export function configurationLine({
   copy,
   ctx,
   requested,
+  showDates,
   date,
   load,
   update,
@@ -59,7 +61,7 @@ export function configurationLine({
   const label = node("label", "Configuration");
   label.append(select);
   select.value =
-    copy.configuration?.id || (rules.length === 1 ? rules[0].id : "");
+    copy.configuration?.id ?? (rules.length === 1 ? rules[0].id : "");
   const duplicate = smallButton("Duplicate", () => insert(inputs()));
   const drop = smallButton("Remove", () => remove(row));
   const controls = block(
@@ -72,13 +74,18 @@ export function configurationLine({
     summary = block("build-summary");
   const grid = block("build-layout", options, summary);
   const quantityBox = block("build-quantity");
-  const quantity = field(quantityBox, "Systems", copy.quantity ?? 1, {
-    type: "number",
-    min: 1,
-    max: 1000000,
-    step: 1,
-    required: true,
-  });
+  const quantity = field(
+    quantityBox,
+    "Systems",
+    copy.quantity === undefined ? 1 : copy.quantity,
+    {
+      type: "number",
+      min: 1,
+      max: 1000000,
+      step: 1,
+      required: true,
+    },
+  );
   const prices = block("sale-result");
   const priceBox = block("build-unit");
   const price = field(priceBox, "Unit selling price ($)", "", {
@@ -88,6 +95,13 @@ export function configurationLine({
     step: "0.01",
     required: true,
   });
+  // A saved offer can open before its setup is reviewed or its stock can
+  // be checked. Keep those inputs independent of the current forecast.
+  let draftConfiguration = copy.configuration;
+  if (copy.fixedCents !== undefined)
+    price.value =
+      copy.rawPrice ??
+      (copy.fixedCents === null ? "" : (copy.fixedCents / 100).toFixed(2));
   const reset = smallButton("Use calculated price", () => {
     setPrice();
     dirty();
@@ -103,6 +117,7 @@ export function configurationLine({
     copy.requested,
     { type: "date" },
   );
+  if (!showDates) target.parentNode.remove();
   const approval = field(deliveryFields, "Approval group", copy.group, {
     maxLength: 40,
     placeholder: "Optional",
@@ -213,6 +228,10 @@ export function configurationLine({
     bar.replaceChildren();
     grid.hidden = drawer.hidden = deliveryFields.hidden = !rule;
     if (!rule) {
+      if (!initial) {
+        draftConfiguration = null;
+        price.value = "";
+      }
       ++version;
       build = null;
       loading = false;
@@ -247,6 +266,7 @@ export function configurationLine({
       build = null;
       grid.hidden = true;
       drawer.hidden = true;
+      selectPreset.hidden = true;
       bar.append(smallButton("Review current setup", () => selectRule()));
       update();
       return;
@@ -256,7 +276,7 @@ export function configurationLine({
         (initial && copy.configuration?.selection) || defaultSelection(rule),
         null,
         "",
-        initial,
+        initial ? "restore" : "change",
       );
     } catch (e) {
       error = e.message;
@@ -264,14 +284,15 @@ export function configurationLine({
       update();
     }
   }
-  async function switchBuild(next, focusId, message = "", initial = false) {
+  async function switchBuild(next, focusId, message = "", mode = "change") {
     const token = ++version;
     selection = next;
+    draftConfiguration = { id: rule.id, revision: rule.revision, selection };
     error = "";
     loading = true;
     build = null;
     save.disabled = true;
-    if (!initial) dirty();
+    if (mode === "change") dirty();
     notice.textContent = message;
     if (focusId) selectPreset.value = "";
     try {
@@ -287,14 +308,14 @@ export function configurationLine({
         Array.from(options.querySelectorAll("input"))
           .find((i) => i.value === focusId)
           ?.focus({ preventScroll: true });
-      build = configurationSnapshot(state, {
-        id: rule.id,
-        revision: rule.revision,
-        selection,
-      });
-      setPrice();
-      if (initial && copy.fixedCents != null)
-        price.value = (copy.fixedCents / 100).toFixed(2);
+      build = configurationSnapshot(state, draftConfiguration);
+      // Only a new choice resets a negotiation. Retrying availability
+      // must also preserve any price typed while the request was pending.
+      if (
+        mode === "change" ||
+        (mode === "restore" && copy.fixedCents === undefined)
+      )
+        setPrice();
       showPrice();
       update();
       // Check component snapshots in small groups. Another choice can supersede
@@ -310,7 +331,6 @@ export function configurationLine({
       error = e.message;
       build = null;
       prices.replaceChildren();
-      price.value = "";
     }
     loading = false;
     save.disabled = !build;
@@ -319,13 +339,13 @@ export function configurationLine({
   function inputs() {
     return {
       kind: "configured",
-      quantity: amount(),
+      quantity: quantity.valueAsNumber,
       priority,
       requested: target.value,
       group: approval.value.trim(),
-      fixedCents: configuredPrice(),
-      configuration: build,
-      material: componentCost(state, build),
+      ...sellingPrice(price),
+      configuration: build || draftConfiguration || { id: "", selection: [] },
+      material: build ? componentCost(state, build) : 0,
     };
   }
   function ready() {
@@ -363,7 +383,9 @@ export function configurationLine({
         );
       else if (rule && !grid.hidden)
         output.append(
-          smallButton("Retry stock check", () => switchBuild(selection)),
+          smallButton("Retry stock check", () =>
+            switchBuild(selection, null, "", "retry"),
+          ),
         );
     }
   }
