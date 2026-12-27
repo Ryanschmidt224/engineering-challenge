@@ -232,6 +232,7 @@ export function initSiteHeader() {
       null,
       [
         { label: account.textContent || "Account", run: () => account.click() },
+        { label: "My settings", href: "/items.html?view=my-settings" },
         { label: "Website settings", href: "/website-settings.html" },
       ],
       {

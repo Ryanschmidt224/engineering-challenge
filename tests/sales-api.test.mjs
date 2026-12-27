@@ -981,3 +981,54 @@ test("expired offers reject pending line approvals without erasing decisions mad
   assert.equal(order.customerOrders.length, 1);
   assert.equal(order.customerOrders[0].reference, "PO 1");
 });
+
+test("an unfinished worksheet cannot be sent or claim stock until validated and repriced", async (t) => {
+  const { write, stockId, quote } = await fixture(t);
+  const raw = {
+    kind: "custom",
+    stockId,
+    quantity: null,
+    approval: "accepted",
+    customerOrderId: "fake",
+    totalCents: 999,
+  };
+  const save = {
+    action: "saveQuote",
+    date: today,
+    worksheet: true,
+    quote: { lines: [raw], approvalHash: "fake", totalCents: 999 },
+  };
+  const { quoteId, quotes, items } = await write(save);
+  assert.equal(items[0].available, 3);
+  assert.equal(quotes[0].stage, "draft");
+  assert.equal(quotes[0].worksheet[0].quantity, null);
+  assert.equal(quotes[0].worksheet[0].approval, undefined);
+  assert.equal(quotes[0].worksheet[0].customerOrderId, undefined);
+  assert.equal(quotes[0].totalCents, undefined);
+  assert.equal(quotes[0].approvalHash, undefined);
+  assert.deepEqual(quotes[0].lines, []);
+  await write({ action: "sendQuote", date: today, quoteId }, 409);
+  await write({ ...save, quote: { lines: Array(31).fill(raw) } }, 400);
+  await write(
+    { ...save, quote: { lines: [{ ...raw, quantity: "bad" }] } },
+    400,
+  );
+  await write(
+    {
+      action: "saveQuote",
+      date: today,
+      quote: { ...quote, id: quoteId, lines: [raw] },
+    },
+    400,
+  );
+  const completed = await write({
+    action: "saveQuote",
+    date: today,
+    quote: { ...quote, id: quoteId, lines: [{ ...quote, kind: "custom" }] },
+  });
+  assert.equal(completed.quotes.length, 1);
+  assert.equal(completed.quotes[0].worksheet, undefined);
+  assert.equal(completed.quotes[0].totalCents, 168000);
+  await write({ action: "sendQuote", date: today, quoteId });
+  await write({ ...save, quote: { ...save.quote, id: quoteId } }, 409);
+});

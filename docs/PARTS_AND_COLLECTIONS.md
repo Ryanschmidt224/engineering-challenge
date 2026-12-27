@@ -2,17 +2,19 @@
 
 ## Where to start
 
-**Parts** opens the directory. On a phone use **Browse parts**. Pick a number to edit its original. **Where used** leads to the build context, which carries its own quantity and status. Use **Pinned** for frequent records, or create a collection to keep related parts, assemblies, test equipment and software together. A part may belong to several collections.
+**Parts** opens the directory. On a phone use **Browse parts**. Pick a number to edit its original. **Where used** leads to the build context, which carries its own quantity and status. Use **My parts** for frequent records, or create a collection to keep related parts, assemblies, test equipment and software together. A part may belong to several collections.
 
 **Move to Parts** lets the owner review the number of distinct items, shared identities and stored files in every build and development test. Finish outstanding recovery or deletion jobs first. Close old editing tabs. **Finish move to Parts** changes the account once. Opening the review alone leaves editing intact.
 
-**Original records** opens the receipt and links to saved summaries, CAD links, history, development tests, export and current parts. A test with no current items may still have meaningful results. Keep it for review. Old links to the build summary open this view. Links to individual placements keep their destinations. The receipt shows membership when the move ran. Parts and their histories can still change.
+After the move, **Website settings → Legacy records → Original records** opens the receipt and links to saved summaries, CAD links, history, development tests, export and current parts. A test with no current items may still have meaningful results. Keep it for review. Old links to the build summary open this view. Links to individual placements keep their destinations. The receipt shows membership when the move ran. Parts and their histories can still change.
 
 Existing collections and manual membership edits survive. Old workspace shortcuts are recorded in the receipt data. Their presence never pins every member or turns an entire group into common stock. Shared parts keep one identity across collections. Top-level items stay separate until an engineer defines their physical relationship.
 
 ## Find and organize parts
 
-Use the pushpin next to a number to pin a part. Pin a collection separately and select **Pinned** under Collections to see just those lists. Combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
+Open **My settings → Parts & collections** from the account menu or the Parts sidebar. Search and check the parts and collections you use often. The arrows change their order. Your choices save automatically for your signed-in account across devices. Earlier pins seed your lists until the first save. Clearing a list leaves it empty. These choices leave ownership, permissions, stock and shared memberships unchanged.
+
+**My parts** shows your selected items. **My collections** opens by default. Expand **Collections** for the full list and combine the name filter with the owner filter. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
 
 Choose **Collections** in **Columns** to see every membership and in **Filters** to show a specific collection, any membership or no membership. Use **Bulk Select → Organize** to add or remove selected parts across lists. Leave a mixed box untouched to preserve its memberships. To remove a whole list, select it and confirm **Delete collection**. This keeps the original parts.
 

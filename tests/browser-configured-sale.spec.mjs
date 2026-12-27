@@ -98,3 +98,80 @@ test("Configured builds carry exact selections through partial approval and orde
   expect(final.items.find((item) => item.id === items[0].id).reserved).toBe(1);
   await fits();
 });
+
+test("Unavailable stock and a revised setup preserve negotiated draft choices", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { post, read, rule, items } = await setupConfiguration({
+    page,
+    context,
+    request,
+    baseURL,
+  });
+  const { configurationId: id, configurationRevision: revision } = await post({
+    action: "saveConfiguration",
+    configuration: rule,
+  });
+  await page.goto("/inventory.html?configure=" + id + "#quotes");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const price = page.getByLabel("Unit selling price ($)", { exact: true });
+  const customer = page.getByLabel("Customer", { exact: true });
+  const leave = async () => {
+    await page.getByRole("link", { name: "All quotes", exact: true }).click();
+    await button("Save draft and leave").click();
+    await expect(page.locator(".sale-row")).toContainText("Incomplete draft");
+  };
+  await customer.fill("Assembly buyer");
+  await page.getByRole("radio", { name: /Large machine/ }).check();
+  await expect(page.locator(".build-summary")).toContainText("9 workdays");
+  await price.fill("16655");
+  await button("Save draft").click();
+  await expect(page).toHaveURL(/quote=.*#quotes/);
+  await expect(page.locator(".build-summary")).toContainText("9 workdays");
+  const selection = [items[1].id, items[3].id];
+  const expected = {
+    configuration: { id, revision, selection },
+    fixedCents: 1665500,
+  };
+  expect((await read()).quotes[0].lines[0]).toMatchObject(expected);
+  const check = "**/api/inventory?view=quote*";
+  await page.route(check, (route) =>
+    route.fulfill({ status: 503, json: { error: "Stock check offline" } }),
+  );
+  await page.reload();
+  await expect(button("Retry stock check")).toBeVisible();
+  await expect(price).toHaveValue("16655.00");
+  await customer.fill("New buyer");
+  await leave();
+  expect((await read()).quotes[0].worksheet[0]).toMatchObject(expected);
+  await page.locator(".sale-row").click();
+  await expect(button("Retry stock check")).toBeVisible();
+  await price.fill("16221");
+  await page.unroute(check);
+  await button("Retry stock check").click();
+  await expect(page.locator(".build-summary")).toContainText("9 workdays");
+  await expect(price).toHaveValue("16221");
+  await button("Save draft").click();
+  await expect(
+    page.getByText("Finish the incomplete lines", { exact: false }),
+  ).toHaveCount(0);
+  await expect(page.locator(".build-summary")).toContainText("9 workdays");
+  await post({
+    action: "saveConfiguration",
+    configuration: { ...rule, id, revision, baseCents: rule.baseCents + 1000 },
+  });
+  await page.reload();
+  await expect(button("Review current setup")).toBeVisible();
+  await customer.fill("Updated buyer");
+  await leave();
+  expect((await read()).quotes[0].worksheet[0]).toMatchObject({
+    ...expected,
+    fixedCents: 1622100,
+  });
+  await page.locator(".sale-row").click();
+  await expect(button("Review current setup")).toBeVisible();
+  await expect(button("Customer preview")).toBeDisabled();
+});

@@ -2,7 +2,7 @@
 
 See [Parts and Collections](PARTS_AND_COLLECTIONS.md#persistence-and-recovery) for schema 24, account organization storage and compatibility with earlier builds.
 
-The Parts migration keeps storage addresses in service. Never purge records because their old project names no longer appear in navigation. Review an empty entry under **Parts → Original records** for saved test results and files before proposing any cleanup to the owner. The move itself deletes nothing.
+The Parts migration keeps storage addresses in service. Never purge records because their old project names no longer appear in navigation. Review an empty entry under **Website settings → Legacy records → Original records** for saved test results and files before proposing any cleanup to the owner. The move itself deletes nothing.
 
 Checkpoint: November 29, 2026. The maintenance/recovery batch and owner-requested usability changes are complete. Application release #191 is `0846106c7f3fbcc94e980e539b3210e21e51b431`: 396 code tests, 202 browser tests and the Cloudflare preview build passed before merge. Production deployment evidence belongs to that release. [STATUS.md](STATUS.md) describes current behavior; release PRs own exact checks and Cloudflare receipts. Historical audits describe their original findings and do not create new work.
 

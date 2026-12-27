@@ -204,7 +204,6 @@ function organize({ data, items, stockable, inventory, add, finish, owners }) {
     box.indeterminate = !!cnt && cnt < eligible.length;
     area.append(label);
   }
-  toggle("Pinned", draft, "pinned");
   const physical = items.filter(stockable).map(organizationKey);
   if (inventory && physical.length) {
     toggle("Common parts", draft, "commonStock", physical);
@@ -259,7 +258,7 @@ function organize({ data, items, stockable, inventory, add, finish, owners }) {
           }
         : draft;
     },
-    "Saved pins, collections and stock preferences.",
+    "Saved collections and stock preferences.",
   );
 }
 function compare({ group, index, href, data, add, finish }) {

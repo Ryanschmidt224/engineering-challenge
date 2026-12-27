@@ -131,7 +131,24 @@ restore.body.append(
     },
   }),
 );
-backup.root.after(restore.root);
+const legacy = window.BSUI.section({
+  title: "Legacy records",
+  role: "legacy-records",
+});
+const originals = node("a", "Original records", "ui-button");
+originals.href = "/project.html?view=originals";
+legacy.body.append(
+  node(
+    "p",
+    "Review earlier project notes, files, history and development tests from the move to Parts.",
+    "muted",
+  ),
+  originals,
+);
+// Only converted accounts have a migration receipt. The original URLs stay
+// valid so a bookmark to an old test still reaches its supporting records.
+legacy.root.hidden = true;
+backup.root.after(restore.root, legacy.root);
 
 async function read() {
   const finishActivity = beginActivity(root.parentElement, "Loading settings…");
@@ -141,6 +158,7 @@ async function read() {
     baseline = data;
     restore.root.hidden = !!data.partsOnly;
     projectChecks.root.hidden = !!data.partsOnly;
+    legacy.root.hidden = !data.partsOnly;
     dirty = false;
     if (!settingsMounted) {
       initTeamSettings(root);
@@ -338,6 +356,7 @@ function render() {
       baseline = data;
       restore.root.hidden = !!data.partsOnly;
       projectChecks.root.hidden = !!data.partsOnly;
+      legacy.root.hidden = !data.partsOnly;
       dirty = false;
       render();
       report("Website settings saved.");

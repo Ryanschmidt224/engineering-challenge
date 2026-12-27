@@ -10,7 +10,7 @@ const topics = [
     steps: [
       "Open the collection with the former project name. Choose a numbered item to edit it in Parts. Shared numbers open the same original wherever you find them.",
       "The starting collection lists the parts in use when it was created. Later changes to the build and collection are independent. Use Compare with BOM to see the difference.",
-      "After moving to Parts, select Original records for earlier files, notes, development tests and history. Old project bookmarks open the same read-only records. A test with no parts can still contain useful notes.",
+      "After moving to Parts, open Website settings → Legacy records → Original records for earlier files, notes, development tests and history. Old project bookmarks open the same read-only records. A test with no parts can still contain useful notes.",
     ],
     links: [
       ["Open parts", "/items.html"],
@@ -25,13 +25,13 @@ const topics = [
       "For example, collect a slip ring, its bearing, the assembly fixture and test software. A technician can find all four together even though the fixture and software stay in the shop.",
       "Choose an optional Owner from People when creating a collection or under Edit collection. Use the owner filter to find their collections or choose Unassigned. The parts keep their own engineering and manufacturing owners.",
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
-      "Use the pushpin next to a part number to find it under Pinned. A pushpin next to a collection keeps that list handy. Under Collections, select Pinned or type part of the collection name to narrow the list.",
+      "Open Account → My settings. Check the parts and collections you use most. Use the arrows to put them in order. Your selections appear in My parts and My collections on your devices. Open Collections to search all available lists.",
       "Enable Collections in Columns to see memberships. Enable Collections in Filters to find one collection, any collection or parts without a collection. Select rows with Bulk Select, then choose Organize to add or remove memberships. A mixed box stays unchanged until you click it.",
       "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
     ],
     links: [
       ["Open parts", "/items.html"],
-      ["View pinned parts", "/items.html?category=pinned"],
+      ["My settings", "/items.html?view=my-settings"],
     ],
   },
   {

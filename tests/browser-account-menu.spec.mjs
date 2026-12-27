@@ -42,6 +42,12 @@ for (const width of [1440, 390])
         await expect(trigger).toHaveAttribute("aria-expanded", "true");
         await expect(menu.getByRole("menuitem").first()).toBeFocused();
         await menu.getByRole("menuitem").first().press("ArrowDown");
+        const mine = menu.getByRole("menuitem", {
+          name: "My settings",
+          exact: true,
+        });
+        await expect(mine).toBeFocused();
+        await mine.press("ArrowDown");
         await expect(
           menu.getByRole("menuitem", { name: "Website settings", exact: true }),
         ).toBeFocused();

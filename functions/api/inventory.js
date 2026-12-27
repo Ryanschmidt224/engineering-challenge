@@ -85,6 +85,9 @@ function summary(state, identity, brief, directory) {
     };
   return {
     ...state,
+    // Draft recovery belongs to the signed-in owner, even when that account
+    // isn't assigned a person in the team directory.
+    account: identity.ownerId,
     purchaseNeeds: purchaseNeeds(items, totals, identity.directory),
     replenishment: state.replenishment.filter((row) => row.quantity > 0),
     items,

@@ -1,0 +1,109 @@
+#parts-directory[hidden] {
+  display: none;
+}
+.my-settings {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 66rem;
+  margin-inline: auto;
+}
+.personal-bar,
+.personal-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.personal-bar h2,
+.personal-bar h3 {
+  margin-inline-end: auto;
+}
+.my-settings h2,
+.my-settings h3,
+.my-settings p {
+  margin-block: 0;
+}
+.my-settings h2 {
+  font-size: 1.25rem;
+}
+.my-settings h3 {
+  font-size: 1.05rem;
+}
+.my-settings .muted,
+.my-settings .error {
+  font-size: var(--text-small);
+}
+.personal-tabs [aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+.personal-pickers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.personal-pickers section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-large);
+}
+.personal-rows {
+  overflow: auto;
+  max-height: 50vh;
+  overscroll-behavior: contain;
+}
+.personal-choice,
+.personal-order {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.8rem;
+  padding: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+.personal-choice input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+.personal-choice {
+  cursor: pointer;
+}
+.personal-choice:hover {
+  background: var(--color-hover);
+}
+.personal-order > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.personal-order .ui-button {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  padding: var(--space-1);
+  font-size: 1.08rem;
+}
+.personal-pickers input[type="search"] {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 44rem) {
+  .personal-pickers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .personal-rows {
+    max-height: 32vh;
+  }
+  .personal-pickers section {
+    padding: var(--space-2);
+  }
+  .personal-order {
+    gap: var(--space-1);
+  }
+}

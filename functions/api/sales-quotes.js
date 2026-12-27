@@ -1,3 +1,4 @@
+import { unfinishedQuote } from "./sales-worksheet.js";
 import { salesStockIds } from "../../assets/configured-sale.js";
 import { scheduleDate } from "./work-schedule.js";
 import { changeCustomerOrder } from "./customer-orders.js";
@@ -270,15 +271,20 @@ export async function changeSales(
       );
     if (!revise && prior?.lines && !cmd.quote.lines)
       fail("Refresh before editing a quote with line items.");
-    const draft = draftFields(state, revise ? prior : cmd.quote);
-    if (revise) {
-      const end = new Date(date);
-      end.setUTCDate(end.getUTCDate() + 30);
-      draft.valid = end.toISOString().slice(0, 10);
+    let offer;
+    if (!revise && cmd.worksheet === true) {
+      offer = unfinishedQuote(cmd.quote, date);
+    } else {
+      const draft = draftFields(state, revise ? prior : cmd.quote);
+      if (revise) {
+        const end = new Date(date);
+        end.setUTCDate(end.getUTCDate() + 30);
+        draft.valid = end.toISOString().slice(0, 10);
+      }
+      if (draft.valid < date)
+        fail("Set an expiration on or after the quote date.", 400);
+      offer = priceDraft(draft, await estimate(linesOf(draft)));
     }
-    if (draft.valid < date)
-      fail("Set an expiration on or after the quote date.", 400);
-    const offer = priceDraft(draft, await estimate(linesOf(draft)));
     const replace = prior && !revise;
     // A fresh object also lets a legacy draft gain lines without retaining
     // its old top-level SKU. Revisions must never inherit an approval link.
@@ -312,6 +318,7 @@ export async function changeSales(
     result = {};
   if (action === "sendQuote") {
     q = current(state, cmd.quoteId, "draft");
+    if (q.worksheet) fail("Complete and price all quote lines before sending.");
     if (q.valid < date)
       fail("This offer has expired. Update the validity date first.");
     const lines = linesOf(q);

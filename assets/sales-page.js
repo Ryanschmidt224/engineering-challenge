@@ -24,8 +24,8 @@ import {
 } from "./sales-ui.js";
 
 const register = "/inventory.html#quotes";
-const guide = "/knowledge.html?view=quote-to-ship";
 function itemName(q) {
+  if (q.worksheet) return "Incomplete draft";
   const lines = quoteLines(q),
     first = lines[0];
   return lines.length > 1
@@ -65,7 +65,6 @@ function list(host, quotes, ctx) {
     node("h2", "Quotes"),
     block(
       "sale-actions",
-      link("From quote to shipment", guide),
       link("Configurations", "/inventory.html?setup=all#quotes"),
       link("New quote", quoteURL("new"), true),
     ),
@@ -146,7 +145,11 @@ function list(host, quotes, ctx) {
       const row = link("", quoteURL(q.id));
       row.className = "sale-row";
       row.append(
-        block("sale-name", node("strong", rev(q)), node("span", q.customer)),
+        block(
+          "sale-name",
+          node("strong", rev(q)),
+          node("span", q.customer || "Untitled quote"),
+        ),
         block(
           "sale-name",
           node("span", itemName(q)),
@@ -209,7 +212,7 @@ function locked(host, q, ctx, preview) {
       );
       panel.append(
         note(
-          "Mark as sent locks prices and terms. Then create a private approval link or send a PDF using your usual email.",
+          "Use Back to draft to adjust dates. Mark as sent locks prices and terms. Then create a private approval link or send a PDF using your usual email.",
         ),
       );
       for (const l of lines) {
@@ -358,13 +361,7 @@ export function renderQuotes(parent, ctx) {
   if (!id) return list(host, quotes, ctx);
   const q = quotes.find((row) => row.id === id);
   const preview = params.get("preview") === "1";
-  host.append(
-    block(
-      "sale-line",
-      link("All quotes", register),
-      link("From quote to shipment", guide),
-    ),
-  );
+  host.append(block("sale-line", link("All quotes", register)));
   if (!q && id !== "new") {
     host.append(note("This quote could not be found.", true));
     return;
@@ -376,7 +373,8 @@ export function renderQuotes(parent, ctx) {
       node("span", q ? label(q) : "Draft", "sale-badge"),
     ),
   );
-  if (!q || (!preview && q.stage === "draft")) editor(host, ctx, q);
+  if (!q || ((!preview || q.worksheet) && q.stage === "draft"))
+    editor(host, ctx, q);
   else locked(host, q, ctx, preview);
   if (!q) return;
   const history = group("Quote history");
