@@ -3,7 +3,15 @@ import { assignmentCell } from "./assignment.js";
 import { revisionLetter } from "../project-presentation.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { fileLink } from "../project-information.js";
-import { node } from "../workshop-ui.js";
+import { node, checkbox } from "../workshop-ui.js";
+import {
+  asksForCerts,
+  materialCerts,
+  earlierMaterialField,
+  specIssues,
+  drawingVersion,
+  releasedDrawings,
+} from "./spec-model.js";
 import { action, cell, edit, field, select, stamp } from "./controls.js";
 import { operationLeadTime, priorityLabels } from "./lead-time.js";
 import { operationEstimateText } from "./lead-editor.js";
@@ -26,12 +34,66 @@ function property(parent, label, value) {
   parent.append(row);
 }
 
-function specifications(parent, ctx, specs, order) {
+// A sign-off belongs to this operation on this job. Older setup approvals
+// explain the source of the instructions but never tick the new checkbox.
+function drawingApproval(parent, ctx, order, op, editable, verify) {
+  const { specs, drawingCheck: check } = op;
+  const label = "Verified against drawing";
+  const who = check && check.by + " · " + stamp(check.at);
+  if (!editable) {
+    if (check) property(parent, label, who);
+    return;
+  }
+  if (!specs.drawingId) {
+    if (specs.fields.some((f) => f.type === "document" || f.seeDrawing))
+      property(parent, label, "No drawing selected for this operation.");
+    return;
+  }
+  const state = ctx.client.state;
+  // Older drawing links remain viewable. Only the active PDF set or the
+  // files frozen in this release may be used for a fresh sign-off.
+  const files = order.releaseId
+    ? releasedDrawings(order)
+    : (state.activeDrawingIds || []).map((id) => ({ id }));
+  const version = drawingVersion(files);
+  const issue = !files.some((f) => f.id === specs.drawingId)
+    ? "The selected drawing is unavailable for verification."
+    : specIssues(specs, files)[0];
+  const current = !!(
+    check &&
+    !issue &&
+    check.drawingId === specs.drawingId &&
+    check.version === version
+  );
+  const area = node("div", "", "wo-inline");
+  const control = checkbox(label, current, async (checked) => {
+    input.disabled = true;
+    if (!(await verify(checked, version))) {
+      input.checked = current;
+      input.disabled = !!issue;
+    }
+  });
+  const input = control.querySelector("input");
+  input.disabled = !!issue;
+  area.append(control);
+  const detail =
+    issue ||
+    (current
+      ? who
+      : check
+        ? "Drawing list changed. Check the print again."
+        : "");
+  if (detail) area.append(node("small", detail, "muted"));
+  parent.append(area);
+}
+
+function specifications(parent, ctx, op, order, editable, verify) {
+  const specs = op.specs;
   if (!specs?.fields.length) return;
   const fields = specs.fields.filter(
-    (f) => f.seeDrawing || f.value || f.required,
+    (f) => f.seeDrawing || f.value || (f.required && !earlierMaterialField(f)),
   );
-  if (!fields.length) return;
+  if (!fields.length && !specs.drawingId) return;
   const files = order.releaseId
     ? order.releaseFiles
     : ctx.client.state.files || [];
@@ -49,7 +111,27 @@ function specifications(parent, ctx, specs, order) {
         : "Drawing unavailable";
     } else if (f.type === "checkbox" && value)
       value = value === "yes" ? "Yes" : "No";
-    property(parent, f.label, value || "Required");
+    property(
+      parent,
+      asksForCerts(f) ? materialCerts : f.label,
+      value || "Required",
+    );
+  }
+  if (
+    specs.drawingId &&
+    !fields.some((f) => f.type === "document" && f.value === specs.drawingId)
+  ) {
+    const file = files.find((row) => row.id === specs.drawingId);
+    property(
+      parent,
+      "Drawing",
+      file
+        ? fileLink(
+            order.releaseId ? { projectId: order.releaseProjectId } : ctx,
+            file,
+          )
+        : "Drawing unavailable",
+    );
   }
   if (specs.verified)
     property(
@@ -57,6 +139,7 @@ function specifications(parent, ctx, specs, order) {
       "Verified at setup",
       specs.verified.by + " · " + stamp(specs.verified.at),
     );
+  drawingApproval(parent, ctx, order, op, editable, verify);
 }
 
 // Purchasing changes stay staged until the buyer confirms the vendor.
@@ -76,6 +159,7 @@ export function operationPage({
   advance,
   blocked,
   onChange,
+  verify,
   cancel,
 }) {
   const outside = op.source === "outside";
@@ -298,7 +382,7 @@ export function operationPage({
         projectId: order.releaseProjectId || order.projectId,
       }),
     );
-  specifications(sheet, ctx, op.specs, order);
+  specifications(sheet, ctx, op, order, editable, verify);
   for (const event of op.progress?.events || []) {
     property(
       sheet,

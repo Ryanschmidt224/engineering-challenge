@@ -1,3 +1,4 @@
+import { matchStock } from "./inventory-client.js";
 import { configurationLine } from "./configuration-line.js";
 import { coverLoader } from "./configuration-choice.js";
 import { node } from "./workshop-ui.js";
@@ -197,6 +198,50 @@ export function editor(host, ctx, saved) {
         numeric: true,
       }),
     );
+  // A numbered engineering configuration is already a complete assembly.
+  // Quote its actual stock once. Recreating its alternatives in the sales
+  // configurator would bypass finished stock and reserve components twice.
+  let assembly;
+  if (!saved && params.has("assembly")) {
+    const [projectId, itemId] = params.get("assembly").split("/");
+    if (!projectId || !itemId) {
+      host.append(
+        note("Reopen this configuration from Parts to start the quote.", true),
+      );
+      return;
+    }
+    const ref = { projectId, itemId, unit: "pcs" };
+    assembly = matchStock(ctx.state, ref, true);
+    if (!assembly || assembly.archived) {
+      const query = new URLSearchParams({
+        project: projectId,
+        item: itemId,
+        unit: ref.unit,
+        assemblyQuote: "1",
+      });
+      host.append(
+        block(
+          "sale-panel",
+          node(
+            "h3",
+            assembly?.archived
+              ? "Restore this configuration first"
+              : "Track this configuration first",
+          ),
+          note(
+            assembly?.archived
+              ? "Restore the archived item in Inventory, then reopen the quote from Parts."
+              : "Save the numbered assembly in Inventory using pcs. Zero on hand is fine. The quote will open after you save.",
+          ),
+          link(
+            "Open configuration inventory",
+            "/inventory.html?" + query + "#stock",
+          ),
+        ),
+      );
+      return;
+    }
+  }
   const q = saved || {
     valid: shopDate(expires),
     notes: "Prices in USD. Freight and sales tax excluded.",
@@ -445,9 +490,14 @@ export function editor(host, ctx, saved) {
   }
   function insert(source, initial = false) {
     const copy = source ?? {
-      kind: items.length ? "custom" : "service",
+      kind:
+        initial && assembly?.sellCents != null
+          ? "stock"
+          : items.length
+            ? "custom"
+            : "service",
       stockId:
-        (initial && params.get("stock")) ||
+        (initial && (assembly?.id || params.get("stock"))) ||
         (items.length === 1 ? items[0].id : ""),
       priority: "standard",
       quantity: 1,

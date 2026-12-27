@@ -297,7 +297,7 @@ test("Parts starts a new assembly setup and the work order records split compone
   await button(view, "Add operation").click();
   await button(view, "Assembly").click();
   const setup = page.getByRole("region", { name: "Manufacturing setup" });
-  await button(setup, "Close").click();
+  await button(setup, "Done").click();
   await expect(view.locator(".mfg-content")).toHaveAttribute(
     "aria-busy",
     "false",

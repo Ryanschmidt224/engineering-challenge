@@ -7,17 +7,23 @@
 3. Mark any required fields and check **Share on PO** for the values to include on the printed order and vendor portal. New custom fields start internal. Select **Save fields**.
 4. On a part, open **Manufacturing → Operations** and choose **Add operation**. Search the dropdown or type a new name. Expand the operation to enter its specifications. New operations take a copy of the defaults. For earlier operations, **Apply defaults** or edit a field to adopt the current set. Changes to the library leave saved specifications intact.
 
+**Order material** uses one column. Enter the material type and size, quantity and drawing. Choose **Yes** or **No** for **Material Certs Required?**. An unanswered question stays blank until someone makes a choice. Use **Special instructions** for any additional requirements. Earlier entries for grade and cut length remain available for review.
+
 ## Check the print
 
 Select a saved PDF under **Drawing**. **See Drawing** replaces the field on the PO with a reference to the print. Turning it off restores the typed value. **See Drawing for all** applies to all non-document fields. For any shared references, review which PDF is selected before sharing the order.
 
-**Verified against drawing** records the selected internal person and the date and time. Choose **My name** in Website settings before verifying. Editing specifications, choosing another drawing, or adding or removing a drawing on this part clears the check. Duplicated operations also need a fresh check.
+In **Work Orders**, open the operation’s **General** tab and compare the specifications with its PDF. Check **Verified against drawing** to record who reviewed the print and when. Confirm **My name** in Website settings first. Each work order starts with a fresh check. Prior setup signatures remain visible as history. A released job keeps its issued print. For an unreleased design, a change to the available drawings requires a new check.
 
 A missing required field or missing referenced PDF stops placement. You can still save a draft. A missing verification gives a warning during review. If the drawing or printed information changes, review and save the draft again. A placed order keeps the shared values as issued.
 
 ## Edit an operation
 
-Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode. **Checklist** and **Detailed** show the selected operation’s instructions. Individual instruction checks stay in the browser and do not advance production.
+Open **Manufacturing** on the part and select a numbered operation. Its fields open directly below the row. Select the same row to collapse it, or select another row to switch operations. Choose **Edit to update** if the part is in view mode.
+
+Instructions are optional. Choose **Create instructions**, enter a title and any notes, then select **Save step**. **Checklist** and **Detailed** show two views of the same steps. Use **Add step** for the next one. You can keep notes or tools in **Details** without creating instructions. Individual instruction checks stay in the browser and do not advance production.
+
+Under **Assigned to**, type the first letters of a name or department. Select a match or use the arrow keys and Enter. Choosing a department routes work to its queue. **Done** leaves the operation without advancing its status.
 
 Open the work order and use the **Complete** checkbox to record the current operation. An empty white box means the operation is incomplete. If the box is unavailable, expand the row to check assignments, earlier work, material requirements, vendor receipts or holds. The last operation can require a good quantity and final inspection before stock is posted. On an open work order, clear the last completion before subsequent work starts or is linked to purchasing. Closed orders keep their posted records.
 

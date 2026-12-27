@@ -41,7 +41,13 @@ export function guardArchivedGroup(area, id, action) {
     ].includes(area) ||
     (area === "items" &&
       (!id ||
-        ["duplicate", "placements", "archive", "restore"].includes(action)))
+        [
+          "duplicate",
+          "placements",
+          "archive",
+          "restore",
+          "assembly-configurations",
+        ].includes(action)))
   )
     throw new CommandConflict(
       "Restore this project before changing its placements or settings.",

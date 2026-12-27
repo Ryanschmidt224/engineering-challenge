@@ -12,6 +12,7 @@ const widths = {
   qty: 70,
   available: 107,
   where: 155,
+  collections: 198,
   committed: 140,
   producing: 165,
   openOrders: 170,

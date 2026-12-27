@@ -53,6 +53,8 @@ export function libraryReference(ctx, item) {
   const features = featureVisibility();
   if (
     features.production &&
+    !item.fields.assemblyConfig &&
+    !source?.assemblyConfig &&
     (features.team || features.inventory) &&
     source?.kind === "part" &&
     source.partId &&
@@ -68,6 +70,8 @@ export function libraryReference(ctx, item) {
   }
   if (
     featureVisibility().inventory &&
+    !item.fields.assemblyConfig &&
+    !source?.assemblyConfig &&
     item.kind === "part" &&
     (!selection || selection.product_id)
   ) {

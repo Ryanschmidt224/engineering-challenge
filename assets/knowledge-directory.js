@@ -144,7 +144,7 @@ function rowsFor(bits, items, referenceOnly) {
           "guide projects workshop workspaces catalog categories families suppliers specifications",
           "parts assembly subassembly collections BOM bill of materials compare components quantity feature tree drag drop move pinned",
           "common stock stocking policy bulk select inventory reorder replenishment target shortage tools fixtures",
-          "revision release where used shared parts original history",
+          "revision release where used shared parts original history configurations configurable assemblies contains used in occurrence pin filter columns",
         ],
       },
     );

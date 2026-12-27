@@ -228,7 +228,10 @@ export function itemEditor(ctx, item, source) {
     };
     if (adding) entry.initialQuantity = initial.valueAsNumber;
     else entry.id = item.id;
-    const state = await ctx.save({ action: "saveItem", item: entry });
+    const state = await ctx.save(
+      { action: "saveItem", item: entry },
+      source?.assemblyQuote ? "assemblyQuote" : undefined,
+    );
     ctx.notify((adding ? "Item added." : "Item saved.") + draftNotice(state));
   });
 }

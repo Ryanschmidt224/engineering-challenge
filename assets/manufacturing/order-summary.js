@@ -51,6 +51,8 @@ export function orderSummary({
     const part = node("a", order.partNumber || order.partName);
     part.href = partHref(order, { details: true });
     fact("Part number", part);
+    const build = order.assembly?.build;
+    if (build) fact("Configuration", build.masterNumber + " · " + build.name);
     fact("Work order", singleOrder ? order.number : picker);
     fact("Current operation", active?.title || "—");
     const readiness = orderStatus(state, order, active);

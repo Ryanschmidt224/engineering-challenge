@@ -130,7 +130,7 @@ async function fixture({ page, context, request, baseURL }, outside = false) {
     const back = page.getByRole("link", { name: "Back to part", exact: true });
     await expect(back).toBeVisible();
     const origin = await back.getAttribute("href");
-    await button(dialog, "Close").click();
+    await button(dialog, "Done").click();
     await expect(page).toHaveURL(origin);
     await expect(view).toHaveJSProperty("open", true);
     await expect(dialog).toHaveCount(0);
@@ -184,7 +184,7 @@ test("Idle setup produces no work. Concurrent orders keep separate operations, a
   await expect(plan).toBeVisible();
   await expect(plan.locator(".mfg-state input[type=checkbox]")).toHaveCount(0);
   await expect(button(plan, "Complete")).toBeHidden();
-  await button(plan, "Close").click();
+  await button(plan, "Done").click();
   expect(await ready()).toEqual([]);
   await f.release("WO-1001", 5);
   await finish.click();
@@ -798,7 +798,7 @@ test("decisions keep active work on its issued design and scrap only the selecte
     dialog.locator('[aria-label="Work order details"]'),
   ).toContainText("Released Rev A");
   // This order was opened from the decision queue, without a part backlink.
-  await button(dialog, "Close").click();
+  await button(dialog, "Done").click();
   await expect(dialog).toBeHidden();
   await f.show();
   await f.open("WO-1002");

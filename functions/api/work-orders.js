@@ -1,3 +1,4 @@
+import { checkOrderDrawing } from "./work-order-drawings.js";
 import {
   scheduleWork,
   planWork,
@@ -116,6 +117,7 @@ function operationsForRelease(plan, team, releasedAt) {
     op.sourceOpId = op.id;
     op.id = crypto.randomUUID();
     delete op.progress;
+    delete op.drawingCheck;
     for (const [field, entries] of [
       ["assignee", team.people],
       ["vendor", team.vendors],
@@ -758,7 +760,11 @@ export async function applyWorkOrder(
     ) {
       if (!op) fail("Choose an operation from this work order.", 409);
       if (command.reopen === true) reopen(state, order, op, team, now);
-      else edit(state, order, op, command, team);
+      else {
+        edit(state, order, op, command, team);
+        if (command.verifyDrawing !== undefined)
+          await checkOrderDrawing(db, state, order, op, command, team, now);
+      }
     }
   } else {
     if (!op) fail("Choose an operation from this work order.", 409);

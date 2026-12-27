@@ -14,6 +14,9 @@ export function libraryItemSummary(item) {
     item.uses.find((use) => use.projectId === item.projectId)?.projectName;
   return [
     itemTypeLabel(item),
+    item.assemblyConfig && "Configuration template",
+    item.assemblyBuild &&
+      item.assemblyBuild.masterNumber + " · " + item.assemblyBuild.name,
     item.short_name !== item.name && item.short_name,
     item.release
       ? "Released " +

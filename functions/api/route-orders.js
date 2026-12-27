@@ -1,3 +1,5 @@
+import { releasedDrawings } from "../../assets/manufacturing/spec-model.js";
+import { liveDrawings, specifications } from "./work-order-drawings.js";
 import { partsOnlySQL } from "./part-storage.js";
 import { materialReadiness } from "../../assets/work-order-stock.js";
 // A route order is a normal purchase order with validated references back
@@ -7,12 +9,7 @@ import {
   resolveEntry,
   operationStatus,
 } from "../../assets/manufacturing/workflow.js";
-import {
-  specSummary,
-  drawingVersion,
-} from "../../assets/manufacturing/spec-model.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
-import { canonicalJSON, sha256 } from "./project-command.js";
 import { matchStock } from "../../assets/inventory-client.js";
 import { applyInventory } from "./inventory-model.js";
 import { inventorySource } from "./inventory-source.js";
@@ -57,11 +54,6 @@ WHERE i.kind='part' AND
  COALESCE(json_extract(i.fields,'$.supply'),CASE WHEN s.id IS NULL THEN 'made' ELSE 'purchased' END)='made'
 ORDER BY i.part_number,i.name,i.id,t.unit='pcs' DESC,t.unit`;
 
-const drawingQuery = `SELECT m.item_id,f.id,f.name FROM engine_media m JOIN engine_files f
-  ON f.project_id=m.project_id AND f.id=m.file_id
-  WHERE m.project_id=? AND m.role='drawing' AND m.active=1 AND f.state='ready'
-  AND lower(f.name) LIKE '%.pdf' AND lower(f.content_type) IN ('','application/pdf','application/octet-stream') ORDER BY m.created_at DESC`;
-
 const openOrder = (o) => ["draft", "ordered", "partial"].includes(o.status);
 const awaitingPick = (job) => job.assembly && materialReadiness(job).issue;
 const rowKey = (l) =>
@@ -80,20 +72,11 @@ function filesFor(row, drawings, job) {
     return {
       releaseId: job.releaseId,
       releaseLevel: job.releaseLevel,
-      drawings: job.releaseFiles
-        .filter(
-          (file) =>
-            file.kind === "drawing" &&
-            /\.pdf$/i.test(file.name) &&
-            ["", "application/pdf", "application/octet-stream"].includes(
-              (file.content_type || "").toLowerCase(),
-            ),
-        )
-        .map((file) => ({
-          projectId: job.releaseProjectId,
-          fileId: file.id,
-          name: file.name,
-        })),
+      drawings: releasedDrawings(job).map((file) => ({
+        projectId: job.releaseProjectId,
+        fileId: file.id,
+        name: file.name,
+      })),
       models: [],
     };
   const models = [];
@@ -113,34 +96,6 @@ function filesFor(row, drawings, job) {
     } catch {}
   }
   return { drawings: drawings.get(row.id) || [], models };
-}
-
-// Build every specification from the authoritative saved operation. Keep
-// the warning and revision out of the shared list of printed name/value pairs.
-async function specifications(op, drawings) {
-  if (!op?.specs) return {};
-  const summary = specSummary(op.specs, drawings || []);
-  const { entries, drawingIds, issues, unverified } = summary;
-  return {
-    specs: entries,
-    specState: {
-      revision: await sha256(
-        canonicalJSON({
-          summary,
-          drawingId: op.specs.drawingId,
-          files: drawingVersion(drawings || []),
-        }),
-      ),
-      manualDrawing: !!(
-        op.specs.drawingId &&
-        op.specs.fields.some((f) => f.share && f.seeDrawing) &&
-        !drawingIds.includes(op.specs.drawingId)
-      ),
-      drawingIds,
-      issues,
-      unverified,
-    },
-  };
 }
 
 export async function routeCandidates(db, identity, state, projectId) {
@@ -168,7 +123,7 @@ export async function routeCandidates(db, identity, state, projectId) {
       projectId,
       projectId,
     ),
-    statement(db, drawingQuery, projectId),
+    statement(db, liveDrawings + " ORDER BY m.created_at DESC", projectId),
   ]);
   const drawings = new Map(),
     linked = new Map();
@@ -246,7 +201,7 @@ export async function routeCandidates(db, identity, state, projectId) {
           ...common,
           ...(upcoming && { upcoming: true }),
           ...files,
-          ...(await specifications(op, files.drawings)),
+          ...(await specifications(op, files.drawings, job.id)),
           opId: op.id,
           opTitle: op.title,
           quantity,

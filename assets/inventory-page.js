@@ -1,3 +1,4 @@
+import { assemblyQuoteHref } from "./part-links.js";
 import { initSiteHeader, setPartsSection } from "./site-header.js";
 import {
   featureVisibility,
@@ -368,15 +369,17 @@ async function refresh() {
     const { source } = state;
     // A slow stock lookup must not steal focus after the user switches pages.
     if (source && requested === location.href && selection().tab === "stock") {
-      const existing = stockForLink(
-        state,
-        source,
-        new URL(requested).searchParams,
-      );
+      const params = new URL(requested).searchParams;
+      const existing = stockForLink(state, source, params);
       render({
         fromSource: true,
         stockId: existing?.id,
-        source: existing ? undefined : source,
+        source: existing
+          ? undefined
+          : {
+              ...source,
+              assemblyQuote: params.get("assemblyQuote") === "1",
+            },
       });
     } else render();
     return state;
@@ -457,9 +460,15 @@ async function save(snapshot, command, nextView) {
       command.action === "saveItem" &&
       !command.item.id &&
       updated.itemId
-    )
-      navigate("stock", updated.itemId);
-    else render();
+    ) {
+      // Only the first-time tracking dialog opened from a numbered part's
+      // quote can request this return. Build the URL from the saved item.
+      if (nextView === "assemblyQuote") {
+        history.replaceState(null, "", assemblyQuoteHref(command.item));
+        render();
+        window.scrollTo(0, 0);
+      } else navigate("stock", updated.itemId);
+    } else render();
     return updated;
   } catch (reason) {
     if (reason.status === 409 || reason.uncertain)

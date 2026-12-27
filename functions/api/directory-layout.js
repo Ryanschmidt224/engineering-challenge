@@ -27,6 +27,7 @@ const parts = new Set([
   "qty",
   "available",
   "where",
+  "collections",
   "committed",
   "producing",
   "openOrders",

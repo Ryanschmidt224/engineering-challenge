@@ -90,6 +90,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
    :draft?.part_number,
  });
  checkSoftwareSources(details.fields.code);
+ if(details.fields.assemblyConfig||details.fields.assemblyBuild)throw Error("Use Configurations on an assembly to create a build.");
  if(details.fields.variant&&!variantGuard){
   if(!from)throw Error("Use the original part to create a configuration or modification.");
   delete details.fields.variant;
@@ -119,6 +120,15 @@ export async function editItem(db,input,project,itemId,data,{revision=false,vari
  const context=await itemContext(db,project.id,itemId,{occurrenceId:data.occurrenceId,requireOccurrence:true}),before=itemDetails(context.item),oldBuild=buildDetails(context.occurrence);
  const after=normalizeCustomItem(data.details===undefined?before:data.details),build=normalizeOccurrence(data.build===undefined?oldBuild:data.build);
  checkSoftwareSources(after.fields.code,before.fields.code);
+ // General part edits can omit server-managed configuration metadata.
+ // They must never detach a published member or silently reassign its ID.
+ for(const key of ["assemblyConfig","assemblyBuild"]){
+  if(after.fields[key]&&!same(before.fields[key]||null,after.fields[key]))throw new CommandConflict("Use the assembly configuration editor to change the design.");
+  if(before.fields[key]){
+   if(after.part_number!==before.part_number)throw new CommandConflict("Keep this assembly number. Publish a new configuration to use a different number.");
+   after.fields[key]=before.fields[key];
+  }
+ }
  if(!variantGuard){
   if(after.fields.variant&&!same(before.fields.variant||null,after.fields.variant))throw new CommandConflict("Use the configuration editor to change the part relationship.");
   if(before.fields.variant){

@@ -95,6 +95,8 @@ export function normalizeCustomItem(input) {
       "cost",
       "cad_links",
       "variant",
+      "assemblyConfig",
+      "assemblyBuild",
       "code",
       "specs",
       "name_linked",
@@ -108,6 +110,14 @@ export function normalizeCustomItem(input) {
   const normalized = {};
   if (owns(fields, "cost") && fields.cost !== null)
     normalized.cost = normalizeCost(fields.cost);
+  // The dedicated assembly command owns these two fields. Keep exact
+  // identities in release snapshots and through unrelated detail edits.
+  for (const key of ["assemblyConfig", "assemblyBuild"]) {
+    if (!owns(fields, key)) continue;
+    if (!input.is_assembly || input.is_tool || kind !== "part")
+      throw Error("Configurations require a physical assembly.");
+    normalized[key] = plain(fields[key], "Assembly configuration");
+  }
   if (owns(fields, "variant")) {
     if (kind !== "part" || input.is_assembly || input.is_tool)
       throw Error("Choose a physical part for this configuration.");

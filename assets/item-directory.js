@@ -12,6 +12,7 @@ export const itemColumns = [
   ["qty", "Qty"],
   ["available", "Available"],
   ["where", "Where used"],
+  ["collections", "Collections"],
   ["committed", "Committed"],
   ["producing", "In production"],
   ["openOrders", "Open work orders"],

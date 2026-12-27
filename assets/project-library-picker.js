@@ -1,4 +1,5 @@
 import { editable, editItem, parentPicker } from "./project-editors.js";
+import { numberedOptions } from "./assembly-choices.js";
 import { itemNameKey } from "./project-identity.js";
 import { partLabel } from "./project-presentation.js";
 import {
@@ -211,7 +212,37 @@ export function libraryPicker(
       next !== "collections" || !organization.collections.length;
     render();
   }
-  function select(item) {
+  let choiceField;
+  // Select the concrete part before placing it so the original copy,
+  // inventory and revision rules still apply to each occurrence.
+  function select(item, template = null) {
+    if (!template) {
+      choiceField?.remove();
+      if (item?.assemblyConfig) {
+        const choices = numberedOptions(ctx.client.state.libraryItems, item);
+        const active =
+          choices.find((c) => c.id === item.assemblyConfig.defaultId) ||
+          choices[0];
+        choiceField = field(
+          "Configuration",
+          active?.id || "",
+          (id) => {
+            select(choices.find((c) => c.id === id)?.target || item, item);
+          },
+          {
+            options: [
+              ...choices.map((c) => ({
+                value: c.id,
+                label: c.number + " · " + c.name,
+              })),
+              { value: "", label: "Template · choose later" },
+            ],
+          },
+        );
+        title.after(choiceField);
+        return select(active?.target || item, item);
+      }
+    }
     selected = item;
     details.hidden = !item;
     details.disabled = !item;
@@ -219,7 +250,9 @@ export function libraryPicker(
     editor.error.textContent = "";
     if (item) {
       title.textContent = partLabel(item, item.name);
-      note.textContent = placementSummary(item, ctx.projectId);
+      note.textContent = item.assemblyConfig
+        ? "This template includes all alternatives. Choose a numbered configuration before manufacturing."
+        : placementSummary(item, ctx.projectId);
       if (item.kind === "code") {
         amount.remove();
         unit.remove();
@@ -237,8 +270,8 @@ export function libraryPicker(
       row.setAttribute(
         "aria-pressed",
         String(
-          row.dataset.libraryItem === item?.itemId &&
-            row.dataset.libraryProject === item?.projectId,
+          row.dataset.libraryItem === (template || item)?.itemId &&
+            row.dataset.libraryProject === (template || item)?.projectId,
         ),
       );
   }

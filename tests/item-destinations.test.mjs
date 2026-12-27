@@ -85,9 +85,31 @@ test("Items offers each active subassembly placement in tree order and preserves
   assert.equal(Object.hasOwn(workspace.projects[0], "assemblies"), false);
   assert.ok(
     workspace.items.every((item) =>
-      item.uses.every((use) => !("parentId" in use || "sortOrder" in use)),
+      item.uses.every(
+        (use) =>
+          !("parentName" in use || "parentNumber" in use || "sortOrder" in use),
+      ),
     ),
   );
+  // Both trays use the same definition. Each pin still points to the
+  // exact tray occurrence so Used in can reconstruct the higher path.
+  const trayId = workspace.items.find((i) => i.itemId === tray.itemId).partId;
+  const placements = workspace.items.find((i) => i.itemId === pin.itemId).uses;
+  for (const row of placements) {
+    if (row.occurrenceId === root.occurrenceId) {
+      assert.equal("parentId" in row, false);
+      assert.equal("parentPartId" in row, false);
+      continue;
+    }
+    assert.equal(row.parentPartId, trayId);
+    assert.equal(
+      row.parentId,
+      [spare.occurrenceId, pin.occurrenceId].includes(row.occurrenceId)
+        ? tray.occurrenceId
+        : second.occurrenceId,
+    );
+  }
+  assert.equal(placements.length, 5);
   assert.equal(workspace.libraryRevision, (await read()).libraryRevision);
 });
 

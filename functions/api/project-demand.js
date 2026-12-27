@@ -58,12 +58,15 @@ SELECT d.project_id AS projectId,p.name AS projectName,n.project_number,d.origin
   ${partsOnlySQL()} AS parts_only,
   d.item_id AS itemId,d.id AS occurrenceId,k.part_id AS partId,
   d.parent_id AS parentId, i.is_assembly AS assembly,
+  (json_type(src.fields,'$.assemblyConfig') IS NOT NULL
+    OR (d.origin='' AND d.id=json_extract(i.fields,'$.assemblyBuild.occurrenceId'))) AS definitionOnly,
   s.id AS selectionId,coalesce(s.product_id,'') AS productId,
   i.part_number AS sku,i.name,d.unit,d.quantity,json_extract(i.fields,'$.supply') AS supply
 FROM demand d CROSS JOIN engine_projects p ON p.id=d.project_id
 CROSS JOIN engine_project_numbers n ON n.project_id=p.id
 CROSS JOIN engine_items i ON i.project_id=d.project_id AND i.id=d.item_id
 CROSS JOIN engine_part_keys k ON k.project_id=d.project_id AND k.item_id=d.item_id AND k.owner_id=p.owner_id
+CROSS JOIN engine_items src ON src.project_id=k.source_project_id AND src.id=k.source_item_id
 LEFT JOIN engine_selections s ON s.project_id=d.project_id AND s.id=d.item_id
 WHERE i.kind='part' AND i.is_tool=0
 ORDER BY n.project_number,i.part_number COLLATE NOCASE,d.unit,d.id`;
@@ -139,8 +142,30 @@ async function stockOnlyRows(db, ownerId, coverage, placements) {
   ).results;
 }
 
+const placementKey = (row, id) => [row.projectId, row.origin, id].join("/");
+
+// The template and the root created for each published part describe what
+// can be made. Neither is an order. Suppress their descendants too, even if
+// a component sorts before its parent or was pinned before configuration.
+// A real placement or a stock shortage can still request that exact build.
+function physicalRows(placements) {
+  if (!placements.some((r) => r.definitionOnly)) return placements;
+  const parents = new Map(
+    placements.map((r) => [placementKey(r, r.occurrenceId), r]),
+  );
+  return placements.filter((row) => {
+    for (
+      let r = row;
+      r;
+      r = r.parentId && parents.get(placementKey(r, r.parentId))
+    ) {
+      if (r.definitionOnly) return false;
+    }
+    return true;
+  });
+}
+
 function plannedRows(placements, coverage) {
-  const placementKey = (row, id) => [row.projectId, row.origin, id].join("/");
   const byPlacement = new Map(
     placements.map((row) => [placementKey(row, row.occurrenceId), row]),
   );
@@ -240,9 +265,17 @@ export async function projectDemand(db, ownerId, state, features) {
     );
   // Keep each pin's own selection, even after its original changes.
   const coverage = stockCoverage(state, features);
-  const extra = await stockOnlyRows(db, ownerId, coverage, placements.results);
-  return plannedRows([...placements.results, ...extra], coverage).map(
-    ({ project_number, parts_only, supply, selectionId, ...row }) => {
+  const active = physicalRows(placements.results);
+  const extra = await stockOnlyRows(db, ownerId, coverage, active);
+  return plannedRows([...active, ...physicalRows(extra)], coverage).map(
+    ({
+      project_number,
+      parts_only,
+      supply,
+      selectionId,
+      definitionOnly,
+      ...row
+    }) => {
       const source = itemSupply({ fields: { supply } }, selectionId);
       return {
         ...row,

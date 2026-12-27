@@ -125,6 +125,9 @@ function historyPanel(job, context, byId, parents) {
     ),
   );
   body.append(header);
+  const build = job.assembly.build;
+  if (build)
+    body.append(fact("Configuration", title(build.masterNumber, build.name)));
   if (trace) {
     body.append(
       fact(

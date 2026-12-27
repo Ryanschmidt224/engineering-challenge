@@ -334,10 +334,12 @@ export function appendReleaseHistory(ctx, item, panel) {
         "strong",
         "Working draft " + revisionLetter(item.revision_level || 1),
       ),
-      action,
+      ...(item.fields.assemblyConfig ? [] : [action]),
       node(
         "span",
-        "Use Edit page to release this draft.",
+        item.fields.assemblyConfig
+          ? "Release a numbered configuration from its own part page."
+          : "Use Edit page to release this draft.",
         "muted part-release-help",
       ),
     );

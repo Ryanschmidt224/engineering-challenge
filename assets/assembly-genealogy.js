@@ -11,6 +11,7 @@ function hasLabel(job, term) {
   return (
     equals(job.number) ||
     equals(job.partNumber) ||
+    equals(job.assembly.build?.masterNumber) ||
     equals(job.trace?.lot) ||
     job.trace?.serials.some(equals) ||
     job.assembly.components.some((row) => equals(row.partNumber)) ||
@@ -44,6 +45,8 @@ export function traceAssemblies(workOrders, query) {
       job.number,
       job.partNumber,
       job.partName,
+      job.assembly.build?.masterNumber,
+      job.assembly.build?.name,
       job.projectName,
       trace?.lot,
       trace?.firmware,

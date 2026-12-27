@@ -30,6 +30,7 @@ async function sources(db, ownerId, state, rule, revisions) {
      WHERE c.part_id IN (SELECT value FROM json_each(?))
        AND p.owner_id=? AND p.restore_job_id IS NULL
        AND i.kind='part' AND i.is_tool=0 AND trim(i.part_number)<>''
+       AND json_type(i.fields,'$.assemblyConfig') IS NULL
        AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
        AND (NOT EXISTS(SELECT 1 FROM engine_occurrences o WHERE o.project_id=c.storage_id AND o.item_id=c.item_id)
           OR EXISTS(SELECT 1 FROM engine_occurrences o WHERE o.project_id=c.storage_id AND o.item_id=c.item_id AND o.removed_at IS NULL)

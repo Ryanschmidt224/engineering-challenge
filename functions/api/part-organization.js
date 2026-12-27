@@ -8,6 +8,10 @@ import {
 import { initialCollections, reconcileCatalog } from "./initial-collections.js";
 import { privateJson as json } from "./http.js";
 import { readBounded } from "./project-engine-files.js";
+import { loadDirectory } from "./team-directory.js";
+import { resolveCollectionOwners } from "./collection-owners.js";
+import { workspaceFeatures } from "./workspace-features.js";
+import { uuid } from "./project-state.js";
 
 const only = (r, keys) =>
   r &&
@@ -39,7 +43,19 @@ export function validOrganization(data) {
     names = new Set();
   for (const c of data.collections) {
     if (
-      !only(c, ["name", "id", "description", "partIds"]) ||
+      !only(c, [
+        "name",
+        "id",
+        "description",
+        "partIds",
+        "pinned",
+        "ownerId",
+        "ownerHandoffAt",
+      ]) ||
+      (Object.hasOwn(c, "ownerHandoffAt") &&
+        (!c.ownerId || !clean(c.ownerHandoffAt, 32))) ||
+      (Object.hasOwn(c, "ownerId") && !uuid(c.ownerId)) ||
+      (Object.hasOwn(c, "pinned") && typeof c.pinned !== "boolean") ||
       typeof c.id !== "string" ||
       !/^[a-zA-Z0-9_-]{1,64}$/.test(c.id) ||
       ids.has(c.id) ||
@@ -57,12 +73,75 @@ export function validOrganization(data) {
   return true;
 }
 
+const hasOwners = (data) => data.collections.some((c) => c.ownerId);
+
+async function checkOwners(data, revision, env, account, key) {
+  // Old links to missing people can be cleared or kept through unrelated
+  // edits. They cannot be copied to another collection or newly assigned.
+  const {
+    data: before,
+    revision: stored,
+    pending,
+  } = await readLists(
+    revision === null ? null : await env.PHOTOS.get(key),
+    env.WORKSHOP_DB,
+    account,
+  );
+  if (revision !== stored || !validOrganization(before))
+    return json({ error: "Reload Parts before saving." }, 409);
+  if (!hasOwners(before) && !hasOwners(data)) return;
+  const directory = await loadDirectory(env, account);
+  // The People handoff may have committed without a Parts read yet. Check
+  // the stored list even if this edit removes the last assignment. A staged
+  // migration projects the handoff on GET until its first ordinary write.
+  if (resolveCollectionOwners(before, directory.data) && !pending)
+    return json({ error: "Collection ownership changed. Reload Parts." }, 409);
+  const prior = new Map(before.collections.map((c) => [c.id, c]));
+  const people = new Map(directory.data.people.map((p) => [p.id, p]));
+  const changed = [];
+  for (const group of data.collections) {
+    const previous = prior.get(group.id);
+    const assigning = previous?.ownerId !== group.ownerId;
+    if (assigning) changed.push(group);
+    // Only the server can acknowledge a previous handoff. A person who
+    // once transferred duties may receive new collections at any time.
+    const handoff = assigning
+      ? people.get(group.ownerId)?.transferredAt
+      : previous?.ownerHandoffAt;
+    if (handoff) group.ownerHandoffAt = handoff;
+    else delete group.ownerHandoffAt;
+  }
+  if (!changed.length) return;
+  if (!(await workspaceFeatures(env.WORKSHOP_DB)).team)
+    return json({ error: "Team management is off in Website settings." }, 403);
+  if (
+    changed.some(
+      (c) =>
+        c.ownerId && (!people.has(c.ownerId) || people.get(c.ownerId).archived),
+    )
+  )
+    return json(
+      {
+        error:
+          "Choose an active collection owner from People or select Unassigned.",
+      },
+      400,
+    );
+}
+
+const ownersUnavailable = () =>
+  json(
+    { error: "Collection owners are unavailable. Reload Parts to try again." },
+    503,
+  );
+
 // Membership is a small index of stable references, never a second copy
 // of a part, inventory ledger, engineering release, or replenishment policy.
 // It is covered by whole-site R2 backups. Compare-and-swap protects tabs
 // editing different lists from overwriting one another's changes.
 export async function partOrganization(request, bucket, account, db) {
   const key = listsKey(account);
+  const env = { PHOTOS: bucket, WORKSHOP_DB: db };
   if (request.method === "GET") {
     let obj = await bucket.get(key);
     if (!obj) {
@@ -101,7 +180,21 @@ export async function partOrganization(request, bucket, account, db) {
         { error: "Part organization needs review. Saved data is unchanged." },
         503,
       );
-    if (obj && !pending && (await reconcileCatalog(db, account, data))) {
+    let transferred = false;
+    if (hasOwners(data)) {
+      try {
+        const directory = await loadDirectory(env, account);
+        transferred = resolveCollectionOwners(data, directory.data);
+      } catch {
+        return ownersUnavailable();
+      }
+    }
+    // Keep transferred People and promoted catalog links in one guarded save.
+    if (
+      obj &&
+      !pending &&
+      ((await reconcileCatalog(db, account, data)) || transferred)
+    ) {
       const next = await bucket.put(key, JSON.stringify(data), {
         onlyIf: { etagMatches: obj.etag },
         httpMetadata: { contentType: "application/json" },
@@ -139,6 +232,8 @@ export async function partOrganization(request, bucket, account, db) {
   if (!body || typeof body !== "object")
     return json({ error: "Invalid parts list." }, 400);
   const { account: loaded, revision, ...data } = body;
+  if (Array.isArray(data.collections))
+    for (const group of data.collections) delete group?.ownerHandoffAt;
   if (loaded !== account)
     return json({ error: "Reload Parts before saving." }, 409);
   if (
@@ -149,7 +244,10 @@ export async function partOrganization(request, bucket, account, db) {
     !validOrganization(data)
   )
     return json(
-      { error: "Check collection names, descriptions and selected parts." },
+      {
+        error:
+          "Check collection names, owners, descriptions and selected parts.",
+      },
       400,
     );
   // Old clients must not reintroduce workspace links, even if identical
@@ -168,6 +266,14 @@ export async function partOrganization(request, bucket, account, db) {
       { error: "Open the current Parts directory before saving." },
       409,
     );
+  if (revision !== null || hasOwners(data)) {
+    try {
+      const issue = await checkOwners(data, revision, env, account, key);
+      if (issue) return issue;
+    } catch {
+      return ownersUnavailable();
+    }
+  }
   const pending = revision?.startsWith("pending_");
   if (pending && (!db || !(await claim(db, account, crypto.randomUUID()))))
     return json(

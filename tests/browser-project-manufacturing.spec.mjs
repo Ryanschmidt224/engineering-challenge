@@ -9,7 +9,7 @@ const saved = (section) =>
   expect(section.locator(".mfg-content")).toHaveAttribute("aria-busy", "false");
 async function closeBook(section) {
   await saved(section);
-  await button(workbook(section), "Close").click();
+  await button(workbook(section), "Done").click();
   await expect(workbook(section).locator(".mfg-sheet")).toBeHidden();
 }
 let origin;
@@ -90,7 +90,7 @@ async function addName(page, row, name, vendor = false) {
   if (vendor) {
     await row.getByRole("radio", { name: "OSV", exact: true }).check();
     await control.fill(name);
-  } else await control.click();
+  } else await button(row, "Show all choices").click();
   await row
     .getByRole("option", {
       name: vendor ? "Save as vendor…" : "Enter new name…",
@@ -152,8 +152,7 @@ test("manufacturing rows route in-house work, reuse instructions, accept photos,
       .getByLabel("Add to operation", { exact: true })
       .selectOption(kind);
   };
-  const done = (scope) =>
-    scope.getByRole("button", { name: "Done", exact: true });
+  const done = (scope) => button(scope.locator("form"), "Done");
   await more(mill).click();
   await expect(
     mill.getByLabel("Add to operation").locator("option"),
@@ -439,7 +438,7 @@ test("four mill setups retain independent entries and reopen after reload", asyn
     await button(sheet, "Add detail").click();
     await sheet.getByLabel("Add to operation").selectOption("note");
     await sheet.getByLabel("Note", { exact: true }).fill("Notes for " + name);
-    await button(sheet, "Done").click();
+    await button(sheet.locator("form"), "Done").click();
     await expect(
       sheet.getByText("Notes for " + name, { exact: true }),
     ).toBeVisible();
@@ -799,7 +798,7 @@ test("the part hands work from a machinist to a buyer and an inspector, with inl
     .getByLabel("Manufacturing instructions", { exact: true })
     .fill("Machine both faces. Leave 0.010 in. for finish grinding.");
   await expect(finish).toBeDisabled();
-  await button(sheet, "Done").click();
+  await button(sheet.locator("form"), "Done").click();
   await expect(sheet.locator(".mfg-next")).toContainText("Heat treat");
   await expect(sheet.locator(".mfg-next")).toContainText("Wes");
   await expect(finish).toBeEnabled();
@@ -1001,7 +1000,7 @@ test("A finished legacy build can repeat as a work order without a separate conv
   await button(view, "Release work order").click();
   const order = page.locator(".shop-workspace .wo-dialog-host");
   await expect(order).toContainText("WO-1001");
-  await button(order, "Close").click();
+  await button(order, "Done").click();
   await expect(button(view, "Open WO-1001")).toBeVisible();
   const params = new URL(page.url()).searchParams;
   expect(params.get("project")).toBe(f.id);

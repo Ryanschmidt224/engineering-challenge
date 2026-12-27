@@ -207,7 +207,7 @@ export function handoffControls({
     if (!finish.disabled && !finish.hidden) record("complete");
   });
   finish.classList.add("mfg-complete");
-  const done = action("Close", close, { read: true });
+  const done = action("Done", close, { read: true });
   done.classList.add("mfg-close");
   footer.replaceChildren(hint, read, done, finish);
   let pending = false;

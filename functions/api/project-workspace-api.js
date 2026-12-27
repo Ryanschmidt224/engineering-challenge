@@ -13,6 +13,7 @@ import {responsibilities} from "./company-responsibilities.js";
 import {changeMembership} from "./workshop-membership.js";
 import {projectDirectory} from "./project-directory.js";
 import {libraryDirectory,libraryRevision,createStandalone} from "./item-library.js";
+import {saveAssemblyConfigurations} from "./assembly-configurations.js";
 import {changeVariant} from "./part-variants.js";
 import {switchPart} from "./switch-part.js";
 import {linkDuplicate} from "./link-duplicate.js";
@@ -173,6 +174,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    }
    if(area==="switch-part"&&path.length===2&&method==="POST")return engineJSON(await switchPart(db,input,project,body));
    if(area==="link-duplicate"&&path.length===2&&method==="POST")return engineJSON(await linkDuplicate(db,input,project,body));
+   if(area==="items"&&path.length===4&&method==="POST"&&action==="assembly-configurations")return engineJSON(await saveAssemblyConfigurations(db,input,project,id,body));
    if(area==="items"&&path.length===4&&method==="POST"&&action==="variants")return engineJSON(await changeVariant(db,input,project,id,body,env));
    if(area==="library-items"&&path.length===2&&method==="POST")return engineJSON(await useLibraryItem(db,input,project,body));
    if(area==="workshop-items"&&path.length===2&&method==="POST")return engineJSON(await createWorkshopItem(env,input,project,body));

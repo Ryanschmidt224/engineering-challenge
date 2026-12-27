@@ -26,6 +26,7 @@ export function componentScope(state, rootId) {
     const editable = !!parent?.accepts;
     const accepts =
       !!item.is_assembly &&
+      !item.fields?.assemblyBuild &&
       !pin &&
       (parent ? editable : !state.project.archived_at);
     const entry = {

@@ -57,13 +57,32 @@
   color: var(--color-text-muted);
 }
 .parts-shortcut:hover,
-.part-star:hover {
+.part-pin:hover {
   background: var(--color-hover);
 }
-.parts-shortcut[aria-current] {
+.parts-shortcut[aria-current],
+.parts-shortcut[aria-pressed="true"] {
   color: var(--color-accent);
   font-weight: var(--font-semibold);
   background: var(--color-accent-soft);
+}
+#parts-rail .ui-control {
+  width: 100%;
+  min-width: 0;
+  margin-block: var(--space-1);
+}
+.collection-shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.collection-shortcut .part-pin {
+  width: 2.2rem;
+  min-height: 2.6rem;
+}
+.collection-list .muted {
+  margin: var(--space-2);
+  font-size: var(--text-small);
 }
 .parts-nav-title {
   padding: var(--space-3) var(--space-2) var(--space-1);
@@ -181,7 +200,7 @@
 .parts-compare section > .parts-heading-row:first-of-type {
   margin-top: var(--space-2);
 }
-.part-star {
+.part-pin {
   flex: none;
   display: grid;
   place-items: center;
@@ -194,14 +213,15 @@
   background: transparent;
   cursor: pointer;
 }
-.part-star svg {
+.part-pin svg {
   stroke: currentColor;
   fill: none;
   width: 1.1rem;
   height: 1.1rem;
   stroke-width: 1.7;
 }
-.part-star[aria-pressed="true"] svg {
+.part-pin[aria-pressed="true"] svg path,
+.parts-shortcut[aria-pressed="true"] svg path {
   color: var(--color-accent);
   fill: currentColor;
 }
@@ -222,7 +242,7 @@
   .parts-compare {
     grid-template-columns: minmax(0, 1fr);
   }
-  .part-star {
+  .part-pin {
     min-height: 2.6rem;
   }
   .parts-heading-row h2 {

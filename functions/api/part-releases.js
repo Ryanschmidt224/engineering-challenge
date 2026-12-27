@@ -1,3 +1,4 @@
+import { requireConcreteAssembly } from "./assembly-routing.js";
 import {
   recordReview,
   reviewedOperations,
@@ -134,6 +135,7 @@ export async function releasePart(
     occurrenceId: body.occurrenceId,
     requireOccurrence: true,
   });
+  requireConcreteAssembly(item);
   const level = item.revision_level;
   const changes = await releaseChanges(db, env, project, item, body, owner);
   const capture = await captureProjectPart(db, project, item, occurrence);
@@ -390,6 +392,7 @@ export async function productionRelease(
     db,
     `SELECT k.part_id,k.source_project_id AS projectId,k.source_item_id AS itemId,
     p.revision,l.source_revision AS pinned,
+    json_type(src.fields,'$.assemblyConfig') AS master,
     ${operationNotesSQL} AS operationNotes FROM engine_part_keys k
     JOIN engine_projects p ON p.id=k.source_project_id
     JOIN engine_items src ON src.project_id=k.source_project_id AND src.id=k.source_item_id
@@ -399,6 +402,7 @@ export async function productionRelease(
     item.id,
   ).first();
   if (!source) throw new ProjectNotFound();
+  requireConcreteAssembly(item, source.master);
   if (
     revisions.has(source.projectId) &&
     revisions.get(source.projectId) !== source.revision

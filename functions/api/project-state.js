@@ -64,13 +64,15 @@ export async function readyFiles(db,projectId,ids=[],limit=20){
 export function addFileLinks(w,projectId,owner,files,role="support"){
  for(const file of files)w.insert("engine_file_links",{id:crypto.randomUUID(),project_id:projectId,file_id:file.id,...owner,role,active:1});
 }
-export async function configurationPlan(db,project,item,occurrence,file,{shallow=false,selection,cache=null,releasedChildren=null}={}){
+export async function configurationPlan(db,project,item,occurrence,file,{shallow=false,selection,cache=null,releasedChildren=null,additionalItems=[]}={}){
  const projectId=project.id;
  let tree=null;
  if(item.is_assembly&&!shallow&&!cache){
   const result=await db.batch([statement(db,"SELECT * FROM engine_items WHERE project_id=?",projectId),statement(db,"SELECT * FROM engine_occurrences WHERE project_id=?",projectId)]);tree=engineeringTree(result[0].results.map(decode),result[1].results,occurrence);
   const childRows=tree.placements.has(occurrence.id)?tree.subtree(occurrence.id).slice(1):[];
-  const ids=JSON.stringify([...new Set([item.id,...childRows.map(row=>row.item_id)])]),loaded=await db.batch([
+  // A published parent can replace a template with a numbered member
+  // outside its subtree. Reuse that member's existing snapshot and files.
+  const ids=JSON.stringify([...new Set([item.id,...childRows.map(row=>row.item_id),...additionalItems])]),loaded=await db.batch([
    statement(db,"SELECT * FROM engine_selections WHERE project_id=? AND id IN(SELECT value FROM json_each(?))",projectId,ids),
    statement(db,"SELECT l.item_id,f.* FROM engine_file_links l JOIN engine_files f ON f.project_id=l.project_id AND f.id=l.file_id WHERE l.project_id=? AND l.active=1 AND l.item_id IN(SELECT value FROM json_each(?)) AND f.state='ready'",projectId,ids),
    statement(db,"SELECT id,item_id,fingerprint FROM engine_configurations WHERE project_id=? AND item_id IN(SELECT value FROM json_each(?))",projectId,ids)

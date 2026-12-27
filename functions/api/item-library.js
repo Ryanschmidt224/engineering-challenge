@@ -118,6 +118,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
         `SELECT i.project_id AS projectId,i.id,k.part_id AS partId,i.part_number,
       i.name,i.short_name,i.kind,i.is_tool,i.is_assembly,i.revision_level,
       json_extract(i.fields,'$.variant') AS variant_json,
+      json_extract(i.fields,'$.assemblyConfig') AS assembly_config,
+      json_extract(i.fields,'$.assemblyBuild') AS assembly_build,
       CASE WHEN i.is_assembly=1 THEN (i.project_id,i.id) IN (
         SELECT e.project_id,e.item_id FROM engine_projects p
         CROSS JOIN engine_events e WHERE ${visible}
@@ -221,6 +223,8 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       source_revision,
       pin_notes,
       variant_json,
+      assembly_config,
+      assembly_build,
       promoted,
       imported,
       product_id,
@@ -284,6 +288,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       // Keep the actual selection distinct from a Workshop listing of the
       // native part. Retired catalog sources need individual review.
       if (
+        !assembly_config &&
         sources.inventoryVisible &&
         (!product_id || product_id === item.productId)
       )
@@ -308,6 +313,10 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ...(releases.has(key(item.projectId, id)) && {
         release: releases.get(key(item.projectId, id)),
       }),
+      ...(assembly_config && {
+        assemblyConfig: assemblySummary(JSON.parse(assembly_config)),
+      }),
+      ...(assembly_build && { assemblyBuild: JSON.parse(assembly_build) }),
       ...(variant_json ? { variant: JSON.parse(variant_json) } : {}),
       is_tool: !!item.is_tool,
       is_assembly: !!item.is_assembly,
@@ -390,8 +399,13 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     if (
       !row.source_item_id &&
       (!item.occurrenceId ||
+        (active &&
+          (occurrenceId === item.assemblyBuild?.occurrenceId ||
+            occurrenceId === item.assemblyConfig?.rootId)) ||
         (item.archived && active) ||
         (active &&
+          item.occurrenceId !== item.assemblyConfig?.rootId &&
+          item.occurrenceId !== item.assemblyBuild?.occurrenceId &&
           !placement.parent_id &&
           projects.get(projectId)?.space &&
           tree.placements.get(item.occurrenceId)?.parent_id))
@@ -424,6 +438,13 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
           }),
           sortOrder: placement.sort_order,
         }),
+        // Used in needs both IDs to follow the actual branch of a shared
+        // subassembly. Read labels from the directory already in the editor.
+        ...(!sources &&
+          parent && {
+            parentId: placement.parent_id,
+            parentPartId: parent.partId,
+          }),
         quantity,
         // Show what one immediate parent consumes. A historical build
         // quantity at the storage root must never multiply a Parts BOM.
@@ -582,4 +603,20 @@ export async function createStandalone(db, ownerId, body, env) {
     { listing },
   );
   return { ...result, projectId };
+}
+
+// A directory needs links to each concrete assembly. The full option matrix
+// and operation IDs are loaded only with the master editor.
+function assemblySummary({ rootId, defaultId, builds }) {
+  return {
+    rootId,
+    defaultId,
+    builds: builds.map(({ id, name, number, itemId, rootId }) => ({
+      id,
+      name,
+      number,
+      itemId,
+      rootId,
+    })),
+  };
 }

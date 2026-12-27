@@ -1,3 +1,4 @@
+import { drawingPdf } from "../../assets/manufacturing/spec-model.js";
 import {
   statement,
   decode,
@@ -87,6 +88,11 @@ export async function workOrderContext(db, ownerId, projectId, itemId) {
     items: [item],
     managedSetup: !!managedSetup,
     occurrences: placements.results,
+    // Retired drawings remain readable history but cannot be signed off on
+    // a prototype order. The scoped gallery excludes drawing media rows.
+    activeDrawingIds: local.results
+      .filter((m) => m.active && m.role === "drawing" && drawingPdf(m))
+      .map((m) => m.file_id),
     ...gallery(local.results),
     libraryLinks: [],
   };
