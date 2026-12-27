@@ -154,16 +154,20 @@ export function workInstructions(ctx, item, repository, revealSource) {
     b.dataset.pageEdit = "";
     return b;
   }
-  function readButton(label, fn) {
-    const b = button(label, fn);
+  function readButton(label, fn, variant) {
+    const b = button(label, fn, variant);
     b.dataset.pageRead = "";
     return b;
   }
-  function createButton(label, action) {
-    return readButton(label, () => {
-      if (!isEditing()) host.closest(".project-part-page")?.bsEditPage?.();
-      action();
-    });
+  function createButton(label, action, variant) {
+    return readButton(
+      label,
+      () => {
+        if (!isEditing()) host.closest(".project-part-page")?.bsEditPage?.();
+        action();
+      },
+      variant,
+    );
   }
   function setView(view) {
     const pagePosition = {
@@ -180,7 +184,7 @@ export function workInstructions(ctx, item, repository, revealSource) {
     state.scroll = state.viewScroll[view] || 0;
     render(state.scroll);
     if (view === "details" && state.selected) select(state.selected);
-    if (view === "checklist" && state.detailTarget) {
+    if (view === "checklist" && pane && state.detailTarget) {
       const target = pane.querySelector(
         '[data-detail-id="' + state.detailTarget + '"]',
       );
@@ -304,7 +308,7 @@ export function workInstructions(ctx, item, repository, revealSource) {
       step ? "Edit step" : "Add step",
       instructionFields(step || {}),
       async (values, photos) => {
-        let id = step?.id || crypto.randomUUID();
+        const id = step?.id || crypto.randomUUID();
         state.open = true;
         state.closed.delete(id);
         state.selected = id;
@@ -319,17 +323,24 @@ export function workInstructions(ctx, item, repository, revealSource) {
           const at = next.steps.findIndex((s) => s.id === id);
           at < 0 ? next.steps.push(updated) : next.steps.splice(at, 1, updated);
         });
-        id = state.idMap?.[id] || id;
-        select(id);
-        pane
-          .querySelector('[data-wi-step="' + id + '"] .wi-add-entry')
-          ?.focus({ preventScroll: true });
       },
       {
         photos: step?.photos || [],
         saveLabel: "Save step",
         onSaved: () => {
           select(state.selected);
+          // Saving from Checklist should reveal the new row without changing
+          // the operator's view or checking off the step they just wrote.
+          if (state.view === "checklist") {
+            const link = pane.querySelector(
+              '[data-detail-id="' + state.selected + '"]',
+            );
+            if (link) {
+              scrollWithinPane(link.closest(".wi-checklist-row"));
+              link.focus({ preventScroll: true });
+            }
+            return;
+          }
           pane
             .querySelector(
               '[data-wi-step="' + state.selected + '"] .wi-add-entry',
@@ -562,7 +573,21 @@ export function workInstructions(ctx, item, repository, revealSource) {
       control.setAttribute("aria-pressed", String(state.view === view));
       choices.append(control);
     }
-    toolbar.append(choices);
+    // Both views write to the same sequence, including the first step.
+    toolbar.append(
+      choices,
+      createButton(
+        data.steps.length ? "Add step" : "Create instructions",
+        () => showStep(),
+        "primary",
+      ),
+    );
+    instructions.body.append(toolbar);
+    if (!data.steps.length) {
+      pane = list = null;
+      host.append(instructions.root, notice);
+      return;
+    }
     if (checklist) {
       const progress = checklistProgress(data.steps, state.checked),
         count = node(
@@ -592,7 +617,6 @@ export function workInstructions(ctx, item, repository, revealSource) {
           render();
         }),
       );
-    instructions.body.append(toolbar);
     const grid = node("div", "", "wi-grid");
     list = node("nav", "", "wi-list");
     list.setAttribute("aria-label", "Instruction list");
@@ -713,21 +737,12 @@ export function workInstructions(ctx, item, repository, revealSource) {
           }),
         );
       }
-      list.append(createButton("Add step", () => showStep()));
     }
-    if (!data.steps.length)
-      pane.append(
-        node(
-          "p",
-          "Add the current method here. Record experiments and prototype results in the Build & test log.",
-          "muted",
-        ),
-      );
     host.append(notice);
     if (host.isConnected) pane.scrollTop = top;
     else
       requestAnimationFrame(() => {
-        if (pane.isConnected) pane.scrollTop = top;
+        if (pane?.isConnected) pane.scrollTop = top;
       });
   }
   render();

@@ -125,7 +125,7 @@ function showUses(source, groups) {
   return list;
 }
 
-export function componentPanel(source, groups, count) {
+export function componentPanel(source, groups, count, add) {
   const total = new Set(groups.map((g) => g.parent.partId)).size;
   const panel = section({
     title: "Components",
@@ -151,9 +151,18 @@ export function componentPanel(source, groups, count) {
     parents.setAttribute("aria-pressed", String(up));
   }
   controls.append(children, parents);
+  if (add) controls.append(add);
   panel.body.append(controls, contains, used);
   if (!count)
-    contains.append(node("p", "No components in this part.", "muted"));
+    contains.append(
+      node(
+        "p",
+        add
+          ? "Add the first component to make this part an assembly. Its number stays the same."
+          : "No components in this part.",
+        "muted",
+      ),
+    );
   panel.count.textContent =
     "(" +
     count +

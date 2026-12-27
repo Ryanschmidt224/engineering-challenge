@@ -179,7 +179,10 @@ test("a stockless plan can be numbered later, reused in a nested assembly and ad
   ).toBeVisible();
   const testRig = await f.add("Test stand", "TS200", null, true);
   await page.goto(await f.href(testRig));
-  await button(page, "Add component").click();
+  const components = page.locator('[data-section="components"]');
+  await components.locator(":scope > summary").click();
+  await fits(page);
+  await button(components, "Add component").click();
   const picker = page.getByRole("dialog", { name: "Add component" });
   await picker
     .getByRole("button", { name: /A100 - Actuator.*Configuration template/ })
@@ -212,7 +215,7 @@ test("a stockless plan can be numbered later, reused in a nested assembly and ad
   await fits(page);
 });
 
-test("Collections & stock uses the same disclosure as Components and keeps membership edits across screens", async ({
+test("Collections sits above the build log and keeps memberships and common stock across screens", async ({
   page,
   context,
   request,
@@ -223,7 +226,12 @@ test("Collections & stock uses the same disclosure as Components and keeps membe
   const panel = page.locator('[data-section="collections-stock"]');
   const header = panel.locator(":scope > summary");
   const other = page.locator('[data-section="components"] > summary');
-  await expect(header).toHaveText("Collections & stock");
+  await expect(header).toHaveText("Collections");
+  await expect(
+    page.locator(
+      '[data-section="collections-stock"] + [data-section="item-build-test-log"]',
+    ),
+  ).toHaveCount(1);
   await other.click();
   const style = (locator) =>
     locator.evaluate((el) => {
@@ -241,16 +249,69 @@ test("Collections & stock uses the same disclosure as Components and keeps membe
     expect(await style(header)).toEqual(await style(other));
     await header.click();
     const pinned = field(panel, "Pinned");
+    const stock = field(panel, "Common stock");
     await expect(pinned).toBeVisible();
     if (width === 1360) {
       await pinned.check();
+      await stock.check();
       await button(panel, "Save memberships").click();
       await expect(panel.getByRole("status")).toHaveText("Memberships saved.");
-    } else await expect(pinned).toBeChecked();
+    } else {
+      await expect(pinned).toBeChecked();
+      await expect(stock).toBeChecked();
+    }
     await fits(page);
     await panel.screenshot({
       path: info.outputPath("membership-" + width + ".png"),
     });
     await header.click();
   }
+});
+
+test("both assembly views create the same steps without opening a second editor", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ context, request, baseURL });
+  await page.setViewportSize({ width: 360, height: 840 });
+  await page.goto(await f.href(f.actuator));
+  const instructions = page.locator('[data-section="work-instructions"]');
+  await instructions.locator(":scope > summary").click();
+  const first = button(instructions, "Create instructions");
+  const more = button(instructions, "Add step");
+  const editor = page.getByRole("dialog", { name: "Add step", exact: true });
+  for (const view of ["Detailed", "Checklist"]) {
+    await button(instructions, view).click();
+    await expect(first).toHaveClass(/ui-button--primary/);
+    await expect(instructions.locator(".wi-grid")).toHaveCount(0);
+    await fits(page);
+    await first.click();
+    await expect(editor).toBeVisible();
+    if (view === "Detailed") await button(editor, "Cancel").click();
+  }
+  await field(editor, "Title").fill("Locate the carrier");
+  await button(editor, "Save step").click();
+  await expect(editor).toBeHidden();
+  await expect(button(instructions, "Checklist")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(
+    instructions.getByRole("checkbox", {
+      name: "Complete step: Locate the carrier",
+    }),
+  ).not.toBeChecked();
+  await expect(first).toHaveCount(0);
+  await expect(more).toBeVisible();
+  await more.click();
+  await field(editor, "Title").fill("Set the stop");
+  await button(editor, "Save step").click();
+  await expect(editor).toBeHidden();
+  await expect(instructions).toContainText("0 / 2 complete");
+  await button(instructions, "Detailed").click();
+  await expect(more).toBeVisible();
+  await expect(instructions.locator("[data-wi-step]")).toHaveCount(2);
+  await fits(page);
 });

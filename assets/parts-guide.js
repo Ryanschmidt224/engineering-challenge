@@ -38,7 +38,7 @@ const topics = [
     title: "Build an assembly from parts",
     brief: "A bill of materials (BOM) answers “What does it take to make one?”",
     steps: [
-      "Search Parts by number first. Create a new item only when the part needs its own identity. Open the parent part, choose Add component and select a part from All parts, Common stock or Collections.",
+      "Search Parts by number first. Create a new item only when the part needs its own identity. Open the parent part, expand Components, choose Add component and select a part from All parts, Common stock or Collections.",
       "Enter the quantity for one parent. If one slip ring needs six copper rings, enter six. A build of three slip rings requires 18 copper rings before subtracting available inventory.",
       "Adding the first physical component makes an eligible part an assembly. It keeps its number. Expanding Components shows its feature tree. A fixture used to build it belongs in the collection unless it also goes into the finished assembly.",
       "To change the order, drag a row into the gap between two children. On a phone, tap the row’s grip, choose Parent assembly and position, check Quantity per parent and select Save component.",
@@ -89,7 +89,7 @@ const topics = [
     title: "Choose common stock and set replenishment",
     brief: "Common stock identifies the parts you intend to keep on the shelf.",
     steps: [
-      "With inventory enabled, open a part and expand Collections & stock. Check Common stock and select Save memberships. For several parts, use Bulk Select in Parts, check the rows, choose Organize, then save your changes.",
+      "With inventory enabled, open a part and expand Collections just above Build & test log. Check Common stock and select Save memberships. For several parts, use Bulk Select in Parts, check the rows, choose Organize, then save your changes.",
       "The checkmark alone places no orders. Existing reorder rules continue independently. To change replenishment, open Inventory and review the reorder point, target stock or fixed quantity, and whether automation is enabled.",
       "If 10 bearings are available and the build requires 11, the immediate shortage is one. If replenishment runs and the target after the build is 25, the total need is 26 before incoming orders, supplier minimums or package rounding. The one missing bearing is already included.",
     ],

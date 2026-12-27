@@ -64,7 +64,7 @@ for(const width of [390,1440])test("part page reading, explicit editing and stab
  await expect(photos).toHaveAttribute('open','');await expect(photos.getByRole('button',{name:'Add photos',exact:true})).toBeHidden();
  await photos.locator(':scope > summary').click();await expect(photos).not.toHaveAttribute('open','');await photos.locator(':scope > summary').click();
  await expect(instructions.locator(':scope > summary')).toHaveCount(1);await expect(instructions).not.toHaveAttribute('open','');await instructions.locator(':scope > summary').click();await expect(instructions).toHaveAttribute('open','');
- await expect(instructions.getByRole('button',{name:'Add step',exact:true})).toBeHidden();
+ await expect(instructions.getByRole('button',{name:'Add step',exact:true})).toBeVisible();
  await expect(instructions.getByRole('button',{name:'All instructions',exact:true})).toHaveCount(0);await expect(instructions.getByRole('button',{name:'Add instruction group',exact:true})).toHaveCount(0);
  await instructions.scrollIntoViewIfNeeded();await instructions.getByRole('button',{name:'Detailed',exact:true}).click();
  const nav=page.getByRole('button',{name:'Show instruction Inspect',exact:true});await nav.scrollIntoViewIfNeeded();const before=await page.evaluate(()=>scrollY);await nav.click();expect(Math.abs(await page.evaluate(()=>scrollY)-before)).toBeLessThan(2);await expect.poll(()=>instructions.locator('.wi-instruction-pane').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);

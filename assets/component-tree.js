@@ -10,11 +10,11 @@ import { componentScope } from "./component-tree-model.js";
 
 // Work with the same occurrence IDs as the full feature tree. Only the
 // visible branch is editable here. The quantity on each line is per parent.
-export function componentTree(ctx, item, occ, source, groups) {
+export function componentTree(ctx, occ, source, groups, add) {
   const state = ctx.client.state;
   const scope = componentScope(state, occ.id);
   const root = scope.entries.get(occ.id);
-  const panel = componentPanel(source, groups, root.children.length);
+  const panel = componentPanel(source, groups, root.children.length, add);
   if (!root.children.length) return panel.root;
   const nav = node("nav", "", "component-tree");
   nav.setAttribute("aria-label", "Feature tree");
