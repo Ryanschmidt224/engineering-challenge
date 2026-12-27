@@ -466,7 +466,7 @@ test("Parts counts open orders across assignees and links to the exact part", as
   ).toBeVisible();
   await page.goto("/inventory.html?job=" + second.id + "#manufacturing");
   await expect(
-    page.locator(".shop-job:has(button[aria-expanded=true])"),
+    page.locator(".shop-job:has(.shop-grid[aria-expanded=true])"),
   ).toContainText(second.number);
   await expect(page.getByLabel("Assigned to")).toHaveValue("");
   expect(f.errors).toEqual([]);
@@ -515,7 +515,10 @@ test("Default assignment follows the account's directory ID and unclaimed depart
     name: "Work Orders",
     exact: true,
   });
-  await rows.first().getByRole("button").click();
+  await rows
+    .first()
+    .getByRole("button", { name: /^Details for / })
+    .click();
   await page.getByRole("link", { name: "View department task" }).click();
   await expect(page.locator("li.tasks-row")).toHaveCount(1);
   await expect(page.locator("li.tasks-row")).toContainText(queued.number);
@@ -589,7 +592,10 @@ test("Work order fields resize, move and follow the account without carrying ove
     "data-field",
     "number",
   );
-  await rows.first().getByRole("button").press("Enter");
+  await rows
+    .first()
+    .getByRole("button", { name: /^Details for / })
+    .press("Enter");
   await expect(page.locator(".shop-detail")).toBeVisible();
   await page.setViewportSize({ width: 320, height: 790 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -990,7 +996,7 @@ test("Work order header fits the list with saved widths and Status last", async 
   await expect(status).toBeEnabled();
   await expect(
     list
-      .locator(".shop-job button")
+      .locator(".shop-job .shop-grid")
       .evaluate((b) => getComputedStyle(b, "::after").content),
   ).resolves.toBe("none");
   await list.locator(".shop-job [data-field=operation]").click();

@@ -93,7 +93,7 @@ button.shop-grid {
   background: var(--color-surface-raised);
 }
 .shop-job:hover,
-.shop-job:has([aria-expanded="true"]) {
+.shop-job:has(:where(.shop-grid)[aria-expanded="true"]) {
   background: var(--color-hover);
 }
 .shop-job small {
@@ -161,7 +161,8 @@ button.shop-grid {
     border-radius: var(--radius-medium);
     background: var(--color-surface);
   }
-  .shop-sheet:has(> .shop-detail) .shop-job:has([aria-expanded="true"]) {
+  .shop-sheet:has(> .shop-detail)
+    .shop-job:has(:where(.shop-grid)[aria-expanded="true"]) {
     box-shadow: inset 3px 0 var(--color-info);
   }
 }
