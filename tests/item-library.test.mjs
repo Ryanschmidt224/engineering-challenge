@@ -112,3 +112,32 @@ test("where used follows individual placements and detects a library change outs
   assert.equal((await find()).archived, false);
   assert.equal((await use(3)).itemId, one.itemId);
 });
+
+test("Part sidebar uses the same directory identities and omits engineering payloads", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  await request(f, { data: draft("Part sidebar example") });
+  const list = await request(f);
+  const path = "/library?navigation=1";
+  const sidebar = await request(f, { path });
+  assert.deepEqual(
+    sidebar.items.map((p) => p.partId),
+    list.items.map((p) => p.partId),
+  );
+  assert.deepEqual(
+    sidebar.projects.map((p) => p.id),
+    list.projects.map((p) => p.id),
+  );
+  assert.deepEqual(sidebar.visibility, list.visibility);
+  for (const item of sidebar.items) {
+    assert.ok(item.name && item.part_number);
+    assert.ok(
+      !["uses", "stock", "components", "release", "fields", "coverFileId"].some(
+        (key) => key in item,
+      ),
+    );
+  }
+  const outsider = await request(f, { path, owner: { id: "other-owner" } });
+  assert.deepEqual(outsider.projects, []);
+  assert.deepEqual(outsider.items, []);
+});

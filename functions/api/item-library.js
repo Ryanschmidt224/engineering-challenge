@@ -1,3 +1,4 @@
+import { asAssembly } from "../../assets/project-identity.js";
 import { isPartsOwner } from "./part-migration-store.js";
 import { partsOnlySQL } from "./part-storage.js";
 import { changeCounts, countIndex } from "./change-index.js";
@@ -617,6 +618,36 @@ function assemblySummary({ rootId, defaultId, builds }) {
       number,
       itemId,
       rootId,
+    })),
+  };
+}
+
+// The part editor's engineering state excludes catalog-only items. Count
+// the same items as the directory without transferring stock, detailed uses,
+// revisions or configuration records a second time.
+export async function libraryNavigation(db, ownerId) {
+  const { items, projects, partsOnly, visibility } = await libraryDirectory(
+    db,
+    ownerId,
+  );
+  return {
+    partsOnly,
+    visibility,
+    projects: projects.map(({ id, name, project_number }) => ({
+      id,
+      name,
+      project_number,
+    })),
+    items: items.map((item) => ({
+      partId: item.partId,
+      productId: item.productId,
+      part_number: item.part_number,
+      mpn: item.mpn,
+      name: item.name,
+      kind: item.kind,
+      is_tool: item.is_tool,
+      archived: item.archived,
+      is_assembly: asAssembly(item),
     })),
   };
 }

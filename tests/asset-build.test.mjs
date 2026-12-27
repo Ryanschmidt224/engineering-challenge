@@ -90,13 +90,15 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   const scripts = project.filter((name) => name.endsWith(".js"));
   const editor = scripts.find((name) => name.includes("project-views-"));
   const directory = scripts.find((name) => name.endsWith("project-page.js"));
-  const optional = ["assembly-config-editor-", "cad-model-history-"].map(
-    (prefix) => {
-      const file = scripts.find((name) => name.includes(prefix));
-      assert.ok(file, "expected a separate editor chunk for " + prefix);
-      return file;
-    },
-  );
+  const optional = [
+    "assembly-config-editor-",
+    "cad-model-history-",
+    "part-sidebar-",
+  ].map((prefix) => {
+    const file = scripts.find((name) => name.includes(prefix));
+    assert.ok(file, "expected a separate editor chunk for " + prefix);
+    return file;
+  });
   assert.ok(editor && directory);
   checkTransfer(
     "Project with editor",
@@ -105,7 +107,7 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
   );
   const shell = await readFile(join(out, "project.html"), "utf8");
   assert.ok(!shell.includes("project-views-"));
-  // Assembly and CAD controls must stay out of the initial editor transfer.
+  // Optional editor controls and part navigation must stay out of the initial editor transfer.
   const editorSource = await readFile(
     join(out, "static/project", editor),
     "utf8",

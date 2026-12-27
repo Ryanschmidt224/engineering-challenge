@@ -1,13 +1,4 @@
-// A catalog-only entry lacks a part ID until first use. Preserve that key
-// when it becomes a numbered part, without combining separate numbered parts
-// that happen to have the same manufacturer or catalog reference.
-export function organizationKey(item) {
-  if (item.workspaceId) return "workspace:" + item.workspaceId;
-  if (item.partId) return item.partId;
-  if (item.productId) return "catalog:" + item.productId;
-  if (item.projectId && item.itemId) return item.projectId + "/" + item.itemId;
-  return "";
-}
+export { organizationKey } from "./project-identity.js";
 const endpoint = "/api/project-engine/part-organization";
 async function exchange(options) {
   const response = await fetch(endpoint, {

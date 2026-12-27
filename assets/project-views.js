@@ -1,3 +1,4 @@
+import { loadOrganization } from "./part-organization.js";
 // The directory loads these views together when opening or creating a project.
 export { developmentPages, renderDevelopment } from "./project-development.js";
 export { libraryReference, savedItemPanel } from "./project-library-panel.js";
@@ -60,3 +61,23 @@ export { downloadProjectHTML } from "./project-html-export.js";
 export { partSections } from "./part-components.js";
 
 export { showMove, showOriginal } from "./part-transfer.js";
+
+// Mount before the editor creates inputs or previews. Reparenting them
+// after a slow import could drop focus or restart a document preview.
+export async function mountPartNavigation(ctx, main, url) {
+  const layout = document.createElement("div");
+  layout.id = "parts-directory";
+  main.id = "parts-results";
+  main.replaceWith(layout);
+  layout.append(main);
+  try {
+    const sidebar = await import("./part-sidebar.js");
+    if (main.isConnected)
+      sidebar.mountPartNavigation(ctx, main, url, loadOrganization);
+  } catch {
+    if (main.isConnected)
+      ctx.notify(
+        "Part views could not load. Use All items to return to Parts.",
+      );
+  }
+}

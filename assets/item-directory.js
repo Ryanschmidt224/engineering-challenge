@@ -1,5 +1,6 @@
 import { revisionLetter } from "./project-presentation.js";
-import { itemNameKey } from "./project-identity.js";
+export { asAssembly } from "./project-identity.js";
+import { asAssembly, itemNameKey } from "./project-identity.js";
 import { itemTypeLabel } from "./system-labels.js";
 
 export const itemColumns = [
@@ -73,8 +74,6 @@ export function membershipTarget(items, id, projectId) {
 
 // A promoted part may have lost its last component. Keep the stored
 // engineering type for writes while showing its current role in the directory.
-export const asAssembly = (item) =>
-  item.effectiveAssembly ?? (item.is_assembly || !!item.components?.length);
 function directoryType(item) {
   if (asAssembly(item)) return "Assembly";
   return itemTypeLabel(

@@ -26,6 +26,8 @@ Open **My settings** from the sidebar or account menu. Check the parts and colle
 
 **My parts** shows your selected items. **My collections** opens by default. Expand **Collections** for the full list. Both lists support filtering by name, description, visible owner or a member’s part number or name. Searching in one list leaves the other list unchanged. With team management enabled, **New collection** and **Edit collection** let you choose one active person from People. Existing lists start unassigned. Assigning a collection grants no extra access and leaves engineering and manufacturing assignments unchanged. In People, archiving someone with a replacement or confirming **My name → Transfer and change** transfers their collections with their other duties. You can assign an individual collection back to an active person afterward.
 
+The same sidebar stays beside an open part or assembly. Choose **Hide views** for more room, or **Browse parts** to show it again. On a phone it starts closed. You can switch **List profile** without closing the part. Save membership edits before following a shortcut. A shortcut opens its list in Parts. **All items** returns to the filters you came from.
+
 ### Bulk changes and filters
 
 - To change which collections contain **parts**, choose **Bulk Select**, check parts or select all filtered parts and choose **Change collections**. Choose **Add to collections** or **Remove from collections** to keep unrelated memberships. **Replace all memberships** removes every other membership for the selected parts. Review the counts and confirm before applying. You can still use **Organize** to create a new collection.

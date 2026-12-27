@@ -1,3 +1,4 @@
+import "./confirmation-dialog.js";
 import { initProjectWorkspace } from "./project-workspace.js";
 import { hasManufacturingDraft } from "./manufacturing/session.js";
 const currentProject = initProjectWorkspace();

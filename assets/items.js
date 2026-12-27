@@ -480,6 +480,19 @@ function openRequestedEditor(params) {
     project = params.get("project"),
     launch = params.get("new") === "workshop",
     family = params.get("family") || "";
+  // Opening the manager from a part is a one-time action. Never replay
+  // the editor when the user reloads or returns to this list.
+  const panel = params.get("collections");
+  if (panel === "new" || panel === "manage") {
+    params.delete("collections");
+    history.replaceState(
+      null,
+      "",
+      location.pathname + (params.size ? "?" + params : ""),
+    );
+    if (views.ready) void views.open(panel);
+    return;
+  }
   if (!membership && !launch) return;
   if (membership && !params.has("item")) {
     params.delete("project");

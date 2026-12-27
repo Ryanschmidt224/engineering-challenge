@@ -77,7 +77,7 @@ export const savePersonalLists = ({
     body: JSON.stringify({ account, revision, parts, collections, profile }),
   });
 
-export function listProfile(personal) {
+export function listProfile(personal, onProfile) {
   const label = node("label", "List profile", "list-profile");
   const select = node("select", "", "ui-control");
   select.setAttribute("aria-label", "List profile");
@@ -103,7 +103,8 @@ export function listProfile(personal) {
       notice.textContent = "Allow session storage to switch lists.";
       return;
     }
-    location.reload();
+    if (onProfile) onProfile();
+    else location.reload();
   };
   return { label, select };
 }
