@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>LabelingSchmidt 1.00 · Label editor</title>
+<title>LabelingSchmidt 1.01 · Label editor</title>
 <style>
 *{box-sizing:border-box} :root{font:15px/1.4 "Segoe UI",Arial,sans-serif;color:#1b2737;--ink:#182436;--mut:#5e6b7c;--blue:#145ede;--soft:#e9f1ff;--line:#dce2ea;--b:1px solid var(--line)}
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:white}
@@ -84,15 +84,29 @@ ol{margin:8px 0 4px;padding-left:20px}li{padding:2px 0}
 #alert{max-width:282px;font-size:13px;overflow:hidden;text-overflow:ellipsis;color:#974516;display:block;cursor:pointer}
 kbd{border:1px solid #d3d9e1;border-radius:4px;background:#f4f6f8;padding:2px 5px;color:var(--mut);font-size:12px}
 [hidden]{display:none!important}
-@media(max-width:1220px){header{gap:8px;padding:0 11px}#name{width:15vw}#saved span{display:none}main{grid-template-columns:72px minmax(0,1fr) 270px}#fileActions button{padding:6px 7px}#status{gap:2px;padding:0 7px}#alert{max-width:120px}}
-@media(max-width:1045px){#fileActions span,#preview span,#saved,#resolution,.brand span{display:none}#name{width:22vw}.brand svg{width:29px;height:29px}header{gap:5px}#board{margin:43px 27px}main{grid-template-columns:67px minmax(0,1fr) 253px}section{padding:13px}#status button{padding:5px}#status .narrow{display:none}}
+@media(max-width:1320px){header{gap:8px;padding:0 11px}#name{width:15vw}#saved span{display:none}main{grid-template-columns:72px minmax(0,1fr) 270px}#fileActions button{padding:6px 7px}#status{gap:2px;padding:0 7px}#alert{max-width:120px}}
+@media(max-width:1170px){#fileActions span,#preview span,#saved,#resolution,.brand span{display:none}#name{width:22vw}.brand svg{width:29px;height:29px}header{gap:5px}#board{margin:43px 27px}main{grid-template-columns:67px minmax(0,1fr) 253px}section{padding:13px}#status button{padding:5px}#status .narrow{display:none}}
 @media(max-width:750px){header{min-height:52px;gap:4px;padding:0 7px}header .divider,#export span,#fileActions span{display:none}header button,#fileActions button,header button.main{font-size:13px;min-width:28px;min-height:30px;padding:6px}#name{min-width:43px;flex:1;width:auto;font-size:14px}header .spacer{display:none}
 main{display:flex;flex-direction:column;overflow:auto}nav{flex:none;flex-direction:row;border-bottom:var(--b);padding:3px 5px;overflow:auto;gap:1px}nav hr,nav .spacer,nav [data-act=select]{display:none}nav button{font-size:11px;padding:4px 5px;gap:2px;min-width:46px}nav svg{height:18px;width:18px}
 #desk{height:46vh;min-height:277px;flex:none}#status{min-height:38px}#status button{font-size:12px}#status .divider{margin:0}#status select{width:72px}#status .ico{min-width:27px}aside{border-left:none;border-top:var(--b);overflow:visible}#board{margin:42px 21px}#pad{inset:22px 0 0 22px}#alert{max-width:80px}#hint{display:none}#props section{padding:12px 16px}.stack{gap:9px}#quick{top:-40px}.brand svg{width:24px}.handle{height:10px;width:10px}dialog{padding:17px}#dimension{bottom:-26px}}
+@media(max-width:495px){#save-btw svg{display:none}#out{gap:3px}#toast{max-width:92vw}}
+@media(max-width:385px){#preview{display:none}#out #save-btw{padding:0 4px;font-size:12px}#out #export{padding:0 3px}}
+#toast{overflow-wrap:anywhere}
 @media(max-width:425px){.brand,header button#preview{display:none}#status{padding:0 3px}#status button{gap:3px}#alert{max-width:40px}#fit{display:none}}
+#devices{margin-top:14px;align-items:end;gap:12px}#devices label:first-child{flex:1;min-width:0}#devices label:last-child{width:77px}
+#print-info,#proof~.warn{margin-top:12px}
+@media(max-width:670px){#save-btw span{display:none}#out #save-btw svg{display:inline}}
+@media(max-width:455px){#out button{padding:4px;min-width:27px}#history{gap:0}#fileActions{gap:1px}#print svg{display:none}}
+@media(max-width:365px){header #history{display:none}}
+#print-sheet{display:none}
+@media print{
+ html,body{display:block!important;padding:0!important;margin:0!important;height:auto!important;width:auto!important;overflow:visible!important;background:white}
+ body>*:not(#print-sheet),dialog::backdrop{display:none!important}
+ #print-sheet{display:block!important;position:absolute;inset:0 auto auto 0;image-rendering:pixelated;print-color-adjust:exact}
+}
 </style></head><body>
 <header>
-<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#145ede"/><path fill="white" d="M7 11V8h17l6 9v2l-6 9H7z"/><path d="M11 12v12m3-12v12m4-12v12m3-12v12" stroke="#145ede" stroke-width="1.6"/><path d="M15 12v12" stroke="#145ede"/><circle cx="25.5" cy="18" r="1.6" fill="#145ede"/></svg><span>LabelingSchmidt <small class="caption">1.00</small></span></div>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#145ede"/><path fill="white" d="M7 11V8h17l6 9v2l-6 9H7z"/><path d="M11 12v12m3-12v12m4-12v12m3-12v12" stroke="#145ede" stroke-width="1.6"/><path d="M15 12v12" stroke="#145ede"/><circle cx="25.5" cy="18" r="1.6" fill="#145ede"/></svg><span>LabelingSchmidt <small class="caption">1.01</small></span></div>
 <div class="divider"></div><input aria-label="Design name" title="Filename follows the top line. Type a custom name or clear it to return to automatic naming." id="name" maxlength="80"><div id="saved"></div>
 <div class="spacer"></div><div class="row" id="fileActions"></div><div class="divider"></div><div class="row tight" id="history"></div><div class="divider"></div><div class="row" id="out"></div>
 </header>
@@ -1441,9 +1455,9 @@ function syncName(){
 }
 function tip(s,time=2900){clearTimeout(timer);const el=$('toast');if(modal.open)modal.append(el);else document.body.append(el);el.textContent=s;el.hidden=false;timer=setTimeout(()=>el.hidden=true,time)}
 function chromeUI(){
- $('fileActions').innerHTML=btn('new','New','new','','New label')+btn('open','Open','open','','Open a project, PNG or compatible .btw')+btn('save','Save','save','','Save editable project (Ctrl+S)');
+ $('fileActions').innerHTML=btn('new','New','new','','New label')+btn('open','Open','open','','Open a project, PNG or compatible .btw')+btn('project','Save project','save','','Save project (.label.json) · Ctrl+Shift+S');
  $('history').innerHTML=btn('undo','','undo','','Undo (Ctrl+Z)','id="undo"')+btn('redo','','redo','','Redo (Ctrl+Y)','id="redo"');
- $('out').innerHTML=btn('preview','Preview','preview','edge','Print preview','id="preview"')+btn('export','Export','export','main','Export for BarTender','id="export"');
+ $('out').innerHTML=btn('export','Export','export','edge','Export for BarTender','id="export"')+btn('save','Save .btw','save','edge','Save .btw (Ctrl+S)','id="save-btw"')+btn('print','Print','printer','main','Print label (Ctrl+P)','id="print"');
  $('tools').innerHTML=btn('select','Select','select','sel','Select or move (V)')+'<hr>'+Object.keys(types).map(k=>btn('add-'+k,types[k],k,'','Add '+types[k].toLowerCase())).join('')+'<div class="spacer"></div>'+btn('help','Help','help','','Shortcuts and BarTender help','id="help"');
  $('status').innerHTML=`<div id="resolution"></div><span id="alert" hidden></span><div class="spacer"></div>${btn('grid','Grid','grid','','Toggle grid (G)','id="gridToggle"')}${btn('snap','Snap','snap','','Snap to 0.05 in or 1 mm. Hold Alt to bypass.','id="snapToggle"')}<div class="divider"></div>${btn('minus','','minus','','Zoom out')}<button id="zoom" data-act="fit" title="Reset to fit"></button>${btn('plus','','plus','','Zoom in')}${btn('fit','','fit','','Fit label to view (0)','id="fit"')}`;
 }
@@ -1456,8 +1470,8 @@ function checkpoint(key=''){
 function remember(){
  syncName();
  $('undo').disabled=!prev.length;$('redo').disabled=!next.length;
- try{localStorage.setItem(saveKey,JSON.stringify(doc));$('saved').innerHTML=ico('check')+'<span>Autosaved</span>';$('saved').title='Saved on this browser'}
- catch{$('saved').innerHTML='Use Save';$('saved').title='Browser storage unavailable. Save the project as a file.'}
+ try{localStorage.setItem(saveKey,JSON.stringify(doc));$('saved').innerHTML=ico('check')+'<span>Draft saved</span>';$('saved').title='Saved on this browser'}
+ catch{$('saved').innerHTML='Save project';$('saved').title='Browser storage unavailable. Save the project as a file.'}
 }
 function history(back){let a=back?prev:next,b=back?next:prev;if(!a.length)return;b.push(JSON.stringify(doc));doc=JSON.parse(a.pop());if(!cur()||cur().hidden)selected=null;lastEdit='';redraw()}
 function repair(o){
@@ -1840,9 +1854,62 @@ function editCurrent(){
  if(f){f.focus({preventScroll:true});f.select()}
 }
 
-// A native file can contain names, printer settings and forms. Keep the source
-// only in this tab, outside autosave, undo history and downloadable projects.
-let template=null;
+// A personal installer can include a template. Public builds always leave this
+// empty. A local default is stored separately from drafts and project files.
+const personalTemplate='';
+const desktop=location.origin==='https://labelingschmidt.example';
+let template=null,stockTemplate=null,stockDesign=null,activeFile=null,defaultFile=null;
+let templateBusy=false,templateNote='';
+async function restoreTemplate(){
+ if(personalTemplate){
+   const file=new File([Uint8Array.from(atob(personalTemplate),c=>c.charCodeAt(0))],'Shelf template.btw');
+   try{
+     const preset=await readTemplate(file);
+     stockTemplate=preset.source;stockDesign=preset.design;template=stockTemplate
+   }catch{templateNote='Could not load the bundled template. Open a compatible label to save a BarTender file.'}
+ }
+ try{
+   const saved=await folderStore(undefined,'btw-base');
+   if(saved){
+     template=(await readTemplate(saved)).source;
+     defaultFile=activeFile=saved
+   }
+ }catch{templateNote='The previous template could not be loaded. Select it again to use its printer settings.'}
+}
+async function rememberTemplate(file){
+ // Store an independent copy. A file handle may stop working after a move,
+ // permission change or restart and must never become the output target.
+ const value=file?new File([await file.arrayBuffer()],file.name):null;
+ await folderStore(value,'btw-base');defaultFile=value;
+ if(value)activeFile=value
+}
+async function selectBase(file,keep){
+ if(!file||templateBusy||folderBusy)return;
+ templateBusy=true;templateNote='';showFolder();
+ try{
+   const selected=await readTemplate(file);
+   if(!modal.open)return;
+   template=selected.source;activeFile=file;
+   if(keep)try{await rememberTemplate(file)}catch{templateNote='This template is ready for now, but could not be remembered on this device.'}
+ }catch(e){templateNote=e.message}
+ finally{templateBusy=false;if(modal.open&&$('format'))formatPanel(false)}
+}
+async function setRemembered(keep){
+ if(templateBusy||folderBusy)return;
+ templateBusy=true;templateNote='';showFolder();
+ try{await rememberTemplate(keep?activeFile:null)}
+ catch{templateNote='Could not change the saved template. Check storage access and try again.'}
+ finally{templateBusy=false;if(modal.open&&$('format'))formatPanel(false)}
+}
+async function resetBase(){
+ if(templateBusy||folderBusy)return;
+ templateNote='';
+ if(defaultFile){
+   try{await rememberTemplate(null)}catch{templateNote='Could not remove the local template. Check storage access.';formatPanel(false);return}
+ }
+ template=stockTemplate;activeFile=null;
+ if(modal.open&&$('format'))formatPanel(false)
+}
 
 function cat(...parts){const all=new Uint8Array(parts.reduce((n,b)=>n+b.length,0));let p=0;for(let a of parts){all.set(a,p);p+=a.length}return all}
 function word(x,n=4,little=true){
@@ -2025,7 +2092,7 @@ async function readTemplate(f){
 // PNG metadata and autosaves, which may all travel to another computer.
 const folderSupported=window.isSecureContext&&typeof window.showDirectoryPicker==='function';
 let exportFolder=null,folderBusy=folderSupported,folderMessage='',temporaryFolder=false;
-function folderStore(value){
+function folderStore(value,key='exports'){
  return new Promise((resolve,reject)=>{
   const dbRequest=indexedDB.open('LabelingSchmidt-settings',1);
   dbRequest.onupgradeneeded=()=>dbRequest.result.createObjectStore('locations');
@@ -2034,7 +2101,7 @@ function folderStore(value){
    const db=dbRequest.result;
    try{
     const tx=db.transaction('locations',value===undefined?'readonly':'readwrite');
-    const store=tx.objectStore('locations'),key='exports';
+    const store=tx.objectStore('locations');
     const request=value===undefined?store.get(key):value?store.put(value,key):store.delete(key);
     tx.oncomplete=()=>resolve(request.result);
     tx.onabort=()=>reject(tx.error||Error('Folder storage unavailable'))
@@ -2044,18 +2111,25 @@ function folderStore(value){
 }
 function showFolder(){
  const row=$('export-folder');
+ const busy=folderBusy||templateBusy;
+ if($('save-btw'))$('save-btw').disabled=busy;
  if(!row)return;
- const name=exportFolder?(exportFolder.name||'Selected folder'):'Browser downloads';
- const note=folderMessage||(!folderSupported?'For a custom folder, open this editor in a separate window in Chrome or Edge.':temporaryFolder?'This folder applies to this tab only.':'');
+ const name=exportFolder?(exportFolder.name||'Selected folder'):desktop?'Ask where to save':'Browser downloads';
+ const note=folderMessage||(!desktop&&!folderSupported?'For a custom folder, open this editor in a separate window in Chrome or Edge.':temporaryFolder?'This folder applies to this tab only.':'');
  const actions=folderSupported?(exportFolder?btn('reset-folder','Reset','','','Reset folder')+btn('choose-folder','Change folder','open','edge'):btn('choose-folder','Choose folder','open','edge')):'';
  row.innerHTML='<div class="folder-row"><div class="folder-description"><strong>Default export folder</strong><div class="muted">'+esc(name)+'</div></div>'+actions+'</div>'+
   (note?'<div class="sub" role="status">'+esc(note)+'</div>':'');
- for(const b of row.querySelectorAll('button'))b.disabled=folderBusy;
+ for(const b of modal.querySelectorAll('#export-folder button,[data-act="change-template"],[data-act="forget-template"],#remember-btw'))b.disabled=busy;
+ const other=$('save-as');if(other)other.remove();
  const save=modal.querySelector('[data-act="getbtw"],[data-act="getpng"]');
  if(!save)return;
  if(save.dataset.blocked===undefined)save.dataset.blocked=String(save.disabled);
- save.disabled=folderBusy||save.dataset.blocked==='true';
- const label=(exportFolder?'Save ':'Download ')+(save.dataset.act==='getbtw'?'.btw':'PNG');
+ save.disabled=busy||save.dataset.blocked==='true';
+ if(desktop&&exportFolder){
+   save.insertAdjacentHTML('beforebegin',btn('save-as','Save As…','','edge','Save As…','id="save-as"'));
+   $('save-as').disabled=save.disabled
+ }
+ const label=(desktop||exportFolder?'Save ':'Download ')+(save.dataset.act==='getbtw'?'.btw':'PNG');
  save.title=label;save.setAttribute('aria-label',label);save.querySelector('span').textContent=label
 }
 async function restoreFolder(){
@@ -2066,7 +2140,7 @@ async function restoreFolder(){
  }catch{}finally{folderBusy=false;showFolder()}
 }
 async function changeFolder(reset){
- if(folderBusy)return;
+ if(folderBusy||templateBusy)return;
  folderBusy=true;folderMessage='';showFolder();
  try{
   const choice=reset?null:await window.showDirectoryPicker({id:'label-exports',mode:'readwrite',startIn:exportFolder||'downloads'});
@@ -2096,6 +2170,14 @@ async function writeExport(folder,filename,blob){
    const output=await file.createWritable({mode:'exclusive'});
    try{await output.write(blob);await output.close()}
    catch(error){try{await output.abort()}catch{}throw error}
+   // Some removable and synced drives acknowledge close before the
+   // target is available. Don't report success on a zero-byte write.
+   const result=await file.getFile();
+   if(result.size!==blob.size)throw Error('Incomplete write');
+   if(ext==='.btw'){
+    const data=new Uint8Array(await result.arrayBuffer()),expected=new Uint8Array(await blob.arrayBuffer());
+    if(!expected.every((value,i)=>value===data[i]))throw Error('File verification failed')
+   }
    return next
   }
   throw Error('No available file name')
@@ -2103,40 +2185,121 @@ async function writeExport(folder,filename,blob){
  // Two editor tabs can export simultaneously. Serialize the name check and write.
  return navigator.locks?.request?navigator.locks.request('labelingschmidt-export',save):save()
 }
-async function exportDesign(native){
- if(folderBusy)return;
- const folder=exportFolder,form=$('export-folder');
- const filename=safeName()+(native&&template?.name.toLowerCase()===safeName().toLowerCase()+'.btw'?'-copy':'')+(native?'.btw':'.png');
+// WebView2 can accept an <a download> click without creating a file. A desktop
+// success must come from the host after Windows finishes the write.
+let requestNumber=0;
+async function saveAsWindows(blob,name){
+ const bridge=window.chrome?.webview;
+ if(!bridge||typeof bridge.postMessage!=='function')throw Error('The Windows save dialog is unavailable. Reopen version 1.01 or choose an export folder.');
+ if(!blob.size||blob.size>64*1024*1024)throw Error('The Windows dialog supports files up to 64 MB. Choose an export folder for larger files.');
+ const data=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onerror=()=>reject(Error('Could not prepare the file for Windows.'));
+   reader.onload=()=>resolve(reader.result.slice(reader.result.indexOf(',')+1));
+   reader.readAsDataURL(blob)
+ });
+ const id=String(++requestNumber);
+ return new Promise((resolve,reject)=>{
+   const finish=(value,err)=>{
+     clearTimeout(deadline);bridge.removeEventListener('message',receive);
+     if(err)reject(err);else resolve(value)
+   };
+   const receive=ev=>{
+     const reply=ev.data;
+     if(reply?.type!=='LS1'||reply.id!==id)return;
+     if(reply.status==='cancelled')return finish(null);
+     if(reply.status==='saved'&&reply.path)return finish(reply.path);
+     finish(null,Error(reply.message||'Windows did not save the file. Choose another folder and try again.'))
+   };
+   const deadline=setTimeout(()=>finish(null,Error('Windows did not confirm this save. Check the folder before retrying.')),300000);
+   try{
+     bridge.addEventListener('message',receive);
+     bridge.postMessage(['LS1',id,encodeURIComponent(name),data].join('\n'))
+   }catch(e){finish(null,Error('Could not open the Windows save dialog. Choose a folder or restart the app.'))}
+ })
+}
+function exportName(native){
+ const ext=native?'.btw':'.png';
+ let base=safeName();
+ if(base.toLowerCase().endsWith(ext))base=base.slice(0,-ext.length)||'Label';
+ // Keep the input template safe even in its original directory.
+ if(native&&template?.name.toLowerCase()===base.toLowerCase()+ext)base+='-copy';
+ return base+ext
+}
+async function makeCheckedBTW(){
+ const blob=await makeBTW();
+ // Check the serialized records and their order, independent of the thumbnail.
+ // Designer remains the authority for printer-specific layout and rendering.
+ const round=await parseBTW(new Uint8Array(await blob.arrayBuffer()),'Verification.btw');
+ const expected=doc.items.filter(o=>!o.hidden).map(o=>o.text);
+ if(round.design.items.length!==expected.length||round.design.items.some((o,i)=>o.text!==expected[i]))
+   throw Error('The exported label did not preserve the text. Check the text and template before saving.');
+ return blob
+}
+function exportFailure(message,native){
+ if(!$('export-folder'))exportDialog();
+ if(!native&&$('format')&&!$('mono'))formatPanel(true);
+ folderMessage=message;
+ showFolder()
+}
+async function exportDesign(native,ask=false){
+ if(folderBusy||templateBusy||projectBusy)return;
+ paint();
+ if(native&&(!template||canBTW()||errors.length)){
+   if(!$('export-folder'))exportDialog();
+   if(canBTW()||errors.length){
+     folderMessage='No .btw file was created. '+(canBTW()||errors.join(' '));showFolder()
+   }
+   return
+ }
+ const folder=ask?null:exportFolder,form=$('export-folder');
+ const filename=exportName(native);
  const mono=!native&&$('mono').checked,layers=!native&&$('layersInPNG').checked;
  folderBusy=true;folderMessage='';showFolder();
  try{
   if(folder){
-   // A remembered handle may require fresh permission. Ask on this button
-   // click, before image encoding can consume the browser's user activation.
    try{
     const mode={mode:'readwrite'};
     if(await folder.queryPermission(mode)!=='granted'&&await folder.requestPermission(mode)!=='granted')throw Error()
    }catch{
-    folderMessage='Write access was not granted. Choose a folder again or reset to browser downloads.';
+    exportFailure('Write access was not granted. Choose a new folder or use '+(desktop?'Save As.':'browser downloads.'),native);
     return
    }
   }
-  if(!form?.isConnected)return;
-  const blob=native?await makeBTW():await printable(mono,layers);
-  if(!form.isConnected)return;
-  let saved;
+  if(form&&!form.isConnected)return;
+  const blob=native?await makeCheckedBTW():await printable(mono,layers);
+  if(form&&!form.isConnected)return;
+  let saved='';
   if(folder){
    try{saved=await writeExport(folder,filename,blob)}
    catch{
-    folderMessage='Could not save to this folder. Check write access and free space, choose another folder, or reset to browser downloads.';
+    exportFailure('Could not confirm a complete file in this folder. Check available space or use '+(desktop?'Save As.':'browser downloads.'),native);
     return
    }
+  }else if(desktop){
+    saved=await saveAsWindows(blob,filename);
+    if(!saved){tip('Save cancelled. Your design is unchanged.');return}
   }else download(blob,filename);
-  if(form.isConnected)modal.close();
-  tip((saved?'Saved '+saved+' in '+(folder.name||'the selected folder')+'. ':'')+(native?'Check Print Preview in BarTender.':'PNG exported at 300 dpi.'),4600)
- }finally{folderBusy=false;showFolder()}
+  if(form?.isConnected)modal.close();
+  const result=folder?'Saved '+saved+' in '+(folder.name||'the selected folder'):desktop?'Saved '+saved:'Download requested for '+filename;
+  tip(result+(native?' · Check Print Preview in BarTender.':''),6000)
+ }catch(error){exportFailure(error.message||'The save could not be verified. Check your template and try again.',native)}
+ finally{folderBusy=false;showFolder()}
 }
-restoreFolder();
+let projectBusy=false;
+async function saveProject(){
+ if(projectBusy||folderBusy||templateBusy)return;
+ const blob=new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}),name=safeName()+'.label.json';
+ projectBusy=true;
+ try{
+  if(desktop){
+   const saved=await saveAsWindows(blob,name);
+   tip(saved?'Saved editable project to '+saved:'Project save cancelled.',4800)
+  }else{download(blob,name);tip('Project download requested. Use Save .btw for BarTender.')}
+ }catch(e){failed(e)}finally{projectBusy=false}
+}
+
+const initialFolder=restoreFolder();
 function download(blob,name){
  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;
  (modal.open?modal:document.body).appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),45000)
@@ -2168,7 +2331,6 @@ async function printable(mono,editable=false){
  }
  return new Blob(parts,{type:'image/png'})
 }
-function saveProject(){download(new Blob([JSON.stringify(doc,null,2)],{type:'application/json'}),safeName()+'.label.json');tip('Editable project exported. Use Open to resume.')}
 async function loadImage(src){
  if(photos.has(src))return;
  if(!/^data:image\/(png|webp|jpeg|bmp);base64,/i.test(src))throw Error('Choose a PNG, JPEG, BMP or WebP image.');
@@ -2207,7 +2369,7 @@ async function openFile(f){
    const file=await readTemplate(f);
    d=file.design;
    if(d.items.length)replaceDesign(d);
-   template=file.source;
+   template=file.source;activeFile=f;templateNote='';
    tip(d.items.length?'Text label opened. Check placement before printing.':'Template ready for export. Your design is unchanged.');
    return
  }
@@ -2228,16 +2390,128 @@ function dialog(title,content,wide=false){
  modal.showModal()
 }
 const guide=()=>`<ol><li>Open a blank ${sizes(doc.w,doc.h)} template in BarTender Designer.</li><li>In <b>File → Page Setup → Background → Picture</b>, select <b>Embedded Picture</b>, then choose your PNG from <b>File</b>.</li><li>Use <b>Stretch</b> with overhang set to <b>0</b>. Leave <b>Preprinted</b> off so the artwork prints.</li><li>Use <b>Save As</b> for a new .btw document. The graphic is one picture. Keep a LabelingSchmidt project for individual edits.</li></ol>`;
-function preview(exporting=false){
+// Print the rendered label at printer resolution, never a screenshot of the
+// zoomed editor. A 1170-dot row needs 147 bytes with six white padding bits.
+function packDots(canvas){
+ const {width:w,height:h}=canvas;
+ const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data;
+ const stride=Math.ceil(w/8),data=new Uint8Array(stride*h);
+ for(let y=0,p=0;y<h;y++)for(let x=0;x<w;x++,p+=4){
+   if(rgba[p]<128)data[y*stride+(x>>3)]|=128>>(x&7)
+ }
+ return data
+}
+const hexBytes=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0').toUpperCase());
+function spoolRequest(parts){
+ const bridge=window.chrome?.webview,id=String(++requestNumber);
+ return new Promise((resolve,reject)=>{
+   if(!bridge?.postMessage)return reject(Error('The Windows printer connection is unavailable.'));
+   const finish=(err,value)=>{
+     clearTimeout(timeout);bridge.removeEventListener('message',receive);
+     if(err)reject(Error(err));else resolve(value)
+   };
+   const receive=({data})=>{
+     if(data?.type!=='LP1'||data.id!==id)return;
+     if(parts[0]==='list'&&data.status==='listed'&&Array.isArray(data.printers))finish('',data.printers);
+     else if(parts[0]==='print'&&data.status==='queued'&&data.job>0)finish('',data.job);
+     else finish(data.message||'Windows could not confirm this request.')
+   };
+   const timeout=setTimeout(()=>finish(parts[0]==='print'?'No confirmation received. Check the print queue before retrying.':'Windows is taking too long to list printers.'),parts[0]==='print'?90000:12000);
+   bridge.addEventListener('message',receive);
+   try{bridge.postMessage(['LP1',id,...parts].join('\n'))}catch{finish('Windows could not receive the printer request.')}
+ })
+}
+function preparePaper(canvas){
+ $('print-sheet')?.remove();$('page-size')?.remove();
+ const width=canvas.width/300+'in',height=canvas.height/300+'in';
+ const style=document.createElement('style');style.id='page-size';
+ style.textContent='@page{size:'+width+' '+height+';margin:0}';
+ document.head.append(style);
+ canvas.id='print-sheet';canvas.style.width=width;canvas.style.height=height;
+ document.body.append(canvas)
+}
+// The system dialog can also be opened from the browser's own menu.
+window.addEventListener('beforeprint',()=>{
+ if(!$('print-sheet')&&doc){paint();if(!errors.length)preparePaper(printCanvas(true))}
+});
+window.addEventListener('afterprint',()=>{$('print-sheet')?.remove();$('page-size')?.remove()});
+let sending=false;
+modal.addEventListener('cancel',event=>{if(sending)event.preventDefault()});
+async function printDialog(){
+ if(sending||!doc)return;
  paint();
+ const proof=printCanvas(true),w=proof.width,h=proof.height;
+ const bytes=errors.length?null:packDots(proof);
+ const issue=errors.length?errors.join(' '):!bytes.some(b=>b)?'This label is blank. Add visible text or artwork before printing.':'';
+ const fits=w>=225&&w<=1200;
+ const direct=desktop&&fits&&!issue;
+ dialog('Print label',`<div class="preview" id="proof"></div>
+   <div class="row between muted"><span>${sizes(w,h)}</span><span>${w} × ${h} dots · 300 dpi</span></div>
+   ${issue?'<p class="warn" role="alert">'+esc(issue)+'</p>':`
+   <div id="devices" class="row" hidden><label>Printer<select id="zebra"></select></label>
+   <label>Copies<input type="number" min="1" max="99" step="1" id="copies" value="1"></label></div>
+   <p id="print-info" class="muted" role="status"></p>`}
+   <div class="foot">${btn('close','Cancel','','edge')}${issue?'':`
+     <button type="button" class="${direct?'edge':'main'}" id="system-print">${desktop?'System dialog…':'Print…'}</button>
+     <button type="button" class="main" id="send-print" hidden>${ico('printer')}Print</button>`}</div>`,true);
+ $('proof').append(proof);
+ if(issue)return;
+ const device=$('zebra'),copies=$('copies'),send=$('send-print'),info=$('print-info'),system=$('system-print');
+ const hint='Choose the matching paper size, 100% scale, no margins and no headers or footers.';
+ const fallback=reason=>{
+   info.textContent=reason+' '+hint;system.className='main';
+   system.textContent=desktop?'Open print dialog…':'Print…'
+ };
+ system.onclick=()=>{
+   if(sending)return;
+   modal.close();
+   preparePaper(proof);
+   try{window.print()}catch{tip('The system print dialog could not open. Try the offline editor in Edge.',6500)}
+ };
+ if(!direct){
+   fallback(desktop?'Direct GX430t printing supports labels 0.75″ to 4″ wide.':'Select your label printer in the next window.');
+   return
+ }
+ info.textContent='Looking for Zebra GX430t printers in Windows…';
+ let names;
+ try{names=await spoolRequest(['list'])}catch(e){if(info.isConnected)fallback(e.message);return}
+ if(!info.isConnected||!modal.open)return;
+ if(!names.length){fallback('No GX430t ZPL printer found. Check the driver or select a printer manually.');return}
+ let previous='';
+ try{previous=localStorage.getItem('lastZebra')}catch{}
+ // Never choose arbitrarily between two physical printers.
+ if(names.length>1&&!names.includes(previous))device.add(new Option('Choose a GX430t…',''));
+ for(const name of names)device.add(new Option(name,name,false,name===previous));
+ $('devices').hidden=send.hidden=false;
+ info.textContent='Check the loaded label size. Start with one copy to confirm alignment.';
+ const check=()=>send.disabled=!device.value||!copies.value||!copies.checkValidity();
+ device.onchange=copies.oninput=check;check();
+ send.onclick=async()=>{
+   if(sending||send.disabled||!names.includes(device.value)||!copies.reportValidity())return;
+   sending=true;
+   const target=device.value,count=copies.valueAsNumber;
+   const controls=modal.querySelectorAll('button,select,input');
+   for(const control of controls)control.disabled=true;
+   info.textContent='Sending to '+target+'…';
+   try{
+     const job=await spoolRequest(['print',encodeURIComponent(target),w,h,count,Array.from(bytes,b=>hexBytes[b]).join('')]);
+     try{localStorage.setItem('lastZebra',target)}catch{}
+     modal.close();tip('Queued '+count+(count===1?' label':' labels')+' on '+target+' · Job '+job,5300)
+   }catch(e){info.className='warn';info.textContent=e.message}
+   finally{sending=false;for(const control of controls)control.disabled=false;check()}
+ }
+}
+
+function exportDialog(){
+ folderMessage='';paint();
  let why=canBTW(),png=!!why;
- dialog(exporting?'Export for BarTender':'Label preview',`<div class="preview" id="proof"></div>
+ dialog('Export for BarTender',`<div class="preview" id="proof"></div>
  <div class="row between muted"><span>${sizes(doc.w,doc.h)}</span><span>${doc.w} × ${doc.h} px · 300 dpi</span></div>
  ${errors.length?'<p class="warn" style="margin-top:13px">'+esc(errors.join('\n'))+'</p>':''}
- ${exporting?`<div style="margin-top:15px" class="segment"><button data-act="native" id="native" ${png?'disabled':''}>BarTender (.btw)</button><button data-act="png" id="png">Image (.png)</button></div>
+ <div style="margin-top:15px" class="segment"><button data-act="native" id="native" ${png?'disabled':''}>BarTender (.btw)</button><button data-act="png" id="png">Image (.png)</button></div>
  <div id="export-folder"></div>
- <div id="format" style="margin-top:13px"></div>`:`<div class="foot">${btn('close','Back to editor','', 'edge')}${btn('export','Export','export','main')}</div>`}`,true);
- $('proof').append(printCanvas(false));if(exporting)formatPanel(png)
+ <div id="format" style="margin-top:13px"></div>`,true);
+ formatPanel(png)
 }
 function formatPanel(png){
  const why=canBTW(),off=errors.length||!doc.items.some(o=>!o.hidden);
@@ -2252,50 +2526,46 @@ function formatPanel(png){
  nativePanel(off);
  if(!png){
    const picker=$('template-file');
-   picker.onchange=async()=>{
-    const f=picker.files[0]; if(!f)return;
-    picker.value='';
-    const message=$('template-error');
-    try{
-      const file=await readTemplate(f);
-      if(!picker.isConnected)return;
-      template=file.source;formatPanel(false)
-    }catch(e){
-      if(!picker.isConnected)return;
-      message.hidden=false;message.textContent=e.message
-    }
-   }
+   const remember=$('remember-btw');
+   picker.onchange=()=>{const file=picker.files[0];picker.value='';if(file)selectBase(file,remember?remember.checked:true).catch(failed)};
+   if(remember&&activeFile)remember.onchange=()=>setRemembered(remember.checked).catch(failed)
  }
  showFolder();
  if(png){$('mono').onchange=()=>$('proof').replaceChildren(printCanvas($('mono').checked));$('layersInPNG').onchange=()=>$('privacy').hidden=!$('layersInPNG').checked}
 }
 function nativePanel(off){
- const chosen=template?`<div class="row between"><b style="overflow-wrap:anywhere">${esc(template.name)}</b>${btn('change-template','Change','open','edge')}${btn('forget-template','','close','edge','Remove this template')}</div>`:
- `<p>Select a trusted 3.9″ × 2″ BarTender 11.8 file with simple text boxes. Its printer and page settings will apply to this design. Your text stays in place.</p>`;
+ const checked=activeFile&&activeFile===defaultFile;
+ const reset=template&&template!==stockTemplate;
+ const choice=template?
+   '<div class="row between"><b style="overflow-wrap:anywhere">'+esc(template.name)+'</b>'+btn('change-template','Change','open','edge')+
+   (reset?btn('forget-template',stockTemplate?'Reset':'Remove','','edge','Remove this template'):'')+'</div>':
+   '<p>Choose a 3.9″ × 2″ BarTender 11.8 text label to supply its page and printer settings. Your design stays on screen.</p>';
  return `<div class="stack"><input type="file" id="template-file" accept=".btw" hidden>
-  <p class="note"><b>Editable text · BarTender 11.8</b><br>Each visible text box becomes a separate text object.</p>
-  ${chosen}
-  <p class="warn" id="template-error" role="alert" hidden></p>
-  <p class="muted">This tab keeps the template in memory until you remove it or reload. The exported file retains the template’s metadata and print settings.</p>
-  <p class="muted">Native export is experimental. Check the downloaded copy in Designer’s Print Preview before printing. Use PNG for graphics or other template types.</p></div>
-  <div class="foot">${btn('close','Cancel','','edge')}${template?btn('getbtw','Download .btw','export','main','Download .btw',off?'disabled':''):btn('change-template','Choose .btw template','open','main')}</div>`
+  <p class="note"><b>${esc(exportName(true))}</b><br>BarTender 11.8 · Editable text</p>
+  ${choice}
+  ${!template||activeFile?'<label class="row"><input type="checkbox" id="remember-btw" '+(checked||!template?'checked':'')+'>Use this template by default on this device</label>':''}
+  ${templateNote?'<p class="warn" id="template-error" role="alert">'+esc(templateNote)+'</p>':''}
+  <p class="muted">The .btw copy retains template metadata and printer settings. Check Print Preview in Designer before printing. Native export is experimental.</p></div>
+  <div class="foot">${btn('close','Cancel','','edge')}${template?btn('getbtw','Save .btw','save','main','Save .btw',off?'disabled':''):btn('change-template','Choose .btw template','open','main')}</div>`
 }
 function newDialog(){
  dialog('New label',`<div class="stack">
  <button data-act="blank" class="edge" style="justify-content:start;padding:15px;white-space:normal;text-align:left">${ico('new')} Blank label · ${sizes(doc.w,doc.h)}</button>
  <button data-act="shelf" class="edge" style="justify-content:start;padding:15px;white-space:normal;text-align:left">${ico('text')} Shelf label · Three editable lines</button>
  <button data-act="sample" class="edge" style="justify-content:start;padding:15px;white-space:normal;text-align:left">${ico('barcode')} Parts label · Barcode and QR code</button>
- <p class="muted">A new label replaces this browser’s autosave. Save your current project to keep a separate copy. You can also undo the switch.</p></div>`)
+ <p class="muted">A new label replaces this browser’s autosave. Choose Save project to keep a separate copy. You can also undo the switch.</p></div>`)
 }
-function help(){dialog('Using LabelingSchmidt 1.00',`<div class="stack"><p>Click on the label to type. Double-click a word or drag across text to select it. Drag the move grip or the space around the letters to move a box. Use the handles to resize.</p>
+function help(){dialog('Using LabelingSchmidt 1.01',`<div class="stack"><p>Click on the label to type. Double-click a word or drag across text to select it. Drag the move grip or the space around the letters to move a box. Use the handles to resize.</p>
  <p class="muted">Enter finishes editing. Shift + Enter adds a line. Escape cancels the current edit. The filename follows the top line of visible text. Type a custom name in the header to override it, or clear the name to restore automatic naming.</p>
- <div class="muted">The current label autosaves in this browser. <b>Save</b> downloads a portable project. <b>Open</b> accepts a saved project, a PNG with project data, or a compatible BarTender 11.8 text label.</div>
- <p class="muted">Under <b>Export</b>, use <b>Choose folder</b> for .btw and PNG files. Your browser may ask for access again. Existing files keep their names and new copies get a number. <b>Reset</b> returns to browser downloads. Project files still use the browser download setting.</p>
- <div class="row between"><span>Nudge one printer dot</span><kbd>Arrow keys</kbd></div><div class="row between"><span>Bypass snap while moving</span><kbd>Alt + drag</kbd></div><div class="row between"><span>Pan when zoomed</span><kbd>Space + drag</kbd></div><div class="row between"><span>Duplicate</span><kbd>Ctrl + D</kbd></div><div class="row between"><span>Undo / redo</span><kbd>Ctrl + Z / Y</kbd></div><div class="row between"><span>Save editable project</span><kbd>Ctrl + S</kbd></div>
- <p class="note">For individual text objects, use <b>Export → BarTender → Choose .btw template</b>. Select a trusted 3.9″ × 2″ BarTender 11.8 text label. Opening a compatible .btw also sets the export template for this tab. Check placement in Designer before use. Use PNG for graphics, codes and other label sizes.</p></div><details><summary>Import artwork into BarTender</summary>${guide()}</details>`)}
+ <p><b>Print · Ctrl + P</b> previews your label in black and white. Choose a GX430t ZPL printer in the Windows app or open the system print dialog. Match the paper size and print at 100% with no margins. BarTender is optional.</p>
+ <div class="muted">Your draft autosaves locally. <b>Save .btw</b> creates a BarTender label. <b>Save project</b> keeps a separate editable .label.json file. <b>Open</b> accepts a saved project, a PNG with project data, or a compatible BarTender 11.8 text label.</div>
+ <p class="muted">Under <b>Export</b>, use <b>Choose folder</b> for .btw and PNG files. Your browser may ask for access again. Existing files keep their names and new copies get a number. <b>Reset</b> returns to the Windows Save As dialog or browser downloads.</p>
+ <div class="row between"><span>Nudge one printer dot</span><kbd>Arrow keys</kbd></div><div class="row between"><span>Bypass snap while moving</span><kbd>Alt + drag</kbd></div><div class="row between"><span>Pan when zoomed</span><kbd>Space + drag</kbd></div><div class="row between"><span>Duplicate</span><kbd>Ctrl + D</kbd></div><div class="row between"><span>Undo / redo</span><kbd>Ctrl + Z / Y</kbd></div><div class="row between"><span>Save BarTender file</span><kbd>Ctrl + S</kbd></div><div class="row between"><span>Save editable project</span><kbd>Ctrl + Shift + S</kbd></div>
+ <p class="note">Use <b>Save .btw</b> for editable text. If asked for a template, select a trusted 3.9″ × 2″ BarTender 11.8 text label. A remembered template stays on this device. Opening a .btw uses that file for the current session. Check placement in Designer before use. Use PNG for graphics, codes and other label sizes.</p></div><details><summary>Import artwork into BarTender</summary>${guide()}</details>`)}
 
 
 async function act(a){
+ if(!doc||sending)return;
  if(a.startsWith('add-'))return insert(a.slice(4));
  if(a.startsWith('pick-'))return pick(+a.slice(5));
  if(/^(lock|hide)-/.test(a)){
@@ -2306,13 +2576,16 @@ async function act(a){
  case 'new':newDialog();break;
  case 'blank':case 'sample':case 'shelf':
  modal.close();replaceDesign(a==='sample'?sample():a==='shelf'?shelf():{version:1,name:'Untitled label',w:doc.w,h:doc.h,items:[]});break;
- case 'save':saveProject();break;
+ case 'save':await exportDesign(true);break;
+ case 'project':await saveProject();break;
+ case 'save-as':await exportDesign(!$('mono'),true);break;
  case 'open':$('import').click();break;
- case 'preview':case 'export':preview(a==='export');break;
+ case 'print':await printDialog();break;
+ case 'export':exportDialog();break;
  case 'help':help();break;
  case 'native':case 'png':formatPanel(a==='png');break;
  case 'change-template':$('template-file').click();break;
- case 'forget-template':template=null;formatPanel(false);break;
+ case 'forget-template':await resetBase();break;
  case 'choose-folder':case 'reset-folder':await changeFolder(a==='reset-folder');break;
  case 'getbtw':case 'getpng':await exportDesign(a==='getbtw');break;
  case 'close':modal.close();break;
@@ -2348,10 +2621,27 @@ for(let ev of ['pointerup','pointercancel','blur'])window.addEventListener(ev,re
 pad.addEventListener('scroll',updateRulers);
 pad.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();magnify(zoom*(e.deltaY>0?.9:1/.9))}},{passive:false});
 document.addEventListener('keydown',e=>{
- if(modal.open)return;
+ if(!doc)return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='p'){
+   e.preventDefault();
+   if(!modal.open&&!e.repeat)act('print').catch(failed);
+   return
+ }
+ if(modal.open){
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+     e.preventDefault();
+     if(e.shiftKey){
+       if(!sending&&!e.repeat)act('project').catch(failed);
+       return
+     }
+     const primary=modal.querySelector('[data-act="getbtw"]');
+     if(primary&&!primary.disabled&&!e.repeat)primary.click()
+   }
+   return
+ }
  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
  if(e.isComposing)return;
- if(ctrl&&k==='s'){e.preventDefault();saveProject();return}
+ if(ctrl&&k==='s'){e.preventDefault();if(!e.repeat)act(e.shiftKey?'project':'save').catch(failed);return}
  if(e.target.closest('textarea,input,select')){if(k==='escape')e.target.blur();return}
  if(ctrl){
  if(k==='z'||k==='y'){e.preventDefault();history(k==='z'&&!e.shiftKey)}
@@ -2379,7 +2669,9 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.key===' ')hand=false});
 modal.addEventListener('close',()=>{if(!modal.open){document.body.append($('toast'));modal.innerHTML=''}});
 async function start(){
- doc=shelf();
+ // Enable actions only after the template, draft and output folder agree.
+ await Promise.all([restoreTemplate(),initialFolder]);
+ doc=stockDesign?.items.length?stockDesign:shelf();
  try{let r=localStorage.getItem(saveKey);if(r)doc=await validate(JSON.parse(r))}catch{tip('Could not restore a draft. Open a saved project to resume.')}
  redraw();new ResizeObserver(()=>fit()).observe(pad)
 }

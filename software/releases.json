@@ -9,6 +9,16 @@
         "LabelingSchmidt_1.00_x64.msi": "e20949bfb0afd7f48dde38181e46834438dfa92f6e84f25f4547500d9e913f78",
         "LabelingSchmidt.html": "449d925aedd4244714b28e68c3a8919c3ecaf3e00bfbd5b6ba75228f7ccae27c"
       }
+    },
+    {
+      "version": "1.01",
+      "date": "2026-12-29",
+      "changes": "Print with Ctrl+P. The Windows app can send labels directly to a Zebra GX430t. Ctrl+S saves a .btw copy and Ctrl+Shift+S saves an editable project.",
+      "source": "9e89a6c91d949c2104928c78f99b441489756306ca6b4469cf71655cdcdbd876",
+      "files": {
+        "LabelingSchmidt_1.01_x64.msi": "c947c9eb7ca98cff15d910b86b2c7a05e5138dffd8358a13ec23bacede63cdd3",
+        "LabelingSchmidt.html": "c8bf50d8722c68380c5b778dc55d70269675a3ab044e2dfdbc542db10a02a465"
+      }
     }
   ],
   "SnippingSchmidt": [

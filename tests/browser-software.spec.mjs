@@ -111,3 +111,96 @@ test("LabelingSchmidt remembers an export folder and keeps existing files", asyn
   await exportPng();
   await expect(button("Choose folder")).toBeEnabled();
 });
+
+test("Print sends only the label to the system dialog and keeps the two save shortcuts distinct", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.print = () => {
+      window.printOpened = true;
+    };
+  });
+  await page.goto("/assets/software/labeling-schmidt.html");
+  const line = page.getByRole("textbox", { name: "Label line 1" });
+  await line.fill("BIN-41");
+  await line.press("Control+p");
+  await expect(page.locator("#proof canvas")).toHaveAttribute("width", "1170");
+  await expect(page.locator("#proof canvas")).toHaveAttribute("height", "600");
+  await page.locator("#system-print").click();
+  expect(await page.evaluate(() => window.printOpened)).toBe(true);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("header")).toBeHidden();
+  await expect(page.locator("main")).toBeHidden();
+  await expect(page.locator("#print-sheet")).toBeVisible();
+  expect(
+    await page
+      .locator("#print-sheet")
+      .evaluate((el) => [el.style.width, el.style.height]),
+  ).toEqual(["3.9in", "2in"]);
+  await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+  await page.emulateMedia({ media: "screen" });
+  await expect(page.locator("#print-sheet")).toHaveCount(0);
+  await line.press("Control+s");
+  await expect(
+    page.getByRole("button", { name: "Choose .btw template" }),
+  ).toBeVisible();
+  const [project] = await Promise.all([
+    page.waitForEvent("download"),
+    page.keyboard.press("Control+Shift+s"),
+  ]);
+  expect(project.suggestedFilename()).toBe("BIN-41.label.json");
+  expect(
+    JSON.parse(await readFile(await project.path(), "utf8")).items[0].text,
+  ).toBe("BIN-41");
+});
+
+test("GX430t preview requires a printer choice and uses the padded 300 dpi raster", async ({
+  page,
+}) => {
+  // Intercept the desktop origin in Chromium. No job reaches a real spooler.
+  const file = await readFile("software/LabelingSchmidt.html", "utf8");
+  await page.route("https://labelingschmidt.example/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: file }),
+  );
+  await page.addInitScript(() => {
+    const bridge = new EventTarget();
+    (window.chrome ??= {}).webview = bridge;
+    window.jobs = [];
+    bridge.postMessage = (message) => {
+      const [type, id, op, ...fields] = message.split("\n");
+      if (op === "print") window.jobs.push(fields);
+      const reply =
+        op === "list"
+          ? { status: "listed", printers: ["GX430t A", "GX430t B"] }
+          : { status: "queued", job: 12 };
+      bridge.dispatchEvent(
+        new MessageEvent("message", { data: { type, id, ...reply } }),
+      );
+    };
+  });
+  await page.goto("https://labelingschmidt.example/LabelingSchmidt.html");
+  await expect(page.locator("textarea.ink").first()).toBeVisible();
+  await page.locator("#print").click();
+  const print = page.locator("#send-print");
+  await expect(print).toBeDisabled();
+  await page.locator("#zebra").selectOption("GX430t B");
+  await expect(page.locator("#copies")).toHaveValue("1");
+  await page.locator("#copies").fill("0");
+  await expect(print).toBeDisabled();
+  await page.locator("#copies").fill("2");
+  await print.click();
+  await expect(page.locator("#toast")).toContainText("Queued 2 labels");
+  const jobs = await page.evaluate(() => window.jobs);
+  expect(jobs).toHaveLength(1);
+  const [target, w, h, n, hex] = jobs[0];
+  expect([target, w, h, n]).toEqual(["GX430t%20B", "1170", "600", "2"]);
+  const bytes = Buffer.from(hex, "hex");
+  expect(bytes.length).toBe(147 * 600);
+  expect(bytes.some((b) => b !== 0)).toBe(true);
+  // A partial last byte must not draw on the adjacent six columns.
+  expect(bytes.every((b, i) => i % 147 !== 146 || (b & 63) === 0)).toBe(true);
+  await page.locator("#print").click();
+  await expect(page.locator("#zebra")).toHaveValue("GX430t B");
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => window.jobs.length)).toBe(1);
+});
