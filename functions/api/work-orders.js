@@ -607,6 +607,23 @@ function advance(state, order, op, command, team, now) {
   )
     fail("Receive the outstanding items on the purchase order first.", 409);
   const finish = transition === "complete" && op === order.operations.at(-1);
+  // Older orders may have received a complete PO line for only part of
+  // the job. Check previous outside steps as well before crediting stock.
+  if (transition === "complete") {
+    const steps = finish ? order.operations : [op];
+    for (const step of steps) {
+      if (step.source !== "outside") continue;
+      const line = step === op ? linked : linkedLine(state, order, step);
+      if (
+        line &&
+        (line.quantity !== order.quantity || line.received !== order.quantity)
+      )
+        fail(
+          "The outside operation needs accepted receipts for the full work order quantity. Review the linked purchase order.",
+          409,
+        );
+    }
+  }
   if (finish) {
     const good = quantity(
       command.good === undefined ? order.quantity : command.good,

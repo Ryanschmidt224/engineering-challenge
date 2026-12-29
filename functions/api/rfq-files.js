@@ -28,7 +28,7 @@ export function fileLabel({
 
 // The buyer sends references only. Keep the frozen bytes if the original CAD
 // record has been archived since the previous round, never a live link.
-export async function freezeFiles(env, ownerId, q, refs = []) {
+export async function freezeFiles(env, ownerId, q, refs = [], manifest = null) {
   if (
     !Array.isArray(refs) ||
     refs.length > 20 ||
@@ -41,7 +41,7 @@ export async function freezeFiles(env, ownerId, q, refs = []) {
     ),
   );
   const fresh = refs.filter((f) => !existing.has(f?.fileId));
-  const copies = await selectDrawings(env, ownerId, q.id, fresh);
+  const copies = await selectDrawings(env, ownerId, q.id, fresh, manifest);
   copies.forEach((f) => existing.set(f.fileId, f));
   return refs.map((f) => {
     const record = existing.get(f?.fileId);

@@ -1,3 +1,4 @@
+import { jobDrawings, checkDrawings } from "./supplier-drawings.js";
 import { privateJson } from "./http.js";
 import { taskIdentity } from "./team.js";
 import { workspaceFeatures } from "./workspace-features.js";
@@ -24,8 +25,17 @@ export async function handleRfq(request, env) {
     const features = await workspaceFeatures(db);
     if (!features.purchasing)
       reject(409, "Enable purchasing to manage requests.");
-    if (p.has("catalog"))
-      return json({ catalog: await drawingCatalog(env, identity.ownerId) });
+    if (p.has("catalog")) {
+      const manifest = await jobDrawings(
+        db,
+        identity.ownerId,
+        p.get("workOrder"),
+      );
+      return json({
+        catalog: await drawingCatalog(env, identity.ownerId, manifest),
+        restricted: !!manifest,
+      });
+    }
     if (p.has("operations")) {
       if (!features.production)
         reject(409, "Turn on production management first.");
@@ -141,8 +151,18 @@ export async function handleRfqPortal(request, env) {
           changeRfq(env, identity, state, cmd, { features }, now, revisions),
       );
       ctx = await lookup(db, id, hash);
-    } else if (url.searchParams.has("file"))
+    } else if (url.searchParams.has("file")) {
+      const file = ctx.q.files.find(
+        (f) => f.fileId === url.searchParams.get("file"),
+      );
+      if (file && !file.model && ctx.q.workOrderId)
+        checkDrawings(
+          await jobDrawings(db, ctx.ownerId, ctx.q.workOrderId),
+          [file],
+          ctx.q.revision,
+        );
       return await rfqDownload(env, ctx.q, url.searchParams, ctx.v);
+    }
     return json({ ...supplierView(ctx.q, ctx.v), revision: ctx.revision });
   } catch (error) {
     // Internal ledger failures may contain private identifiers or messages.

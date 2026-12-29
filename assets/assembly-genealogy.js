@@ -25,7 +25,7 @@ function hasLabel(job, term) {
   );
 }
 
-export function traceAssemblies(workOrders, query) {
+export function traceAssemblies(workOrders, query, matchedSerials = new Map()) {
   const jobs = workOrders.filter((job) => job.assembly);
   const term = key(query);
   if (!term) return jobs;
@@ -65,30 +65,61 @@ export function traceAssemblies(workOrders, query) {
       if (row.sourceWorkOrderId) {
         if (!parents.has(row.sourceWorkOrderId))
           parents.set(row.sourceWorkOrderId, []);
-        parents.get(row.sourceWorkOrderId).push(job.id);
+        parents.get(row.sourceWorkOrderId).push({ job, row });
       }
-      hit ||= found([
-        row.lot,
-        row.vendor,
-        row.certificate,
-        row.by,
-        ...(row.serials || []),
-      ]);
+      const labels = row.serials?.filter((value) => found([value]));
+      if (labels?.length) followIssue(job, row, labels);
+      hit ||= found([row.lot, row.vendor, row.certificate, row.by]);
     }
     for (const row of job.assemblyHistory || [])
       hit ||= found([row.kind, row.by, row.note, row.firmware, row.result]);
-    if (hit) pending.push(job.id);
-    // A specific output serial also appears on its consuming issue. Do
-    // not mark parents that used a different serial from this same run.
-    else if (found(trace?.serials || [])) matches.add(job.id);
+
+    if (hit) pending.push({ job });
+    else
+      for (const serial of trace?.serials || []) {
+        if (found([serial])) pending.push({ job, serial });
+      }
+  }
+  // A known serial narrows a recall across multiple assembly levels. Older
+  // batches without explicit pairs keep their conservative whole-job scope.
+  function followIssue(job, row, labels) {
+    if (!job.trace?.pairings) {
+      pending.push({ job });
+      return;
+    }
+    matches.add(job.id);
+    const selected = new Set(labels.map(key));
+    for (const pair of job.trace.pairings) {
+      if (
+        pair.inputs.some(
+          (input) =>
+            input.stockId === row.stockId &&
+            input.serials.some((s) => selected.has(key(s))),
+        )
+      )
+        pending.push({ job, serial: pair.serial });
+    }
   }
   const visited = new Set();
   while (pending.length) {
-    const id = pending.pop();
+    const { job, serial } = pending.pop();
+    const id = job.id;
     if (visited.has(id)) continue;
-    visited.add(id);
+    if (serial) {
+      if (!matchedSerials.has(id)) matchedSerials.set(id, new Set());
+      const labels = matchedSerials.get(id);
+      if (labels.has(serial)) continue;
+      labels.add(serial);
+    } else {
+      visited.add(id);
+      matchedSerials.delete(id);
+    }
     matches.add(id);
-    for (const parent of parents.get(id) || []) pending.push(parent);
+    for (const parent of parents.get(id) || []) {
+      if (!serial) pending.push({ job: parent.job });
+      else if (parent.row.serials?.some((s) => key(s) === key(serial)))
+        followIssue(parent.job, parent.row, [serial]);
+    }
   }
   return jobs.filter((job) => matches.has(job.id));
 }

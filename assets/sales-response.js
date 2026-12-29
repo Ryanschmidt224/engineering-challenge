@@ -102,6 +102,8 @@ export function responses(q, submit, external = false) {
                 dollars(l.totalCents),
                 "Ready " + dateLabel(l.ready),
                 l.group && "Group " + l.group,
+                l.requiresLine &&
+                  "Requires approval of equipment line " + l.requiresLine,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -147,6 +149,21 @@ export function responses(q, submit, external = false) {
     const acceptLines = single ? [1] : picked("accepted").map((l) => l.lineNo);
     const declineLines = picked("declined").map((l) => l.lineNo);
     try {
+      for (const row of lines) {
+        if (
+          row.requiresLine &&
+          acceptLines.includes(row.lineNo) &&
+          !acceptLines.includes(row.requiresLine) &&
+          !lines.some(
+            (l) => l.lineNo === row.requiresLine && l.approval === "accepted",
+          )
+        )
+          throw Error(
+            "Approve equipment line " +
+              row.requiresLine +
+              " before or with its service.",
+          );
+      }
       if (!acceptLines.length && !declineLines.length)
         throw Error("Choose at least one line to approve or decline.");
       if (!reference.value.trim() || (external && !name.value.trim()))

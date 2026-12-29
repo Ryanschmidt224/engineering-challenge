@@ -105,6 +105,16 @@ function selections(q, cmd) {
       );
     groups.set(group, choice);
   }
+  for (const row of lines) {
+    if (!row.requiresLine || decisions.get(row) !== "accepted") continue;
+    const needs = lines[row.requiresLine - 1];
+    if (!needs || (!accepted(needs) && decisions.get(needs) !== "accepted"))
+      fail(
+        "Approve equipment line " +
+          row.requiresLine +
+          " before or with its service.",
+      );
+  }
   return decisions;
 }
 
@@ -194,10 +204,21 @@ function convertLine(state, q, line, review, check, team, now) {
   );
   Object.assign(order, {
     quoteId: q.id,
+    // Later shipping and planning reads need the promised release even
+    // when the quote register is not part of the requested view.
+    ...(!order.serviceOnly &&
+      !order.configuration && {
+        releaseId: line.releaseId || "",
+        partRevision: line.partRevision || "",
+      }),
     quoteNumber: q.number,
     quoteRevision: q.revision,
     ...(q.lines && { quoteLineNo: line.lineNo }),
     ...(order.serviceOnly && { leadDays: line.leadDays }),
+    ...(line.requiresLine && {
+      requiresLine: line.requiresLine,
+      requiresOrderId: q.lines[line.requiresLine - 1].customerOrderId,
+    }),
     priority: line.priority,
     reviewedReady: check.ready,
     reviewedStock: check.fromStock,
@@ -256,7 +277,7 @@ export async function changeSales(
   if (action === "closeSale") return closeSale(state, cmd, by, now);
   const date = today(cmd.date, now);
   const estimate = (lines) =>
-    reviewLines(db, identity, state, lines, date, revisions);
+    reviewLines(db, identity, state, lines, date, revisions, cmd.quoteId);
   const updated = { updatedAt: now, updatedBy: by };
   if (action === "saveQuote" || action === "reviseQuote") {
     const revise = action === "reviseQuote";

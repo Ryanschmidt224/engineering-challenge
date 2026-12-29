@@ -31,6 +31,8 @@ A direct customer order can have an optional unit price. A blank price means unk
 
 ### When a drawing, model or price changes
 
+For a released work order the file picker only offers PDF drawings from that release. A draft PDF cannot replace a released print. When a request was priced before a job existed, the approved drawings must also match the selected job at conversion. To use a different drawing, review the change and issue the correct release before buying.
+
 A saved model never silently replaces an issued file. Before ordering, put the request on hold and issue a revised package. The earlier round remains available in history.
 
 To revise an order before shipment or receipt, open its RFQ and use **Cancel PO and revise**. Contact the supplier directly to stop work. The old PO is cancelled and its active portal displays a stop notice. The replacement request keeps the original item or operation and supplier. Get a fresh bid and both approvals before placing and sharing the linked replacement PO. After any shipment or delivery, resolve the outstanding order with the supplier before arranging further work.
@@ -41,4 +43,20 @@ A vendor can report multiple shipments. Reporting shipment leaves stock unchange
 
 For example, when 12 arrive, accepting 10 and rejecting 2 puts only 10 finished parts into stock. Record the reason for rejection. Two remain due. When the replacements arrive, record and accept those two. A quantity left undecided remains in inspection.
 
-For an outside operation, acceptance credits that step of the work order. Continue the manufacturing route before adding finished stock. A PO can show several open customer orders using the same items. The list shows demand, while actual allocation still follows stock availability and order priority.
+Enter whole pieces for a **pcs** line. Measured stock can use up to four decimal places. If the vendor entered a shipment by mistake, the buyer can open **Vendor portal → Correct a shipment notice**. Choose the latest unreceived notice for the line and enter the shared reason. **Withdraw shipment notice** keeps the original event and records the correction. The vendor can submit the corrected notice. A withdrawal cannot reverse a receipt or inspection.
+
+A manufacturing PO line linked to a work order covers the full lot. Record split deliveries on the same line. For an outside operation, acceptance credits that step of the work order once the entire quantity is accepted. Continue the manufacturing route before adding finished stock. A PO can show several open customer orders using the same items. The list shows demand, while actual allocation still follows stock availability and order priority.
+
+## Planning a delivery
+
+Check the delivery options before quoting a rush fee. **No time saved over Standard** means the complete schedule finishes on the same day or later even though the rush option costs more. Expand the lead time tree to see which step is holding up the order.
+
+When a plan would take material from another customer, review the order reference, the part it loses, its promise and the change in estimated ready date. Keep the current schedule or confirm the change. Cancelling a customer order leaves its work plans in place for review. Cancel or reassign any plan that still claims scarce material.
+
+For training or commissioning, put the equipment first on the quote. On the **Custom work** line, choose **Start service** and select the equipment line. Enter just the time needed for service. A 17-day build plus two days of training gives 19 workdays. Approve the equipment before or with the service. Delivery waits for all the equipment to be ready or shipped, including any required integration test. Keep **Independent** for work that can start immediately.
+
+## Following a serial number
+
+At final inspection, enter a serial per accepted unit when you need individual traceability. For a batch with serialized components, choose which components went into each unit. A single unit without scrap is matched automatically. Leave rejected components out. Search **Traceability** for the camera serial to find the exact head and station. Older builds without recorded pairs and lot-only builds still show batch history.
+
+The quote and order tree show how many units were excluded by revision or a quality hold. A traced build must match the saved release even when its part number is identical. A supplier label cannot stand in for an internally built serial. Opening balances and purchases with no recorded revision still rely on the shop's own verification.

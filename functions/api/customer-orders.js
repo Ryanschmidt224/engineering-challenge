@@ -1,4 +1,11 @@
+import { serviceWait } from "../../assets/service-prerequisite.js";
 import { shipmentTrace } from "./shipment-trace.js";
+import { passedCount } from "../../assets/integration-trace.js";
+import {
+  reviewUnresolved,
+  integrationEvidence,
+  integrationShipment,
+} from "./integration-trace.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
 // A customer/internal order tracks one stock item, configured set or service. The inventory
@@ -182,16 +189,24 @@ function recordIntegration(state, order, command) {
   if (!["pass", "fail"].includes(result)) fail("Choose a test result.");
   const quantity = amount(command.quantity, "pcs");
   const reserved = buildStockTotals(state).allocations.get(order.id) || 0;
-  const accepted = order.integration?.accepted ?? order.fulfilled;
+  const accepted = order.fulfilled + passedCount(state, order);
   if (quantity > reserved - (accepted - order.fulfilled))
     fail("Only reserved sets still awaiting integration can be tested.", 409);
   const note = command.note ? field(command.note, "test note", 500) : "";
+  const evidence = integrationEvidence(state, order, quantity, command);
   const work = (order.integration ??= {
     number: "WO-INT-" + order.sequence,
     accepted,
   });
-  if (result === "pass") work.accepted += quantity;
-  return { kind: "integration", number: work.number, quantity, result, note };
+  work.accepted = accepted + (result === "pass" ? quantity : 0);
+  return {
+    kind: "integration",
+    number: work.number,
+    quantity,
+    result,
+    note,
+    ...evidence,
+  };
 }
 function shipConfiguration(state, order, command, team, now) {
   const quantity = amount(command.quantity, "pcs");
@@ -203,8 +218,7 @@ function shipConfiguration(state, order, command, team, now) {
     );
   if (
     order.configuration.kind === "Assembly" &&
-    quantity >
-      (order.integration?.accepted ?? order.fulfilled) - order.fulfilled
+    quantity > passedCount(state, order)
   )
     fail(
       "Complete integration and pass the test for each assembly before shipping.",
@@ -218,7 +232,7 @@ function shipConfiguration(state, order, command, team, now) {
     new Map(state.items.map((i) => [i.id, i])),
     quantity,
   );
-  const trace = shipmentTrace(state, order, quantity, command);
+  const trace = integrationShipment(state, order, quantity, command);
   const movementIds = [];
   for (const { part, location, quantity: picked } of picks) {
     adjust(
@@ -246,6 +260,8 @@ function fulfill(state, order, command, team, now, open) {
   // Labor is delivered in billable units. No bin, reservation or physical
   // movement belongs in the stock ledger for those deliveries.
   if (order.serviceOnly) {
+    const hold = serviceWait(state, order);
+    if (hold) fail(hold, 409);
     const quantity = amount(command.quantity, order.unit);
     if (units(quantity) > open)
       fail("The quantity exceeds the undelivered balance.", 409);
@@ -330,6 +346,8 @@ export function changeCustomerOrder(state, command, team, now, acceptance) {
     if (units(order.quantity) === units(order.fulfilled))
       order.completedAt = now;
   } else fail("Unknown customer order action.");
+  if (order.integration && (order.cancelledAt || order.completedAt))
+    reviewUnresolved(state, order, by, now);
   const entry = { ...event, by, at: now };
   const receipt = orderReceipt(order);
   if (order.quoteId && ["ship", "deliver"].includes(event.kind)) {

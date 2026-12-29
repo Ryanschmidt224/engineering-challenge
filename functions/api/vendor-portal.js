@@ -1,3 +1,4 @@
+import { releaseDrawings, checkDrawings } from "./supplier-drawings.js";
 import { privateJson } from "./http.js";
 import { workspaceFeatures } from "./workspace-features.js";
 import { accountUser } from "./accounts.js";
@@ -97,7 +98,14 @@ async function route(request, env, admin) {
       const body = await command(request);
       if (
         admin &&
-        ["issue", "reissue", "note", "decide", "private"].includes(body.action)
+        [
+          "issue",
+          "reissue",
+          "note",
+          "decide",
+          "private",
+          "voidShipment",
+        ].includes(body.action)
       ) {
         const directory = await readDirectory(env, ctx.ownerId);
         ctx.actor =
@@ -123,7 +131,12 @@ async function route(request, env, admin) {
     }
     if (url.searchParams.has("catalog")) {
       if (!admin) reject(403, "Catalog unavailable.");
-      return json({ catalog: await drawingCatalog(env, ctx.ownerId) });
+      const signed = await releaseDrawings(
+        env.WORKSHOP_DB,
+        ctx.ownerId,
+        ctx.order.lines,
+      );
+      return json({ catalog: await drawingCatalog(env, ctx.ownerId, signed) });
     }
     if (url.searchParams.has("file")) {
       const fileId = url.searchParams.get("file");
@@ -144,6 +157,12 @@ async function route(request, env, admin) {
           : release?.drawings;
       const drawing = files?.find((file) => file.fileId === fileId);
       if (!drawing) reject(404, "Drawing unavailable.");
+      if (!admin && !drawing.model)
+        checkDrawings(
+          await releaseDrawings(env.WORKSHOP_DB, ctx.ownerId, ctx.order.lines),
+          [drawing],
+          ctx.order.rfqRevision,
+        );
       const response = await downloadDrawing(env, drawing).catch((error) => {
         if (error.status === 404)
           return json({ error: "Drawing unavailable." }, 404);

@@ -274,7 +274,7 @@ export async function progressSnapshot(
 
 async function includeShortage(
   tree,
-  { work, uncovered, prior },
+  { work, uncovered, prior, order },
   stock,
   describe,
 ) {
@@ -319,6 +319,8 @@ async function includeShortage(
     const data = await describe(
       { ...stock, occurrenceId: stock.productionOccurrenceId },
       stock,
+      [],
+      order.releaseId,
     );
     const item = {
       ...data,

@@ -1,3 +1,4 @@
+import { matchesRelease } from "./revision-stock.js";
 // Compare promised dates as local calendar days. A UTC timestamp would
 // mark a job overdue the evening before its due date in the US.
 export function shopDate(date = new Date()) {
@@ -36,7 +37,7 @@ export function orderStockLines(order) {
   if (order.serviceOnly) return [];
   if (!order.configuration) return [order];
   return order.configuration.parts.map(
-    ({ stockId, quantity, unit, sku, name, partRevision }) => {
+    ({ stockId, quantity, unit, sku, name, partRevision, releaseId }) => {
       // System quantities are whole. Multiplying scaled component quantities
       // preserves fractional requirements at the stock ledger's precision.
       const per = Math.round(quantity * 10000);
@@ -52,6 +53,7 @@ export function orderStockLines(order) {
         unit,
         sku,
         partRevision,
+        ...(releaseId && { releaseId }),
         description: name,
         per: quantity,
         quantity: (per * order.quantity) / 10000,
@@ -109,7 +111,7 @@ export function customerCoverage(state, allocations) {
   for (const job of jobs.reverse()) {
     const key = job.stockId + "/" + (job.customerOrderId || "");
     const queue = queues.get(key) || [];
-    queue.push({ id: job.id, remaining: units(job.quantity) });
+    queue.push({ id: job.id, remaining: units(job.quantity), source: job });
     queues.set(key, queue);
   }
   for (const order of sales) {
@@ -122,8 +124,9 @@ export function customerCoverage(state, allocations) {
     // Never silently redirect a job that names a different customer.
     for (const id of [order.id, ""]) {
       const queue = queues.get(order.stockId + "/" + id);
-      while (need > 0 && queue?.length) {
-        const job = queue.at(-1);
+      for (let i = (queue?.length || 0) - 1; i >= 0 && need > 0; i--) {
+        const job = queue[i];
+        if (!matchesRelease(order, job.source)) continue;
         const quantity = Math.min(need, job.remaining);
         const rows = coverage.get(job.id) || [];
         rows.push({
@@ -134,7 +137,7 @@ export function customerCoverage(state, allocations) {
         });
         coverage.set(job.id, rows);
         job.remaining -= quantity;
-        if (!job.remaining) queue.pop();
+        if (!job.remaining) queue.splice(i, 1);
         need -= quantity;
       }
     }
@@ -152,15 +155,19 @@ export function linkedReceipts(state) {
       continue;
     const key = job.customerOrderId + "/" + job.stockId;
     if (!jobs.has(key)) jobs.set(key, []);
-    jobs
-      .get(key)
-      .push({ at: job.completedAt, amount: Math.round(job.good * 10000) });
+    jobs.get(key).push({
+      at: job.completedAt,
+      amount: Math.round(job.good * 10000),
+      source: job,
+    });
   }
   const holds = new Map();
   if (!jobs.size) return holds;
   for (const order of state.customerOrders)
     for (const line of orderStockLines(order)) {
-      const events = jobs.get(order.id + "/" + line.stockId);
+      const events = jobs
+        .get(order.id + "/" + line.stockId)
+        ?.filter((e) => matchesRelease(line, e.source));
       if (!events || line.cancelled || line.quantity <= line.fulfilled)
         continue;
       for (const event of order.history || [])

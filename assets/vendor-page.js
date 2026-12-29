@@ -40,14 +40,16 @@ function shipmentForm(order, portal, save) {
   const quantity = node("input", "", "ui-control"),
     tracking = node("input", "", "ui-control");
   quantity.type = "number";
-  quantity.min = "0.0001";
-  quantity.step = "0.0001";
   quantity.required = true;
   tracking.maxLength = 180;
   tracking.placeholder = "Optional";
   const remaining = node("small");
   const update = () => {
     const current = candidates[select.selectedIndex];
+    quantity.min = quantity.step =
+      current.line.unit.normalize("NFKC").trim().toLowerCase() === "pcs"
+        ? "1"
+        : "0.0001";
     quantity.max = quantity.value = current.remaining;
     remaining.textContent =
       current.remaining + " " + current.line.unit + " remaining";

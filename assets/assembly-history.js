@@ -1,4 +1,5 @@
 import { traceAssemblies } from "./assembly-genealogy.js";
+import { qualityHeld } from "./trace-quality.js";
 import { node } from "./workshop-ui.js";
 import { manufacturingHref } from "./part-links.js";
 import { designLabel } from "./manufacturing/job-design.js";
@@ -52,6 +53,27 @@ function serviceForm(job, context) {
     serial.required = false;
   }
   const result = assemblyInput(panel, "Result", { max: 300 });
+  const check = assemblyInput(panel, "Check result", {
+    options: [
+      ["", "Choose a result"],
+      ["pass", "Pass"],
+      ["fail", "Fail · hold until rechecked"],
+    ],
+  });
+  const warning = node(
+    "div",
+    "A failure blocks shipment and component use. Record a passing check of the same type after rework.",
+    "shop-warning",
+  );
+  panel.append(warning);
+  kind.onchange = () => {
+    const testing = ["test", "inspection"].includes(kind.value);
+    result.parentElement.hidden = result.disabled = testing;
+    check.parentElement.hidden = check.disabled = !testing;
+    warning.hidden = !testing || !job.completedAt;
+    check.value = "";
+  };
+  kind.onchange();
   const firmware = assemblyInput(panel, "Firmware version");
   const note = assemblyInput(form, "History note", { multi: true, max: 2000 });
   note.required = true;
@@ -80,7 +102,7 @@ function serviceForm(job, context) {
         kind: kind.value,
         serial: serial?.value || "",
         note: note.value.trim(),
-        result: result.value.trim(),
+        result: check.disabled ? result.value.trim() : results[check.value],
         firmware: firmware.value.trim(),
       });
       context.notify("History saved for " + job.number + ".");
@@ -148,7 +170,36 @@ function historyPanel(job, context, byId, parents) {
       ),
     );
     if (trace.note) body.append(fact("Notes", trace.note));
+    const held = trace.serials.length
+      ? trace.serials.filter((serial) => qualityHeld(job, serial))
+      : qualityHeld(job)
+        ? [trace.lot]
+        : [];
+    if (held.length)
+      body.append(
+        fact(
+          "Quality hold",
+          node(
+            "strong",
+            held.join(", ") + " · Add a passing recheck after rework.",
+            "shop-warning",
+          ),
+        ),
+      );
     const outbound = [];
+    for (const row of context.state.items.find(
+      (item) => item.id === job.stockId,
+    )?.traceWithdrawals || [])
+      if (row.sourceWorkOrderId === job.id)
+        outbound.push(
+          title(
+            "Stock adjustment",
+            quantity(row.quantity, job.unit),
+            traceLabel(row),
+            row.reason,
+            signed(row),
+          ),
+        );
     for (const order of context.state.customerOrders || [])
       for (const event of order.history || [])
         for (const row of event.tracePicks || [])
@@ -217,6 +268,17 @@ function historyPanel(job, context, byId, parents) {
     components.append(entry);
   }
   body.append(fact("Components", components));
+  for (const pair of job.trace?.pairings || []) {
+    const items = pair.inputs.map(({ stockId, serials }) => {
+      const part = job.assembly.components.find((c) => c.stockId === stockId);
+      return (
+        (part?.partNumber || part?.partName || "Component") +
+        " · " +
+        (serials.join(", ") || "Lot only")
+      );
+    });
+    body.append(fact("Inside " + pair.serial, items.join(" / ")));
+  }
   if (parents?.size) {
     const links = node("div", "", "shop-actions");
     for (const parent of parents) links.append(sourceLink(parent));
@@ -290,7 +352,8 @@ export function drawTraceability(host, context) {
     list,
   );
   function render(selected) {
-    const rows = traceAssemblies(jobs, query.value);
+    const matched = new Map();
+    const rows = traceAssemblies(jobs, query.value, matched);
     const first = byId.get(selected);
     if (first) rows.sort((a, b) => Number(b === first) - Number(a === first));
     count.textContent =
@@ -309,7 +372,13 @@ export function drawTraceability(host, context) {
             : "In progress";
       const summary = node(
         "summary",
-        title(orderLabel(job), status, job.trace && traceLabel(job.trace)),
+        title(
+          orderLabel(job),
+          status,
+          matched.has(job.id)
+            ? "Matched S/N " + [...matched.get(job.id)].join(", ")
+            : job.trace && traceLabel(job.trace),
+        ),
       );
       card.append(summary);
       const expand = () => {

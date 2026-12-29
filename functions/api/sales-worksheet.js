@@ -49,6 +49,15 @@ function worksheetLine(row) {
       selection: selection.map((item) => text(item, "selection", 80, true)),
     };
   } else if (row.kind === "service") {
+    if (row.requiresLine != null) {
+      if (
+        !Number.isInteger(row.requiresLine) ||
+        row.requiresLine < 1 ||
+        row.requiresLine > 29
+      )
+        invalid();
+      line.requiresLine = row.requiresLine;
+    }
     line.description = text(row.description ?? "", "description", 180);
     line.unit = text(row.unit ?? "", "unit", 20);
   } else {

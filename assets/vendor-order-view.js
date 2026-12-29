@@ -240,6 +240,7 @@ const eventKinds = {
   reissue: "New revision",
   note: "Note",
   ship: "Shipment",
+  voidShipment: "Shipment correction",
   confirm: "Confirmation",
   request: "Approval requested",
   decide: "Buyer decision",

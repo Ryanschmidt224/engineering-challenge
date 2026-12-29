@@ -295,6 +295,8 @@ function branch(edge, model, critical) {
     detail.append(
       line(
         item.untracked ? "Inventory untracked" : qty(used) + " from stock",
+        item.incompatible && qty(item.incompatible) + " excluded by revision",
+        item.qualityHeld && qty(item.qualityHeld) + " on quality hold",
         item.backlog && qty(item.backlog) + " earlier demand",
         row.short && qty(row.short) + " short",
         lot &&

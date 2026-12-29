@@ -173,7 +173,13 @@ export async function review(root, q, ctx, open) {
       if (!panel.isConnected) return;
     }
     const today = shopDate();
-    const estimates = forecastLines(open, trees, today);
+    const estimates = forecastLines(
+      open,
+      trees,
+      today,
+      false,
+      ctx.state.customerOrders.filter((o) => o.quoteId === q.id),
+    );
     loading.remove();
     const checks = open.map((l, i) =>
       reviewLine(

@@ -72,6 +72,16 @@ export function customerPaper(q, invoice) {
           "Ready " + dateLabel(l.ready),
         ),
       );
+      if (l.requiresLine)
+        row.append(
+          node(
+            "p",
+            "Service starts when equipment on line " +
+              l.requiresLine +
+              " is ready.",
+            "sale-note",
+          ),
+        );
       if (l.group)
         row.append(node("p", "Approve together · " + l.group, "sale-note"));
       if (

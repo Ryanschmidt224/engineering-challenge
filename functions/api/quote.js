@@ -1,3 +1,8 @@
+import {
+  eligibleStock,
+  matchesRelease,
+  scale,
+} from "../../assets/revision-stock.js";
 import { requireConcreteAssembly } from "./assembly-routing.js";
 // Only the owner can request this projection. A quote is a simulation. It
 // must never run the command path which reserves stock and generates drafts.
@@ -97,7 +102,7 @@ function jobProjection(job, state) {
     operations: operations(job, state.orders, job),
   };
 }
-function supply(state, totals, stock, subject, features, demand) {
+function supply(state, totals, stock, subject, features, demand, expected) {
   if (!stock || !features.inventory)
     return { available: 0, receipts: [], untracked: true };
   const position = inventoryPosition(state, stock, totals);
@@ -123,6 +128,7 @@ function supply(state, totals, stock, subject, features, demand) {
   for (const j of state.workOrders)
     if (
       j.stockId === stock.id &&
+      (!expected || matchesRelease(expected, j)) &&
       active(j) &&
       j.id !== subject?.id &&
       !demand?.work.has(j)
@@ -150,10 +156,21 @@ function supply(state, totals, stock, subject, features, demand) {
     account?.held ?? totals.planAllocations.get(subject?.id)?.get(stock.id);
   // The active plan can use its own allocation but cannot take stock from
   // another plan ahead of it in the queue. A new customer quote can.
+  const pool = (
+    assigned === undefined ? totals.revisionStock : totals.softStock
+  )?.get(stock.id);
+  const eligible = expected ? eligibleStock(pool, expected) / scale : Infinity;
+  const incompatible = Math.max(
+    0,
+    position.available -
+      (expected
+        ? eligibleStock(totals.revisionStock.get(stock.id), expected) / scale
+        : Infinity),
+  );
   const free =
     assigned === undefined
-      ? position.available
-      : position.unallocated + assigned;
+      ? Math.min(position.available, eligible)
+      : Math.min(position.unallocated, eligible) + assigned;
   // Earlier plans also have first claim on inbound stock. Only their
   // uncovered balance is still waiting, as soft holds already reduced free.
   let ahead = 0;
@@ -173,6 +190,8 @@ function supply(state, totals, stock, subject, features, demand) {
     stockId: stock.id,
     onHand: stock.onHand,
     reserved: position.reserved,
+    ...(incompatible > 0 && { incompatible }),
+    ...(position.qualityHeld && { qualityHeld: position.qualityHeld }),
     soft: position.softReserved || 0,
     available: Math.max(0, net),
     backlog: Math.max(0, -net),
@@ -252,7 +271,15 @@ export async function quoteSnapshot(
       name: stock?.name || ref.name,
       unit: stock?.unit || ref.unit || "pcs",
       children: [],
-      ...supply(state, totals, stock, subject, features, demand),
+      ...supply(
+        state,
+        totals,
+        stock,
+        subject,
+        features,
+        demand,
+        requiredRelease ? { releaseId: requiredRelease } : undefined,
+      ),
     };
     if (!main && catalog.has(key)) {
       const prior = catalog.get(key);
@@ -339,6 +366,9 @@ export async function quoteSnapshot(
           await stockChild(
             m.stockId,
             (remaining - (m.reserved || 0)) / main.quantity,
+            m.releaseId ||
+              main.assembly?.components.find((c) => c.stockId === m.stockId)
+                ?.releaseId,
           );
       }
       if (data.operations.length) return data;
@@ -393,9 +423,30 @@ export async function quoteSnapshot(
       design = ref.unmanaged
         ? { item }
         : await productionDesign(db, project, item, revisions, {});
-      if (requiredRelease && design.release?.releaseId !== requiredRelease)
+      // Existing stock may still satisfy the frozen BOM. Never count a
+      // different revision or use its current route to promise a replacement.
+      data.releaseId = requiredRelease || design.release?.releaseId;
+      if (!main && stock && !requiredRelease)
+        Object.assign(
+          data,
+          supply(state, totals, stock, subject, features, demand, data),
+        );
+      if (requiredRelease && design.release?.releaseId !== requiredRelease) {
+        // A spare sold on another quote line can use the latest release.
+        // Its remaining units and future receipts cannot cover this older BOM.
+        data.key = key + "@" + requiredRelease;
+        const pool = totals.revisionStock.get(stock?.id);
+        const proven = pool
+          ? (eligibleStock(pool, data) - pool.outside) / scale
+          : 0;
+        if (data.available > proven) {
+          data.incompatible =
+            (data.incompatible || 0) + data.available - proven;
+          data.available = proven;
+        }
+        data.receipts = data.receipts.filter((r) => r.id);
         reject("Review the saved component revision.");
-      data.releaseId = design.release?.releaseId;
+      }
       const plan =
         design.release?.manufacturing || design.item.fields?.manufacturing;
       data.operations = operations(plan, state.orders);

@@ -1,3 +1,5 @@
+import { shopDate } from "../assets/order-schedule.js";
+import { finishDate } from "../assets/quote-model.js";
 import { expect, test } from "@playwright/test";
 
 const id = () => crypto.randomUUID();
@@ -414,4 +416,197 @@ test("shipping a specific serial removes it from the picker and links the custom
   await expect(build).toContainText(
     "Shipped · SALE-25 · Bench Works · 1 pcs · S/N DR-2",
   );
+});
+
+async function drivePair(api) {
+  const f = await fixture(api);
+  const { workOrderId } = await f.release(f.drive, 2);
+  const job = (await f.read()).workOrders.find((w) => w.id === workOrderId);
+  const step = { workOrderId, opId: job.operations[0].id };
+  await f.post("advanceWorkOrder", {
+    ...step,
+    transition: "issue",
+    inputs: [{ stockId: f.stockId, lot: "QA-PIN" }],
+  });
+  await f.post("advanceWorkOrder", {
+    ...step,
+    transition: "complete",
+    good: 2,
+    trace: { inspection: "pass", serials: ["D-1", "D-2"] },
+  });
+  return { ...f, job };
+}
+
+test("pack-out failure blocks the affected serial until the same test passes", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { post, read, job } = await drivePair({ context, request, baseURL });
+  const { customerOrderId } = await post("recordCustomerOrder", {
+    source: "customer",
+    name: "Sample shop",
+    reference: "QC-55",
+    stockId: job.stockId,
+    quantity: 2,
+  });
+  const check = async (result, note) => {
+    await page.goto("/inventory.html?shop=trace#manufacturing");
+    const card = page.locator(".shop-panel.assembly-trace");
+    await card.getByText("Add history", { exact: true }).click();
+    await card.getByLabel("Event type").selectOption("test");
+    await card.getByLabel("Serial number").selectOption("D-2");
+    await card.getByLabel("Check result").selectOption(result);
+    await card.getByLabel("History note").fill(note);
+    await button(card, "Save history").click();
+    await expect(card).toContainText(note);
+  };
+  const order =
+    "/inventory.html?customerOrder=" + customerOrderId + "#customer-orders";
+  await check("fail", "Trigger intermittent");
+  await page.goto(order);
+  const record = page.locator(".customer-entry").filter({ hasText: "QC-55" });
+  await expect(record.getByLabel("S/N D-1")).toBeChecked();
+  await expect(record.getByLabel("S/N D-2")).toHaveCount(0);
+  await check("pass", "Trigger retested");
+  await page.goto(order);
+  await expect(record.getByLabel("S/N D-2")).toBeChecked();
+  expect((await read()).items.find((i) => i.id === job.stockId).onHand).toBe(2);
+});
+
+test("a count correction retires only the selected serial", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { read, job } = await drivePair({ context, request, baseURL });
+  await page.goto("/inventory.html?stock=" + job.stockId + "#stock");
+  await button(page, "Adjust stock").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Action", { exact: true }).selectOption("Correction");
+  await dialog.getByLabel("Counted quantity").fill("1");
+  await dialog.getByLabel("S/N D-2").check();
+  await dialog.getByLabel("Reason", { exact: true }).fill("Damaged");
+  await button(dialog, "Save adjustment").click();
+  await expect(dialog).toHaveCount(0);
+  const item = (await read()).items.find((i) => i.id === job.stockId);
+  expect(item.traceWithdrawals[0].serials).toEqual(["D-2"]);
+  expect(item.onHand).toBe(1);
+  await button(page, "Adjust stock").click();
+  await dialog.getByLabel("Quantity", { exact: true }).fill("1");
+  await expect(dialog.getByLabel("S/N D-1")).toBeChecked();
+  await expect(dialog.getByLabel("S/N D-2")).toHaveCount(0);
+});
+
+test("a configured shipment offers only the passed drive", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const { post, read, job, call } = await drivePair({
+    context,
+    request,
+    baseURL,
+  });
+
+  const stock = (await read()).items.find((i) => i.id === job.stockId);
+  const path = "/api/project-engine/part-organization";
+  const organization = await call(path);
+  const save = await context.request.put(path, {
+    headers: { origin: baseURL },
+    data: {
+      ...organization,
+      collections: [
+        {
+          id: "motors",
+          name: "Drives",
+          partIds: [stock.partId],
+          description: "",
+        },
+      ],
+    },
+  });
+  expect(save.ok(), await save.text()).toBe(true);
+  const configuration = {
+    name: "Bench system",
+    number: "C010",
+    kind: "Assembly",
+    baseCents: 500000,
+    batch: 2,
+    days: { standard: 3, p1: 1, p2: 2, filler: 5 },
+    blocked: [],
+    presets: [],
+    groups: [
+      {
+        name: "Drive",
+        collectionId: "motors",
+        mode: "required",
+        options: [{ stockId: job.stockId, quantity: 1, deltaCents: 0 }],
+      },
+    ],
+  };
+  const {
+    configurations: [{ id, revision }],
+  } = await post("saveConfiguration", { configuration });
+  const date = shopDate(),
+    valid = finishDate(date, 30);
+  const {
+    quoteId,
+    quotes: [q],
+  } = await post("saveQuote", {
+    date,
+    quote: {
+      customer: "Bench Works",
+      valid,
+      lines: [
+        {
+          kind: "configured",
+          quantity: 2,
+          configuration: { id, revision, selection: [job.stockId] },
+        },
+      ],
+    },
+  });
+  await post("sendQuote", { quoteId, date });
+  await post("acceptQuote", { quoteId, date, reference: "BENCH-2" });
+  const { customerOrderId } = await post("convertQuote", {
+    quoteId,
+    date,
+    lines: [
+      {
+        lineNo: 1,
+        dueDate: valid,
+        reviewedReady: q.lines[0].ready,
+        reviewedStock: q.lines[0].fromStock,
+      },
+    ],
+  });
+  await page.goto(
+    "/inventory.html?customerOrder=" + customerOrderId + "#customer-orders",
+  );
+  const row = page.locator(".customer-entry").filter({ hasText: "BENCH-2" });
+  const test = async (serial, result) => {
+    await row.getByLabel("Test S/N " + serial).check();
+    await row.getByLabel("Test result").selectOption(result);
+    await button(row, "Record result").click();
+  };
+  await test("D-2", "fail");
+  await expect(row).toContainText("Failed");
+  await expect(button(row, "Ship order")).toHaveCount(0);
+  await test("D-1", "pass");
+  await expect(row).toContainText("1 passed and ready to ship");
+  const shipping = row
+    .locator("form")
+    .filter({ has: button(page, "Ship order") });
+  await expect(
+    shipping.getByRole("checkbox", { name: /S\/N D-1/ }),
+  ).toBeChecked();
+  await expect(shipping).not.toContainText("D-2");
+  await button(row, "Ship order").click();
+  await expect(row).toContainText("Shipped 1");
+  const event = (await read()).customerOrders[0].history.at(-1);
+  expect(event.tracePicks[0].serials).toEqual(["D-1"]);
 });

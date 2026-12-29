@@ -1,3 +1,4 @@
+import { rushWarning } from "./expedite-note.js";
 import { guardQuote, quoteRecovery, sellingPrice } from "./sales-draft.js";
 import { matchStock } from "./inventory-client.js";
 import { configurationLine } from "./configuration-line.js";
@@ -115,6 +116,11 @@ function delivery(tree, quote, choose, open, radioName, choices) {
       ),
       node("strong", r.unpriced ? "Pending" : dollars(p.totalCents)),
     );
+    const warning = rushWarning(
+      choices.find((x) => x.priority === "standard")?.result,
+      r,
+    );
+    if (warning) when.append(node("small", warning, "sale-late"));
     rows.append(option);
   }
   const top = result.top;
@@ -421,6 +427,7 @@ export function editor(host, ctx, saved) {
   form.onchange = dirty;
   requested.oninput = update;
   function update() {
+    for (const row of rows) row.syncRequirement?.();
     const active = rows.filter((row) => row.ready());
     const lines = active.map((row) => ({
       ...row.inputs(),
@@ -494,6 +501,11 @@ export function editor(host, ctx, saved) {
   function remove(row) {
     const index = rows.indexOf(row);
     if (index < 0 || rows.length === 1) return;
+    if (rows.some((r) => r.inputs().requiresLine === index + 1)) {
+      statusLine.textContent =
+        "This equipment is required by a service. Change the service start first.";
+      return;
+    }
     rows.splice(index, 1);
     dirty();
     row.card.remove();
@@ -519,6 +531,7 @@ export function editor(host, ctx, saved) {
     const index = rows.indexOf(previous);
     if (index === -1) return;
     const next = makeRow({ kind, quantity: 1 });
+    rows.forEach((r) => r.relink?.(previous, next));
     rows[index] = next;
     previous.card.replaceWith(next.card);
     next.card.open = true;
@@ -542,6 +555,7 @@ export function editor(host, ctx, saved) {
       dirty,
       replace,
       delivery,
+      rows,
       cover,
       setups,
     });
@@ -605,6 +619,7 @@ export function editor(host, ctx, saved) {
 }
 
 function lineEditor({
+  rows,
   replace,
   setups,
   copy,
@@ -714,6 +729,49 @@ function lineEditor({
       required: true,
     },
   );
+  const after = node("select", "", "ui-control");
+  after.setAttribute("aria-label", "Start service");
+  const afterLabel = node("label", "Start service");
+  afterLabel.append(after);
+  let requiredRow = copy.requiresLine ? rows[copy.requiresLine - 1] : undefined;
+  after.oninput = () => {
+    requiredRow = rows[Number(after.value) - 1];
+  };
+  after.onchange = () => {
+    after.oninput();
+    update();
+  };
+  function syncRequirement() {
+    if (!service()) return;
+    const before = rows.slice(0, rows.indexOf(row));
+    const options = [new Option("Independent", "")];
+    // Follow the actual row through remove and undo. Never transfer a
+    // requirement to whatever equipment moved into the old line number.
+    before.forEach((candidate, i) => {
+      if (candidate.kind.value === "service") return;
+      const input = candidate.inputs();
+      const label =
+        items.find((it) => it.id === input.stockId)?.sku ||
+        input.configuration?.number ||
+        "Equipment";
+      options.push(
+        new Option(
+          "After line " + (i + 1) + " is ready · " + label,
+          String(i + 1),
+        ),
+      );
+    });
+    const selected = requiredRow ? String(rows.indexOf(requiredRow) + 1) : "";
+    const stale = requiredRow && !options.some((o) => o.value === selected);
+    if (stale)
+      options.push(new Option("Choose replacement equipment", selected));
+    after.replaceChildren(...options);
+    after.value = selected;
+    afterLabel.hidden = options.length === 1;
+    after.setCustomValidity(
+      stale ? "Choose the required line or select Independent." : "",
+    );
+  }
   const serviceCost = field(
     options,
     "Cost for all units ($)",
@@ -810,6 +868,7 @@ function lineEditor({
             description: description.value.trim(),
             unit: unit.value.trim(),
             leadDays: leadDays.valueAsNumber,
+            ...(requiredRow && { requiresLine: rows.indexOf(requiredRow) + 1 }),
           }
         : {
             stockId: part.value,
@@ -836,7 +895,7 @@ function lineEditor({
     );
     options.replaceChildren(
       ...(service()
-        ? [servicePrice, leadDays, serviceCost]
+        ? [servicePrice, leadDays, serviceCost, after]
         : stock()
           ? [itemPrice]
           : []
@@ -849,7 +908,7 @@ function lineEditor({
         : "";
     quantityStep();
     explanation.textContent = service()
-      ? "Enter the total lead time for this work. Add any parts needed as separate lines."
+      ? "Enter the workdays needed after the selected start. Put any required equipment on an earlier line."
       : stock()
         ? "Adjusting the selling price only affects this line. Rush fees reduce profit at a fixed price."
         : "Price a tracked part from its materials, work and target margin.";
@@ -1072,6 +1131,10 @@ function lineEditor({
       update();
   };
   const row = {
+    syncRequirement,
+    relink(old, next) {
+      if (requiredRow === old) requiredRow = next;
+    },
     card,
     kind,
     inputs,

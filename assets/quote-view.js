@@ -1,3 +1,4 @@
+import { rushWarning } from "./expedite-note.js";
 import { shopDate } from "./order-schedule.js";
 import { forecast, finishDate } from "./quote-model.js";
 import { node } from "./workshop-ui.js";
@@ -132,6 +133,10 @@ export function branch(row, result, today, edge, critical = true) {
         fmt(item.reserved || 0) + " reserved",
         fmt(used) + " from stock",
       );
+    if (item.incompatible)
+      counts.push(fmt(item.incompatible) + " excluded by revision");
+    if (item.qualityHeld)
+      counts.push(fmt(item.qualityHeld) + " on quality hold");
     if (item.soft) counts.push(fmt(item.soft) + " held for plans");
     if (row.otherLines)
       counts.push(fmt(row.otherLines) + " allocated to other quote lines");
@@ -259,7 +264,7 @@ function quote(frame, { tree, impact }, options) {
       return;
     }
     const quantity = qty.valueAsNumber;
-    let result;
+    let result, standard;
     for (const [p, b] of buttons) {
       const prediction = forecast(tree, quantity, p, today);
       b.setAttribute("aria-pressed", String(priority === p));
@@ -267,6 +272,7 @@ function quote(frame, { tree, impact }, options) {
         node("strong", priorityLabels[p]),
         node("span", day(prediction.days)),
       );
+      if (p === "standard") standard = prediction;
       if (priority === p) result = prediction;
     }
     const { days, path, top, fees, unpriced } = result;
@@ -280,6 +286,8 @@ function quote(frame, { tree, impact }, options) {
           ? "Ready today"
           : "Estimated ready " + result.date + " · " + duration(days);
     summary.append(node("strong", timing));
+    const warning = rushWarning(standard, result);
+    if (warning) summary.append(node("strong", warning));
     for (const [due, hard] of [
       [tree.targetDate, false],
       [deadline, true],

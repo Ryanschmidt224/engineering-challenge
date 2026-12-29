@@ -68,6 +68,7 @@ function customerCopy(q) {
       ready,
       priority,
       group,
+      requiresLine,
       approval,
       kind,
     }) => ({
@@ -83,6 +84,7 @@ function customerCopy(q) {
       ready,
       priority,
       group,
+      ...(requiresLine && { requiresLine }),
       approval,
       kind,
     }),

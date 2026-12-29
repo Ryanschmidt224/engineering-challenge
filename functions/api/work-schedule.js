@@ -1,6 +1,7 @@
+import { matchesRelease } from "../../assets/revision-stock.js";
 // Calendar commitments are days in the shop, not instants. Validate the
 // civil date and retain it verbatim to avoid moving midnight across zones.
-import { usesStock } from "../../assets/order-schedule.js";
+import { usesStock, orderStockLines } from "../../assets/order-schedule.js";
 import { priorityLabels } from "../../assets/manufacturing/lead-time.js";
 import {
   closed,
@@ -70,6 +71,14 @@ export function scheduleWork(
       units(sale.quantity) <= units(sale.fulfilled) + units(sale.cancelled)
     )
       fail("Choose an open customer order for this stock item.", 409);
+    const promised = orderStockLines(sale).find(
+      (line) => line.stockId === source,
+    );
+    if (!matchesRelease(promised, job))
+      fail(
+        "This build does not match the revision promised on the customer order.",
+        409,
+      );
     if (!sale.dueDate)
       fail("Set the due date on the customer order first.", 409);
     dueDate = scheduleDate(sale.dueDate, "customer due date");
@@ -128,7 +137,9 @@ export function rescheduleCustomer(state, order, input, now) {
 function materials(state, job) {
   if (job.assembly)
     return job.assembly.components.map(
-      ({ stockId, partName: name, unit, required }) => ({
+      ({ stockId, partName: name, unit, required, releaseId, level }) => ({
+        releaseId,
+        level,
         stockId,
         name,
         unit,
@@ -212,7 +223,9 @@ export function reservePlannedMaterials(state, job, team, now, plan) {
             (old) =>
               old.stockId === row.stockId &&
               old.unit === row.unit &&
-              old.required === row.required,
+              old.required === row.required &&
+              (old.level == null ||
+                (old.level === row.level && old.releaseId === row.releaseId)),
           ),
       ))
   )

@@ -758,6 +758,8 @@ export async function handleInventory(request, env) {
       source,
     });
   } catch (error) {
+    if (error.scheduleWarning)
+      return json({ error: error.message, scheduleWarning: true }, 409);
     if (error.historyUnavailable || [400, 404, 409, 413].includes(error.status))
       return json({ error: error.message }, error.status);
     return json(

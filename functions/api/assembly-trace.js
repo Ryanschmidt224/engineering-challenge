@@ -1,5 +1,9 @@
+import { testedStock } from "../../assets/integration-trace.js";
+import { releasedStock } from "../../assets/revision-stock.js";
+import { capturePairings } from "./serial-pairing.js";
 import { traceIssues as issues } from "../../assets/shipment-trace.js";
 import { units } from "../../assets/work-order-stock.js";
+import { qualityHeld } from "../../assets/trace-quality.js";
 // Build evidence lives on the work order so its stock movements, completion,
 // trace and command receipt are admitted together by the inventory ledger.
 function fail(message, status = 400) {
@@ -97,6 +101,18 @@ export function recordIssue(state, job, line, command) {
         "The selected build does not match the required component revision.",
         409,
       );
+    // Match against the original spelling, even if a scanner normalized the serial.
+    if (
+      source.trace.serials.length
+        ? source.trace.serials.some(
+            (serial) => keys.has(key(serial)) && qualityHeld(source, serial),
+          )
+        : qualityHeld(source)
+    )
+      fail(
+        "This component is on quality hold. Record a passing recheck before issue.",
+        409,
+      );
     lot = source.trace.lot;
   } else if (hasBuild && !vendor && !certificate)
     fail(
@@ -104,6 +120,21 @@ export function recordIssue(state, job, line, command) {
       409,
     );
   let total = units(command.quantity);
+  // A passed system physically contains its selected components. A
+  // different job cannot consume them just because another unit is free.
+  for (const row of testedStock(state, stockId)) {
+    if (overlaps(row.serials, keys))
+      fail("This serial is already in a tested assembly.", 409);
+    if ((source?.id || "") === row.sourceWorkOrderId)
+      total += units(row.quantity);
+  }
+  // A typed supplier label is not a receipt. The available outside
+  // balance excludes every unspent in-house unit, including other revisions.
+  if (!source && hasBuild && total > releasedStock(state).get(stockId).outside)
+    fail(
+      "There is not enough opening or outside stock for this component lot. Check the actual receipt.",
+      409,
+    );
   for (const row of issues(state, stockId)) {
     if (overlaps(row.serials, keys)) conflict();
     if (source && row.sourceWorkOrderId === source.id)
@@ -171,6 +202,7 @@ export function finishAssembly(state, job, input, good, team, now) {
       );
   }
   job.trace = {
+    ...capturePairings(job, serials, input.pairings),
     lot,
     serials,
     inspection,
@@ -206,12 +238,18 @@ export function recordAssemblyEvent(state, command, team, now) {
   const match =
     serial && job.trace?.serials.find((value) => key(value) === key(serial));
   if (serial && !match) fail("Choose a serial number from this assembly.", 409);
+  const result = text(command.result, "the result", 300);
+  const check = kind === "test" || kind === "inspection";
+  const disposition = result.toLowerCase();
+  if (check && !["pass", "fail"].includes(disposition))
+    fail("Choose Pass or Fail for this check.");
   (job.assemblyHistory ??= []).push({
     kind,
     note,
     serial: match,
     firmware: text(command.firmware, "the firmware version"),
-    result: text(command.result, "the result", 300),
+    result,
+    ...(check && { disposition, beforeAcceptance: !job.completedAt }),
     at: now,
     by: team.actorName,
   });

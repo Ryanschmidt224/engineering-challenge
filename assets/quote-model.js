@@ -26,7 +26,7 @@ export function finishDate(start, days) {
   return d.toISOString().slice(0, 10);
 }
 
-function dueIn(today, date) {
+export function dueIn(today, date) {
   if (!date || date < today) return null;
   const end = new Date(date + "T00:00:00Z");
   // Weekend receipts become usable at the next opening.

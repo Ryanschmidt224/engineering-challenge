@@ -504,3 +504,104 @@ test("a parent release requires a choice at each position and freezes both choic
     ],
   );
 });
+
+test("a released sale cannot promise earlier serials, including orders converted before release fields existed", async (t) => {
+  const { f, ctx, small, short, track, byItem, personId, common } =
+    await shop(t);
+  const material = await track(short, 3);
+  const stockId = await track(small, 0);
+  const path = "/items/" + small.itemId;
+  const change = async (note) => {
+    const { releaseId } = ok(
+      await ctx.call(path + "/releases", "POST", {
+        ...release(small),
+        whatChanged: note,
+      }),
+    );
+    ok(
+      await ctx.call(path + "/approvals", "POST", {
+        releaseId,
+        opId: common.id,
+        status: "unchanged",
+        participantId: personId,
+      }),
+    );
+    return releaseId;
+  };
+  const A = await change("First design");
+  const first = await f.write({
+    action: "releaseWorkOrder",
+    partId: byItem(small).partId,
+    projectRevision: ctx.revision(),
+    quantity: 1,
+  });
+  const job = first.workOrders.find((w) => w.id === first.workOrderId);
+  assert.equal(job.releaseId, A);
+  const refs = { workOrderId: job.id, opId: job.operations[0].id };
+  await f.write({ action: "editWorkOrder", ...refs, assigneeId: personId });
+  await f.write({
+    action: "advanceWorkOrder",
+    ...refs,
+    transition: "issue",
+    inputs: [{ stockId: material, lot: "ROD-1" }],
+  });
+  await f.write({
+    action: "advanceWorkOrder",
+    ...refs,
+    transition: "complete",
+    good: 1,
+    trace: { serials: ["UNIT-A"], inspection: "pass" },
+  });
+  const B = await change("Revised travel");
+  const { tree } = await f.api(
+    null,
+    200,
+    undefined,
+    "?view=quote&stock=" + stockId,
+  );
+  assert.deepEqual([tree.onHand, tree.available, tree.incompatible], [1, 0, 1]);
+  const {
+    quoteId,
+    quotes: [
+      {
+        lines: [line],
+      },
+    ],
+  } = await f.draft({ lines: [{ kind: "stock", stockId, quantity: 1 }] });
+  assert.equal(line.releaseId, B);
+  assert.deepEqual([line.fromStock, line.days], [0, 1]);
+  await f.approve(quoteId);
+  const {
+    customerOrderId,
+    customerOrders: [sale],
+  } = await f.write({
+    action: "convertQuote",
+    quoteId,
+    lines: [
+      {
+        lineNo: 1,
+        reviewedReady: line.ready,
+        reviewedStock: 0,
+        dueDate: line.ready,
+      },
+    ],
+  });
+  assert.equal(sale.releaseId, B);
+  // Emulate a saved open order from before the sales line was copied.
+  // Both the lightweight and full ledger must still consult the signed quote.
+  f.db.sqlite
+    .prepare(
+      "UPDATE inventory_routes SET payload=json_remove(payload,'$.releaseId','$.partRevision') WHERE owner_id=? AND id=?",
+    )
+    .run(f.ownerId, customerOrderId);
+  const brief = await f.api(null, 200, undefined, "?view=stock");
+  assert.equal(brief.items.find((i) => i.id === stockId).reserved, 0);
+  const full = await f.api();
+  assert.equal(full.customerOrders[0].releaseId, B);
+  await f.write(
+    { action: "fulfillCustomerOrder", customerOrderId, quantity: 1 },
+    409,
+  );
+  assert.equal(f.read().invoices.length, 0);
+  assert.equal(f.read().items.find((i) => i.id === stockId).onHand, 1);
+});

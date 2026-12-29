@@ -1,5 +1,5 @@
 import { salesTree } from "./configured-sale.js";
-import { finishDate, forecast } from "./quote-model.js";
+import { finishDate, forecast, dueIn } from "./quote-model.js";
 import { priceQuote } from "./sales-model.js";
 import { replenishmentQuantity, units, scale } from "./work-order-stock.js";
 
@@ -77,10 +77,10 @@ export function automaticBatches(estimates, stock) {
   return batches;
 }
 
-function serviceEstimate(line, date) {
+function serviceEstimate(line, date, wait = 0) {
   const days =
-    Number.isInteger(line.leadDays) && line.leadDays >= 0
-      ? line.leadDays
+    Number.isInteger(line.leadDays) && line.leadDays >= 0 && wait !== null
+      ? wait + line.leadDays
       : null;
   // Standalone work has no bin, so "ready now" must be explicit. Missing
   // time stays unconfirmed just like a missing operation on a physical part.
@@ -94,7 +94,13 @@ function serviceEstimate(line, date) {
   return { result, price: priceQuote(line, 0), choices: [] };
 }
 
-export function forecastLines(lines, trees, date, compare = false) {
+export function forecastLines(
+  lines,
+  trees,
+  date,
+  compare = false,
+  confirmed = [],
+) {
   const balances = new Map();
   // Customer orders reserve finished stock before production can claim it
   // for a BOM. If a customer buys a kit and a spare part in that kit, protect
@@ -115,8 +121,33 @@ export function forecastLines(lines, trees, date, compare = false) {
     });
     return { tree, holds };
   });
+  const dates = new Map();
   return lines.map((line, i) => {
-    if (line.kind === "service") return serviceEstimate(line, date);
+    if (line.kind === "service") {
+      if (!line.requiresLine) return serviceEstimate(line, date);
+      // Selection can be sparse. Line 3 still follows line 2 if the buyer
+      // declined line 1. A previously confirmed order keeps its own promise.
+      let wait = dates.get(line.requiresLine);
+      if (wait === undefined) {
+        const prior = confirmed.find(
+          (o) =>
+            o.quoteLineNo === line.requiresLine &&
+            !o.serviceOnly &&
+            !o.cancelled,
+        );
+        if (!prior)
+          throw Error(
+            "Select the equipment on line " +
+              line.requiresLine +
+              " before approving this service.",
+          );
+        wait =
+          prior.fulfilled === prior.quantity || prior.dueDate <= date
+            ? 0
+            : dueIn(date, prior.dueDate);
+      }
+      return serviceEstimate(line, date, wait);
+    }
     const { tree, holds } = claims[i];
     for (const { key, reserved } of holds) {
       const balance = balances.get(key);
@@ -134,6 +165,7 @@ export function forecastLines(lines, trees, date, compare = false) {
     const selected =
       choices.find((o) => o.priority === line.priority) ??
       option(line.priority);
+    dates.set(line.lineNo ?? i + 1, selected.result.days);
     for (const row of selected.result.list)
       carryForward(balances, row, line.lineNo ?? i + 1);
     return { ...selected, choices, tree };

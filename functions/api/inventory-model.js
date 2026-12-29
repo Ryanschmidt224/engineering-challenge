@@ -7,6 +7,7 @@ import {
 import { usesStock } from "../../assets/order-schedule.js";
 import { inventoryPosition } from "../../assets/work-order-stock.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
+import { shipmentTrace } from "./shipment-trace.js";
 
 const SCALE = 10000;
 const LIMIT = 1000000000;
@@ -381,9 +382,39 @@ export function adjust(state, command, team, now, reservedIssue = false) {
         409,
       );
   }
-  state.movements.push(
-    movement(item, command.delta, balance, reason, now, actor(team)),
+  const entry = movement(
+    item,
+    command.delta,
+    balance,
+    reason,
+    now,
+    actor(team),
   );
+  if (change < 0 && !reservedIssue) {
+    // Workflow reads omit the movement journal. Keep retired labels alongside
+    // the item so a later opening balance cannot resurrect a scrapped serial.
+    // Customer shipments and component issues already retain their own picks.
+    const { tracePicks } = shipmentTrace(
+      state,
+      { stockId: item.id },
+      -command.delta,
+      command,
+      "adjust",
+    );
+    if (tracePicks) {
+      entry.tracePicks = tracePicks;
+      for (const row of tracePicks)
+        if (row.sourceWorkOrderId)
+          (item.traceWithdrawals ??= []).push({
+            ...row,
+            movementId: entry.id,
+            by: entry.by,
+            at: now,
+            reason,
+          });
+    }
+  }
+  state.movements.push(entry);
   item.onHand = balance;
   return { itemId: item.id };
 }

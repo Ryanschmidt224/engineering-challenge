@@ -108,7 +108,7 @@ function checklist(name, choices, selected, match, labelFor, describe) {
   tally();
   return stack(choices.length > 6 ? search.box : null, count, list);
 }
-function sourceFields(state, params, r) {
+function sourceFields(state, params, r, changed) {
   const chosen = r || Object.fromEntries(params);
   const scope = picker(
     "Quote for",
@@ -162,6 +162,7 @@ function sourceFields(state, params, r) {
   function change(reset = false) {
     const op = scope.control.value === "operation";
     const source = selected();
+    changed();
     stockField.box.hidden = op;
     stockField.control.required = !op;
     opField.box.hidden = !op;
@@ -241,6 +242,10 @@ function sourceFields(state, params, r) {
   refresh();
   return {
     area,
+    workOrderId: () =>
+      scope.control.value === "operation"
+        ? selected()?.workOrderId || (!choices && chosen.workOrderId) || ""
+        : "",
     revision,
     read() {
       const source = selected();
@@ -279,7 +284,13 @@ export function internalCheck(request) {
 export function editor(context, host, cancel) {
   const { r, state } = context;
   const reissue = r && r.stage !== "draft";
-  const source = sourceFields(state, new URLSearchParams(location.search), r);
+  let refreshFiles;
+  const source = sourceFields(
+    state,
+    new URLSearchParams(location.search),
+    r,
+    () => refreshFiles?.(),
+  );
   const due = input("Reply by", r?.due, { type: "date" }),
     instructions = input("Instructions for vendors", r?.instructions, {
       rows: 4,
@@ -351,10 +362,34 @@ export function editor(context, host, cancel) {
   filesBlock.addEventListener("change", (e) => {
     if (e.target.type === "checkbox") check.checked = false;
   });
+  let requested,
+    loading = 0;
+  refreshFiles = () => {
+    if (source.workOrderId() !== requested) void loadFiles();
+  };
   async function loadFiles() {
     filesBlock.replaceChildren(sub("Loading saved drawings and models…"));
+    // An earlier catalog request may finish after the buyer picked a
+    // different job. Never repopulate its list with the previous PDFs.
+    const request = ++loading;
+    requested = source.workOrderId();
     try {
-      catalog = await catalogFiles();
+      const response = await requestResult(
+        "/api/rfq?catalog=1" +
+          (requested ? "&workOrder=" + encodeURIComponent(requested) : ""),
+        { cache: "no-store" },
+      );
+      if (request !== loading) return;
+      catalog = response.catalog;
+      let removed = false;
+      if (response.restricted)
+        for (const [key, file] of chosen) {
+          if (!file.model && !catalog.some((f) => fileKey(f) === key)) {
+            chosen.delete(key);
+            check.checked = false;
+            removed = true;
+          }
+        }
       const available = new Map([
         ...chosen,
         ...catalog.map((f) => [fileKey(f), f]),
@@ -380,7 +415,18 @@ export function editor(context, host, cancel) {
             )
           : sub("No saved files available."),
       );
+      if (response.restricted)
+        filesBlock.prepend(
+          removed
+            ? warn(
+                "Removed PDFs outside this job’s release. Review the selected drawings.",
+              )
+            : sub(
+                "Only PDF drawings from the work order’s released revision are listed.",
+              ),
+        );
     } catch (e) {
+      if (request !== loading) return;
       filesBlock.replaceChildren(
         warn(e.message),
         btn("Reload files", loadFiles),

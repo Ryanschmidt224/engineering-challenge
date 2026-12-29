@@ -168,7 +168,9 @@ function completeProduction(task, save) {
   );
   good.required = true;
   if (task.unit.toLowerCase() === "pcs") good.step = "1";
-  const trace = task.assembly && assemblyFields(body);
+  const trace =
+    task.assembly &&
+    assemblyFields(body, () => task.serialComponents || [], task.orderQuantity);
   return purchaseForm({
     title: "Complete " + task.workOrderNumber + "?",
     submitLabel: "Complete",
