@@ -1,3 +1,4 @@
+import { serialComponents } from "../../assets/serial-pairing.js";
 import { isPartsOwner } from "./part-migration-store.js";
 import { privateJson as json } from "./http.js";
 import { materialReadiness } from "../../assets/work-order-stock.js";
@@ -288,7 +289,13 @@ export async function listTasks(db, identity, inventory) {
             ...(showSetup &&
               !problem && { setup: taskSetup(op, order.templates || []) }),
             ...(materials.length && { materials }),
-            ...(order.assembly && { assembly: true }),
+            ...(order.assembly && {
+              assembly: true,
+              ...(i === ops.length - 1 &&
+                action === "complete" && {
+                  serialComponents: serialComponents(order),
+                }),
+            }),
             workOrderId: order.id,
             workOrderNumber: order.number,
             ...(order.releaseId

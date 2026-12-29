@@ -126,6 +126,7 @@ async function request(query, body) {
       ),
       {
         status: response.status,
+        scheduleWarning: data?.scheduleWarning === true,
         uncertain: !!body && (response.status >= 500 || response.ok),
       },
     );
@@ -168,7 +169,29 @@ export async function changeInventory(state, command) {
     operationId: pending.get(key),
   };
   try {
-    const data = await request("", body);
+    const check =
+      command.action === "releaseWorkOrder" ||
+      command.action === "editCustomerOrder" ||
+      (command.action === "editWorkOrder" && command.schedule);
+    let data;
+    try {
+      data = await request(
+        "",
+        check ? { ...body, reviewSchedule: true } : body,
+      );
+    } catch (error) {
+      if (!check || !error.scheduleWarning) throw error;
+      const proceed = await window.BSConfirmation.open({
+        title: "This change takes material from another order",
+        message: error.message,
+        confirmLabel: "Apply schedule change",
+      });
+      if (!proceed)
+        throw Object.assign(Error("Schedule unchanged."), { status: 400 });
+      // Keep the original inventory revision. A concurrent allocation
+      // requires a new review, even after this warning was accepted.
+      data = await request("", body);
+    }
     pending.delete(key);
     return data;
   } catch (error) {

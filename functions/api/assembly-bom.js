@@ -1,3 +1,5 @@
+import { eligibleStock } from "../../assets/revision-stock.js";
+import { buildStockTotals, units } from "../../assets/work-order-stock.js";
 // Reserve only direct physical children. A stocked subassembly is one input
 // with its own build history. Its internals were issued on its own job.
 import { revisionLetter } from "../../assets/project-presentation.js";
@@ -206,10 +208,23 @@ export async function assemblyForRelease(
 // The inventory transaction discards the entire candidate if any component
 // is short. Repeat the availability checks on every replenishment lot.
 export function reserveAssembly(state, order, team, now) {
+  const { revisionStock } = buildStockTotals(state);
   for (const component of order.assembly.components) {
     const { stockId, required } = component;
     const item = state.items.find((row) => row.id === stockId);
     const bin = materialBin(state, item, required);
+    if (eligibleStock(revisionStock.get(stockId), component) < units(required))
+      fail(
+        "Waiting for " +
+          required +
+          " " +
+          item.unit +
+          " of " +
+          item.name +
+          " at the required component revision " +
+          component.revision +
+          ".",
+      );
     changeMaterials(
       state,
       { kind: "reserve", workOrderId: order.id, stockId, quantity: required },

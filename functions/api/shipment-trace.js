@@ -12,7 +12,7 @@ function conflict() {
 
 // Never store client-supplied work order labels or counts as evidence.
 // Resolve each selection against the same stock snapshot as the deduction.
-export function shipmentTrace(state, order, quantity, command) {
+export function shipmentTrace(state, order, quantity, command, mode = "ship") {
   const input = command.tracePicks;
   if (input !== undefined && !Array.isArray(input)) conflict();
   const pending = new Set(input);
@@ -21,6 +21,7 @@ export function shipmentTrace(state, order, quantity, command) {
     state,
     order,
     quantity,
+    mode,
   )) {
     let remaining = units(required);
     for (const source of sources) {

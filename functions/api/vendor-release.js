@@ -1,3 +1,4 @@
+import { releaseDrawings, checkDrawings } from "./supplier-drawings.js";
 import { sha256 } from "./project-command.js";
 import { selectDrawings } from "./vendor-files.js";
 import { reject } from "./vendor-store.js";
@@ -21,6 +22,7 @@ const ownerActions = [
   "renew",
   "revoke",
   "private",
+  "voidShipment",
   "reissue",
   "decide",
   "note",
@@ -93,6 +95,11 @@ function recordShipment(body, order, portal, at) {
     quantity > remainingToShip(order, portal, line)
   )
     reject(400, "Choose a positive quantity up to the remaining amount.");
+  if (
+    order.lines[line].unit.normalize("NFKC").trim().toLowerCase() === "pcs" &&
+    !Number.isInteger(quantity)
+  )
+    reject(400, "Use whole pieces on this order.");
   const tracking = value(body.tracking, "shipment tracking", 180);
   const item = order.lines[line];
   const dispatched =
@@ -113,6 +120,51 @@ function recordShipment(body, order, portal, at) {
     item.sku || item.description,
     quantity + " " + item.unit + " shipped",
     tracking,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// Only the buyer may withdraw a mistaken notice. Retain the original
+// dispatch and its correction separately from the active shipment count.
+// Undo in reverse order per line because dispatched is a running balance.
+function voidableShipments(order, shipments = []) {
+  // Index once per line, even for vendors that send many split deliveries.
+  const latest = new Map();
+  shipments.forEach(({ line }, i) => latest.set(line, i));
+  return [...latest.values()].filter((index) => {
+    const row = shipments[index],
+      line = order.lines[row.line];
+    const arrived =
+      (line.received || 0) +
+      (line.pendingInspection || 0) +
+      (line.rejected || 0);
+    return (
+      Math.round((row.dispatched - row.quantity) * 10000) >=
+      Math.round(arrived * 10000)
+    );
+  });
+}
+function voidShipment(body, order, portal, actor, at) {
+  const { index } = body;
+  if (
+    !Number.isInteger(index) ||
+    index < 0 ||
+    !voidableShipments(order, portal.shipments).includes(index)
+  )
+    reject(
+      409,
+      "Only the last unreceived shipment on a line can be withdrawn.",
+    );
+  const reason = message(body);
+  const [original] = portal.shipments.splice(index, 1);
+  (portal.voidedShipments ??= []).push({ original, reason, actor, at });
+  return [
+    "Shipment notice withdrawn",
+    "line " + (original.line + 1),
+    original.quantity + " " + order.lines[original.line].unit,
+    original.tracking,
+    reason,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -156,9 +208,11 @@ async function release(env, ctx, body, now) {
       instructions !== (order.rfqInstructions || "").trim())
   )
     reject(409, "Issue the approved RFQ package before changing a revision.");
+  const signed = await releaseDrawings(env.WORKSHOP_DB, ownerId, order.lines);
   const drawings = fromQuote
     ? order.rfqFiles || []
-    : await selectDrawings(env, ownerId, order.id, body.drawings);
+    : await selectDrawings(env, ownerId, order.id, body.drawings, signed);
+  checkDrawings(signed, drawings, fromQuote ? order.rfqRevision : undefined);
   Object.assign(portal, {
     label,
     instructions,
@@ -244,6 +298,9 @@ export async function changeRelease(env, ctx, body, now) {
       );
       break;
     }
+    case "voidShipment":
+      event(voidShipment(body, order, p, actor, now));
+      break;
     case "ship":
       event(recordShipment(body, order, p, now));
       break;
@@ -382,6 +439,7 @@ export function publicOrder(ctx) {
       contact,
       email,
       privateNotes,
+      voidable: voidableShipments(ctx.order, ctx.portal.shipments),
       releases: releases.map(display),
       invitationId: ctx.portal.invitationId,
       active: ctx.active,

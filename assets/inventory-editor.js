@@ -1,5 +1,6 @@
 import { usesStock } from "./order-schedule.js";
 import { node } from "./workshop-ui.js";
+import { shipmentPicker } from "./shipment-picker.js";
 import {
   stockLocations,
   locationQuantity,
@@ -502,7 +503,9 @@ export function adjustEditor(ctx, item) {
     preview = node("p", "", "stock-preview"),
     hint = node("p", "", "muted");
   preview.setAttribute("role", "status");
-  content.append(preview, hint);
+  const traceHost = node("div");
+  let selectedTrace;
+  content.append(preview, hint, traceHost);
   const selected = () => (add.selected ? other.value.trim() : bin.value);
   const here = () => locationQuantity(item, selected());
   const delta = () => {
@@ -524,6 +527,18 @@ export function adjustEditor(ctx, item) {
         ? Math.min(here(), item.available ?? item.onHand)
         : 1e9;
     const next = balance();
+    traceHost.replaceChildren();
+    selectedTrace =
+      Number.isFinite(next) && next >= 0 && delta() < 0
+        ? shipmentPicker(
+            traceHost,
+            ctx.state,
+            { stockId: item.id },
+            -delta(),
+            "adjust",
+          )
+        : null;
+    traceHost.hidden = !traceHost.childElementCount;
     preview.textContent =
       Number.isFinite(next) && next >= 0 && here() + delta() >= 0
         ? "New balance · " +
@@ -576,6 +591,7 @@ export function adjustEditor(ctx, item) {
     const state = await ctx.save({
       action: "adjust",
       itemId: item.id,
+      ...selectedTrace?.(),
       location: selected(),
       delta: delta(),
       reason: action.value + " · " + reason.value.trim(),

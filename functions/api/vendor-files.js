@@ -87,7 +87,7 @@ function validFile(
     return false;
   }
 }
-async function available(env, ownerId, selection = null) {
+async function available(env, ownerId, selection = null, manifest = null) {
   const db = env.WORKSHOP_DB;
   const byFile = new Map();
   if (!ownerId || !(await projectEngineSchemaReady(db))) return byFile;
@@ -107,6 +107,7 @@ async function available(env, ownerId, selection = null) {
       }),
     };
     const id = projectId + "/" + fileId;
+    if (manifest && !file.model) continue;
     if (byFile.has(id) || !validFile(file, row.content_type)) continue;
     // Only admit bytes in the same project-owned namespaces as its lifecycle.
     if (
@@ -124,11 +125,24 @@ async function available(env, ownerId, selection = null) {
       .join(" / ");
     byFile.set(id, { file, source, createdAt: row.createdAt, key: row.r2_key });
   }
+  if (manifest) {
+    for (const [id, row] of manifest) {
+      if (!row.key || !validFile(row.file, "application/pdf")) continue;
+      if (
+        !projectDeletionPrefixes(row.file.projectId).some(
+          (prefix) =>
+            prefix.startsWith("project-engine/") && row.key.startsWith(prefix),
+        )
+      )
+        continue;
+      byFile.set(id, row);
+    }
+  }
   return byFile;
 }
 
-export async function drawingCatalog(env, ownerId) {
-  const files = await available(env, ownerId);
+export async function drawingCatalog(env, ownerId, manifest = null) {
+  const files = await available(env, ownerId, null, manifest);
   return Array.from(
     files.values(),
     ({
@@ -167,7 +181,13 @@ async function verifiedAttachment(bucket, key, file) {
   return { bytes, etag: object.etag };
 }
 
-export async function selectDrawings(env, ownerId, orderId, drawings = []) {
+export async function selectDrawings(
+  env,
+  ownerId,
+  orderId,
+  drawings = [],
+  manifest = null,
+) {
   if (!Array.isArray(drawings) || drawings.length > 20)
     fail(400, "Choose up to 20 saved files.");
   if (!drawings.length) return [];
@@ -183,10 +203,15 @@ export async function selectDrawings(env, ownerId, orderId, drawings = []) {
     seen.add(entry.fileId);
     return { projectId: entry.projectId, fileId: entry.fileId };
   });
-  const sources = await available(env, ownerId, selection);
+  const sources = await available(env, ownerId, selection, manifest);
   const scope = await sha256(JSON.stringify([ownerId, orderId]));
   const chosen = selection.map(({ projectId, fileId }) => {
     const row = sources.get(projectId + "/" + fileId);
+    if (!row && manifest)
+      fail(
+        409,
+        "Choose only PDF drawings from this work order’s released revision.",
+      );
     if (!row) missing();
     const key = [
       "vendor-orders",

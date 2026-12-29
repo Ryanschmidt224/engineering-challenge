@@ -1,3 +1,4 @@
+import { reviewDisplacement } from "./schedule-impact.js";
 import { guardShipment } from "./rfq-revision.js";
 // Every item, purchase order and stock movement belongs to one owner.
 // One D1 batch admits a revision and all its rows or none. The command
@@ -152,9 +153,17 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
       ? [
           statement(
             db,
-            "SELECT kind,payload FROM inventory_routes WHERE owner_id=? " +
+            // Only the quantities, source labels and holds of past builds
+            // are needed for stock counts. Do not load their instructions.
+            (view === "stock"
+              ? "SELECT kind,json_remove(payload,'$.operations','$.templates','$.releaseFiles','$.historyNotes') AS payload FROM inventory_routes WHERE owner_id=? "
+              : "SELECT kind,payload FROM inventory_routes WHERE owner_id=? ") +
               (view === "stock"
-                ? "AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner') AND coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='' "
+                ? `AND kind='batches' AND json_extract(payload,'$.recordType') IN ('workOrder','plannedWorkOrder','customerOrder','manufacturingOwner')
+                   AND ((coalesce(json_extract(payload,'$.completedAt'),'')='' AND coalesce(json_extract(payload,'$.cancelledAt'),'')='')
+                     OR json_extract(payload,'$.recordType')='customerOrder'
+                     OR json_type(payload,'$.trace')='object'
+                     OR json_type(payload,'$.assembly')='object' AND json_array_length(payload,'$.materialHistory')>0) `
                 : view === "tasks"
                   ? "AND kind='batches' AND coalesce(json_extract(payload,'$.recordType'),'') NOT IN ('plannedWorkOrder','customerOrder','manufacturingOwner','reorderMaterial','replenishment','vendorRequest','salesQuote','salesInvoice','salesConfiguration') "
                   : view === "workflow"
@@ -191,11 +200,50 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
       ...(routes?.results || []),
     ]) {
       const row = JSON.parse(payload);
+      if (view === "stock" && row.recordType === "workOrder")
+        row.operations = [];
       const bucket =
         kind === "batches" && routed.has(row.recordType)
           ? routed.get(row.recordType)
           : kind;
       data[bucket].push(row);
+    }
+  }
+  // Direct orders created before revision checks kept the promise only
+  // on the accepted quote. Recover it without writing to historical rows.
+  const legacy = data.customerOrders.filter(
+    (o) =>
+      o.quoteId &&
+      !o.serviceOnly &&
+      !o.configuration &&
+      !Object.hasOwn(o, "releaseId") &&
+      o.quantity > o.fulfilled + o.cancelled,
+  );
+  if (legacy.length) {
+    const quotes = new Map(data.quotes.map((q) => [q.id, q]));
+    const missing = [
+      ...new Set(legacy.map((o) => o.quoteId).filter((id) => !quotes.has(id))),
+    ];
+    if (missing.length) {
+      const found = await statement(
+        db,
+        `SELECT id,payload FROM inventory_routes WHERE owner_id=? AND kind='batches' AND id IN(SELECT value FROM json_each(?))`,
+        ownerId,
+        JSON.stringify(missing),
+      ).all();
+      for (const row of found.results)
+        quotes.set(row.id, JSON.parse(row.payload));
+    }
+    for (const order of legacy) {
+      const q = quotes.get(order.quoteId);
+      const line = q?.lines
+        ? q.lines.find((l) => l.lineNo === order.quoteLineNo)
+        : q;
+      if (line && line.stockId === order.stockId)
+        Object.assign(order, {
+          releaseId: line.releaseId || "",
+          partRevision: line.partRevision || "",
+        });
     }
   }
   // A restored database can assign new rowids in primary-key order.
@@ -209,7 +257,7 @@ async function readInventory(db, ownerId, view, ownerGuard, tables) {
 }
 export async function commitInventory(db, identity, body, apply) {
   const { ownerId, userId } = identity;
-  const { operationId, expectedRevision, ...command } = body;
+  const { operationId, expectedRevision, reviewSchedule, ...command } = body;
   if (
     !uuid(operationId) ||
     !(expectedRevision === initial || uuid(expectedRevision))
@@ -351,6 +399,16 @@ export async function commitInventory(db, identity, body, apply) {
   let result, sync;
   try {
     prepareInventoryAction(features, identity.directory, data, command);
+    // An interactive schedule edit runs inside the normal rollback boundary.
+    // A warning leaves no receipt, reservation, or supplier proposal behind.
+    const checkSchedule =
+      reviewSchedule === true &&
+      identity.admin &&
+      ["releaseWorkOrder", "editWorkOrder", "editCustomerOrder"].includes(
+        command.action,
+      ) &&
+      data.plannedOrders?.some((p) => !p.releasedAt && !p.cancelledAt);
+    const priorSchedule = checkSchedule ? structuredClone(data) : null;
     result = {
       ...(await apply(data, command, now, revisions, features)),
       revision,
@@ -408,6 +466,8 @@ export async function commitInventory(db, identity, body, apply) {
           features,
         );
     }
+    if (priorSchedule)
+      await reviewDisplacement(db, identity, priorSchedule, data, now);
     delete result.outsideApproval;
     // Completion, cancellation and a revision scrap all enter through this
     // gate, including actions submitted by task-only operators. Never change

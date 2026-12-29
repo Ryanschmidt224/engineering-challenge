@@ -1,3 +1,4 @@
+import { checkDrawings, releaseDrawings } from "./supplier-drawings.js";
 import { cancelForRevision, verifyReplacement } from "./rfq-revision.js";
 import { lineCents } from "./inventory-model.js";
 import { sha256 } from "./project-command.js";
@@ -192,7 +193,20 @@ async function writePackage(
     (selected.unit === "pcs" && !Number.isInteger(quantity))
   )
     reject(400, "Check quantity. Pieces must be whole numbers.");
-  const files = await freezeFiles(env, identity.ownerId, q, input.files);
+  const job =
+    selected.workOrderId &&
+    state.workOrders.find((j) => j.id === selected.workOrderId);
+  const manifest = job?.releaseId
+    ? await releaseDrawings(env.WORKSHOP_DB, identity.ownerId, [job])
+    : null;
+  const files = await freezeFiles(
+    env,
+    identity.ownerId,
+    q,
+    input.files,
+    manifest,
+  );
+  checkDrawings(manifest, files, revision);
   // The browser also warns about mismatches. Apply the same check to
   // retained files from an older round, even after the source is gone.
   if (

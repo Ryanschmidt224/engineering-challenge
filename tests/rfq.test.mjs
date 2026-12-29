@@ -653,3 +653,119 @@ test("Shipment after the cancellation preflight wins the SQL gate without partia
   assert.equal(unchanged.orders[0].shipping.shipped, 1);
   assert.equal(unchanged.items[0].onHand, 3);
 });
+
+test("Signed operations limit both RFQ and PO supplier drawings to the original release, even after an engineering change", async (t) => {
+  const f = await setup(t);
+  const { projectId, itemId } = f;
+  const drawing = async (name) => {
+    const bytes = "%PDF-1.4\n% " + name + "\n%%EOF\n";
+    const { fileId } = await upload(f, name + ".pdf", bytes, "support", {
+      contentType: "application/pdf",
+    });
+    const res = await f.call("/media", "POST", {
+      role: "drawing",
+      itemId,
+      fileId,
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.result));
+    return { projectId, fileId, bytes };
+  };
+  f.db.sqlite
+    .prepare(
+      "UPDATE engine_items SET fields=json_set(fields,'$.manufacturing.workOrders',json('true')) WHERE id=?",
+    )
+    .run(itemId);
+  const a = await drawing("Released");
+  const occurrenceId = (await f.call("/state")).result.occurrences[0].id;
+  const issued = await f.call("/items/" + itemId + "/releases", "POST", {
+    occurrenceId,
+    whatChanged: "Approved finish",
+    whyChanged: "Initial build",
+    fileIds: [],
+  });
+  assert.equal(issued.status, 200, JSON.stringify(issued.result));
+  const { releaseId } = issued.result;
+  const { fields } = f.db.sqlite
+    .prepare("SELECT fields FROM engine_items WHERE id=?")
+    .get(itemId);
+  for (const op of JSON.parse(fields).manufacturing.operations) {
+    const check = await f.call("/items/" + itemId + "/approvals", "POST", {
+      releaseId,
+      opId: op.id,
+      note: "Ready",
+    });
+    assert.equal(check.status, 200, JSON.stringify(check.result));
+  }
+  const job = (
+    await f.write({
+      action: "releaseWorkOrder",
+      projectId,
+      itemId,
+      occurrenceId,
+      projectRevision: f.revision(),
+      quantity: 4,
+    })
+  ).workOrders[0];
+  assert.equal(job.releaseId, releaseId);
+  const b = await drawing("Draft");
+  const scope = {
+    scope: "operation",
+    projectId,
+    itemId,
+    workOrderId: job.id,
+    opId: job.operations[0].id,
+  };
+  const list = await f.api("rfq?catalog=1&workOrder=" + job.id);
+  assert.deepEqual(
+    list.catalog.map((row) => row.fileId),
+    [a.fileId],
+  );
+  await f.issue({ ...scope, files: [b] }, 409);
+  await f.issue({ ...scope, files: [a], revision: "B" }, 409);
+  // A release event can retain a drawing after it is removed from the draft.
+  f.db.sqlite
+    .prepare("UPDATE engine_media SET active=0 WHERE file_id=?")
+    .run(a.fileId);
+  const q = (await f.issue({ ...scope, files: [a] })).rfqs[0];
+  await f.select();
+  const result = await f.convert({ workOrderId: job.id });
+  const orderId = result.orderId;
+  const saved = f.db.sqlite
+    .prepare(
+      "SELECT payload FROM inventory_records WHERE kind='orders' AND id=?",
+    )
+    .get(orderId).payload;
+  const update = f.db.sqlite.prepare(
+    "UPDATE inventory_records SET payload=? WHERE kind='orders' AND id=?",
+  );
+  // Simulate a retained pre-upgrade draft carrying an incorrect digest.
+  const bad = JSON.parse(saved);
+  bad.rfqFiles[0].sha256 = "0".repeat(64);
+  update.run(JSON.stringify(bad), orderId);
+  await f.write({ action: "place", orderId }, 409);
+  update.run(saved, orderId);
+  await f.write({ action: "place", orderId });
+  const path = "vendor-orders?order=" + orderId;
+  const access = token();
+  await f.api(path, {
+    operationId: id(),
+    action: "issue",
+    expectedRevision: "",
+    token: access,
+    label: "A",
+    instructions: q.instructions,
+    drawings: [],
+    contact: "Alex",
+    email: "alex@example.test",
+  });
+  assert.equal(
+    await (
+      await f.send("vendor-portal?file=" + a.fileId, undefined, access)
+    ).text(),
+    a.bytes,
+  );
+  assert.equal(
+    (await f.send("vendor-portal?file=" + b.fileId, undefined, access)).status,
+    404,
+  );
+});

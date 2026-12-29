@@ -1,13 +1,10 @@
+import { claimStock, releasedStock, scale, units } from "./revision-stock.js";
+export { scale, units };
 import {
   customerCoverage,
   linkedReceipts,
   orderStockLines,
 } from "./order-schedule.js";
-
-// Hold physical pieces once. Outstanding requirements already include their
-// reserved portion, so the projection must never subtract that portion twice.
-export const scale = 10000;
-export const units = (n) => Math.round((n ?? 0) * scale);
 
 // Keep reservation and issue separate. All arithmetic uses the ledger's
 // fixed precision, including requirements split across partial issues.
@@ -136,6 +133,15 @@ function allocatePlans(state, totals) {
       Math.max(0, units(item.onHand) - (totals.reserved.get(item.id) || 0)),
     ]),
   );
+  // Soft reservations must not change what is available to an incoming
+  // confirmed sale. Store a second balance for plan projections.
+  const soft = new Map();
+  for (const [id, pool] of totals.revisionStock)
+    soft.set(id, {
+      ...pool,
+      sources: pool.sources.map((source) => ({ ...source })),
+    });
+  totals.softStock = soft;
   const rank = { p1: 0, p2: 1, standard: 2, filler: 3 };
   const coverage = customerCoverage(state, totals.allocations);
   const score = (p) =>
@@ -163,7 +169,11 @@ function allocatePlans(state, totals) {
     for (const line of plan.materials || []) {
       const id = line.stockId;
       const needed = units(line.required) - units(line.consumed);
-      const held = Math.min(needed, free.get(id) || 0);
+      const held = claimStock(
+        soft.get(id),
+        line,
+        Math.min(needed, free.get(id) || 0),
+      );
       add(totals.required, id, needed);
       add(totals.softReserved, id, held);
       allocation.set(id, (units(allocation.get(id)) + held) / scale);
@@ -183,8 +193,9 @@ export function openOrderCounts(jobs) {
   return counts;
 }
 
-export function buildStockTotals(state) {
-  const incoming = new Map(),
+export function buildStockTotals(state, recordClaim) {
+  const revisionStock = releasedStock(state),
+    incoming = new Map(),
     ordered = new Map(),
     producing = new Map(),
     reserved = new Map(),
@@ -196,6 +207,8 @@ export function buildStockTotals(state) {
   function add(map, id, amount) {
     map.set(id, (map.get(id) ?? 0) + amount);
   }
+  if (recordClaim)
+    for (const pool of revisionStock.values()) pool.recordClaim = recordClaim;
   for (const order of state.orders ?? []) {
     if (!["ordered", "partial", "draft"].includes(order.status)) continue;
     for (const line of order.lines) {
@@ -216,6 +229,14 @@ export function buildStockTotals(state) {
     if (job.stockId) add(producing, job.stockId, units(job.quantity));
     for (const line of job.materials ?? []) {
       add(reserved, line.stockId, units(line.reserved));
+      const component = job.assembly?.components.find(
+        (c) => c.stockId === line.stockId,
+      );
+      claimStock(
+        revisionStock.get(line.stockId),
+        component || line,
+        units(line.reserved),
+      );
       add(required, line.stockId, units(line.required) - units(line.consumed));
     }
   }
@@ -237,7 +258,12 @@ export function buildStockTotals(state) {
         const key = line.allocationKey ?? line.id;
         if (!linked.has(key)) continue;
         const free = available.get(line.stockId) ?? 0;
-        const held = Math.min(linked.get(key), free);
+        const held = claimStock(
+          revisionStock.get(line.stockId),
+          line,
+          Math.min(linked.get(key), free),
+          true,
+        );
         linked.set(key, held);
         available.set(line.stockId, free - held);
       }
@@ -251,7 +277,13 @@ export function buildStockTotals(state) {
           units(line.quantity) - units(line.fulfilled) - units(line.cancelled);
         if (open <= 0) continue;
         const held = linked.get(line.allocationKey ?? order.id) || 0;
-        const allocated = Math.min(open, held + (available.get(id) ?? 0));
+        const allocated =
+          held +
+          claimStock(
+            revisionStock.get(id),
+            line,
+            Math.min(open - held, available.get(id) ?? 0),
+          );
         add(customerDemand, id, open);
         add(customerReserved, id, allocated);
         add(reserved, id, allocated);
@@ -266,6 +298,7 @@ export function buildStockTotals(state) {
     }
   }
   const totals = {
+    revisionStock,
     incoming,
     ordered,
     producing,
@@ -286,8 +319,10 @@ export function buildStockTotals(state) {
 export function stockPosition(state, item, totals = buildStockTotals(state)) {
   const inProduction = totals.producing.get(item.id) ?? 0;
   const incoming = totals.incoming.get(item.id) ?? 0;
+  // Open requirements already include their reservations. Subtract each just once.
   const projected =
-    units(item.onHand) +
+    units(item.onHand) -
+    (totals.revisionStock?.get(item.id)?.held || 0) +
     incoming +
     (totals.planned.get(item.id) ?? 0) +
     inProduction -
@@ -316,6 +351,7 @@ export function inventoryPosition(
   const position = stockPosition(state, item, totals);
   const reserved = totals.reserved.get(item.id) ?? 0;
   const softReserved = totals.softReserved.get(item.id) ?? 0;
+  const held = totals.revisionStock?.get(item.id)?.held || 0;
   return {
     ...position,
     onOrder: (totals.ordered.get(item.id) ?? 0) / scale,
@@ -323,11 +359,12 @@ export function inventoryPosition(
     hardReserved: reserved / scale,
     planned: (totals.planned.get(item.id) || 0) / scale,
     softReserved: softReserved / scale,
-    unallocated: (units(item.onHand) - reserved - softReserved) / scale,
+    ...(held && { qualityHeld: held / scale }),
+    unallocated: (units(item.onHand) - held - reserved - softReserved) / scale,
     customerDemand: (totals.customerDemand.get(item.id) ?? 0) / scale,
     customerReserved: (totals.customerReserved.get(item.id) ?? 0) / scale,
     required: (totals.required.get(item.id) ?? 0) / scale,
-    available: (units(item.onHand) - reserved) / scale,
+    available: (units(item.onHand) - held - reserved) / scale,
     shortage: Math.max(0, -position.projected),
   };
 }

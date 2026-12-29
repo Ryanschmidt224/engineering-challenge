@@ -1,3 +1,10 @@
+import {
+  passedCount,
+  tracedIntegration,
+  unresolvedTests,
+} from "./integration-trace.js";
+import { integrationPicker } from "./integration-picker.js";
+import { serviceWait } from "./service-prerequisite.js";
 import { shipmentPicker } from "./shipment-picker.js";
 import { purchaseOverview, tradeTabs, withDetail } from "./trade-register.js";
 import { lineAmount, usd } from "./purchase-cost.js";
@@ -448,19 +455,16 @@ function configurationDetails(order, allocations, items) {
 
 // Reservation protects the components. A passed test releases only that
 // many sets to shipping, including when a customer takes a partial delivery.
-function shippable(order, reserved) {
+function shippable(state, order, reserved) {
   return order.configuration?.kind === "Assembly"
-    ? Math.min(
-        reserved,
-        (order.integration?.accepted ?? order.fulfilled) - order.fulfilled,
-      )
+    ? Math.min(reserved, passedCount(state, order))
     : reserved;
 }
 
 function integrationPanel(order, reserved, ctx) {
   const form = node("form", "", "customer-actions");
   const numberLabel = order.integration?.number || "WO-INT-" + order.sequence;
-  const ready = shippable(order, reserved);
+  const ready = shippable(ctx.state, order, reserved);
   const pending = reserved - ready;
   form.append(
     node("strong", numberLabel + " · Integration and test"),
@@ -471,7 +475,12 @@ function integrationPanel(order, reserved, ctx) {
   );
   if (pending > 0) {
     const amount = qtyInput(form, "Test quantity", "pcs", pending);
-    amount.value = String(pending);
+    const traced = tracedIntegration(ctx.state, order);
+    amount.value = String(traced ? 1 : pending);
+    amount.readOnly = traced;
+    const testPicks = traced
+      ? shipmentPicker(form, ctx.state, order, 1, "test")
+      : null;
     const result = input(form, "Test result", [
       ["", "Choose a result"],
       ["pass", "Pass"],
@@ -485,6 +494,7 @@ function integrationPanel(order, reserved, ctx) {
         customerOrderId: order.id,
         quantity: amount.valueAsNumber,
         result: result.value,
+        ...testPicks?.(),
         note: notes.value.trim(),
       })),
     );
@@ -538,7 +548,9 @@ function shipConfiguration(form, order, reserved, ctx, items) {
           "muted",
         ),
       );
-      trace = shipmentPicker(preview, ctx.state, order, amount.valueAsNumber);
+      trace = tracedIntegration(ctx.state, order)
+        ? integrationPicker(preview, order, amount.valueAsNumber, items)
+        : shipmentPicker(preview, ctx.state, order, amount.valueAsNumber);
       submit.disabled = false;
     } catch (error) {
       preview.append(node("span", error.message, "customer-waiting"));
@@ -547,6 +559,33 @@ function shipConfiguration(form, order, reserved, ctx, items) {
   amount.oninput = draw;
   draw();
   form.append(preview, submit);
+}
+
+// A plan may still be useful for stock or another customer. Keep that
+// decision explicit, and keep the link after cancellation removes coverage.
+function reviewPlans(host, state, order) {
+  for (const plan of state.plannedOrders || []) {
+    if (
+      plan.customerOrderId !== order.id ||
+      plan.releasedAt ||
+      plan.cancelledAt
+    )
+      continue;
+    const review = node(
+      "div",
+      "This plan can still hold material. ",
+      "customer-waiting",
+    );
+    review.append(
+      link(
+        "Cancel or repurpose " + plan.number,
+        "/inventory.html?" +
+          new URLSearchParams({ make: plan.stockId, reviewPlan: plan.id }) +
+          "#manufacturing",
+      ),
+    );
+    host.append(review);
+  }
 }
 
 function fulfillment(order, item, reserved, ctx, items) {
@@ -565,6 +604,10 @@ function fulfillment(order, item, reserved, ctx, items) {
             ? "? Review existing work orders and purchase orders separately."
             : "? Review existing work orders separately."),
       );
+      if (order.integration && unresolvedTests(order).length)
+        warning.append(
+          " Serials from unresolved failed systems stay on hold until a passing component test is recorded.",
+        );
       const keep = button("Keep order", () => {
         form.replaceChildren(...controls);
         cancel.focus();
@@ -586,11 +629,23 @@ function fulfillment(order, item, reserved, ctx, items) {
         { variant: "danger" },
       );
       form.replaceChildren(warning, keep, confirm);
+      reviewPlans(form, ctx.state, order);
       keep.focus();
     },
     { variant: "quiet" },
   );
-  if (order.serviceOnly) {
+  const hold = order.serviceOnly && serviceWait(ctx.state, order);
+  if (hold)
+    form.append(
+      node("span", hold, "customer-waiting"),
+      link(
+        "Open equipment line " + order.requiresLine,
+        "/inventory.html?customerOrder=" +
+          encodeURIComponent(order.requiresOrderId) +
+          "#customer-orders",
+      ),
+    );
+  else if (order.serviceOnly) {
     const amount = qtyInput(form, "Quantity delivered", order.unit, due(order));
     amount.value = String(due(order));
     form.append(
@@ -601,7 +656,7 @@ function fulfillment(order, item, reserved, ctx, items) {
       })),
     );
   } else if (reserved && order.configuration) {
-    const passed = shippable(order, reserved);
+    const passed = shippable(ctx.state, order, reserved);
     if (passed) shipConfiguration(form, order, passed, ctx, items);
     else
       form.append(
@@ -677,7 +732,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
   const remaining = due(order);
   const waiting = order.serviceOnly ? 0 : round(remaining - allocated);
   const status =
-    remaining && allocated && shippable(order, allocated) < allocated
+    remaining && allocated && shippable(ctx.state, order, allocated) < allocated
       ? "Testing required"
       : order.cancelled
         ? "Cancelled"
@@ -776,7 +831,11 @@ function orderEntry(ctx, order, allocations, items, coverage) {
           order.description +
             " · " +
             order.leadDays +
-            " workdays quoted. Record delivery as the work is completed.",
+            " workdays" +
+            (order.requiresLine
+              ? " after line " + order.requiresLine + " is ready"
+              : " quoted") +
+            ". Record delivery as the work is completed.",
         ),
       );
       body.append(progress);
@@ -806,6 +865,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
     body.append(editor);
   }
   if (remaining) body.append(fulfillment(order, item, allocated, ctx, items));
+  else if (order.cancelled) reviewPlans(body, ctx.state, order);
   const past = {
     integration: "Tested",
     deliver: "Delivered",
@@ -836,7 +896,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
             ]
               .filter(Boolean)
               .join(" · "),
-          ...(event.tracePicks || []).map((row) =>
+          ...(event.tracePicks || event.testedPicks || []).map((row) =>
             [
               items.get(row.stockId)?.sku,
               row.number || "Opening or outside stock",
@@ -964,9 +1024,10 @@ export async function renderCustomerOrders(host, ctx, source) {
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
     openOrders
-      .filter(
-        (o) =>
-          o.serviceOnly || shippable(o, allocations.get(o.id) || 0) >= due(o),
+      .filter((o) =>
+        o.serviceOnly
+          ? !serviceWait(state, o, allocations)
+          : shippable(state, o, allocations.get(o.id) || 0) >= due(o),
       )
       .map((o) => o.id),
   );

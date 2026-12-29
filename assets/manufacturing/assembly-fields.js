@@ -1,3 +1,4 @@
+import { pairingEditor } from "./serial-pairing.js";
 import { node } from "../workshop-ui.js";
 import { featureVisibility } from "../feature-visibility.js";
 
@@ -96,7 +97,7 @@ export function componentFields(host, material, orders = []) {
   });
 }
 
-export function assemblyFields(host) {
+export function assemblyFields(host, getParts = () => [], quantity) {
   const panel = node("div", "", "assembly-fields");
   host.append(
     node("strong", "Final inspection"),
@@ -123,13 +124,23 @@ export function assemblyFields(host) {
     max: 2000,
     multi: true,
   });
-  return () => ({
+  const pairs = pairingEditor(
+    host,
+    read,
+    panel.querySelector('[aria-label="Finished serials"]'),
+    getParts,
+    quantity,
+  );
+  const collect = () => ({
     ...read(),
+    ...pairs.collect(),
     inspection: inspection.value,
     test: test.value,
     firmware: firmware.value.trim(),
     note: note.value.trim(),
   });
+  collect.refresh = pairs.refresh;
+  return collect;
 }
 
 export const componentLabel = (c) =>

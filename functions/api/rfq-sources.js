@@ -1,3 +1,4 @@
+import { checkDrawings, releaseDrawings } from "./supplier-drawings.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 import { canonicalJSON, sha256 } from "./project-command.js";
@@ -241,6 +242,14 @@ export async function convertRfq(
   const op = service
     ? await chooseService(db, identity, state, q, command, revisions)
     : null;
+  // Quotes may predate the job. Bind the approved files to the actual
+  // selected release, including retained files from earlier rounds.
+  if (op?.releaseId)
+    checkDrawings(
+      await releaseDrawings(db, identity.ownerId, [op]),
+      q.files,
+      q.revision,
+    );
   const prior =
     q.replacesOrderId && state.orders.find((o) => o.id === q.replacesOrderId);
   if (
@@ -337,4 +346,7 @@ export async function verifyRfqPlacement(
   )
     reject(409, "The linked RFQ has changed.");
   await verifySource(db, identity, state, q, revisions);
+  const signed = await releaseDrawings(db, identity.ownerId, order.lines);
+  checkDrawings(signed, q.files, q.revision);
+  checkDrawings(signed, order.rfqFiles || [], order.rfqRevision);
 }

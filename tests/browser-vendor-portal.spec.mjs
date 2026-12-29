@@ -246,7 +246,12 @@ for (const width of [1440, 390]) {
         await field(vendor, "Vendor job number").fill("SM-7381");
         await button(vendor, "Confirm PO & Rev B").click();
         await expect(button(vendor, "Update ship date")).toBeVisible();
-        await field(vendor, "Quantity to ship").fill("4");
+        const shipment = field(vendor, "Quantity to ship");
+        await shipment.fill("0.5");
+        expect(await shipment.evaluate((el) => el.validity.stepMismatch)).toBe(
+          true,
+        );
+        await shipment.fill("4");
         await field(vendor, "Carrier or tracking").fill("Sample 503");
         await button(vendor, "Record shipment").click();
         await expect(field(vendor, "Quantity to ship")).toHaveValue("8");
@@ -277,6 +282,17 @@ for (const width of [1440, 390]) {
         await button(vendor, "Refresh").click();
         await expect(body).toContainText("Request approved");
         await expect(body).toContainText(reply);
+        await panel
+          .getByText("Correct a shipment notice", { exact: true })
+          .click();
+        await field(panel, "Reason for correction").fill(
+          "Shipping label entered twice.",
+        );
+        await button(panel, "Withdraw shipment notice").click();
+        await expect(panel).toContainText("Notice withdrawn.");
+        await button(vendor, "Refresh").click();
+        await expect(shipment).toHaveValue("12");
+        await expect(body).toContainText("Shipping label entered twice.");
         await button(panel, "Issue new revision").click();
         await release(panel, "C");
         // Publishing stores the frozen files asynchronously. Wait for the

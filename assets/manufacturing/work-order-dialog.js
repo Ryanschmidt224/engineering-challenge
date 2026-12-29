@@ -1,3 +1,4 @@
+import { serialComponents } from "../serial-pairing.js";
 import { quoteControl } from "../quote-control.js";
 import { reviewPanel, repeatPanel } from "./instruction-review.js";
 import { orderSummary } from "./order-summary.js";
@@ -149,7 +150,9 @@ export function openWorkOrder({
   // the inspection entry. Only submit it with the final stock receipt.
   const results = edit(node("div", "", "wo-inspection"));
   const readResults =
-    order.assembly && !order.completedAt && assemblyFields(results);
+    order.assembly &&
+    !order.completedAt &&
+    assemblyFields(results, () => serialComponents(order), order.quantity);
   const editingPO = () =>
     !!sheet.querySelector(".route-po[data-unsaved-page-edit]");
   const observer = new MutationObserver(() => {
@@ -953,8 +956,10 @@ export function openWorkOrder({
         },
         cancel,
       });
-      if (page === general && final && completable && readResults)
+      if (page === general && final && completable && readResults) {
+        readResults.refresh();
         sheet.append(results);
+      }
     } else {
       const setup = op.setups.find((setup) => setup.id === page);
       sheet.append(node("strong", setup.title));

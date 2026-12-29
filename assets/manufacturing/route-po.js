@@ -217,9 +217,11 @@ function choiceTable(draft, choices, focus, redraw, warn) {
         amount.textContent = usd(lineAmount(line));
         tally();
       };
-      if (line.batchId) {
+      if (line.batchId || line.workOrderId) {
         qty.readOnly = true;
-        mode.disabled = true;
+        qty.title =
+          "Full lot quantity. Record partial deliveries in Receiving.";
+        if (line.batchId) mode.disabled = true;
       }
       qty.oninput = cost.oninput = update;
       cost.onchange = () => {

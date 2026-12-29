@@ -50,6 +50,14 @@ function lineFields(state, input, lineNo) {
   if (!["custom", "stock", "service", "configured"].includes(kind))
     fail("Choose a valid line type.", 400);
   const service = kind === "service";
+  if (
+    input.requiresLine != null &&
+    (!service ||
+      !Number.isInteger(input.requiresLine) ||
+      input.requiresLine < 1 ||
+      input.requiresLine >= lineNo)
+  )
+    fail("Choose an earlier equipment line for this service.", 400);
   const configured = kind === "configured";
   let configuration;
   if (configured) {
@@ -118,6 +126,7 @@ function lineFields(state, input, lineNo) {
       true,
     );
     pricing.leadDays = input.leadDays;
+    if (input.requiresLine) pricing.requiresLine = input.requiresLine;
   }
   return {
     ...(lineNo && {
@@ -160,6 +169,13 @@ export function draftFields(state, input) {
     (!Array.isArray(lines) || !lines.length || lines.length > 30)
   )
     fail("Enter 1 to 30 quote lines.", 400);
+  if (
+    lines?.some(
+      (row) =>
+        row?.requiresLine && lines[row.requiresLine - 1]?.kind === "service",
+    )
+  )
+    fail("Service work must depend on equipment.", 400);
   return {
     customer: text(input.customer, "customer name", 120, true),
     rfq: text(input.rfq ?? "", "customer RFQ", 80),
@@ -181,7 +197,15 @@ export function draftFields(state, input) {
 // Quote projections annotate stock and jobs. Work on copies so a sales
 // estimate cannot persist a hold or rewrite a routing. Read each distinct
 // SKU once, then share stock and receipts across the selected lines.
-export async function reviewLines(db, identity, state, lines, date, revisions) {
+export async function reviewLines(
+  db,
+  identity,
+  state,
+  lines,
+  date,
+  revisions,
+  quoteId,
+) {
   const trees = new Map();
   const ids = new Set(salesStockIds(lines));
   if (ids.size) {
@@ -212,7 +236,13 @@ export async function reviewLines(db, identity, state, lines, date, revisions) {
   }
   let plans;
   try {
-    plans = forecastLines(lines, trees, date);
+    plans = forecastLines(
+      lines,
+      trees,
+      date,
+      false,
+      quoteId ? state.customerOrders.filter((o) => o.quoteId === quoteId) : [],
+    );
   } catch (error) {
     fail(error.message, error.status ?? 409);
   }

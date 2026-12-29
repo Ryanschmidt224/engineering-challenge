@@ -221,6 +221,58 @@ function privateNotes(portal, drafts, save, writable, expanded) {
   return details;
 }
 
+function correction(order, portal, save) {
+  const block = disclosure("Correct a shipment notice");
+  const fields = node("div", "", "vb-stack");
+  fields.append(
+    node(
+      "p",
+      "Only withdraw a notice entered by mistake. The reason is shared with the vendor. Record the correct shipment again in the vendor portal. Receipts and stock stay unchanged.",
+      "muted",
+    ),
+  );
+  const select = node("select", "", "ui-control");
+  for (const index of portal.voidable) {
+    const row = portal.shipments[index],
+      line = order.lines[row.line];
+    select.add(
+      new Option(
+        [
+          stamp(row.at),
+          "Line " + (row.line + 1),
+          line.sku || line.description,
+          row.quantity + " " + line.unit,
+          row.tracking,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        String(index),
+      ),
+    );
+  }
+  field(fields, "Unreceived shipment", select, select.value);
+  const reason = noteField(fields, "Reason for correction", "", () => {});
+  reason.required = true;
+  fields.append(
+    row(
+      button(
+        "Withdraw shipment notice",
+        () => {
+          if (reason.reportValidity())
+            save({
+              action: "voidShipment",
+              index: Number(select.value),
+              text: reason.value.trim(),
+            });
+        },
+        { small: true },
+      ),
+    ),
+  );
+  block.append(fields);
+  return block;
+}
+
 function composer(portal, drafts, save) {
   const fields = node("div", "", "vb-compose");
   if (portal.request && !portal.request.decision) {
@@ -356,6 +408,8 @@ export function vendorBuyer(order) {
       else
         actions.append(button("Issue new revision", revision, { small: true }));
       controls.append(actions);
+      if (portal.voidable?.length)
+        controls.append(correction(order, portal, update));
     }
     if (writable || portal.privateNotes.length)
       controls.append(
@@ -414,6 +468,8 @@ export function vendorBuyer(order) {
         reissue: next.portal?.active
           ? "Revision published. Notify the vendor to confirm again."
           : "Revision saved. Renew the link to share it.",
+        voidShipment:
+          "Notice withdrawn. The vendor can record a corrected shipment.",
         private: "Private note saved.",
         note: "Shared note posted.",
         decide: "Decision recorded.",

@@ -9,6 +9,7 @@ import {
   validateRoutePlacement,
   waitingDrafts,
 } from "../functions/api/route-orders.js";
+import { advanceReleasedWork } from "../functions/api/work-orders.js";
 import { routeSync } from "../functions/api/route-sync.js";
 import {
   lineChoices,
@@ -129,6 +130,11 @@ test("Two work orders can share a PO without advancing the setup or receiving fi
     run(savePayload({ ...draft, lines: [newLine(a), newLine(later)] })),
     { status: 409 },
   );
+  for (const service of [true, false])
+    await assert.rejects(
+      invalid({ ...newLine(a), quantity: 1, service }),
+      /full work order quantity/,
+    );
   const { orderId } = await run(savePayload(draft));
   assert.deepEqual(sameProjectDrafts(state.orders, b), state.orders);
   assert.deepEqual(sameProjectDrafts(state.orders, later), []);
@@ -152,6 +158,14 @@ test("Two work orders can share a PO without advancing the setup or receiving fi
   await assert.rejects(validate(), /Issue the assembly components/);
   assert.ok((await waiting()).has(orderId));
   one.materials[0].consumed = 2;
+  // Pre-fix drafts can already be short. Placement must stop and the PO
+  // editor must let the buyer restore the full quantity without deleting it.
+  first.quantity = 1;
+  await assert.rejects(validate(), /draft quantity/);
+  const repaired = orderDraft(a, order, directory);
+  lineChoices(await available(), repaired, a);
+  assert.equal(repaired.lines[0].quantity, 2);
+  first.quantity = 2;
   await validate();
   assert.equal((await waiting()).size, 0);
   await run(place);
@@ -177,4 +191,60 @@ test("Two work orders can share a PO without advancing the setup or receiving fi
     (await available()).find((c) => c.opId === right.id).orderId,
     "",
   );
+});
+
+test("A legacy short service order cannot clear handoff or post finished stock", () => {
+  const step = {
+    id: id(),
+    source: "outside",
+    title: "Heat treat",
+    assigneeId: "op",
+    vendor: "Heat shop",
+    progress: { stage: "received" },
+  };
+  const inspect = {
+    id: id(),
+    source: "in-house",
+    title: "Inspect",
+    assigneeId: "op",
+  };
+  const job = {
+    id: id(),
+    quantity: 4,
+    unit: "pcs",
+    operations: [step, inspect],
+  };
+  const line = {
+    workOrderId: job.id,
+    opId: step.id,
+    service: true,
+    received: 1,
+    quantity: 1,
+  };
+  const state = {
+    orders: [{ lines: [line], status: "received" }],
+    movements: [],
+  };
+  const team = {
+    people: [{ id: "op", name: "Operator" }],
+    vendors: [],
+    actorName: "Operator",
+  };
+  const complete = (op) =>
+    advanceReleasedWork(
+      state,
+      job,
+      op,
+      { transition: "complete", good: 4 },
+      team,
+      new Date().toISOString(),
+    );
+  assert.throws(() => complete(step), /accepted receipts/);
+  step.progress.stage = "completed";
+  assert.throws(() => complete(inspect), /accepted receipts/);
+  assert(!job.completedAt);
+  assert.deepEqual(state.movements, []);
+  line.received = line.quantity = 4;
+  complete(inspect);
+  assert.equal(job.good, 4);
 });

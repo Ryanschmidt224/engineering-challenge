@@ -56,7 +56,7 @@ async function rejected(promise, allowed = [401]) {
   );
   assert.ok((await response.json()).error);
 }
-async function setup(t) {
+async function setup(t, unit = "pcs") {
   const db = new TestD1(),
     env = {
       WORKSHOP_DB: db,
@@ -111,7 +111,7 @@ async function setup(t) {
     item: {
       name: "Spacer plate",
       sku: "SP104",
-      unit: "pcs",
+      unit,
       initialQuantity: 3,
       location: "Private bin location",
     },
@@ -616,6 +616,7 @@ test("Shipment notices require confirmation, cap split quantities, resist retrie
     { quantity: 0 },
     { quantity: 13 },
     { quantity: 1.00001 },
+    { quantity: 0.5 },
   ]) {
     await rejected(
       f.vendor(command(state.revision, { ...payload, ...invalid })),
@@ -694,4 +695,54 @@ test("Revising an RFQ turns an unexpired PO invitation into a stop notice withou
     "UPDATE vendor_portals SET expires_at='2000-01-01T00:00:00Z'",
   );
   await rejected(f.vendor());
+});
+
+test("Measured stock allows fractions. Buyer corrections retain the original notice and cannot erase receipts", async (t) => {
+  const f = await setup(t, "ft");
+  const issued = await ok(f.buyer(f.issue));
+  const confirmed = await ok(
+    f.vendor(
+      command(issued.revision, { action: "confirm", shipDate: "2099-01-01" }),
+    ),
+  );
+  const ship = (rev, quantity) =>
+    ok(f.vendor(command(rev, { action: "ship", line: 0, quantity })));
+  const sent = await ship(confirmed.revision, 0.125);
+  assert.deepEqual(sent.portal.remaining, [11.875]);
+  const undo = command(sent.revision, {
+    action: "voidShipment",
+    index: 0,
+    text: "Wrong order.",
+  });
+  await rejected(f.vendor(undo), [403]);
+  await rejected(f.buyer({ ...undo, text: "" }), [400]);
+  const fixed = await ok(f.buyer(undo));
+  assert.deepEqual(await ok(f.buyer(undo)), fixed);
+  assert.deepEqual(fixed.portal.remaining, [12]);
+  assert.deepEqual(fixed.portal.shipments, []);
+  assert.match(fixed.portal.events.at(-1).text, /0.125 ft.*Wrong order/);
+  const { payload } = f.db.sqlite
+    .prepare("SELECT payload FROM vendor_portals WHERE order_id=?")
+    .get(f.orderId);
+  assert.equal(JSON.parse(payload).voidedShipments[0].original.quantity, 0.125);
+  const right = await ship(fixed.revision, 2.5);
+  const lineId = (await f.inventory()).orders[0].lines[0].id;
+  await f.write({
+    action: "receive",
+    orderId: f.orderId,
+    lines: [{ lineId, quantity: 1.5 }],
+  });
+  await rejected(
+    f.buyer(
+      command(right.revision, {
+        action: "voidShipment",
+        index: 0,
+        text: "Too late",
+      }),
+    ),
+    [409],
+  );
+  const current = await ok(f.buyer());
+  assert.deepEqual(current.portal.voidable, []);
+  assert.equal(current.portal.shipments[0].quantity, 2.5);
 });

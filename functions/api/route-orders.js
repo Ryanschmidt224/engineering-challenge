@@ -404,6 +404,13 @@ export async function saveRouteOrder(
         "Use separate orders for sequential operations on the same part.",
         409,
       );
+    // The operation advances the entire lot. Changing the purchase type
+    // must not allow a smaller line to clear a larger work order.
+    if (part.workOrderId && line.quantity !== part.quantity)
+      fail(
+        "Order the full work order quantity. Receive split deliveries against the same line.",
+        409,
+      );
     if (part.batchId && line.quantity !== part.quantity)
       fail("Use the full batch quantity for this outside service.");
     if (part.unit === "pcs" && !Number.isInteger(line.quantity))
@@ -610,6 +617,11 @@ export async function validateRoutePlacement(
     )
       fail(
         "The operation or specifications changed. Review and save the draft again in Manufacturing.",
+        409,
+      );
+    if ((part.workOrderId || part.batchId) && line.quantity !== part.quantity)
+      fail(
+        "The draft quantity does not cover the current lot. Review and save the full quantity in Manufacturing.",
         409,
       );
     if (part.upcoming)

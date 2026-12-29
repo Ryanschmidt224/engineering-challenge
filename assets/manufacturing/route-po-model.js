@@ -187,7 +187,12 @@ export function lineChoices(candidates, draft, source) {
   for (const line of draft.lines) {
     const latest = choices.get(lineKey(line));
     if (!latest) choices.set(lineKey(line), line);
-    else syncDrawingChoices(line, latest);
+    else {
+      // A draft from before lot locking may have the wrong quantity. Use the
+      // current lot during review so the buyer can save the corrected draft.
+      if (latest.workOrderId || latest.batchId) line.quantity = latest.quantity;
+      syncDrawingChoices(line, latest);
+    }
   }
   return choices;
 }

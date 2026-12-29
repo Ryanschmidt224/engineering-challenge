@@ -369,3 +369,33 @@ test("A new part still needs its own costs after worksheet save or tab recovery"
     material: 7,
   });
 });
+
+test("Commissioning can follow equipment and keeps its dependency on reload", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const read = await begin({ page, context, request, baseURL }, true);
+  const rows = page.locator("details.sale-entry");
+  await field(rows.first(), "Quantity").fill("6");
+  await btn(page, "Add line").click();
+  const service = rows.nth(1);
+  await field(service, "Line type").selectOption("service");
+  await field(service, "Description").fill("Commission");
+  await field(service, "Unit price ($)").fill("145");
+  await field(service, "Lead time (workdays)").fill("2");
+  await field(service, "Start service").selectOption("1");
+  await expect(service.locator(".sale-metrics")).toContainText("7 workdays");
+  await btn(page, "Save draft").click();
+  await expect(
+    page.getByRole("heading", { name: "Q-1001 · Rev A" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(field(service, "Start service")).toHaveValue("1");
+  expect((await read()).quotes[0].lines[1]).toMatchObject({
+    requiresLine: 1,
+    days: 7,
+    leadDays: 2,
+  });
+});
