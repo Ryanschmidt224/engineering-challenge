@@ -1,6 +1,6 @@
 import { operationLeadTime } from "./manufacturing/lead-time.js";
 import {
-  buildQuantity,
+  customerBuildQuantity,
   orderQuantity,
   units,
   scale,
@@ -159,7 +159,7 @@ function demand(root, quantity, today, balances) {
     row.lot = job
       ? quantity
       : gap > 0 && !item.purchase && item.reorderQty
-        ? buildQuantity(item, gap)
+        ? customerBuildQuantity(item, gap)
         : orderQuantity(item, gap);
     if (!row.lot || item.purchase) {
       row.inputs = [];

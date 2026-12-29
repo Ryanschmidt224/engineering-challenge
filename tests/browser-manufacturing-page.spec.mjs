@@ -1074,13 +1074,6 @@ test("History can restore selected instructions and repeat a job without editing
   await f.post({
     action: "editWorkOrder",
     workOrderId,
-    opId,
-    minutes: 18,
-    note: "Lot only",
-  });
-  await f.post({
-    action: "editWorkOrder",
-    workOrderId,
     process: {
       steps: [
         {
@@ -1098,6 +1091,31 @@ test("History can restore selected instructions and repeat a job without editing
       ],
     },
   });
+  await f.post({
+    action: "editWorkOrder",
+    workOrderId,
+    opId,
+    minutes: 18,
+    note: "Lot only",
+  });
+  // An older editor can still try to rename a step after time is logged.
+  // The API should explain the lock and preserve the operator's work.
+  const before = await f.inventory();
+  const conflict = await context.request.post("/api/inventory", {
+    headers: { origin: new URL(baseURL).origin },
+    data: {
+      action: "editWorkOrder",
+      workOrderId,
+      operationId: uid(),
+      expectedRevision: before.revision,
+      process: { steps: [op] },
+    },
+  });
+  expect(conflict.status()).toBe(409);
+  expect((await conflict.json()).error).toContain(
+    "Keep started operations in place",
+  );
+  expect((await f.inventory()).revision).toBe(before.revision);
   await f.post({
     action: "advanceWorkOrder",
     workOrderId,

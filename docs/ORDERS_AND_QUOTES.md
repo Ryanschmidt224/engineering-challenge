@@ -10,6 +10,8 @@ Open **Orders → Customer orders → Example order**. Choose an ordinary three-
 
 A new tracked assembly line uses the replacement value of its direct components, including the quantity of each. A stocked subassembly is counted once. Check missing costs in **Cost & margin** and enter any negotiated override there. Existing quote values remain intact. Review the added stock quantity before confirming when automatic replenishment needs a larger run.
 
+The customer’s lead time and linked work plan cover the whole batches needed to fill the order. If a customer needs two clamps and the shop builds three at a time, check materials for all three. The spare goes into stock. Separate batches that only restore inventory appear in the confirmation preview and supply plan. They do not delay the customer’s shipment.
+
 1. Start a customer quote. Add a line for each part, configured assembly or service. Review quantity, price and lead time for each line. Save a draft before committing to dates.
 2. Review the dates and terms. Mark the quote sent and share a customer approval link or PDF. Only accepted lines can become orders. A customer can decide on other lines later.
 3. Confirm the customer's PO reference and the ship date. The shop assigns an SO number. Lines accepted from the same quote under the same customer reference share that number. Each line retains its own quantity, stock coverage and delivery record.

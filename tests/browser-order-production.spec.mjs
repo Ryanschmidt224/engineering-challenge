@@ -437,6 +437,9 @@ test("a customer shortage opens a live production tree and prefills a linked pla
   await expect(panel).toContainText("Bottleneck");
   const branch = panel.getByRole("button", { name: /Bearing mount/ });
   await expect(branch).toHaveAttribute("aria-expanded", "true");
+  // Only one four-piece lot carries this customer's deadline. The other
+  // two lots in the replenishment request restore the shelf balance.
+  await expect(branch).toContainText("Make 4");
   await expect(panel).toContainText("Need by 2030-09-10");
   await expect(panel).toContainText("Op 1 · Mill");
   await branch.click();

@@ -8,6 +8,7 @@ import { applyInventory } from "../functions/api/inventory-model.js";
 import {
   inventoryPosition,
   buildStockTotals,
+  customerBuildQuantity,
   orderQuantity,
   purchaseQuantity,
   replenishmentQuantity,
@@ -109,6 +110,16 @@ test("a plan covering an open sale takes precedence over stock work and release 
     supplyPlan(state, []).find((r) => r.stockId === stock.id).jobs.length,
     2,
   );
+});
+
+test("a customer plan covers whole lots, while stock replenishment includes subsequent inventory-only lots", () => {
+  const stock = { unit: "pcs", reorderQty: 4, minStock: 4 };
+  assert.equal(customerBuildQuantity(stock, 4), 4);
+  assert.equal(replenishmentQuantity(stock, -4), 12);
+  assert.equal(customerBuildQuantity(stock, 5), 8);
+  assert.equal(customerBuildQuantity({ unit: "pcs", reorderQty: 3 }, 2), 3);
+  // A configured target runs all the way to that target in a single lot.
+  assert.equal(customerBuildQuantity({ ...stock, targetStock: 10 }, 4), 14);
 });
 
 test("target, minimum and pack sizing round only the net shortage and never start an unconfigured reorder", () => {

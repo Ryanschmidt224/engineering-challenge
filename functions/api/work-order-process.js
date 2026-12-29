@@ -75,8 +75,9 @@ export async function changeProcess(db, state, job, process, team, linkedLine) {
     // Operators can document a prototype as they go. Its name and position
     // must stay with the work already recorded against this operation ID.
     if (operationStarted(op) && (next?.id !== op.id || next.title !== op.title))
-      throw Error(
-        "Keep started operations in place with their original names.",
+      throw Object.assign(
+        Error("Keep started operations in place with their original names."),
+        { status: 409 },
       );
     if (op.progress || linkedLine(state, job, op)) {
       if (

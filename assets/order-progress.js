@@ -7,7 +7,7 @@ import { partHref, workOrderHref } from "./part-links.js";
 import { priorityLabels } from "./manufacturing/lead-time.js";
 import { requestResult } from "./request-result.js";
 import {
-  buildQuantity,
+  customerBuildQuantity,
   orderQuantity,
   units,
   scale,
@@ -122,7 +122,7 @@ function actions(row, model) {
     }
     if (outstanding <= 0) return links;
     const make = item.reorderQty
-      ? buildQuantity(item, outstanding / scale)
+      ? customerBuildQuantity(item, outstanding / scale)
       : orderQuantity(stock, outstanding / scale);
     // This is a proposal. The prefilled form still needs a person to approve
     // the quantity, revision and schedule before any material is reserved.

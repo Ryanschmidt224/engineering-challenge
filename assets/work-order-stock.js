@@ -85,6 +85,19 @@ export function replenishmentQuantity(item, projected) {
   return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
 }
 
+// A linked order must wait for each whole lot it needs. For example, two
+// pieces from a three-piece lot require materials for three. A separate lot
+// that only protects the reorder point has no customer deadline. Purchasing
+// and the confirmation preview still include those extra replenishment lots.
+export function customerBuildQuantity(item, deficit) {
+  const need = units(deficit);
+  if (need <= 0) return 0;
+  const lot = units(reorderLot(item, -deficit));
+  return lot
+    ? (Math.ceil(need / lot) * lot) / scale
+    : orderQuantity(item, deficit);
+}
+
 // A manual build covers the deficit. Automatic replenishment can release
 // whole additional batches until projected stock is above the reorder point.
 // The net deficit here excludes the target, which the rule applies once.
