@@ -53,6 +53,7 @@ function remember(view, target, id) {
   for (const key of [
     "job",
     "make",
+    "reviewPlan",
     "setup",
     "shop",
     "build",

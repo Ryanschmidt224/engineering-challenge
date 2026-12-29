@@ -51,7 +51,7 @@ A manufacturing PO line linked to a work order covers the full lot. Record split
 
 Check the delivery options before quoting a rush fee. **No time saved over Standard** means the complete schedule finishes on the same day or later even though the rush option costs more. Expand the lead time tree to see which step is holding up the order.
 
-When a plan would take material from another customer, review the order reference, the part it loses, its promise and the change in estimated ready date. Keep the current schedule or confirm the change. Cancelling a customer order leaves its work plans in place for review. Cancel or reassign any plan that still claims scarce material.
+When a plan would take material from another customer, review the order reference, the part it loses, its promise and the change in estimated ready date. Keep the current schedule or confirm the change. Cancelling a customer order leaves its work plans in place for review. Follow **Cancel or repurpose** on the order to review each linked plan. Change its build reason or customer and save the schedule, or choose **Cancel plan** to release the material. Released work and purchase orders still need separate review.
 
 For training or commissioning, put the equipment first on the quote. On the **Custom work** line, choose **Start service** and select the equipment line. Enter just the time needed for service. A 17-day build plus two days of training gives 19 workdays. Approve the equipment before or with the service. Delivery waits for all the equipment to be ready or shipped, including any required integration test. Keep **Independent** for work that can start immediately.
 

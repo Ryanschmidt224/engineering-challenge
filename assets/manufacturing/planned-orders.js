@@ -15,10 +15,11 @@ export function drawPlannedOrders(host, state, plans, save) {
       "Plans can wait for material. Releasing creates an active work order and reserves its inputs. Customer orders can claim stock before release.",
     ),
   );
-  const stockId = new URLSearchParams(location.search).get("make");
-  for (const plan of [...plans].sort(
-    (a, b) => Number(b.stockId === stockId) - Number(a.stockId === stockId),
-  )) {
+  const query = new URLSearchParams(location.search);
+  const stockId = query.get("make");
+  const review = query.get("reviewPlan");
+  const rank = (p) => (p.id === review ? 2 : p.stockId === stockId ? 1 : 0);
+  for (const plan of [...plans].sort((a, b) => rank(b) - rank(a))) {
     const section = node("section", "", "shop-panel");
     section.append(
       node(
@@ -33,14 +34,22 @@ export function drawPlannedOrders(host, state, plans, save) {
           .join(" · "),
       ),
     );
-    section.append(
-      schedulePanel(
-        state,
-        plan,
-        (cmd) => save(cmd, "Schedule updated."),
-        coverage.get(plan.id) || [],
-      ),
+    const schedule = schedulePanel(
+      state,
+      plan,
+      (cmd) => save(cmd, "Schedule updated."),
+      coverage.get(plan.id) || [],
     );
+    if (plan.id === review) {
+      section.append(
+        node(
+          "p",
+          "Choose a new build reason or customer and save the schedule, or use Cancel plan below.",
+        ),
+      );
+      schedule.open = true;
+    }
+    section.append(schedule);
     const reserved = planAllocations.get(plan.id);
     let short = false;
     for (const row of plan.materials) {

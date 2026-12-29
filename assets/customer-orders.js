@@ -561,6 +561,33 @@ function shipConfiguration(form, order, reserved, ctx, items) {
   form.append(preview, submit);
 }
 
+// A plan may still be useful for stock or another customer. Keep that
+// decision explicit, and keep the link after cancellation removes coverage.
+function reviewPlans(host, state, order) {
+  for (const plan of state.plannedOrders || []) {
+    if (
+      plan.customerOrderId !== order.id ||
+      plan.releasedAt ||
+      plan.cancelledAt
+    )
+      continue;
+    const review = node(
+      "div",
+      "This plan can still hold material. ",
+      "customer-waiting",
+    );
+    review.append(
+      link(
+        "Cancel or repurpose " + plan.number,
+        "/inventory.html?" +
+          new URLSearchParams({ make: plan.stockId, reviewPlan: plan.id }) +
+          "#manufacturing",
+      ),
+    );
+    host.append(review);
+  }
+}
+
 function fulfillment(order, item, reserved, ctx, items) {
   const internal = order.source === "internal";
   const form = node("form", "", "customer-actions");
@@ -602,6 +629,7 @@ function fulfillment(order, item, reserved, ctx, items) {
         { variant: "danger" },
       );
       form.replaceChildren(warning, keep, confirm);
+      reviewPlans(form, ctx.state, order);
       keep.focus();
     },
     { variant: "quiet" },
@@ -837,6 +865,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
     body.append(editor);
   }
   if (remaining) body.append(fulfillment(order, item, allocated, ctx, items));
+  else if (order.cancelled) reviewPlans(body, ctx.state, order);
   const past = {
     integration: "Tested",
     deliver: "Delivered",

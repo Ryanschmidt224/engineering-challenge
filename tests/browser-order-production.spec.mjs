@@ -470,4 +470,30 @@ test("a customer shortage opens a live production tree and prefills a linked pla
     buildReason: "customer",
   });
   expect(ledger.items.find((i) => i.id === stockId).onHand).toBe(10);
+
+  // Cancelling the sale must leave an explicit decision about the linked
+  // plan. Its reservations can still be useful for a separate stock build.
+  await page.getByRole("button", { name: "Cancel order", exact: true }).click();
+  const review = page.getByRole("link", {
+    name: "Cancel or repurpose PLAN-1001",
+  });
+  await expect(review).toBeVisible();
+  await page.getByRole("button", { name: "Confirm cancellation" }).click();
+  await expect(
+    page.getByRole("button", { name: "Confirm cancellation" }),
+  ).toHaveCount(0);
+  await review.click();
+  const plan = page
+    .locator(".shop-panel")
+    .filter({ hasText: "PLAN-1001" })
+    .first();
+  await expect(plan.getByRole("button", { name: "Cancel plan" })).toBeVisible();
+  await plan.getByLabel("Build reason").selectOption("stock");
+  await plan.getByRole("button", { name: "Save schedule" }).click();
+  await expect(plan.locator(".job-schedule summary")).toContainText(
+    "Build to stock",
+  );
+  expect((await read()).plannedOrders[0].customerOrderId).toBeFalsy();
+  await page.goto(url);
+  await expect(review).toHaveCount(0);
 });
