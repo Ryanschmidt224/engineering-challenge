@@ -4,15 +4,37 @@ import { qualityHeld } from "./trace-quality.js";
 import { testedStock } from "./integration-trace.js";
 export { traceIssues };
 import { linkedReceipts, orderStockLines } from "./order-schedule.js";
-import { scale, units } from "./work-order-stock.js";
+import { buildStockTotals, scale, units } from "./work-order-stock.js";
 
 const key = (value) => value.normalize("NFKC").trim().toLowerCase();
+
+// A manual order can use either A or B. Its quantity reservation alone
+// cannot tell the picker that another order needs the only A. Replay firm
+// claims once, without protecting tentative plans or this order's own stock.
+function protectedStock(state, order) {
+  const picks = new Map(
+    orderStockLines(order).map((line) => [line.stockId, line]),
+  );
+  const held = new Map();
+  buildStockTotals({ ...state, plannedOrders: [] }, (line, job, count) => {
+    const target = picks.get(line.stockId);
+    if (!target || (order.id && line.id === order.id)) return;
+    if (!line.releaseId && !line.partRevision && line.level == null) return;
+    // Units of the same required release remain interchangeable. A claim
+    // against opening stock, however, may be the only way to fill another release.
+    if (line.releaseId && line.releaseId === target.releaseId) return;
+    const key = job || line.stockId;
+    held.set(key, (held.get(key) || 0) + count);
+  });
+  return held;
+}
 
 // The same calculation drives the picker and the authoritative ledger check.
 // Include an explicit no-label choice only for the physical balance in excess
 // of all remaining traced output, e.g. opening stock or outside purchases.
 export function shipmentChoices(state, order, quantity, mode = "ship") {
   const result = [];
+  let protectedUnits;
   const linked = linkedReceipts(state);
   for (const line of orderStockLines(order)) {
     const { stockId } = line;
@@ -21,6 +43,7 @@ export function shipmentChoices(state, order, quantity, mode = "ship") {
         job.stockId === stockId && job.completedAt && job.good && job.trace,
     );
     if (!builds.length) continue;
+    protectedUnits ??= protectedStock(state, order);
     const spent = new Map();
     const taken = new Set();
     for (const row of traceIssues(state, stockId)) {
@@ -61,6 +84,7 @@ export function shipmentChoices(state, order, quantity, mode = "ship") {
         continue;
       const free = Math.min(
         available - (tested.get(job.id) || 0),
+        available - (protectedUnits.get(job) || 0),
         available - (owner === order.id ? 0 : held),
       );
       const max = job.trace.serials.length
@@ -76,7 +100,7 @@ export function shipmentChoices(state, order, quantity, mode = "ship") {
       });
     }
     if (other < 0) sources.length = 0;
-    other -= tested.get("") || 0;
+    other -= Math.max(tested.get("") || 0, protectedUnits.get(stockId) || 0);
     if (other > 0)
       sources.push({ sourceWorkOrderId: "", serials: [], max: other / scale });
     const required = line.per ? (units(line.per) * quantity) / scale : quantity;

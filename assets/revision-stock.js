@@ -96,12 +96,14 @@ export function claimStock(pool, requested, quantity, linked = false) {
     if (!matchesRelease(requested, source.job)) continue;
     if (linked && source.job.customerOrderId !== requested.id) continue;
     const take = Math.min(source.free, left);
+    if (take) pool.recordClaim?.(requested, source.job, take);
     source.free -= take;
     left -= take;
     if (!left) break;
   }
   if (!linked && left) {
     const take = Math.min(left, pool.outside);
+    if (take) pool.recordClaim?.(requested, null, take);
     pool.outside -= take;
     left -= take;
   }

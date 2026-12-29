@@ -193,7 +193,7 @@ export function openOrderCounts(jobs) {
   return counts;
 }
 
-export function buildStockTotals(state) {
+export function buildStockTotals(state, recordClaim) {
   const revisionStock = releasedStock(state),
     incoming = new Map(),
     ordered = new Map(),
@@ -207,6 +207,8 @@ export function buildStockTotals(state) {
   function add(map, id, amount) {
     map.set(id, (map.get(id) ?? 0) + amount);
   }
+  if (recordClaim)
+    for (const pool of revisionStock.values()) pool.recordClaim = recordClaim;
   for (const order of state.orders ?? []) {
     if (!["ordered", "partial", "draft"].includes(order.status)) continue;
     for (const line of order.lines) {
