@@ -17,6 +17,7 @@
   <header class="ui-site-header" data-site-header="software"></header>
   <main class="ui-page software-page">
     <h1>Software</h1>
+    <p class="software-message" role="status" hidden></p>
     <div class="software-list">
       <article id="labelingschmidt">
         <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -25,12 +26,15 @@
           <path d="M12 17v14m4-14v14m2-14v14m5-14v14m4-14v14"/>
         </svg>
         <div class="software-description">
-          <h2>LabelingSchmidt</h2>
-          <p>Design labels with text, images, barcodes and QR codes.</p>
-          <p>Open a 3.9″ × 2″ BarTender 11.8 text template for experimental .btw export. Use a 300 dpi PNG for graphics.</p>
+          <h2>LabelingSchmidt <span>{{LabelingSchmidt.version}}</span></h2>
+          <p>Design labels with text, images, barcodes and QR codes. The Windows x64 installer uses Edge WebView2.</p>
+          <p>For experimental .btw export, open a 3.9″ × 2″ BarTender 11.8 text template. Use PNG for graphics.</p>
+          <p class="software-change"><strong>What’s new</strong> · {{LabelingSchmidt.changes}}</p>
+          <div class="software-master" data-master-for="LabelingSchmidt" data-version="{{LabelingSchmidt.version}}" data-sha256="{{LabelingSchmidt.source}}" hidden></div>
         </div>
         <div class="software-actions">
           <a class="ui-button ui-button--primary" href="/assets/software/labeling-schmidt.html" target="_blank" rel="noopener">Open editor</a>
+          <a class="ui-button" download href="/assets/software/LabelingSchmidt_{{LabelingSchmidt.version}}_x64.msi">Download MSI</a>
           <a class="ui-button" download="LabelingSchmidt.html" href="/assets/software/LabelingSchmidt.html">Download HTML</a>
         </div>
       </article>
@@ -41,14 +45,16 @@
           <path d="m19.5 20 15 11.5M19.5 28l15-11.5"/>
         </svg>
         <div class="software-description">
-          <h2>SnippingSchmidt <span>1.50</span></h2>
+          <h2>SnippingSchmidt <span>{{SnippingSchmidt.version}}</span></h2>
           <p>Press <kbd>Ctrl+Alt+S</kbd> to capture a region, annotate it and save individual or combined images.</p>
           <p>Windows 10 or 11, x64. Requires <a href="https://dotnet.microsoft.com/en-us/download/dotnet/10.0" target="_blank" rel="noopener">.NET Desktop Runtime 10 (x64)</a>.</p>
           <p>Save open snips before updating. The installer closes the previous version.</p>
+          <p class="software-change"><strong>What’s new</strong> · {{SnippingSchmidt.changes}}</p>
+          <div class="software-master" data-master-for="SnippingSchmidt" data-version="{{SnippingSchmidt.version}}" data-sha256="{{SnippingSchmidt.source}}" hidden></div>
         </div>
         <div class="software-actions">
-          <a class="ui-button ui-button--primary" download href="/assets/software/SnippingSchmidt_1.50_x64.msi">Download MSI</a>
-          <a class="ui-button" download href="/assets/software/SnippingSchmidt_1.50_Portable.zip">Portable ZIP</a>
+          <a class="ui-button ui-button--primary" download href="/assets/software/SnippingSchmidt_{{SnippingSchmidt.version}}_x64.msi">Download MSI</a>
+          <a class="ui-button" download href="/assets/software/SnippingSchmidt_{{SnippingSchmidt.version}}_Portable.zip">Portable ZIP</a>
         </div>
       </article>
     </div>

@@ -1,5 +1,6 @@
 // Internal QA only: real Worker handlers with disposable SQLite/R2 fixtures.
 // This file is not imported or served by the deployed Cloudflare Worker.
+import { renderSoftware } from "./software-releases.mjs";
 import { softwareAssets } from "./software-assets.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -64,12 +65,16 @@ async function asset(request) {
       !name.endsWith(".zip")
         ? (await softwareAssets()).get(name.slice("/assets/software/".length))
         : null;
-    return new Response(software ?? (await readFile(path)), {
-      headers: {
-        "content-type": mime[extname(path)],
-        "cache-control": "no-store",
+    const body = software ?? (await readFile(path));
+    return new Response(
+      name === "/software.html" ? await renderSoftware(body.toString()) : body,
+      {
+        headers: {
+          "content-type": mime[extname(path)],
+          "cache-control": "no-store",
+        },
       },
-    });
+    );
   } catch {
     return new Response("Not found", { status: 404 });
   }

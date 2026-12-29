@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-<title>LabelingSchmidt · Label editor</title>
+<title>LabelingSchmidt 1.00 · Label editor</title>
 <style>
 *{box-sizing:border-box} :root{font:15px/1.4 "Segoe UI",Arial,sans-serif;color:#1b2737;--ink:#182436;--mut:#5e6b7c;--blue:#145ede;--soft:#e9f1ff;--line:#dce2ea;--b:1px solid var(--line)}
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:white}
@@ -33,6 +33,14 @@ nav button{width:100%;padding:8px 0;gap:4px;flex-direction:column;font-size:12px
 #unit{position:absolute;top:0;left:0;z-index:5;min-height:25px;height:25px;padding:0;width:25px;font-size:12px;border-radius:0;border:0;border-right:var(--b);border-bottom:var(--b);background:#fafbfc;color:var(--mut)}
 #selection{position:absolute;inset:0;line-height:normal;z-index:3;cursor:default}
 .hit{position:absolute;cursor:move;touch-action:none;outline:1px solid transparent}
+/* Native text selection and IME stay on the label. Only the canvas prints. */
+.inkClip{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+textarea.ink{position:absolute;left:50%;top:50%;margin:0;padding:0 4px;display:block;min-height:0;max-height:none;min-width:0;max-width:none;resize:none;overflow:hidden;outline:0;border:0;border-radius:0;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:#1558ed;box-shadow:none;white-space:pre;user-select:text;-webkit-user-select:text;pointer-events:auto;cursor:text;touch-action:manipulation;transform-origin:center center;font-variant-numeric:normal;letter-spacing:normal;word-spacing:normal}
+textarea.ink::selection{background:#599aff6b;color:transparent;-webkit-text-fill-color:transparent}
+textarea.ink.reversed{caret-color:#6fdcff}
+.moveGrip{display:flex;align-items:center;justify-content:center;width:30px;min-width:30px;cursor:move;color:var(--mut);touch-action:none}
+.moveGrip:hover{background:#edf1f6;border-radius:5px}
+.hit:focus-within #dimension{display:none}
 .hit:hover{outline-color:#145ede90}.hit.active{outline:1.7px solid var(--blue)}
 .handle{position:absolute;z-index:4;background:white;box-shadow:0 0 0 1.5px var(--blue);height:8px;width:8px;border-radius:2px;transform:translate(-50%,-50%)}
 #dimension{position:absolute;left:50%;bottom:-30px;transform:translateX(-50%);padding:3px 7px;white-space:nowrap;background:var(--blue);color:white;border-radius:4px;font-size:12px;pointer-events:none;font-weight:500}
@@ -84,8 +92,8 @@ main{display:flex;flex-direction:column;overflow:auto}nav{flex:none;flex-directi
 @media(max-width:425px){.brand,header button#preview{display:none}#status{padding:0 3px}#status button{gap:3px}#alert{max-width:40px}#fit{display:none}}
 </style></head><body>
 <header>
-<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#145ede"/><path fill="white" d="M7 11V8h17l6 9v2l-6 9H7z"/><path d="M11 12v12m3-12v12m4-12v12m3-12v12" stroke="#145ede" stroke-width="1.6"/><path d="M15 12v12" stroke="#145ede"/><circle cx="25.5" cy="18" r="1.6" fill="#145ede"/></svg><span>LabelingSchmidt</span></div>
-<div class="divider"></div><input aria-label="Design name" title="Rename design" id="name" maxlength="80"><div id="saved"></div>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="#145ede"/><path fill="white" d="M7 11V8h17l6 9v2l-6 9H7z"/><path d="M11 12v12m3-12v12m4-12v12m3-12v12" stroke="#145ede" stroke-width="1.6"/><path d="M15 12v12" stroke="#145ede"/><circle cx="25.5" cy="18" r="1.6" fill="#145ede"/></svg><span>LabelingSchmidt <small class="caption">1.00</small></span></div>
+<div class="divider"></div><input aria-label="Design name" title="Filename follows the top line. Type a custom name or clear it to return to automatic naming." id="name" maxlength="80"><div id="saved"></div>
 <div class="spacer"></div><div class="row" id="fileActions"></div><div class="divider"></div><div class="row tight" id="history"></div><div class="divider"></div><div class="row" id="out"></div>
 </header>
 <main><nav id="tools" aria-label="Insert objects"></nav><div id="desk"><div id="view" class="dots">
@@ -1406,7 +1414,31 @@ obj('barcode',0,471,1170,82,{text:'A-100',source:part.id,caption:false})
 let doc=null, selected=null,metric=false,snap=true,grid=false,zoom=1,scale=1,errors=[],drag=null,timer,prev=[],next=[],clip=null,hand=false,pan=null,lastEdit='',lastTime=0;
 const photos=new Map(), codes=new Map(), art=$('art'), pen=art.getContext('2d',{willReadFrequently:true}),pad=$('pad'),board=$('board'),modal=$('modal'),saveKey='LabelingSchmidt-1';
 const cur=()=>doc.items.find(o=>o.id===selected), find=id=>doc.items.find(o=>o.id===id), payload=o=>find(o.source)?.text??o.text??'', nameOf=o=>o.type==='text'?(o.text.trim()||'Empty text'):types[o.type];
-const safeName=()=>doc.name.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/[. ]+$/,'')||'Label';
+// The print content is never rewritten to satisfy filesystem restrictions.
+function cleanName(text){
+ let name=text.trim().replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'-');
+ // Leave room for an extension and a numbered copy on common filesystems.
+ name=Array.from(name).slice(0,80).join('');
+ if(name.length>70){
+   const enc=new TextEncoder();
+   while(enc.encode(name).length>228)name=Array.from(name).slice(0,-1).join('')
+ }
+ name=name.replace(/[. ]+$/,'');
+ if(/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$) *(?:\.|$)/i.test(name))name='_'+name;
+ return name||'Label'
+}
+function textOrder(a,b){return a.y-b.y||a.x-b.x}
+const visibleText=()=>doc.items.filter(o=>o.type==='text'&&!o.hidden).sort(textOrder);
+function safeName(){
+ if(doc.manualName&&doc.name.trim())return cleanName(doc.name);
+ const first=visibleText().find(o=>o.text.trim());
+ return cleanName(first?.text.trim().split(/[\r\n]/)[0]||'Label')
+}
+function syncName(){
+ if(!doc.manualName)doc.name=safeName();
+ const input=$('name');
+ if(document.activeElement!==input&&input.value!==doc.name)input.value=doc.name
+}
 function tip(s,time=2900){clearTimeout(timer);const el=$('toast');if(modal.open)modal.append(el);else document.body.append(el);el.textContent=s;el.hidden=false;timer=setTimeout(()=>el.hidden=true,time)}
 function chromeUI(){
  $('fileActions').innerHTML=btn('new','New','new','','New label')+btn('open','Open','open','','Open a project, PNG or compatible .btw')+btn('save','Save','save','','Save editable project (Ctrl+S)');
@@ -1422,6 +1454,7 @@ function checkpoint(key=''){
  lastTime=time; lastEdit=key;next=[];
 }
 function remember(){
+ syncName();
  $('undo').disabled=!prev.length;$('redo').disabled=!next.length;
  try{localStorage.setItem(saveKey,JSON.stringify(doc));$('saved').innerHTML=ico('check')+'<span>Autosaved</span>';$('saved').title='Saved on this browser'}
  catch{$('saved').innerHTML='Use Save';$('saved').title='Browser storage unavailable. Save the project as a file.'}
@@ -1445,14 +1478,18 @@ function bars(s){
  v.push(v.reduce((a,x,i)=>a+x*(i||1),0)%103,106);
  return v.map(n=>patterns[n]).join('')
 }
+function fontFor(o,size){
+ const family=o.font==='Courier New'?'monospace':'sans-serif';
+ return `${o.italic?'italic ':''}${o.bold?'bold ':''}${size}px "${o.font}", ${family}`
+}
 function renderItem(o,ctx){
  let {w,h}=o;const rot=o.rot||0;if(rot%180)[w,h]=[h,w];
  let s=payload(o);ctx.save();ctx.translate(o.x+o.w/2,o.y+o.h/2);ctx.rotate(rot*Math.PI/180);ctx.translate(-w/2,-h/2);
  ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();ctx.fillStyle='#000';ctx.strokeStyle='#000';
  try{
  if(o.type==='text'){
- const lines=o.text.split('\n'),size=o.pt*300/72,family=o.font==='Courier New'?'monospace':'sans-serif';
- ctx.font=`${o.italic?'italic ':''}${o.bold?'bold ':''}${size}px "${o.font}", ${family}`;
+ const lines=o.text.split('\n'),size=o.pt*300/72;
+ ctx.font=fontFor(o,size);
  ctx.textAlign=o.align;ctx.textBaseline='alphabetic';let n=lines.length;
  let widths=lines.map(l=>ctx.measureText(l).width),max=Math.max(...widths);
  let leading=size*1.13,high=size*.98+leading*(n-1),ratio=Math.min(1,(w-1)/Math.max(max,1),h/high);
@@ -1529,26 +1566,100 @@ function magnify(z){
  const b=board.getBoundingClientRect(),r=pad.getBoundingClientRect(),x=(r.left+r.width/2-b.left)/b.width,y=(r.top+r.height/2-b.top)/b.height;
  zoom=bound(z,.3,6);fit();pad.scrollLeft=pad.scrollWidth/2-pad.clientWidth/2+(x-.5)*board.offsetWidth;pad.scrollTop=pad.scrollHeight/2-pad.clientHeight/2+(y-.5)*board.offsetHeight;updateRulers()
 }
+// The native textarea is transparent and sits directly over the printed glyphs.
+// Use the canvas font and fit factor so hit testing follows zoom and rotation.
+// Keep all unscaled metrics in printer dots to avoid rounding small text twice.
+function placeText(field,o){
+ const size=o.pt*300/72,lines=o.text.split('\n'),ratio=oFit.get(o.id)||1;
+ const width=o.rot%180?o.h:o.w;
+ pen.save();pen.font=fontFor(o,size);
+ const natural=Math.max(1,Math.ceil(Math.max(...lines.map(l=>pen.measureText(l).width))));
+ pen.restore();
+ const span=Math.max(natural,Math.min(width/ratio,32/(scale*ratio)));
+ const offset=(o.align==='left'?-1:o.align==='right'?1:0)*(width-span*ratio)/2;
+ field.classList.toggle('reversed',!!o.inverse&&!!o.text.trim());
+ Object.assign(field.style,{font:fontFor(o,size),lineHeight:size*1.13+'px',width:(span+8)+'px',
+   height:(Math.ceil(size*1.13*lines.length)+1)+'px',textAlign:o.align,
+   transform:`translate(-50%,-50%) rotate(${o.rot}deg) translateX(${offset*scale}px) scale(${ratio*scale})`});
+ field.scrollTop=field.scrollLeft=0
+}
+function textField(id){
+ const field=document.createElement('textarea');field.className='ink';
+ field.spellcheck=false;field.autocomplete='off';field.setAttribute('autocapitalize','off');
+ field.maxLength=3000;field.wrap='off';field.rows=1;
+ let session;
+ field.onfocus=()=>{
+   if(selected!==id)pick(id);
+   const o=find(id);
+   if(o)session={before:o.text}
+ };
+ field.oninput=()=>{
+   const o=find(id);if(!o||o.locked||o.hidden)return;
+   // Keep a single application undo step for the edit. The browser owns
+   // character-level undo, the caret, selection and IME during typing.
+   session??={before:o.text};
+   if(!session.prev){session.prev=prev.slice();session.next=next;checkpoint()}
+   o.text=field.value;paint();placeText(field,o);updateFit();list();remember()
+ };
+ field.onblur=()=>{
+   if(session?.prev&&session.before===find(id)?.text){
+     prev=session.prev;next=session.next;remember()
+   }
+   session=null
+ };
+ field.onkeydown=e=>{
+   if(e.isComposing)return;
+   if(e.key==='Escape'||(e.key==='Enter'&&!e.shiftKey)){
+     e.preventDefault();e.stopPropagation();
+     if(e.key==='Escape'&&session){
+       const o=find(id);field.value=o.text=session.before;
+       paint();placeText(field,o);updateFit();list();remember()
+     }
+     field.blur()
+   }
+ };
+ return field
+}
 function hitboxes(){
- const el=$('selection');el.innerHTML='';
- if(!doc.items.length)el.innerHTML='<div id="hint">Choose a tool to add your first object</div>';
+ const el=$('selection'),names=new Map(visibleText().map((o,i)=>[o.id,'Label line '+(i+1)]));
+ const existing=new Map([...el.querySelectorAll('.hit')].map(n=>[+n.dataset.id,n]));
+ for(const n of el.querySelectorAll('#quick,#hint'))n.remove();
+ if(!doc.items.length)el.insertAdjacentHTML('beforeend','<div id="hint">Choose a tool to add your first object</div>');
+ let order=0;
  for(const o of doc.items){
- if(o.hidden||o.locked)continue;
- let e=document.createElement('div');e.className='hit'+(selected===o.id?' active':'');e.dataset.id=o.id;
- position(e,o);
- if(o.id===selected){
- e.style.zIndex=2;
- for(const [key,x,y,c] of [['nw',0,0,'nwse'],['ne',100,0,'nesw'],['sw',0,100,'nesw'],['se',100,100,'nwse'],['n',50,0,'ns'],['s',50,100,'ns'],['w',0,50,'ew'],['e',100,50,'ew']]){
- if(key.length===1&&(o.type==='qr'||Math.min(o.w,o.h)*scale<27))continue;
- e.innerHTML+=`<i class="handle" data-grip="${key}" style="left:${x}%;top:${y}%;cursor:${c}-resize"></i>`;
+   if(o.hidden||o.locked)continue;
+   // Reusing mounted textareas is essential. Replacing a focused one in a
+   // resize or zoom would drop native selection and the active composition.
+   let e=existing.get(o.id);existing.delete(o.id);
+   if(!e){e=document.createElement('div');e.dataset.id=o.id;el.appendChild(e)}
+   e.className='hit'+(selected===o.id?' active':'');
+   e.style.zIndex=o.id===selected?doc.items.length+1:++order;
+   position(e,o);
+   for(const n of e.querySelectorAll('.handle,#dimension'))n.remove();
+   if(o.type==='text'){
+     let field=e.querySelector('.ink');
+     if(!field){
+       const wrap=document.createElement('div');wrap.className='inkClip';
+       field=textField(o.id);wrap.appendChild(field);e.appendChild(wrap)
+     }
+     if(field.value!==o.text)field.value=o.text;
+     field.setAttribute('aria-label',names.get(o.id));placeText(field,o)
+   }else e.querySelector('.inkClip')?.remove();
+   if(o.id===selected){
+     for(const [key,x,y,c] of [['nw',0,0,'nwse'],['ne',100,0,'nesw'],['sw',0,100,'nesw'],['se',100,100,'nwse'],['n',50,0,'ns'],['s',50,100,'ns'],['w',0,50,'ew'],['e',100,50,'ew']]){
+       if(key.length===1&&(o.type==='qr'||Math.min(o.w,o.h)*scale<27))continue;
+       e.insertAdjacentHTML('beforeend',`<i class="handle" data-grip="${key}" style="left:${x}%;top:${y}%;cursor:${c}-resize"></i>`)
+     }
+     e.insertAdjacentHTML('beforeend','<div id="dimension">'+sizes(o.w,o.h)+'</div>')
+   }
  }
- e.innerHTML+='<div id="dimension">'+sizes(o.w,o.h)+'</div>';
- }
- el.appendChild(e);
- }
+ for(const stale of existing.values())stale.remove();
  if(cur()&&!cur().locked&&!cur().hidden){
- const o=cur(),quick=document.createElement('div');quick.id='quick';quick.innerHTML=btn('copy','','copy','','Duplicate (Ctrl+D)')+btn('rotate','','rotate','','Rotate 90°')+btn('delete','','delete','danger','Delete (Del)');
- quick.style.left=bound((o.x+o.w/2)*scale,40,Math.max(42,doc.w*scale-40))+'px';quick.style.top=(o.y*scale-40)+'px';el.appendChild(quick)
+   const o=cur(),quick=document.createElement('div');quick.id='quick';quick.style.zIndex=doc.items.length+2;
+   quick.innerHTML='<span class="moveGrip" title="Drag to move"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M8 6l4-4 4 4M8 18l4 4 4-4M6 8l-4 4 4 4M18 8l4 4-4 4"/></svg></span>'+btn('copy','','copy','','Duplicate (Ctrl+D)')+btn('rotate','','rotate','','Rotate 90°')+btn('delete','','delete','danger','Delete (Del)');
+   quick.style.left=bound((o.x+o.w/2)*scale,53,Math.max(53,doc.w*scale-53))+'px';// Keep the toolbar clear of any line a user may want to edit next.
+   const overlaps=doc.items.some(t=>t!==o&&!t.hidden&&t.y<o.y&&t.y+t.h>o.y-40/scale);
+   quick.style.top=((overlaps?0:o.y)*scale-40)+'px';el.appendChild(quick)
  }
 }
 function position(e,o){
@@ -1571,17 +1682,14 @@ function props(){
  <label>Stock<select data-key="stock">${[['1170x600','3.9″ × 2″'],['1200x600','4″ × 2″'],['900x600','3″ × 2″'],['600x300','2″ × 1″'],['1200x1800','4″ × 6″'],['custom','Custom size']].map(([v,l])=>option(v,l,['1170x600','1200x600','900x600','600x300','1200x1800'].includes(doc.w+'x'+doc.h)?doc.w+'x'+doc.h:'custom')).join('')}</select></label>
  <div class="split">${num('width','Width',val(doc.w))}${num('height','Height',val(doc.h))}</div>
  <div class="row muted">${ico('printer')} 300 dpi · Print resolution</div></section>`;
- const fields=doc.items.filter(x=>!x.hidden).sort((a,b)=>a.y-b.y||a.x-b.x);
- if(fields.length&&fields.length<=6&&fields.every(x=>x.type==='text'&&!/[\r\n]/.test(x.text))){
- html+='<section class="stack"><h3>Label text</h3><div class="stack" style="gap:8px">'+fields.map((o,i)=>`<input aria-label="Label line ${i+1}" title="Edit label text" data-edit="${o.id}" maxlength="3000" spellcheck="false" value="${esc(o.text)}" ${o.locked?'disabled':''}>`).join('')+'</div></section>'
- }
+ if(visibleText().length)html+='<section class="stack"><h3>Text</h3><p class="muted">Click a word on the label to type. Drag across text to select it. Drag the edge of a box to move it.</p></section>';
  }else{
  html=`<section class="stack"><div class="row between"><h3 class="row">${ico(o.type)}${types[o.type]}${o.type==='barcode'?' · Code 128':''}</h3>${btn('select','','close','','Label setup')}</div>`;
  if(o.locked||o.hidden)html+=`<div class="muted">${o.locked?'This object is locked.':'This object is hidden.'}</div>${btn((o.locked?'lock-':'hide-')+o.id,o.locked?'Unlock':'Show object',o.locked?'unlock':'preview','edge')}`;
  else{
  const coded=['qr','barcode'].includes(o.type);
  if(coded)html+=`<label>Value source<select data-key="source">${option(0,'Custom value',o.source||0)}${doc.items.filter(x=>x.type==='text').map(x=>option(x.id,'Link to '+nameOf(x).slice(0,25),o.source)).join('')}</select></label>`;
- if(o.type==='text'||coded)html+=`<label>${coded?'Encoded value':'Content'}<textarea data-key="text" rows="2" maxlength="3000" spellcheck="false" ${o.source?'readonly':''}>${esc(payload(o))}</textarea></label>`;
+ if(coded)html+=`<label>Encoded value<textarea data-key="text" rows="2" maxlength="3000" spellcheck="false" ${o.source?'readonly':''}>${esc(payload(o))}</textarea></label>`;
  if(o.type==='text')html+=`<div style="display:grid;grid-template-columns:1fr 78px;gap:8px"><label>Font<select data-key="font">${fonts.map(f=>option(f,f,o.font)).join('')}</select></label>${num('pt','Size (pt)',o.pt,.5,1,500)}</div>
  <div class="row"><div class="segment" style="flex:2">${seg('bold','','Bold',o.bold,'<strong>B</strong>')}${seg('italic','','Italic',o.italic,'<i style="font-family:Georgia">I</i>')}</div>
  <div class="segment" style="flex:3">${['left','center','right'].map(k=>seg('align-'+k,k,'Align '+k,o.align===k)).join('')}</div></div>
@@ -1603,17 +1711,10 @@ function list(){
  $('layers').innerHTML=`<section class="layers"><h3>Objects<span class="count">${doc.items.length}</span></h3>${[...doc.items].reverse().map(o=>`<div class="layer ${selected===o.id?'current':''}" style="${o.hidden?'opacity:.58':''}">${btn('pick-'+o.id,esc(nameOf(o).slice(0,50)),o.type,'',nameOf(o))}${btn('lock-'+o.id,'',o.locked?'lock':'unlock',o.locked?'':'fade',o.locked?'Unlock':'Lock')}${btn('hide-'+o.id,'',o.hidden?'off':'preview','',o.hidden?'Show':'Hide')}</div>`).join('')||'<p class="muted" style="padding:0 8px">Add text, a code, a shape or an image using the toolbar.</p>'}</section>`;
 }
 function pick(i,scroll=true){selected=i;lastEdit='';hitboxes();props();list();if(scroll)$('inspector').scrollTop=0}
-function redraw(){paint();fit();props();list();$('name').value=doc.name;remember()}
+function redraw(){paint();fit();props();list();remember()}
 function revise(){paint();hitboxes();props();list();remember()}
 function modifyField(e){
- let input=e.target,k=input.dataset.key,o=cur();if(input.dataset.edit){
-  const target=find(+input.dataset.edit);
-  if(e.type==='input'&&target&&!target.locked){
-    checkpoint('field'+target.id);target.text=input.value;paint();list();remember();
-    input.title=oFit.get(target.id)<.999?'Fitted to '+(target.pt*oFit.get(target.id)).toFixed(1)+' pt':'Edit label text';
-  }
-  return
- }
+ let input=e.target,k=input.dataset.key,o=cur();
  if(!k)return;
  let live=e.type==='input';
  if((k==='text')!==live)return;
@@ -1654,7 +1755,7 @@ function insert(k,photo){
  }
  if(!a)return;
  checkpoint();a.x=(w-a.w)/2;a.y=(h-a.h)/2;repair(a);doc.items.push(a);selected=a.id;revise();$('inspector').scrollTop=0;
- if(['text','barcode','qr'].includes(k)&&innerWidth>750){const f=q('textarea');f.focus();f.select()}
+ if(k==='text'||(['barcode','qr'].includes(k)&&innerWidth>750))editCurrent()
 }
 function objectAction(a){
  let o=cur();if(!o||o.locked||o.hidden)return;
@@ -1680,14 +1781,17 @@ function copyItem(o){
 function press(e){
  if(e.button===1||hand){e.preventDefault();pan={x:e.clientX,y:e.clientY,sx:pad.scrollLeft,sy:pad.scrollTop};pad.style.cursor='grabbing';return}
  if(e.target.closest('button')||e.button!==0)return;
- const el=e.target.closest('.hit');if(!el){pick(null);return}
- const i=+el.dataset.id,key=e.target.dataset.grip||'';
+ const grip=e.target.closest('.moveGrip'),el=e.target.closest('.hit');
+ if(!el&&!grip){pick(null);return}
+ const i=grip?selected:+el.dataset.id,key=e.target.dataset.grip||'';
+ if(e.target.matches('.ink')&&!e.altKey)return;
+ if(document.activeElement?.matches('textarea.ink'))document.activeElement.blur();
  if(selected!==i)pick(i);
- if(!key&&press.lastId===i&&Date.now()-press.lastTime<410&&Math.hypot(press.px-e.clientX,press.py-e.clientY)<6){
+ if(!key&&!grip&&cur().type!=='text'&&press.lastId===i&&Date.now()-press.lastTime<410&&Math.hypot(press.px-e.clientX,press.py-e.clientY)<6){
   press.lastId=null;editCurrent();e.preventDefault();return
  }
  press.lastId=i;press.px=e.clientX;press.py=e.clientY;press.lastTime=Date.now();
- drag={x:e.clientX,y:e.clientY,o:clone(cur()),key,changed:false};e.preventDefault()
+ drag={x:e.clientX,y:e.clientY,o:clone(cur()),key,changed:false,grip:!!grip};e.preventDefault()
 }
 function move(e){
  if(pan){pad.scrollLeft=pan.sx+pan.x-e.clientX;pad.scrollTop=pan.sy+pan.y-e.clientY;return}
@@ -1716,13 +1820,24 @@ function move(e){
  repair(o);paint();hitboxes();updateFit();
  for(const n of ['x','y','w','h','pt']){let f=q('[data-key="'+n+'"]');if(f)f.value=n==='pt'?o.pt:val(o[n])}
 }
-function release(){
- if(drag&&drag.changed){remember();props()}drag=null;pan=null;pad.style.cursor=''
+function release(e){
+ if(drag&&drag.changed){remember();props();hitboxes()}
+ else if(e.type==='pointerup'&&drag&&!drag.key&&!drag.grip&&cur()?.type==='text'){
+   const field=q('.hit.active .ink');
+   if(field){
+     const rect=field.getBoundingClientRect(),rot=cur().rot;
+     const along=rot%180?e.clientY-rect.top-rect.height/2:e.clientX-rect.left-rect.width/2;
+     const index=(rot>=180?-along:along)<0?0:field.value.length;
+     field.focus({preventScroll:true});field.setSelectionRange(index,index)
+   }
+ }
+ drag=null;pan=null;pad.style.cursor=''
 }
 function editCurrent(){
  if(!cur()||cur().locked)return;
  if(cur().source)pick(cur().source);
- const f=q('textarea');if(f){f.focus();f.select()}
+ const f=cur()?.type==='text'?q('.hit.active .ink'):q('#props textarea');
+ if(f){f.focus({preventScroll:true});f.select()}
 }
 
 // A native file can contain names, printer settings and forms. Keep the source
@@ -2071,7 +2186,7 @@ async function addImage(file,replace=false){
  if(replace&&cur()?.type==='image'){checkpoint();cur().src=raw;revise()}else insert('image',raw)
 }
 async function validate(data){
- if(data?.version!==1||!Array.isArray(data.items)||data.items.length>1000||typeof data.name!=='string'||data.name.length>255||![data.w,data.h].every(z=>Number.isInteger(z)&&z>=75&&z<=3600))throw Error('Invalid label project.');
+ if(data?.version!==1||(data.manualName!==undefined&&typeof data.manualName!=='boolean')||!Array.isArray(data.items)||data.items.length>1000||typeof data.name!=='string'||data.name.length>255||![data.w,data.h].every(z=>Number.isInteger(z)&&z>=75&&z<=3600))throw Error('Invalid label project.');
  let ids=new Set();
  for(let o of data.items){
  if(!o||typeof o.type!=='string'||!Object.hasOwn(types,o.type)||!Number.isSafeInteger(o.id)||o.id<1||o.id>1e7||ids.has(o.id)||![0,90,180,270].includes(o.rot)||![o.w,o.h,o.x,o.y].every(Number.isFinite)||o.x<-.01||o.y<-.01||o.w<=0||o.h<=0||o.w+o.x>data.w+.01||o.h+o.y>data.h+.01)throw Error('Invalid object or position.');
@@ -2106,7 +2221,7 @@ async function openFile(f){
  }else d=JSON.parse(await f.text());
  await validate(d);replaceDesign(d);tip('Label opened. Undo restores the previous design.')
 }
-function replaceDesign(d){checkpoint();doc=d;selected=null;zoom=1;redraw();$('inspector').scrollTop=0;pad.scrollLeft=0;pad.scrollTop=0}
+function replaceDesign(d){if(document.activeElement?.matches('textarea.ink'))document.activeElement.blur();checkpoint();doc=d;selected=null;zoom=1;redraw();$('inspector').scrollTop=0;pad.scrollLeft=0;pad.scrollTop=0}
 function dialog(title,content,wide=false){
  if(modal.open)modal.close();document.body.append($('toast'));$('toast').hidden=true;
  modal.classList.toggle('wide',wide);modal.innerHTML=`<div class="row between dhead"><h2>${title}</h2>${btn('close','','close','','Close dialog')}</div>${content}`;
@@ -2172,7 +2287,8 @@ function newDialog(){
  <button data-act="sample" class="edge" style="justify-content:start;padding:15px;white-space:normal;text-align:left">${ico('barcode')} Parts label · Barcode and QR code</button>
  <p class="muted">A new label replaces this browser’s autosave. Save your current project to keep a separate copy. You can also undo the switch.</p></div>`)
 }
-function help(){dialog('Using LabelingSchmidt',`<div class="stack"><p>Edit the shelf label in the Label text fields, or choose an object to edit its properties. Drag to move it, or resize with the handles. Double-click text to edit its value. Click the workspace to return to label setup.</p>
+function help(){dialog('Using LabelingSchmidt 1.00',`<div class="stack"><p>Click on the label to type. Double-click a word or drag across text to select it. Drag the move grip or the space around the letters to move a box. Use the handles to resize.</p>
+ <p class="muted">Enter finishes editing. Shift + Enter adds a line. Escape cancels the current edit. The filename follows the top line of visible text. Type a custom name in the header to override it, or clear the name to restore automatic naming.</p>
  <div class="muted">The current label autosaves in this browser. <b>Save</b> downloads a portable project. <b>Open</b> accepts a saved project, a PNG with project data, or a compatible BarTender 11.8 text label.</div>
  <p class="muted">Under <b>Export</b>, use <b>Choose folder</b> for .btw and PNG files. Your browser may ask for access again. Existing files keep their names and new copies get a number. <b>Reset</b> returns to browser downloads. Project files still use the browser download setting.</p>
  <div class="row between"><span>Nudge one printer dot</span><kbd>Arrow keys</kbd></div><div class="row between"><span>Bypass snap while moving</span><kbd>Alt + drag</kbd></div><div class="row between"><span>Pan when zoomed</span><kbd>Space + drag</kbd></div><div class="row between"><span>Duplicate</span><kbd>Ctrl + D</kbd></div><div class="row between"><span>Undo / redo</span><kbd>Ctrl + Z / Y</kbd></div><div class="row between"><span>Save editable project</span><kbd>Ctrl + S</kbd></div>
@@ -2215,14 +2331,14 @@ async function act(a){
 function failed(e){tip(e.message||'Could not open that file.',5800)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled)act(b.dataset.act).catch(failed)});
 $('props').addEventListener('input',modifyField);$('props').addEventListener('change',modifyField);
-$('name').oninput=e=>{checkpoint('name');doc.name=e.target.value;remember()};
+$('name').oninput=e=>{checkpoint('name');doc.name=e.target.value;doc.manualName=!!doc.name.trim();remember()};
 $('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
-$('name').onblur=e=>{if(!e.target.value.trim()){doc.name='Untitled label';$('name').value=doc.name;remember()}};
+$('name').onblur=e=>{doc.name=safeName();e.target.value=doc.name;remember()};
 chromeUI();
 $('alert').onclick=()=>tip(errors.join(' '));
 $('import').onchange=e=>{openFile(e.target.files[0]).catch(failed);e.target.value=''};
 $('addpic').onchange=e=>{addImage(e.target.files[0],e.target.dataset.replace).catch(failed);e.target.value=''};
-document.addEventListener('paste',e=>{if(modal.open)return;let im=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(im){e.preventDefault();addImage(im).catch(failed)}else if(clip&&!e.target.closest('textarea,input,select')&&!e.clipboardData.getData('text')){checkpoint();copyItem(clip);revise()}});
+document.addEventListener('paste',e=>{if(modal.open||e.target.closest('textarea,input'))return;let im=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(im){e.preventDefault();addImage(im).catch(failed)}else if(clip&&!e.target.closest('textarea,input,select')&&!e.clipboardData.getData('text')){checkpoint();copyItem(clip);revise()}});
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();if(modal.open)return;let f=e.dataTransfer.files[0];if(!f)return;(/[.](btw|json)$/i.test(f.name)?openFile(f):addImage(f)).catch(failed)});
 pad.addEventListener('pointerdown',press);
@@ -2234,6 +2350,7 @@ pad.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();mag
 document.addEventListener('keydown',e=>{
  if(modal.open)return;
  const k=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
+ if(e.isComposing)return;
  if(ctrl&&k==='s'){e.preventDefault();saveProject();return}
  if(e.target.closest('textarea,input,select')){if(k==='escape')e.target.blur();return}
  if(ctrl){

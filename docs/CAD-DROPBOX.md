@@ -20,7 +20,7 @@ The owner-only, same-origin POST endpoint calls only Dropbox's fixed OAuth/token
 
 ## Software shortcuts
 
-In **Software files → Add file or link**, choose **Dropbox download** for a shared Dropbox URL or **Internal shortcut** for a file or folder under the same synced root as CAD. Each entry uses one destination. Add separate entries if you need both. **Upload file** stores a file with the item.
+In **Software files → Add file or link**, **Upload file** saves directly to the private Building Schmidt record by default. For an external file, choose **Dropbox download** for a shared Dropbox URL or **Internal shortcut** for a file or folder under the same synced root as CAD. Each entry uses one destination. Add separate entries if you need both. **Upload file** stores a file with the item.
 
 Use **Edit → Delete** to remove one entry from the current list. Confirm the name before deleting. Uploaded files stay in project history. Dropbox and local files stay in place. Earlier entries with two destinations remain readable. Choose which destination to keep when editing one of them.
 
