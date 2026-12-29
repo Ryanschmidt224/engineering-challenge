@@ -63,6 +63,9 @@ h2,h3,h4,p{margin:0}h2{font-size:19px;letter-spacing:-.4px}h3{font-size:15px;let
 dialog{width:min(495px,94vw);padding:22px 24px 24px;border:none;color:var(--ink);border-radius:14px;box-shadow:0 25px 80px #16294230;max-height:93vh;overflow:auto}
 dialog::backdrop{background:#1626395e;backdrop-filter:blur(2px)}
 dialog.wide{width:min(680px,95vw)}.dhead{margin:-3px -4px 16px 0}dialog .foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:9px;margin-top:18px}
+#export-folder{margin:12px 0;padding:10px 0;border-bottom:1px solid var(--line,#e0e6ef)}
+.folder-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.folder-description{flex:1 1 160px;font-size:13px;overflow-wrap:anywhere}
+#export-folder .sub{margin-top:6px;color:#814500}#export-folder button{font-size:13px;padding:6px 9px}
 .preview{padding:19px;background:#ecf0f5;border-radius:9px;margin:2px 0 14px;display:flex;justify-content:center}
 .preview canvas{display:block;max-width:100%;max-height:33vh;object-fit:contain;box-shadow:0 2px 6px #23374c12}
 details{margin-top:13px;font-size:14px;line-height:1.52}summary{font-weight:600;cursor:pointer}
@@ -1903,6 +1906,122 @@ async function readTemplate(f){
  }
 }
 
+// Directory handles are origin-bound browser objects. Keep them out of projects,
+// PNG metadata and autosaves, which may all travel to another computer.
+const folderSupported=window.isSecureContext&&typeof window.showDirectoryPicker==='function';
+let exportFolder=null,folderBusy=folderSupported,folderMessage='',temporaryFolder=false;
+function folderStore(value){
+ return new Promise((resolve,reject)=>{
+  const dbRequest=indexedDB.open('LabelingSchmidt-settings',1);
+  dbRequest.onupgradeneeded=()=>dbRequest.result.createObjectStore('locations');
+  dbRequest.onerror=dbRequest.onblocked=()=>reject(Error('Folder storage unavailable'));
+  dbRequest.onsuccess=()=>{
+   const db=dbRequest.result;
+   try{
+    const tx=db.transaction('locations',value===undefined?'readonly':'readwrite');
+    const store=tx.objectStore('locations'),key='exports';
+    const request=value===undefined?store.get(key):value?store.put(value,key):store.delete(key);
+    tx.oncomplete=()=>resolve(request.result);
+    tx.onabort=()=>reject(tx.error||Error('Folder storage unavailable'))
+   }catch(error){reject(error)}finally{db.close()}
+  }
+ })
+}
+function showFolder(){
+ const row=$('export-folder');
+ if(!row)return;
+ const name=exportFolder?(exportFolder.name||'Selected folder'):'Browser downloads';
+ const note=folderMessage||(!folderSupported?'For a custom folder, open this editor in a separate window in Chrome or Edge.':temporaryFolder?'This folder applies to this tab only.':'');
+ const actions=folderSupported?(exportFolder?btn('reset-folder','Reset','','','Reset folder')+btn('choose-folder','Change folder','open','edge'):btn('choose-folder','Choose folder','open','edge')):'';
+ row.innerHTML='<div class="folder-row"><div class="folder-description"><strong>Default export folder</strong><div class="muted">'+esc(name)+'</div></div>'+actions+'</div>'+
+  (note?'<div class="sub" role="status">'+esc(note)+'</div>':'');
+ for(const b of row.querySelectorAll('button'))b.disabled=folderBusy;
+ const save=modal.querySelector('[data-act="getbtw"],[data-act="getpng"]');
+ if(!save)return;
+ if(save.dataset.blocked===undefined)save.dataset.blocked=String(save.disabled);
+ save.disabled=folderBusy||save.dataset.blocked==='true';
+ const label=(exportFolder?'Save ':'Download ')+(save.dataset.act==='getbtw'?'.btw':'PNG');
+ save.title=label;save.setAttribute('aria-label',label);save.querySelector('span').textContent=label
+}
+async function restoreFolder(){
+ if(!folderSupported)return;
+ try{
+  const saved=await folderStore();
+  if(saved?.kind==='directory'&&typeof saved.getFileHandle==='function')exportFolder=saved
+ }catch{}finally{folderBusy=false;showFolder()}
+}
+async function changeFolder(reset){
+ if(folderBusy)return;
+ folderBusy=true;folderMessage='';showFolder();
+ try{
+  const choice=reset?null:await window.showDirectoryPicker({id:'label-exports',mode:'readwrite',startIn:exportFolder||'downloads'});
+  exportFolder=choice;
+  temporaryFolder=false;
+  try{await folderStore(choice)}
+  catch{
+   temporaryFolder=!!choice;
+   if(!choice)folderMessage='Using browser downloads for this tab. The previous setting could not be cleared from storage.'
+  }
+ }catch(error){
+  if(error.name!=='AbortError')folderMessage='Folder access was blocked. Try another folder, or use browser downloads in a separate window.'
+ }finally{folderBusy=false;showFolder()}
+}
+async function writeExport(folder,filename,blob){
+ // Use a fresh name for each export, even if the user picked the source template's folder.
+ const dot=filename.lastIndexOf('.'),ext=filename.slice(dot);
+ let stem=filename.slice(0,dot).slice(0,160).replace(/[. ]+$/,'')||'Label';
+ if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem))stem='_'+stem;
+ const save=async()=>{
+  for(let n=0;n<1000;n++){
+   const next=stem+(n?' ('+n+')':'')+ext;
+   try{await folder.getFileHandle(next);continue}
+   catch(e){if(e.name==='TypeMismatchError')continue;if(e.name!=='NotFoundError')throw e}
+   const file=await folder.getFileHandle(next,{create:true});
+   if((await file.getFile()).size)continue;
+   const output=await file.createWritable({mode:'exclusive'});
+   try{await output.write(blob);await output.close()}
+   catch(error){try{await output.abort()}catch{}throw error}
+   return next
+  }
+  throw Error('No available file name')
+ };
+ // Two editor tabs can export simultaneously. Serialize the name check and write.
+ return navigator.locks?.request?navigator.locks.request('labelingschmidt-export',save):save()
+}
+async function exportDesign(native){
+ if(folderBusy)return;
+ const folder=exportFolder,form=$('export-folder');
+ const filename=safeName()+(native&&template?.name.toLowerCase()===safeName().toLowerCase()+'.btw'?'-copy':'')+(native?'.btw':'.png');
+ const mono=!native&&$('mono').checked,layers=!native&&$('layersInPNG').checked;
+ folderBusy=true;folderMessage='';showFolder();
+ try{
+  if(folder){
+   // A remembered handle may require fresh permission. Ask on this button
+   // click, before image encoding can consume the browser's user activation.
+   try{
+    const mode={mode:'readwrite'};
+    if(await folder.queryPermission(mode)!=='granted'&&await folder.requestPermission(mode)!=='granted')throw Error()
+   }catch{
+    folderMessage='Write access was not granted. Choose a folder again or reset to browser downloads.';
+    return
+   }
+  }
+  if(!form?.isConnected)return;
+  const blob=native?await makeBTW():await printable(mono,layers);
+  if(!form.isConnected)return;
+  let saved;
+  if(folder){
+   try{saved=await writeExport(folder,filename,blob)}
+   catch{
+    folderMessage='Could not save to this folder. Check write access and free space, choose another folder, or reset to browser downloads.';
+    return
+   }
+  }else download(blob,filename);
+  if(form.isConnected)modal.close();
+  tip((saved?'Saved '+saved+' in '+(folder.name||'the selected folder')+'. ':'')+(native?'Check Print Preview in BarTender.':'PNG exported at 300 dpi.'),4600)
+ }finally{folderBusy=false;showFolder()}
+}
+restoreFolder();
 function download(blob,name){
  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;
  (modal.open?modal:document.body).appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),45000)
@@ -2001,6 +2120,7 @@ function preview(exporting=false){
  <div class="row between muted"><span>${sizes(doc.w,doc.h)}</span><span>${doc.w} × ${doc.h} px · 300 dpi</span></div>
  ${errors.length?'<p class="warn" style="margin-top:13px">'+esc(errors.join('\n'))+'</p>':''}
  ${exporting?`<div style="margin-top:15px" class="segment"><button data-act="native" id="native" ${png?'disabled':''}>BarTender (.btw)</button><button data-act="png" id="png">Image (.png)</button></div>
+ <div id="export-folder"></div>
  <div id="format" style="margin-top:13px"></div>`:`<div class="foot">${btn('close','Back to editor','', 'edge')}${btn('export','Export','export','main')}</div>`}`,true);
  $('proof').append(printCanvas(false));if(exporting)formatPanel(png)
 }
@@ -2031,6 +2151,7 @@ function formatPanel(png){
     }
    }
  }
+ showFolder();
  if(png){$('mono').onchange=()=>$('proof').replaceChildren(printCanvas($('mono').checked));$('layersInPNG').onchange=()=>$('privacy').hidden=!$('layersInPNG').checked}
 }
 function nativePanel(off){
@@ -2053,6 +2174,7 @@ function newDialog(){
 }
 function help(){dialog('Using LabelingSchmidt',`<div class="stack"><p>Edit the shelf label in the Label text fields, or choose an object to edit its properties. Drag to move it, or resize with the handles. Double-click text to edit its value. Click the workspace to return to label setup.</p>
  <div class="muted">The current label autosaves in this browser. <b>Save</b> downloads a portable project. <b>Open</b> accepts a saved project, a PNG with project data, or a compatible BarTender 11.8 text label.</div>
+ <p class="muted">Under <b>Export</b>, use <b>Choose folder</b> for .btw and PNG files. Your browser may ask for access again. Existing files keep their names and new copies get a number. <b>Reset</b> returns to browser downloads. Project files still use the browser download setting.</p>
  <div class="row between"><span>Nudge one printer dot</span><kbd>Arrow keys</kbd></div><div class="row between"><span>Bypass snap while moving</span><kbd>Alt + drag</kbd></div><div class="row between"><span>Pan when zoomed</span><kbd>Space + drag</kbd></div><div class="row between"><span>Duplicate</span><kbd>Ctrl + D</kbd></div><div class="row between"><span>Undo / redo</span><kbd>Ctrl + Z / Y</kbd></div><div class="row between"><span>Save editable project</span><kbd>Ctrl + S</kbd></div>
  <p class="note">For individual text objects, use <b>Export → BarTender → Choose .btw template</b>. Select a trusted 3.9″ × 2″ BarTender 11.8 text label. Opening a compatible .btw also sets the export template for this tab. Check placement in Designer before use. Use PNG for graphics, codes and other label sizes.</p></div><details><summary>Import artwork into BarTender</summary>${guide()}</details>`)}
 
@@ -2075,9 +2197,8 @@ async function act(a){
  case 'native':case 'png':formatPanel(a==='png');break;
  case 'change-template':$('template-file').click();break;
  case 'forget-template':template=null;formatPanel(false);break;
- case 'getbtw':case 'getpng':{
- let native=a==='getbtw',blob=native?await makeBTW():await printable($('mono').checked,$('layersInPNG').checked);
- download(blob,safeName()+(native&&template?.name.toLowerCase()===safeName().toLowerCase()+'.btw'?'-copy':'')+(native?'.btw':'.png'));modal.close();tip(native?'Open the downloaded copy in BarTender and check Print Preview.':'PNG exported at 300 dpi.');break}
+ case 'choose-folder':case 'reset-folder':await changeFolder(a==='reset-folder');break;
+ case 'getbtw':case 'getpng':await exportDesign(a==='getbtw');break;
  case 'close':modal.close();break;
  case 'select':pick(null);break;
  case 'unit':case 'inch':case 'mm':metric=a==='unit'?!metric:a==='mm';props();fit();break;

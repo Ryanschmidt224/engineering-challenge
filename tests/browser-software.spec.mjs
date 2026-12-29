@@ -49,3 +49,51 @@ test("Software opens a local label editor and offers real application downloads"
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1170, 600]);
   expect(errors).toEqual([]);
 });
+
+test("LabelingSchmidt remembers an export folder and keeps existing files", async ({
+  page,
+}) => {
+  // Only the OS picker is stubbed. The browser supplies genuine directory
+  // handles, permission checks, IndexedDB and file writes in an isolated origin.
+  await page.addInitScript(() => {
+    window.showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle("Labels", {
+        create: true,
+      });
+  });
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  async function exportPng() {
+    await button("Export for BarTender").click();
+    await button("Image (.png)").click();
+  }
+  await page.goto("/assets/software/labeling-schmidt.html");
+  await exportPng();
+  await button("Choose folder").click();
+  await expect(page.getByText("Labels", { exact: true })).toBeVisible();
+  await button("Save PNG").click();
+  await expect(page.locator("dialog")).not.toBeVisible();
+  await page.reload();
+  await exportPng();
+  await expect(page.getByText("Labels", { exact: true })).toBeVisible();
+  await button("Save PNG").click();
+  await expect(page.locator("dialog")).not.toBeVisible();
+  const copies = await page.evaluate(async () => {
+    const dir = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle("Labels");
+    const saved = [];
+    for await (const file of dir.values()) {
+      saved.push([file.name, (await file.getFile()).size]);
+    }
+    return saved;
+  });
+  expect(copies).toHaveLength(2);
+  expect(copies.every(([, size]) => size > 1000)).toBe(true);
+  expect(copies.some(([name]) => name.endsWith(" (1).png"))).toBe(true);
+  await exportPng();
+  await button("Reset folder").click();
+  await expect(button("Download PNG")).toBeEnabled();
+  await page.reload();
+  await exportPng();
+  await expect(button("Choose folder")).toBeEnabled();
+});
