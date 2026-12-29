@@ -24,6 +24,7 @@ for (const width of [1440, 390, 320]) {
           "Orders",
           "Parts",
           "Work Orders",
+          "Software",
           "Knowledge",
         ]);
         await expect(main.locator('[aria-current="page"]')).toHaveText(
@@ -126,6 +127,19 @@ for (const width of [1440, 390, 320]) {
       await check("Work Orders", "Engineering");
       await link(nav("Work Orders"), "Open").click();
       await check("Work Orders");
+      await link(main, "Software").click();
+      await check("Software");
+      await expect(
+        page.getByRole("heading", { name: "LabelingSchmidt" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: "SnippingSchmidt" }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBe(0);
       await link(main, "Knowledge").click();
       await check("Knowledge", "All knowledge");
       await expect(
@@ -199,6 +213,7 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     "/tasks.html",
     "/inventory.html#orders",
     "/website-settings.html",
+    "/software.html",
     "/knowledge.html",
     "/calculators.html",
     "/project-signin.html",
@@ -209,6 +224,7 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
       "Orders",
       "Parts",
       "My Work",
+      "Software",
       "Knowledge",
     ]);
     await expect(

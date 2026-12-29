@@ -1,5 +1,6 @@
 // Internal QA only: real Worker handlers with disposable SQLite/R2 fixtures.
 // This file is not imported or served by the deployed Cloudflare Worker.
+import { softwareAssets } from "./software-assets.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
@@ -17,6 +18,7 @@ const root = process.cwd(),
   port = Number(process.env.PORT) || 4173;
 const mime = {
   ".html": "text/html",
+  ".msi": "application/octet-stream",
   ".zip": "application/zip",
   ".js": "application/javascript",
   ".css": "text/css",
@@ -54,7 +56,15 @@ async function asset(request) {
   )
     return new Response("Not found", { status: 404 });
   try {
-    return new Response(await readFile(path), {
+    const software =
+      !proof &&
+      process.env.BS_BUILT_ASSETS !== "1" &&
+      name.startsWith("/assets/software/") &&
+      !name.endsWith(".msi") &&
+      !name.endsWith(".zip")
+        ? (await softwareAssets()).get(name.slice("/assets/software/".length))
+        : null;
+    return new Response(software ?? (await readFile(path)), {
       headers: {
         "content-type": mime[extname(path)],
         "cache-control": "no-store",

@@ -44,7 +44,7 @@ test("Catalog and Knowledge return to Parts",async({page})=>{
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Orders","Parts","Work Orders","Knowledge"]);
+ await expect(nav.getByRole("link")).toHaveText(["Orders","Parts","Work Orders","Software","Knowledge"]);
  await expect(page.getByRole("heading",{name:"Knowledge",exact:true})).toBeVisible();
  const sections=page.getByRole("navigation",{name:"Knowledge",exact:true});
  await expect(sections.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference","Calculators"]);
