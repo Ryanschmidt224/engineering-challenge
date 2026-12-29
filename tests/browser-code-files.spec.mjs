@@ -216,14 +216,15 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
   const dropbox = dialog.getByLabel("Dropbox link", { exact: true });
   const upload = dialog.getByLabel("File", { exact: true });
   await add();
-  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(choice(dialog, "Upload file")).toBeChecked();
   await expect(dropbox).toBeHidden();
   await expect(local).toBeHidden();
-  await expect(upload).toBeHidden();
+  await expect(upload).toBeVisible();
   await expect(button(dialog, "Delete")).toHaveCount(0);
   await choice(dialog, "Dropbox download").check();
   await dropbox.fill(releaseUrl);
   await expect(local).toBeHidden();
+  await expect(upload).toBeHidden();
   await choice(dialog, "Internal shortcut").check();
   await expect(choice(dialog, "Dropbox download")).not.toBeChecked();
   await expect(dropbox).toBeHidden();
@@ -277,7 +278,7 @@ test("Software shortcuts share CAD Dropbox settings and save editable file and f
       Buffer.from("Software/main.cpp").toString("base64url"),
   );
   await add();
-  await expect(dialog.getByRole("radio", { checked: true })).toHaveCount(0);
+  await expect(choice(dialog, "Upload file")).toBeChecked();
   await choice(dialog, "Internal shortcut").check();
   await local.fill("Software/do-not-save.cpp");
   await choice(dialog, "Dropbox download").check();

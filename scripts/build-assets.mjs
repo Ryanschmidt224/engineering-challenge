@@ -1,3 +1,4 @@
+import { renderSoftware, verifyDownloads } from "./software-releases.mjs";
 import { softwareAssets } from "./software-assets.mjs";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
@@ -34,6 +35,7 @@ async function publish(destination, name, bytes) {
 async function compilePage(page, destination) {
   const file = page + ".html";
   let html = await readFile(file, "utf8");
+  if (page === "software") html = await renderSoftware(html);
   const css =
     /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(assets\/[\w-]+\.css)"[^>]*>/gi;
   const sheets = [...html.matchAll(css)].map((match) => match[1]);
@@ -121,6 +123,7 @@ async function compilePage(page, destination) {
 
 export async function buildAssets(destination) {
   await mkdir(destination, { recursive: true });
+  await verifyDownloads();
   await cp("assets", join(destination, "assets"), { recursive: true });
   await cp("_headers", join(destination, "_headers"));
   const tools = join(destination, "assets/software");

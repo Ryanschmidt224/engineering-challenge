@@ -44,8 +44,8 @@ export function destinationEditor(editor, draft, original, fileLabel) {
     ["download", "Dropbox download", link],
     ["shortcut", "Internal shortcut", local.area],
   ];
-  if (!original) options.push(["upload", "Upload file", fileLabel]);
-  let selected = "";
+  if (!original) options.unshift(["upload", "Upload file", fileLabel]);
+  let selected = original ? "" : "upload";
   if (original?.localPath && original.url) {
     box.append(
       node(

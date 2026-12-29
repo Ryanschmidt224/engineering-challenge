@@ -1,0 +1,26 @@
+{
+  "LabelingSchmidt": [
+    {
+      "version": "1.00",
+      "date": "2026-12-29",
+      "changes": "Edit text directly on the label. The top line names your file, and you can choose a default export folder.",
+      "source": "984615409ee14bf5f927c07dee3bf532a46f12286b1e8c1649dc89ecb0e3439c",
+      "files": {
+        "LabelingSchmidt_1.00_x64.msi": "e20949bfb0afd7f48dde38181e46834438dfa92f6e84f25f4547500d9e913f78",
+        "LabelingSchmidt.html": "449d925aedd4244714b28e68c3a8919c3ecaf3e00bfbd5b6ba75228f7ccae27c"
+      }
+    }
+  ],
+  "SnippingSchmidt": [
+    {
+      "version": "1.50",
+      "date": "2026-12-29",
+      "changes": "Keeps your SimpleSnip settings and capture shortcut when you upgrade.",
+      "source": "7e00f171a40979555d92f2e12a0442d77d6fccb6fac14fa2063d1f09a1eb7586",
+      "files": {
+        "SnippingSchmidt_1.50_Portable.zip": "4d3c0c4587a469435dd1fe8cc9342d8eb81ff5f2cfa7ecdea144f8405dfea269",
+        "SnippingSchmidt_1.50_x64.msi": "04529336b428624a98e830527ac583ed37975e3bcbf63dd4338970432d1cf1b0"
+      }
+    }
+  ]
+}

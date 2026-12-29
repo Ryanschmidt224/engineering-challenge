@@ -2,6 +2,8 @@
 
 December 27, 2026. One private owner application on Cloudflare Workers, D1 and R2.
 
+**[Software](SOFTWARE.md)** offers the latest LabelingSchmidt editor and installer, the current SnippingSchmidt downloads and private software masters for owners.
+
 **[Orders and vendor quotes](ORDERS_AND_QUOTES.md)** connects customer demand with supplier pricing, approval, purchase orders, shipment and inspection. Each issued package retains the selected files.
 
 **[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Website settings → Legacy records → Original records. Parts owns the component tree, category catalog, manual collections and Common parts. Choose and reorder My parts and My collections in My settings. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
