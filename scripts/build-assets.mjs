@@ -1,3 +1,4 @@
+import { softwareAssets } from "./software-assets.mjs";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -17,6 +18,7 @@ const pages = [
   "workshop",
   "knowledge",
   "calculators",
+  "software",
 ];
 
 // Only content-addressed files go under /static/. Classic scripts shared
@@ -121,6 +123,10 @@ export async function buildAssets(destination) {
   await mkdir(destination, { recursive: true });
   await cp("assets", join(destination, "assets"), { recursive: true });
   await cp("_headers", join(destination, "_headers"));
+  const tools = join(destination, "assets/software");
+  await mkdir(tools, { recursive: true });
+  for (const [name, content] of await softwareAssets())
+    await writeFile(join(tools, name), content);
   for (const page of pages) await compilePage(page, destination);
 }
 

@@ -170,6 +170,7 @@ export function initSiteHeader() {
       "manufacturing",
     ],
     ["tasks", "My Work", "/tasks.html", "tasks"],
+    ["software", "Software", "/software.html", "code"],
     ["knowledge", "Knowledge", "/knowledge.html", "book"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);
@@ -204,7 +205,7 @@ export function initSiteHeader() {
   // Project pages and the sign-in page share "home". Their concurrent
   // settings reads share a request. My Work uses its own visibility flags.
   if (
-    ["home", "items", "knowledge", "calculators"].includes(
+    ["home", "items", "knowledge", "calculators", "software"].includes(
       header.dataset.siteHeader,
     )
   )

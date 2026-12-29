@@ -41,6 +41,7 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
       "quotation.html",
       "calculators.html",
       "knowledge.html",
+      "software.html",
       "workshop.html",
     ].sort(),
   );
