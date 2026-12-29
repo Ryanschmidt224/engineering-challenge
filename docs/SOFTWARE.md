@@ -29,6 +29,10 @@ npm run test:browser
 
 Click the text on a label to type. Use the move handle to reposition it. The first visible text line supplies the filename. The name at the top can override it. Clear the name to resume automatic naming.
 
-**Export → Choose folder** sets a local destination for PNG and .btw files. A duplicate filename gets a number. The browser may ask again for write permission. **Reset** returns to browser downloads. **Save** exports an editable project separately.
+**Print** or **Ctrl+P** previews the black-and-white label at 300 dpi. The Windows app can send the artwork to an installed Zebra GX430t ZPL queue. Choose a printer, check the stock and start with one copy. The app remembers the last queue after Windows accepts a job. Check the first label for placement and scan any codes. A queued job can still be waiting for paper, ribbon or a connection.
 
-Experimental native export requires a compatible BarTender 11.8 text template on 3.9 × 2 inch stock. Open the copy in Designer and check Print Preview. For graphics or codes use the 300 dpi PNG.
+Direct printing supports widths from 0.75 to 4 inches. For a different printer, select **System dialog**. The browser and offline editor use this dialog for all printing. Match the paper size, set scale to 100%, and turn off margins, headers and footers. Printing needs no BarTender license or template.
+
+**Save .btw** or **Ctrl+S** creates a BarTender copy. **Save project** or **Ctrl+Shift+S** keeps an editable .label.json file. **Export → Choose folder** sets a local destination for PNG and .btw files. A duplicate filename gets a number. The browser may ask again for write permission. **Reset** returns to Windows Save As or browser downloads.
+
+Experimental .btw export requires a compatible BarTender 11.8 text template on 3.9 × 2 inch stock. The template can retain printer settings and personal information. Use a trusted file, choose whether to remember it on this device and verify the result in Designer. Use PNG for artwork and codes when sharing outside the editor.
