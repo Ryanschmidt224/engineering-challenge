@@ -244,3 +244,38 @@ test("A receipt due today is distinct from a part already on the shelf", () => {
     ["Covered by stock", "Ready today"],
   );
 });
+
+test("assembly replacement cost includes direct components once and identifies missing costs", async () => {
+  const { includeComponentCosts } =
+    await import("../functions/api/sales-cost.js");
+  const tree = {
+    costDefaults: salesDefaults(
+      { rate: 85, operations: [{ title: "Assemble", labor: 30 }] },
+      { unitCents: 10500 },
+    ),
+    children: ["base", "bush", "cap"].map((key) => ({
+      item: { key, sku: key },
+      per: 1,
+    })),
+  };
+  const items = ["base", "bush", "cap"].map((id, i) => ({
+    id,
+    unitCents: (i + 1) * 500,
+  }));
+  includeComponentCosts(tree, items);
+  assert.equal(tree.costDefaults.material, 30);
+  assert.equal(
+    priceQuote({
+      ...tree.costDefaults,
+      quantity: 3,
+      kind: "stock",
+      fixedCents: 12500,
+    }).actual,
+    42,
+  );
+  tree.children[1].per = 2;
+  items[2].unitCents = null;
+  includeComponentCosts(tree, items);
+  assert.equal(tree.costDefaults.material, 25);
+  assert.deepEqual(tree.componentEstimate.missing, ["cap"]);
+});

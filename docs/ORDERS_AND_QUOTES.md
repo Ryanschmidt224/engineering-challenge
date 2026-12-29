@@ -2,7 +2,15 @@
 
 Open **Orders → Quotes** to see customer quotes and vendor requests for quotation (RFQs). Use **Customer orders** to see customer lines above vendor purchases. The two lists have independent filters. **Purchase orders** still has the full purchasing directory. **Receiving** lists incoming deliveries.
 
+## Walk through a sample order
+
+Open **Orders → Customer orders → Example order**. Choose an ordinary three-piece build, an initial shipment from stock or a rejected unit followed by a replacement. Move through the order to see each reservation, issue, inspection, serial number, shipment and invoice. The example runs on a separate in-memory ledger. It never spends a real invoice number, changes inventory or sends a document.
+
 ## From a customer request to a shipment
+
+A new tracked assembly line uses the replacement value of its direct components, including the quantity of each. A stocked subassembly is counted once. Check missing costs in **Cost & margin** and enter any negotiated override there. Existing quote values remain intact. Review the added stock quantity before confirming when automatic replenishment needs a larger run.
+
+The customer’s lead time and linked work plan cover the whole batches needed to fill the order. If a customer needs two clamps and the shop builds three at a time, check materials for all three. The spare goes into stock. Separate batches that only restore inventory appear in the confirmation preview and supply plan. They do not delay the customer’s shipment.
 
 1. Start a customer quote. Add a line for each part, configured assembly or service. Review quantity, price and lead time for each line. Save a draft before committing to dates.
 2. Review the dates and terms. Mark the quote sent and share a customer approval link or PDF. Only accepted lines can become orders. A customer can decide on other lines later.

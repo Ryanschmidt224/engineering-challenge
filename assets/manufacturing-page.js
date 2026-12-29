@@ -201,6 +201,31 @@ export function renderManufacturing(host, context) {
       );
       if (view === "open") {
         const actions = node("div", "", "shop-actions");
+        // A configured sale has no reusable parent SKU. Its final job stays
+        // with the customer line so it cannot create loose finished stock.
+        if (!partId && (!assigned.person || assigned.person === "all"))
+          for (const sale of state.customerOrders || []) {
+            if (sale.configuration?.kind !== "Assembly") continue;
+            const remaining =
+              sale.quantity -
+              sale.cancelled -
+              (sale.integration?.accepted ?? sale.fulfilled);
+            if (remaining > 0)
+              actions.append(
+                link(
+                  (sale.integration?.number || "WO-INT-" + sale.sequence) +
+                    " · " +
+                    sale.sku +
+                    " × " +
+                    remaining +
+                    " · Integration and test · " +
+                    sale.reference,
+                  "/inventory.html?customerOrder=" +
+                    encodeURIComponent(sale.id) +
+                    "#customer-orders",
+                ),
+              );
+          }
         actions.append(otherWork);
         body.append(actions);
       }

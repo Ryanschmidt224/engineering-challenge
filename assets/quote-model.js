@@ -1,5 +1,10 @@
 import { operationLeadTime } from "./manufacturing/lead-time.js";
-import { orderQuantity, units, scale } from "./work-order-stock.js";
+import {
+  customerBuildQuantity,
+  orderQuantity,
+  units,
+  scale,
+} from "./work-order-stock.js";
 
 const rounded = (n) => units(n) / scale;
 const later = (a, b) => (a == null || b == null ? null : Math.max(a, b));
@@ -149,7 +154,13 @@ function demand(root, quantity, today, balances) {
       gap = rounded(gap - used);
     }
     row.short = gap;
-    row.lot = job ? quantity : orderQuantity(item, gap);
+    // A customer supplied entirely from stock need not wait for a restock.
+    // Once a build is necessary, its inputs must cover the actual batch.
+    row.lot = job
+      ? quantity
+      : gap > 0 && !item.purchase && item.reorderQty
+        ? customerBuildQuantity(item, gap)
+        : orderQuantity(item, gap);
     if (!row.lot || item.purchase) {
       row.inputs = [];
       continue;

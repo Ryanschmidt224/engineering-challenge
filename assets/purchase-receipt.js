@@ -61,7 +61,7 @@ export function receiveOrder(order, save) {
       node("div", remaining(line) + " " + line.unit + " remaining", "muted"),
     );
     row.append(description);
-    const input = qtyField(row, "Receive now", "", remaining(line));
+    const input = qtyField(row, "Receive now", "", remaining(line), line.unit);
     input.placeholder = "0";
     entries.push({ lineId: line.id, input });
     body.append(row);

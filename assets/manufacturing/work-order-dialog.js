@@ -28,7 +28,7 @@ import { linkedOrder } from "./route-po-model.js";
 import { assemblyFields } from "./assembly-fields.js";
 import { workMaterials } from "./work-materials.js";
 import { setupWindow } from "./traveler.js";
-import { operationStatus } from "./workflow.js";
+import { operationStarted, operationStatus } from "./workflow.js";
 
 const read = (label, handler) => action(label, handler, { read: true });
 const current = (order) =>
@@ -418,7 +418,7 @@ export function openWorkOrder({
         if (
           later.some(
             (step) =>
-              step.progress ||
+              operationStarted(step) ||
               linkedOrder(state.orders, { projectId, itemId, opId: step.id }),
           )
         )

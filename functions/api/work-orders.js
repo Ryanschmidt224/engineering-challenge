@@ -24,6 +24,7 @@ import {
   manufacturingReferences,
 } from "../../assets/manufacturing/model.js";
 import {
+  operationStarted,
   operationStatus,
   resolveEntry,
 } from "../../assets/manufacturing/workflow.js";
@@ -348,7 +349,9 @@ async function release(
   if (command.planned === true) return planWork(state, order, command);
   if (command.plannedOrderId) order.plannedOrderId = command.plannedOrderId;
   state.workOrders.push(order);
-  if (!automatic && !blank && !repeat)
+  // The stock item determines material needs regardless of routing choice.
+  // Automatic replenishment reserves its inputs separately.
+  if (!automatic)
     reservePlannedMaterials(
       state,
       order,
@@ -457,6 +460,9 @@ function priorityLocked(state, order, op) {
 function edit(state, order, op, command, team) {
   if (op.progress?.stage === "completed")
     fail("Completed operations cannot be changed.", 409);
+  // A correction or handoff can clear status and actuals. Keep evidence of
+  // the start so it cannot retroactively unlock the routing or a prior step.
+  const started = operationStarted(op);
   const owner = op.assigneeId,
     queue = op.department;
   const locked = op.progress || linkedLine(state, order, op);
@@ -556,6 +562,7 @@ function edit(state, order, op, command, team) {
       fail("Use up to 2,000 characters for the operation note.");
     op.note = command.note.trim();
   }
+  if (started || operationStarted(op)) op.workStarted = true;
 }
 
 // The completion check can be cleared only on an open job, before any
@@ -568,7 +575,9 @@ function reopen(state, order, op, team, now) {
     events?.at(-1)?.stage !== "completed" ||
     order.operations
       .slice(order.operations.indexOf(op) + 1)
-      .some((later) => later.progress || linkedLine(state, order, later))
+      .some(
+        (later) => operationStarted(later) || linkedLine(state, order, later),
+      )
   )
     fail(
       "Only the last completed operation can be reopened before later work starts.",
@@ -640,6 +649,19 @@ function advance(state, order, op, command, team, now) {
       { stage, at: now, by: team.actorName },
     ],
   };
+}
+
+// Apply only to a validated, open operation. Authentication, revision and
+// routing checks stay in applyWorkOrder, outside the pure ledger transition.
+export function advanceReleasedWork(state, order, op, command, team, now) {
+  if (command.transition === "issue")
+    issueReserved(state, order, op, team, now, command.inputs);
+  else {
+    requireAssemblyInputs(order);
+    if (materialReadiness(order).issue)
+      fail("Record material use before advancing this operation.", 409);
+    advance(state, order, op, command, team, now);
+  }
 }
 
 export async function applyWorkOrder(
@@ -771,17 +793,11 @@ export async function applyWorkOrder(
     if (action === "claim" || action === "assign") {
       if (linkedLine(state, order, op))
         fail(409, "The operation is already linked to a purchase order.");
+      if (operationStarted(op)) op.workStarted = true;
       changeAssignment(identity, op, command, op === current(order));
       delete op.workStatus;
     } else if (action === "advanceWorkOrder") {
-      if (command.transition === "issue")
-        issueReserved(state, order, op, team, now, command.inputs);
-      else {
-        requireAssemblyInputs(order);
-        if (materialReadiness(order).issue)
-          fail("Record material use before advancing this operation.", 409);
-        advance(state, order, op, command, team, now);
-      }
+      advanceReleasedWork(state, order, op, command, team, now);
     } else fail("Unknown work order action.");
   }
   order.updatedAt = now;

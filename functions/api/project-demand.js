@@ -1,7 +1,9 @@
+import { stockProduct } from "../../assets/inventory-client.js";
+import { releasedDemand } from "./released-demand.js";
 import { partStoreSQL, partsOnlySQL } from "./part-storage.js";
 import {
   buildStockTotals,
-  orderQuantity,
+  buildQuantity,
   scale,
   stockPosition,
   targetAt,
@@ -77,9 +79,19 @@ ORDER BY n.project_number,i.part_number COLLATE NOCASE,d.unit,d.id`;
 const key = (row) =>
   row.partId + "/" + row.unit.normalize("NFKC").trim().toLowerCase();
 
-function stockCoverage(state = {}, features = {}) {
-  const totals = buildStockTotals(state);
+function stockCoverage(
+  state = {},
+  features = {},
+  totals = buildStockTotals(state),
+) {
   const coverage = new Map();
+  // A sale can consume the last finished piece and trigger an automatic
+  // restock even though that customer's own shortage is zero.
+  const waiting = new Set(
+    (state.replenishment || [])
+      .filter((r) => r.quantity > 0)
+      .map((r) => r.stockId),
+  );
   for (const item of state.items || []) {
     if (item.archived || !item.partId) continue;
     const id = key(item);
@@ -97,7 +109,15 @@ function stockCoverage(state = {}, features = {}) {
     if (prior) {
       prior.balance += balance;
       prior.item = { unit: item.unit };
-    } else coverage.set(id, { balance, item, needed: 0, building: 0 });
+    } else
+      coverage.set(id, {
+        balance,
+        item,
+        needed: 0,
+        building: 0,
+        automatic: features.automation !== false,
+        pending: features.automation !== false && waiting.has(item.id),
+      });
   }
   return coverage;
 }
@@ -105,7 +125,7 @@ function stockCoverage(state = {}, features = {}) {
 async function stockOnlyRows(db, ownerId, coverage, placements) {
   const active = new Set(placements.filter((row) => row.assembly).map(key));
   const candidates = [];
-  for (const [id, { item, balance }] of coverage) {
+  for (const [id, { item, balance, pending }] of coverage) {
     if (
       active.has(id) ||
       !item.projectId ||
@@ -113,7 +133,7 @@ async function stockOnlyRows(db, ownerId, coverage, placements) {
       item.made === false
     )
       continue;
-    if (balance < 0 || targetAt(item, balance / scale))
+    if (pending || balance < 0 || targetAt(item, balance / scale))
       candidates.push({ ...item });
   }
   // Writes verify a shortage against the raw ledger. Resolve the same
@@ -189,10 +209,7 @@ function plannedRows(placements, coverage) {
         const pool = coverage.get(id);
         pool.needed += quantity;
         const remaining = (pool.balance - demandUnits(pool.needed)) / scale;
-        const building = orderQuantity(
-          pool.item,
-          targetAt(pool.item, remaining) - remaining,
-        );
+        const building = buildQuantity(pool.item, -remaining, pool.automatic);
         uncovered = building - pool.building;
         pool.building = building;
       }
@@ -210,6 +227,65 @@ function plannedRows(placements, coverage) {
     const { parentId, assembly, origin, ...fields } = row;
     return [{ ...fields, quantity, ...(origin && { stockDemand: true }) }];
   });
+}
+
+// Simulate only the earlier uncovered builds, independent of legacy project
+// demand. Read all eligible BOMs in one batch per sales review. Other lines
+// reuse those immutable rows, but calculate their own net component demand.
+export async function earlierMaterials(
+  db,
+  ownerId,
+  state,
+  context,
+  requests,
+  included,
+) {
+  const { features, totals } = context;
+  const coverage = stockCoverage(state, features, totals);
+  const queued = new Map();
+  const excluded = new Set();
+  for (const [id, pool] of coverage) {
+    const { item } = pool;
+    const quantity = requests.get(item.id);
+    if (!quantity || !item.made || !item.productionOccurrenceId) {
+      pool.balance = Math.max(0, pool.balance);
+      continue;
+    }
+    const incoming = features.purchasing
+      ? totals.incoming.get(item.id) || 0
+      : 0;
+    if (quantity <= incoming) {
+      pool.balance = incoming - quantity;
+      continue;
+    }
+    if (included.has(item.id)) {
+      // This assembly's backlog is already in the current estimate.
+      pool.balance = 0;
+      excluded.add(item.productionOccurrenceId);
+    } else pool.balance = incoming - quantity;
+    queued.set(id, { ...pool, balance: incoming - quantity });
+  }
+  if (queued.size === excluded.size) return;
+  const placements = (context.queuedBoms ??= physicalRows(
+    await releasedDemand(
+      db,
+      ownerId,
+      await stockOnlyRows(db, ownerId, queued, []),
+    ),
+  ));
+  const materials = new Map();
+  const source = (row) => {
+    const product = stockProduct(row, state.stockAliases);
+    return product ? key({ ...row, partId: "product-" + product }) : key(row);
+  };
+  for (const row of plannedRows(
+    placements.filter((r) => !excluded.has(r.origin)),
+    coverage,
+  )) {
+    const id = source(row);
+    materials.set(id, (materials.get(id) || 0) + row.quantity);
+  }
+  return (stock) => demandUnits(materials.get(source(stock)) || 0);
 }
 
 // The first inventory read can precede the ledger itself. A listed original,
@@ -266,7 +342,11 @@ export async function projectDemand(db, ownerId, state, features) {
   // Keep each pin's own selection, even after its original changes.
   const coverage = stockCoverage(state, features);
   const active = physicalRows(placements.results);
-  const extra = await stockOnlyRows(db, ownerId, coverage, active);
+  const extra = await releasedDemand(
+    db,
+    ownerId,
+    await stockOnlyRows(db, ownerId, coverage, active),
+  );
   return plannedRows([...active, ...physicalRows(extra)], coverage).map(
     ({
       project_number,

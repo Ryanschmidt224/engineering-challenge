@@ -6,7 +6,12 @@ import { node } from "./workshop-ui.js";
 import { partHref, workOrderHref } from "./part-links.js";
 import { priorityLabels } from "./manufacturing/lead-time.js";
 import { requestResult } from "./request-result.js";
-import { orderQuantity, units, scale } from "./work-order-stock.js";
+import {
+  customerBuildQuantity,
+  orderQuantity,
+  units,
+  scale,
+} from "./work-order-stock.js";
 
 const { button } = window.BSUI;
 const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 });
@@ -116,21 +121,21 @@ function actions(row, model) {
       }
     }
     if (outstanding <= 0) return links;
+    const make = item.reorderQty
+      ? customerBuildQuantity(item, outstanding / scale)
+      : orderQuantity(stock, outstanding / scale);
     // This is a proposal. The prefilled form still needs a person to approve
     // the quantity, revision and schedule before any material is reserved.
     const query = new URLSearchParams({
       reorder: stock.id,
       sale: order.id,
-      orderGap: outstanding / scale,
+      orderGap: make,
       ledger: ctx.state.revision,
       ...(row.needBy && { needBy: row.needBy }),
     });
     links.append(
       link(
-        "Plan " +
-          qty(orderQuantity(stock, outstanding / scale)) +
-          " " +
-          stock.unit,
+        "Plan " + qty(make) + " " + stock.unit,
         partHref({ ...stock, occurrenceId: stock.productionOccurrenceId }) +
           "&" +
           query,

@@ -11,8 +11,12 @@ import {
   buildStockTotals,
   closed,
 } from "../../assets/work-order-stock.js";
-import { progressDemand, progressSnapshot } from "./order-progress.js";
-import { salesDefaults } from "./sales-cost.js";
+import {
+  progressDemand,
+  progressSnapshot,
+  sharePurchasedInputs,
+} from "./order-progress.js";
+import { salesDefaults, includeComponentCosts } from "./sales-cost.js";
 import { revisionLetter } from "../../assets/project-presentation.js";
 import { quoteImpacts } from "./quote-impact.js";
 
@@ -176,6 +180,13 @@ function supply(state, totals, stock, subject, features, demand) {
     leadDays: stock.leadDays,
     minOrderQty: stock.minOrderQty,
     orderMultiple: stock.orderMultiple,
+    ...(features.automation &&
+      stock.made &&
+      stock.reorderQty && {
+        reorderQty: stock.reorderQty,
+        minStock: stock.minStock,
+        targetStock: stock.targetStock,
+      }),
   };
 }
 export async function quoteSnapshot(
@@ -477,8 +488,24 @@ export async function quoteSnapshot(
     return data;
   }
   const stock = stockById(stockId);
-  if (demand)
-    return progressSnapshot(demand, stock, describe, state.revision, stockById);
+  if (demand) {
+    const snapshot = await progressSnapshot(
+      demand,
+      stock,
+      describe,
+      state.revision,
+      stockById,
+    );
+    await sharePurchasedInputs(
+      db,
+      owner,
+      state,
+      context,
+      snapshot.tree,
+      demand,
+    );
+    return snapshot;
+  }
   const source =
     subject ||
     stock ||
@@ -502,7 +529,9 @@ export async function quoteSnapshot(
   if (stock && !subject) {
     tree.sku ||= stock.sku || "";
     tree.name ||= stock.name;
+    includeComponentCosts(tree, state.items);
   }
+  if (!subject) await sharePurchasedInputs(db, owner, state, context, tree);
   if (guards) return { tree, revision: state.revision };
   const impact = await quoteImpacts(db, owner, state, tree, subject);
   return { tree, impact, revision: state.revision };

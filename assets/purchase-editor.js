@@ -1,7 +1,13 @@
 import { node } from "./workshop-ui.js";
 import { addTeamName } from "./team-client.js";
 import { beginActivity } from "./activity-feedback.js";
-import { field, lineTitle, purchaseForm, qtyField } from "./purchase-dialog.js";
+import {
+  field,
+  lineTitle,
+  purchaseForm,
+  qtyField,
+  quantityUnit,
+} from "./purchase-dialog.js";
 import { orderAmount, lineAmount, usd } from "./purchase-cost.js";
 import { orderQuantity, targetAt } from "./work-order-stock.js";
 
@@ -148,7 +154,6 @@ function orderLines(body, items, existing, inventory) {
       description.placeholder = "Find by SKU or name";
     }
     const qty = qtyField(root, "Quantity", line?.quantity ?? 1);
-    qty.min = "0.0001";
     qty.required = true;
     const unit = field(
       root,
@@ -159,6 +164,9 @@ function orderLines(body, items, existing, inventory) {
     unit.maxLength = 40;
     unit.readOnly = !service;
     unit.required = service;
+    const syncQuantity = () => quantityUnit(qty, unit.value, true);
+    syncQuantity();
+    if (service) unit.oninput = syncQuantity;
     const price = field(
       root,
       "Unit price (USD)",
@@ -183,6 +191,7 @@ function orderLines(body, items, existing, inventory) {
         const chosen = choices.resolve(description.value);
         if (chosen?.id !== stock?.id) {
           unit.value = chosen?.unit || "";
+          syncQuantity();
           price.value =
             chosen?.unitCents == null
               ? ""

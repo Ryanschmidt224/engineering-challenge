@@ -141,3 +141,41 @@ export function customerCoverage(state, allocations) {
   }
   return coverage;
 }
+
+// Receipt against a named sale belongs to that sale first. Replay shipments
+// in time order so an earlier partial shipment from shelf stock cannot spend
+// a build that had yet to arrive. No second reservation is persisted.
+export function linkedReceipts(state) {
+  const jobs = new Map();
+  for (const job of state.workOrders || []) {
+    if (!job.customerOrderId || !job.stockId || !job.completedAt || !job.good)
+      continue;
+    const key = job.customerOrderId + "/" + job.stockId;
+    if (!jobs.has(key)) jobs.set(key, []);
+    jobs
+      .get(key)
+      .push({ at: job.completedAt, amount: Math.round(job.good * 10000) });
+  }
+  const holds = new Map();
+  if (!jobs.size) return holds;
+  for (const order of state.customerOrders)
+    for (const line of orderStockLines(order)) {
+      const events = jobs.get(order.id + "/" + line.stockId);
+      if (!events || line.cancelled || line.quantity <= line.fulfilled)
+        continue;
+      for (const event of order.history || [])
+        if (event.kind === "ship")
+          events.push({
+            at: event.at,
+            amount: -Math.round(event.quantity * (line.per || 1) * 10000),
+          });
+      let held = 0;
+      for (const event of events.sort((a, b) => a.at.localeCompare(b.at)))
+        held = Math.max(0, held + event.amount);
+      holds.set(
+        line.allocationKey ?? order.id,
+        Math.min(held, Math.round((line.quantity - line.fulfilled) * 10000)),
+      );
+    }
+  return holds;
+}

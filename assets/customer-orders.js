@@ -1,3 +1,4 @@
+import { shipmentPicker } from "./shipment-picker.js";
 import { purchaseOverview, tradeTabs, withDetail } from "./trade-register.js";
 import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
@@ -445,15 +446,63 @@ function configurationDetails(order, allocations, items) {
   return box;
 }
 
+// Reservation protects the components. A passed test releases only that
+// many sets to shipping, including when a customer takes a partial delivery.
+function shippable(order, reserved) {
+  return order.configuration?.kind === "Assembly"
+    ? Math.min(
+        reserved,
+        (order.integration?.accepted ?? order.fulfilled) - order.fulfilled,
+      )
+    : reserved;
+}
+
+function integrationPanel(order, reserved, ctx) {
+  const form = node("form", "", "customer-actions");
+  const numberLabel = order.integration?.number || "WO-INT-" + order.sequence;
+  const ready = shippable(order, reserved);
+  const pending = reserved - ready;
+  form.append(
+    node("strong", numberLabel + " · Integration and test"),
+    node(
+      "span",
+      ready + " passed and ready to ship · " + pending + " ready for testing",
+    ),
+  );
+  if (pending > 0) {
+    const amount = qtyInput(form, "Test quantity", "pcs", pending);
+    amount.value = String(pending);
+    const result = input(form, "Test result", [
+      ["", "Choose a result"],
+      ["pass", "Pass"],
+      ["fail", "Fail"],
+    ]);
+    const notes = input(form, "Test note", null, 500);
+    notes.required = false;
+    form.append(
+      action(form, "Record result", ctx, () => ({
+        action: "recordIntegration",
+        customerOrderId: order.id,
+        quantity: amount.valueAsNumber,
+        result: result.value,
+        note: notes.value.trim(),
+      })),
+    );
+  }
+  return form;
+}
+
 function shipConfiguration(form, order, reserved, ctx, items) {
   const amount = qtyInput(form, "Ship qty", "pcs", reserved);
   amount.value = String(reserved);
+  let trace;
   const preview = node("div");
   preview.setAttribute("aria-live", "polite");
   const submit = action(form, "Ship order", ctx, () => ({
     action: "fulfillCustomerOrder",
     customerOrderId: order.id,
     quantity: amount.valueAsNumber,
+    ...trace(),
   }));
   function draw() {
     preview.replaceChildren();
@@ -489,6 +538,7 @@ function shipConfiguration(form, order, reserved, ctx, items) {
           "muted",
         ),
       );
+      trace = shipmentPicker(preview, ctx.state, order, amount.valueAsNumber);
       submit.disabled = false;
     } catch (error) {
       preview.append(node("span", error.message, "customer-waiting"));
@@ -551,7 +601,12 @@ function fulfillment(order, item, reserved, ctx, items) {
       })),
     );
   } else if (reserved && order.configuration) {
-    shipConfiguration(form, order, reserved, ctx, items);
+    const passed = shippable(order, reserved);
+    if (passed) shipConfiguration(form, order, passed, ctx, items);
+    else
+      form.append(
+        node("span", "Pass integration and test to ship.", "customer-waiting"),
+      );
   } else if (reserved && item) {
     const bins = stockLocations(item).filter((b) => b.quantity > 0);
     // An unnamed default bin is valid. Bind options by their original index.
@@ -572,9 +627,20 @@ function fulfillment(order, item, reserved, ctx, items) {
       internal ? "Issue qty" : "Ship qty",
       order.unit,
     );
+    const pick = node("div");
+    let trace;
+    function drawTrace() {
+      pick.replaceChildren();
+      pick.hidden = true;
+      if (!quantity.validity.valid) return;
+      trace = shipmentPicker(pick, ctx.state, order, quantity.valueAsNumber);
+      pick.hidden = !pick.childElementCount;
+    }
+    quantity.oninput = drawTrace;
     function setMax() {
       const max = Math.min(reserved, bins[Number(bin.value)]?.quantity ?? 0);
       quantity.max = quantity.value = String(max);
+      drawTrace();
     }
     bin.onchange = setMax;
     setMax();
@@ -587,14 +653,15 @@ function fulfillment(order, item, reserved, ctx, items) {
         customerOrderId: order.id,
         quantity: quantity.valueAsNumber,
         location: bins[Number(bin.value)].location,
+        ...trace(),
       }),
     );
-    form.append(submit);
+    form.append(pick, submit);
   } else
     form.append(
       node(
         "span",
-        "Waiting for stock. Older orders receive stock first.",
+        "Waiting for stock. Linked builds go to their order first, then shared stock goes to the oldest order.",
         "muted",
       ),
     );
@@ -609,23 +676,26 @@ function orderEntry(ctx, order, allocations, items, coverage) {
   const root = node("details", "", "customer-entry");
   const remaining = due(order);
   const waiting = order.serviceOnly ? 0 : round(remaining - allocated);
-  const status = order.cancelled
-    ? "Cancelled"
-    : order.serviceOnly
-      ? !remaining
-        ? "Delivered"
-        : order.fulfilled
-          ? "Partial"
-          : "Open"
-      : !remaining
-        ? order.source === "internal"
-          ? "Issued"
-          : "Shipped"
-        : waiting
-          ? "Backordered"
-          : order.fulfilled
-            ? "Partial"
-            : "Reserved";
+  const status =
+    remaining && allocated && shippable(order, allocated) < allocated
+      ? "Testing required"
+      : order.cancelled
+        ? "Cancelled"
+        : order.serviceOnly
+          ? !remaining
+            ? "Delivered"
+            : order.fulfilled
+              ? "Partial"
+              : "Open"
+          : !remaining
+            ? order.source === "internal"
+              ? "Issued"
+              : "Shipped"
+            : waiting
+              ? "Backordered"
+              : order.fulfilled
+                ? "Partial"
+                : "Reserved";
   const statusLabel = node("span", status);
   if (waiting) statusLabel.className = "customer-waiting";
   if (order.dueDate)
@@ -671,6 +741,8 @@ function orderEntry(ctx, order, allocations, items, coverage) {
   body.append(info);
   if (order.configuration)
     body.append(configurationDetails(order, allocations, items));
+  if (remaining && order.configuration?.kind === "Assembly")
+    body.append(integrationPanel(order, allocated, ctx));
   for (const { job, quantity } of coverage || []) {
     const planned = job.recordType === "plannedWorkOrder";
     info.append(
@@ -735,6 +807,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
   }
   if (remaining) body.append(fulfillment(order, item, allocated, ctx, items));
   const past = {
+    integration: "Tested",
     deliver: "Delivered",
     issue: "Issued",
     ship: "Shipped",
@@ -755,6 +828,26 @@ function orderEntry(ctx, order, allocations, items, coverage) {
               number(event.quantity) +
               " " +
               order.unit,
+          event.kind === "integration" &&
+            [
+              event.number,
+              event.result === "pass" ? "Passed" : "Failed",
+              event.note,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ...(event.tracePicks || []).map((row) =>
+            [
+              items.get(row.stockId)?.sku,
+              row.number || "Opening or outside stock",
+              row.lot && "Lot " + row.lot,
+              row.serials.length
+                ? "S/N " + row.serials.join(", ")
+                : "Qty " + number(row.quantity),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
           event.location,
           event.by,
         ]
@@ -823,7 +916,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     .filter((i) => !i.archived)
     .sort((a, b) => ref(a).localeCompare(ref(b), undefined, { numeric: true }));
   const byId = new Map(items.map((i) => [i.id, i]));
-  // Stock allocation is FIFO across both tabs, even when search hides rows.
+  // Named builds stay with their sale. Shared stock follows FIFO across tabs.
   const { allocations, drafts } = buildStockTotals(state);
   const editor = node("div");
   const add = button(
@@ -871,7 +964,10 @@ export async function renderCustomerOrders(host, ctx, source) {
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
     openOrders
-      .filter((o) => o.serviceOnly || (allocations.get(o.id) || 0) >= due(o))
+      .filter(
+        (o) =>
+          o.serviceOnly || shippable(o, allocations.get(o.id) || 0) >= due(o),
+      )
       .map((o) => o.id),
   );
   const openIds = new Set(openOrders.map((o) => o.id));
@@ -897,7 +993,12 @@ export async function renderCustomerOrders(host, ctx, source) {
         render();
       },
     );
-    bar.append(node("h2", "Customer orders"), tabs, add);
+    bar.append(
+      node("h2", "Customer orders"),
+      tabs,
+      add,
+      link("Example order", "/inventory.html?example=DG100"),
+    );
     host.append(bar);
     root.append(host);
     if (ctx.features.purchasing) purchaseOverview(root, ctx);
@@ -964,7 +1065,7 @@ export async function renderCustomerOrders(host, ctx, source) {
         "div",
         orders.length
           ? "No matching orders."
-          : "No orders yet. The oldest open order receives stock first.",
+          : "No orders yet. The oldest open order receives shared stock first.",
         "customer-body",
       ),
     );

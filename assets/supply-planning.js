@@ -1,6 +1,6 @@
 import { manufacturingHref, partHref, placementHref } from "./part-links.js";
 import { stockForDisplay } from "./inventory-client.js";
-import { orderQuantity, targetAt } from "./work-order-stock.js";
+import { buildQuantity, orderQuantity, targetAt } from "./work-order-stock.js";
 import { node } from "./workshop-ui.js";
 
 const { button } = window.BSUI;
@@ -64,7 +64,11 @@ function nextStep(ctx, row, stock) {
     row.made &&
     (stock.partId || (stock.projectId && stock.itemId))
   ) {
-    const make = orderQuantity(stock, short);
+    const make = buildQuantity(
+      stock,
+      short - target(row, purchasing),
+      ctx.features.automation,
+    );
     const query = new URLSearchParams({
       reorder: stock.id,
       shortage: String(short),

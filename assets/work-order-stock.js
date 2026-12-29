@@ -1,4 +1,8 @@
-import { customerCoverage, orderStockLines } from "./order-schedule.js";
+import {
+  customerCoverage,
+  linkedReceipts,
+  orderStockLines,
+} from "./order-schedule.js";
 
 // Hold physical pieces once. Outstanding requirements already include their
 // reserved portion, so the projection must never subtract that portion twice.
@@ -79,6 +83,28 @@ export function replenishmentQuantity(item, projected) {
   const lot = units(reorderLot(item, projected));
   const gap = units(item.minStock) - units(projected);
   return lot > 0 && gap >= 0 ? ((Math.floor(gap / lot) + 1) * lot) / scale : 0;
+}
+
+// A linked order must wait for each whole lot it needs. For example, two
+// pieces from a three-piece lot require materials for three. A separate lot
+// that only protects the reorder point has no customer deadline. Purchasing
+// and the confirmation preview still include those extra replenishment lots.
+export function customerBuildQuantity(item, deficit) {
+  const need = units(deficit);
+  if (need <= 0) return 0;
+  const lot = units(reorderLot(item, -deficit));
+  return lot
+    ? (Math.ceil(need / lot) * lot) / scale
+    : orderQuantity(item, deficit);
+}
+
+// A manual build covers the deficit. Automatic replenishment can release
+// whole additional batches until projected stock is above the reorder point.
+// The net deficit here excludes the target, which the rule applies once.
+export function buildQuantity(item, deficit, automatic = true) {
+  if (automatic && item.reorderQty && item.made !== false)
+    return replenishmentQuantity(item, -deficit);
+  return orderQuantity(item, deficit + targetAt(item, -deficit));
 }
 
 // Drafts reduce only a proposed purchase. Check the target trigger against
@@ -203,6 +229,18 @@ export function buildStockTotals(state) {
         Math.max(0, units(item.onHand) - (reserved.get(item.id) ?? 0)),
       ]),
     );
+    const linked = linkedReceipts(state);
+    // Protect named builds before walking the general FIFO queue. Stock
+    // corrections can limit the hold, but cannot create physical pieces.
+    if (linked.size)
+      for (const line of state.customerOrders.flatMap(orderStockLines)) {
+        const key = line.allocationKey ?? line.id;
+        if (!linked.has(key)) continue;
+        const free = available.get(line.stockId) ?? 0;
+        const held = Math.min(linked.get(key), free);
+        linked.set(key, held);
+        available.set(line.stockId, free - held);
+      }
     for (const order of [...state.customerOrders].sort(
       (a, b) => a.sequence - b.sequence,
     )) {
@@ -212,11 +250,12 @@ export function buildStockTotals(state) {
         const open =
           units(line.quantity) - units(line.fulfilled) - units(line.cancelled);
         if (open <= 0) continue;
-        const allocated = Math.min(open, available.get(id) ?? 0);
+        const held = linked.get(line.allocationKey ?? order.id) || 0;
+        const allocated = Math.min(open, held + (available.get(id) ?? 0));
         add(customerDemand, id, open);
         add(customerReserved, id, allocated);
         add(reserved, id, allocated);
-        available.set(id, (available.get(id) ?? 0) - allocated);
+        available.set(id, (available.get(id) ?? 0) - allocated + held);
         allocations.set(line.allocationKey ?? order.id, allocated / scale);
         if (line.per)
           sets = Math.min(sets, Math.floor(allocated / units(line.per)));

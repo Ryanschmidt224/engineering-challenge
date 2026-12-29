@@ -168,7 +168,15 @@ test("a buyer can place a purchase order and receive partial shipments without i
     const stock = dialog
       .getByRole("group", { name: /BRG-10/ })
       .getByLabel("Receive now");
+    // Buyer-only receiving must enforce the same whole-piece rule as Orders.
     await stock.fill("1.25");
+    expect(await stock.evaluate((input) => input.validity.stepMismatch)).toBe(
+      true,
+    );
+    await button(dialog, "Record receipt").click();
+    await expect(dialog).toBeVisible();
+    expect((await inventory()).items[0].onHand).toBe(1);
+    await stock.fill("1");
     await dialog.getByLabel("Receipt note").fill("First shipment");
     await expect(dialog).not.toContainText("$");
     expect(
@@ -178,11 +186,11 @@ test("a buyer can place a purchase order and receive partial shipments without i
     await button(dialog, "Record receipt").click();
     await expect(dialog).toHaveCount(0);
     await expect(row).toContainText("Partially received");
-    expect((await inventory()).items[0].onHand).toBe(2.25);
+    expect((await inventory()).items[0].onHand).toBe(2);
     await button(row, "Receive").click();
-    await expect(dialog).toContainText("1.75 pcs remaining");
+    await expect(dialog).toContainText("2 pcs remaining");
     await button(dialog, "Fill remaining").click();
-    await expect(stock).toHaveValue("1.75");
+    await expect(stock).toHaveValue("2");
     await button(dialog, "Record receipt").click();
     await expect(dialog).toHaveCount(0);
     await expect(row).toHaveCount(0);

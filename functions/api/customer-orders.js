@@ -1,3 +1,4 @@
+import { shipmentTrace } from "./shipment-trace.js";
 import { lineAmount } from "../../assets/purchase-cost.js";
 import { scheduleDate, rescheduleCustomer } from "./work-schedule.js";
 // A customer/internal order tracks one stock item, configured set or service. The inventory
@@ -156,6 +157,9 @@ function create(state, command, by, now, acceptance) {
     description: line?.description || item.name,
     ...(serviceOnly && { serviceOnly }),
     ...(configuration && { configuration: structuredClone(configuration) }),
+    ...(configuration?.kind === "Assembly" && {
+      integration: { number: "WO-INT-" + sequence, accepted: 0 },
+    }),
     unit: item.unit,
     quantity,
     fulfilled: 0,
@@ -168,12 +172,42 @@ function create(state, command, by, now, acceptance) {
   orders.push(order);
   return order;
 }
+// Configured assemblies have no shared finished SKU. Keep their one-step
+// work order on the sale, so sign-off applies to this exact frozen selection.
+// Older open orders start with only their already-shipped quantity exempt.
+function recordIntegration(state, order, command) {
+  if (order.configuration?.kind !== "Assembly")
+    fail("Choose a configured assembly.", 409);
+  const { result } = command;
+  if (!["pass", "fail"].includes(result)) fail("Choose a test result.");
+  const quantity = amount(command.quantity, "pcs");
+  const reserved = buildStockTotals(state).allocations.get(order.id) || 0;
+  const accepted = order.integration?.accepted ?? order.fulfilled;
+  if (quantity > reserved - (accepted - order.fulfilled))
+    fail("Only reserved sets still awaiting integration can be tested.", 409);
+  const note = command.note ? field(command.note, "test note", 500) : "";
+  const work = (order.integration ??= {
+    number: "WO-INT-" + order.sequence,
+    accepted,
+  });
+  if (result === "pass") work.accepted += quantity;
+  return { kind: "integration", number: work.number, quantity, result, note };
+}
 function shipConfiguration(state, order, command, team, now) {
   const quantity = amount(command.quantity, "pcs");
   const reserved = buildStockTotals(state).allocations.get(order.id) || 0;
   if (quantity > reserved)
     fail(
       "Only complete systems with all selected components reserved can ship.",
+      409,
+    );
+  if (
+    order.configuration.kind === "Assembly" &&
+    quantity >
+      (order.integration?.accepted ?? order.fulfilled) - order.fulfilled
+  )
+    fail(
+      "Complete integration and pass the test for each assembly before shipping.",
       409,
     );
   // Compute the whole pick list before the first deduction. In one ledger
@@ -184,6 +218,7 @@ function shipConfiguration(state, order, command, team, now) {
     new Map(state.items.map((i) => [i.id, i])),
     quantity,
   );
+  const trace = shipmentTrace(state, order, quantity, command);
   const movementIds = [];
   for (const { part, location, quantity: picked } of picks) {
     adjust(
@@ -202,7 +237,7 @@ function shipConfiguration(state, order, command, team, now) {
     movementIds.push(movement.id);
   }
   order.fulfilled += quantity;
-  return { kind: "ship", quantity, movementIds };
+  return { kind: "ship", quantity, movementIds, ...trace };
 }
 
 function fulfill(state, order, command, team, now, open) {
@@ -236,6 +271,7 @@ function fulfill(state, order, command, team, now, open) {
   );
   if (!bin || units(bin.quantity) < units(quantity))
     fail("Not enough stock at the selected location.", 409);
+  const trace = shipmentTrace(state, order, quantity, command);
   const internal = order.source === "internal";
   const reason =
     (internal ? "Internal issue" : "Customer shipment") +
@@ -250,6 +286,7 @@ function fulfill(state, order, command, team, now, open) {
   order.fulfilled = (units(order.fulfilled) + units(quantity)) / scale;
   return {
     kind: internal ? "issue" : "ship",
+    ...trace,
     quantity,
     location: bin.location,
     movementId: movement.id,
@@ -280,7 +317,9 @@ export function changeCustomerOrder(state, command, team, now, acceptance) {
     units(order.quantity) - units(order.fulfilled) - units(order.cancelled);
   if (open <= 0) fail("This order is already closed.", 409);
   let event;
-  if (command.action === "editCustomerOrder") {
+  if (command.action === "recordIntegration") {
+    event = recordIntegration(state, order, command);
+  } else if (command.action === "editCustomerOrder") {
     event = rescheduleCustomer(state, order, command.dueDate, now);
   } else if (command.action === "cancelCustomerOrder") {
     order.cancelled = open / scale;

@@ -63,6 +63,13 @@ test("a configured backorder shows exact picks, partial shipment and the remaini
     "/inventory.html?customerOrder=" + customerOrderId + "#customer-orders",
   );
   const row = page.locator(".customer-entry").filter({ hasText: "PO-AT" });
+  await expect(row).toContainText("WO-INT-1");
+  await expect(
+    row.getByRole("button", { name: "Ship order", exact: true }),
+  ).toHaveCount(0);
+  await expect(row.getByLabel("Test quantity")).toHaveValue("2");
+  await row.getByLabel("Test result").selectOption("pass");
+  await row.getByRole("button", { name: "Record result" }).click();
   await expect(row).toContainText("Pick for this shipment");
   await expect(row).toContainText("2 of 3 reserved");
   await expect(row).toContainText("A101");

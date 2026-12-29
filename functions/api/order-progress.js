@@ -2,6 +2,7 @@ import {
   customerCoverage,
   orderStockLines,
 } from "../../assets/order-schedule.js";
+import { earlierMaterials } from "./project-demand.js";
 import { finalOperation } from "../../assets/configured-sale.js";
 import { units, scale } from "../../assets/work-order-stock.js";
 
@@ -82,7 +83,86 @@ export function progressDemand(state, totals, orderId) {
       planClaims.set(stockId, account);
     }
   }
-  return { ...demand, planClaims };
+  return { ...demand, planClaims, coverage };
+}
+
+// A pending assembly owns no physical reservation yet. Account for the
+// earlier customer's components until a job or plan takes over its demand.
+function earlierBuilds(state, totals, demand) {
+  const coverage =
+    demand?.coverage || customerCoverage(state, totals.allocations);
+  const assigned = new Map();
+  for (const job of [...state.workOrders, ...state.plannedOrders]) {
+    for (const claim of coverage.get(job.id) || []) {
+      const key = claim.customerOrderId + "/" + job.stockId;
+      assigned.set(key, (assigned.get(key) || 0) + units(claim.quantity));
+    }
+  }
+  const requests = new Map();
+  for (const sale of state.customerOrders) {
+    if (
+      sale.source !== "customer" ||
+      (demand && sale.sequence >= demand.order.sequence)
+    )
+      continue;
+    for (const line of orderStockLines(sale)) {
+      const need =
+        outstanding(line, totals) -
+        (assigned.get(line.id + "/" + line.stockId) || 0);
+      if (need > 0)
+        requests.set(line.stockId, (requests.get(line.stockId) || 0) + need);
+    }
+  }
+  return requests;
+}
+
+export async function sharePurchasedInputs(
+  db,
+  owner,
+  state,
+  context,
+  tree,
+  demand,
+) {
+  if (!state.customerOrders?.length) return;
+  const included = new Set(),
+    bought = new Set(),
+    visited = new Set();
+  function visit(item) {
+    if (visited.has(item)) return;
+    visited.add(item);
+    if (item.purchase && item.stockId) bought.add(item);
+    else if (item.stockId) included.add(item.stockId);
+    for (const child of item.children) visit(child.item);
+  }
+  if (demand) {
+    for (const { item } of tree.children)
+      if (item.uncovered && !item.purchase) visit(item);
+  } else if (!tree.purchase) visit(tree);
+  if (!bought.size) return;
+  const requests = (context.earlierBuilds ??= earlierBuilds(
+    state,
+    context.totals,
+    demand,
+  ));
+  if (!requests.size) return;
+  const required = await earlierMaterials(
+    db,
+    owner,
+    state,
+    context,
+    requests,
+    included,
+  );
+  if (!required) return;
+  const stock = new Map(state.items.map((item) => [item.id, item]));
+  for (const item of bought) {
+    const prior = required(stock.get(item.stockId));
+    if (!prior) continue;
+    const left = units(item.available) - prior;
+    item.available = Math.max(0, left) / scale;
+    if (left < 0) item.receipts = incoming(item.receipts, -left / scale);
+  }
 }
 
 // Purchase receipts serve older unfilled orders first. Cutting the receipt
@@ -130,7 +210,13 @@ export async function progressSnapshot(
     const open = order.quantity - order.cancelled - order.fulfilled;
     // Reuse the offer's frozen final operation. Shipments reduce the number
     // of batches still to integrate without changing the customer's price.
-    tree.operations = [finalOperation(order.configuration, open)];
+    const tested = order.integration
+      ? order.integration.accepted - order.fulfilled
+      : 0;
+    const remaining = Math.max(0, open - tested);
+    tree.operations = [finalOperation(order.configuration, remaining)];
+    if (!remaining && tested)
+      tree.operations[0].title = "Integration and test passed";
     for (const component of demand.parts) {
       const { order: line, reserved: held } = component;
       const item = stockById(line.stockId);
@@ -238,6 +324,18 @@ async function includeShortage(
       ...data,
       available: 0,
       backlog: 0,
+      // Only the prior quantity not covered by inbound purchases competes
+      // for this assembly's inputs. Jobs and plans have their own claims.
+      priorBuild: data.purchase
+        ? 0
+        : Math.max(
+            0,
+            units(prior) -
+              data.receipts.reduce(
+                (n, r) => n + (r.id ? 0 : units(r.quantity)),
+                0,
+              ),
+          ) / scale,
       receipts: incoming(data.receipts, prior),
       uncovered: true,
     };

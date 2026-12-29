@@ -148,6 +148,22 @@ function historyPanel(job, context, byId, parents) {
       ),
     );
     if (trace.note) body.append(fact("Notes", trace.note));
+    const outbound = [];
+    for (const order of context.state.customerOrders || [])
+      for (const event of order.history || [])
+        for (const row of event.tracePicks || [])
+          if (row.sourceWorkOrderId === job.id)
+            outbound.push(
+              title(
+                event.kind === "issue" ? "Issued" : "Shipped",
+                order.reference,
+                order.name,
+                quantity(row.quantity, job.unit),
+                traceLabel(row),
+                signed(event),
+              ),
+            );
+    if (outbound.length) body.append(fact("Outbound", log(outbound)));
   }
   const route = [];
   for (const step of job.operations) {

@@ -1,3 +1,4 @@
+import { carryForward } from "./sales-forecast.js";
 import { forecast } from "./quote-model.js";
 
 // Work backwards on the same weekday calendar used for the forward estimate.
@@ -27,6 +28,20 @@ export function progressSchedule(tree, today) {
         receipts: item.receipts,
         uncovered: true,
       });
+  // Before release there is no reservation to protect earlier customers'
+  // inputs. Simulate those builds against the same bins and receipts, then
+  // show only this customer's share. Never write these estimates to stock.
+  for (const { item } of tree.children) {
+    if (!item.priorBuild) continue;
+    const earlier = forecast(
+      item,
+      item.priorBuild,
+      tree.priority,
+      today,
+      balances,
+    );
+    for (const row of earlier.list) carryForward(balances, row);
+  }
   const result = forecast(tree, 1, tree.priority, today, balances);
   result.top.needBy = tree.dueDate;
   // Reverse topological order visits every parent before a shared component.
