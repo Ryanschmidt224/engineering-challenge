@@ -448,17 +448,26 @@ function lines(input) {
   return Array.from(input, record);
 }
 
+function requireWholePieces(unit, ...amounts) {
+  if (key(unit) === "pcs" && amounts.some((n) => !Number.isInteger(n)))
+    fail("Use whole pieces on this order.");
+}
+
 function orderLine(items, data) {
   const stockId = text(data.stockId, "stock item", 180);
   const item = stockId ? active(items, stockId, "stock item") : null;
+  // A linked line takes its unit from stock, even when the draft sends another.
+  const unit = item?.unit ?? text(data.unit, "a unit", 40, true);
+  const quantity = positive(data.quantity);
+  requireWholePieces(unit, quantity);
   return {
     id: crypto.randomUUID(),
     stockId,
     description:
       item?.name ?? text(data.description, "a description", 240, true),
     sku: item?.sku ?? "",
-    unit: item?.unit ?? text(data.unit, "a unit", 40, true),
-    quantity: positive(data.quantity),
+    unit,
+    quantity,
     received: 0,
     unitCents: price(data.unitCents),
   };
@@ -521,6 +530,8 @@ function place(order, state, team, now) {
   active(team.people, order.buyerId, "buyer");
   active(team.vendors, order.vendorId, "vendor");
   for (const line of order.lines) {
+    // Existing drafts may predate the whole-piece check.
+    requireWholePieces(line.unit, line.quantity);
     if (line.unitCents === null)
       fail("Enter a price on every line before placing the order.");
     if (line.stockId) active(state.items, line.stockId, "stock item");
@@ -556,12 +567,12 @@ function receive(order, state, command, team, now) {
       if (rejected && (!held || !notes(command.note)))
         fail("Enter a reason for the rejected pieces.");
     }
-    if (
-      order.rfqId &&
-      line.unit.toLowerCase() === "pcs" &&
-      [arrived, amount, rejected].some((n) => n % SCALE)
-    )
-      fail("Use whole pieces on this order.");
+    requireWholePieces(
+      line.unit,
+      arrived / SCALE,
+      amount / SCALE,
+      rejected / SCALE,
+    );
     const quantity = amount / SCALE;
     const next = units(line.received) + amount;
     if (next > units(line.quantity))

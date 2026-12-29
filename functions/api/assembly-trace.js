@@ -1,3 +1,4 @@
+import { traceIssues as issues } from "../../assets/shipment-trace.js";
 import { units } from "../../assets/work-order-stock.js";
 // Build evidence lives on the work order so its stock movements, completion,
 // trace and command receipt are admitted together by the inventory ledger.
@@ -32,15 +33,6 @@ function serialList(input, quantity) {
 
 function conflict() {
   fail("This serial number was already used for this part.", 409);
-}
-
-// A batch may supply several jobs. The stock balance alone cannot tell us
-// whether the same labeled piece was already picked for another assembly.
-// All issues count, including scrap and work later cancelled by the shop.
-function* issues(state, stockId) {
-  for (const job of state.workOrders)
-    for (const row of job.materialHistory || [])
-      if (row.kind === "consume" && row.stockId === stockId) yield row;
 }
 
 function* outputs(state, stockId) {

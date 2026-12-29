@@ -1,3 +1,4 @@
+import { changeProductionSettings } from "../functions/api/replenishment.js";
 import { seedLegacyBuild } from "./helpers/legacy-build.mjs";
 import { productionSetup } from "../assets/manufacturing/model.js";
 import { jobDesign } from "../assets/manufacturing/job-design.js";
@@ -118,6 +119,8 @@ async function shop(t, { outside = false, production = true } = {}) {
       async (state, cmd, now, revisions) => {
         const args = [db, who, state, cmd, team, now, revisions];
         switch (cmd.action) {
+          case "setReorderMaterial":
+            return changeProductionSettings(...args);
           case "saveItem":
             return applyInventory(state, cmd, team, now);
           case "saveTemplate":
@@ -2297,4 +2300,98 @@ test("earlier clients preserve timing by step until the shop changes", async (t)
   op.vendor = "Another vendor";
   await save();
   assert.equal((await current()).operations[1].timing, undefined);
+});
+
+test("repeat and blank releases use the current material rule and require issue before finishing", async (t) => {
+  const { read, write, release } = await shop(t);
+  await release({ quantity: 2 });
+  const [original] = (await read()).workOrders;
+  await write(step(original));
+  await write(step(original, 1));
+  const { itemId: materialStockId } = await write({
+    action: "saveItem",
+    item: {
+      name: "Steel blanks",
+      unit: "pcs",
+      location: "Bin A",
+      initialQuantity: 4,
+    },
+  });
+  await write({
+    action: "setReorderMaterial",
+    stockId: original.stockId,
+    materialStockId,
+    perPiece: 1,
+  });
+  const paths = [
+    { sourceWorkOrderId: original.id },
+    { firstOperation: "Mill" },
+  ];
+  for (const options of paths) {
+    await release({ ...options, quantity: 2 });
+    const job = (await read()).workOrders.at(-1);
+    assert.equal(job.materials[0].reserved, 2);
+    await assert.rejects(write(step(job)), /Record material use/);
+    await write(step(job, 0, "issue"));
+    for (const i of job.operations.keys()) await write(step(job, i));
+  }
+  const before = await read();
+  assert.equal(before.items.find((i) => i.id === materialStockId).onHand, 0);
+  assert.equal(before.items.find((i) => i.id === original.stockId).onHand, 6);
+  for (const options of [{}, ...paths])
+    await assert.rejects(
+      release({ ...options, quantity: 2 }),
+      /Waiting for 2 pcs of Steel blanks/,
+    );
+  assert.deepEqual(await read(), before);
+});
+
+test("started work keeps its name and position and blocks reopening the prior step", async (t) => {
+  const { read, write, release, plan, save } = await shop(t);
+  plan.operations.push({ ...plan.operations[1], id: id(), title: "Pack" });
+  await save();
+  for (const evidence of [
+    { workStatus: "In progress" },
+    { minutes: 5 },
+    { actualCost: 12 },
+  ]) {
+    await release();
+    const job = (await read()).workOrders.at(-1);
+    const [mill, inspect, pack] = job.operations;
+    const edit = { action: "editWorkOrder", workOrderId: job.id };
+    const saveSteps = (...steps) => write({ ...edit, process: { steps } });
+    await write(step(job));
+    await write({ ...edit, opId: inspect.id, ...evidence });
+    const reopen = () => write({ ...edit, opId: mill.id, reopen: true });
+    await assert.rejects(reopen(), conflict);
+    await assert.rejects(saveSteps(mill, pack, inspect), /Keep started/);
+    await assert.rejects(
+      saveSteps(mill, { ...inspect, title: "Grind" }, pack),
+      /Keep started/,
+    );
+    await assert.rejects(saveSteps(mill, pack), /Keep started/);
+    await saveSteps(
+      mill,
+      {
+        ...inspect,
+        details: [{ id: id(), kind: "note", value: "Check face A" }],
+      },
+      { ...pack, title: "Wrap" },
+    );
+    assert.equal(
+      (await read()).workOrders.at(-1).operations[1].details[0].value,
+      "Check face A",
+    );
+    await write({
+      ...edit,
+      opId: inspect.id,
+      workStatus: "Assigned",
+      minutes: null,
+      actualCost: null,
+    });
+    await assert.rejects(reopen(), conflict);
+    await assert.rejects(saveSteps(mill, pack, inspect), /Keep started/);
+    await write(step(job, 1));
+    await write(step(job, 2));
+  }
 });

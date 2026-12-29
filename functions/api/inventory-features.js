@@ -98,6 +98,7 @@ export function requireInventoryAction(features, identity, command) {
       check("production");
       break;
     case "recordCustomerOrder":
+    case "recordIntegration":
     case "editCustomerOrder":
     case "fulfillCustomerOrder":
     case "cancelCustomerOrder":

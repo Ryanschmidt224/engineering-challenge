@@ -61,6 +61,14 @@ async function draft(page) {
   await expect(field(form, "Unit price (USD)")).toHaveValue("1.20");
   await button(form, "Add service").click();
   await field(form, "Service description").fill("Edge finish");
+  await field(form, "Unit").last().fill("pcs");
+  const pieces = field(form, "Quantity").last();
+  await expect(pieces).toHaveAttribute("step", "1");
+  await pieces.fill("1.5");
+  expect(await pieces.evaluate((input) => input.validity.stepMismatch)).toBe(
+    true,
+  );
+  await pieces.fill("1");
   await field(form, "Order notes").fill("Ship together");
   await button(form, "Save draft").click();
   await expect(button(page, "Place order")).toBeDisabled();
@@ -101,7 +109,12 @@ test("PO with inventory and service lines, printable record, partial and complet
   const receive = page.getByRole("dialog");
   await button(receive, "Record receipt").click();
   await expect(receive.getByRole("alert")).toContainText("positive quantity");
+  await expect(field(receive, "Receive now").last()).toHaveAttribute(
+    "step",
+    "1",
+  );
   const line = field(receive, "Receive now").first();
+  await expect(line).toHaveAttribute("step", "0.0001");
   await line.fill("3");
   await button(receive, "Record receipt").click();
   await expect(receive).toBeVisible();

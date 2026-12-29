@@ -371,6 +371,7 @@ async function change(
             revisions,
           );
         case "recordCustomerOrder":
+        case "recordIntegration":
         case "editCustomerOrder":
         case "fulfillCustomerOrder":
         case "cancelCustomerOrder":
@@ -628,6 +629,7 @@ export async function advanceOrderTask(db, identity, body) {
   const { revision } = await change(db, identity, command, { fromTasks: true });
   return { revision, next: "" };
 }
+import { exampleOrder } from "./example-order.js";
 export async function handleInventory(request, env) {
   const url = new URL(request.url);
   if (!["GET", "POST"].includes(request.method))
@@ -637,6 +639,8 @@ export async function handleInventory(request, env) {
   try {
     const identity = await taskIdentity(request, env);
     if (!identity?.admin) return json({ error: "Owner sign-in required" }, 401);
+    if (request.method === "GET" && url.searchParams.get("view") === "example")
+      return json(exampleOrder(url.searchParams.get("run")));
     const db = env.WORKSHOP_DB,
       ownerId = identity.ownerId;
     // Only share the schema check inside this request. The source, reorder

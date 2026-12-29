@@ -8,7 +8,11 @@ import {
   holdSummary,
 } from "./job-design.js";
 import { historyStatsText } from "./history-stats.js";
-import { orderQuantity, reorderLot } from "../work-order-stock.js";
+import {
+  buildQuantity,
+  orderQuantity,
+  reorderLot,
+} from "../work-order-stock.js";
 import { jobRow } from "./job-status.js";
 import { partHref, placementHref, workOrderHref } from "../part-links.js";
 import { routedTo } from "./departments.js";
@@ -314,10 +318,17 @@ export function workOrderSection({
     if (buildOne) buildOne.hidden = true;
     const form = edit(node("form", "", "wo-release"));
     const pieces = item.is_assembly || occurrence.unit.toLowerCase() === "pcs";
-    const planned = orderQuantity(
-      stock || {},
-      pieces ? Math.ceil(shortage) : shortage,
-    );
+    // Supply links carry the raw gap so release can still check for stale
+    // demand. Target top-ups and customer plans already include their lot.
+    const gap = pieces ? Math.ceil(shortage) : shortage;
+    const planned =
+      gap &&
+      !salePlan &&
+      stock?.reorderQty &&
+      !stock.targetStock &&
+      featureVisibility().automation
+        ? buildQuantity(stock, gap)
+        : orderQuantity(stock || {}, gap);
     if (planned)
       form.append(
         node(

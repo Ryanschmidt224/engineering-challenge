@@ -16,6 +16,18 @@ export function resolveEntry(entries, id, name) {
     ),
   );
 }
+// Shop-floor work can start before there is a completion or PO event.
+// Read the recorded status and actuals too, including on older work orders.
+export function operationStarted(op) {
+  return !!(
+    op.progress ||
+    op.workStarted ||
+    op.workStatus === "In progress" ||
+    op.minutes != null ||
+    op.actualCost != null
+  );
+}
+
 export function operationStatus(operations, op) {
   if (!op.title?.trim())
     return { bucket: "draft", label: "Draft", action: null };

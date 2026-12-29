@@ -17,13 +17,19 @@ export function field(parent, caption, input, value = "") {
   return input;
 }
 
-export function qtyField(parent, caption, value, max = 1e9) {
+export function quantityUnit(input, unit, positive = false) {
+  const pieces = unit?.normalize("NFKC").trim().toLowerCase() === "pcs";
+  input.inputMode = pieces ? "numeric" : "decimal";
+  input.step = pieces ? "1" : "0.0001";
+  // HTML validates the step relative to min. Keep the base integral for pcs.
+  input.min = positive ? input.step : "0";
+}
+
+export function qtyField(parent, caption, value, max = 1e9, unit) {
   const input = node("input");
   input.type = "number";
-  input.inputMode = "decimal";
-  input.step = "0.0001";
+  quantityUnit(input, unit);
   input.max = String(max);
-  input.min = "0";
   return field(parent, caption, input, value);
 }
 

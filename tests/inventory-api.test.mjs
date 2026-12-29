@@ -218,10 +218,17 @@ test("failed receipt rolls back the number, receipt, stock balances and ledger t
     action: "receive",
     orderId: f.orderId,
     lines: [
-      { lineId: f.lines[0].id, quantity: 2.5 },
+      { lineId: f.lines[0].id, quantity: 2 },
       { lineId: f.lines[1].id, quantity: 1 },
     ],
   });
+  const fractional = {
+    ...data,
+    operationId: id(),
+    lines: [{ lineId: f.lines[0].id, quantity: 2.5 }],
+  };
+  assert.equal((await f.api(fractional)).status, 400);
+  assert.equal((await f.read()).revision, f.ordered.revision);
   const sqlite = f.env.WORKSHOP_DB.sqlite;
   sqlite.exec(
     "CREATE TRIGGER reject_entry BEFORE INSERT ON inventory_records WHEN NEW.kind='movements' BEGIN SELECT RAISE(ABORT,'test failure'); END",
@@ -235,8 +242,8 @@ test("failed receipt rolls back the number, receipt, stock balances and ledger t
   const [one, two] = await Promise.all([f.api(data), f.api(data)]);
   assert.deepEqual(await f.ok(one), await f.ok(two));
   const after = await f.read();
-  assert.equal(after.items[0].onHand, 4.5);
-  assert.equal(after.items[0].onOrder, 3.5);
+  assert.equal(after.items[0].onHand, 4);
+  assert.equal(after.items[0].onOrder, 4);
   assert.equal(after.orders[0].status, "partial");
   assert.equal(after.movements.length, 2);
   assert.equal(after.orders[0].receipts.length, 1);
@@ -248,7 +255,7 @@ test("failed receipt rolls back the number, receipt, stock balances and ledger t
       f.command({ action: "cancel", orderId: f.orderId }, after.revision),
     ),
   );
-  assert.equal(cancelled.items[0].onHand, 4.5);
+  assert.equal(cancelled.items[0].onHand, 4);
   assert.equal(cancelled.items[0].onOrder, 0);
   assert.equal(cancelled.orders[0].receipts.length, 1);
   assert.equal(

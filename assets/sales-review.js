@@ -1,7 +1,7 @@
 import { salesStockIds, sameComponents } from "./configured-sale.js";
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
-import { forecastLines } from "./sales-forecast.js";
+import { automaticBatches, forecastLines } from "./sales-forecast.js";
 import { branch, status } from "./quote-view.js";
 import {
   action,
@@ -185,6 +185,27 @@ export async function review(root, q, ctx, open) {
         q.lines?.length > 1,
       ),
     );
+    for (const { item, quantity, shortage, surplus } of automaticBatches(
+      estimates,
+      ctx.state.items,
+    )) {
+      panel.append(
+        note(
+          "Automatic replenishment · " +
+            (item.sku || item.name) +
+            ". Build " +
+            qty(quantity) +
+            " " +
+            item.unit +
+            " when material and revision checks pass. " +
+            "Needed for open demand · " +
+            qty(shortage) +
+            ". Extra for stock · " +
+            qty(surplus) +
+            ". Only the approved quantity is billed.",
+        ),
+      );
+    }
     if (open.length > 1) {
       const days = estimates.map((e) => e.result.date);
       panel.append(

@@ -306,6 +306,7 @@ export async function commitInventory(db, identity, body, apply) {
       command.planned === true &&
       !command.plannedOrderId) ||
     (command.action === "cancelWorkOrder" && !!command.plannedOrderId) ||
+    command.action === "recordIntegration" ||
     command.action === "editCustomerOrder" ||
     (command.action === "editWorkOrder" &&
       (command.reopen === true ||

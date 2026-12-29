@@ -364,3 +364,54 @@ test("Parts starts a new assembly setup and the work order records split compone
   ).toBeLessThanOrEqual(380);
   expect(errors).toEqual([]);
 });
+
+test("shipping a specific serial removes it from the picker and links the customer to assembly history", async ({
+  page,
+  context,
+  request,
+  baseURL,
+}) => {
+  const f = await fixture({ context, request, baseURL });
+  const { workOrderId } = await f.release(f.drive, 2);
+  const job = (await f.read()).workOrders.find((w) => w.id === workOrderId);
+  const step = { workOrderId, opId: job.operations[0].id };
+  await f.post("advanceWorkOrder", {
+    ...step,
+    transition: "issue",
+    inputs: [{ stockId: f.stockId, lot: "PIN-1" }],
+  });
+  await f.post("advanceWorkOrder", {
+    ...step,
+    transition: "complete",
+    good: 2,
+    trace: { inspection: "pass", serials: ["DR-1", "DR-2"] },
+  });
+  const { customerOrderId } = await f.post("recordCustomerOrder", {
+    source: "customer",
+    name: "Bench Works",
+    reference: "SALE-25",
+    stockId: job.stockId,
+    quantity: 2,
+  });
+  await page.goto(
+    "/inventory.html?customerOrder=" + customerOrderId + "#customer-orders",
+  );
+  const order = page.locator(".customer-entry").filter({ hasText: "SALE-25" });
+  await order.getByLabel("Ship qty").fill("1");
+  const serial = (name) =>
+    order.getByRole("checkbox", { name: "S/N " + name, exact: true });
+  await expect(serial("DR-1")).not.toBeChecked();
+  await serial("DR-2").check();
+  await button(order, "Ship order").click();
+  await expect(order.locator("summary")).toContainText("Partial");
+  await expect(serial("DR-2")).toHaveCount(0);
+  await expect(serial("DR-1")).toBeChecked();
+  await expect(order).toContainText("S/N DR-2");
+  await page.goto("/inventory.html?job=" + job.id + "#manufacturing");
+  await page.getByRole("link", { name: "Traceability" }).click();
+  const build = page.locator(".shop-panel.assembly-trace");
+  await build.locator(":scope > summary").click();
+  await expect(build).toContainText(
+    "Shipped · SALE-25 · Bench Works · 1 pcs · S/N DR-2",
+  );
+});

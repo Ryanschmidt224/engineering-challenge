@@ -26,3 +26,26 @@ export function salesDefaults(plan, stock) {
     values[k] = Math.round(values[k] * 100) / 100;
   return values;
 }
+
+// A direct subassembly's replacement value already includes its own BOM.
+// Count each direct edge exactly once, even if its stock is available today.
+// Preserve partial totals but tell the estimator exactly what is missing.
+export function includeComponentCosts(tree, items) {
+  if (!tree.costDefaults || !tree.children.length) return;
+  const costs = new Map(
+    items.filter((i) => !i.archived).map((i) => [i.id, i.unitCents]),
+  );
+  let cents = 0;
+  const missing = new Set();
+  for (const { item, per } of tree.children) {
+    const value = costs.get(item.key);
+    if (value == null)
+      missing.add(item.sku || item.name || "Unnamed component");
+    else cents += value * per;
+  }
+  tree.costDefaults.material = Math.round(cents) / 100;
+  tree.componentEstimate = {
+    missing: [...missing],
+    perUnitCents: Math.round(cents),
+  };
+}

@@ -508,3 +508,47 @@ test("purchase setup requires an active buyer, supplier and valid batch size and
     8,
   );
 });
+
+test("manual POs keep pieces whole through draft, placement, receipt and inspection", () => {
+  const { item, draft, action, reject } = fixture();
+  const bolt = item({ name: "Bolt", unit: "PCS" });
+  const cable = item();
+  for (const line of [
+    { ...stockLine(bolt, 1.5), unit: "ft" },
+    { ...service, unit: " pcs ", quantity: 0.5 },
+  ])
+    reject(
+      {
+        action: "saveOrder",
+        order: { vendorId: "vendor", buyerId: "buyer", lines: [line] },
+      },
+      400,
+    );
+  const order = draft([stockLine(bolt, 3), stockLine(cable, 1.25)]);
+  const [pieces, length] = order.lines;
+  pieces.quantity = 2.5; // An existing draft saved before the whole-piece rule.
+  reject({ action: "place", orderId: order.id }, 400);
+  pieces.quantity = 3;
+  action(order, "place");
+  function rejectReceipt(fields) {
+    reject(
+      {
+        action: "receive",
+        orderId: order.id,
+        note: "Inspect",
+        lines: [incoming(length, 0.25), { lineId: pieces.id, ...fields }],
+      },
+      400,
+    );
+  }
+  rejectReceipt({ quantity: 0.5 });
+  rejectReceipt({ delivered: 0.5 });
+  action(order, "receive", { lines: [{ lineId: pieces.id, delivered: 3 }] });
+  rejectReceipt({ quantity: 2.5, rejected: 0.5 });
+  action(order, "receive", {
+    lines: [incoming(pieces, 3), incoming(length, 1.25)],
+  });
+  assert.equal(bolt.onHand, 3);
+  assert.equal(cable.onHand, 1.25);
+  assert.equal(order.status, "received");
+});

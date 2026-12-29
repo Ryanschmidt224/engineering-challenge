@@ -1007,6 +1007,27 @@ function lineEditor({
           choices,
         ),
       );
+      if (tree.componentEstimate) {
+        const { missing, perUnitCents } = tree.componentEstimate;
+        const overridden = Math.round(100 * input.material) !== perUnitCents;
+        calc.append(
+          note(
+            "Component stock costs · " +
+              dollars(perUnitCents) +
+              " per unit" +
+              (overridden ? " · Manual amount used" : ""),
+          ),
+        );
+        if (missing.length)
+          output.append(
+            note(
+              "Missing component costs · " +
+                missing.join(", ") +
+                ". Check Material and parts before relying on the margin.",
+              true,
+            ),
+          );
+      }
       costTitle.textContent =
         " · " +
         dollars(price.costCents) +

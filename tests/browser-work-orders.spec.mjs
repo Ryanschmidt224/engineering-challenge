@@ -1299,3 +1299,53 @@ test("A tooling build requires both dates and excludes accepted pieces from sell
   expect(state.items.every((item) => !item.inProduction)).toBe(true);
   expect(f.errors).toEqual([]);
 });
+
+test("an active step prevents renaming, moving adjacent steps and reopening prior work", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await fixture({ page, context, request, baseURL });
+  await f.release("WO-1001", 2);
+  const { dialog, chain, finish } = f;
+  const markStarted = async (index) => {
+    await dialog
+      .getByLabel("Status", { exact: true })
+      .selectOption("In progress");
+    await expect
+      .poll(
+        async () =>
+          (await f.inventory()).workOrders[0].operations[index].workStatus,
+      )
+      .toBe("In progress");
+  };
+  await markStarted(0);
+  await button(dialog, "Instructions").click();
+  await expect(dialog).toContainText(
+    "the operation name and position are locked.",
+  );
+  await expect(
+    dialog.getByLabel("Operation name", { exact: true }),
+  ).toHaveCount(0);
+  await expect(button(dialog, "Move down")).toHaveCount(0);
+  await chain.last().click();
+  await button(dialog, "Instructions").click();
+  await expect(
+    dialog.getByLabel("Operation name", { exact: true }),
+  ).toHaveValue("Inspect");
+  await expect(button(dialog, "Move up")).toHaveCount(0);
+  await chain.first().click();
+  await finish.click();
+  await expect(chain.last()).toHaveAttribute("aria-expanded", "true");
+  await markStarted(1);
+  const reopen = dialog
+    .locator(".mfg-chain-row .mfg-state input[type=checkbox]")
+    .first();
+  await expect(reopen).toBeChecked();
+  await expect(reopen).toBeDisabled();
+  await expect(reopen).toHaveAttribute(
+    "aria-description",
+    "Later work has already started.",
+  );
+});

@@ -1,11 +1,11 @@
 import { salesTree } from "./configured-sale.js";
 import { finishDate, forecast } from "./quote-model.js";
 import { priceQuote } from "./sales-model.js";
-import { units, scale } from "./work-order-stock.js";
+import { replenishmentQuantity, units, scale } from "./work-order-stock.js";
 
 const remaining = (total, used) => (units(total) - units(used)) / scale;
 
-function carryForward(balances, row, lineNumber) {
+export function carryForward(balances, row, lineNumber) {
   const { item, used, arrivals, lot, short, lotFinish } = row;
   if (item.job) return;
   // The first line to need this SKU already covered earlier commitments.
@@ -32,13 +32,49 @@ function carryForward(balances, row, lineNumber) {
   if (units(lot) > units(short))
     next.scheduled = [
       {
-        number: "Surplus from line " + lineNumber,
+        number: lineNumber
+          ? "Surplus from line " + lineNumber
+          : "Surplus from earlier orders",
         quantity: remaining(lot, short),
         day: lotFinish,
         reason: lotFinish === null ? "Lot date unconfirmed" : "",
       },
     ];
   balances.set(item.key, next);
+}
+
+// Conversion applies replenishment once per stock record, after all
+// accepted lines reserve their pieces. Count shared parts of kits as well,
+// without describing a later selected line's share as spare stock.
+export function automaticBatches(estimates, stock) {
+  const demand = new Map();
+  for (const { tree, result } of estimates) {
+    if (!tree) continue;
+    const rows = tree.configured
+      ? result.top.inputs
+      : [{ row: result.top, need: result.top.need }];
+    for (const {
+      row: { item },
+      need,
+    } of rows) {
+      if (!item.reorderQty || item.purchase) continue;
+      demand.set(item.stockId, (demand.get(item.stockId) || 0) + units(need));
+    }
+  }
+  const batches = [];
+  for (const item of stock) {
+    if (!demand.has(item.id)) continue;
+    const projected = (units(item.projected) - demand.get(item.id)) / scale;
+    const quantity = replenishmentQuantity(item, projected);
+    if (quantity > 0)
+      batches.push({
+        item,
+        quantity,
+        shortage: Math.max(0, -projected),
+        surplus: Math.min(quantity, remaining(quantity, -projected)),
+      });
+  }
+  return batches;
 }
 
 function serviceEstimate(line, date) {

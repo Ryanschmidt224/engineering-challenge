@@ -61,6 +61,7 @@ function showError(reason) {
 
 function selection(visible = features) {
   const url = new URL(location.href);
+  if (url.searchParams.get("example") === "DG100") return { tab: "example" };
   const orderId = visible.purchasing && url.searchParams.get("order");
   const stockId = visible.inventory && url.searchParams.get("stock");
   if (url.hash === "#quotes" && !(visible.production && visible.inventory))
@@ -90,6 +91,9 @@ function selection(visible = features) {
 }
 
 function needsRead(tab) {
+  // A walkthrough can never become the ledger used by a live editor.
+  if (tab === "example") return !state?.example;
+  if (state?.example) return true;
   return (
     !state ||
     (tab === "planning" && !state.planning) ||
@@ -101,6 +105,7 @@ function needsRead(tab) {
 // Fetch the requested view alongside its data. The browser reuses each module
 // when returning to that tab, including when navigating with Back or Forward.
 function stockView(tab) {
+  if (tab === "example") return import("./example-order.js");
   // Keep bin picking and progress trees out of the manufacturing queue,
   // where an operator only needs the work already released to the shop.
   if (tab === "customer-orders" || tab === "internal-orders")
@@ -111,6 +116,7 @@ function stockView(tab) {
 }
 
 function readTab(tab) {
+  if (tab === "example") return Promise.resolve({ example: true });
   // A tab change can abandon this prefetch. Report failures only if the
   // user still needs this module when rendering the selected view.
   stockView(tab)?.catch(() => {});
@@ -147,6 +153,7 @@ async function renderStockView(tab, context, options) {
     return;
   }
   if (!current()) return;
+  if (tab === "example") return view.renderExample(stock, context.showError);
   if (tab === "customer-orders" || tab === "internal-orders")
     return view.renderCustomerOrders(
       stock,
@@ -178,6 +185,7 @@ function render(extra = {}) {
     return;
   }
   const orderTitle = {
+    example: "Drill guide example",
     quotes: "Quotes",
     "customer-orders": "Customer orders",
     "internal-orders": "Internal orders",
@@ -190,7 +198,13 @@ function render(extra = {}) {
       ? "Work Orders"
       : "Inventory";
   const subtitle = orderTitle || (tab === "planning" && "Supply planning");
-  setPartsSection(section === "Inventory" ? "inventory" : tab);
+  setPartsSection(
+    tab === "example"
+      ? "customer-orders"
+      : section === "Inventory"
+        ? "inventory"
+        : tab,
+  );
   document.querySelector(".inventory-heading h1").textContent = section;
   document.title =
     (subtitle ? subtitle + " · " : "") + section + " — Building Schmidt";

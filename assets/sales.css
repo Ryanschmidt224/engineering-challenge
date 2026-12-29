@@ -336,3 +336,52 @@
     break-inside: avoid;
   }
 }
+
+.guide-example {
+  background: var(--color-surface);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.guide-example .sale-line > :first-child {
+  margin-right: auto;
+  max-width: 100%;
+}
+.guide-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.guide-stages [aria-current="step"],
+.guide-status {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: var(--font-semibold);
+}
+.guide-status {
+  padding: var(--space-3);
+  border-left: 3px solid var(--color-accent);
+}
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: var(--space-3);
+}
+.guide-grid .sale-box {
+  align-content: start;
+  padding: var(--space-3) 0;
+}
+@media (min-width: 50.01rem) {
+  .guide-grid .trade-grid th,
+  .guide-grid .trade-grid td {
+    width: auto;
+    padding-inline: var(--space-2);
+    text-align: right;
+  }
+  .guide-grid .trade-grid th {
+    white-space: nowrap;
+  }
+  .guide-grid .trade-grid :first-child {
+    text-align: left;
+  }
+}

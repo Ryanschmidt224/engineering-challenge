@@ -6,6 +6,7 @@ import {
   supportedManufacturingPhoto,
   MAX_OPERATIONS,
 } from "../../assets/manufacturing/model.js";
+import { operationStarted } from "../../assets/manufacturing/workflow.js";
 import { rows } from "./project-state.js";
 
 function step(title, team) {
@@ -71,6 +72,12 @@ export async function changeProcess(db, state, job, process, team, linkedLine) {
   });
   for (const [index, op] of job.operations.entries()) {
     const next = plan.operations[index];
+    // Operators can document a prototype as they go. Its name and position
+    // must stay with the work already recorded against this operation ID.
+    if (operationStarted(op) && (next?.id !== op.id || next.title !== op.title))
+      throw Error(
+        "Keep started operations in place with their original names.",
+      );
     if (op.progress || linkedLine(state, job, op)) {
       if (
         next?.id !== op.id ||
@@ -81,7 +88,7 @@ export async function changeProcess(db, state, job, process, team, linkedLine) {
         );
     } else if (
       !operations.some((row) => row.id === op.id) &&
-      (op.note || op.minutes != null || op.actualCost != null || op.workStatus)
+      (op.note || op.workStatus)
     )
       throw Error("Keep operations with recorded work or notes.");
   }

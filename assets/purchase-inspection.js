@@ -26,8 +26,8 @@ export function inspectDelivery(order, save) {
         label + " · " + held + " " + line.unit + " awaiting inspection",
       ),
     );
-    const pass = qtyField(row, "Accept", held, held),
-      fail = qtyField(row, "Reject", 0, held);
+    const pass = qtyField(row, "Accept", held, held, line.unit),
+      fail = qtyField(row, "Reject", 0, held, line.unit);
     entries.push({ pass, fail, line });
     row.append(
       node(

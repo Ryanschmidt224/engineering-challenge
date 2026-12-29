@@ -3,6 +3,7 @@ import { action, field } from "./controls.js";
 import { operationDetails } from "./details.js";
 import { MAX_SETUPS, MAX_OPERATIONS } from "./model.js";
 import { content, reusableContent } from "./process-review.js";
+import { operationStarted } from "./workflow.js";
 import { linkedOrder } from "./route-po-model.js";
 
 export const instructions = "Instructions";
@@ -49,10 +50,10 @@ export function processEditor({
   const active = steps[index];
   const templates = [];
   const entryDrafts = new Map();
-  const locked = (row) =>
+  const fixed = (row) =>
     !row ||
     !!(
-      row.progress ||
+      operationStarted(row) ||
       linkedOrder(state.orders || [], { ...order, opId: row.id })
     );
   const bar = node("div", "", "wo-inline");
@@ -103,7 +104,10 @@ export function processEditor({
     title.focus();
   }
   if (steps.length < MAX_OPERATIONS) bar.append(action("Add operation", add));
-  if (locked(op)) {
+  if (
+    op.progress ||
+    linkedOrder(state.orders || [], { ...order, opId: op.id })
+  ) {
     sheet.append(
       node("p", "Started, completed and purchased operations are locked."),
     );
@@ -155,13 +159,21 @@ export function processEditor({
     });
     return input;
   }
-  bar.prepend(edit(active, "Operation name"));
+  const started = operationStarted(op);
+  if (started)
+    sheet.append(
+      node(
+        "p",
+        "Work has started. You can edit instructions, but the operation name and position are locked.",
+      ),
+    );
+  else bar.prepend(edit(active, "Operation name"));
   for (const [label, offset] of [
     ["Move up", -1],
     ["Move down", 1],
   ]) {
     const next = index + offset;
-    if (!locked(order.operations[next]))
+    if (!started && !fixed(order.operations[next]))
       bar.append(
         action(label, () => {
           if (entryDrafts.size) return;
@@ -173,8 +185,8 @@ export function processEditor({
   if (
     steps.length > 1 &&
     !op.note &&
-    op.minutes == null &&
-    op.actualCost == null &&
+    !started &&
+    !order.operations.slice(index + 1).some(fixed) &&
     !op.workStatus &&
     order.operations.some((row) => row !== op && !row.progress)
   ) {

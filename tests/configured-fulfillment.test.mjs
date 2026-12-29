@@ -320,6 +320,28 @@ test("a configured quote ships in partial sets from several bins and invoices ea
   assert.equal(stock(machine).available, 0);
   assert.equal(stock(large).available, 1);
   const ship = { action: "fulfillCustomerOrder", customerOrderId, quantity: 1 };
+  const testResult = {
+    action: "recordIntegration",
+    customerOrderId,
+    quantity: 1,
+    result: "fail",
+    note: "Connector loose",
+  };
+  await f.write(ship, 409);
+  await f.write(testResult);
+  await f.write(ship, 409);
+  await f.write({ ...testResult, quantity: 3, result: "pass" }, 409);
+  const pass = f.pack({ ...testResult, result: "pass", note: "Retested" });
+  await f.api(pass);
+  const checked = await f.api(pass);
+  assert.equal(checked.customerOrders[0].integration.accepted, 1);
+  assert.equal(
+    checked.customerOrders[0].history.filter((e) => e.kind === "integration")
+      .length,
+    2,
+  );
+  assert.equal(checked.invoices.length, 0);
+  await f.write({ ...ship, quantity: 2 }, 409);
   const first = f.pack(ship);
   await f.api(first);
   const replay = await f.api(first);
@@ -329,6 +351,15 @@ test("a configured quote ships in partial sets from several bins and invoices ea
   assert.equal(stock(sensor).onHand, 2);
   assert.equal(stock(sensor).locations[0].quantity, 2);
   assert.equal(stock(machine).onHand, 1);
+  await f.write(ship, 409);
+  await f.write({ ...testResult, result: "pass", note: "Second machine" });
+  const { tree } = await f.api(
+    null,
+    200,
+    undefined,
+    "?view=quote&customerOrder=" + customerOrderId,
+  );
+  assert.equal(progressSchedule(tree, today).days, 0);
   const done = await f.write(ship);
   assert.equal(done.invoices.length, 2);
   assert.equal(
