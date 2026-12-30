@@ -149,7 +149,7 @@ test("Manufacturing display and operation defaults persist across legacy setting
   );
 });
 
-test("A task-only buyer sees a verification warning or a required-field block without private specs", async () => {
+test("A buyer needs Purchasing access and a complete specification to place an order from My Work", async () => {
   const buyerId = crypto.randomUUID(),
     vendorId = crypto.randomUUID();
   const identity = {
@@ -180,6 +180,11 @@ test("A task-only buyer sees a verification warning or a required-field block wi
     ],
     revision: "r1",
   };
+  // Assigning a buyer puts the order in their queue. Department membership
+  // is independently required before the buyer can place it.
+  const [assigned] = await orderTasks(null, identity, state);
+  assert.equal(assigned.action, null);
+  identity.directory.people[0].departments = ["Purchasing"];
   const [task] = await orderTasks(null, identity, state);
   assert.equal(task.action, "place");
   assert.equal(task.unverified, true);
