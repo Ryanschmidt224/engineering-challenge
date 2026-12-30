@@ -323,10 +323,17 @@ summary.ui-button::-webkit-details-marker {
   }
 }
 
-/* Long section names need two columns on the smallest phones. */
 @media (max-width: 360px) {
+  /* Size the four main links by their labels so Knowledge fits on the row. */
+  .ui-site-nav > .ui-site-nav__item {
+    flex-basis: auto;
+    font-size: var(--text-caption);
+  }
   .ui-section-nav > a {
     flex-basis: 50%;
+  }
+  .ui-section-nav[data-section-nav="knowledge"] > a {
+    flex-basis: 30%;
   }
 }
 
