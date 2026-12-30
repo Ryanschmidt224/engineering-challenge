@@ -35,7 +35,9 @@ async function begin({ page, context, request, baseURL }, withStock) {
     throw e;
   });
   await page.goto("/inventory.html#quotes");
-  await page.getByRole("link", { name: "New customer quote", exact: true }).click();
+  await page
+    .getByRole("link", { name: "New customer quote", exact: true })
+    .click();
   await field(page, "Customer").fill("Sample Tool & Machine");
   return read;
 }
