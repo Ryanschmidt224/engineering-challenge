@@ -139,7 +139,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    if(method==="GET"){
     if(path.length===4&&action==="changes")return engineJSON(await partChanges(env,project,id,owner));
     if(path.length===4&&action==="releases")return engineJSON(await listReleases(db,projectId,id,env,owner.id));
-    if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4],env,owner.id));
+    if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4],env,owner.id,owner));
     if(path.length===4&&action==="conversations")return engineJSON(await conversations(db,project,id,url.searchParams));
    }
   }

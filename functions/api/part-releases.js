@@ -1,4 +1,4 @@
-import { canOperate } from "../../assets/department-access.js";
+import { canEdit, canOperate } from "../../assets/department-access.js";
 import { requireConcreteAssembly } from "./assembly-routing.js";
 import {
   recordReview,
@@ -331,6 +331,7 @@ export async function releaseDetail(
   releaseId,
   env,
   ownerId,
+  viewer,
 ) {
   if (!uuid(releaseId)) throw new ProjectNotFound();
   const saved = await savedRelease(
@@ -343,6 +344,15 @@ export async function releaseDetail(
   );
   if (!saved) throw new ProjectNotFound("Release not found.");
   saved.snapshot = await expandProjectSnapshot(db, projectId, saved.snapshot);
+  // Both the inbox and the part show this release. Resolve each decision
+  // against its own routing, even when one reviewer covers several steps.
+  if (viewer?.teamMember) {
+    for (const op of saved.operations)
+      op.readOnly =
+        op.reviewerId !== viewer.personId ||
+        !canEdit(viewer, "Manufacturing") ||
+        !canOperate(viewer, op, !!saved.snapshot?.item?.is_assembly);
+  }
   if (saved.changeIds && !saved.imported)
     saved.pendingActions = await pendingManufacture(
       db,
