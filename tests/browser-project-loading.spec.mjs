@@ -214,7 +214,7 @@ test("A lost part save shows retry guidance, retains the draft and reuses the co
   const { path, url } = await part("Support");
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto(url);
-  await page.locator('[data-section="details"] > summary').click();
+  await page.getByRole("tab", { name: "Part details", exact: true }).click();
   await page.getByRole("button", { name: "Edit part details" }).click();
   const editor = page.getByRole("dialog", { name: "Edit part details" });
   const description = editor.getByLabel("Description", { exact: true });

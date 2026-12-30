@@ -262,11 +262,19 @@ test("My Work lets the manufacturing owner issue the reserved material, then han
   const [job] = (await read()).workOrders;
   const stock = async (id) => (await read()).items.find((row) => row.id === id);
   const activate = async (id, email) => {
+    // Both steps belong to the same machining job. The handoff changes
+    // the assigned person while both operators retain shop access.
+    const grant = await call("/api/team", {
+      action: "departments",
+      id,
+      departments: ["Machining"],
+      expectedRevision: (await call("/api/team")).revision,
+    });
     const { inviteUrl } = await call("/api/team", {
       action: "invite",
       id,
       email,
-      expectedRevision: (await call("/api/team")).revision,
+      expectedRevision: grant.revision,
     });
     const member = await browser.newContext({
       baseURL,
