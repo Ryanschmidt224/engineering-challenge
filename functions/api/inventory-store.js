@@ -96,6 +96,89 @@ const unavailable = () =>
     ),
     { status: 409 },
   );
+// Search needs identities and display labels only. Project the allowlist
+// inside D1 in a single pass per ledger, so even a long work history does not
+// pull instructions, file references, prices or supplier invitations into memory.
+export async function searchInventory(db, { ownerId, directory }) {
+  const [tables, flags] = await Promise.all([
+    inventoryTables(db),
+    workspaceFeatures(db),
+  ]);
+  const names = (entries) =>
+    entries.filter((entry) => !entry.archived).map(({ name }) => ({ name }));
+  const result = {
+    items: [],
+    orders: [],
+    workOrders: [],
+    rfqs: [],
+    customerOrders: [],
+    quotes: [],
+    invoices: [],
+    team: {
+      people: flags.team ? names(directory.people) : [],
+      vendors: flags.purchasing ? names(directory.vendors) : [],
+    },
+  };
+  if (!tables.installed) return result;
+  const sales = flags.production && flags.inventory;
+  const queries = [];
+  // All field names and paths below are constants. No search text is sent
+  // to the server, and the owner comes only from the authenticated session.
+  function project(table, type, groups) {
+    const cases = [];
+    const kinds = [];
+    for (const [kind, fields] of Object.entries(groups)) {
+      if (!fields) continue;
+      const [keys, extra = ""] = fields;
+      const columns = keys
+        .split(" ")
+        .map((key) => `'${key}',json_extract(payload,'$.${key}')`);
+      kinds.push(`'${kind}'`);
+      cases.push(
+        `WHEN '${kind}' THEN json_object('id',id,${columns.join(",")}${extra})`,
+      );
+    }
+    if (!cases.length) return;
+    const route = table === "inventory_routes" ? "AND kind='batches'" : "";
+    queries.push(
+      statement(
+        db,
+        `SELECT ${type} AS type, CASE ${type} ${cases.join(" ")} END AS summary
+       FROM ${table} WHERE owner_id=? ${route} AND ${type} IN (${kinds.join(",")})
+       AND EXISTS (SELECT 1 FROM inventory_heads WHERE owner_id=?) ORDER BY rowid DESC`,
+        ownerId,
+        ownerId,
+      ),
+    );
+  }
+  project("inventory_records", "kind", {
+    items: flags.inventory && ["sku name location archived"],
+    orders: flags.purchasing && ["number vendor buyer"],
+  });
+  if (tables.routes)
+    project("inventory_routes", "json_extract(payload,'$.recordType')", {
+      workOrder: flags.production && ["number partNumber partName"],
+      customerOrder: sales && [
+        "source salesNumber sequence name reference quoteId quoteLineNo sku description",
+      ],
+      salesInvoice: sales && ["number quoteId customerOrderId stage"],
+      salesQuote: sales && [
+        "number revision customer rfq reference description",
+        ", 'descriptions', (SELECT group_concat(json_extract(value,'$.description'),' ') FROM json_each(payload,'$.lines'))",
+      ],
+      vendorRequest: sales &&
+        flags.purchasing && [
+          "number name sku operation",
+          ", 'vendorNames', (SELECT group_concat(json_extract(value,'$.name'),' ') FROM json_each(payload,'$.vendors'))",
+        ],
+    });
+  if (queries.length)
+    for (const { results } of await db.batch(queries))
+      for (const { type, summary } of results)
+        if (summary) result[routed.get(type) || type].push(JSON.parse(summary));
+  return result;
+}
+
 export async function loadInventory(db, ownerId, view = "all", ownerGuard) {
   return readInventory(
     db,

@@ -24,27 +24,27 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await expect(search).toHaveValue("voltage");await expect(view).toHaveValue("tiles");await expect(root.getByRole("button",{name:"Open Ohm's law",exact:true})).toBeFocused();await root.getByRole("button",{name:"Open Ohm's law",exact:true}).click();await expect(page.getByLabel("Voltage (V)",{exact:true})).toHaveValue("24");
  await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await search.fill("spindle");await root.getByRole("button",{name:"Open Surface speed / SFM",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed: 523.5988 ft/min");await page.getByLabel("SFM",{exact:true}).fill("600");await expect(root.locator(".calculator-output")).toHaveText("Required spindle speed: 4,583.6624 RPM");
  await root.getByRole("button",{name:"Back to Calculators",exact:true}).click();await search.fill("wheel");await root.getByRole("button",{name:"Open Wheel surface speed",exact:true}).click();await expect(root.locator(".calculator-output")).toHaveText("Surface speed 26.1799 m/s");
- await page.reload();await expect(view).toHaveValue("tiles");if(path!=="/index.html#calculators"){expect(loaded.filter(path=>["/assets/site.js","/assets/site-assembly.js","/assets/resources.js","/assets/site.css","/assets/site-polish.css","/api/workspace","/api/wires","/api/accounts"].includes(path))).toEqual([]);await expect(page.locator(".ui-site-nav__item[aria-current=page]")).toHaveText("Knowledge");}await page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Parts",exact:true}).click();await expect(page).toHaveURL(/\/items\.html$/);await expect(page.locator(".items-heading h1")).toHaveText("Parts");
+ await page.reload();await expect(view).toHaveValue("tiles");if(path!=="/index.html#calculators"){expect(loaded.filter(path=>["/assets/site.js","/assets/site-assembly.js","/assets/resources.js","/assets/site.css","/assets/site-polish.css","/api/workspace","/api/wires","/api/accounts"].includes(path))).toEqual([]);await expect(page.locator(".ui-site-nav__item[aria-current=page]")).toHaveText("Resources");}await page.getByRole("navigation",{name:"Pinned pages"}).getByRole("link",{name:"Parts",exact:true}).click();await expect(page).toHaveURL(/\/items\.html$/);await expect(page.locator(".items-heading h1")).toHaveText("Parts");
 });
 
 test("Catalog and Knowledge return to Parts",async({page})=>{
  for(const path of ["/workshop.html","/knowledge.html","/calculators.html"]){
   await page.goto(path);
-  const projects=page.getByRole("navigation",{name:"Main navigation"}).getByRole("link",{name:"Parts",exact:true});
+  const projects=page.getByRole("navigation",{name:"Pinned pages"}).getByRole("link",{name:"Parts",exact:true});
   await expect(projects).toHaveAttribute("href","/items.html");
   await projects.click();
   await expect(page).toHaveURL(/\/items\.html$/);
   await expect(page.locator(".items-heading h1")).toHaveText("Parts");
   await page.goto(path);
   await page.locator(".ui-site-brand").click();
-  await expect(page).toHaveURL(/\/items\.html$/);
+  await expect(page).toHaveURL(/\/inventory\.html#order-overview$/);
  }
 });
 
 for (const width of [390,1440]) test("Lessons Learned and Calculators have separate pages at "+width, async ({page})=>{
  await page.setViewportSize({width,height:1000});await page.goto("/knowledge.html");
  const nav=page.getByRole("navigation",{name:"Main navigation"});
- await expect(nav.getByRole("link")).toHaveText(["Orders","Parts","Manufacture","Knowledge"]);
+ await expect(nav.getByRole("link")).toHaveText(["Quote / Order","Manufacture / Assemble","Ship / Invoice"]);
  await expect(page.getByRole("heading",{name:"Knowledge",exact:true})).toBeVisible();
  const sections=page.getByRole("navigation",{name:"Knowledge",exact:true});
  await expect(sections.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference","Calculators","Software"]);
@@ -54,7 +54,7 @@ for (const width of [390,1440]) test("Lessons Learned and Calculators have separ
  await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();
  await page.goto("/knowledge.html#calculators");
  await expect(page).toHaveURL(/\/calculators\.html$/);
- await expect(nav.getByRole("link",{name:"Knowledge",exact:true})).toHaveAttribute("aria-current","page");
+ await expect(nav.getByRole("button",{name:"Resources",exact:true})).toHaveAttribute("aria-current","page");
  await expect(sections.getByRole("link",{name:"Calculators",exact:true})).toHaveAttribute("aria-current","page");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });

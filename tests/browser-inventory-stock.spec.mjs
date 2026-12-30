@@ -30,10 +30,9 @@ test.beforeEach(async ({ page, context, request, baseURL }) => {
     exact: true,
   });
   await expect(nav.getByRole("link", { name: "Inventory" })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Parts" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  await expect(
+    nav.getByRole("link", { name: "Manufacture / Assemble" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("No stock items yet")).toBeVisible();
 });
 

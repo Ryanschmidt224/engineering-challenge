@@ -134,6 +134,15 @@ export function renderManufacturing(host, context) {
     });
   }
   function show(view) {
+    // These local views replace history without notifying the page router.
+    // Keep a pinned view and the active header in step with the actual queue.
+    context.setSection?.(
+      view === "setup"
+        ? "instructions"
+        : view === "open"
+          ? "manufacturing"
+          : view,
+    );
     for (const [key, tab] of views) {
       if (key === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");

@@ -81,6 +81,7 @@ export function appendSale(body, order, ctx) {
     return;
   }
   host.append(node("h3", "Invoices"));
+  const requested = new URLSearchParams(location.search).get("invoice");
   let paid = true,
     revenue = 0;
   for (const bill of bills) {
@@ -97,6 +98,8 @@ export function appendSale(body, order, ctx) {
         " · " +
         (draft ? "Draft" : bill.stage === "paid" ? "Paid" : "Issued"),
     );
+    // Split deliveries share an order. Only expand the exact invoice selected.
+    panel.open = bill.id === requested;
     const paper = customerPaper(q, bill);
     const actions = block("sale-actions", printDocument(paper));
     if (bill.stage !== "paid") {

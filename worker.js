@@ -1,6 +1,7 @@
 import { handleProjectEngine } from "./functions/api/project-engine.js";
 import { runNightlyBackups } from "./functions/api/scheduled-backups.js";
 import { accountUser, scopeAccountSession } from "./functions/api/accounts.js";
+import { landingPage } from "./functions/api/directory-layout.js";
 import { guardPrivateApi } from "./functions/api/private-access.js";
 import { apiDispatch } from "./functions/api/api-routes.js";
 import { secureResponse } from "./functions/security-headers.js";
@@ -48,23 +49,14 @@ const application = {
         const user = await accountUser(request, env);
         // A preference only chooses the first page. Direct links retain the
         // requested record, and every API independently authorizes its action.
-        const preferred =
-          user?.role === "admin" &&
-          request.headers
-            .get("cookie")
-            ?.split(";")
-            .some(
-              (v) =>
-                v.trim() ===
-                "bs-department-" + encodeURIComponent(user.id) + "=1",
-            );
-        return Response.redirect(
-          new URL(
-            user?.teamMember || preferred ? "/departments.html" : "/items.html",
-            request.url,
-          ),
-          302,
-        );
+        const home = await landingPage(request, env, user);
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: new URL(home, request.url).href,
+            "cache-control": "private, no-store",
+          },
+        });
       }
       const enginePage = [
         "/departments",

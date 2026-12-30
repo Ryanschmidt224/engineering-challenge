@@ -8,216 +8,351 @@ import {
 import { loadFeatureVisibility } from "./website-settings-client.js";
 import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
+import { node } from "./workshop-ui.js";
+import { pages, pageById, pageVisible, sections } from "./navigation-pages.js";
+import { loadNavigationPreferences } from "./navigation-preferences.js";
+import { siteSearch } from "./site-search.js";
 
-const parts = [
-  ["items", "All parts", "/items.html"],
-  ["commonparts", "Catalog", "/workshop.html"],
-];
-const orders = [
-  ["quotes", "Quotes", "/inventory.html#quotes", "inventory"],
-  [
-    "customer-orders",
-    "Customer orders",
-    "/inventory.html#customer-orders",
-    "inventory",
-  ],
-  [
-    "internal-orders",
-    "Internal orders",
-    "/inventory.html#internal-orders",
-    "inventory",
-  ],
-  ["orders", "Purchase orders", "/inventory.html#orders", "purchasing"],
-  ["receiving", "Receiving", "/inventory.html#receiving", "purchasing"],
-];
-const knowledge = [
-  ["knowledge", "All knowledge", "/knowledge.html"],
-  ["lessons", "Lessons learned", "/knowledge.html?view=lessons"],
-  ["reference", "Reference", "/calculators.html?view=reference"],
-  ["calculators", "Calculators", "/calculators.html"],
-  ["software", "Software", "/software.html"],
-];
+const features = () => featureVisibility(previousFeatureVisibility() ?? {});
+const current = (el, active) => {
+  if (active) el.setAttribute("aria-current", "page");
+  else el.removeAttribute("aria-current");
+};
 
-function markCurrent(links, key, current) {
-  for (const link of links) {
-    if (link.dataset[key] === current)
-      link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+function pageLink(id, label) {
+  const page = pageById.get(id);
+  const link = node("a", label || page.label);
+  link.href = page.href;
+  link.dataset.destination = id;
+  return link;
 }
 
-// Stock and planning are part tools. Orders and Manufacture share their
-// document but have distinct main links, including on deep links and history.
+// The same inventory document hosts all three stages. Keep links and pins
+// in sync when the router changes the queue without reloading the document.
+let selectPage;
 export function setPartsSection(section) {
-  const nav = document.querySelector('[data-section-nav="orders"]');
-  const inOrders = orders.some(([id]) => id === section);
-  if (nav) {
-    nav.hidden = !inOrders;
-    markCurrent(nav.children, "section", section);
-  }
-  markCurrent(
-    document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
-    "page",
-    inOrders ? "orders" : section === "inventory" ? "items" : section,
-  );
-}
-
-function sectionNavigation(page) {
-  const group = [
-    ["items", "Parts", parts],
-    ["knowledge", "Knowledge", knowledge],
-    ["orders", "Orders", orders],
-  ].find(([id, , sections]) =>
-    id === "orders"
-      ? page === "inventory"
-      : sections.some(([key]) => key === page),
-  );
-  if (!group) return page;
-  const [parent, label, sections] = group;
-  const nav = document.createElement("nav");
-  nav.className = "ui-section-nav";
-  nav.dataset.sectionNav = parent;
-  nav.setAttribute("aria-label", label);
-  const links = new Map();
-  for (const [id, title, href] of sections) {
-    const link = document.createElement("a");
-    link.href = href;
-    link.textContent = title;
-    link.dataset.section = id;
-    nav.append(link);
-    links.set(id, link);
-  }
-
-  if (page === "items") document.querySelector(".items-panel").prepend(nav);
-  else if (page === "inventory")
-    document.querySelector(".inventory-heading").after(nav);
-  else if (page === "calculators" || page === "software")
-    document.querySelector("." + page + "-page h1").after(nav);
-  else {
-    const heading = document.querySelector(
-      page === "commonparts" ? ".workshop-heading" : ".knowledge-heading",
-    );
-    const row = document.createElement("div");
-    row.className = "ui-page";
-    row.append(nav);
-    heading.after(row);
-  }
-
-  if (parent === "orders") {
-    nav.hidden = true;
-    function showSections() {
-      const features = featureVisibility({});
-      for (const [id, , , feature] of orders)
-        links.get(id).hidden =
-          !features[feature] ||
-          (feature === "inventory" && !features.production);
-    }
-    window.addEventListener("feature-visibility-changed", showSections);
-    showSections();
-    const target = location.hash.slice(1);
-    if (target === "manufacturing") return "manufacturing";
-    if (orders.some(([id]) => id === target)) return "orders";
-    return "items";
-  }
-  const params = new URLSearchParams(location.search);
-  let section = page;
-  if (
-    page === "knowledge" &&
-    (params.has("bit") || params.get("view") === "lessons")
+  const query = new URLSearchParams(location.search);
+  let id = section;
+  if (id === "quotes") {
+    if (query.has("rfq")) id = "vendor-quotes";
+    else if (query.has("setup")) id = "configurations";
+  } else if (
+    id === "production-overview" &&
+    query.get("queue") === "inspection"
   )
-    section = "lessons";
-  if (page === "calculators" && params.get("view") === "reference")
-    section = "reference";
-  markCurrent(nav.children, "section", section);
-  return parent;
+    id = "inspection";
+  else if (id === "manufacturing") {
+    const shop = query.get("shop");
+    if (query.has("setup") || shop === "setup") id = "instructions";
+    else if (["plan", "done", "trace"].includes(shop)) id = shop;
+  }
+  selectPage?.(id);
 }
-
-// Standalone items use the project editor and keep Parts active in the menu.
 export function markItemsActive() {
-  markCurrent(
-    document.querySelectorAll("[data-site-header] .ui-site-nav__item"),
-    "page",
-    "items",
-  );
+  selectPage?.("items");
 }
 
-// Shared top-level navigation.
+function startingPage(page) {
+  const params = new URLSearchParams(location.search);
+  const view = params.get("view");
+  if (page === "inventory") return location.hash.slice(1) || "stock";
+  if (page === "home") return "items";
+  if (page === "items") {
+    if (view === "my-settings") return view;
+    if (params.get("collections") === "manage") return "collections";
+    if (["tools", "assemblies"].includes(params.get("category")))
+      return params.get("category");
+  }
+  if (page === "knowledge" && (params.has("bit") || view === "lessons"))
+    return "lessons";
+  if (page === "calculators" && view === "reference") return "reference";
+  if (page === "departments")
+    return (
+      params.get("directory") ||
+      (params.has("department")
+        ? "department-" + params.get("department")
+        : page)
+    );
+  if (page === "tasks" && ["inbox", "responsibilities"].includes(view))
+    return view;
+  return page;
+}
+
+function secondaryNavigation(page) {
+  const bars = [];
+  function add(key, title, ids) {
+    const bar = node("nav", "", "ui-section-nav");
+    bar.dataset.sectionNav = key;
+    bar.setAttribute("aria-label", title);
+    for (const id of ids) {
+      const label = {
+        items: "All parts",
+        knowledge: "All knowledge",
+        "order-overview": "Overview",
+        "production-overview": "Overview",
+        shipping: "Overview",
+      }[id];
+      bar.append(pageLink(id, label));
+    }
+    bar.addEventListener("click", rememberMenu);
+    bars.push(bar);
+    return bar;
+  }
+  if (page === "inventory") {
+    document
+      .querySelector(".inventory-heading")
+      .after(
+        add("orders", "Orders", [
+          "order-overview",
+          "quotes",
+          "customer-orders",
+          "internal-orders",
+          "vendor-quotes",
+          "orders",
+          "receiving",
+        ]),
+        add("manufacturing", sections.manufacturing, [
+          "production-overview",
+          "manufacturing",
+          "department-machining",
+          "department-assembly",
+          "inspection",
+          "stock",
+          "planning",
+          "instructions",
+        ]),
+        add("shipping", sections.shipping, [
+          "shipping",
+          "ready-to-ship",
+          "shipments",
+          "invoices",
+          "payments",
+        ]),
+      );
+  } else if (
+    ["items", "commonparts"].includes(page) ||
+    pageById.get(page)?.section === "knowledge"
+  ) {
+    const parts = ["items", "commonparts"].includes(page);
+    const bar = parts
+      ? add("items", "Parts", ["items", "commonparts"])
+      : add(
+          "knowledge",
+          "Knowledge",
+          pages.filter((p) => p.section === "knowledge").map((p) => p.id),
+        );
+    if (page === "items") document.querySelector(".items-panel").prepend(bar);
+    else if (page === "calculators" || page === "software")
+      document.querySelector("." + page + "-page h1").after(bar);
+    else {
+      const row = node("div", "", "ui-page");
+      row.append(bar);
+      document
+        .querySelector(parts ? ".workshop-heading" : ".knowledge-heading")
+        .after(row);
+    }
+  }
+  return (active, group) => {
+    const parent =
+      {
+        configurations: "quotes",
+        trace: "manufacturing",
+        plan: "manufacturing",
+        done: "manufacturing",
+        tools: "items",
+        assemblies: "items",
+        collections: "items",
+        "my-settings": "items",
+      }[active] || active;
+    for (const bar of bars) {
+      bar.hidden = page === "inventory" && bar.dataset.sectionNav !== group;
+      for (const link of bar.children) {
+        link.hidden = !pageVisible(
+          pageById.get(link.dataset.destination),
+          features(),
+        );
+        current(link, link.dataset.destination === parent);
+      }
+    }
+  };
+}
+
+function defaultPins(user) {
+  if (!features().production && !features().inventory && !features().purchasing)
+    return ["items", "tasks", "knowledge"];
+  const shortcuts = {
+    sales: ["quotes", "customer-orders"],
+    purchasing: ["vendor-quotes", "orders", "stock"],
+    engineering: ["items", "collections", "responsibilities", "knowledge"],
+    shipping: ["ready-to-ship", "shipments"],
+    accounting: ["invoices", "payments"],
+    assembly: ["department-assembly", "manufacturing"],
+    machining: ["manufacturing", "tools"],
+    manufacturing: ["manufacturing", "tools"],
+  };
+  const byRole =
+    user?.departments?.flatMap((key) => shortcuts[key.toLowerCase()] || []) ||
+    [];
+  return [
+    ...new Set([
+      "tasks",
+      ...byRole,
+      "items",
+      ...(!byRole.length ? ["manufacturing"] : []),
+    ]),
+  ];
+}
+
 export function initSiteHeader() {
   const header = document.querySelector("[data-site-header]");
   if (!header || header.dataset.headerReady) return;
   header.dataset.headerReady = "1";
-  const projectHref = "/items.html";
-  const make = (tag, className, text) => {
-    const el = document.createElement(tag);
-    el.className = className;
-    if (text) el.textContent = text;
-    return el;
-  };
-  const inner = make("div", "ui-site-header__inner ui-page");
-  const brand = make("a", "ui-site-brand", "BUILDING ");
-  brand.href = projectHref;
-  brand.append(make("span", "", "SCHMIDT"));
-  const nav = make("nav", "ui-site-nav");
+  const page = header.dataset.siteHeader;
+  const inner = node("div", "", "ui-site-header__inner ui-page");
+  const brand = node("a", "BUILDING ", "ui-site-brand");
+  brand.href = "/";
+  brand.append(node("span", "SCHMIDT"));
+  const nav = node("nav", "", "ui-site-nav");
   nav.setAttribute("aria-label", "Main navigation");
-  nav.addEventListener("click", rememberMenu);
-  const inventoryLinks = [];
-  for (const [id, label, href, icon] of [
-    ["orders", "Orders", "/inventory.html#customer-orders", "orders"],
-    ["items", "Parts", "/items.html", "part"],
-    [
-      "manufacturing",
-      "Manufacture",
-      "/inventory.html#manufacturing",
-      "manufacturing",
-    ],
-    ["tasks", "My Work", "/tasks.html", "tasks"],
-    ["knowledge", "Knowledge", "/knowledge.html", "book"],
-  ]) {
-    const item = make("a", "ui-site-nav__item", label);
-    item.dataset.page = id;
-    item.href = href;
-    item.prepend(itemIcon(icon));
-    nav.append(item);
-    if (id === "tasks" || href.startsWith("/inventory.html"))
-      inventoryLinks.push(item);
-  }
-  function showInventory() {
-    const { inventory, purchasing, team, production } = featureVisibility(
-      previousFeatureVisibility() ?? {},
-    );
-    const demand = inventory && production;
-    for (const link of inventoryLinks) {
-      if (link.dataset.page === "orders") {
-        link.hidden = !demand && !purchasing;
-        link.href = demand
-          ? "/inventory.html#customer-orders"
-          : "/inventory.html#orders";
-      } else
-        link.hidden =
-          link.dataset.page === "tasks" ? production || !team : !production;
-    }
-    if (header.dataset.siteHeader === "tasks") {
-      markCurrent(nav.children, "page", production ? "manufacturing" : "tasks");
-    }
-  }
-  window.addEventListener("feature-visibility-changed", showInventory);
-  showInventory();
-  // Project pages and the sign-in page share "home". Their concurrent
-  // settings reads share a request. My Work uses its own visibility flags.
-  if (
-    ["home", "items", "knowledge", "calculators", "software"].includes(
-      header.dataset.siteHeader,
+  header.addEventListener("click", rememberMenu);
+  const stages = ["orders", "manufacturing", "shipping"].map((key) => {
+    const link = node("a", sections[key], "ui-site-nav__item");
+    link.dataset.page = key;
+    link.prepend(itemIcon(key));
+    nav.append(link);
+    return link;
+  });
+  const resources = node("button", "Resources", "ui-site-nav__item");
+  resources.type = "button";
+  resources.prepend(itemIcon("resources"));
+  resources.setAttribute("aria-haspopup", "dialog");
+  nav.append(resources);
+  const shortcuts = node("div", "", "ui-pin-bar ui-page");
+  const pins = node("nav", "", "ui-pins");
+  pins.setAttribute("aria-label", "Pinned pages");
+  const edit = node(
+    "button",
+    "Edit pins",
+    "ui-button ui-button--small ui-button--quiet",
+  );
+  edit.type = "button";
+  edit.setAttribute("aria-haspopup", "dialog");
+  shortcuts.append(itemIcon("pin"), pins, edit);
+  let preferences,
+    active = startingPage(page);
+  const visible = () =>
+    pages.filter((p) => pageVisible(p, features(), preferences?.user));
+  const ordered = () => preferences?.pins ?? defaultPins(preferences?.user);
+  const secondary = secondaryNavigation(page);
+  const departments = node("a", "", "ui-button ui-departments-link");
+  departments.href = "/departments.html";
+  departments.setAttribute("aria-label", "Departments");
+  departments.append(itemIcon("assembly"), node("span", "Departments"));
+  selectPage = (id) => {
+    active = id;
+    let group = pageById.get(id)?.section;
+    if (
+      ["tasks", "inbox", "responsibilities"].includes(id) &&
+      features().production
     )
+      group = "manufacturing";
+    if (group === "departments") {
+      if (["department-sales", "department-purchasing"].includes(id))
+        group = "orders";
+      if (["department-shipping", "department-accounting"].includes(id))
+        group = "shipping";
+    }
+    for (const link of stages) current(link, group === link.dataset.page);
+    current(resources, !stages.some((s) => s.dataset.page === group));
+    current(
+      departments,
+      page === "departments" &&
+        !["people", "customers", "vendors"].includes(id),
+    );
+    for (const link of pins.children)
+      current(link, link.dataset.destination === active);
+    secondary(active, group);
+  };
+  function paint() {
+    const enabled = new Set(visible().map((p) => p.id));
+    for (const link of stages) {
+      const first = pages.find(
+        (p) => p.section === link.dataset.page && enabled.has(p.id),
+      );
+      link.hidden = !first;
+      if (first) link.href = first.href;
+    }
+    pins.replaceChildren(
+      ...ordered()
+        .filter((id) => enabled.has(id))
+        .map((id) => pageLink(id)),
+    );
+    selectPage(active);
+  }
+  function received(next) {
+    preferences = next;
+    edit.disabled = false;
+    paint();
+  }
+  async function customize(mode) {
+    try {
+      const { navigationDialog } = await import("./navigation-dialog.js");
+      await navigationDialog(mode, visible, ordered, preferences, received);
+    } catch (problem) {
+      const error = node("span", problem.message, "ui-pin-error");
+      error.setAttribute("role", "alert");
+      shortcuts.querySelector(".ui-pin-error")?.remove();
+      shortcuts.append(error);
+      setTimeout(() => error.remove(), 6000);
+    }
+  }
+  resources.onclick = () => customize("resources");
+  edit.onclick = () => customize("edit");
+  window.addEventListener("navigation-preferences-changed", (event) =>
+    received(event.detail),
+  );
+  window.addEventListener("navigation-department", (event) =>
+    selectPage("department-" + event.detail),
+  );
+  window.addEventListener("feature-visibility-changed", paint);
+  window.addEventListener("bs:owner-session-changed", () => {
+    preferences = null;
+    paint();
+    void reload();
+  });
+  async function reload() {
+    const before = preferences;
+    try {
+      const result = await loadNavigationPreferences();
+      if (preferences === before) received(result);
+    } catch {
+      // Keep core navigation usable during a preference outage. Editing
+      // retries the read before a user can overwrite a previous selection.
+      edit.disabled = false;
+    }
+  }
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void reload();
+  });
+  if (
+    [
+      "home",
+      "items",
+      "knowledge",
+      "calculators",
+      "software",
+      "commonparts",
+    ].includes(page)
   )
     void loadFeatureVisibility();
   const account =
     header.querySelector(".ui-site-account") ||
-    make("a", "ui-button ui-site-account", "Account");
+    node("a", "Account", "ui-button ui-site-account");
   account.href = "/project.html";
   account.classList.remove("ui-site-account");
   account.classList.add("ui-site-account-action");
   account.hidden = true;
-  const menuButton = make("button", "ui-button ui-site-account", "Account");
+  const menuButton = node("button", "Account", "ui-button ui-site-account");
   menuButton.type = "button";
   menuButton.setAttribute("aria-haspopup", "menu");
   menuButton.setAttribute("aria-expanded", "false");
@@ -234,7 +369,9 @@ export function initSiteHeader() {
       [
         { label: account.textContent || "Account", run: () => account.click() },
         { label: "My settings", href: "/items.html?view=my-settings" },
-        { label: "Website settings", href: "/website-settings.html" },
+        ...(preferences?.user?.teamMember
+          ? []
+          : [{ label: "Website settings", href: "/website-settings.html" }]),
       ],
       {
         label: "Account menu",
@@ -251,17 +388,19 @@ export function initSiteHeader() {
       menuButton.click();
     }
   });
-  const accountActions = make("div", "ui-site-account-actions");
-  const departments = make("a", "ui-button ui-departments-link");
-  departments.href = "/departments.html";
-  departments.setAttribute("aria-label", "Departments");
-  departments.append(itemIcon("assembly"), make("span", "", "Departments"));
-  if (header.dataset.siteHeader === "departments")
-    departments.setAttribute("aria-current", "page");
+  const accountActions = node("div", "", "ui-site-account-actions");
+  const signedOut = !!document.querySelector("[data-signin]");
+  if (!signedOut) accountActions.append(siteSearch(visible));
   accountActions.append(departments, menuButton, account);
   inner.append(brand, nav, accountActions);
   header.append(inner);
-  // Sticky page controls follow the actual responsive header height.
+  if (!signedOut) {
+    header.append(shortcuts);
+    edit.disabled = true;
+    void reload();
+  }
+  paint();
+  if (page === "inventory") setPartsSection(active);
   const sizeHeader = () =>
     document.documentElement.style.setProperty(
       "--site-header-height",
@@ -270,14 +409,6 @@ export function initSiteHeader() {
   sizeHeader();
   if (typeof ResizeObserver !== "undefined")
     new ResizeObserver(sizeHeader).observe(header);
-  if (header.dataset.siteHeader !== "tasks")
-    markCurrent(
-      nav.children,
-      "page",
-      header.dataset.siteHeader === "home"
-        ? "items"
-        : sectionNavigation(header.dataset.siteHeader),
-    );
   initProjectSignin();
   initBackupReminder(header);
 }

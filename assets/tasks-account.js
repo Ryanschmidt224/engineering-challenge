@@ -1,3 +1,4 @@
+import { initSiteHeader } from "./site-header.js";
 import { node } from "./workshop-ui.js";
 import { beginActivity } from "./activity-feedback.js";
 
@@ -22,32 +23,14 @@ async function accountRequest(path, body) {
   return result;
 }
 
-// Personal work stays focused. The department selector opens the shared company views.
+// Invitation and sign-in screens have no authenticated workspace yet.
 export function teamHeader(name = "") {
+  if (name) return initSiteHeader();
   const header = document.querySelector("[data-site-header]");
   const inner = node("div", "", "ui-site-header__inner ui-page tasks-header");
   const brand = node("span", "BUILDING ", "ui-site-brand");
   brand.append(node("span", "SCHMIDT"));
   inner.append(brand);
-  if (name) {
-    const signOut = button("Sign out", async () => {
-      signOut.disabled = true;
-      const finish = beginActivity(header, "Signing out…");
-      try {
-        await accountRequest("/api/accounts");
-        location.replace("/tasks.html");
-      } catch {
-        document.querySelector("#error").textContent =
-          "Could not confirm sign-out. Refresh and try again.";
-      } finally {
-        finish();
-        signOut.disabled = false;
-      }
-    });
-    const home = node("a", "Departments", "ui-button");
-    home.href = "/departments.html";
-    inner.append(node("strong", name), home, signOut);
-  }
   header.replaceChildren(inner);
 }
 

@@ -33,7 +33,7 @@ function itemURL(item) {
 
 // Use real identifiers only. A mention in the lesson text is a shortcut,
 // never a persisted BOM link. Ambiguous legacy numbers stay plain text.
-function rowsFor(bits, items, referenceOnly) {
+export function knowledgeRows(bits, items, referenceOnly) {
   const numbers = new Map();
   const sheets = [];
   for (const item of items) {
@@ -203,7 +203,7 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
   root.replaceChildren(panel);
   let bits = [],
     items = [],
-    rows = rowsFor(bits, items, referenceOnly),
+    rows = knowledgeRows(bits, items, referenceOnly),
     pending = referenceOnly ? 1 : 2;
   function render() {
     const words = search.value
@@ -274,7 +274,7 @@ export function initKnowledgeDirectory(root, { referenceOnly = false } = {}) {
       );
       if (key === "bits") bits = result.bits;
       else items = result.items;
-      rows = rowsFor(bits, items, referenceOnly);
+      rows = knowledgeRows(bits, items, referenceOnly);
     } catch {
       const line = el("div", "Could not load " + name + ". ");
       line.setAttribute("role", "alert");

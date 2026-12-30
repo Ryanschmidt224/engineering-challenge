@@ -17,7 +17,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   const headers = { origin: baseURL };
   const settings = "/api/project-engine/settings";
   const nav = page
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Pinned pages" })
     .getByRole("link");
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -44,6 +44,9 @@ test("A fresh workspace rejects stale commands before initial setup and only add
     page.getByRole("link", { name: "Open Website settings" }),
   ).toHaveAttribute("href", "/website-settings.html#features");
   await expect(nav).toHaveText(["Parts", "Knowledge"]);
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
+  ).toHaveCount(0);
   const read = async () => (await api.get(settings)).json();
   const use = async (flags) => {
     const current = await read();
@@ -72,7 +75,12 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   ).toBeVisible();
   await use({ showProduction: true, showTeam: false });
   await page.goto("/tasks.html?view=responsibilities&person=unassigned");
-  await expect(nav).toHaveText(["Parts", "Manufacture", "Knowledge"]);
+  await expect(nav).toHaveText(["My Work", "Parts", "Work orders"]);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Manufacture / Assemble" }),
+  ).toBeVisible();
   await expect(page.locator("#person, #department")).toHaveCount(0);
   await expect(page.locator("#task-filter")).toBeVisible();
   await expect(
@@ -96,7 +104,7 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   ]);
   const core = ["Parts", "Knowledge"];
   const nav = page
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Pinned pages" })
     .getByRole("link");
   const settings = "/api/project-engine/settings";
   const initial = await (await context.request.get(settings)).json();
@@ -151,5 +159,10 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   });
   expect(result.ok(), await result.text()).toBe(true);
   await page.reload();
-  await expect(nav).toHaveText(["Orders", "Parts", "Manufacture", "Knowledge"]);
+  await expect(nav).toHaveText(["My Work", "Parts", "Work orders"]);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Manufacture / Assemble" }),
+  ).toBeVisible();
 });

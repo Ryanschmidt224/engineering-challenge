@@ -1,3 +1,4 @@
+import { pageById, pageVisible, sections } from "./navigation-pages.js";
 import { canInventory } from "./inventory-access.js";
 import { assemblyQuoteHref } from "./part-links.js";
 import { initSiteHeader, setPartsSection } from "./site-header.js";
@@ -60,23 +61,32 @@ function showError(reason) {
   }
 }
 
+const overview = new Set(["order-overview", "production-overview", "shipping"]);
+const shippingView = (tab) => pageById.get(tab)?.section === "shipping";
+const queueView = (tab) =>
+  tab === "manufacturing" || tab === "production-overview";
+
 function selection(visible = features) {
   const url = new URL(location.href);
   if (url.searchParams.get("example") === "DG100") return { tab: "example" };
   const orderId = visible.purchasing && url.searchParams.get("order");
   const stockId = visible.inventory && url.searchParams.get("stock");
-  if (url.hash === "#quotes" && !(visible.production && visible.inventory))
-    return { tab: "paused" };
+  const tab = url.hash.slice(1);
+  if (
+    queueView(tab) ||
+    tab === "quotes" ||
+    tab === "order-overview" ||
+    shippingView(tab)
+  )
+    return { tab: pageVisible(pageById.get(tab), visible) ? tab : "paused" };
   if (visible.purchasing && url.hash === "#receiving")
     return { tab: "receiving" };
-  if (url.hash === "#manufacturing")
-    return { tab: visible.production ? "manufacturing" : "paused" };
   if (
-    ["#quotes", "#customer-orders", "#internal-orders"].includes(url.hash) &&
+    ["customer-orders", "internal-orders"].includes(tab) &&
     visible.production &&
     visible.inventory
   )
-    return { tab: url.hash.slice(1) };
+    return { tab };
   if (!visible.inventory && !visible.purchasing) return { tab: "paused" };
   if (visible.inventory && url.hash === "#planning") return { tab: "planning" };
   return {
@@ -98,7 +108,8 @@ function needsRead(tab) {
   return (
     !state ||
     (tab === "planning" && !state.planning) ||
-    (["stock", "quotes", "customer-orders"].includes(tab) && queueOnly)
+    // The production snapshot has no quotes, invoices, RFQs or movements.
+    (queueOnly && !queueView(tab))
   );
 }
 
@@ -107,6 +118,13 @@ function needsRead(tab) {
 // when returning to that tab, including when navigating with Back or Forward.
 function stockView(tab) {
   if (tab === "example") return import("./example-order.js");
+  if (overview.has(tab)) return import("./workflow-overview.js");
+  // Both modules expose renderShipping. Loading the queue alone should
+  // never download the pickers, order editor and printable invoices.
+  if (shippingView(tab))
+    return new URLSearchParams(location.search).has("customerOrder")
+      ? import("./customer-orders.js")
+      : import("./shipping-page.js");
   // Keep bin picking and progress trees out of the manufacturing queue,
   // where an operator only needs the work already released to the shop.
   if (tab === "customer-orders" || tab === "internal-orders")
@@ -122,7 +140,7 @@ function readTab(tab) {
   // user still needs this module when rendering the selected view.
   stockView(tab)?.catch(() => {});
   // Workflow includes current balances and jobs, without movement history.
-  if (tab === "manufacturing") return getWorkflow();
+  if (queueView(tab)) return getWorkflow();
   return getInventory({
     includeSource: tab === "stock",
     planning: tab === "planning",
@@ -155,6 +173,9 @@ async function renderStockView(tab, context, options) {
   }
   if (!current()) return;
   if (tab === "example") return view.renderExample(stock, context.showError);
+  if (overview.has(tab)) return view.renderOverview(stock, context, tab);
+  if (shippingView(tab))
+    return view.renderShipping(stock, context, tab, pageById.get(tab).label);
   if (tab === "customer-orders" || tab === "internal-orders")
     return view.renderCustomerOrders(
       stock,
@@ -193,19 +214,19 @@ function render(extra = {}) {
     orders: "Purchase orders",
     receiving: "Receiving",
   }[tab];
-  const section = orderTitle
-    ? "Orders"
-    : tab === "manufacturing"
-      ? "Work Orders"
-      : "Inventory";
-  const subtitle = orderTitle || (tab === "planning" && "Supply planning");
-  setPartsSection(
-    tab === "example"
-      ? "customer-orders"
-      : section === "Inventory"
-        ? "inventory"
-        : tab,
-  );
+  const section =
+    overview.has(tab) || shippingView(tab)
+      ? sections[pageById.get(tab).section]
+      : orderTitle
+        ? "Orders"
+        : tab === "manufacturing"
+          ? "Work Orders"
+          : "Inventory";
+  const subtitle =
+    shippingView(tab) && !overview.has(tab)
+      ? pageById.get(tab).label
+      : orderTitle || (tab === "planning" && "Supply planning");
+  setPartsSection(tab === "example" ? "customer-orders" : tab);
   document.querySelector(".inventory-heading h1").textContent = section;
   document.title =
     (subtitle ? subtitle + " · " : "") + section + " — Building Schmidt";
@@ -218,7 +239,7 @@ function render(extra = {}) {
   );
   stock.setAttribute(
     "aria-label",
-    orderTitle || (tab === "manufacturing" ? section : "Stock"),
+    subtitle || (tab === "stock" ? "Stock" : section),
   );
   if (needsRead(tab)) {
     stock.replaceChildren();
@@ -232,6 +253,7 @@ function render(extra = {}) {
     can: (action, target) => canInventory(snapshot.access, action, target),
     fromQueue: extra.fromQueue,
     features,
+    setSection: setPartsSection,
     notify,
     refresh,
     showError,
@@ -320,9 +342,17 @@ document.addEventListener("click", (event) => {
     window.scrollTo(0, 0);
     return;
   }
-  if (!link.matches('[data-section-nav="orders"] a[data-section]')) return;
+  // Some secondary links open a different document or a specific record.
+  // Let those links, and workspaces with their own leave guards, navigate normally.
+  if (
+    !link.matches("[data-section-nav] a[data-destination]") ||
+    link.getAttribute("href") !==
+      "/inventory.html#" + link.dataset.destination ||
+    stock.querySelector(".shop-workspace")
+  )
+    return;
   event.preventDefault();
-  navigate(link.dataset.section);
+  navigate(link.dataset.destination);
 });
 window.addEventListener("popstate", async (event) => {
   if (!features) return;
@@ -396,15 +426,9 @@ async function refresh() {
   const tab = selection().tab;
   const finish = beginActivity(
     refreshButton,
-    [
-      "orders",
-      "receiving",
-      "quotes",
-      "customer-orders",
-      "internal-orders",
-    ].includes(tab)
+    shippingView(tab) || pageById.get(tab)?.section === "orders"
       ? "Loading orders…"
-      : tab === "manufacturing"
+      : queueView(tab)
         ? "Loading work orders…"
         : "Loading inventory…",
   );
@@ -413,7 +437,7 @@ async function refresh() {
     state = await (openingRead?.tab === tab && openingRead.url === requested
       ? openingRead.request
       : readTab(tab));
-    queueOnly = tab === "manufacturing";
+    queueOnly = queueView(tab);
     if (tab === "planning" && !Array.isArray(state.planning))
       throw Error("Supply planning could not load. Refresh and try again.");
     const { source } = state;
@@ -480,6 +504,20 @@ async function save(snapshot, command, nextView) {
     state = updated;
     queueOnly = false;
     if (command.action === "saveQuote" && nextView === "leave") return updated;
+    // A single order may already have several paid shipments. Reveal the
+    // draft for this delivery, even if the order is only partially filled.
+    if (
+      shippingView(selection().tab) &&
+      command.action === "fulfillCustomerOrder" &&
+      updated.invoiceId
+    ) {
+      const url = new URL(location.href);
+      if (url.searchParams.get("customerOrder") === command.customerOrderId) {
+        url.searchParams.set("orderTab", "invoices");
+        url.searchParams.set("invoice", updated.invoiceId);
+        history.replaceState(history.state, "", url);
+      }
+    }
     // Keep a confirmed order in the customer register. Its original quote
     // remains independently addressable even after the job has shipped.
     if (
@@ -554,10 +592,10 @@ if (["customer-orders", "internal-orders"].includes(openingTab))
 if (openingTab === "orders" && !opening.orderId)
   void orderLayout("purchase-orders");
 if (openingTab === "receiving") void orderLayout("receiving");
-// Only the dedicated work queue can start without a menu hint. It omits
+// Production views can start the work queue without a menu hint. It omits
 // movement history and its result is discarded if production is disabled.
 // A full inventory read must wait for settings on a fresh bookmark.
-if (openingTab === "manufacturing" || (hint && openingTab !== "paused")) {
+if (queueView(openingTab) || (hint && openingTab !== "paused")) {
   const request = readTab(openingTab);
   // A disabled or changed tab will never consume this promise in refresh().
   request.catch(() => {});

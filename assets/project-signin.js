@@ -92,7 +92,7 @@ export function initProjectSignin(callbacks = {}) {
   form.onsubmit = (event) => {
     event.preventDefault();
     void run(async () => {
-      const { user } = await account("POST", {
+      await account("POST", {
         action: "login",
         email: address.value.trim(),
         password: secret.value,
@@ -100,15 +100,16 @@ export function initProjectSignin(callbacks = {}) {
       secret.value = "";
       dialog.close();
       window.dispatchEvent(new Event("bs:owner-session-changed"));
+      // Only sign-in from the site root goes to the personal home. Protected
+      // pages serve the same form at their own URL and keep that exact link.
       if (
-        user?.teamMember &&
-        ["/items", "/items/", "/items.html", "/project-signin.html"].includes(
-          location.pathname,
-        ) &&
-        !location.search &&
-        !location.hash
+        [
+          "/project-signin",
+          "/project-signin/",
+          "/project-signin.html",
+        ].includes(location.pathname)
       )
-        return location.assign("/departments.html");
+        return location.replace("/");
       handlers.onSignIn();
     });
   };

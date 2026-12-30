@@ -95,7 +95,7 @@ test("An item can start outside any project and show its exact project placement
   const { read, project } = await fixture({ request, context, baseURL });
   await page.goto("/project.html");
   const items = page
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Pinned pages" })
     .getByRole("link", { name: "Parts", exact: true });
   await items.click();
   await expect(items).toHaveAttribute("aria-current", "page");
@@ -230,7 +230,7 @@ test("Parts opens a shared definition independently, while Where used opens each
   await expect(name).toHaveAttribute("href", await number.getAttribute("href"));
   await number.click();
   const parts = page
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Pinned pages" })
     .getByRole("link", { name: "Parts", exact: true });
   const checkDefinition = async () => {
     const params = new URL(page.url()).searchParams;

@@ -12,18 +12,18 @@
   "initialGzipBytes": {
     "index": 0,
     "departments": 36000,
-    "project": 62000,
-    "items": 56500,
-    "project-signin": 13000,
-    "website-settings": 48000,
-    "tasks": 53000,
-    "inventory": 100000,
+    "project": 63000,
+    "items": 61000,
+    "project-signin": 14500,
+    "website-settings": 48500,
+    "tasks": 53500,
+    "inventory": 105000,
     "vendor": 10000,
     "quotation": 12000,
     "workshop": 46000,
-    "knowledge": 31000,
+    "knowledge": 34000,
     "software": 15000,
-    "calculators": 21000
+    "calculators": 22500
   },
-  "projectWithEditorGzipBytes": 258000
+  "projectWithEditorGzipBytes": 263000
 }

@@ -5,7 +5,11 @@ const inventory = "/api/inventory";
 const workflow = inventory + "?view=workflow";
 const mainLink = (page, name) =>
   page
-    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("navigation", {
+      name: ["Parts", "Work orders"].includes(name)
+        ? "Pinned pages"
+        : "Main navigation",
+    })
     .getByRole("link", { name, exact: true });
 
 test.beforeEach(async ({ context, request, baseURL }) => {
@@ -21,7 +25,7 @@ test.beforeEach(async ({ context, request, baseURL }) => {
 // Hold one response so these assertions check actual overlap, not wall time.
 async function openWhilePending(page, from, name, path, expected, inspect) {
   await page.goto(from);
-  await expect(mainLink(page, "Manufacture")).toBeVisible();
+  await expect(mainLink(page, "Work orders")).toBeVisible();
   const received = [];
   page.on("response", (response) => {
     const url = new URL(response.url());
@@ -66,7 +70,7 @@ test("Work Orders reads the queue alongside settings and refreshes on demand", a
   const received = await openWhilePending(
     page,
     "/tasks.html",
-    "Manufacture",
+    "Work orders",
     settings,
     workflow,
     () => expect(page.locator(".shop-page")).toHaveCount(0),
@@ -169,7 +173,7 @@ test("Work Orders discards the early response if production is now off", async (
   await openWhilePending(
     page,
     "/website-settings.html",
-    "Manufacture",
+    "Work orders",
     settings,
     workflow,
     async () => {
@@ -185,7 +189,7 @@ test("Work Orders discards the early response if production is now off", async (
   );
   await expect(page.locator("#inventory-hidden")).toBeVisible();
   await expect(page.locator(".shop-page")).toHaveCount(0);
-  await expect(mainLink(page, "Manufacture")).toBeHidden();
+  await expect(mainLink(page, "Work orders")).toBeHidden();
 });
 
 test("Orders reuses its opening inventory read when the settings arrive", async ({
@@ -194,13 +198,13 @@ test("Orders reuses its opening inventory read when the settings arrive", async 
   const received = await openWhilePending(
     page,
     "/project.html",
-    "Orders",
+    "Quote / Order",
     settings,
     inventory,
     () => expect(page.locator("#stock")).toBeHidden(),
   );
   await expect(
-    page.getByRole("searchbox", { name: "Search orders" }),
+    page.getByRole("searchbox", { name: "Search active work" }),
   ).toBeVisible();
   expect(received).toHaveLength(1);
 });

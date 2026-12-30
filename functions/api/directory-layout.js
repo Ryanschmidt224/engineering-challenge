@@ -1,3 +1,5 @@
+import { pageById, pageVisible } from "../../assets/navigation-pages.js";
+import { workspaceFeatures } from "./workspace-features.js";
 import { orderFields } from "../../assets/order-fields.js";
 import { readBounded } from "./project-engine-files.js";
 import { engineJSON as json } from "./project-workspace-api.js";
@@ -35,7 +37,9 @@ const parts = new Set([
   "manufacturer",
   "mpn",
 ]);
+const navigation = pageById;
 const directories = new Map([
+  ["navigation", navigation],
   ["projects", projects],
   ["parts", parts],
   ...Object.entries(orderFields).map(([key, fields]) => [
@@ -75,6 +79,20 @@ function validColumns(columns, fields) {
 }
 
 function validLayout(layout, fields) {
+  // IDs are resolved against the shared directory. An account can never store
+  // a redirect URL, record identifier, or query string as a shortcut.
+  if (fields === navigation) {
+    if (!only(layout, ["pins", "home"])) return false;
+    const { pins, home } = layout;
+    return (
+      (home === null || navigation.has(home)) &&
+      (pins === null ||
+        (Array.isArray(pins) &&
+          pins.length <= navigation.size &&
+          new Set(pins).size === pins.length &&
+          pins.every((id) => navigation.has(id))))
+    );
+  }
   const toggles = ["grouped", "preview", "thumbnails"];
   return (
     only(layout, [...toggles, "view", "width", "columns"]) &&
@@ -88,19 +106,73 @@ function validLayout(layout, fields) {
   );
 }
 
-export async function handleDirectoryLayout(request, bucket, account, params) {
+const layoutKey = (account, directory) =>
+  "directory-layouts/" + account + "/" + directory + ".json";
+
+export async function landingPage(request, env, user) {
+  if (user?.role !== "admin" && !user?.teamMember)
+    return "/project-signin.html";
+  const fallback = user.teamMember ? "/departments.html" : "/items.html";
+  try {
+    const [saved, features] = await Promise.all([
+      env.PHOTOS.get(layoutKey(user.id, "navigation")),
+      workspaceFeatures(env.WORKSHOP_DB),
+    ]);
+    if (!saved) {
+      // Older owner accounts chose a department locally, with a cookie that
+      // marked this browser. Their first account save supersedes that marker.
+      const legacy = "bs-department-" + encodeURIComponent(user.id) + "=1";
+      if (
+        request.headers
+          .get("cookie")
+          ?.split(";")
+          .some((v) => v.trim() === legacy)
+      )
+        return "/departments.html";
+    } else {
+      const { home } = await saved.json();
+      const page = pageById.get(home);
+      if (page && pageVisible(page, features, user)) return page.href;
+    }
+    const orders = pageById.get("order-overview");
+    if (user.role === "admin" && pageVisible(orders, features, user))
+      return orders.href;
+  } catch {
+    // A preference outage must not lock people out of the workspace.
+  }
+  return fallback;
+}
+
+export async function handleDirectoryLayout(request, bucket, user, params) {
+  const account = user.id;
   const directory = params.get("directory");
   const fields = directories.get(directory);
   if ([...params].length !== 1 || !fields)
     return json({ error: "Choose a valid directory." }, 400);
-  const key = "directory-layouts/" + account + "/" + directory + ".json";
+  const key = layoutKey(account, directory);
+  // The header needs only this account's navigation defaults, never the
+  // account record or the shared workspace owner's identity.
+  const identity =
+    fields === navigation
+      ? {
+          user: {
+            id: account,
+            role: user.role,
+            teamMember: !!user.teamMember,
+            personId: user.personId ?? null,
+            departments: user.departments ?? [],
+          },
+        }
+      : {};
+  const result = (layout, revision, status = 200) =>
+    json({ account, layout, revision, ...identity }, status);
   async function current(status) {
     const object = await bucket.get(key);
-    if (!object) return json({ account, layout: null, revision: null }, status);
+    if (!object) return result(null, null, status);
     const layout = await object.json();
     if (!validLayout(layout, fields))
       return json({ error: "Saved layout unavailable." }, 503);
-    return json({ account, layout, revision: object.etag }, status);
+    return result(layout, object.etag, status);
   }
   if (request.method === "GET") return current(200);
   if (request.method !== "PUT")
@@ -144,5 +216,5 @@ export async function handleDirectoryLayout(request, bucket, account, params) {
         : { etagMatches: expectedRevision },
     httpMetadata: { contentType: "application/json" },
   });
-  return saved ? json({ account, layout, revision: saved.etag }) : current(409);
+  return saved ? result(layout, saved.etag) : current(409);
 }

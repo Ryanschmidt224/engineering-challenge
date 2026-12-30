@@ -1,6 +1,10 @@
 # BuildingSchmidt — current status
 
-December 29, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
+December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
+
+**Navigation** follows Quote / Order → Manufacture / Assemble → Ship / Invoice. Open a stage for current queue counts and follow any row to the original record. Internal orders, stock builds and prototypes can finish without customer shipping. Inspection lists work whose current operation or department identifies inspection or quality control. Existing inspection and stock rules still apply. Customers groups names already used on quotes and customer orders.
+
+Use **Resources** for Parts, Collections, People, Vendors, Knowledge and other directories. Use the pin beside a page or **Edit pins** to personalize shortcuts. Use the arrows to reorder, select **Start page** to choose where the logo and sign-in take you and choose **Done** to close. Changes save to your account as you make them. **Reset pins** restores department suggestions. A disabled feature hides its pins until restored. Search pages and records with the magnifier or Ctrl/Command + K.
 
 **[Departments](DEPARTMENTS.md)** gives each team member a preferred home. Company records are visible to all invited employees. Department memberships control editing.
 
@@ -8,7 +12,7 @@ December 29, 2026. One private company workspace on Cloudflare Workers, D1 and R
 
 **[Orders and vendor quotes](ORDERS_AND_QUOTES.md)** connects customer demand with supplier pricing, approval, purchase orders, shipment and inspection. Each issued package retains the selected files.
 
-**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is the owner landing page. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Website settings → Legacy records → Original records. Parts owns the component tree, category catalog, manual collections and Common parts. Choose and reorder My parts and My collections in My settings. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
+**[Parts and Collections](PARTS_AND_COLLECTIONS.md)** is available from Resources and the default owner pins. Owners can review and finish the one-way move from Assembly workspaces. Converted accounts open old summaries through Website settings → Legacy records → Original records. Parts owns the component tree, category catalog, manual collections and Common parts. Choose and reorder My parts and My collections in My settings. Knowledge includes a guide under Parts and collections. Earlier references to Projects and Workshop describe previous names and the compatible storage contracts.
 
 **[Assembly configurations](PARTS_AND_COLLECTIONS.md#configure-an-assembly)** live in Parts. Numbered builds keep their selected components and operations. Each occurrence can use a different build. **Contains** and **Used in** connect the two directions of the component tree. Collections have optional owners, filters and bulk membership editing.
 
