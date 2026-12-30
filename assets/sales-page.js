@@ -1,13 +1,13 @@
 import {
   register as tradeRegister,
-  tradeTabs,
   openLabel,
   tradeTable,
   withDetail,
   findControl,
   matches,
 } from "./trade-register.js";
-import { renderRFQs } from "./rfq-page.js";
+import { registerTabs, registerFilter } from "./register-tabs.js";
+import { renderRFQ, requestRegister } from "./rfq-page.js";
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
 import { review } from "./sales-review.js";
@@ -66,11 +66,9 @@ function label(q) {
     declined: "Declined",
   }[q.stage];
 }
-function list(host, quotes, ctx) {
-  const newest = quotes
-    .filter((q) => q.stage !== "superseded")
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  host.classList.add("trade-home");
+function customerRegister(newest, ctx) {
+  const panel = node("div");
+  const title = "Quotes for customers";
   const open = newest.filter((q) =>
     ["Sent", "Partly accepted", "Accepted", "Partly ordered"].includes(
       label(q),
@@ -81,7 +79,8 @@ function list(host, quotes, ctx) {
   // returning to an otherwise empty register.
   let mode = open.length ? 0 : drafts.length ? 1 : newest.length ? 2 : 0;
   const search = findControl("Search quotes");
-  const tabs = tradeTabs(
+  const filter = registerFilter(
+    "Quote view",
     [openLabel(open), "Drafts (" + drafts.length + ")", "All quotes"],
     mode,
     (i) => {
@@ -89,9 +88,9 @@ function list(host, quotes, ctx) {
       draw();
     },
   );
-  const body = tradeRegister(host, "Quotes for customers", [
-    tabs,
+  const body = tradeRegister(panel, title, [
     search,
+    filter,
     link("Configurations", "/inventory.html?setup=all#quotes"),
     ...(ctx.can("saveQuote")
       ? [link("New customer quote", quoteURL("new"), true)]
@@ -168,15 +167,18 @@ function list(host, quotes, ctx) {
   }
   search.oninput = draw;
   draw();
-  renderRFQs(host, ctx);
-  const bills = (ctx.state.invoices || []).filter((i) => i.stage !== "paid");
+  return { key: "quotes", title, icon: "person", count: open.length, panel };
+}
+function invoiceRegister(bills, newest) {
+  const panel = node("div");
+  const title = "Invoices awaiting action";
+  const due = tradeRegister(panel, title, []);
   if (bills.length) {
-    const due = group("Invoices awaiting action · " + bills.length);
     for (const bill of bills) {
       const q = newest.find((q) => q.id === bill.quoteId);
       due.append(
         block(
-          "sale-line",
+          "trade-bar",
           link(
             bill.number + " · " + (q?.customer || "Customer"),
             orderURL(bill.customerOrderId),
@@ -190,8 +192,32 @@ function list(host, quotes, ctx) {
         ),
       );
     }
-    host.append(due);
-  }
+  } else due.append(node("p", "No invoices awaiting action.", "trade-empty"));
+  return {
+    key: "invoice-actions",
+    title,
+    icon: "document",
+    count: bills.length,
+    panel,
+  };
+}
+function list(host, quotes, ctx, params) {
+  host.classList.add("trade-home");
+  const newest = quotes
+    .filter((q) => q.stage !== "superseded")
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const views = [customerRegister(newest, ctx)];
+  if (ctx.features.purchasing) views.push(requestRegister(ctx));
+  const bills = (ctx.state.invoices || []).filter((i) => i.stage !== "paid");
+  const showInvoices = params.get("queue") === "invoice-actions";
+  if (bills.length || showInvoices) views.push(invoiceRegister(bills, newest));
+  const selected =
+    ctx.features.purchasing && params.get("rfq") === ""
+      ? "vendor-quotes"
+      : showInvoices
+        ? "invoice-actions"
+        : "quotes";
+  registerTabs(host, ctx, views, selected);
 }
 function locked(host, q, ctx, preview) {
   // An unfinished worksheet has no priced lines yet. Show saved inputs
@@ -404,12 +430,12 @@ export function renderQuotes(parent, ctx) {
   parent.replaceChildren(host);
   const quotes = ctx.state.quotes || [];
   const params = new URLSearchParams(location.search);
-  if (params.has("rfq")) {
+  if (params.get("rfq")) {
     if (!ctx.features.purchasing) {
       host.append(note("Purchasing is off."));
       return;
     }
-    return renderRFQs(host, ctx);
+    return renderRFQ(host, ctx, params);
   }
   if (params.has("setup"))
     return import("./configuration-setup.js")
@@ -418,7 +444,7 @@ export function renderQuotes(parent, ctx) {
       )
       .catch((e) => host.append(note(e.message, true)));
   const id = params.get("quote") || (params.has("configure") ? "new" : null);
-  if (!id) return list(host, quotes, ctx);
+  if (!id) return list(host, quotes, ctx, params);
   const q = quotes.find((row) => row.id === id);
   const preview = params.get("preview") === "1";
   host.append(block("sale-line", link("All quotes", register)));

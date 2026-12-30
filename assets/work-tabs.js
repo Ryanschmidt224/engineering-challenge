@@ -64,7 +64,7 @@ export function taskViews(ownerQueue = false) {
 // page. Keep direct question and review URLs accessible inside Inbox.
 export function workTabs(view, admin = true) {
   const nav = node("div", "", "work-tabs");
-  const paths = node("nav", "", "ui-section-nav");
+  const paths = node("nav", "", "ui-section-nav ui-view-tabs");
   paths.setAttribute("aria-label", workHeading());
   paths.dataset.sectionNav = "tasks";
   const links = {};

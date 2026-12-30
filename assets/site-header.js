@@ -6,7 +6,6 @@ import {
   rememberMenu,
 } from "./feature-visibility.js";
 import { loadFeatureVisibility } from "./website-settings-client.js";
-import { contextMenu } from "./context-menu.js";
 import { itemIcon } from "./item-icon.js";
 import { node } from "./workshop-ui.js";
 import { pages, pageById, pageVisible, sections } from "./navigation-pages.js";
@@ -18,6 +17,15 @@ const current = (el, active) => {
   if (active) el.setAttribute("aria-current", "page");
   else el.removeAttribute("aria-current");
 };
+
+export function pagePin(id) {
+  const pin = node("button", "", "ui-button ui-button--quiet ui-pin-toggle");
+  pin.type = "button";
+  pin.append(itemIcon("pin"));
+  pin.hidden = true;
+  if (id) pin.dataset.pagePin = id;
+  return pin;
+}
 
 function pageLink(id, label) {
   const page = pageById.get(id);
@@ -239,9 +247,7 @@ export function initSiteHeader() {
     "Pins",
   );
   shortcuts.append(pins, edit);
-  const pin = node("button", "", "ui-button ui-button--quiet ui-pin-toggle");
-  pin.type = "button";
-  pin.append(itemIcon("pin"));
+  const pin = pagePin();
   let preferences,
     active = startingPage(page);
   const visible = () =>
@@ -258,13 +264,24 @@ export function initSiteHeader() {
     const entry = pageById.get(id);
     let group = entry?.section;
     const flags = features();
-    pin.hidden =
-      !preferences || !entry || !pageVisible(entry, flags, preferences.user);
-    if (!pin.hidden) {
-      const pinned = ordered().includes(id);
-      pin.title = (pinned ? "Unpin " : "Pin ") + entry.label;
-      pin.setAttribute("aria-label", pin.title);
-      pin.setAttribute("aria-pressed", String(pinned));
+    for (const control of [
+      pin,
+      ...document.querySelectorAll("[data-page-pin]"),
+    ]) {
+      const target = control.dataset.pagePin || id;
+      const page = pageById.get(target);
+      control.hidden =
+        !preferences || !page || !pageVisible(page, flags, preferences.user);
+      if (control.hidden) continue;
+      const pinned = ordered().includes(target);
+      control.title = (pinned ? "Unpin " : "Pin ") + page.label;
+      control.setAttribute("aria-label", control.title);
+      control.setAttribute("aria-pressed", String(pinned));
+      control.onclick = async () => {
+        control.disabled = true;
+        await customize("pin", target);
+        control.disabled = false;
+      };
     }
     if (["tasks", "inbox", "responsibilities"].includes(id) && flags.production)
       group = "manufacturing";
@@ -280,6 +297,8 @@ export function initSiteHeader() {
         : {
             // Saved vendor pins still open the focused list under Quotes.
             "vendor-quotes": "quotes",
+            "invoice-actions": "quotes",
+            "vendor-orders": "customer-orders",
             configurations: "quotes",
             trace: "manufacturing",
             plan: "manufacturing",
@@ -320,10 +339,15 @@ export function initSiteHeader() {
     edit.disabled = false;
     paint();
   }
-  async function customize(mode) {
+  async function customize(mode, id) {
     try {
-      const id = active,
-        previous = preferences,
+      if (mode === "account") {
+        const { contextMenu } = await import("./context-menu.js");
+        if (menuButton.getAttribute("aria-expanded") === "true" && !closeMenu)
+          openMenu(contextMenu);
+        return;
+      }
+      const previous = preferences,
         pins = ordered();
       const { navigationDialog, togglePin } =
         await import("./navigation-dialog.js");
@@ -331,6 +355,7 @@ export function initSiteHeader() {
       else
         await navigationDialog(mode, visible, ordered, preferences, received);
     } catch (problem) {
+      if (mode === "account") menuButton.setAttribute("aria-expanded", "false");
       const error = node("span", problem.message, "ui-pin-error");
       error.setAttribute("role", "alert");
       flow.querySelector(".ui-pin-error")?.remove();
@@ -338,11 +363,6 @@ export function initSiteHeader() {
       setTimeout(() => error.remove(), 6000);
     }
   }
-  pin.onclick = async () => {
-    pin.disabled = true;
-    await customize("pin");
-    pin.disabled = false;
-  };
   resources.onclick = () => customize("resources");
   edit.onclick = () => customize("edit");
   window.addEventListener("navigation-preferences-changed", (event) =>
@@ -382,12 +402,8 @@ export function initSiteHeader() {
     ].includes(page)
   )
     void loadFeatureVisibility();
-  const account =
-    header.querySelector(".ui-site-account") ||
-    node("a", "Account", "ui-button ui-site-account");
+  const account = node("a", "Account", "ui-button ui-site-account-action");
   account.href = "/project.html";
-  account.classList.remove("ui-site-account");
-  account.classList.add("ui-site-account-action");
   account.hidden = true;
   const menuButton = headerButton(
     "Account",
@@ -402,7 +418,11 @@ export function initSiteHeader() {
       closeMenu();
       return;
     }
-    menuButton.setAttribute("aria-expanded", "true");
+    const open = menuButton.getAttribute("aria-expanded") !== "true";
+    menuButton.setAttribute("aria-expanded", String(open));
+    if (open) void customize("account");
+  };
+  function openMenu(contextMenu) {
     closeMenu = contextMenu(
       menuButton,
       null,
@@ -421,7 +441,7 @@ export function initSiteHeader() {
         },
       },
     );
-  };
+  }
   menuButton.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" && !closeMenu) {
       event.preventDefault();

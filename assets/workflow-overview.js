@@ -1,4 +1,5 @@
 import { pageById } from "./navigation-pages.js";
+import { recordTabs } from "./record-tabs.js";
 import { departmentTabs } from "./department-model.js";
 import { shippingQueues } from "./shipping-model.js";
 import { jobRow } from "./manufacturing/job-status.js";
@@ -119,7 +120,7 @@ function shippingGroups({ state }) {
     summary("shipments", "Shipments", shipments.map(display)),
     summary("invoices", "Draft invoices", draft.map(display)),
     summary("payments", "Awaiting payment", issued.map(display)),
-    summary("ready-to-ship", "Waiting on work or stock", waiting.map(display)),
+    summary("waiting", "Waiting on work or stock", waiting.map(display)),
   ];
 }
 export function renderOverview(host, context, tab) {
@@ -145,83 +146,104 @@ export function renderOverview(host, context, tab) {
     entry.append(node("span", title), node("strong", String(rows.length)));
     metrics.append(entry);
   }
+  dashboard.append(metrics);
+  host.replaceChildren(dashboard);
+  if (shop) {
+    renderQueue(dashboard, groups[inspection ? 3 : 0], context, false);
+    return;
+  }
+  // Shipment history has its own direct link above. The local queues show
+  // only work that still needs attention, including lines waiting on stock.
+  const queues = groups.filter((group) => group.id !== "shipments");
+  const sections = queues.map((queue) => {
+    const panel = node("div");
+    return {
+      key: queue.id,
+      title: queue.title + " (" + queue.rows.length + ")",
+      panel,
+      setOpen(open) {
+        // Mount once per visited queue to keep its search and expanded rows.
+        if (open && !panel.childElementCount)
+          renderQueue(panel, queue, context, true);
+      },
+    };
+  });
+  const first = queues.find((queue) => queue.rows.length) || queues[0];
+  recordTabs(
+    dashboard,
+    sales ? "Order queues" : "Shipping queues",
+    sections,
+    first.id,
+  );
+}
+
+function renderQueue(panel, { id, title, rows }, context, tabbed) {
   const toolbar = node("div", "", "workflow-tools");
-  if (!inspection) toolbar.append(node("h2", "Active work"));
+  if (id === "manufacturing") toolbar.append(node("h2", "Active work"));
   const search = node("input", "", "ui-control");
   search.type = "search";
-  search.placeholder = "Search active work";
+  search.placeholder = tabbed
+    ? "Search " + title.toLowerCase()
+    : "Search active work";
   search.setAttribute("aria-label", search.placeholder);
   toolbar.append(search);
-  if (sales && context.can("saveQuote"))
+  if (id === "quotes" && context.can("saveQuote"))
     toolbar.append(link("New customer quote", quoteURL("new"), true));
   const records = node("div");
-  dashboard.append(metrics, toolbar, records);
-  host.replaceChildren(dashboard);
-  const queues = sales
-    ? groups
-    : shop
-      ? [groups[inspection ? 3 : 0]]
-      : [groups[0], groups[2], groups[3], groups[4]];
+  panel.append(toolbar, records);
   function render() {
     const term = search.value.trim().toLowerCase();
-    records.replaceChildren();
-    for (const { title, rows } of queues) {
-      const matches = term
-        ? rows.filter((r) =>
-            join(r.ref, r.title, r.detail, r.note, r.status)
-              .toLowerCase()
-              .includes(term),
-          )
-        : rows;
-      if (!matches.length) continue;
-      const list = node("section");
-      if (queues.length > 1)
-        list.append(node("h3", title + " (" + matches.length + ")"));
-      let count = 0;
-      function more() {
-        const next = matches.slice(count, count + 25);
-        for (const r of next) {
-          const a = link("", r.href);
-          const details = node("span", r.title),
-            state = node("span", r.status);
-          if (r.detail) details.append(node("small", r.detail));
-          if (r.note) state.append(node("small", r.note));
-          a.append(node("strong", r.ref), details, state);
-          list.append(a);
-        }
-        count += next.length;
-        if (count < matches.length) {
-          const show = node(
-            "button",
-            "Show more",
-            "ui-button ui-button--small",
-          );
-          show.type = "button";
-          show.onclick = () => {
-            show.remove();
-            more();
-          };
-          list.append(show);
-        }
-      }
-      more();
-      records.append(list);
-    }
-    if (!records.childElementCount)
-      records.append(
-        node(
-          "p",
-          term
-            ? "No matching records."
-            : inspection
-              ? "No current inspection operations."
-              : sales
-                ? "No open orders or quotes."
-                : shop
-                  ? "No open work orders."
-                  : "No shipments or invoices need attention.",
-        ),
+    const matches = term
+      ? rows.filter((r) =>
+          join(r.ref, r.title, r.detail, r.note, r.status)
+            .toLowerCase()
+            .includes(term),
+        )
+      : rows;
+    if (!matches.length) {
+      const empty = {
+        quotes: "No quotes in progress.",
+        "customer-orders": "No open customer lines.",
+        "internal-orders": "No open internal work.",
+        orders: "No open purchase orders.",
+        manufacturing: "No open work orders.",
+        inspection: "No current inspection operations.",
+        "ready-to-ship": "No orders ready to ship.",
+        invoices: "No draft invoices.",
+        payments: "No invoices awaiting payment.",
+        waiting: "No orders waiting on work or stock.",
+      };
+      records.replaceChildren(
+        node("p", term ? "No matching records." : empty[id]),
       );
+      return;
+    }
+    const list = node("section");
+    records.replaceChildren(list);
+    let count = 0;
+    function more() {
+      const next = matches.slice(count, count + 25);
+      for (const r of next) {
+        const a = link("", r.href);
+        const details = node("span", r.title),
+          state = node("span", r.status);
+        if (r.detail) details.append(node("small", r.detail));
+        if (r.note) state.append(node("small", r.note));
+        a.append(node("strong", r.ref), details, state);
+        list.append(a);
+      }
+      count += next.length;
+      if (count < matches.length) {
+        const show = node("button", "Show more", "ui-button ui-button--small");
+        show.type = "button";
+        show.onclick = () => {
+          show.remove();
+          more();
+        };
+        list.append(show);
+      }
+    }
+    more();
   }
   search.oninput = render;
   render();

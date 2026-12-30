@@ -360,6 +360,7 @@
 }
 .workflow-board {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 .workflow-counts {
@@ -405,13 +406,9 @@
 .workflow-board section {
   padding: 0;
   overflow: hidden;
-  margin-bottom: var(--space-3);
 }
-.workflow-board section h3 {
-  font-size: var(--text-small);
-  background: var(--color-tree-header);
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
+.workflow-board section a + a {
+  border-top: 1px solid var(--color-border);
 }
 .workflow-board section a {
   display: grid;
@@ -420,7 +417,6 @@
   color: var(--color-text);
   text-decoration: none;
   gap: var(--space-3);
-  border-top: 1px solid var(--color-border);
   padding: var(--space-3) var(--space-4);
   outline-offset: -3px;
 }

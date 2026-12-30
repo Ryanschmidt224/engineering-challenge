@@ -20,6 +20,7 @@ Choose **Restore previous features** to review the saved selection. Check stock,
 - From a stock item, choose **Back to stock** and filter by **All stock**. You can also open `/inventory.html#stock` directly. Choose **Add item** for general stock. A manual item requires only a name and unit. Optionally enter the opening count, bin, vendor, price and minimum stock.
 - The project BOM offers **On hand**, **Reserved**, **Available**, **On order**, **In production** and **Shortage** in Columns. Row shortage subtracts available stock, outstanding orders and work in production from that row’s quantity. Each row is a separate estimate. Use **Plan supply** for the combined requirement.
 - The low-stock filter compares physical stock to the minimum, including equality. Use **Adjust stock** to record issues, returns and corrections with a reason. A count cannot go below zero. Click the item name to see each change, its date and actor, the resulting balance and linked orders.
+- Open a stock item to see its available locations, material requirements, production orders, purchase orders and stock history. Selecting a tab keeps it open on refresh. Items with only stock history show it directly.
 - Archive an item when empty and free of open orders. Its history stays available. A unit cannot change after a movement or purchase order.
 
 ## Quote to shipment

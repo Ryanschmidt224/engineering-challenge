@@ -32,6 +32,9 @@ async function start({ request, context, baseURL, page }) {
     item: { sku: "P101", name: "Square", unit: "pcs", initialQuantity: 2 },
   });
   await page.goto("/inventory.html#quotes");
+  await page
+    .getByRole("tab", { name: "Quote requests to vendors", exact: true })
+    .click();
   const list = page.getByRole("region", { name: "Quote requests to vendors" });
   await link(list, "Request vendor pricing").click();
   await field(page, "Stock item").selectOption(itemId);
@@ -140,7 +143,7 @@ test("A private RFQ receives separate offers and converts approved pricing to on
     await field(vendor, "Lead time (days)").fill("6");
     await button(vendor, "Submit quote").click();
     await expect(vendor.locator("#vp-notice")).toHaveText("Quote recorded.");
-    await page.goto("/inventory.html#quotes");
+    await page.goto("/inventory.html?rfq=#quotes");
     await expect(link(page, "2 of 2 replied")).toBeVisible();
     await page.screenshot({ path: info.outputPath("register.png") });
     await link(page, "Compare bids").click();

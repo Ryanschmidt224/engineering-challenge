@@ -1,6 +1,10 @@
 # Customer orders and vendor quotes
 
-Open **Quotes & Orders → Quotes** to see **Quotes for customers** and **Quote requests to vendors** (RFQs). Each list has its own **Open** filter. Use **Customer orders** to see customer lines above vendor purchases. The two lists have independent filters. **Purchase orders** still has the full purchasing directory. **Receiving** lists incoming deliveries.
+Under **Quotes & Orders**, open **Quotes** to switch between **Quotes for customers** and **Quote requests to vendors** (RFQs). Each tab shows its open count. **Invoices awaiting action** appears when a bill needs attention, or when you follow a saved link to that list.
+
+Open **Customer orders** to switch between **Customer orders** and **Vendor purchase orders**. Each list keeps its own search and filters while you switch tabs. Use a tab’s pin to save a shortcut without opening the list. Vendor tabs require purchasing to be enabled.
+
+**Purchase orders** opens the full purchasing directory. **Receiving** lists incoming deliveries.
 
 ## Walk through a sample order
 

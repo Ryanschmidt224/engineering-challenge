@@ -22,14 +22,28 @@ test.beforeEach(async ({ context, request, baseURL, page }) => {
   await expect(pins(page)).toHaveText(defaults);
 });
 
-test("the page heading pins and unpins Quotes across page visits", async ({
+test("customer quotes and vendor requests can be pinned independently across page visits", async ({
   page,
 }) => {
+  const vendor = "Quote requests to vendors";
+  const vendorTab = page.getByRole("tab", { name: vendor, exact: true });
   await page.goto("/inventory.html#quotes");
+  await expect(vendorTab).toBeVisible();
   await button(page, "Pin Quotes").click();
   await expect(button(page, "Unpin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText([...defaults, "Quotes"]);
+  await button(page, "Pin " + vendor).click();
+  await expect(pins(page)).toHaveText([...defaults, "Quotes", vendor]);
+  await expect(page).toHaveURL("/inventory.html#quotes");
   await page.goto("/items.html");
+  await pins(page).filter({ hasText: vendor }).click();
+  await expect(page).toHaveURL("/inventory.html?rfq=#quotes");
+  await expect(vendorTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("searchbox", { name: "Search RFQs" }),
+  ).toBeEditable();
+  await button(page, "Unpin " + vendor).click();
+  await expect(pins(page)).toHaveText([...defaults, "Quotes"]);
   await pins(page)
     .filter({ hasText: /^Quotes$/ })
     .click();
@@ -39,6 +53,78 @@ test("the page heading pins and unpins Quotes across page visits", async ({
   await page.reload();
   await expect(button(page, "Pin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText(defaults);
+});
+
+test("saved vendor purchases and invoice links open the intended list even with no work", async ({
+  page,
+}) => {
+  const vendor = "Vendor purchase orders";
+  const bills = "Invoices awaiting action";
+  const tab = (name) => page.getByRole("tab", { name, exact: true });
+  await page.goto("/inventory.html#customer-orders");
+  await expect(tab(vendor)).toBeVisible();
+  await button(page, "Pin " + vendor).click();
+  await expect(pins(page)).toHaveText([...defaults, vendor]);
+  await expect(tab("Customer orders")).toHaveAttribute("aria-selected", "true");
+  await page.goto("/inventory.html?queue=invoice-actions#quotes");
+  await expect(tab(bills)).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("No invoices awaiting action.")).toBeVisible();
+  await button(page, "Pin " + bills).click();
+  await expect(pins(page)).toHaveText([...defaults, vendor, bills]);
+  await pins(page).filter({ hasText: vendor }).click();
+  await expect(tab(vendor)).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("searchbox", { name: "Search POs" }),
+  ).toBeVisible();
+  await pins(page).filter({ hasText: bills }).click();
+  await expect(tab(bills)).toHaveAttribute("aria-selected", "true");
+});
+
+test("third-tier quote tabs preserve independent searches and filters through keyboard and history navigation", async ({
+  page,
+}) => {
+  await page.goto("/inventory.html#quotes");
+  const customer = page.getByRole("tab", {
+    name: "Quotes for customers",
+    exact: true,
+  });
+  const vendor = page.getByRole("tab", {
+    name: "Quote requests to vendors",
+    exact: true,
+  });
+  const quotes = page.getByRole("searchbox", { name: "Search quotes" });
+  const rfqs = page.getByRole("searchbox", { name: "Search RFQs" });
+  const quoteView = page.getByRole("combobox", {
+    name: "Quote view",
+    exact: true,
+  });
+  const requestView = page.getByRole("combobox", {
+    name: "Request view",
+    exact: true,
+  });
+  await quotes.fill("Northline");
+  await quoteView.selectOption({ label: "All quotes" });
+  await customer.press("ArrowRight");
+  await expect(vendor).toHaveAttribute("aria-selected", "true");
+  await expect(vendor).toBeFocused();
+  await expect(page).toHaveURL("/inventory.html?rfq=#quotes");
+  await expect(rfqs).toHaveValue("");
+  await rfqs.fill("Heat treat");
+  await requestView.selectOption({ label: "By vendor" });
+  await vendor.press("ArrowLeft");
+  await expect(customer).toHaveAttribute("aria-selected", "true");
+  await expect(customer).toBeFocused();
+  await expect(page).toHaveURL("/inventory.html#quotes");
+  await expect(quotes).toHaveValue("Northline");
+  await expect(quoteView.locator("option:checked")).toHaveText("All quotes");
+  await page.goBack();
+  await expect(vendor).toHaveAttribute("aria-selected", "true");
+  await expect(rfqs).toHaveValue("Heat treat");
+  await expect(requestView.locator("option:checked")).toHaveText("By vendor");
+  await page.goForward();
+  await expect(customer).toHaveAttribute("aria-selected", "true");
+  await expect(quotes).toHaveValue("Northline");
+  await expect(quoteView.locator("option:checked")).toHaveText("All quotes");
 });
 
 test("pin order and start page follow the signed-in account to another browser", async ({
