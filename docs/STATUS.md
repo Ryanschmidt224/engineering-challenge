@@ -54,7 +54,7 @@ Item numbers and names in Parts, part numbers linked from lessons, Open part in 
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-The main navigation includes Orders, Parts, Work Orders and Knowledge when production is enabled. With team features enabled, My Work opens from Work Orders or appears in the main menu when production is off. Parts includes All parts and Catalog. Qty is on hand. Where used shows build requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge combines lessons, references and calculators.
+The main navigation includes Orders, Parts, Manufacture and Knowledge when production is enabled. With team features enabled, My Work opens from Work Orders or appears in the main menu when production is off. Parts includes All parts and Catalog. Qty is on hand. Where used shows build requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge includes lessons, references, calculators and Software.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 

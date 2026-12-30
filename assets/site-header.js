@@ -35,6 +35,7 @@ const knowledge = [
   ["lessons", "Lessons learned", "/knowledge.html?view=lessons"],
   ["reference", "Reference", "/calculators.html?view=reference"],
   ["calculators", "Calculators", "/calculators.html"],
+  ["software", "Software", "/software.html"],
 ];
 
 function markCurrent(links, key, current) {
@@ -45,7 +46,7 @@ function markCurrent(links, key, current) {
   }
 }
 
-// Stock and planning are part tools. Orders and Work Orders share their
+// Stock and planning are part tools. Orders and Manufacture share their
 // document but have distinct main links, including on deep links and history.
 export function setPartsSection(section) {
   const nav = document.querySelector('[data-section-nav="orders"]');
@@ -90,8 +91,8 @@ function sectionNavigation(page) {
   if (page === "items") document.querySelector(".items-panel").prepend(nav);
   else if (page === "inventory")
     document.querySelector(".inventory-heading").after(nav);
-  else if (page === "calculators")
-    document.querySelector(".calculators-page h1").after(nav);
+  else if (page === "calculators" || page === "software")
+    document.querySelector("." + page + "-page h1").after(nav);
   else {
     const heading = document.querySelector(
       page === "commonparts" ? ".workshop-heading" : ".knowledge-heading",
@@ -165,12 +166,11 @@ export function initSiteHeader() {
     ["items", "Parts", "/items.html", "part"],
     [
       "manufacturing",
-      "Work Orders",
+      "Manufacture",
       "/inventory.html#manufacturing",
       "manufacturing",
     ],
     ["tasks", "My Work", "/tasks.html", "tasks"],
-    ["software", "Software", "/software.html", "code"],
     ["knowledge", "Knowledge", "/knowledge.html", "book"],
   ]) {
     const item = make("a", "ui-site-nav__item", label);

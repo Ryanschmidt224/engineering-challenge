@@ -43,7 +43,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   await expect(
     page.getByRole("link", { name: "Open Website settings" }),
   ).toHaveAttribute("href", "/website-settings.html#features");
-  await expect(nav).toHaveText(["Parts", "Software", "Knowledge"]);
+  await expect(nav).toHaveText(["Parts", "Knowledge"]);
   const read = async () => (await api.get(settings)).json();
   const use = async (flags) => {
     const current = await read();
@@ -65,19 +65,14 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   });
   await use({ showTeam: true });
   await page.reload();
-  await expect(nav).toHaveText(["Parts", "My Work", "Software", "Knowledge"]);
+  await expect(nav).toHaveText(["Parts", "My Work", "Knowledge"]);
   await expect(page.locator("#person")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Engineering", exact: true }),
   ).toBeVisible();
   await use({ showProduction: true, showTeam: false });
   await page.goto("/tasks.html?view=responsibilities&person=unassigned");
-  await expect(nav).toHaveText([
-    "Parts",
-    "Work Orders",
-    "Software",
-    "Knowledge",
-  ]);
+  await expect(nav).toHaveText(["Parts", "Manufacture", "Knowledge"]);
   await expect(page.locator("#person, #department")).toHaveCount(0);
   await expect(page.locator("#task-filter")).toBeVisible();
   await expect(
@@ -99,7 +94,7 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   await context.addCookies([
     { name, value, url: baseURL, httpOnly: true, sameSite: "Strict" },
   ]);
-  const core = ["Parts", "Software", "Knowledge"];
+  const core = ["Parts", "Knowledge"];
   const nav = page
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link");
@@ -156,11 +151,5 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   });
   expect(result.ok(), await result.text()).toBe(true);
   await page.reload();
-  await expect(nav).toHaveText([
-    "Orders",
-    "Parts",
-    "Work Orders",
-    "Software",
-    "Knowledge",
-  ]);
+  await expect(nav).toHaveText(["Orders", "Parts", "Manufacture", "Knowledge"]);
 });

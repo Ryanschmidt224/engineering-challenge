@@ -314,11 +314,7 @@ summary.ui-button::-webkit-details-marker {
   }
   .ui-site-nav > .ui-site-nav__item {
     min-width: max-content;
-    flex-basis: var(--site-link-width, 21%);
-  }
-  /* Keep the six main links on two balanced rows. */
-  .ui-site-nav:has(> [data-page="manufacturing"]:not([hidden])) {
-    --site-link-width: 27%;
+    flex-basis: 21%;
   }
   .ui-section-nav > a {
     font-size: var(--text-caption);
@@ -327,10 +323,17 @@ summary.ui-button::-webkit-details-marker {
   }
 }
 
-/* The four longer section names need two columns on the smallest phones. */
 @media (max-width: 360px) {
+  /* Size the four main links by their labels so Knowledge fits on the row. */
+  .ui-site-nav > .ui-site-nav__item {
+    flex-basis: auto;
+    font-size: var(--text-caption);
+  }
   .ui-section-nav > a {
     flex-basis: 50%;
+  }
+  .ui-section-nav[data-section-nav="knowledge"] > a {
+    flex-basis: 30%;
   }
 }
 

@@ -1,10 +1,10 @@
 # Software
 
-**Software** shows the current release of each application. A visitor can open LabelingSchmidt, download the offline editor or install either Windows application. Only the current Windows installers and portable ZIP belong in `assets/software/`. The deployment checks the file names and contents before copying them.
+**Knowledge → Software** shows the current release of each application. A visitor can open LabelingSchmidt, download the offline editor or install either Windows application. Only the current Windows installers and portable ZIP belong in `assets/software/`. The deployment checks the file names and contents before copying them.
 
 ## Save a master
 
-The owner signs in, opens **Software** and chooses **Save private master** on the matching application. Select the original versioned source ZIP. The site verifies its SHA-256 digest before creating or updating a Software part. Its source appears under **Software files** and the owner can download it directly from Software. Keep the ZIP under 20 MB. The application preserves unrelated files, shortcuts and approved part revisions.
+The owner signs in, opens **Knowledge → Software** and chooses **Save private master** on the matching application. Select the original versioned source ZIP. The site verifies its SHA-256 digest before creating or updating a Software part. Its source appears under **Software files** and the owner can download it directly from Software. Keep the ZIP under 20 MB. The application preserves unrelated files, shortcuts and approved part revisions.
 
 A new software file defaults to **Upload file** in Building Schmidt. Dropbox and internal shortcuts are still available. The program version and the part's revision letter serve different purposes. Uploading source does not approve or release an engineering draft.
 

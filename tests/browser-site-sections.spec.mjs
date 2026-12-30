@@ -23,8 +23,7 @@ for (const width of [1440, 390, 320]) {
         await expect(main.getByRole("link")).toHaveText([
           "Orders",
           "Parts",
-          "Work Orders",
-          "Software",
+          "Manufacture",
           "Knowledge",
         ]);
         await expect(main.locator('[aria-current="page"]')).toHaveText(
@@ -51,7 +50,7 @@ for (const width of [1440, 390, 320]) {
       await check("Parts", "All parts");
       for (const [label, target] of [
         ["Orders", "customer-orders"],
-        ["Work Orders", "manufacturing"],
+        ["Manufacture", "manufacturing"],
       ]) {
         await expect(link(main, label)).toHaveAttribute(
           "href",
@@ -110,25 +109,26 @@ for (const width of [1440, 390, 320]) {
       await check("Orders", "Customer orders");
       await page.goBack();
       await check("Orders", "Purchase orders");
-      await link(main, "Work Orders").click();
-      await check("Work Orders");
+      await link(main, "Manufacture").click();
+      await check("Manufacture");
       await page.goto("/inventory.html#planning");
       await check("Parts");
       await page.goBack();
-      await check("Work Orders");
+      await check("Manufacture");
       await link(main, "Parts").click();
       await check("Parts", "All parts");
-      await link(main, "Work Orders").click();
+      await link(main, "Manufacture").click();
       await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
       await expect(
         nav("Work Orders").locator('[aria-current="page"]'),
       ).toHaveText(/^Open/);
       await link(nav("Work Orders"), "Engineering").click();
-      await check("Work Orders", "Engineering");
+      await check("Manufacture", "Engineering", "Work Orders");
       await link(nav("Work Orders"), "Open").click();
-      await check("Work Orders");
-      await link(main, "Software").click();
-      await check("Software");
+      await check("Manufacture");
+      await link(main, "Knowledge").click();
+      await link(nav("Knowledge"), "Software").click();
+      await check("Knowledge", "Software");
       await expect(
         page.getByRole("heading", { name: "LabelingSchmidt" }),
       ).toBeVisible();
@@ -224,7 +224,6 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
       "Orders",
       "Parts",
       "My Work",
-      "Software",
       "Knowledge",
     ]);
     await expect(
