@@ -21,7 +21,7 @@ test.beforeEach(async ({ context, request, baseURL }) => {
 // Hold one response so these assertions check actual overlap, not wall time.
 async function openWhilePending(page, from, name, path, expected, inspect) {
   await page.goto(from);
-  await expect(mainLink(page, "Work Orders")).toBeVisible();
+  await expect(mainLink(page, "Manufacture")).toBeVisible();
   const received = [];
   page.on("response", (response) => {
     const url = new URL(response.url());
@@ -66,7 +66,7 @@ test("Work Orders reads the queue alongside settings and refreshes on demand", a
   const received = await openWhilePending(
     page,
     "/tasks.html",
-    "Work Orders",
+    "Manufacture",
     settings,
     workflow,
     () => expect(page.locator(".shop-page")).toHaveCount(0),
@@ -169,7 +169,7 @@ test("Work Orders discards the early response if production is now off", async (
   await openWhilePending(
     page,
     "/website-settings.html",
-    "Work Orders",
+    "Manufacture",
     settings,
     workflow,
     async () => {
@@ -185,7 +185,7 @@ test("Work Orders discards the early response if production is now off", async (
   );
   await expect(page.locator("#inventory-hidden")).toBeVisible();
   await expect(page.locator(".shop-page")).toHaveCount(0);
-  await expect(mainLink(page, "Work Orders")).toBeHidden();
+  await expect(mainLink(page, "Manufacture")).toBeHidden();
 });
 
 test("Orders reuses its opening inventory read when the settings arrive", async ({
