@@ -2,6 +2,8 @@ import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
 import { orderAmount, usd } from "./purchase-cost.js";
 
+export const openLabel = (rows) => "Open (" + rows.length + ")";
+
 export function tradeTabs(names, active, select) {
   const area = node("div", "", "trade-tabs");
   for (const [index, name] of names.entries()) {
@@ -165,11 +167,7 @@ export function purchaseOverview(host, ctx) {
   const incoming = open.filter((o) => o.status !== "draft");
   let mode = 0;
   const tabs = tradeTabs(
-    [
-      "Open (" + open.length + ")",
-      "Receiving (" + incoming.length + ")",
-      "All orders",
-    ],
+    [openLabel(open), "Receiving (" + incoming.length + ")", "All orders"],
     mode,
     (i) => {
       mode = i;

@@ -67,7 +67,6 @@ const tabs = {
     "quotes",
     "customer-orders",
     "internal-orders",
-    "vendor-quotes",
     "orders",
     "receiving",
   ],
@@ -279,6 +278,8 @@ export function initSiteHeader() {
       page === "tasks" && flags.production
         ? "manufacturing"
         : {
+            // Saved vendor pins still open the focused list under Quotes.
+            "vendor-quotes": "quotes",
             configurations: "quotes",
             trace: "manufacturing",
             plan: "manufacturing",

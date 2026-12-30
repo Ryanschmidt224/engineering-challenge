@@ -198,7 +198,7 @@ test("Orders reuses its opening inventory read when the settings arrive", async 
   const received = await openWhilePending(
     page,
     "/project.html",
-    "Quote / Order",
+    "Quotes & Orders",
     settings,
     inventory,
     () => expect(page.locator("#stock")).toBeHidden(),

@@ -35,7 +35,9 @@ async function begin({ page, context, request, baseURL }, withStock) {
     throw e;
   });
   await page.goto("/inventory.html#quotes");
-  await page.getByRole("link", { name: "New quote", exact: true }).click();
+  await page
+    .getByRole("link", { name: "New customer quote", exact: true })
+    .click();
   await field(page, "Customer").fill("Sample Tool & Machine");
   return read;
 }
@@ -242,7 +244,7 @@ test("Back, refresh and tab changes guard edits, and a failed save keeps the edi
   await expect(field(page, "Customer")).toHaveValue("");
   await page.getByRole("link", { name: "All quotes", exact: true }).click();
   await expect(
-    page.getByRole("link", { name: "New quote", exact: true }),
+    page.getByRole("link", { name: "New customer quote", exact: true }),
   ).toBeVisible();
 });
 

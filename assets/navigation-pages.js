@@ -1,7 +1,7 @@
 // The Worker resolves saved home IDs through this same catalog. Only stable
 // destinations belong here, never record IDs or a URL supplied by a browser.
 export const sections = {
-  orders: "Quote / Order",
+  orders: "Quotes & Orders",
   manufacturing: "Manufacture / Assemble",
   shipping: "Ship / Invoice",
   resources: "Resources",
@@ -19,11 +19,16 @@ function group(section, entries) {
 }
 export const pages = [
   ...group("orders", [
-    ["order-overview", "Quote / Order", null, "sales"],
+    ["order-overview", sections.orders, null, "sales"],
     ["quotes", "Quotes", null, "sales"],
     ["customer-orders", "Customer orders", null, "sales"],
     ["internal-orders", "Internal orders", null, "sales"],
-    ["vendor-quotes", "Vendor quotes", "/inventory.html?rfq=#quotes", "rfq"],
+    [
+      "vendor-quotes",
+      "Quote requests to vendors",
+      "/inventory.html?rfq=#quotes",
+      "rfq",
+    ],
     ["orders", "Purchase orders", null, "purchasing"],
     ["receiving", "Receiving", null, "purchasing"],
     [

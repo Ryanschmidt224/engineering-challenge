@@ -37,7 +37,9 @@ async function setup({ page, context, request, baseURL }) {
     throw e;
   });
   await page.goto("/inventory.html#quotes");
-  await page.getByRole("link", { name: "New quote", exact: true }).click();
+  await page
+    .getByRole("link", { name: "New customer quote", exact: true })
+    .click();
   await expect(page.locator(".sale-choice")).toHaveCount(5);
   await field(page, "Customer").fill("Sample Tool & Machine");
   await field(page, "Quantity").fill("4");

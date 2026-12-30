@@ -153,7 +153,7 @@ export function renderOverview(host, context, tab) {
   search.setAttribute("aria-label", search.placeholder);
   toolbar.append(search);
   if (sales && context.can("saveQuote"))
-    toolbar.append(link("New quote", quoteURL("new"), true));
+    toolbar.append(link("New customer quote", quoteURL("new"), true));
   const records = node("div");
   dashboard.append(metrics, toolbar, records);
   host.replaceChildren(dashboard);

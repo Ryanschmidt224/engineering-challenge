@@ -2,6 +2,7 @@ import {
   register as tradeRegister,
   tradeTable,
   tradeTabs,
+  openLabel,
   withDetail as compact,
   findControl,
   matches,
@@ -22,6 +23,7 @@ import {
   split,
   btn,
 } from "./rfq-ui.js";
+import { pageById } from "./navigation-pages.js";
 import { shopDate } from "./order-schedule.js";
 const detail = (id) =>
   "/inventory.html?rfq=" + encodeURIComponent(id) + "#quotes";
@@ -106,33 +108,31 @@ function supplierRows(requests, match) {
 }
 function register(host, requests, canPurchase) {
   const active = requests.filter(open);
-  const options = [
-    "Outstanding (" + active.length + ")",
-    "By vendor",
-    "All requests",
-  ];
-  let mode = options[0];
+  const options = [openLabel(active), "By vendor", "All requests"];
+  let mode = 0;
   const search = findControl("Search RFQs");
-  const controls = tradeTabs(options, 0, (i) => {
-    mode = options[i];
+  const controls = tradeTabs(options, mode, (i) => {
+    mode = i;
     draw();
   });
-  const content = tradeRegister(host, "Vendor RFQs", [
+  const content = tradeRegister(host, pageById.get("vendor-quotes").label, [
     controls,
     search,
-    ...(canPurchase ? [link("Request quote", detail("new"), true)] : []),
+    ...(canPurchase
+      ? [link("Request vendor pricing", detail("new"), true)]
+      : []),
   ]);
   content.classList.add("rfq-list");
   function draw() {
     const match = (r, name) =>
       matches(search, label(r), part(r), scope(r), name, situation(r));
-    const byVendor = mode === options[1];
+    const byVendor = mode === 1;
     const rows = byVendor
       ? supplierRows(
           active.filter((r) => r.stage !== "draft"),
           match,
         )
-      : (mode === options[2] ? requests : active)
+      : (mode === 2 ? requests : active)
           .filter((r) => match(r, r.vendors.map((v) => v.name).join(" ")))
           .map(requestRow);
     const headers = byVendor
@@ -160,9 +160,11 @@ function register(host, requests, canPurchase) {
         rows,
         search.value
           ? "No matching requests."
-          : byVendor
-            ? "No open invitations."
-            : "No requests in this view.",
+          : [
+              "No open requests for vendor pricing.",
+              "No open invitations.",
+              "No requests for vendor pricing.",
+            ][mode],
       ),
     );
   }

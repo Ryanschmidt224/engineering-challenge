@@ -24,7 +24,7 @@ for (const width of [1440, 390, 320]) {
         name: "Resources",
         exact: true,
       });
-      const orderLabel = "Quote / Order",
+      const orderLabel = "Quotes & Orders",
         makeLabel = "Manufacture / Assemble",
         shipLabel = "Ship / Invoice";
       async function openResources() {
@@ -128,14 +128,43 @@ for (const width of [1440, 390, 320]) {
         "Quotes",
         "Customer orders",
         "Internal orders",
-        "Vendor quotes",
         "Purchase orders",
         "Receiving",
       ]);
+      for (const [name, empty, action] of [
+        [
+          "Quotes for customers",
+          "No open customer quotes.",
+          "New customer quote",
+        ],
+        [
+          "Quote requests to vendors",
+          "No open requests for vendor pricing.",
+          "Request vendor pricing",
+        ],
+      ]) {
+        const list = page.getByRole("region", { name, exact: true });
+        await expect(
+          list.getByRole("button", { name: "Open (0)" }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(list.getByText(empty, { exact: true })).toBeVisible();
+        await expect(link(list, action)).toBeVisible();
+      }
+      // A saved vendor shortcut opens just that register. Quotes brings both back.
+      await page.goto("/inventory.html?rfq=#quotes");
+      await check("Orders", "Quotes");
+      await expect(heading).toHaveText("Quote requests to vendors");
+      await expect(
+        page.getByRole("searchbox", { name: "Search quotes" }),
+      ).toHaveCount(0);
+      await link(orders, "Quotes").click();
+      await expect(page).toHaveURL("/inventory.html#quotes");
+      await expect(
+        page.getByRole("searchbox", { name: "Search quotes" }),
+      ).toBeEditable();
       for (const [title, target] of [
         ["Quotes", "#quotes"],
         ["Internal orders", "#internal-orders"],
-        ["Vendor quotes", "?rfq=#quotes"],
         ["Purchase orders", "#orders"],
         ["Receiving", "#receiving"],
         ["Customer orders", "#customer-orders"],
@@ -324,9 +353,9 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     "/project.html",
   ]) {
     await page.goto(path);
-    await expect(main.getByRole("link")).toHaveText(["Quote / Order"]);
+    await expect(main.getByRole("link")).toHaveText(["Quotes & Orders"]);
     await expect(
-      main.getByRole("link", { name: "Quote / Order", exact: true }),
+      main.getByRole("link", { name: "Quotes & Orders", exact: true }),
     ).toHaveAttribute("href", "/inventory.html#orders");
     if (path === "/inventory.html#orders") {
       await expect(

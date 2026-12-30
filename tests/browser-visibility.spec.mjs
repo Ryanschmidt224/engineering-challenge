@@ -106,7 +106,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
     "aria-current",
     "page",
   );
-  await expect(link("Quote / Order")).toBeVisible();
+  await expect(link("Quotes & Orders")).toBeVisible();
   await expect(orders).toBeHidden();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Inventory");
   await expect(page).toHaveTitle(/Inventory — Building Schmidt/);
@@ -132,7 +132,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(po).toBeHidden();
   await expect(button(main, "Reorder")).toBeHidden();
   await expect(main).not.toContainText("On order");
-  await link("Quote / Order").click();
+  await link("Quotes & Orders").click();
   await expect(orders.getByRole("link")).toHaveText([
     "Quotes",
     "Customer orders",
@@ -156,14 +156,14 @@ test("Inventory and purchasing are independently optional and preserve an open o
       .getByRole("navigation", { name: "Pinned pages" })
       .getByRole("link", { name: "Parts" }),
   ).toBeVisible();
-  await expect(link("Quote / Order")).toBeHidden();
+  await expect(link("Quotes & Orders")).toBeHidden();
   await expect(inventoryLink).toBeHidden();
   await expect(po).toBeHidden();
   await expect(main).not.toContainText(order.number);
   await expect(main).not.toContainText("Bearing holder");
 
   await f.show(false, true);
-  await link("Quote / Order").click();
+  await link("Quotes & Orders").click();
   await expect(orders.getByRole("link")).toHaveText([
     "Purchase orders",
     "Receiving",
@@ -206,11 +206,11 @@ test("Inventory and purchasing are independently optional and preserve an open o
   );
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
-  await expect(link("Quote / Order")).toHaveAttribute(
+  await expect(link("Quotes & Orders")).toHaveAttribute(
     "href",
     "/inventory.html#orders",
   );
-  await link("Quote / Order").click();
+  await link("Quotes & Orders").click();
   await expect(page).toHaveURL(/inventory\.html#orders$/);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
   await orders.getByRole("link", { name: "Receiving", exact: true }).click();
