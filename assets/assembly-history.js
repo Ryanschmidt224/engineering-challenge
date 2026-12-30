@@ -304,7 +304,8 @@ function historyPanel(job, context, byId, parents) {
         ),
       ),
     );
-  if (!job.cancelledAt) body.append(serviceForm(job, context));
+  if (!job.cancelledAt && context.can("recordAssemblyEvent"))
+    body.append(serviceForm(job, context));
   return body;
 }
 

@@ -214,7 +214,12 @@ function prepare(body, { personId, people, records }) {
   return { event, projectIds };
 }
 
-export async function responsibilities(request, env, administrator) {
+export async function responsibilities(
+  request,
+  env,
+  administrator,
+  fixedPersonId,
+) {
   if (!["GET", "POST"].includes(request.method))
     throw Object.assign(Error("Method not allowed"), { status: 405 });
   if (
@@ -247,7 +252,10 @@ export async function responsibilities(request, env, administrator) {
           })),
       };
     }
-    if (params.get("view") !== "part-owners") return result;
+    if (params.get("view") !== "part-owners")
+      return fixedPersonId
+        ? { ...result, personId: fixedPersonId, fixedPersonId }
+        : result;
     const record = result.records.find(
       (row) =>
         row.kind === "part" &&
@@ -297,7 +305,12 @@ export async function responsibilities(request, env, administrator) {
     if (!Array.isArray(body.ids) || !body.ids.every((id) => eligible.has(id)))
       invalid("Choose only current parts for this transfer.");
   }
-  const { event, projectIds } = prepare(body, current.result);
+  const { event, projectIds } = prepare(
+    body,
+    fixedPersonId
+      ? { ...current.result, personId: fixedPersonId }
+      : current.result,
+  );
   await saveActivity(
     env.WORKSHOP_DB,
     administrator,

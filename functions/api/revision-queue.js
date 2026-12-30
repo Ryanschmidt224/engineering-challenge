@@ -106,7 +106,7 @@ function openJobs(inventory, parts, directory) {
   return { dispositions, orders };
 }
 
-export async function revisionQueue(env, ownerId) {
+export async function revisionQueue(env, ownerId, fixedPersonId) {
   const db = env.WORKSHOP_DB;
   const [team, results, inventory] = await Promise.all([
     readDirectory(env, ownerId),
@@ -213,7 +213,8 @@ export async function revisionQueue(env, ownerId) {
   reviews.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
     people: directory.people,
-    personId: directory.personId,
+    personId: fixedPersonId || directory.personId,
+    ...(fixedPersonId && { fixedPersonId }),
     reviews,
     histories,
     dispositions,

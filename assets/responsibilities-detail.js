@@ -92,9 +92,14 @@ function attribution(at, author) {
   );
 }
 
-export function recordDetails(row, { transfer, save, drafts }) {
+export function recordDetails(
+  row,
+  { transfer, save, drafts, readOnly = false },
+) {
   const area = node("div", "", "responsibility-detail");
-  const links = actions(button("Transfer ownership", () => transfer([row])));
+  const links = readOnly
+    ? actions()
+    : actions(button("Transfer ownership", () => transfer([row])));
   if (row.href) {
     const link = node(
       "a",
@@ -170,6 +175,7 @@ export function recordDetails(row, { transfer, save, drafts }) {
       ),
       node("p", flag.note),
     );
+    resolve.hidden = readOnly;
     area.append(entry);
   }
   const form = node("form", "", "responsibility-flag");
@@ -206,7 +212,8 @@ export function recordDetails(row, { transfer, save, drafts }) {
     );
   };
   form.append(control("Flag timing", level), control("Flag note", note), add);
-  area.append(form, node("strong", "Activity"));
+  if (!readOnly) area.append(form);
+  area.append(node("strong", "Activity"));
   if (!row.activity.length)
     area.append(node("span", "No activity yet", "muted"));
   for (const event of row.activity) {

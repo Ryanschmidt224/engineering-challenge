@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const pages = [
   "index",
+  "departments",
   "project",
   "items",
   "project-signin",

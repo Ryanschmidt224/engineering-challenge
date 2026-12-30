@@ -226,6 +226,7 @@ export async function drawOrders(
     bulk?.(
       visible.map(({ job }) => ({
         partId: job.partId,
+        is_assembly: !!job.assembly,
         part_number: job.partNumber,
         name: job.partName,
       })),

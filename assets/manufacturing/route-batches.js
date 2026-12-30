@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { revisionDecision, decisionForm } from "./revision-decision.js";
 import { designLink, reviewLink } from "./job-design.js";
 import { node } from "../workshop-ui.js";
@@ -133,6 +134,14 @@ function groupOptions(batch, peers, chosen, total) {
   return root;
 }
 
+function assigned(state, batch) {
+  return (
+    state.access?.role === "admin" ||
+    (canInventory(state.access, "advanceBatch") &&
+      stepOf(batch)?.ownerId === state.access.personId)
+  );
+}
+
 function handoff(batch, context, editRoute, requirement) {
   const { state, change } = context;
   const root = node("div", "", "route-now");
@@ -202,7 +211,8 @@ function handoff(batch, context, editRoute, requirement) {
     const ids = [batch, ...peers].filter((b) => chosen.has(b)).map((b) => b.id);
     await change({ action: "advanceBatch", batchIds: ids }).catch(() => {});
   });
-  if (missing) area.append(primary("Set destination", editRoute));
+  if (!assigned(state, batch)) area.append(node("span", "View only"));
+  else if (missing) area.append(primary("Set destination", editRoute));
   else if (step.kind !== "buy") {
     if (peers.length)
       root.append(
@@ -259,7 +269,15 @@ function run(root, b, context, ui) {
     ui.deciding = true;
     redraw();
   };
-  root.append(revisionDecision(b, !ui.edit && !ui.deciding && decide));
+  root.append(
+    revisionDecision(
+      b,
+      canInventory(state.access, "editBatch") &&
+        !ui.edit &&
+        !ui.deciding &&
+        decide,
+    ),
+  );
   if (ui.deciding) {
     root.append(
       decisionForm(
@@ -313,7 +331,7 @@ function run(root, b, context, ui) {
     tabs.append(open);
   }
   const right = node("div", "", "route-flex");
-  if (!requirement && !b.completedAt && !ui.edit)
+  if (assigned(state, b) && !requirement && !b.completedAt && !ui.edit)
     right.append(action("Edit route", editRoute));
   if (ui.edit) right.append(node("span", "This batch only"));
   const row = bar(tabs, right);
@@ -402,7 +420,18 @@ export function renderBatches(host, context, ui) {
   const reload = action("Refresh", refresh, { read: true });
   reload.disabled = !!(ui.edit || ui.deciding);
   controls.append(settings, reload);
-  if (batch && !ui.start && !ui.edit && !ui.deciding && !archivedPlacement)
+  if (!canInventory(state.access, "startBatch") && !batch) {
+    host.append(node("p", "No batches recorded."));
+    return;
+  }
+  if (
+    canInventory(state.access, "startBatch") &&
+    batch &&
+    !ui.start &&
+    !ui.edit &&
+    !ui.deciding &&
+    !archivedPlacement
+  )
     controls.append(
       action("New batch", () => {
         ui.start = {};

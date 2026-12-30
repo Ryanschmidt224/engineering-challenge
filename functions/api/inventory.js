@@ -1,3 +1,4 @@
+import { canInventory } from "../../assets/inventory-access.js";
 import { inventoryAccess } from "./inventory-access.js";
 import { verifyRfqPlacement } from "./rfq-sources.js";
 import { changeRfq, reflectPurchase, ownerRfqs } from "./rfq.js";
@@ -122,6 +123,7 @@ export async function orderTasks(db, identity, state) {
   const { directory, ownerId, personId, admin } = identity;
   const data = state ?? (await loadInventory(db, ownerId, "tasks"));
   const { orders, revision, workOrders } = data;
+  const access = inventoryAccess(identity);
   const paused = orderDependencies(directory.features, data);
   const [waiting, progress] = await Promise.all([
     waitingDrafts(db, identity, orders, workOrders),
@@ -166,13 +168,19 @@ export async function orderTasks(db, identity, state) {
       const vendor = order.vendor;
       const taskLines = draft || done || revisionBlocked ? lines : available;
       const count = taskLines.length;
-      const action = blocked || done ? null : draft ? "place" : "receive";
+      const step = draft ? "place" : "receive";
+      const action =
+        blocked || done || !canInventory(access, step) ? null : step;
       const portal = !done && progress.get(order.id);
       const pending = portal && portal.decision === "";
       const updates = portal
         ? [
             ...(pending
-              ? [admin ? "Review vendor request" : "Awaiting owner approval"]
+              ? [
+                  canInventory(access, "saveOrder")
+                    ? "Review vendor request"
+                    : "Awaiting Purchasing approval",
+                ]
               : []),
             ...(portal.ship
               ? ["Ship by " + portal.ship]
@@ -464,9 +472,8 @@ async function runBatch(db, identity, state, command, team, now, revisions) {
   return advanceBatch(state, command, team, now, identity);
 }
 
-// Restricted buyers may group their own current tasks. The server chooses
-// the vendor, buyer, quantities and prices from the saved job, and never
-// exposes prices or project documents to this account.
+// Buyers may group their own current tasks. The server chooses the
+// vendor, buyer, quantities and prices from the saved jobs.
 export async function draftBatchesTask(db, identity, body) {
   const { batchIds, operationId, expectedRevision } = body;
   if (

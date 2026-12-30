@@ -1,3 +1,4 @@
+import { canInventory } from "./inventory-access.js";
 import { assemblyQuoteHref } from "./part-links.js";
 import { initSiteHeader, setPartsSection } from "./site-header.js";
 import {
@@ -228,6 +229,7 @@ function render(extra = {}) {
   const snapshot = state;
   const context = {
     state,
+    can: (action, target) => canInventory(snapshot.access, action, target),
     fromQueue: extra.fromQueue,
     features,
     notify,

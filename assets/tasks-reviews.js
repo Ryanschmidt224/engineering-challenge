@@ -1,8 +1,10 @@
+import { canEdit } from "./department-access.js";
 import { workPath } from "./work-tabs.js";
 import { departmentKey, departmentNames } from "./manufacturing/departments.js";
 import { designLabel } from "./manufacturing/job-design.js";
 import {
   operationReview,
+  reviewEvidence,
   reviewStatus,
   reviewVersions,
 } from "./operation-review.js";
@@ -117,7 +119,7 @@ async function showDetail(body, row, onSaved) {
       return;
     }
     pending.replaceWith(
-      operationReview(
+      (row.readOnly ? reviewEvidence : operationReview)(
         { ...release, revision: row.revision },
         { ...op, orders: row.orders },
         onSaved,
@@ -197,12 +199,20 @@ export async function loadInboxReviews() {
   const {
     people,
     personId,
+    fixedPersonId,
     reviews,
     histories,
     dispositions: jobs,
   } = await get("reviews");
   const rows = [];
+  const viewer = people.find((person) => person.id === fixedPersonId);
+  const canReview = canEdit(
+    { teamMember: true, departments: viewer?.departments },
+    "Manufacturing",
+  );
   for (const row of reviews) {
+    row.readOnly =
+      !!fixedPersonId && (!canReview || row.ownerId !== fixedPersonId);
     row.history = histories[row.partId];
     const status = bucket(row);
     rows.push({
@@ -249,6 +259,7 @@ export async function loadInboxReviews() {
   return {
     people,
     personId,
+    fixedPersonId,
     forPerson,
     controls: (...args) =>
       reviewControls(departmentNames(people, reviews), ...args),

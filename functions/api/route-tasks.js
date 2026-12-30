@@ -1,3 +1,5 @@
+import { inventoryAccess } from "./inventory-access.js";
+import { canInventory } from "../../assets/inventory-access.js";
 import { pausedRoute } from "./inventory-features.js";
 import { taskHold } from "./work-holds.js";
 import { resolveEntry } from "../../assets/manufacturing/workflow.js";
@@ -100,6 +102,9 @@ export function releasedAt(part, job) {
 // descriptions, project attachments, financial data or a complete PO.
 export function batchTasks({ batches, revision }, identity, activeParts) {
   const { directory, admin, personId } = identity;
+  const access = inventoryAccess(identity);
+  const purchasing = canInventory(access, "draftBatches");
+  const machining = canInventory(access, "advanceBatch");
   const people = new Map(directory.people.map((p) => [p.id, p]));
   const tasks = [];
   for (const batch of batches) {
@@ -131,8 +136,8 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
       const reason = ready
         ? batch.reviewHold || blockedReason(person, step)
         : "";
-      const canAdvance = ready && !reason && !buy;
-      const canDraft = buy && !reason && !admin;
+      const canAdvance = ready && !reason && !buy && machining;
+      const canDraft = buy && !reason && !admin && purchasing;
       const opId = batch.id + "/" + step.id;
       const event = done && batch.events.findLast((e) => e.stepId === step.id);
       const task = {
@@ -184,7 +189,7 @@ export function batchTasks({ batches, revision }, identity, activeParts) {
           : canDraft
             ? "Create draft PO"
             : "",
-        needsPO: buy && !reason,
+        needsPO: buy && !reason && purchasing,
         ...(canDraft && { vendorId: batch.vendorId }),
         revision,
         notificationId:

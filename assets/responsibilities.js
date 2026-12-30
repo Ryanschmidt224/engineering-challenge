@@ -426,6 +426,7 @@ export async function showResponsibilities(main) {
       },
     );
     headers[0].replaceChildren(all);
+    if (data.fixedPersonId) headers[0].hidden = true;
     function showSelection() {
       const visible = rows.filter((r) => selected.has(r.id)).length;
       all.checked = visible === rows.length;
@@ -451,7 +452,7 @@ export async function showResponsibilities(main) {
     if (!rows.length) {
       const empty = node("div", "", "tasks-empty");
       empty.append(node("strong", "No matching " + kinds[kind].toLowerCase()));
-      if (unassigned && person.value !== "unassigned")
+      if (!data.fixedPersonId && unassigned && person.value !== "unassigned")
         empty.append(
           node("span", "Select Unassigned to give these records an owner."),
         );
@@ -530,6 +531,7 @@ export async function showResponsibilities(main) {
         return read(row) || "—";
       });
       const tr = table.append([select, ...cells]);
+      if (data.fixedPersonId) tr.cells[0].hidden = true;
       tr.dataset.responsibilityId = row.id;
       tr.dataset.priority = levels[priority(row)] || "";
       columns.forEach(
@@ -537,7 +539,12 @@ export async function showResponsibilities(main) {
       );
       if (open) {
         const line = table.append([
-          recordDetails(row, { transfer, save, drafts }),
+          recordDetails(row, {
+            transfer,
+            save,
+            drafts,
+            readOnly: !!data.fixedPersonId,
+          }),
         ]);
         line.cells[0].colSpan = cells.length + 1;
       }

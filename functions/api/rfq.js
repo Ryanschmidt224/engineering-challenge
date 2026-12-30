@@ -334,9 +334,14 @@ export async function changeRfq(
   revisions,
 ) {
   const { task, rfqId } = cmd;
-  if (!identity.rfqLink) requireTransaction(identity,{ action:"rfq", task });
+  if (!identity.rfqLink) requireTransaction(identity, { action: "rfq", task });
   let q = state.rfqs.find((r) => r.id === rfqId);
-  if (!q && !rfqId && purchasing(identity) && ["draft", "issue"].includes(task)) {
+  if (
+    !q &&
+    !rfqId &&
+    purchasing(identity) &&
+    ["draft", "issue"].includes(task)
+  ) {
     q = {
       id: crypto.randomUUID(),
       recordType: "vendorRequest",

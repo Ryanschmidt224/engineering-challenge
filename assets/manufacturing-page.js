@@ -342,7 +342,13 @@ function jobDetail(
       closed ? detail : link(detail, queueOrderHref(job.id, m.stockId)),
     );
     const quantity = materialPosition(m).unreserved;
-    if (!closed && !op.reviewHold && item && quantity > 0) {
+    if (
+      context.can("workMaterial", { job }) &&
+      !closed &&
+      !op.reviewHold &&
+      item &&
+      quantity > 0
+    ) {
       if (item.available >= quantity)
         material.append(
           button(
@@ -642,18 +648,19 @@ function drawPlan(host, context, plan, pending, show, plannedOrders) {
         "shop-warning",
       );
       panel.append(note);
-      actions.append(
-        button(
-          "Recheck release",
-          () =>
-            save(
-              context,
-              { action: "recheckReplenishment", stockId: item.id },
-              "Checked pending orders.",
-            ),
-          { small: true },
-        ),
-      );
+      if (context.can("recheckReplenishment"))
+        actions.append(
+          button(
+            "Recheck release",
+            () =>
+              save(
+                context,
+                { action: "recheckReplenishment", stockId: item.id },
+                "Checked pending orders.",
+              ),
+            { small: true },
+          ),
+        );
     } else {
       const target = { ...item, occurrenceId: item.productionOccurrenceId };
       actions.append(
@@ -693,6 +700,7 @@ function field(label, control) {
 
 function productionSettings(context, { partId, is_assembly: assembly }) {
   const { state, features } = context;
+  const editable = context.can("setManufacturingOwner", { job: { assembly } });
   const automate = features.inventory && features.automation;
   const owner =
     state.manufacturingOwners.find((row) => row.partId === partId)?.personId ||
@@ -757,7 +765,8 @@ function productionSettings(context, { partId, is_assembly: assembly }) {
   if (features.team) form.append(field("Manufacturing owner", people));
   if (made.length > 1) form.append(field("Finished stock", stock));
   if (made.length) form.append(field("Required material", material), unit);
-  form.append(btn);
+  if (editable) form.append(btn);
+  else people.disabled = material.disabled = true;
   const help = node(
     "p",
     !automate
@@ -781,7 +790,7 @@ function productionSettings(context, { partId, is_assembly: assembly }) {
     (!!material.value && perPiece.valueAsNumber !== rule?.perPiece);
   function update() {
     const item = state.items.find((row) => row.id === material.value);
-    perPiece.disabled = !item;
+    perPiece.disabled = !item || !editable;
     unit.firstChild.textContent = item
       ? "Per piece (" + item.unit + ")"
       : "Per piece";
@@ -823,7 +832,7 @@ function productionSettings(context, { partId, is_assembly: assembly }) {
   loadMaterial();
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (btn.disabled) return;
+    if (btn.disabled || !editable) return;
     const command = materialChanged()
       ? {
           action: "setReorderMaterial",
@@ -928,7 +937,14 @@ async function drawSetup(host, context) {
         head.append(
           node("h2", title(item.part_number, item.name)),
           version,
-          link("Edit setup", href),
+          link(
+            context.can("setManufacturingOwner", {
+              job: { assembly: part.is_assembly },
+            })
+              ? "Edit setup"
+              : "View setup",
+            href,
+          ),
         );
         const content = node("div");
         view.replaceChildren(head, content);

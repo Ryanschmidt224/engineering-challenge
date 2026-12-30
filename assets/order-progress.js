@@ -75,7 +75,7 @@ function actions(row, model) {
   );
   if (!short || item.jobId) return links;
   if (item.purchase && ctx.features.purchasing) {
-    links.append(requestQuoteLink({ stockId: stock.id }));
+    if (ctx.can("rfq")) links.append(requestQuoteLink({ stockId: stock.id }));
     const drafts = purchaseLines(ctx.state, item);
     for (const { po } of drafts)
       links.append(poLink(po.id, "Review draft " + po.number));
@@ -83,7 +83,7 @@ function actions(row, model) {
       stock,
       short - drafts.reduce((s, v) => s + v.qty, 0),
     );
-    if (buy)
+    if (buy && ctx.can("saveOrder"))
       links.append(
         button("Draft PO for " + qty(buy), () => ctx.reorder(stock.id, buy), {
           small: true,
@@ -120,7 +120,11 @@ function actions(row, model) {
         );
       }
     }
-    if (outstanding <= 0) return links;
+    if (
+      outstanding <= 0 ||
+      !ctx.can("releaseWorkOrder", { job: { assembly: item.assembly } })
+    )
+      return links;
     const make = item.reorderQty
       ? customerBuildQuantity(item, outstanding / scale)
       : orderQuantity(stock, outstanding / scale);

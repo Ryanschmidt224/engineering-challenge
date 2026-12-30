@@ -96,7 +96,7 @@ function list(host, quotes, ctx) {
     tabs,
     search,
     link("Configurations", "/inventory.html?setup=all#quotes"),
-    link("New quote", quoteURL("new"), true),
+    ...(ctx.can("saveQuote") ? [link("New quote", quoteURL("new"), true)] : []),
   ]);
   function draw() {
     const rows = [];
@@ -139,7 +139,9 @@ function list(host, quotes, ctx) {
             (accepted ? " is-good" : label(q) === "Expired" ? " is-wait" : ""),
         ),
         link(
-          q.stage === "draft" ? "Resume draft" : "View quote",
+          q.stage === "draft" && ctx.can("saveQuote")
+            ? "Resume draft"
+            : "View quote",
           quoteURL(q.id),
         ),
       ]);
@@ -193,6 +195,40 @@ function list(host, quotes, ctx) {
   }
 }
 function locked(host, q, ctx, preview) {
+  // An unfinished worksheet has no priced lines yet. Show saved inputs
+  // without suggesting that its provisional prices are a customer offer.
+  if (q.worksheet) {
+    const panel = block(
+      "sale-panel",
+      node("h3", q.customer || "Untitled quote"),
+      note("Incomplete draft · Sales is preparing this quote."),
+    );
+    if (q.rfq) panel.append(line("Customer RFQ", q.rfq));
+    for (const [index, row] of q.worksheet.entries()) {
+      const item = ctx.state.items.find((item) => item.id === row.stockId);
+      const configuration = ctx.state.configurations?.find(
+        (rule) => rule.id === row.configuration?.id,
+      );
+      const name =
+        row.description || item?.name || configuration?.name || row.kind;
+      panel.append(
+        line(
+          "Line " + (index + 1) + " · " + name,
+          row.quantity == null ? "Quantity pending" : qty(row.quantity),
+        ),
+      );
+      if (row.rawPrice != null || row.fixedCents != null)
+        panel.append(
+          line(
+            "Entered unit price",
+            dollars(row.rawPrice != null ? row.rawPrice * 100 : row.fixedCents),
+          ),
+        );
+    }
+    if (q.notes) panel.append(note(q.notes));
+    host.append(panel);
+    return;
+  }
   const paper = customerPaper(q);
   const controls = block("sale-actions");
   const panel = block("sale-panel", controls);
@@ -205,7 +241,8 @@ function locked(host, q, ctx, preview) {
   const expired = q.valid < shopDate();
   host.append(panel);
   if (q.stage === "draft") {
-    controls.append(link("Back to draft", quoteURL(q.id)));
+    if (ctx.can("saveQuote"))
+      controls.append(link("Back to draft", quoteURL(q.id)));
     if (
       lines.some((l) => !l.ready || l.unpriced || !l.totalCents) ||
       q.date !== shopDate() ||
@@ -217,7 +254,7 @@ function locked(host, q, ctx, preview) {
           true,
         ),
       );
-    } else {
+    } else if (ctx.can("sendQuote")) {
       controls.append(
         printDocument(paper),
         action(ctx, "Mark as sent", () => cmd("sendQuote")),
@@ -255,7 +292,7 @@ function locked(host, q, ctx, preview) {
         () => cmd("reviseQuote"),
         false,
       );
-      if (!ordered.length) {
+      if (ctx.can("reviseQuote") && !ordered.length) {
         if (!accepted.length) controls.append(revise);
         else
           panel.append(
@@ -268,7 +305,11 @@ function locked(host, q, ctx, preview) {
             ),
           );
       }
-      if (q.lines && ((pending && !expired) || q.approvalHash))
+      if (
+        ctx.can("shareQuote") &&
+        q.lines &&
+        ((pending && !expired) || q.approvalHash)
+      )
         panel.append(invite(q, ctx, pending && !expired));
       if (pending && expired)
         panel.append(
@@ -323,15 +364,16 @@ function locked(host, q, ctx, preview) {
         }
         panel.append(summary);
       }
-      if (open.length) void review(host, q, ctx, open);
-      if (pending && !expired)
+      if (ctx.can("convertQuote") && open.length)
+        void review(host, q, ctx, open);
+      if (ctx.can("acceptQuote") && pending && !expired)
         host.append(
           responses(q, (data) => ctx.save({ ...cmd("acceptQuote"), ...data })),
         );
     }
   }
   host.append(paper);
-  if (!preview && q.stage !== "draft") {
+  if (!preview && (q.stage !== "draft" || !ctx.can("saveQuote"))) {
     const cost = group(
       "Internal pricing",
       line("Estimated cost", dollars(q.costCents)),
@@ -392,7 +434,14 @@ export function renderQuotes(parent, ctx) {
       node("span", q ? label(q) : "Draft", "sale-badge"),
     ),
   );
-  if (!q || ((!preview || q.worksheet) && q.stage === "draft"))
+  if (!q && !ctx.can("saveQuote")) {
+    host.append(note("Contact Sales to create a quote."));
+    return;
+  }
+  if (
+    !q ||
+    ((!preview || q.worksheet) && q.stage === "draft" && ctx.can("saveQuote"))
+  )
     editor(host, ctx, q);
   else locked(host, q, ctx, preview);
   if (!q) return;

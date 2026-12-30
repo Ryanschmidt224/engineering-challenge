@@ -137,7 +137,7 @@ async function listing(root, ctx, receiving = false) {
   );
   clear.hidden = true;
   toolbar.append(clear);
-  if (!receiving)
+  if (!receiving && ctx.can("saveOrder"))
     toolbar.append(
       button("New purchase order", () => editOrder(ctx), {
         variant: "primary",
@@ -271,17 +271,19 @@ async function listing(root, ctx, receiving = false) {
         const paused = pausedOrder(ctx, order);
         item.setAttribute("aria-label", order.number + " · " + order.vendor);
         cells.remaining = outstandingLines(lines, production && team);
-        cells.receipt = paused
-          ? node("span", paused, "muted")
-          : lines.some(canReceive)
-            ? receiveButton(ctx, order)
-            : node(
-                "span",
-                lines.some((line) => line.reviewHold)
-                  ? "On hold"
-                  : "Batch return",
-                "muted",
-              );
+        cells.receipt = !ctx.can("receive")
+          ? node("span", "View only", "muted")
+          : paused
+            ? node("span", paused, "muted")
+            : lines.some(canReceive)
+              ? receiveButton(ctx, order)
+              : node(
+                  "span",
+                  lines.some((line) => line.reviewHold)
+                    ? "On hold"
+                    : "Batch return",
+                  "muted",
+                );
         values.receipt = cells.receipt.textContent;
         values.remaining = cells.remaining.textContent;
       }
@@ -356,7 +358,7 @@ function orderActions(ctx, order) {
     );
     return toolbar;
   }
-  if (order.status === "draft") {
+  if (order.status === "draft" && ctx.can("saveOrder")) {
     if (!order.rfqId)
       toolbar.append(
         order.routeOrder
@@ -372,11 +374,16 @@ function orderActions(ctx, order) {
       orderAmount(order.lines) === null ||
       order.lines.some((l) => l.reviewHold || l.specState?.issues.length);
     toolbar.append(place);
-  } else if (open(order) && order.lines.some(canReceive)) {
+  } else if (
+    ctx.can("receive") &&
+    open(order) &&
+    order.lines.some(canReceive)
+  ) {
     toolbar.append(receiveButton(ctx, order));
   }
   toolbar.append(button("Print PO", () => window.print()));
   if (
+    ctx.can("cancel") &&
     !order.lines.some((l) => l.pendingInspection) &&
     (order.status === "draft" ||
       (open(order) && !order.lines.some((l) => l.batchId && remaining(l) > 0)))
@@ -548,7 +555,8 @@ function detail(root, ctx, order) {
     panel.id = "order-vendor-panel";
     panel.hidden = true;
     const toggle = button("Vendor portal", () => {
-      if (!panel.childElementCount) panel.append(vendorBuyer(order));
+      if (!panel.childElementCount)
+        panel.append(vendorBuyer(order, ctx.can("saveOrder")));
       panel.hidden = !panel.hidden;
       toggle.setAttribute("aria-expanded", String(!panel.hidden));
     });
@@ -707,7 +715,7 @@ export function renderOrders(
     return;
   }
   listing(root, ctx);
-  if (newOrder)
+  if (newOrder && ctx.can("saveOrder"))
     editOrder(
       ctx,
       null,

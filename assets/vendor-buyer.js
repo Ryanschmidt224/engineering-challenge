@@ -325,7 +325,7 @@ function composer(portal, drafts, save) {
   return fields;
 }
 
-export function vendorBuyer(order) {
+export function vendorBuyer(order, canPurchase) {
   const client = vendorClient({ orderId: order.id });
   // The vendor-facing order omits unissued manufacturing files. Use the
   // owner's linked lines only to seed the initial, editable release.
@@ -358,7 +358,7 @@ export function vendorBuyer(order) {
         releaseEditor(data, client, update, () => render(), initialFiles),
       );
     if (!portal) {
-      if (writable) revision();
+      if (canPurchase && writable) revision();
       else
         body.replaceChildren(
           node("p", "No vendor link was issued for this order.", "muted"),
@@ -379,7 +379,7 @@ export function vendorBuyer(order) {
       node("strong", portal.contact + " · " + portal.email),
       node("span", access, "muted"),
     );
-    if (writable) {
+    if (writable && canPurchase) {
       if (active && currentInvite)
         controls.append(invitation(data, currentInvite.token));
       else
@@ -411,9 +411,15 @@ export function vendorBuyer(order) {
       if (portal.voidable?.length)
         controls.append(correction(order, portal, update));
     }
-    if (writable || portal.privateNotes.length)
+    if ((writable && canPurchase) || portal.privateNotes.length)
       controls.append(
-        privateNotes(portal, drafts, update, writable, action === "private"),
+        privateNotes(
+          portal,
+          drafts,
+          update,
+          writable && canPurchase,
+          action === "private",
+        ),
       );
     if (portal.releases.length)
       controls.append(previousReleases(portal, client));
@@ -422,7 +428,8 @@ export function vendorBuyer(order) {
       orderPreview(data, client, {
         buyer: true,
         response: card,
-        composer: writable ? composer(portal, drafts, update) : null,
+        composer:
+          writable && canPurchase ? composer(portal, drafts, update) : null,
       }),
     );
   }

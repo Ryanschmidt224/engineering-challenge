@@ -82,6 +82,14 @@ export async function releaseDialog(ctx, item, source, trigger) {
     );
   if (!accepted.length && needsDecision)
     return ctx.notify("Review the pending change requests before releasing.");
+  if (
+    accepted.length &&
+    scope.fixedPersonId &&
+    scope.fixedPersonId !== scope.ownerId
+  )
+    return ctx.notify(
+      "The current part owner must confirm the release checklist.",
+    );
   if (accepted.length && !scope.checklist)
     return ctx.notify("Reopen the part to load its release checklist.");
   const hold = needsDecision
@@ -320,6 +328,7 @@ export function appendReleaseHistory(ctx, item, panel) {
           : "Release for manufacture",
         () => releaseDialog(ctx, item, source, action),
       );
+    const canRelease = ctx.client.state.editing?.engineering !== false;
     action.dataset.pageEdit = "";
     if (source.release) {
       const current = node(
@@ -334,12 +343,14 @@ export function appendReleaseHistory(ctx, item, panel) {
         "strong",
         "Working draft " + revisionLetter(item.revision_level || 1),
       ),
-      ...(item.fields.assemblyConfig ? [] : [action]),
+      ...(!canRelease || item.fields.assemblyConfig ? [] : [action]),
       node(
         "span",
-        item.fields.assemblyConfig
-          ? "Release a numbered configuration from its own part page."
-          : "Use Edit page to release this draft.",
+        !canRelease
+          ? "Engineering can release this draft."
+          : item.fields.assemblyConfig
+            ? "Release a numbered configuration from its own part page."
+            : "Use Edit page to release this draft.",
         "muted part-release-help",
       ),
     );

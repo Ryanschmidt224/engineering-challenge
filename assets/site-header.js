@@ -252,7 +252,13 @@ export function initSiteHeader() {
     }
   });
   const accountActions = make("div", "ui-site-account-actions");
-  accountActions.append(menuButton, account);
+  const departments = make("a", "ui-button ui-departments-link");
+  departments.href = "/departments.html";
+  departments.setAttribute("aria-label", "Departments");
+  departments.append(itemIcon("assembly"), make("span", "", "Departments"));
+  if (header.dataset.siteHeader === "departments")
+    departments.setAttribute("aria-current", "page");
+  accountActions.append(departments, menuButton, account);
   inner.append(brand, nav, accountActions);
   header.append(inner);
   // Sticky page controls follow the actual responsive header height.

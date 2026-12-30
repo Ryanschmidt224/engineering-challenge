@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { serialComponents } from "../serial-pairing.js";
 import { quoteControl } from "../quote-control.js";
 import { reviewPanel, repeatPanel } from "./instruction-review.js";
@@ -361,7 +362,14 @@ export function openWorkOrder({
       (!inventory && page === materials)
     )
       page = general;
-    const editable = !closed && phase.bucket !== "completed";
+    const manages = (row) =>
+      canInventory(state.access, "editWorkOrder", { job: order, op: row });
+    const performs = (row) =>
+      canInventory(state.access, "advanceWorkOrder", { job: order, op: row }) &&
+      (state.access.role === "admin" ||
+        row.assigneeId === state.access.personId);
+    const approvesPO = canInventory(state.access, "saveRouteOrder");
+    const editable = !closed && phase.bucket !== "completed" && manages(op);
     const vendor = source(state.team, op);
     const outside = op.source === "outside";
     const projectId = order.projectId,
@@ -406,13 +414,16 @@ export function openWorkOrder({
     const blocked = blockedBy(op);
     const final = op === ops.at(-1);
     const completable =
-      editable &&
+      !closed &&
+      performs(op) &&
       op === active &&
       !blocked &&
       phase.action === "complete" &&
       (!line || line.received >= line.quantity);
     function restriction(row, i) {
       if (closed) return "Closed work order";
+      if (row.progress?.stage === "completed" ? !manages(row) : !performs(row))
+        return "View only for this operation.";
       if (page === materials) return "Return to General to update completion.";
       if (row.progress?.stage === "completed") {
         if (order.revisionHold?.blocked || row.reviewHold)
@@ -521,6 +532,7 @@ export function openWorkOrder({
     }
     tab(general);
     const canEdit =
+      ops.every(manages) &&
       !order.releaseId &&
       !order.reviewHold &&
       !order.autoRelease &&
@@ -647,7 +659,8 @@ export function openWorkOrder({
       if (
         !(await flushEdits()) ||
         !canLeave() ||
-        !editable ||
+        !performs(op) ||
+        closed ||
         op !== active ||
         blocked
       )
@@ -685,7 +698,7 @@ export function openWorkOrder({
     );
     enable.classList.add("mfg-enable-edit");
     footer.replaceChildren(hint);
-    if (!closed) footer.append(enable);
+    if (!closed && (editable || performs(op))) footer.append(enable);
     footer.append(done);
     if (closed) {
       hint.textContent = order.scrappedAt
@@ -698,6 +711,8 @@ export function openWorkOrder({
             order.unit +
             (inventory && order.stockId ? " added to stock · " : " good · ") +
             stamp(order.completedAt);
+    } else if (!editable && !performs(op)) {
+      hint.textContent = "View only for this operation.";
     } else if (page === materials) {
       hint.textContent = order.assembly
         ? "Consume each component with its lot or serials, then return to General."
@@ -894,7 +909,7 @@ export function openWorkOrder({
     } else if (page === purchase) {
       const container = node("div", "", "wo-purchase");
       sheet.append(container);
-      if ((editable && !op.reviewHold) || linked) {
+      if ((approvesPO && !closed && !op.reviewHold) || linked) {
         renderRoutePO(container, {
           state,
           ctx,
@@ -908,7 +923,7 @@ export function openWorkOrder({
           defaultQuantity: order.quantity,
           change: savePO,
         });
-        if (!editable)
+        if (!approvesPO || closed)
           for (const button of container.querySelectorAll("[data-page-edit]"))
             button.remove();
       }
@@ -926,7 +941,7 @@ export function openWorkOrder({
         );
     } else if (page === general || page === timeCost) {
       if (page === general)
-        sheet.append(revisionDecision(order, !closed && decide));
+        sheet.append(revisionDecision(order, !closed && manages() && decide));
       operationPage({
         showCost: page === timeCost,
         active,
@@ -936,6 +951,7 @@ export function openWorkOrder({
         op,
         state,
         editable,
+        performable: !closed && performs(op) && op === active,
         linked,
         phase,
         shared: operationNotesFor(order, op),

@@ -1,11 +1,14 @@
 import { test, expect } from "@playwright/test";
 
 test("work released from Parts opens the exact order with no project, including after archival", async ({
+  browser,
   request,
   context,
   page,
   baseURL,
 }) => {
+  // Four deep links and a second browser session share this fixture.
+  test.setTimeout(60000);
   const { cookie } = await (await request.post("/__test__/reset")).json();
   const [name, value] = cookie.split("=");
   await context.addCookies([
@@ -127,6 +130,41 @@ test("work released from Parts opens the exact order with no project, including 
         "#manufacturing",
     );
     await expect(page.locator(".project-part-identity")).toHaveCount(0);
+  }
+  // An invited reader must be able to follow a shared work-order link
+  // without acquiring the right to modify the production record.
+  const team = await read("/api/team");
+  const { inviteUrl } = await write("/api/team", {
+    action: "invite",
+    id: team.people.find((member) => member.id !== team.ownerPersonId).id,
+    expectedRevision: team.revision,
+    email: "reader@dept.test",
+  });
+  const reader = await browser.newContext({ baseURL });
+  try {
+    const viewer = await reader.newPage();
+    await viewer.goto(inviteUrl);
+    await viewer
+      .getByLabel("Password", { exact: true })
+      .fill("temporary-reader-password");
+    await viewer
+      .getByLabel("Confirm password")
+      .fill("temporary-reader-password");
+    await viewer.getByRole("button", { name: "Activate account" }).click();
+    await expect
+      .poll(async () => (await reader.request.get("/api/inventory")).status())
+      .toBe(200);
+    await viewer.goto(page.url());
+    const book = viewer.locator(".wo-dialog-host .mfg-workbook");
+    await expect(book).toContainText("WO-1003");
+    await expect(
+      book.getByRole("button", { name: "Cancel work order" }),
+    ).toHaveCount(0);
+    await expect(
+      book.getByRole("button", { name: "Complete operation" }),
+    ).toHaveCount(0);
+  } finally {
+    await reader.close();
   }
 });
 test("simultaneous work orders can be completed from My tasks", async ({

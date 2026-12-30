@@ -2,9 +2,9 @@
 
 Enable **Team management** in **Website settings → [Features](INVENTORY.md#simple-mode)** to manage owners and responsibilities. Turning it off hides ownership controls and preserves linked people and duties.
 
-Open **Work Orders → Engineering → Responsibilities** or follow a person’s link in Website settings. The person filter selects whose work to review. Only the existing administrator can use the ownership screen. The signed-in account authorizes a change. Its linked team member supplies the author label. A transfer never gives anyone account access.
+Open **Work Orders → Engineering → Responsibilities** or follow a person’s link in Website settings. The person filter selects whose work to review. Team members can review the ownership screen. The owner controls access and transfers. The signed-in account authorizes a change. Its linked team member supplies the author label. A transfer never gives anyone account access.
 
-**Work Orders** keeps the selected person when switching between Open and Engineering. When production is off and team management is on, Engineering remains available from **My Work**. Use the Engineering inbox for questions, change requests and revision reviews. Existing task-only accounts retain their restricted task list.
+**Work Orders** keeps the selected person when switching between Open and Engineering. When production is off and team management is on, Engineering remains available from **My Work**. Use the Engineering inbox for questions, change requests and revision reviews. The personal queue stays focused on assignments. Open [Departments](DEPARTMENTS.md) to review shared records and set your home page.
 
 ## Ownership
 

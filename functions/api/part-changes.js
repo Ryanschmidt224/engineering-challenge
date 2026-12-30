@@ -36,8 +36,16 @@ const labels = {
   release: "Change released",
 };
 
+// Routing uses the administrator as a fallback when a part has no owner.
+// Only switch the displayed viewer after routing, so opening the same part
+// as a different employee cannot change who receives a request.
+function forViewer(data, owner) {
+  return owner.teamMember
+    ? { ...data, personId: owner.personId, fixedPersonId: owner.personId }
+    : data;
+}
 export async function changeQueue(env, owner) {
-  return (await changeContext(env, owner.id)).queue;
+  return forViewer((await changeContext(env, owner.id)).queue, owner);
 }
 async function load(
   env,
@@ -62,7 +70,10 @@ async function load(
 }
 
 export async function partChanges(env, project, id, owner) {
-  return (await load(env, project, id, owner, null, true)).scope;
+  return forViewer(
+    (await load(env, project, id, owner, null, true)).scope,
+    owner,
+  );
 }
 const fileSet = (record) => [
   ...new Set([
@@ -191,6 +202,7 @@ export async function saveChange(env, input, project, itemId, body, owner) {
     at: new Date().toISOString(),
     actorId: input.actorId,
     participantId: body.participantId ?? scope.personId,
+    recordedById: owner.teamMember ? owner.personId : scope.personId,
     changeId,
   });
   await verifyImages(db, project.id, record);
@@ -250,8 +262,9 @@ export async function releaseChanges(db, env, project, item, body, owner) {
   const participantName = scope.people.find(
     (p) => p.id === scope.ownerId,
   )?.name;
+  const recordedById = owner.teamMember ? owner.personId : scope.personId;
   const recordedByName =
-    scope.people.find((p) => p.id === scope.personId)?.name ||
+    scope.people.find((p) => p.id === recordedById)?.name ||
     owner.displayName ||
     owner.id;
   return {
@@ -271,7 +284,7 @@ export async function releaseChanges(db, env, project, item, body, owner) {
           actorId: owner.id,
           participantId: scope.ownerId,
           participantName,
-          recordedById: scope.personId,
+          recordedById,
           recordedByName,
           at: w.createdAt,
           releaseId,

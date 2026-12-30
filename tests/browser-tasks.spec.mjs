@@ -93,6 +93,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
   const turn = (await ownerTasks()).tasks.find((t) => t.title === "Turn");
   const turnRow = (page) =>
     page.locator('[data-task-id="' + turn.opId + '"] .tasks-summary strong');
+  await team("departments", wes.id, { departments: ["Machining"] });
   const { inviteUrl } = await team("invite", wes.id, {
     email: "wes@example.test",
   });
@@ -112,22 +113,14 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await button(user, "Activate account").click();
     await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     expect(user.url()).not.toContain("invite=");
+    await expect(user.getByRole("link", { name: "Departments" })).toBeVisible();
     await user.goto("/project.html");
-    await expect(user).toHaveURL(/\/tasks\.html$/);
-    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
-    await user.goto("/tasks.html?view=changes&sent=1&person=" + wes.id);
-    await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
-    await expect(user.getByRole("navigation")).toHaveCount(0);
-    await expect(
-      user.getByRole("link", { name: "Change requests" }),
-    ).toHaveCount(0);
-    await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
+    await expect(user).toHaveURL(/\/project\.html$/);
     await user.goto("/tasks.html?view=reviews&person=" + wes.id);
+    await expect(user.getByRole("link", { name: "Departments" })).toBeVisible();
+    await user.goto("/tasks.html");
     await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
-    await expect(user.getByRole("navigation")).toHaveCount(0);
-    await expect(
-      user.getByRole("link", { name: "Revision Reviews" }),
-    ).toHaveCount(0);
+    await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);
     for (const path of [
       "/api/team",
       part.base + "/state",
@@ -138,7 +131,7 @@ test("private invitation, two projects, a vendor handoff and revocation across i
       "/api/project-engine/reviews",
       part.base + "/items/" + part.itemId + "/changes",
     ]) {
-      expect((await member.get(path)).status()).toBe(401);
+      expect((await member.get(path)).status(), path).toBe(200);
     }
     const scoped = await (await member.get("/api/tasks")).json();
     expect(scoped.tasks).toHaveLength(2);

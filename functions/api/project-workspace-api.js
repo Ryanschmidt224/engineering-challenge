@@ -66,7 +66,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
  if(!partId&&!reviews&&!changes&&!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
  // Send only display capabilities with the record. Writes always recheck
  // the current directory rather than trusting this cached presentation.
- const editing=access&&!access.admin?{editing:{engineering:access.can("Engineering"),machining:access.can("Machining"),assembly:access.can("Assembly")}}:{};
+ const editing=access&&!access.admin?{editing:{personId:access.personId,engineering:access.can("Engineering"),machining:access.can("Machining"),assembly:access.can("Assembly")}}:{};
  let body;
  try{
   if(partId){

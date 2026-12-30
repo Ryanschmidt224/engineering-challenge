@@ -68,7 +68,7 @@ export function initProjectSignin(callbacks = {}) {
     if (!response.ok)
       throw Error(
         response.status === 401
-          ? "Email or password not recognized. Use the existing owner account."
+          ? "Email or password not recognized. Use an active team or owner account."
           : result.error || "Account service unavailable. Try again.",
       );
     return result;
@@ -100,7 +100,15 @@ export function initProjectSignin(callbacks = {}) {
       secret.value = "";
       dialog.close();
       window.dispatchEvent(new Event("bs:owner-session-changed"));
-      if (user?.taskOnly) return location.assign("/tasks.html");
+      if (
+        user?.teamMember &&
+        ["/items", "/items/", "/items.html", "/project-signin.html"].includes(
+          location.pathname,
+        ) &&
+        !location.search &&
+        !location.hash
+      )
+        return location.assign("/departments.html");
       handlers.onSignIn();
     });
   };
@@ -121,10 +129,14 @@ export function initProjectSignin(callbacks = {}) {
     const finishActivity = beginActivity(dialog, "Checking account…");
     try {
       const { user } = await account();
-      heading.textContent = user ? "Owner account" : "Sign in";
+      heading.textContent = user?.teamMember
+        ? "Team account"
+        : user
+          ? "Owner account"
+          : "Sign in";
       identity.textContent = user
         ? user.email
-        : "Sign in with the existing owner account. Public registration is closed.";
+        : "Sign in with the owner account or an invited team account.";
       form.hidden = !!user;
       signout.hidden = !user;
       if (!user) address.focus();

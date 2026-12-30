@@ -232,7 +232,16 @@ function reviews(ctx, release) {
       release.manufacturing?.operations.some((op) => op.id === review.id)
     ) {
       const buttons = node("div", "", "operation-review-actions");
+      const editing = ctx.client.state.editing;
+      // Anyone can inspect the issued evidence. Only the named reviewer in
+      // the shop or the administrator can record a decision for this step.
       function add(status, label = reviewLabels[status]) {
+        if (
+          editing &&
+          (editing.personId !== review.reviewerId ||
+            !(editing.machining || editing.assembly))
+        )
+          return;
         buttons.append(
           window.BSUI.button(label, () =>
             recordReview(ctx, release, review, status, label),

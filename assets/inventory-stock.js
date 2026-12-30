@@ -104,25 +104,26 @@ function actions(ctx, item, detail = false) {
   const action = (text, onClick, variant = "") =>
     button(text, onClick, { small: true, variant });
   if (!item.archived) {
-    controls.append(
-      action(
-        "Adjust stock",
-        () => adjustEditor(ctx, item),
-        detail ? "primary" : "",
-      ),
-    );
-    if (detail && item.onHand > 0)
+    if (ctx.can("adjust"))
+      controls.append(
+        action(
+          "Adjust stock",
+          () => adjustEditor(ctx, item),
+          detail ? "primary" : "",
+        ),
+      );
+    if (ctx.can("transferStock") && detail && item.onHand > 0)
       controls.append(
         action("Transfer stock", () => transferEditor(ctx, item)),
       );
     if (item.made)
       controls.append(productionLink(item, ctx.features.production));
-    else if (ctx.features.purchasing)
+    else if (ctx.features.purchasing && ctx.can("saveOrder"))
       controls.append(action("Reorder", () => ctx.reorder(item.id)));
-    if (detail)
+    if (detail && ctx.can("saveItem"))
       controls.append(action("Edit item", () => itemEditor(ctx, item)));
   }
-  if (detail || item.archived)
+  if (ctx.can("archiveItem") && (detail || item.archived))
     controls.append(
       action(
         item.archived ? "Restore" : "Archive",
@@ -217,7 +218,9 @@ function stockList(host, ctx) {
   const plan = node("a", "Plan supply", "ui-button");
   plan.href = "/inventory.html#planning";
   toolbar.append(
-    button("Add item", () => itemEditor(ctx), { variant: "primary" }),
+    ...(ctx.can("saveItem")
+      ? [button("Add item", () => itemEditor(ctx), { variant: "primary" })]
+      : []),
     plan,
     searchLabel,
     controls,
@@ -778,5 +781,5 @@ function itemDetail(host, ctx, id) {
 export function renderStock(host, ctx, { stockId, source } = {}) {
   if (stockId) itemDetail(host, ctx, stockId);
   else stockList(host, ctx);
-  if (source) itemEditor(ctx, null, source);
+  if (source && ctx.can("saveItem")) itemEditor(ctx, null, source);
 }

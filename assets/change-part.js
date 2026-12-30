@@ -78,12 +78,13 @@ function overview(model, open, picker) {
       ),
     );
   }
-  menu.append(
-    action("Log conversation", () => {
-      toggleMenu(false);
-      conversationEditor(model.ctx, model.item);
-    }),
-  );
+  if (model.engineering)
+    menu.append(
+      action("Log conversation", () => {
+        toggleMenu(false);
+        conversationEditor(model.ctx, model.item);
+      }),
+    );
   const head = bar(trigger);
   if (picker) head.append(picker);
   area.append(head, menu);
@@ -123,7 +124,7 @@ function inquiry(model, record) {
       onSave: imported ? null : onSave,
     }),
   );
-  if (!imported) {
+  if (!imported && model.engineering) {
     const mine = participantId === record.requesterId;
     const owner = participantId === scope.ownerId;
     const activeRequester = scope.people.some(
@@ -197,7 +198,9 @@ function archivedScope(scope, record) {
 }
 function mount(ctx, item, source, section, scope, params) {
   const choices = people(scope);
+  const engineering = ctx.client.state.editing?.engineering !== false;
   let participantId =
+    scope.fixedPersonId ||
     choices.find((row) => row.value === params.get("person"))?.value ||
     scope.personId;
   const selectedId = params.get("change"),
@@ -206,7 +209,8 @@ function mount(ctx, item, source, section, scope, params) {
     (row) => row.id === selectedId,
   );
   const kind = ["request", "initiate", "inquiry"].find(
-    (key) => key === params.get("newChange"),
+    (key) =>
+      key === params.get("newChange") && (key !== "initiate" || engineering),
   );
   const opId = scope.operations.find(
     (row) => row.id === params.get("opId"),
@@ -234,6 +238,7 @@ function mount(ctx, item, source, section, scope, params) {
     };
     if (!initial) setLink(links);
     const model = {
+      engineering,
       ctx,
       item,
       source,
@@ -311,11 +316,12 @@ function mount(ctx, item, source, section, scope, params) {
         bar(
           action("Back to changes", back),
           !readOnly &&
+            engineering &&
             action("Summarize in change log", () => summarize(model, record)),
         ),
       );
     const picker =
-      !readOnly && choices.length > 1
+      !readOnly && !scope.fixedPersonId && choices.length > 1
         ? control(
             "Recording for",
             participantId,

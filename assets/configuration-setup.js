@@ -52,11 +52,12 @@ const newRule = () => ({
 });
 
 function directory(host, ctx, rules) {
+  const setup = ctx.can("saveConfiguration");
   host.append(
     block(
       "sale-line",
       node("h2", "Configurations"),
-      link("New configuration", setupURL("new"), true),
+      ...(setup ? [link("New configuration", setupURL("new"), true)] : []),
     ),
   );
   if (!rules.length) {
@@ -78,7 +79,11 @@ function directory(host, ctx, rules) {
     const actions = block(
       "sale-actions",
       link(
-        rule.archived ? "Review and restore" : "Edit setup",
+        !setup
+          ? "View setup"
+          : rule.archived
+            ? "Review and restore"
+            : "Edit setup",
         setupURL(rule.id),
       ),
     );
@@ -95,7 +100,8 @@ function directory(host, ctx, rules) {
     );
     if (rule.archived) archived.append(panel);
     else {
-      actions.append(link("Configure", configureURL(rule.id), true));
+      if (ctx.can("saveQuote"))
+        actions.append(link("Configure", configureURL(rule.id), true));
       // Offer a separate archive command so stale collection membership
       // never forces an owner to repair a setup merely to retire it.
       const retire = node("details", "", "setup-retire");
@@ -118,7 +124,7 @@ function directory(host, ctx, rules) {
           false,
         ),
       );
-      panel.append(retire);
+      if (setup) panel.append(retire);
       host.append(panel);
     }
   }
@@ -638,12 +644,24 @@ function editor(host, ctx, existing, collections) {
   };
 
   redraw();
+  if (!ctx.can("saveConfiguration")) {
+    // Keep the full published choices, pricing and compatibility rules
+    // visible. Search and disclosure controls remain available for review.
+    footer.remove();
+    form.onsubmit = (event) => event.preventDefault();
+    for (const button of form.querySelectorAll("button")) button.remove();
+    for (const field of form.querySelectorAll(
+      "input:not([type=search]), select, textarea",
+    ))
+      field.disabled = true;
+    host.append(note("View only. Engineering maintains configurations."));
+  }
   host.append(form);
 }
 
 export async function configurationSetup(host, ctx, id) {
   const rules = ctx.state.configurations || [];
-  if (!id || id === "all") {
+  if (!id || id === "all" || (id === "new" && !ctx.can("saveConfiguration"))) {
     host.append(link("All quotes", "/inventory.html#quotes"));
     directory(host, ctx, rules);
     return;

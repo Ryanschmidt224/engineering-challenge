@@ -904,14 +904,11 @@ async function start() {
   const view = featureVisibility().team
     ? new URLSearchParams(location.search).get("view")
     : null;
-  if (
-    data.admin &&
-    ["inbox", "questions", "changes", "reviews"].includes(view)
-  ) {
+  if (["inbox", "questions", "changes", "reviews"].includes(view)) {
     initSiteHeader();
     return showChangeTasks(main, view);
   }
-  if (data.admin && view === "responsibilities") {
+  if (view === "responsibilities") {
     initSiteHeader();
     try {
       const { showResponsibilities } = await import("./responsibilities.js");

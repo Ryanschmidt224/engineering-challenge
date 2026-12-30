@@ -61,7 +61,7 @@ In **Parts**, select the open work order count under the part name or in Preview
 
 Select the **work order number** to open that job. The order checks current assignments and revision holds while it loads the part. Back saves pending notes and returns you to the queue. If saving fails, your notes stay open for review. The **part number** opens the reusable part. Expand the row to preview job details or use **Release settings** to review replenishment. Use **Status** in the queue or order summary to choose **Assigned**, **Acknowledged** or **In progress**. To change the current operator, choose a person or department. Reassigning returns the status to **Assigned**, shown in red. The selection saves immediately. Assignment locks when that step starts or a purchase order takes over. The release fixes the order quantity and revision. Status follows progress, material, vendor receipts and any revision holds.
 
-Use **Other shop work** for earlier tasks and batches. Task-only operators can expand the assigned operation and instructions in their assigned task list.
+Use **Other shop work** for earlier tasks and batches. Operators can open the assigned operation and instructions from their personal list or browse [Departments](DEPARTMENTS.md).
 
 ## Plan a build
 

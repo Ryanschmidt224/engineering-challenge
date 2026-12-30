@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { node } from "../workshop-ui.js";
 import { button } from "../ui.js";
 import { buildStockTotals, closed, units } from "../work-order-stock.js";
@@ -152,7 +153,8 @@ export function schedulePanel(state, job, save, links) {
     links ||
     customerCoverage(state, buildStockTotals(state).allocations).get(job.id);
   const text = scheduleText(job, covered);
-  if (closed(job)) return node("div", text, "job-schedule");
+  if (closed(job) || !canInventory(state.access, "editWorkOrder", { job }))
+    return node("div", text, "job-schedule");
   const summary = node("summary", "Schedule · " + text);
   panel.append(summary);
   // Build inputs only on demand, so a long To Make list stays light.
