@@ -151,9 +151,10 @@ test("work released from Parts opens the exact order with no project, including 
       .getByLabel("Confirm password")
       .fill("temporary-reader-password");
     await viewer.getByRole("button", { name: "Activate account" }).click();
-    await expect
-      .poll(async () => (await reader.request.get("/api/inventory")).status())
-      .toBe(200);
+    // The session cookie is set before activation reloads My Work. Wait
+    // for the signed-in screen so that reload cannot interrupt the deep link.
+    await expect(viewer.locator("#buckets")).toBeVisible();
+    expect((await reader.request.get("/api/inventory")).status()).toBe(200);
     await viewer.goto(page.url());
     const book = viewer.locator(".wo-dialog-host .mfg-workbook");
     await expect(book).toContainText("WO-1003");
