@@ -37,7 +37,11 @@ import {
   advanceBatch,
   validateActiveBatches,
 } from "./route-batches.js";
-import { loadInventory, commitInventory } from "./inventory-store.js";
+import {
+  loadInventory,
+  commitInventory,
+  searchInventory,
+} from "./inventory-store.js";
 import {
   inventorySource,
   validateReorderSettings,
@@ -648,6 +652,8 @@ export async function handleInventory(request, env) {
       return json(exampleOrder(url.searchParams.get("run")));
     const db = env.WORKSHOP_DB,
       ownerId = identity.ownerId;
+    if (request.method === "GET" && url.searchParams.get("view") === "search")
+      return json(await searchInventory(db, identity));
     // Only share the schema check inside this request. The source, reorder
     // validation and response each read their own current project data.
     let readiness;

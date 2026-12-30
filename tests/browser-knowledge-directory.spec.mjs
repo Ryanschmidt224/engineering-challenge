@@ -253,7 +253,11 @@ test("Quote to shipment is searchable, explains both routes and leads to order s
     page.getByRole("heading", { name: "New quote", exact: true }),
   ).toBeVisible();
   await expect(guide).toHaveCount(0);
-  await page.getByRole("link", { name: "Knowledge", exact: true }).click();
+  await page.getByRole("button", { name: "Resources", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Resources" })
+    .getByRole("link", { name: "Knowledge", exact: true })
+    .click();
   await guide.click();
   await expect(
     article.getByRole("button", { name: "Expand all" }),

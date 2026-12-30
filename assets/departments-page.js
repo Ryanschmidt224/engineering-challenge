@@ -4,10 +4,9 @@ import { button } from "./ui.js";
 import { link, quoteURL } from "./sales-ui.js";
 import { requestResult } from "./request-result.js";
 import {
-  readPreference,
-  savePreference,
-  clearPreference,
-} from "./browser-preferences.js";
+  loadNavigationPreferences,
+  saveNavigationPreferences,
+} from "./navigation-preferences.js";
 import { canEdit } from "./department-access.js";
 import { changeInventory, getWorkflow } from "./inventory-client.js";
 import { advanceTask } from "./task-client.js";
@@ -34,47 +33,45 @@ let user,
   department,
   tabs,
   ledger,
-  key,
+  preferences,
   epoch = 0,
   saving = false;
+const departmentHome = () => "department-" + department;
+
 function homeLabel() {
-  const current = readPreference(key) === department;
+  const current = preferences?.home === departmentHome();
   home.textContent = current ? "Reset home" : "Make my home";
   home.setAttribute(
     "aria-label",
     current ? "Reset home" : "Make " + layouts[department].name + " my home",
   );
 }
-home.onclick = () => {
-  const reset = readPreference(key) === department;
-  error.replaceChildren();
-  if (!(reset ? clearPreference(key) : savePreference(key, department))) {
-    error.textContent = "This browser could not save your home screen.";
-    return;
-  }
-  // The Worker only needs to know whether the owner opted out of Parts
-  // as the landing page. No name, department or access grant is in the cookie.
-  if (user.role === "admin") {
-    const marker = "bs-department-" + encodeURIComponent(user.id);
-    document.cookie =
-      marker +
-      "=1; Path=/; SameSite=Lax; Max-Age=" +
-      (reset ? 0 : 31536000) +
-      (location.protocol === "https:" ? "; Secure" : "");
-    if (
-      !reset &&
-      !document.cookie.split(";").some((c) => c.trim() === marker + "=1")
-    ) {
-      clearPreference(key);
-      error.textContent =
-        "Allow cookies on this device to change your home screen.";
-      return;
-    }
-  }
+
+window.addEventListener("navigation-preferences-changed", ({ detail }) => {
+  if (user?.id !== detail.account || !department) return;
+  preferences = detail;
   homeLabel();
-  feedback.textContent = reset
-    ? "Default home restored on this browser."
-    : layouts[department].name + " is your home on this browser.";
+});
+
+home.onclick = async () => {
+  const reset = preferences?.home === departmentHome();
+  const ownEpoch = epoch;
+  home.disabled = true;
+  error.replaceChildren();
+  try {
+    if (!preferences) throw Error("Could not load your navigation.");
+    await saveNavigationPreferences(preferences, {
+      home: reset ? null : departmentHome(),
+    });
+    if (epoch === ownEpoch)
+      feedback.textContent = reset
+        ? "Default home restored."
+        : layouts[department].name + " is your home.";
+  } catch (problem) {
+    if (epoch === ownEpoch) report(problem);
+  } finally {
+    if (epoch === ownEpoch) home.disabled = false;
+  }
 };
 
 function destination(id, tab) {
@@ -240,7 +237,11 @@ function showTab() {
 
 function report(problem) {
   error.textContent = problem.message + " ";
-  error.append(button("Reload", () => void load()));
+  error.append(
+    button("Reload", () =>
+      showingDirectory ? location.reload() : void load(),
+    ),
+  );
 }
 
 async function load(message = "") {
@@ -252,18 +253,34 @@ async function load(message = "") {
   ledger = null;
   home.disabled = true;
   try {
-    const [{ user: account }] = await Promise.all([
+    const [{ user: account }, navigation] = await Promise.all([
       read("/api/accounts"),
+      loadNavigationPreferences().catch(() => null),
       loadWebsiteSettings(),
     ]);
     if (token !== epoch) return;
     if (!account?.id || !(account.role === "admin" || account.teamMember))
       throw Error("Sign in with your team account to open Departments.");
     user = account;
-    key = "bs-department-home." + user.id;
-    department = initialDepartment(user, selected() || readPreference(key));
-    const layout = layouts[department],
-      features = featureVisibility();
+    preferences = navigation?.account === user.id ? navigation : null;
+    const features = featureVisibility();
+    const preferred = preferences?.home?.startsWith("department-")
+      ? preferences.home.slice("department-".length)
+      : null;
+    const available = (key) =>
+      enabledDepartment(key, features) &&
+      (key !== "management" || features.production || features.purchasing);
+    // Explicit department links still describe a paused feature. A default
+    // landing should always open a department the person can actually browse.
+    department = initialDepartment(user, selected() || preferred);
+    if (!selected() && !available(department)) {
+      const assigned = initialDepartment(user);
+      department = available(assigned) ? assigned : "engineering";
+    }
+    const layout = layouts[department];
+    window.dispatchEvent(
+      new CustomEvent("navigation-department", { detail: department }),
+    );
     selector.value = department;
     selector.disabled = false;
     heading.textContent = layout.title;
@@ -276,12 +293,7 @@ async function load(message = "") {
       .join(" · ");
     home.disabled = false;
     homeLabel();
-    if (
-      !enabledDepartment(department, features) ||
-      (department === "management" &&
-        !features.production &&
-        !features.purchasing)
-    ) {
+    if (!available(department)) {
       feedback.textContent =
         "This feature is turned off in Website settings. Choose another department.";
       return;
@@ -305,10 +317,18 @@ async function load(message = "") {
   }
 }
 initSiteHeader();
-for (const [id, { name }] of Object.entries(layouts))
-  selector.add(new Option(name, id));
-window.addEventListener("popstate", () => void load());
-window.addEventListener("pageshow", (event) => {
-  if (event.persisted) void load();
-});
-void load();
+const directory = new URLSearchParams(location.search).get("directory");
+const showingDirectory = ["customers", "people", "vendors"].includes(directory);
+if (showingDirectory) {
+  void import("./resource-directory.js")
+    .then(({ showDirectory }) => showDirectory(directory))
+    .catch(report);
+} else {
+  for (const [id, { name }] of Object.entries(layouts))
+    selector.add(new Option(name, id));
+  window.addEventListener("popstate", () => void load());
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void load();
+  });
+  void load();
+}

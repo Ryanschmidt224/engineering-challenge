@@ -99,8 +99,11 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(f.inventory).toBeChecked();
   await expect(f.purchasing).toBeChecked();
   await page.goto("/inventory.html#stock");
-  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
-  await expect(link("Orders")).toBeVisible();
+  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(link("Quote / Order")).toBeVisible();
   await expect(orders).toBeHidden();
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Inventory");
   await expect(page).toHaveTitle(/Inventory — Building Schmidt/);
@@ -119,12 +122,16 @@ test("Inventory and purchasing are independently optional and preserve an open o
   );
   await page.goto(orderURL);
   await expect(button(main, "Adjust stock")).toBeVisible();
-  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
+  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(po).toBeHidden();
   await expect(button(main, "Reorder")).toBeHidden();
   await expect(main).not.toContainText("On order");
-  await link("Orders").click();
+  await link("Quote / Order").click();
   await expect(orders.getByRole("link")).toHaveText([
+    "Overview",
     "Quotes",
     "Customer orders",
     "Internal orders",
@@ -142,15 +149,19 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(
     main.getByRole("link", { name: /website settings/i }),
   ).toBeVisible();
-  await expect(link("Parts")).toBeVisible();
-  await expect(link("Orders")).toBeHidden();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Pinned pages" })
+      .getByRole("link", { name: "Parts" }),
+  ).toBeVisible();
+  await expect(link("Quote / Order")).toBeHidden();
   await expect(link("Inventory")).toBeHidden();
   await expect(po).toBeHidden();
   await expect(main).not.toContainText(order.number);
   await expect(main).not.toContainText("Bearing holder");
 
   await f.show(false, true);
-  await link("Orders").click();
+  await link("Quote / Order").click();
   await expect(orders.getByRole("link")).toHaveText([
     "Purchase orders",
     "Receiving",
@@ -176,21 +187,27 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto("/inventory.html#stock");
   await expect(page).toHaveURL(/inventory\.html#stock$/);
-  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
+  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(button(main, "Adjust stock")).toBeVisible();
   await page.goBack();
   await expect(detail).toBeVisible();
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goForward();
-  await expect(link("Parts")).toHaveAttribute("aria-current", "page");
+  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
-  await link("Orders").click();
+  await link("Quote / Order").click();
   await po.click();
   await expect(page).toHaveURL(/inventory\.html#orders$/);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/inventory\.html#customer-orders$/);
+  await expect(page).toHaveURL(/inventory\.html#order-overview$/);
   await page.goBack();
   await expect(button(main, "Edit item")).toBeVisible();
   const restored = await f.stock();

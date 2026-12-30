@@ -1,9 +1,6 @@
-import {
-  passedCount,
-  tracedIntegration,
-  unresolvedTests,
-} from "./integration-trace.js";
+import { tracedIntegration, unresolvedTests } from "./integration-trace.js";
 import { integrationPicker } from "./integration-picker.js";
+import { shippable, shippingReadiness } from "./shipping-model.js";
 import { serviceWait } from "./service-prerequisite.js";
 import { shipmentPicker } from "./shipment-picker.js";
 import { purchaseOverview, tradeTabs, withDetail } from "./trade-register.js";
@@ -450,14 +447,6 @@ function configurationDetails(order, allocations, items) {
     box.append(row);
   }
   return box;
-}
-
-// Reservation protects the components. A passed test releases only that
-// many sets to shipping, including when a customer takes a partial delivery.
-function shippable(state, order, reserved) {
-  return order.configuration?.kind === "Assembly"
-    ? Math.min(reserved, passedCount(state, order))
-    : reserved;
 }
 
 function integrationPanel(order, reserved, ctx) {
@@ -994,6 +983,40 @@ function orderEntry(ctx, order, allocations, items, coverage) {
   };
 }
 
+// Reuse the actual order editor so shipping and accounting always apply
+// the same trace, quantity, revision and department checks as Sales.
+export function renderShipping(host, ctx, tab, label) {
+  const query = new URLSearchParams(location.search);
+  const id = query.get("customerOrder");
+  const order = ctx.state.customerOrders.find(
+    (o) => o.id === id && o.source === "customer",
+  );
+  const backUrl = new URL("/inventory.html#" + tab, location.origin);
+  if (query.has("stage")) backUrl.searchParams.set("stage", query.get("stage"));
+  const back = link("Back to " + label, backUrl.href);
+  host.classList.add("trade-home");
+  host.replaceChildren(back);
+  if (!order) {
+    host.append(
+      node("p", "That customer order is unavailable.", "customer-waiting"),
+    );
+    return;
+  }
+  const { allocations } = buildStockTotals(ctx.state);
+  const items = new Map(ctx.state.items.map((i) => [i.id, i]));
+  const { card, line, values } = orderEntry(ctx, order, allocations, items);
+  line.className = "trade-bar";
+  line.append(
+    node("strong", values.salesNumber),
+    node("strong", values.name),
+    node("span", values.item),
+    node("span", values.status, "trade-badge"),
+  );
+  card.classList.add("trade-register");
+  card.open = true;
+  host.append(card);
+}
+
 export async function renderCustomerOrders(host, ctx, source) {
   const { state } = ctx;
   const orders = (state.customerOrders || [])
@@ -1055,11 +1078,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
     openOrders
-      .filter((o) =>
-        o.serviceOnly
-          ? !serviceWait(state, o, allocations)
-          : shippable(state, o, allocations.get(o.id) || 0) >= due(o),
-      )
+      .filter((o) => shippingReadiness(state, o, allocations).ready)
       .map((o) => o.id),
   );
   const openIds = new Set(openOrders.map((o) => o.id));

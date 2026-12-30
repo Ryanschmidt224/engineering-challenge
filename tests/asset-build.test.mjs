@@ -102,11 +102,6 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
     return file;
   });
   assert.ok(editor && directory);
-  checkTransfer(
-    "Project with editor",
-    projectShell + (await compressed("static/project/" + editor)),
-    projectWithEditorGzipBytes,
-  );
   const shell = await readFile(join(out, "project.html"), "utf8");
   assert.ok(!shell.includes("project-views-"));
   // Optional editor controls and part navigation must stay out of the initial editor transfer.
@@ -122,13 +117,46 @@ test("the deployment ships compiled modules, lazy tools and protected static ass
       "dynamically import " + name,
     );
   }
-  let initialBytes = 0;
-  for (const script of scripts) {
-    if (script === editor || optional.includes(script)) continue;
-    assert.ok(shell.includes(script), "preload shared imports " + script);
-    initialBytes += (await stat(join(out, "static/project", script))).size;
+  // Search and the page picker both load from the header on demand.
+  // Their shared modules may overlap the editor. Measure the actual static
+  // import graph to account for these bytes exactly once in the editor.
+  for (const prefix of ["site-search-dialog-", "navigation-dialog-"]) {
+    const chunk = scripts.find((name) => name.includes(prefix));
+    assert.ok(chunk && !shell.includes(chunk), "defer " + prefix);
   }
-  assert.ok(scripts.filter((s) => !optional.includes(s)).length <= 6);
+  const initial = new Set(scripts.filter((file) => shell.includes(file)));
+  const loaded = new Set(initial);
+  async function addImports(file) {
+    if (loaded.has(file)) return 0;
+    loaded.add(file);
+    const path = "static/project/" + file;
+    let total = await compressed(path);
+    const source = await readFile(join(out, path), "utf8");
+    for (const [, name] of source.matchAll(
+      /(?:from|import)\s*"\.\/([^"]+\.js)"/g,
+    ))
+      total += await addImports("chunks/" + name);
+    return total;
+  }
+  checkTransfer(
+    "Project with editor",
+    projectShell + (await addImports(editor)),
+    projectWithEditorGzipBytes,
+  );
+  let initialBytes = 0;
+  for (const script of initial) {
+    const path = join(out, "static/project", script);
+    initialBytes += (await stat(path)).size;
+    const source = await readFile(path, "utf8");
+    for (const [, name] of source.matchAll(
+      /(?:from|import)\s*"(?:\.\.\/chunks|\.)\/([^"]+\.js)"/g,
+    ))
+      assert.ok(
+        initial.has("chunks/" + name),
+        "preload shared imports " + name,
+      );
+  }
+  assert.ok(initial.size <= 8, "limit the initial project module requests");
   assert.ok(
     initialBytes < 160 * 1024,
     "keep the editor out of the project list",

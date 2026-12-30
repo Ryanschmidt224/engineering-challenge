@@ -221,7 +221,9 @@ test("Back, refresh and tab changes guard edits, and a failed save keeps the edi
   await page.reload();
   await expect(field(page, "Customer")).toHaveValue("Sample Tool & Machine");
   const tab = page
-    .locator('[data-section-nav="orders"] a[data-section="customer-orders"]')
+    .locator(
+      '[data-section-nav="orders"] a[data-destination="customer-orders"]',
+    )
     .first();
   await tab.click();
   await page.route("**/api/inventory", (route) =>

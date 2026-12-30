@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { finishDate } from "../assets/quote-model.js";
-test("department homes share orders and respect the signed-in browser preference and direct links", async ({
+test("department homes share orders and respect the signed-in account preference and direct links", async ({
   page,
   context,
   request,
@@ -141,8 +141,11 @@ test("department homes share orders and respect the signed-in browser preference
       .stage,
   ).toBe("paid");
   await page.getByRole("button", { name: "Reset home" }).click();
+  await expect(
+    page.getByRole("button", { name: "Make Accounting my home" }),
+  ).toBeVisible();
   await page.goto("/");
-  await expect(page).toHaveURL(/\/items.html$/);
+  await expect(page).toHaveURL(/\/inventory\.html#order-overview$/);
   expect(errors).toEqual([]);
 });
 
@@ -206,6 +209,7 @@ test("an invited machinist starts on the machining queue and can browse other de
   await select.selectOption("engineering");
   await expect(page.locator(".department-body")).toContainText("Assemblies");
   await page.getByRole("button", { name: "Make Engineering my home" }).click();
+  await expect(page.getByRole("button", { name: "Reset home" })).toBeVisible();
   await page.goto("/");
   await expect(select).toHaveValue("engineering");
   await page.goto("/departments.html?department=machining#free");

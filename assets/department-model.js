@@ -4,9 +4,8 @@ import { revisionLetter } from "./project-presentation.js";
 import { partHref, workOrderHref } from "./part-links.js";
 import { jobRow } from "./manufacturing/job-status.js";
 import { inDepartment, queued } from "./manufacturing/departments.js";
-import { passedCount } from "./integration-trace.js";
+import { shippingReadiness } from "./shipping-model.js";
 import { buildStockTotals, units, scale } from "./work-order-stock.js";
-import { serviceWait } from "./service-prerequisite.js";
 import { shopDate } from "./order-schedule.js";
 import { dollars, quoteURL, rev } from "./sales-ui.js";
 
@@ -320,43 +319,31 @@ function shipping(state) {
     test = [];
   for (const o of [...state.customerOrders].sort(byDate)) {
     if (o.source !== "customer") continue;
-    const count = due(o);
+    const {
+      quantity: count,
+      ready: canShip,
+      testing,
+      status,
+    } = shippingReadiness(state, o, allocations);
     if (count <= 0 && !o.fulfilled) continue;
-    const reserved = allocations.get(o.id) || 0;
-    const assembly = o.configuration?.kind === "Assembly";
-    const passed = assembly
-      ? Math.min(reserved, passedCount(state, o))
-      : reserved;
-    const wait = o.serviceOnly
-      ? serviceWait(state, o, allocations)
-      : passed < count
-        ? passed < reserved
-          ? "Testing required"
-          : qty(count - reserved, o.unit) + " short"
-        : "";
     const row = {
       ref: saleNumber(o),
       title: o.name,
       detail: join(o.reference, o.description),
-      status:
-        count <= 0
-          ? o.serviceOnly
-            ? "Delivered"
-            : "Shipped"
-          : wait || qty(count, o.unit) + " ready",
+      status,
       note: count > 0 ? dueText(o) : "",
       href: saleLink(o, "shipping"),
       action:
         count <= 0
           ? "View record"
-          : wait
+          : !canShip
             ? "Review order"
             : o.serviceOnly
               ? "Review delivery"
               : "Review shipment",
     };
-    if (assembly && passed < reserved && count > 0) test.push(row);
-    (count <= 0 ? complete : wait ? waiting : ready).push(row);
+    if (testing) test.push(row);
+    (count <= 0 ? complete : canShip ? ready : waiting).push(row);
   }
   return { ready, waiting, complete, test };
 }

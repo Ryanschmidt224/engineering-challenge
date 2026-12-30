@@ -358,3 +358,126 @@
     order: 1;
   }
 }
+.workflow-board {
+  display: grid;
+  gap: var(--space-3);
+}
+.workflow-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+.workflow-counts a,
+.workflow-board section,
+.workflow-board p {
+  background: var(--color-surface);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.workflow-counts a,
+.workflow-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.workflow-counts a {
+  font-weight: var(--font-semibold);
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.workflow-counts strong {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-title);
+}
+.workflow-tools {
+  flex-wrap: wrap;
+}
+.workflow-tools h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--text-lead);
+}
+.workflow-tools .ui-control {
+  min-width: 0;
+  max-width: 100%;
+}
+.workflow-board section {
+  padding: 0;
+  overflow: hidden;
+  margin-bottom: var(--space-3);
+}
+.workflow-board section h3 {
+  font-size: var(--text-small);
+  background: var(--color-tree-header);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+}
+.workflow-board section a {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(7rem, 1fr) 3fr 2fr;
+  color: var(--color-text);
+  text-decoration: none;
+  gap: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) var(--space-4);
+  outline-offset: -3px;
+}
+.workflow-board section a:hover,
+.workflow-counts a:hover {
+  background: var(--color-hover);
+}
+.workflow-board section strong {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+.workflow-board section small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.workflow-board section button {
+  margin: var(--space-2);
+}
+@media (max-width: 640px) {
+  .workflow-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .workflow-counts a,
+  .workflow-board section a {
+    padding: var(--space-2);
+  }
+  .workflow-counts a {
+    font-size: var(--text-caption);
+  }
+  .workflow-board section a {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1);
+  }
+  .workflow-board section a span:first-of-type {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .workflow-tools input {
+    order: 1;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .inventory-page .inventory-heading {
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+  .inventory-heading h1 {
+    font-size: var(--text-lead);
+    flex: 1;
+  }
+  .inventory-heading #inventory-refresh {
+    font-size: var(--text-caption);
+    padding: var(--space-1) var(--space-2);
+    min-height: var(--control-height-small);
+  }
+}

@@ -11,7 +11,11 @@ Every active, invited team account can read the company's business records. The 
 
 ## Start in the right place
 
-Open **Departments** in the header. Choose a department and select **Make my home**. This preference is specific to your login and browser. **Reset home** restores the default. A bookmark to a particular part or order still opens that record directly.
+Use **Edit pins → Start page** to choose where Building Schmidt opens. You can also open **Departments**, choose a department and select **Make my home**. Both controls change the same setting for your account across devices. A bookmark to a particular part or order still opens that record directly.
+
+**Reset home** or **Use default** restores your assigned department view. Owners start on **Quote / Order** when production and inventory are enabled, or **Parts** otherwise. If a saved page is turned off, the site uses the default until that page is available again.
+
+Choose **Edit pins** to add pages to the shortcut row. The arrows move a pin, and × removes it. Your choices can include pages you only need to read. Remove every pin to keep the row empty, or choose **Reset pins** to restore the suggested shortcuts without changing your start page.
 
 The work list shows relevant work first. Open a part or a customer order to see its sections across the top. On a narrow screen, use the section picker. Use the expandable rows within an assembly or operation to inspect the details.
 

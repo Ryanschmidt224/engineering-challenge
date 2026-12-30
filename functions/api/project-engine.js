@@ -34,7 +34,7 @@ export async function handleProjectEngine(request, env, ctx) {
     return handleDirectoryLayout(
       request,
       env.PHOTOS,
-      access.userId,
+      access.user,
       url.searchParams,
     );
   if (
