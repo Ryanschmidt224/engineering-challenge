@@ -9,6 +9,7 @@ import { usd } from "./purchase-cost.js";
 import { partHref, workOrderHref } from "./part-links.js";
 import { units, scale, reorderLot } from "./work-order-stock.js";
 import { stockLocations } from "./stock-locations.js";
+import { recordTabs } from "./record-tabs.js";
 import { node } from "./workshop-ui.js";
 import {
   itemEditor,
@@ -406,7 +407,7 @@ function stockList(host, ctx) {
   draw();
 }
 
-function history(ctx, item) {
+function stockHistory(ctx, item) {
   const rows = ctx.state.movements
     .filter((m) => m.itemId === item.id)
     .reverse();
@@ -505,7 +506,7 @@ function relatedOrders(ctx, item) {
   return listing.root;
 }
 
-function locations(host, item) {
+function locations(add, item) {
   const bins = stockLocations(item);
   if (bins.length < 2) return;
   const listing = table(
@@ -518,12 +519,12 @@ function locations(host, item) {
       label(bin.location) + (index === 0 ? " · Default" : ""),
       amount(bin.quantity, item.unit),
     );
-  host.append(node("h3", "Stock by location"), listing.root);
+  add("locations", "Stock by location", listing.root);
 }
 
 // Material reservations belong to a job and stock item across all bins.
 // Open the job itself for every change so its history remains authoritative.
-function workOrders(host, ctx, item) {
+function workOrders(add, ctx, item) {
   const jobs = [...(ctx.state.workOrders || [])].reverse();
   const used = table(
     "Material requirements",
@@ -565,9 +566,37 @@ function workOrders(host, ctx, item) {
     );
   }
   if (used.root.tBodies[0].rows.length)
-    host.append(node("h3", "Material requirements"), used.root);
+    add("materials", "Material requirements", used.root);
   if (made.root.tBodies[0].rows.length)
-    host.append(node("h3", "Production orders"), made.root);
+    add("production", "Production orders", made.root);
+}
+
+function stockSections(host, ctx, item) {
+  const sections = [];
+  function add(key, title, content) {
+    const panel = node("div");
+    panel.append(content);
+    const count = content.tBodies?.[0].rows.length ?? 0;
+    sections.push({ key, title: title + " (" + count + ")", panel });
+  }
+  locations(add, item);
+  if (ctx.features.production) workOrders(add, ctx, item);
+  const orders = ctx.features.purchasing && relatedOrders(ctx, item);
+  if (orders) add("purchases", "Purchase orders", orders);
+  const movements = stockHistory(ctx, item);
+  if (!sections.length) {
+    host.append(node("h3", "Stock history"), movements);
+    return;
+  }
+  add("history", "Stock history", movements);
+  const tabs = node("div", "", "record-pages");
+  host.append(tabs);
+  const selected = new URLSearchParams(location.search).get("stockTab");
+  recordTabs(tabs, "Stock sections", sections, selected, (key) => {
+    const url = new URL(location.href);
+    url.searchParams.set("stockTab", key);
+    history.replaceState(history.state, "", url);
+  });
 }
 
 function itemDetail(host, ctx, id) {
@@ -771,11 +800,7 @@ function itemDetail(host, ctx, id) {
   }
   if (links.childElementCount) panel.append(links);
   host.append(panel);
-  locations(host, item);
-  if (ctx.features.production) workOrders(host, ctx, item);
-  const orders = ctx.features.purchasing && relatedOrders(ctx, item);
-  if (orders) host.append(node("h3", "Purchase orders"), orders);
-  host.append(node("h3", "Stock history"), history(ctx, item));
+  stockSections(host, ctx, item);
 }
 
 export function renderStock(host, ctx, { stockId, source } = {}) {

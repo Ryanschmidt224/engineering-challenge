@@ -1,12 +1,12 @@
 import {
   register as tradeRegister,
   tradeTable,
-  tradeTabs,
   openLabel,
   withDetail as compact,
   findControl,
   matches,
 } from "./trade-register.js";
+import { registerFilter } from "./register-tabs.js";
 import {
   node,
   label,
@@ -25,6 +25,7 @@ import {
 } from "./rfq-ui.js";
 import { pageById } from "./navigation-pages.js";
 import { shopDate } from "./order-schedule.js";
+const requestPage = pageById.get("vendor-quotes");
 const detail = (id) =>
   "/inventory.html?rfq=" + encodeURIComponent(id) + "#quotes";
 const open = (r) => !["closed", "ordered"].includes(r.stage);
@@ -106,19 +107,23 @@ function supplierRows(requests, match) {
     }
   return rows.sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.row);
 }
-function register(host, requests, canPurchase) {
+export function requestRegister(ctx) {
+  const panel = node("div");
+  const requests = [...(ctx.state.rfqs || [])].sort(
+    (a, b) => b.number - a.number,
+  );
   const active = requests.filter(open);
   const options = [openLabel(active), "By vendor", "All requests"];
   let mode = 0;
   const search = findControl("Search RFQs");
-  const controls = tradeTabs(options, mode, (i) => {
+  const filter = registerFilter("Request view", options, mode, (i) => {
     mode = i;
     draw();
   });
-  const content = tradeRegister(host, pageById.get("vendor-quotes").label, [
-    controls,
+  const content = tradeRegister(panel, requestPage.label, [
     search,
-    ...(canPurchase
+    filter,
+    ...(ctx.can("rfq")
       ? [link("Request vendor pricing", detail("new"), true)]
       : []),
   ]);
@@ -170,23 +175,29 @@ function register(host, requests, canPurchase) {
   }
   search.oninput = draw;
   draw();
+  return {
+    key: requestPage.id,
+    title: requestPage.label,
+    icon: "manufacturing",
+    count: active.length,
+    panel,
+  };
 }
-export function renderRFQs(host, ctx) {
-  if (!ctx.features.purchasing) return;
-  const params = new URLSearchParams(location.search);
+export function renderRFQ(host, ctx, params) {
   const id = params.get("rfq");
-  const requests = [...(ctx.state.rfqs || [])].sort(
-    (a, b) => b.number - a.number,
-  );
-  if (!id) return register(host, requests, ctx.can("rfq"));
   if (id === "new" && !ctx.can("rfq"))
-    return host.append(sub("Contact Purchasing to request a quote."));
-  const request = requests.find((r) => r.id === id);
+    return host.append(
+      split(
+        sub("Contact Purchasing to request a quote."),
+        link(requestPage.label, requestPage.href),
+      ),
+    );
+  const request = (ctx.state.rfqs || []).find((r) => r.id === id);
   if (!request && id !== "new") {
     host.append(
       split(
         sub("This request could not be found."),
-        link("All quotes", "/inventory.html#quotes"),
+        link(requestPage.label, requestPage.href),
       ),
     );
     return;

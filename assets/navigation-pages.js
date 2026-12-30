@@ -27,7 +27,19 @@ export const pages = [
       "vendor-quotes",
       "Quote requests to vendors",
       "/inventory.html?rfq=#quotes",
-      "rfq",
+      "sales-purchasing",
+    ],
+    [
+      "vendor-orders",
+      "Vendor purchase orders",
+      "/inventory.html?queue=vendor-orders#customer-orders",
+      "sales-purchasing",
+    ],
+    [
+      "invoice-actions",
+      "Invoices awaiting action",
+      "/inventory.html?queue=invoice-actions#quotes",
+      "sales",
     ],
     ["orders", "Purchase orders", null, "purchasing"],
     ["receiving", "Receiving", null, "purchasing"],
@@ -149,7 +161,7 @@ export function pageVisible(page, features, user) {
   switch (page.feature) {
     case "sales":
       return production && inventory;
-    case "rfq":
+    case "sales-purchasing":
       return production && inventory && purchasing;
     case "tasks":
       return production || team;

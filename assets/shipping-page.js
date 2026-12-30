@@ -11,6 +11,8 @@ import {
 } from "./trade-register.js";
 import { shippingHref, shippingQueues } from "./shipping-model.js";
 
+const searches = new Map();
+let searchAccount;
 const orderNumber = (order) => order.salesNumber || "SO-" + order.sequence;
 const quantity = (count, order) => qty(count) + " " + order.unit;
 const badge = (status, kind = "") => node("span", status, "trade-badge" + kind);
@@ -131,14 +133,22 @@ export function renderShipping(host, { state }, tab, label) {
   const search = findControl(
     picks ? "Search shipping orders" : "Search " + label.toLowerCase(),
   );
-  const controls = [];
+  if (!state.account || searchAccount !== state.account) searches.clear();
+  searchAccount = state.account;
+  const searchKey = () => tab + "/" + filters[selected][0];
+  search.value = searches.get(searchKey()) || "";
+  host.replaceChildren();
+  host.classList.add("trade-home");
+  const panel = node("div");
+  host.append(panel);
   if (filters.length > 1)
-    controls.push(
+    panel.append(
       tradeTabs(
         filters.map(([name, rows]) => name + " (" + rows.length + ")"),
         selected,
         (index) => {
           selected = index;
+          search.value = searches.get(searchKey()) || "";
           const url = new URL(location.href);
           if (index)
             url.searchParams.set("stage", filters[index][0].toLowerCase());
@@ -148,10 +158,7 @@ export function renderShipping(host, { state }, tab, label) {
         },
       ),
     );
-  controls.push(search);
-  host.replaceChildren();
-  host.classList.add("trade-home");
-  const body = register(host, label, controls, { showTitle: false });
+  const body = register(panel, label, [search]);
   function draw() {
     const [, records, empty] = filters[selected];
     const visible = records.filter(({ order, invoice, status, event }) =>
@@ -176,6 +183,9 @@ export function renderShipping(host, { state }, tab, label) {
       ),
     );
   }
-  search.oninput = draw;
+  search.oninput = () => {
+    searches.set(searchKey(), search.value);
+    draw();
+  };
   draw();
 }

@@ -69,10 +69,22 @@ test("transfer and count one location without changing the other balance", async
   await input(dialog, "Reason (optional)").fill("At the saw");
   await fits(page);
   await button(dialog, "Save transfer").click();
+  const tabs = page.getByRole("tablist", { name: "Stock sections" });
+  const locations = tabs.getByRole("tab", { name: "Stock by location" });
+  const history = tabs.getByRole("tab", { name: "Stock history" });
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "Stock by location (2)",
+    "Stock history (2)",
+  ]);
+  await expect(locations).toHaveAttribute("aria-selected", "true");
   const bins = table(page, "Stock by location");
   await expect(bins).toContainText("6.75 ft");
   await expect(bins).toContainText("3.25 ft");
   await expect(page.locator(".stock-facts")).toContainText("On hand10 ft");
+  await expect(table(page, "Stock history")).toHaveCount(0);
+  await locations.press("ArrowRight");
+  await expect(history).toBeFocused();
+  await expect(bins).toHaveCount(0);
   await expect(table(page, "Stock history")).toContainText("Rack A → Rack B");
   await button(page, "Adjust stock").click();
   await input(dialog, "Action").selectOption("Correction");
@@ -81,10 +93,13 @@ test("transfer and count one location without changing the other balance", async
   await input(dialog, "Reason").fill("Count at the saw");
   await button(dialog, "Save adjustment").click();
   await expect(page.locator(".stock-facts")).toContainText("On hand8.75 ft");
+  await expect(history).toHaveText("Stock history (3)");
   await page.reload();
+  await expect(history).toHaveAttribute("aria-selected", "true");
+  await expect(table(page, "Stock history")).toContainText("-1.25 ft");
+  await locations.click();
   await expect(bins).toContainText("6.75 ft");
   await expect(bins).toContainText("2 ft");
-  await expect(table(page, "Stock history")).toContainText("-1.25 ft");
   await fits(page);
   await button(page, "Edit item").click();
   await expect(input(dialog, "Location")).toHaveJSProperty("readOnly", true);
@@ -122,6 +137,9 @@ test("an unnamed default can receive stock back from a named location", async ({
   await input(dialog, "Quantity").fill("2");
   await button(dialog, "Save transfer").click();
   await expect(table(page, "Stock history")).toContainText("Cage → Unassigned");
+  await expect(
+    page.getByRole("tablist", { name: "Stock sections" }),
+  ).toHaveCount(0);
   await expect(table(page, "Stock by location")).toHaveCount(0);
   await expect(page.locator(".stock-facts")).toContainText("On hand12 ft");
 });

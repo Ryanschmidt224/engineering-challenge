@@ -29,6 +29,7 @@ const feedback = document.querySelector(".department-feedback"),
 const read = (url) =>
   requestResult(url, { credentials: "same-origin", cache: "no-store" });
 const selected = () => new URL(location.href).searchParams.get("department");
+const searches = new Map();
 let user,
   department,
   tabs,
@@ -153,7 +154,7 @@ function showTab() {
     tabs.find((t) => t.id === location.hash.slice(1)) ||
     tabs.find((t) => t.rows.length) ||
     tabs[0];
-  const nav = node("nav", "", "ui-section-nav"),
+  const nav = node("nav", "", "ui-section-nav ui-view-tabs"),
     toolbar = node("div", "", "department-toolbar");
   nav.setAttribute("aria-label", layouts[department].name + " views");
   for (const t of tabs) {
@@ -171,7 +172,9 @@ function showTab() {
     nav.append(a);
   }
   const filter = node("input", "", "ui-control");
+  const searchKey = department + "/" + visible.id;
   filter.type = "search";
+  filter.value = searches.get(searchKey) || "";
   filter.placeholder = "Filter " + visible.label.toLowerCase();
   filter.setAttribute("aria-label", "Filter records");
   toolbar.append(filter);
@@ -231,7 +234,10 @@ function showTab() {
         ),
       );
   }
-  filter.oninput = draw;
+  filter.oninput = () => {
+    searches.set(searchKey, filter.value);
+    draw();
+  };
   draw();
 }
 
@@ -259,6 +265,7 @@ async function load(message = "") {
       loadWebsiteSettings(),
     ]);
     if (token !== epoch) return;
+    if (account?.id !== user?.id) searches.clear();
     if (!account?.id || !(account.role === "admin" || account.teamMember))
       throw Error("Sign in with your team account to open Departments.");
     user = account;

@@ -139,6 +139,27 @@ test("Inventory and purchasing are independently optional and preserve an open o
     "Internal orders",
   ]);
   await expect(po).toBeHidden();
+  await expect(
+    main.getByRole("searchbox", { name: "Search quotes" }),
+  ).toBeEditable();
+  await expect(
+    main.getByRole("tab", { name: "Quote requests to vendors" }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByRole("searchbox", { name: "Search RFQs" }),
+  ).toHaveCount(0);
+  await orders
+    .getByRole("link", { name: "Customer orders", exact: true })
+    .click();
+  await expect(
+    main.getByRole("searchbox", { name: "Search orders" }),
+  ).toBeEditable();
+  await expect(
+    main.getByRole("tab", { name: "Vendor purchase orders" }),
+  ).toHaveCount(0);
+  await expect(main.getByRole("searchbox", { name: "Search POs" })).toHaveCount(
+    0,
+  );
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
   await expect(main).not.toContainText(order.number);

@@ -1,4 +1,5 @@
 import { invitationToken } from "./vendor-client.js";
+import { pageById } from "./navigation-pages.js";
 import { shopDate } from "./order-schedule.js";
 import { partHref, workOrderHref } from "./part-links.js";
 import {
@@ -44,7 +45,7 @@ import {
   dateLabel,
 } from "./rfq-ui.js";
 
-const quoteList = "/inventory.html#quotes";
+const requestPage = pageById.get("vendor-quotes");
 const poURL = (id) =>
   "/inventory.html?order=" + encodeURIComponent(id) + "#orders";
 const vendorURL = (r, token) =>
@@ -637,7 +638,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
   function edit() {
     editor(context, host, () => {
       if (context.r) render();
-      else location.assign(quoteList);
+      else location.assign(requestPage.href);
     });
   }
   function render() {
@@ -660,7 +661,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
     const head = stack(
       split(
         row(
-          link("All quotes", quoteList),
+          link(requestPage.label, requestPage.href),
           node("strong", label(r)),
           sub(situation(r)),
         ),

@@ -19,8 +19,6 @@ import {
 import { orderLayout } from "./order-directory.js";
 import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
-import { renderManufacturing } from "./manufacturing-page.js";
-
 // An open work order or a paused tool can override the queue in a bookmark.
 // Once the shop resolves the view, use that result without rereading the URL.
 function setInventoryPage(id) {
@@ -36,6 +34,13 @@ function syncInventoryRoute(section) {
   if (id === "quotes") {
     if (query.has("rfq")) id = "vendor-quotes";
     else if (query.has("setup")) id = "configurations";
+    else if (query.get("queue") === "invoice-actions") id = "invoice-actions";
+  } else if (
+    id === "customer-orders" &&
+    query.get("queue") === "vendor-orders" &&
+    !query.has("customerOrder")
+  ) {
+    id = "vendor-orders";
   } else if (
     id === "production-overview" &&
     query.get("queue") === "inspection"
@@ -146,6 +151,8 @@ function needsRead(tab) {
 // Fetch the requested view alongside its data. The browser reuses each module
 // when returning to that tab, including when navigating with Back or Forward.
 function stockView(tab) {
+  // Quote and shipping lists do not need the shop's work order controls.
+  if (tab === "manufacturing") return import("./manufacturing-page.js");
   if (tab === "example") return import("./example-order.js");
   if (overview.has(tab)) return import("./workflow-overview.js");
   // Both modules expose renderShipping. Loading the queue alone should
@@ -201,6 +208,7 @@ async function renderStockView(tab, context, options) {
     return;
   }
   if (!current()) return;
+  if (tab === "manufacturing") return view.renderManufacturing(stock, context);
   if (tab === "example") return view.renderExample(stock, context.showError);
   if (overview.has(tab)) return view.renderOverview(stock, context, tab);
   if (shippingView(tab))
@@ -269,7 +277,9 @@ function render(extra = {}) {
   );
   stock.setAttribute(
     "aria-label",
-    subtitle || (tab === "stock" ? "Stock" : section),
+    tab === "customer-orders" || shippingView(tab)
+      ? section
+      : subtitle || (tab === "stock" ? "Stock" : section),
   );
   if (needsRead(tab)) {
     stock.replaceChildren();
@@ -301,7 +311,6 @@ function render(extra = {}) {
   };
   if (tab === "orders") renderOrders(orders, context, { orderId, ...extra });
   else if (tab === "receiving") renderReceiving(orders, context);
-  else if (tab === "manufacturing") renderManufacturing(stock, context);
   else
     void renderStockView(tab, context, { stockId, ...extra }).catch(showError);
 }
@@ -322,6 +331,15 @@ function navigate(tab, id, extra = {}, replace = false) {
   render(extra);
   window.scrollTo(0, 0);
 }
+// Keep each mounted list's searches, expanded rows and pending inputs on
+// pin navigation and Back/Forward. An editor or another page gets a fresh view.
+function switchRegister(href) {
+  return (
+    !stock.hidden &&
+    stock.querySelector(".register-pages")?.showRegister?.(href)
+  );
+}
+
 // Use the Orders links as ordinary links for new windows and as local
 // navigation for a plain click. Clear any previous item, order or portal
 // selection when returning to the list, including from a saved deep link.
@@ -337,6 +355,10 @@ document.addEventListener("click", (event) => {
     return;
   const link = event.target.closest("a[href]");
   if (!link || link.target || link.hasAttribute("download")) return;
+  if (switchRegister(link.href)) {
+    event.preventDefault();
+    return;
+  }
   if (link.closest(".shop-page") && !link.closest(".shop-workspace")) {
     const url = new URL(link.href);
     if (
@@ -385,7 +407,7 @@ document.addEventListener("click", (event) => {
   navigate(link.dataset.destination);
 });
 window.addEventListener("popstate", async (event) => {
-  if (!features) return;
+  if (!features || switchRegister(location.href)) return;
   const quote = stock.querySelector(".sale-editor[data-unsaved-page-edit]");
   if (quote) {
     if (!(await quote.leave())) {

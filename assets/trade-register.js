@@ -1,6 +1,7 @@
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
 import { orderAmount, usd } from "./purchase-cost.js";
+import { registerFilter } from "./register-tabs.js";
 
 export const openLabel = (rows) => "Open (" + rows.length + ")";
 
@@ -19,14 +20,14 @@ export function tradeTabs(names, active, select) {
   return area;
 }
 
-export function register(host, title, controls, { showTitle = true } = {}) {
+export function register(host, title, controls) {
   const area = node("section", "", "trade-register");
   area.setAttribute("aria-label", title);
   const bar = node("div", "", "trade-bar"),
     body = node("div", "", "trade-list");
-  if (showTitle) bar.append(node("h2", title));
   bar.append(...controls);
-  area.append(bar, body);
+  if (controls.length) area.append(bar);
+  area.append(body);
   host.append(area);
   return body;
 }
@@ -159,14 +160,15 @@ function purchaseRow(order) {
 
 // Reuse the same purchase ledger as the full Purchase orders tab. In
 // particular, drafts count as work to finish but never as arriving stock.
-export function purchaseOverview(host, ctx) {
+export function purchaseOverview(ctx) {
   const all = [...ctx.state.orders].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt),
   );
   const open = all.filter((o) => !["received", "cancelled"].includes(o.status));
   const incoming = open.filter((o) => o.status !== "draft");
   let mode = 0;
-  const tabs = tradeTabs(
+  const view = registerFilter(
+    "Purchase view",
     [openLabel(open), "Receiving (" + incoming.length + ")", "All orders"],
     mode,
     (i) => {
@@ -175,10 +177,14 @@ export function purchaseOverview(host, ctx) {
     },
   );
   const search = findControl("Search POs");
-  const add = button("New purchase order", ctx.newPurchase, {
-    variant: "primary",
-  });
-  const body = register(host, "Vendor purchase orders", [tabs, search, add]);
+  const controls = [search, view];
+  if (ctx.can("saveOrder"))
+    controls.push(
+      button("New purchase order", ctx.newPurchase, { variant: "primary" }),
+    );
+  const panel = node("div");
+  const title = "Vendor purchase orders";
+  const body = register(panel, title, controls);
   function draw() {
     const rows = [open, incoming, all][mode].filter((o) =>
       matches(
@@ -214,4 +220,11 @@ export function purchaseOverview(host, ctx) {
   }
   search.oninput = draw;
   draw();
+  return {
+    key: "vendor-orders",
+    title,
+    icon: "orders",
+    count: open.length,
+    panel,
+  };
 }

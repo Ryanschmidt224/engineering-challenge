@@ -15,7 +15,6 @@
 }
 .trade-bar,
 :where(.purchase-source),
-.trade-tabs,
 .purchase-hold,
 .trade-customers .customer-toolbar {
   display: flex;
@@ -28,13 +27,9 @@
   padding: var(--space-3) var(--space-4);
   margin: 0;
 }
-.trade-bar h2 {
-  font-size: 1.125rem;
-  margin: 0;
-}
+
 .trade-bar input[type="search"] {
-  margin-left: auto;
-  width: min(100%, 13rem);
+  width: min(100%, 18rem);
   min-height: var(--toolbar-control-height);
 }
 .trade-bar .ui-button {
@@ -50,24 +45,162 @@
   text-decoration: underline;
 }
 .trade-tabs {
-  gap: var(--space-1);
+  display: flex;
 }
-.trade-tabs button {
-  padding: var(--space-1) var(--space-2);
-  color: var(--color-text-muted);
-  border: 1px solid transparent;
-  font-size: 0.8125rem;
+.trade-tabs > button {
+  min-height: var(--control-height);
+  font-size: var(--text-small);
+}
+.trade-tabs + .trade-register {
+  border-top-left-radius: 0;
+}
+@media (max-width: 30rem) {
+  .trade-tabs > button {
+    flex: 1;
+    min-width: 0;
+    padding-inline: var(--space-1);
+    font-size: var(--text-caption);
+  }
+}
+.trade-customers .customer-order-editor:not(:empty) {
+  margin: 0 var(--space-4) var(--space-3);
+}
+.trade-customers .trade-bar select {
+  min-height: var(--toolbar-control-height);
+  padding-block: var(--space-1);
+}
+.trade-customers .trade-bar button[hidden] + a {
+  margin-left: auto;
+}
+.register-filter {
+  width: auto;
+  min-width: min(100%, 8rem);
+  max-width: 100%;
+  min-height: var(--toolbar-control-height);
+  padding-block: var(--space-1);
+}
+.trade-bar .register-filter + a,
+.trade-bar .register-filter + button {
+  margin-left: auto;
+}
+.register-pages {
+  min-width: 0;
+}
+.register-pages .record-bar {
+  border: 0;
+}
+.register-pages .trade-register {
+  border-top-left-radius: 0;
+}
+.register-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--space-1) 0 0;
+}
+.register-tab .record-tab {
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: inherit;
+  gap: var(--space-2);
+  min-height: 3.125rem;
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-4);
+}
+.register-tab .ui-pin-toggle {
+  padding: var(--space-1);
+  min-width: 2.125rem;
+  min-height: 2.125rem;
   background: transparent;
-  min-height: 2rem;
-  border-radius: var(--radius-medium);
 }
-.trade-tabs [aria-pressed="true"] {
+.register-tab .record-tab svg {
+  width: 1.19rem;
+  height: 1.19rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.register-count {
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  font-size: var(--text-caption);
+  font-weight: var(--font-semibold);
+  padding: 0.18rem var(--space-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[aria-selected="true"] > .register-count {
   background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-weight: var(--font-bold);
 }
-.trade-tabs button:hover {
-  background: var(--color-hover);
+/* In a tabbed register the heading is already on the active tab. Leave
+   refresh on the same line unless a notice needs its own space. */
+.inventory-page:has(#stock:not([hidden]) .register-pages)
+  .inventory-heading
+  .ui-pin-toggle {
+  display: none;
+}
+@media (min-width: 53rem) {
+  .inventory-page:has(#stock:not([hidden]) .register-pages):not(
+      :has(.inventory-notices p:not(:empty))
+    )
+    .inventory-heading {
+    position: relative;
+    margin: 0;
+    min-height: 0;
+  }
+  .inventory-heading:has(~ #stock:not([hidden]) .register-pages) h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .inventory-page:has(#stock:not([hidden]) .register-pages):not(
+      :has(.inventory-notices p:not(:empty))
+    )
+    #inventory-refresh {
+    position: absolute;
+    right: 0;
+    top: var(--space-1);
+    z-index: 1;
+  }
+  .register-pages .record-bar {
+    margin-right: 6.5rem;
+  }
+}
+@media (max-width: 52.99rem) {
+  .register-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+  }
+  .register-tab .record-tab {
+    min-width: 0;
+    width: 100%;
+    min-height: 100%;
+    padding: var(--space-2);
+    justify-content: space-between;
+    flex-direction: column;
+    white-space: normal;
+    gap: var(--space-1);
+    line-height: 1.25;
+    font-size: var(--text-small);
+  }
+  .register-tab .record-tab svg {
+    display: none;
+  }
+  .register-tab .ui-pin-toggle {
+    position: absolute;
+    right: var(--space-1);
+    bottom: 0;
+  }
+  .register-count {
+    margin-right: 1.5rem;
+  }
+  .register-pages .record-tabs:has(.register-tab:nth-child(3)) .register-tab {
+    flex: 1 0 9rem;
+  }
 }
 .trade-grid {
   width: 100%;
@@ -168,7 +301,7 @@
 .trade-customers .customer-toolbar:empty {
   display: none;
 }
-.trade-customers .trade-bar .ui-button {
+.trade-customers .trade-bar button.ui-button {
   margin-left: auto;
 }
 .trade-customers .customer-card {
@@ -193,9 +326,6 @@
   }
   .trade-bar {
     gap: var(--space-2);
-  }
-  .trade-bar input[type="search"] {
-    width: 10rem;
   }
 }
 @media (max-width: 50rem) {
@@ -235,9 +365,6 @@
   .trade-bar .ui-button,
   .trade-tabs button {
     min-height: var(--control-height);
-  }
-  .trade-bar h2 {
-    width: 100%;
   }
 }
 @media print {

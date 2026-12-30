@@ -97,7 +97,7 @@ export function renderManufacturing(host, context) {
   );
   const root = node("div", "", "shop-page");
   const toolbar = node("div", "", "shop-navigation");
-  const tabs = node("nav", "", "ui-section-nav");
+  const tabs = node("nav", "", "ui-section-nav ui-view-tabs");
   tabs.setAttribute("aria-label", "Work Orders");
   const views = new Map();
   const body = node("div", "", "shop-body");

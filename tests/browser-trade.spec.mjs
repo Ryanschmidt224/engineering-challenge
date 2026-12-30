@@ -92,14 +92,35 @@ test("Orders separates customer demand from purchases, held deliveries and repla
   const suppliers = page.getByRole("region", {
     name: "Vendor purchase orders",
   });
+  const customerTab = page.getByRole("tab", {
+    name: "Customer orders",
+    exact: true,
+  });
+  const supplierTab = page.getByRole("tab", {
+    name: "Vendor purchase orders",
+    exact: true,
+  });
+  await expect(customerTab).toHaveAttribute("aria-selected", "true");
+  await expect(suppliers).toBeHidden();
   await expect(customers.locator("summary")).toContainText("SO-1");
   await expect(customers.locator("summary")).toContainText("MM-7441");
   await expect(customers.locator("summary")).toContainText("$1,260.00");
+  await field(customers, "Search orders").fill("MM-7441");
+  await supplierTab.click();
+  await expect(page).toHaveURL(
+    "/inventory.html?queue=vendor-orders#customer-orders",
+  );
+  await expect(supplierTab).toHaveAttribute("aria-selected", "true");
+  await expect(customers).toBeHidden();
   await expect(suppliers).toContainText("$612.00");
   await page.screenshot({ path: info.outputPath("orders.png") });
   await field(suppliers, "Search POs").fill("nothing");
   await expect(suppliers).toContainText("No matching purchases");
+  await customerTab.click();
+  await expect(field(customers, "Search orders")).toHaveValue("MM-7441");
   await expect(customers.locator("summary")).toBeVisible();
+  await supplierTab.click();
+  await expect(field(suppliers, "Search POs")).toHaveValue("nothing");
   await field(suppliers, "Search POs").fill("P101");
   await suppliers.getByRole("link", { name: placed.orders[0].number }).click();
   const demand = page.getByRole("link", { name: /SO-1 · Mesa Motion/ });
@@ -131,9 +152,12 @@ test("Orders separates customer demand from purchases, held deliveries and repla
   expect((await read()).items[0].onHand).toBe(12);
   await demand.click();
   await expect(customers.locator(".customer-entry[open]")).toBeVisible();
-  await button(customers, "Ready to ship (1)").click();
+  await field(customers, "Order view").selectOption({
+    label: "Ready to ship (1)",
+  });
   await expect(customers.locator("summary")).toContainText("Reserved");
-  await button(suppliers, "All orders").click();
+  await supplierTab.click();
+  await field(suppliers, "Purchase view").selectOption({ label: "All orders" });
   await expect(suppliers).toContainText("Received");
   await page.setViewportSize({ width: 390, height: 840 });
   await fits(page);

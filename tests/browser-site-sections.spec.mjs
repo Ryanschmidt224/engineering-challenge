@@ -131,33 +131,70 @@ for (const width of [1440, 390, 320]) {
         "Purchase orders",
         "Receiving",
       ]);
-      for (const [name, empty, action] of [
+      const quoteTab = (name) => page.getByRole("tab", { name, exact: true });
+      const customer = "Quotes for customers",
+        vendor = "Quote requests to vendors";
+      const tabs = page.getByRole("tablist").filter({ has: quoteTab(vendor) });
+      await expect(tabs.getByRole("tab")).toHaveCount(2);
+      for (const [name, empty, action, filter] of [
         [
-          "Quotes for customers",
+          customer,
           "No open customer quotes.",
           "New customer quote",
+          "Quote view",
         ],
         [
-          "Quote requests to vendors",
+          vendor,
           "No open requests for vendor pricing.",
           "Request vendor pricing",
+          "Request view",
         ],
       ]) {
+        if (name === vendor) await quoteTab(vendor).click();
+        await expect(quoteTab(name)).toHaveAttribute("aria-selected", "true");
         const list = page.getByRole("region", { name, exact: true });
         await expect(
-          list.getByRole("button", { name: "Open (0)" }),
-        ).toHaveAttribute("aria-pressed", "true");
+          page.getByRole("region", {
+            name: name === vendor ? customer : vendor,
+            exact: true,
+          }),
+        ).toBeHidden();
+        await expect(
+          list
+            .getByRole("combobox", { name: filter, exact: true })
+            .locator("option:checked"),
+        ).toHaveText("Open (0)");
         await expect(list.getByText(empty, { exact: true })).toBeVisible();
         await expect(link(list, action)).toBeVisible();
+        await expect
+          .poll(() => tabs.evaluate((el) => el.scrollWidth - el.clientWidth))
+          .toBeLessThanOrEqual(1);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => document.documentElement.scrollWidth - innerWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(1);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            (name === vendor ? "requests-" : "quotes-") + width + ".png",
+          ),
+        });
       }
-      // A saved vendor shortcut opens just that register. Quotes brings both back.
-      await page.goto("/inventory.html?rfq=#quotes");
+      // A saved vendor shortcut must still select the right child after a reload.
+      await expect(page).toHaveURL("/inventory.html?rfq=#quotes");
+      await page.reload();
       await check("Orders", "Quotes");
-      await expect(heading).toHaveText("Quote requests to vendors");
+      await expect(heading).toHaveText(vendor);
+      await expect(quoteTab(vendor)).toHaveAttribute("aria-selected", "true");
+      await expect(
+        page.getByRole("searchbox", { name: "Search RFQs" }),
+      ).toBeEditable();
       await expect(
         page.getByRole("searchbox", { name: "Search quotes" }),
       ).toHaveCount(0);
-      await link(orders, "Quotes").click();
+      await quoteTab(customer).click();
       await expect(page).toHaveURL("/inventory.html#quotes");
       await expect(
         page.getByRole("searchbox", { name: "Search quotes" }),

@@ -4,7 +4,9 @@ December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R
 
 **Navigation** groups work under three main tabs. **Quotes & Orders** opens Quotes, **Manufacture / Assemble** opens Work orders and **Ship / Invoice** opens Ready to ship. The second row shows pages for the selected section. Each section remembers the last page you used in that browser tab, separately for each account. Owners start on Quotes when enabled unless they chose another start page. Team members keep their department defaults.
 
-**Pinned pages** sit in the top row. Use the pin beside a page heading to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
+**Third-level tabs** separate lists on the same page. Open Quotes to switch between customer quotes and vendor requests, or Customer orders to switch between sales and purchases. Each list keeps its filters while you switch. Stock details and the order and shipping overviews also show one list at a time.
+
+**Pinned pages** sit in the top row. Use the pin beside a page heading or a register tab to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
 
 Find section overviews with queue counts in **Resources** or **Edit pins**. Resources also includes Parts, Collections, People, Vendors and Knowledge. Search pages and records with the magnifier or Ctrl/Command + K.
 

@@ -49,7 +49,7 @@ export function recordTabs(host, label, sections, selected, onChange) {
       activate(index, true);
     };
     jump.add(new Option(title, key));
-    tabs.append(button);
+    tabs.append(sections[i].decorate?.(button) ?? button);
     host.append(panel);
     return button;
   });
@@ -76,7 +76,7 @@ export function recordTabs(host, label, sections, selected, onChange) {
   // A horizontal scroll here must never scroll a long order list or move
   // the page away from an operation or field opened by a direct link.
   function revealTab() {
-    const button = buttons[active];
+    const button = tabs.children[active];
     const delta = button.offsetLeft - tabs.scrollLeft;
     if (delta < 0) tabs.scrollLeft += delta;
     else if (delta + button.offsetWidth > tabs.clientWidth)

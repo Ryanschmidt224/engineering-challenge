@@ -152,6 +152,14 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
     "paid",
     "draft",
   ]);
+  await page.goto("/inventory.html#quotes");
+  const bills = area.getByRole("tab", { name: "Invoices awaiting action" });
+  await expect(bills).toHaveAccessibleDescription("1 open");
+  await bills.click();
+  const active = area.getByRole("tabpanel");
+  await expect(active.getByRole("link", { name: /INV-1002/ })).toBeVisible();
+  await expect(active).not.toContainText("INV-1001");
+  await fits();
   expect(errors).toEqual([]);
 });
 

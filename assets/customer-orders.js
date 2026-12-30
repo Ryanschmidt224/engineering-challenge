@@ -3,7 +3,8 @@ import { integrationPicker } from "./integration-picker.js";
 import { shippable, shippingReadiness } from "./shipping-model.js";
 import { serviceWait } from "./service-prerequisite.js";
 import { shipmentPicker } from "./shipment-picker.js";
-import { purchaseOverview, tradeTabs, withDetail } from "./trade-register.js";
+import { openLabel, purchaseOverview, withDetail } from "./trade-register.js";
+import { registerFilter, registerTabs } from "./register-tabs.js";
 import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
 import { appendSale } from "./sales-invoices.js";
@@ -1028,7 +1029,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   const byId = new Map(items.map((i) => [i.id, i]));
   // Named builds stay with their sale. Shared stock follows FIFO across tabs.
   const { allocations, drafts } = buildStockTotals(state);
-  const editor = node("div");
+  const editor = node("div", "", "customer-order-editor");
   const add = button(
     "New order",
     () => {
@@ -1072,9 +1073,9 @@ export async function renderCustomerOrders(host, ctx, source) {
   const status = node("select", "", "ui-control");
   status.setAttribute("aria-label", "Order status");
   status.add(new Option("All statuses", ""));
-  title.append(add, filter, status);
   const ledger = node("div", "", "customer-card");
   let mode = 2;
+  let draw;
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
     openOrders
@@ -1088,12 +1089,14 @@ export async function renderCustomerOrders(host, ctx, source) {
   root.replaceChildren();
   root.classList.toggle("trade-home", selling);
   if (selling) {
+    const panel = node("div");
     host = node("section", "", "trade-register trade-customers");
     host.setAttribute("aria-label", "Customer orders");
     const bar = node("div", "", "trade-bar");
-    const tabs = tradeTabs(
+    const view = registerFilter(
+      "Order view",
       [
-        "Open (" + openOrders.length + ")",
+        openLabel(openOrders),
         "Ready to ship (" + ready.size + ")",
         "All orders",
       ],
@@ -1101,18 +1104,38 @@ export async function renderCustomerOrders(host, ctx, source) {
       (i) => {
         mode = i;
         status.value = "";
-        render();
+        if (draw) render();
       },
     );
     bar.append(
-      tabs,
+      filter,
+      view,
+      status,
       add,
       link("Example order", "/inventory.html?example=DG100"),
     );
     host.append(bar);
-    root.append(host);
-    if (ctx.features.purchasing) purchaseOverview(root, ctx);
-  }
+    panel.append(host);
+    const views = [
+      {
+        key: "customer-orders",
+        title: "Customer orders",
+        icon: "person",
+        count: openOrders.length,
+        panel,
+      },
+    ];
+    if (ctx.features.purchasing) views.push(purchaseOverview(ctx));
+    const params = new URLSearchParams(location.search);
+    const vendor =
+      params.get("queue") === "vendor-orders" && !params.has("customerOrder");
+    registerTabs(
+      root,
+      ctx,
+      views,
+      vendor && ctx.features.purchasing ? "vendor-orders" : "customer-orders",
+    );
+  } else title.append(filter, status, add);
   host.append(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
@@ -1127,7 +1150,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     }
   }
   host.append(title, ledger);
-  const draw = await orderDirectory({
+  draw = await orderDirectory({
     directory: "orders",
     title: "Orders",
     toolbar: title,
