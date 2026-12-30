@@ -146,12 +146,12 @@ export function renderOverview(host, context, tab) {
     metrics.append(entry);
   }
   const toolbar = node("div", "", "workflow-tools");
-  const heading = node("h2", inspection ? "Inspection" : "Active work");
+  if (!inspection) toolbar.append(node("h2", "Active work"));
   const search = node("input", "", "ui-control");
   search.type = "search";
   search.placeholder = "Search active work";
   search.setAttribute("aria-label", search.placeholder);
-  toolbar.append(heading, search);
+  toolbar.append(search);
   if (sales && context.can("saveQuote"))
     toolbar.append(link("New quote", quoteURL("new"), true));
   const records = node("div");

@@ -133,7 +133,12 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
   );
   await click("link", "Back to Outstanding payments");
   await expect(area).toContainText("No outstanding payments.");
-  await show("Overview");
+  await page.getByRole("button", { name: "Resources", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Resources" })
+    .locator('a[href="/inventory.html#shipping"]')
+    .click();
+  await expect(area.locator(".workflow-board")).toBeVisible();
   await area.getByRole("link", { name: /Draft invoices/ }).click();
   await expect(page).toHaveURL(/stage=draft#invoices/);
   await expect(area.getByRole("button", { name: "Draft (1)" })).toHaveAttribute(
@@ -224,8 +229,18 @@ test("moving from the work queue to orders or shipping replaces the limited prod
     expect(reads).toEqual(["?view=workflow"]);
     await page.goto(path + target);
     await expect(
-      page.locator('[data-section-nav] [data-destination="' + target + '"]'),
+      page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", {
+          name: target === "shipping" ? "Ship / Invoice" : "Quote / Order",
+          exact: true,
+        }),
     ).toHaveAttribute("aria-current", "page");
+    if (selector !== ".workflow-board") {
+      await expect(
+        page.locator('[data-section-nav] [data-destination="' + target + '"]'),
+      ).toHaveAttribute("aria-current", "page");
+    }
     await expect(page.locator(selector)).toBeVisible();
     expect(reads).toEqual(["?view=workflow", ""]);
     await expect(page.locator("#inventory-error")).toBeEmpty();

@@ -20,15 +20,35 @@ for (const width of [1440, 390, 320]) {
       const main = nav("Main navigation");
       const link = (area, name) =>
         area.getByRole("link", { name, exact: true });
-      const pins = nav("Pinned pages");
+      const resources = page.getByRole("button", {
+        name: "Resources",
+        exact: true,
+      });
       const orderLabel = "Quote / Order",
         makeLabel = "Manufacture / Assemble",
         shipLabel = "Ship / Invoice";
-      async function resource(name) {
-        await main.getByRole("button", { name: "Resources" }).click();
+      async function openResources() {
+        await resources.click();
+        return page.getByRole("dialog", { name: "Resources" });
+      }
+      async function overview(hash, label) {
+        const dialog = await openResources();
+        await dialog.locator('a[href="/inventory.html#' + hash + '"]').click();
+        await expect(page).toHaveURL("/inventory.html#" + hash);
+        await expect(link(main, label)).toHaveAttribute("aria-current", "page");
+        await expect(page.locator(".workflow-board")).toBeVisible();
+      }
+      async function openPinnedParts() {
+        let scope = page;
+        if (width <= 750) {
+          await page
+            .getByRole("button", { name: "Edit pins", exact: true })
+            .click();
+          scope = page.getByRole("dialog", { name: "Edit pins", exact: true });
+        }
         await link(
-          page.getByRole("dialog", { name: "Resources" }),
-          name,
+          scope.getByRole("navigation", { name: "Pinned pages" }),
+          "Parts",
         ).click();
       }
       async function check(pageName, section, subnav = pageName) {
@@ -37,14 +57,15 @@ for (const width of [1440, 390, 320]) {
           makeLabel,
           shipLabel,
         ]);
-        await expect(main.locator('[aria-current="page"]')).toHaveText(
-          {
-            Orders: orderLabel,
-            Parts: "Resources",
-            Knowledge: "Resources",
-            Manufacture: makeLabel,
-          }[pageName] || pageName,
-        );
+        if (["Parts", "Knowledge"].includes(pageName)) {
+          await expect(resources).toHaveAttribute("aria-current", "page");
+          await expect(main.locator('[aria-current="page"]')).toHaveCount(0);
+        } else {
+          await expect(main.locator('[aria-current="page"]')).toHaveText(
+            { Orders: orderLabel, Manufacture: makeLabel }[pageName] ||
+              pageName,
+          );
+        }
         if (section) {
           await expect(nav(subnav).locator('[aria-current="page"]')).toHaveText(
             section,
@@ -65,9 +86,9 @@ for (const width of [1440, 390, 320]) {
       await page.goto("/items.html");
       await check("Parts", "All parts");
       for (const [label, target] of [
-        [orderLabel, "order-overview"],
-        [makeLabel, "production-overview"],
-        [shipLabel, "shipping"],
+        [orderLabel, "quotes"],
+        [makeLabel, "manufacturing"],
+        [shipLabel, "ready-to-ship"],
       ]) {
         await expect(link(main, label)).toHaveAttribute(
           "href",
@@ -94,10 +115,16 @@ for (const width of [1440, 390, 320]) {
       });
       await link(main, orderLabel).click();
       const orders = nav("Orders");
-      await check("Orders", "Overview");
-      await expect(page.locator(".workflow-board")).toBeVisible();
+      await check("Orders", "Quotes");
+      const heading = page.getByRole("heading", { level: 1 });
+      await expect(heading).toHaveText("Quotes");
+      await expect(
+        page.getByRole("searchbox", { name: "Search quotes" }),
+      ).toBeEditable();
+      expect((await orders.boundingBox()).y).toBeLessThan(
+        (await heading.boundingBox()).y,
+      );
       await expect(orders.getByRole("link")).toHaveText([
-        "Overview",
         "Quotes",
         "Customer orders",
         "Internal orders",
@@ -105,21 +132,26 @@ for (const width of [1440, 390, 320]) {
         "Purchase orders",
         "Receiving",
       ]);
-      for (const [title, hash] of [
-        ["Quotes", "quotes"],
-        ["Internal orders", "internal-orders"],
-        ["Purchase orders", "orders"],
-        ["Receiving", "receiving"],
-        ["Customer orders", "customer-orders"],
-        ["Purchase orders", "orders"],
+      for (const [title, target] of [
+        ["Quotes", "#quotes"],
+        ["Internal orders", "#internal-orders"],
+        ["Vendor quotes", "?rfq=#quotes"],
+        ["Purchase orders", "#orders"],
+        ["Receiving", "#receiving"],
+        ["Customer orders", "#customer-orders"],
+        ["Purchase orders", "#orders"],
       ]) {
         await link(orders, title).click();
-        await expect(page).toHaveURL("/inventory.html#" + hash);
+        await expect(page).toHaveURL("/inventory.html" + target);
         await check("Orders", title);
+        await expect(heading).toHaveText(title);
       }
       await expect(page.locator("#orders")).toBeVisible();
-      await link(main, orderLabel).click();
-      await check("Orders", "Overview");
+      await overview("order-overview", orderLabel);
+      await expect(link(main, orderLabel)).toHaveAttribute(
+        "href",
+        "/inventory.html#orders",
+      );
       await link(orders, "Customer orders").click();
       await page
         .getByRole("link", { name: "Open inventory", exact: true })
@@ -129,18 +161,45 @@ for (const width of [1440, 390, 320]) {
       await page.goBack();
       await check("Orders", "Customer orders");
       await page.goBack();
-      await check("Orders", "Overview");
+      await expect(page).toHaveURL("/inventory.html#order-overview");
+      await expect(page.locator(".workflow-board")).toBeVisible();
       await page.goBack();
       await check("Orders", "Purchase orders");
       await link(main, makeLabel).click();
-      await check(makeLabel, "Overview");
+      await check(makeLabel, "Inventory");
+      await expect(nav(makeLabel).getByRole("link")).toHaveText([
+        "Work orders",
+        "Machining",
+        "Assembly",
+        "Inspection",
+        "Inventory",
+        "Supply planning",
+        "Instructions",
+      ]);
       await page.goto("/inventory.html#planning");
       await check(makeLabel, "Supply planning");
       await page.goBack();
-      await check(makeLabel, "Overview");
-      await link(pins, "Parts").click();
+      await check(makeLabel, "Inventory");
+      await openPinnedParts();
       await check("Parts", "All parts");
+      await expect(link(main, makeLabel)).toHaveAttribute(
+        "href",
+        "/inventory.html#stock",
+      );
       await link(main, makeLabel).click();
+      await check(makeLabel, "Inventory");
+      for (const department of ["Machining", "Assembly"]) {
+        await link(nav(makeLabel), department).click();
+        await expect(page).toHaveURL(
+          "/departments.html?department=" + department.toLowerCase(),
+        );
+        await check(makeLabel, department);
+        await expect(heading).toHaveText(department);
+      }
+      await link(main, orderLabel).click();
+      await check("Orders", "Purchase orders");
+      await link(main, makeLabel).click();
+      await check(makeLabel, "Assembly");
       await link(nav(makeLabel), "Work orders").click();
       await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
       await expect(
@@ -148,21 +207,30 @@ for (const width of [1440, 390, 320]) {
       ).toHaveText(/^Open/);
       await link(nav("Work Orders"), "Engineering").click();
       await check("Manufacture", "Engineering", "Work Orders");
+      await check(makeLabel, "Work orders");
       await link(nav("Work Orders"), "Open").click();
       await check(makeLabel, "Work orders");
+      await overview("production-overview", makeLabel);
       await link(main, shipLabel).click();
-      await check(shipLabel, "Overview");
-      await expect(page.locator(".workflow-board")).toBeVisible();
-      for (const title of [
+      await check(shipLabel, "Ready to ship");
+      const shippingTabs = [
         "Ready to ship",
         "Shipments",
         "Invoices",
         "Outstanding payments",
-      ]) {
+      ];
+      await expect(nav(shipLabel).getByRole("link")).toHaveText(shippingTabs);
+      for (const title of shippingTabs) {
         await link(nav(shipLabel), title).click();
         await check(shipLabel, title);
+        await expect(heading).toHaveText(title);
       }
-      await resource("Knowledge");
+      await overview("shipping", shipLabel);
+      await expect(link(main, shipLabel)).toHaveAttribute(
+        "href",
+        "/inventory.html#payments",
+      );
+      await link(await openResources(), "Knowledge").click();
       await link(nav("Knowledge"), "Software").click();
       await check("Knowledge", "Software");
       await expect(
@@ -176,7 +244,7 @@ for (const width of [1440, 390, 320]) {
           () => document.documentElement.scrollWidth - innerWidth,
         ),
       ).toBe(0);
-      await resource("Knowledge");
+      await link(await openResources(), "Knowledge").click();
       await check("Knowledge", "All knowledge");
       await expect(
         page.getByRole("searchbox", { name: "Search all knowledge" }),
@@ -189,7 +257,7 @@ for (const width of [1440, 390, 320]) {
         await link(knowledge, title).click();
         await check("Knowledge", title);
       }
-      await link(pins, "Parts").click();
+      await openPinnedParts();
       await check("Parts", "All parts");
       const create = page.getByRole("button", {
         name: "New item",

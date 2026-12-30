@@ -204,7 +204,7 @@ test("Orders reuses its opening inventory read when the settings arrive", async 
     () => expect(page.locator("#stock")).toBeHidden(),
   );
   await expect(
-    page.getByRole("searchbox", { name: "Search active work" }),
+    page.getByRole("searchbox", { name: "Search quotes" }),
   ).toBeVisible();
   expect(received).toHaveLength(1);
 });
@@ -230,6 +230,7 @@ test("Work Orders defers stock controls and a late download cannot replace anoth
     await route.continue();
   });
   const stock = page.waitForResponse(stockModule);
+  const search = page.getByRole("searchbox", { name: "Search supply" });
   try {
     await page.evaluate(() => {
       location.hash = "stock";
@@ -241,6 +242,7 @@ test("Work Orders defers stock controls and a late download cannot replace anoth
     await expect(
       page.getByRole("heading", { name: "Supply planning" }),
     ).toBeVisible();
+    await expect(search).toBeEditable();
   } finally {
     gate.resolve();
   }
@@ -249,6 +251,7 @@ test("Work Orders defers stock controls and a late download cannot replace anoth
   await expect(
     page.getByRole("heading", { name: "Supply planning" }),
   ).toBeVisible();
+  await expect(search).toBeEditable();
   await page.goBack();
   await expect(page.getByText("No stock items yet")).toBeVisible();
   expect(modules).toEqual(["stock", "planning"]);

@@ -14,6 +14,16 @@ function action(label, run) {
   return control;
 }
 
+function changedPins(ids, id) {
+  return {
+    pins: ids.includes(id) ? ids.filter((key) => key !== id) : [...ids, id],
+  };
+}
+
+export function togglePin(previous, ids, id) {
+  return saveNavigationPreferences(previous, changedPins(ids, id));
+}
+
 // A pin toggles one page, even if it belongs to a department the current
 // person can't edit. Saving a layout never changes their department grants.
 export async function navigationDialog(
@@ -77,13 +87,19 @@ export async function navigationDialog(
     const pages = visible(),
       pins = ordered();
     const groups = (
-      edit ? Object.keys(sections) : ["resources", "knowledge", "departments"]
+      edit
+        ? Object.keys(sections)
+        : ["resources", "knowledge", "departments", "overviews"]
     )
       .map((key) => [
         key,
         pages.filter(
           (p) =>
             p.section === key ||
+            (key === "overviews" &&
+              ["order-overview", "production-overview", "shipping"].includes(
+                p.id,
+              )) ||
             (!edit && key === "departments" && p.id.startsWith("department-")),
         ),
       ])
@@ -91,14 +107,7 @@ export async function navigationDialog(
     function toggle(page) {
       const pinned = pins.includes(page.id);
       const control = action("", () =>
-        update(
-          {
-            pins: pinned
-              ? pins.filter((id) => id !== page.id)
-              : [...pins, page.id],
-          },
-          "pin-" + page.id,
-        ),
+        update(changedPins(pins, page.id), "pin-" + page.id),
       );
       control.classList.add("ui-pin-toggle");
       control.append(itemIcon("pin"));
@@ -138,9 +147,14 @@ export async function navigationDialog(
         content.append(
           node("p", "Choose a pin below to add your first shortcut."),
         );
+      const pinned = node("nav");
+      pinned.setAttribute("aria-label", "Pinned pages");
+      content.append(pinned);
       shown.forEach((page, index) => {
         const row = node("div", "", "ui-picker-row");
-        row.append(node("strong", page.label));
+        const link = node("a", page.label);
+        link.href = page.href;
+        row.append(link);
         for (const [offset, mark, direction] of [
           [-1, "↑", "up"],
           [1, "↓", "down"],
@@ -176,7 +190,7 @@ export async function navigationDialog(
         );
         remove.setAttribute("aria-label", "Remove " + page.label);
         row.append(remove);
-        content.append(row);
+        pinned.append(row);
       });
     }
     const grid = node("div", "", "ui-picker-grid");
@@ -185,12 +199,17 @@ export async function navigationDialog(
       area.append(
         node(
           "h3",
-          key === "resources" ? "Directories & settings" : sections[key],
+          key === "resources"
+            ? "Directories & settings"
+            : sections[key] || "Overviews",
         ),
       );
       for (const page of list) {
         const row = node("div", "", "ui-picker-row");
-        const link = node("a", page.label);
+        const link = node(
+          "a",
+          key === "overviews" ? page.label + " overview" : page.label,
+        );
         link.href = page.href;
         row.append(link);
         if (saved) row.append(toggle(page));

@@ -151,7 +151,7 @@ export function renderShipping(host, { state }, tab, label) {
   controls.push(search);
   host.replaceChildren();
   host.classList.add("trade-home");
-  const body = register(host, label, controls);
+  const body = register(host, label, controls, { showTitle: false });
   function draw() {
     const [, records, empty] = filters[selected];
     const visible = records.filter(({ order, invoice, status, event }) =>

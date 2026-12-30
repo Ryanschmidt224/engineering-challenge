@@ -319,11 +319,7 @@ export function renderPlanning(host, ctx) {
           };
         })
         .filter((row) => row.projectDemand > 0 || target(row, purchasing));
-  const heading = node("div", "", "stock-heading");
-  heading.append(
-    node("h2", "Supply planning"),
-    button("Back to stock", () => ctx.openStock(), { small: true }),
-  );
+  const back = button("Back to stock", () => ctx.openStock(), { small: true });
   const controls = node("div", "", "ui-directory-toolbar planning-filters");
   const search = node("input", "", "ui-control");
   search.type = "search";
@@ -363,10 +359,10 @@ export function renderPlanning(host, ctx) {
   modes.append(only, all);
   const summary = node("span", "", "ui-toolbar-count");
   summary.setAttribute("role", "status");
-  controls.append(search, project, modes, summary);
+  controls.append(back, search, project, modes, summary);
   const hint = node("p", "", "muted");
   const results = node("div");
-  host.append(heading, controls, hint, results);
+  host.append(controls, hint, results);
   function draw() {
     filters.search = search.value;
     filters.project = project.value;

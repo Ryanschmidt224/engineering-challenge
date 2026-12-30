@@ -98,11 +98,17 @@ test("ordered navigation is account scoped and accepts only known page IDs", asy
       .status,
     409,
   );
-  await home("/inventory.html#order-overview", other);
+  await home("/inventory.html#quotes", other);
   const cleared = { pins: [], home: null };
   assert.equal((await put(cleared, null)).status, 409);
   assert.equal((await put(cleared, saved.revision)).status, 200);
-  assert.deepEqual((await get()).layout, cleared);
+  const reset = await get();
+  assert.deepEqual(reset.layout, cleared);
+  await home("/inventory.html#quotes");
+  assert.equal(
+    (await put({ ...cleared, home: "order-overview" }, reset.revision)).status,
+    200,
+  );
   await home("/inventory.html#order-overview");
 });
 
@@ -126,7 +132,7 @@ test("saved homes respect feature pauses, prior department homes and explicit re
   await toggle(true);
   await home("/departments.html?department=accounting");
   await put({ pins: null, home: null }, saved.revision);
-  await home("/inventory.html#order-overview", legacy);
+  await home("/inventory.html#quotes", legacy);
 });
 
 test("every pinnable page resolves to a unique, internal destination", () => {

@@ -1105,7 +1105,6 @@ export async function renderCustomerOrders(host, ctx, source) {
       },
     );
     bar.append(
-      node("h2", "Customer orders"),
       tabs,
       add,
       link("Example order", "/inventory.html?example=DG100"),
