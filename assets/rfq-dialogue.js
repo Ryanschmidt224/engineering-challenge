@@ -165,7 +165,7 @@ export function conversation(context, v) {
     title("Messages"),
     thread.childElementCount ? thread : sub("No messages yet."),
   );
-  if (token ? inviting(r) : r.stage !== "closed") {
+  if (token ? inviting(r) : context.canPurchase && r.stage !== "closed") {
     result.append(postForm(context, v, false));
     if (!token)
       result.append(
@@ -181,7 +181,7 @@ export function vendorQuotes(context, v) {
     title(token ? "Your quote" : "Quotes from " + v.name),
     sub(stamp(r)),
   );
-  if (inviting(r)) {
+  if (inviting(r) && (context.token || context.canPurchase)) {
     const form = postForm(context, v, true);
     out.append(token ? form : details("Record vendor quote", form));
   } else out.append(sub("Pricing is paused for this request."));

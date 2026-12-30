@@ -294,8 +294,7 @@ test("Parts starts a new assembly setup and the work order records split compone
   await page.getByRole("link", { name: "ST002", exact: true }).click();
   const view = page.locator('[data-section="manufacturing"]');
   await expect(view).toBeAttached();
-  if ((await view.getAttribute("open")) === null)
-    await view.locator(":scope > summary").click();
+  await page.getByRole("tab", { name: "Manufacturing", exact: true }).click();
   await button(view, "Add operation").click();
   await button(view, "Assembly").click();
   const setup = page.getByRole("region", { name: "Manufacturing setup" });
@@ -399,6 +398,7 @@ test("shipping a specific serial removes it from the picker and links the custom
     "/inventory.html?customerOrder=" + customerOrderId + "#customer-orders",
   );
   const order = page.locator(".customer-entry").filter({ hasText: "SALE-25" });
+  await order.getByRole("tab", { name: "Shipping", exact: true }).click();
   await order.getByLabel("Ship qty").fill("1");
   const serial = (name) =>
     order.getByRole("checkbox", { name: "S/N " + name, exact: true });
@@ -598,6 +598,7 @@ test("a configured shipment offers only the passed drive", async ({
   await expect(button(row, "Ship order")).toHaveCount(0);
   await test("D-1", "pass");
   await expect(row).toContainText("1 passed and ready to ship");
+  await row.getByRole("tab", { name: "Shipping", exact: true }).click();
   const shipping = row
     .locator("form")
     .filter({ has: button(page, "Ship order") });

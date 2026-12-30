@@ -22,7 +22,7 @@ async function accountRequest(path, body) {
   return result;
 }
 
-// The team view never mounts the owner navigation or project account dialog.
+// Personal work stays focused. The department selector opens the shared company views.
 export function teamHeader(name = "") {
   const header = document.querySelector("[data-site-header]");
   const inner = node("div", "", "ui-site-header__inner ui-page tasks-header");
@@ -44,7 +44,9 @@ export function teamHeader(name = "") {
         signOut.disabled = false;
       }
     });
-    inner.append(node("strong", name), signOut);
+    const home = node("a", "Departments", "ui-button");
+    home.href = "/departments.html";
+    inner.append(node("strong", name), home, signOut);
   }
   header.replaceChildren(inner);
 }

@@ -1,3 +1,5 @@
+import { canEdit } from "../../assets/department-access.js";
+import { inventoryAccess, requireAccess } from "./inventory-access.js";
 import {
   configurationOptions,
   configurationPresets,
@@ -62,7 +64,7 @@ export async function saveConfiguration(
   now,
   revisions,
 ) {
-  if (!identity.admin) fail("Owner sign-in required.", 403);
+  requireAccess(canEdit(inventoryAccess(identity), "Engineering"));
   if (!input || typeof input !== "object" || Array.isArray(input))
     fail("Enter the configuration details.", 400);
   const prior = state.configurations.find((c) => c.id === input.id);

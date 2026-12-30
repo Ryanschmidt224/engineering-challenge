@@ -13,7 +13,7 @@ import {
 //   PATCH /api/lessons-learned                 { id, archived, expectedRevision }  archive / restore
 //   POST  /api/lessons-learned/photo?bit=<id>  raw image bytes; headers x-file-name, x-upload-id (UUID, makes retries safe)
 //   GET   /api/lessons-learned/photo?id=<id>   the image
-import { accountUser } from "./accounts.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
 import { initializeWorkshop } from "./workshop-db.js";
 import { readWorkshopBytes } from "./family-workshop-files.js";
 import { sha256 } from "./binary-data.js";
@@ -80,9 +80,13 @@ export async function lessonsSnapshot(db, { archived = false } = {}) {
 }
 
 async function access(request, env) {
-  const owner = await accountUser(request, env);
-  if (owner?.role !== "admin")
-    return json({ error: "Owner sign-in required" }, 401);
+  const access = await businessAccess(request, env);
+  if (!access) return json({ error: "Team sign-in required" }, 401);
+  if (
+    !["GET", "HEAD"].includes(request.method) &&
+    !access.can("Engineering", "Knowledge")
+  )
+    return departmentDenied();
   if (
     !["GET", "HEAD"].includes(request.method) &&
     request.headers.get("origin") !== new URL(request.url).origin

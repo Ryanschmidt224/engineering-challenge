@@ -1,3 +1,4 @@
+import { requireTransaction } from "./inventory-access.js";
 // Inventory, manufacturing and buying share one command ledger. Check the
 // feature behind an action as well as any linked records it would change.
 const labels = {
@@ -48,25 +49,22 @@ export function requireInventoryAction(features, identity, command) {
   }
   // A vendor link is only a capability for one invitation. It can never
   // authorize a purchase or perform owner actions on the ledger.
-  if (identity.rfqLink || command.action === "rfq") {
-    if (
-      !identity.admin &&
-      !(
-        identity.rfqLink &&
-        command.action === "rfq" &&
-        command.rfqId === identity.rfqLink.id &&
-        ["offer", "message"].includes(command.task)
-      )
-    )
+  if (identity.rfqLink) {
+    if (!(
+      command.action === "rfq" &&
+      command.rfqId === identity.rfqLink.id &&
+      ["offer", "message"].includes(command.task)
+    ))
       throw Object.assign(Error("Owner sign-in required."), { status: 403 });
     requireFeature(features, "purchasing");
     return;
   }
-  if (!identity.admin) requireFeature(features, "team");
+  if (!identity.admin) {
+    requireTransaction(identity, command);
+    requireFeature(features, "team");
+  }
   const check = (key) => requireFeature(features, key);
   if (salesActions.has(command.action)) {
-    if (!identity.admin)
-      throw Object.assign(Error("Owner sign-in required."), { status: 403 });
     check("inventory");
     check("production");
     return;
@@ -80,6 +78,7 @@ export function requireInventoryAction(features, identity, command) {
     case "transferStock":
       check("inventory");
       break;
+    case "rfq":
     case "saveOrder":
     case "place":
     case "cancel":

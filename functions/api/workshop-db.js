@@ -14,7 +14,7 @@ import {
   isWebUrl,
   workshopPartSource,
 } from "../../assets/family-model.js";
-import { isAdmin } from "./auth.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
 import { projectSelectionUses } from "./project-selection-uses.js";
 
 const tables = {
@@ -373,8 +373,10 @@ export async function saveWorkshopEntity(request, env, input) {
   }
 }
 export async function handleFamilyWorkshop(request, env) {
-  if (!(await isAdmin(request, env)))
-    return json({ error: "Owner sign-in required" }, 401);
+  const access = await businessAccess(request, env);
+  if (!access) return json({ error: "Team sign-in required" }, 401);
+  if (!["GET", "HEAD"].includes(request.method) && !access.can("Engineering"))
+    return departmentDenied();
   if (
     !["GET", "HEAD"].includes(request.method) &&
     request.headers.get("origin") !== new URL(request.url).origin

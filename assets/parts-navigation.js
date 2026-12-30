@@ -319,12 +319,14 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     rail.append(iconLink("Categories & families", "/workshop.html", "book"));
     if (data) {
       collections(myOpen, allOpen);
+      if(!last.readOnly){
       const create = action("New collection", () => open("new"));
       create.prepend(itemIcon("add"));
       rail.append(
         action("Manage collections", () => open("manage")),
         create,
       );
+      }
     }
     rail.append(
       iconLink("My settings", "/items.html?view=my-settings", "settings"),

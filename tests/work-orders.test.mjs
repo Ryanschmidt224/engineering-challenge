@@ -343,7 +343,7 @@ test("Simultaneous work orders copy setup independently and only post accepted o
     personId: wes,
     userId: "test-member",
   };
-  await assert.rejects(write(step(a), member), { status: 404 });
+  await assert.rejects(write(step(a), member), { status: 403 });
   const edit = {
     action: "editWorkOrder",
     workOrderId: a.id,
@@ -354,6 +354,8 @@ test("Simultaneous work orders copy setup independently and only post accepted o
     note: "Checked",
   };
   await assert.rejects(write(edit, member), { status: 403 });
+  team.people.find((p) => p.id === wes).departments = ["Machining"];
+  await assert.rejects(write(step(a), member), { status: 404 });
   await write(edit);
   await write(step(a), member);
   await assert.rejects(write(edit), conflict);
@@ -1232,6 +1234,9 @@ test("held work orders release each operation on its own first approval and free
     userId: "restricted",
     personId: job.operations[1].assigneeId,
   };
+  member.directory.people.find((p) => p.id === member.personId).departments = [
+    "Machining",
+  ];
   const [held] = (await listTasks(f.db, member)).tasks;
   assert.equal(held.action, null);
   assert.equal(held.revisionBlocked, true);
@@ -1559,6 +1564,9 @@ test("outside work drafts on handoff with the frozen cost and buyer, retaining a
     personId: job.operations[0].assigneeId,
     userId: "worker",
   };
+  member.directory.people.find((p) => p.id === member.personId).departments = [
+    "Machining",
+  ];
   const handoff = {
     ...step(job),
     expectedRevision: state.revision,

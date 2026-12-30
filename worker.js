@@ -44,9 +44,32 @@ const application = {
   async fetch(request, env, ctx) {
     const path = new URL(request.url).pathname;
     try {
-      if (path === "/" || path === "/index.html")
-        return Response.redirect(new URL("/items.html", request.url), 302);
+      if (path === "/" || path === "/index.html") {
+        const user = await accountUser(request, env);
+        // A preference only chooses the first page. Direct links retain the
+        // requested record, and every API independently authorizes its action.
+        const preferred =
+          user?.role === "admin" &&
+          request.headers
+            .get("cookie")
+            ?.split(";")
+            .some(
+              (v) =>
+                v.trim() ===
+                "bs-department-" + encodeURIComponent(user.id) + "=1",
+            );
+        return Response.redirect(
+          new URL(
+            user?.teamMember || preferred ? "/departments.html" : "/items.html",
+            request.url,
+          ),
+          302,
+        );
+      }
       const enginePage = [
+        "/departments",
+        "/departments/",
+        "/departments.html",
         "/project",
         "/project/",
         "/project.html",
@@ -61,9 +84,12 @@ const application = {
         "/website-settings.html",
       ].includes(path);
       const user = enginePage ? await accountUser(request, env) : null;
-      if (user?.taskOnly)
-        return Response.redirect(new URL("/tasks.html", request.url), 302);
-      if (enginePage && user?.role !== "admin") {
+      if (user?.teamMember && path.startsWith("/website-settings"))
+        return Response.redirect(
+          new URL("/departments.html", request.url),
+          302,
+        );
+      if (enginePage && user?.role !== "admin" && !user?.teamMember) {
         const url = new URL(request.url);
         url.pathname = "/project-signin.html";
         url.search = "";

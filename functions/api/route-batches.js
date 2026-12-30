@@ -1,3 +1,4 @@
+import { canProduce, requireAccess } from "./inventory-access.js";
 // Workflow state lives in the revisioned inventory ledger. Only commands
 // below can change progress, stock, or the history of a started batch.
 import {
@@ -148,7 +149,7 @@ export async function startBatch(
   now,
   revisions = new Map(),
 ) {
-  if (!identity.admin) fail("Only the owner can start a batch.", 403);
+  requireAccess(canProduce(identity, false));
   const { projectId, itemId, occurrenceId, fromParts } = await productionRef(
     db,
     identity.ownerId,

@@ -1,6 +1,8 @@
 # BuildingSchmidt — current status
 
-December 27, 2026. One private owner application on Cloudflare Workers, D1 and R2.
+December 29, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
+
+**[Departments](DEPARTMENTS.md)** gives each team member a preferred home. Company records are visible to all invited employees. Department memberships control editing.
 
 **[Software](SOFTWARE.md)** offers the latest LabelingSchmidt editor and installer, the current SnippingSchmidt downloads and private software masters for owners.
 

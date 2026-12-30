@@ -1609,3 +1609,20 @@
 .project-part-attention-heading:empty {
   display: none;
 }
+
+/* Keep the same record and its navigation when a different department owns a section. */
+.project-part-page[data-no-engineering]
+  :is(button:not([data-page-read]), [data-page-edit]):not(
+    [data-section="manufacturing"] *,
+    [data-section="work-instructions"] *,
+    .wi-workspace *,
+    [data-section="item-build-test-log"] *
+  ),
+.project-part-page[data-no-shop]
+  [data-section="manufacturing"]
+  :is(button:not([data-page-read]), [data-page-edit]),
+.project-part-page[data-no-assembly]
+  :is(.wi-workspace, [data-section="item-build-test-log"])
+  :is(button:not([data-page-read]), [data-page-edit]) {
+  display: none;
+}

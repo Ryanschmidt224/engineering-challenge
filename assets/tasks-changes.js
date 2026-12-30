@@ -120,6 +120,7 @@ async function loadInbox() {
     reviews,
     people: directory.people,
     personId: directory.personId,
+    fixedPersonId: directory.fixedPersonId,
   };
 }
 
@@ -270,6 +271,7 @@ async function showQuestion(main, data, person, id) {
   document.title =
     "Question for you · " + workHeading() + " — Building Schmidt";
   const { scope, record } = row;
+  const canAnswer = !data.fixedPersonId || data.fixedPersonId === person;
   const onSave = async (body) => {
     await saveChange(scope, {
       ...body,
@@ -284,13 +286,18 @@ async function showQuestion(main, data, person, id) {
   const panel = inquiryView(scope, record, {
     participantId: person,
     questionId: id,
-    onSave,
+    onSave: canAnswer ? onSave : null,
     full: false,
   });
   main.replaceChildren(
     header,
     shortcuts.nav,
-    node("p", "Recording for " + personName(data, person), "muted"),
+    node(
+      "p",
+      (canAnswer ? "Recording for " : "Viewing questions for ") +
+        personName(data, person),
+      "muted",
+    ),
     panel,
   );
 }
@@ -418,7 +425,13 @@ function showList(main, data, view, personId, feedback, filters) {
         const group = visible.filter((row) => row.status === status);
         if (group.length) results.append(renderSection(label, group, status));
       }
-      if (!sent && !term && data.changes && (combined || view === "changes"))
+      if (
+        (!data.fixedPersonId || data.fixedPersonId === id) &&
+        !sent &&
+        !term &&
+        data.changes &&
+        (combined || view === "changes")
+      )
         newNotices(personal.changes, id, true);
       if (!results.childElementCount && !error.textContent)
         results.append(

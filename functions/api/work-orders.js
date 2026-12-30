@@ -1,3 +1,4 @@
+import { canProduce, requireAccess } from "./inventory-access.js";
 import { checkOrderDrawing } from "./work-order-drawings.js";
 import {
   scheduleWork,
@@ -188,6 +189,9 @@ async function release(
   const { item, occurrence } = await itemContext(db, projectId, itemId, {
     occurrenceId,
   });
+  // A release can arrive via a plan or a direct link. Authorize the
+  // saved item, not a client-supplied flag. Stock automation is system work.
+  if (!automatic) requireAccess(canProduce(identity, item.is_assembly));
   const { unit } = occurrence;
   await validateRouteSources(
     db,
@@ -691,19 +695,13 @@ export async function applyWorkOrder(
   revisions,
 ) {
   const { action, workOrderId, opId } = command;
-  if (!identity.admin && !["advanceWorkOrder", "claim"].includes(action))
-    fail("Only the owner can manage work orders.", 403);
+  if (!["advanceWorkOrder", "claim"].includes(action))
+    requireAccess(canProduce(identity, false) || canProduce(identity, true));
   if (command.plannedOrderId !== undefined) {
     const plan = state.plannedOrders?.find(
       (p) => p.id === command.plannedOrderId,
     );
-    if (
-      !identity.admin ||
-      !plan ||
-      !open(plan) ||
-      plan.releasedAt ||
-      workOrderId !== undefined
-    )
+    if (!plan || !open(plan) || plan.releasedAt || workOrderId !== undefined)
       fail("This plan is closed or unavailable.", 409);
     plan.updatedAt = now;
     if (action === "cancelWorkOrder") {
@@ -735,6 +733,7 @@ export async function applyWorkOrder(
   const op = order?.operations.find((o) => o.id === opId);
   if (
     !identity.admin &&
+    ["advanceWorkOrder", "claim"].includes(action) &&
     (!order ||
       !open(order) ||
       !identity.personId ||

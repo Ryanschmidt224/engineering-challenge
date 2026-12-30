@@ -104,7 +104,7 @@ function supplierRows(requests, match) {
     }
   return rows.sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.row);
 }
-function register(host, requests) {
+function register(host, requests, canPurchase) {
   const active = requests.filter(open);
   const options = [
     "Outstanding (" + active.length + ")",
@@ -120,7 +120,7 @@ function register(host, requests) {
   const content = tradeRegister(host, "Vendor RFQs", [
     controls,
     search,
-    link("Request quote", detail("new"), true),
+    ...(canPurchase ? [link("Request quote", detail("new"), true)] : []),
   ]);
   content.classList.add("rfq-list");
   function draw() {
@@ -176,7 +176,9 @@ export function renderRFQs(host, ctx) {
   const requests = [...(ctx.state.rfqs || [])].sort(
     (a, b) => b.number - a.number,
   );
-  if (!id) return register(host, requests);
+  if (!id) return register(host, requests, ctx.can("rfq"));
+  if (id === "new" && !ctx.can("rfq"))
+    return host.append(sub("Contact Purchasing to request a quote."));
   const request = requests.find((r) => r.id === id);
   if (!request && id !== "new") {
     host.append(

@@ -84,6 +84,8 @@ async function principal(env, id) {
       displayName: person.name,
       role: "member",
       taskOnly: true,
+      personId,
+      departments: person.departments ?? [],
       sessionVersion,
       salt,
       passwordHash,
@@ -98,7 +100,14 @@ function publicUser(user) {
     email: user.email,
     displayName: user.displayName,
     role: user.role === "admin" ? "admin" : "member",
-    ...(user.taskOnly ? { taskOnly: true } : {}),
+    ...(user.taskOnly
+      ? {
+          taskOnly: true,
+          teamMember: true,
+          personId: user.personId,
+          departments: user.departments,
+        }
+      : {}),
   };
 }
 

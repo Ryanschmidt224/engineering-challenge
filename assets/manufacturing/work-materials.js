@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { materialPosition, units, scale } from "../work-order-stock.js";
 import {
   componentFields,
@@ -237,6 +238,8 @@ export function workMaterials(
   { state, order, active, stockId, save, cancel, start, refresh },
 ) {
   const closed = !!(order.completedAt || order.cancelledAt);
+  const writable =
+    !closed && canInventory(state.access, "workMaterial", { job: order });
   const rows = order.materials || [];
   const byId = new Map(state.items.map((item) => [item.id, item]));
   const inUse = new Set(rows.map((item) => item.stockId));
@@ -244,7 +247,7 @@ export function workMaterials(
     order.assembly?.components.map((c) => [c.stockId, c]),
   );
   const choices =
-    closed || order.assembly || order.plannedMaterial
+    !writable || order.assembly || order.plannedMaterial
       ? []
       : state.items
           .filter(
@@ -283,7 +286,7 @@ export function workMaterials(
     form.querySelector("select,input")?.focus();
     form.scrollIntoView({ block: "nearest" });
   }
-  if (!closed) {
+  if (writable) {
     actions.append(action("Refresh", refresh, { read: true }));
     if (choices.length)
       actions.append(action("Add material", () => editRow(editor, "require")));
@@ -296,7 +299,7 @@ export function workMaterials(
     panel.append(
       node(
         "p",
-        closed
+        !writable
           ? "No materials recorded."
           : choices.length
             ? "No materials added."
@@ -349,7 +352,7 @@ export function workMaterials(
       facts.append(group);
     }
     card.append(head, facts);
-    if (closed) continue;
+    if (!writable) continue;
     if (item.archived || item.unit !== row.unit) {
       card.append(
         node(

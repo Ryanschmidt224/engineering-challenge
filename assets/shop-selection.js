@@ -12,6 +12,7 @@ import { node } from "./workshop-ui.js";
 // on several orders or fall below its reorder point in multiple stock units.
 export function shopSelection(toolbar, context, ...normal) {
   const { state } = context;
+  if (!context.can("setManufacturingOwners")) return () => {};
   const region = toolbar.closest(".shop-page");
   const filters = node("div", "", "shop-part-filters");
   const search = node("input", "", "ui-control");
@@ -88,7 +89,14 @@ export function shopSelection(toolbar, context, ...normal) {
   return (items) => {
     const unique = new Map();
     for (const item of items) {
-      if (!canAssignOwner(item)) continue;
+      if (
+        !canAssignOwner(item) ||
+        (item.is_assembly != null &&
+          !context.can("setManufacturingOwners", {
+            job: { assembly: item.is_assembly },
+          }))
+      )
+        continue;
       const key = item.partId || "product:" + item.productId;
       const part = unique.get(key);
       const text = itemNameKey(

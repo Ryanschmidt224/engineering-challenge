@@ -1,3 +1,4 @@
+import { canProduce, requireAccess } from "./inventory-access.js";
 // New demand activates replenishment for the affected stock only. Existing
 // minimums alone must never launch a shop-wide run on deployment.
 import { customerCoverage, usesStock } from "../../assets/order-schedule.js";
@@ -37,7 +38,7 @@ export async function changeProductionSettings(
   now,
   revisions,
 ) {
-  if (!identity.admin) blocked("Owner sign-in required.", 403);
+  requireAccess(canProduce(identity, false) || canProduce(identity, true));
   const { action, personId, stockId, materialStockId, perPiece } = command;
   const stamp = { updatedAt: now, by: team.actorName };
   if (action === "setManufacturingOwner" || action === "setManufacturingOwners")
@@ -49,6 +50,7 @@ export async function changeProductionSettings(
       team,
       stamp,
       revisions,
+      identity,
     );
   if (action === "recheckReplenishment") return {};
   const product = findStock(state, stockId),

@@ -1,5 +1,5 @@
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
-import { accountUser } from "./accounts.js";
+import { businessAccess } from "./business-access.js";
 
 // Workshop is shared. Only its owner can use the original project identifiers.
 export async function scopeWorkshopOrigins(db, ownerId, products) {
@@ -35,11 +35,11 @@ export async function scopeWorkshopOrigins(db, ownerId, products) {
 // Resolve live links and frozen selections from project placements, never
 // count a standalone item's storage location as a real project use.
 export async function projectSelectionUses(request, env, products) {
-  const owner = await accountUser(request, env);
+  const owner = await businessAccess(request, env);
   const db = env.WORKSHOP_DB;
-  const ready = owner?.role === "admin" && (await projectEngineSchemaReady(db));
+  const ready = !!owner && (await projectEngineSchemaReady(db));
   if (products)
-    await scopeWorkshopOrigins(db, ready ? owner.id : null, products);
+    await scopeWorkshopOrigins(db, ready ? owner.ownerId : null, products);
   if (!ready) return [];
   const linked = products?.some((p) => p.library_project_id);
   return (
@@ -76,7 +76,7 @@ export async function projectSelectionUses(request, env, products) {
       AND NOT EXISTS(SELECT 1 FROM engine_project_deletions WHERE project_id=p.id)
       ORDER BY project_name,i.name,o.id LIMIT 1001`,
       )
-      .bind(owner.id)
+      .bind(owner.ownerId)
       .all()
   ).results;
 }

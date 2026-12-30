@@ -208,7 +208,7 @@ function actionRow(model, row, container, write) {
       ],
     ]),
   );
-  if (write && mine && !row.done)
+  if (model.engineering && write && mine && !row.done)
     group.append(
       action("Complete", () =>
         model.command(
@@ -249,7 +249,12 @@ function concernRow(model, row, container, write) {
       ],
     ),
   );
-  if (write && participantId === row.reviewerId && !row.resolution) {
+  if (
+    model.engineering &&
+    write &&
+    participantId === row.reviewerId &&
+    !row.resolution
+  ) {
     const decide = (resolution, title) =>
       action(title, () =>
         model.command(
@@ -315,7 +320,8 @@ function processEditor(model, isFlag) {
 export function changeDetails(model, record) {
   const { ctx, scope, participantId, imported, source, opId } = model;
   const mine = !imported && participantId === record.requesterId;
-  const owner = !imported && participantId === scope.ownerId;
+  const owner =
+    model.engineering && !imported && participantId === scope.ownerId;
   const active =
     !imported && ["requested", "details", "accepted"].includes(record.state);
   const approved = !imported && ["accepted", "released"].includes(record.state);
@@ -385,7 +391,12 @@ export function changeDetails(model, record) {
     );
   } else if (active && record.state === "requested")
     area.append(node("p", "Waiting for " + name + " to review.", "muted"));
-  if (!imported && mine && ["details", "declined"].includes(record.state))
+  if (
+    model.engineering &&
+    !imported &&
+    mine &&
+    ["details", "declined"].includes(record.state)
+  )
     area.append(
       action("Resubmit request", () => model.edit("resubmit"), "primary"),
     );

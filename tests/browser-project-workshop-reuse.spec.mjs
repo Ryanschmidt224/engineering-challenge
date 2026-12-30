@@ -163,8 +163,7 @@ test("Workshop picker reuses a linked numbered item by default and offers an exp
       "&occurrence=" +
       original.occurrenceId,
   );
-  const details = page.locator('[data-section="details"]');
-  await details.locator(":scope > summary").click();
+  await page.getByRole("tab", { name: "Part details", exact: true }).click();
   await expect(membership).toHaveAttribute("href", membershipURL);
   await page.setViewportSize({ width: 390, height: 890 });
   await openPicker();

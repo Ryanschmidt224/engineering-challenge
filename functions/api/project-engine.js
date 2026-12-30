@@ -5,28 +5,36 @@ import { privateJson as json } from "./http.js";
 import { cadMetadata } from "./cad-metadata.js";
 import { handleDirectoryLayout } from "./directory-layout.js";
 import { handleProjectWorkspace } from "./project-workspace-api.js";
-import { accountUser } from "./accounts.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
+import { projectAccess } from "./project-access.js";
 export async function handleProjectEngine(request, env, ctx) {
-  const owner = await accountUser(request, env);
-  if (owner?.role !== "admin")
-    return json({ error: "Owner sign-in required" }, 401);
+  const access = await businessAccess(request, env);
+  if (!access) return json({ error: "Owner sign-in required" }, 401);
+  const owner = { ...access.user, id: access.ownerId };
   const url = new URL(request.url);
   if (
     request.headers.get("origin") !== url.origin &&
     !["GET", "HEAD"].includes(request.method)
   )
     return json({ error: "Invalid request origin" }, 403);
+  const route = url.pathname.slice("/api/project-engine/".length);
+  // Project commands are checked after bounded parsing in the dispatcher.
+  if (
+    (request.method === "GET" || !route.startsWith("projects/")) &&
+    !projectAccess(access, request.method, url)
+  )
+    return departmentDenied();
   if (url.pathname === "/api/project-engine/part-migration")
     return partMigration(request, env, owner);
   if (url.pathname === "/api/project-engine/my-parts")
-    return myParts(request, env, owner.id);
+    return myParts(request, env, owner.id, access.personId);
   if (url.pathname === "/api/project-engine/part-organization")
     return partOrganization(request, env.PHOTOS, owner.id, env.WORKSHOP_DB);
   if (url.pathname === "/api/project-engine/directory-layout")
     return handleDirectoryLayout(
       request,
       env.PHOTOS,
-      owner.id,
+      access.userId,
       url.searchParams,
     );
   if (
@@ -60,5 +68,5 @@ export async function handleProjectEngine(request, env, ctx) {
   }
   if (!env.WORKSHOP_DB)
     return json({ error: "Project D1 binding is not configured" }, 503);
-  return handleProjectWorkspace(request, env, owner, ctx, "simple");
+  return handleProjectWorkspace(request, env, owner, ctx, "simple", access);
 }

@@ -45,6 +45,9 @@ async function setup(t) {
     ownerId: owner.id,
     personId: directory.ownerPersonId,
   };
+  // Assignment still matters when both operators have the same grants.
+  for (const person of directory.people)
+    person.departments = ["Machining", "Purchasing"];
   const member = (name) => ({
     ...admin,
     userId: name + "-user",

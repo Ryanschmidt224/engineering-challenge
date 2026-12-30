@@ -52,13 +52,15 @@ function nextStep(ctx, row, stock) {
   const { purchasing } = ctx.features;
   const short = shortage(row, purchasing);
   const actions = node("div", "", "planning-next");
-  if (!row.stockId) return addStock(row);
+  if (!row.stockId)
+    return ctx.can("saveItem") ? addStock(row) : node("span", "Untracked");
   if (row.multiple || row.made == null || !stock || stock.archived)
     return stockLink(
       row.stockId,
       row.multiple ? "Review stock records" : "View stock",
     );
   if (
+    ctx.can("releaseWorkOrder") &&
     ctx.features.production &&
     short > 0 &&
     row.made &&
@@ -78,7 +80,7 @@ function nextStep(ctx, row, stock) {
       "&" +
       query;
     actions.append(link("Make " + amount(make, row.unit), href));
-  } else if (short > 0 && purchasing && !row.made) {
+  } else if (short > 0 && purchasing && !row.made && ctx.can("saveOrder")) {
     // A draft is a proposed purchase. Account for it only in the suggested
     // quantity so opening the editor twice doesn't duplicate the proposal.
     const buy = orderQuantity(stock, short - row.draftQty);

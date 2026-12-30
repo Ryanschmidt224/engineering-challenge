@@ -8,7 +8,7 @@ async function initSoftware() {
     const response = await fetch("/api/accounts", { cache: "no-store" });
     if (!response.ok) return;
     const { user } = await response.json();
-    if (user?.role !== "admin" || user.taskOnly) return;
+    if (user?.role !== "admin" && !user?.teamMember) return;
     const { initSoftwareMasters } = await import("./software-masters.js");
     await initSoftwareMasters();
   } catch {

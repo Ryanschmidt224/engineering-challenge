@@ -67,11 +67,13 @@ async function profileOptions(env, account) {
   ];
 }
 
-export async function myParts(request, env, account) {
+export async function myParts(request, env, account, personId = null) {
   const url = new URL(request.url);
   const explicit = !!url.search;
-  const profile = explicit ? url.searchParams.get("profile") : "owner";
-  if (explicit && ([...url.searchParams].length !== 1 || !profile))
+  const requested = explicit ? url.searchParams.get("profile") : "owner";
+  const profile = personId || requested;
+  if (personId && request.method==="PUT" && requested!==personId) return json({error:"You can only edit your own lists."},403);
+  if (explicit && ([...url.searchParams].length !== 1 || !requested))
     return json({ error: "Choose one list profile." }, 400);
   if (!["GET", "PUT"].includes(request.method))
     return json({ error: "Method not allowed" }, 405);
@@ -137,7 +139,7 @@ export async function myParts(request, env, account) {
           { error: "This profile is unavailable. Reload Parts." },
           404,
         );
-      metadata = { profile, profiles };
+      metadata = personId ? {profile, profiles:profiles.filter(p=>p.id===profile), signedInProfile:true} : { profile, profiles };
     } catch (error) {
       return json({ error: error.message }, error.status || 503);
     }

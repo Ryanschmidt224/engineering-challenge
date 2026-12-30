@@ -92,7 +92,7 @@ async function setup(context, request, baseURL) {
   };
 }
 
-test("a buyer can place a purchase order and receive partial shipments without inventory page access", async ({
+test("a buyer can place a purchase order and receive partial shipments with Purchasing access", async ({
   page,
   context,
   browser,
@@ -125,6 +125,11 @@ test("a buyer can place a purchase order and receive partial shipments without i
   await page.getByLabel("Search tasks").fill("brg-10");
   await expect(ownerRow).toBeVisible();
 
+  await write("/api/team", {
+    action: "departments",
+    id: buyerId,
+    departments: ["Purchasing"],
+  });
   const { inviteUrl } = await write("/api/team", {
     action: "invite",
     id: buyerId,
@@ -146,13 +151,17 @@ test("a buyer can place a purchase order and receive partial shipments without i
     await expect(row).toContainText("Valley Bearing");
     await expect(row).toContainText("Expected");
     await expect(row).toContainText("Draft");
-    await expect(user.getByRole("link")).toHaveCount(0);
+    await expect(row).toContainText("VB-2034");
     const scoped = await (await member.request.get("/api/tasks")).json();
     expect(scoped.tasks).toHaveLength(1);
     expect(JSON.stringify(scoped)).not.toMatch(
       /unitCents|Price|Owner memo|Private part|onHand/i,
     );
-    expect((await member.request.get("/api/inventory")).ok()).toBe(false);
+    const ledger = await (await member.request.get("/api/inventory")).json();
+    expect(ledger.orders.find((o) => o.id === orderId).lines[0].unitCents).toBe(
+      1234,
+    );
+    expect(ledger.access.departments).toEqual(["Purchasing"]);
     await row.locator("summary").click();
     await expect(row).toContainText("BRG-10 - Sleeve bearing");
     await expect(row).toContainText("Outside service");

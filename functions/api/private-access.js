@@ -1,6 +1,19 @@
 import { privateJson as json } from "./http.js";
-// One owner boundary for every application API.
-import { isAdmin } from "./auth.js";
+import { businessAccess } from "./business-access.js";
+
+// Only these routes have a second, action-specific team authorization check.
+// Maintenance, raw backups and every new endpoint default to owner only.
+const shared = new Set([
+  "/api/team",
+  "/api/inventory",
+  "/api/vendor-orders",
+  "/api/rfq",
+  "/api/lessons-learned",
+  "/api/lessons-learned/photo",
+  "/api/workshop",
+  "/api/workshop/file",
+  "/api/workshop-lookup",
+]);
 
 export async function guardPrivateApi(request, env) {
   const url = new URL(request.url);
@@ -18,7 +31,13 @@ export async function guardPrivateApi(request, env) {
     ].includes(url.pathname)
   )
     return null;
-  if (!(await isAdmin(request, env))) {
+  const access = await businessAccess(request, env);
+  if (
+    !access ||
+    (!access.admin &&
+      !shared.has(url.pathname) &&
+      !url.pathname.startsWith("/api/project-engine/"))
+  ) {
     return json(
       { error: "Owner sign-in required", code: "OWNER_REQUIRED" },
       401,

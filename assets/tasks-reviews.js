@@ -3,6 +3,7 @@ import { departmentKey, departmentNames } from "./manufacturing/departments.js";
 import { designLabel } from "./manufacturing/job-design.js";
 import {
   operationReview,
+  reviewEvidence,
   reviewStatus,
   reviewVersions,
 } from "./operation-review.js";
@@ -117,7 +118,7 @@ async function showDetail(body, row, onSaved) {
       return;
     }
     pending.replaceWith(
-      operationReview(
+      (op.readOnly ? reviewEvidence : operationReview)(
         { ...release, revision: row.revision },
         { ...op, orders: row.orders },
         onSaved,
@@ -197,6 +198,7 @@ export async function loadInboxReviews() {
   const {
     people,
     personId,
+    fixedPersonId,
     reviews,
     histories,
     dispositions: jobs,
@@ -249,6 +251,7 @@ export async function loadInboxReviews() {
   return {
     people,
     personId,
+    fixedPersonId,
     forPerson,
     controls: (...args) =>
       reviewControls(departmentNames(people, reviews), ...args),

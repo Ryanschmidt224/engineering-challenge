@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { usesStock } from "../order-schedule.js";
 import { scheduleFields } from "./schedule-fields.js";
 import { orderPath } from "../work-tabs.js";
@@ -136,7 +137,10 @@ export function workOrderSection({
     buildOne,
     creating = false,
     converted = false;
-  if (jobs && !archivedPlacement && !design.template) {
+  const grants = ctx.client.state?.editing;
+  const setupAllowed =
+    !grants || (item.is_assembly ? grants.assembly : grants.machining);
+  if (jobs && setupAllowed && !archivedPlacement && !design.template) {
     const create = node("button", "Create work order", "ui-button");
     create.type = "button";
     ctx.pageActions.append(create);
@@ -650,6 +654,9 @@ export function workOrderSection({
         true,
         requested?.reorder,
       );
+    const mayRelease = canInventory(state.access, "releaseWorkOrder", {
+      job: { assembly: item.is_assembly },
+    });
     const needed = !!stock?.needsReorder;
     const bar = node("div", "", "wo-bar"),
       form = node("div");
@@ -683,7 +690,7 @@ export function workOrderSection({
       return;
     }
     beginOrder = (fromPart = false) => {
-      if (!ready()) return;
+      if (!ready() || !mayRelease) return;
       if (editing) form.querySelector("input")?.focus();
       else releaseForm(state, stock, needed, form);
       if (fromPart) {
@@ -701,7 +708,13 @@ export function workOrderSection({
       needed ? "Review work order" : "Create work order from part",
       () => beginOrder(),
     );
-    if (design.allHeld && !design.blocked && !archivedPlacement && canOrder()) {
+    if (
+      mayRelease &&
+      design.allHeld &&
+      !design.blocked &&
+      !archivedPlacement &&
+      canOrder()
+    ) {
       heldButton = action("Create on hold", () => beginOrder());
       bar.append(heldButton);
     }
@@ -710,6 +723,7 @@ export function workOrderSection({
     buildOne = undefined;
     if (
       !archivedPlacement &&
+      mayRelease &&
       !active.length &&
       !design.managed &&
       !design.pinned &&
@@ -727,7 +741,7 @@ export function workOrderSection({
       bar.append(buildOne);
     }
     releaseButton.classList.add("mfg-add");
-    bar.append(releaseButton);
+    if (mayRelease) bar.append(releaseButton);
     top.append(bar, form);
     if (active.length) top.append(orderList(active, state, open, false));
     const prev = draft.plan.previousRun || [],

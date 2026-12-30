@@ -178,6 +178,7 @@ function invitation(context, v) {
       row(apply),
     );
   }
+  if (!context.canPurchase) return sub(status);
   root.append(
     sub(status),
     row(inviting(r) && update("renew"), v.expiresAt && update("revoke")),
@@ -230,7 +231,7 @@ function compare(context) {
       ? node("strong", "Selected")
       : !b
         ? btn("Open conversation", turn)
-        : inviting(r)
+        : inviting(r) && context.canPurchase
           ? context.action("Select quote", { task: "select", offerId: b.id })
           : null;
     rows.push([
@@ -424,10 +425,13 @@ function approvals(context) {
         link("Open purchase order", poURL(order.id), true),
       ),
     );
-    if (r.stage === "ordered") pane.append(reviseOrder(context, order));
-  } else if (r.stage === "approved")
-    pane.append(title("Prepare purchase order"), createOrder(context, v, b));
-  else {
+    if (context.canPurchase && r.stage === "ordered")
+      pane.append(reviseOrder(context, order));
+  } else if (r.stage === "approved") {
+    if (context.canPurchase)
+      pane.append(title("Prepare purchase order"), createOrder(context, v, b));
+    else pane.append(sub("Approved for Purchasing."));
+  } else {
     const step = {
       selected: [
         "Request approval",
@@ -446,6 +450,14 @@ function approvals(context) {
       ],
     }[r.stage];
     if (step) {
+      if (
+        !(step[1] === "approveEngineering"
+          ? context.canReview
+          : context.canPurchase)
+      ) {
+        pane.append(sub(step[2]));
+        return pane;
+      }
       const note = input("Approval note", "", { rows: 2, maxLength: 2000 });
       pane.append(
         title("Approvals"),
@@ -521,6 +533,8 @@ function safety(context) {
 
 export function buyer(host, ctx, initial, requestedVendor) {
   const context = {
+    canPurchase: ctx.can("rfq"),
+    canReview: ctx.can("approveEngineering"),
     state: ctx.state,
     r: initial,
     team: ctx.features.team,
@@ -650,7 +664,8 @@ export function buyer(host, ctx, initial, requestedVendor) {
           node("strong", label(r)),
           sub(situation(r)),
         ),
-        !["closed", "ordered"].includes(r.stage) &&
+        context.canPurchase &&
+          !["closed", "ordered"].includes(r.stage) &&
           btn(draft ? "Edit draft" : "Revise package", edit),
       ),
       split(
@@ -699,7 +714,8 @@ export function buyer(host, ctx, initial, requestedVendor) {
         warn("The requested reply date has passed."),
       tabs(options, tab, open),
       pane,
-      draft &&
+      context.canPurchase &&
+        draft &&
         details(
           "Close draft",
           sub(
@@ -707,10 +723,12 @@ export function buyer(host, ctx, initial, requestedVendor) {
           ),
           row(context.action("Close RFQ", { task: "close" })),
         ),
-      !["ordered", "closed", "draft"].includes(r.stage) && safety(context),
+      context.canPurchase &&
+        !["ordered", "closed", "draft"].includes(r.stage) &&
+        safety(context),
     );
     host.replaceChildren(area);
   }
-  if (initial?.stage === "draft") edit();
+  if (context.canPurchase && initial?.stage === "draft") edit();
   else render();
 }

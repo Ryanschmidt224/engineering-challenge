@@ -1,3 +1,4 @@
+import { requireInventoryTarget } from "./inventory-access.js";
 import { reviewDisplacement } from "./schedule-impact.js";
 import { guardShipment } from "./rfq-revision.js";
 // Every item, purchase order and stock movement belongs to one owner.
@@ -271,7 +272,7 @@ export async function commitInventory(db, identity, body, apply) {
   let tables = await inventoryTables(db);
   const setup = [];
   if (!tables.installed) {
-    if (!identity.admin)
+    if (!identity.admin && !identity.personId)
       throw Object.assign(Error("Order unavailable."), { status: 404 });
     setup.push(...schema);
   }
@@ -343,6 +344,7 @@ export async function commitInventory(db, identity, body, apply) {
     if (retry) return retry;
     throw unavailable();
   }
+  requireInventoryTarget(identity, command, data);
   // An annotation or a correction to an open job does not create demand.
   // Do not retry pending replenishment or generate unrelated vendor drafts.
   // A tentative build can expose a shortage, but saving or cancelling the
@@ -403,7 +405,6 @@ export async function commitInventory(db, identity, body, apply) {
     // A warning leaves no receipt, reservation, or supplier proposal behind.
     const checkSchedule =
       reviewSchedule === true &&
-      identity.admin &&
       ["releaseWorkOrder", "editWorkOrder", "editCustomerOrder"].includes(
         command.action,
       ) &&

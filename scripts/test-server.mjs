@@ -37,7 +37,7 @@ async function asset(request) {
     return new Response("Not found", { status: 404 });
   }
   if (name === "/") name = "/index.html";
-  if (/^\/(?:items|inventory|project|website-settings)$/.test(name))
+  if (/^\/(?:departments|items|inventory|project|website-settings)$/.test(name))
     name += ".html";
   // Fixed test-only prefix, never included in the production asset upload.
   const proof =

@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { requestQuoteLink } from "../request-quote-link.js";
 import { routedTo } from "./departments.js";
 import { assignmentCell } from "./assignment.js";
@@ -153,6 +154,7 @@ export function operationPage({
   op,
   state,
   editable,
+  performable,
   linked,
   phase,
   shared,
@@ -359,7 +361,7 @@ export function operationPage({
           order.cancelledAt && !op.progress ? "Cancelled" : phase.label,
         ),
       );
-      if (editable && ["order", "receive"].includes(phase.action)) {
+      if (performable && ["order", "receive"].includes(phase.action)) {
         const manual = action(
           phase.action === "order" ? "Mark ordered" : "Mark received",
           () => advance(phase.action),
@@ -369,6 +371,7 @@ export function operationPage({
       }
     }
     if (
+      canInventory(state.access, "rfq") &&
       !historical &&
       !op.progress &&
       purchasing &&
@@ -406,6 +409,7 @@ export function operationPage({
     );
   }
   if (
+    canInventory(state.access, "cancelWorkOrder", { job: order }) &&
     !order.completedAt &&
     !order.cancelledAt &&
     !order.revisionHold?.blocked

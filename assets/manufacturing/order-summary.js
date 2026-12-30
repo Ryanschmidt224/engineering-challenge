@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { schedulePanel } from "./schedule-fields.js";
 import { partHref } from "../part-links.js";
 import { closed as isClosed } from "../work-order-stock.js";
@@ -57,7 +58,11 @@ export function orderSummary({
     fact("Current operation", active?.title || "—");
     const readiness = orderStatus(state, order, active);
     const team = featureVisibility().team;
-    if (active && !isClosed(order)) {
+    if (
+      active &&
+      !isClosed(order) &&
+      canInventory(state.access, "editWorkOrder", { job: order, op: active })
+    ) {
       const controls = handoff({
         job: order,
         op: active,
@@ -68,7 +73,14 @@ export function orderSummary({
       });
       fact("Status", controls.status);
       if (team) fact("Assigned to", controls.assigned);
-    } else fact("Status", readiness);
+    } else {
+      fact("Status", readiness);
+      if (active && !isClosed(order) && team)
+        fact(
+          "Assigned to",
+          active.assignee || active.department || "Unassigned",
+        );
+    }
     fact("Qty", order.quantity + " " + order.unit);
     meta.replaceChildren(
       "Revision ",
@@ -107,7 +119,9 @@ export function orderSummary({
     notes.value = order.notes || "";
     savedText.textContent = order.notes || "—";
     savedText.title = order.notes || "";
-    notes.readOnly = !!isClosed(order);
+    notes.readOnly =
+      !!isClosed(order) ||
+      !canInventory(state.access, "editWorkOrder", { job: order });
   }
   picker.onchange = () => {
     const id = picker.value;

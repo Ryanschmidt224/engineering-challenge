@@ -11,8 +11,9 @@
   "moduleReviews": {},
   "initialGzipBytes": {
     "index": 0,
+    "departments": 36000,
     "project": 62000,
-    "items": 56000,
+    "items": 56500,
     "project-signin": 13000,
     "website-settings": 48000,
     "tasks": 53000,
@@ -24,5 +25,5 @@
     "software": 15000,
     "calculators": 21000
   },
-  "projectWithEditorGzipBytes": 254000
+  "projectWithEditorGzipBytes": 258000
 }

@@ -794,8 +794,10 @@ export function initProjectWorkspace(root = document) {
             button("Back to item", () => navigate(projectId, itemId)),
           );
         main.append(views.createHistoryView(ctx(), memo));
-      } else if (itemId) await renderPart(main, itemId);
-      else location.replace("/items.html");
+      } else if (itemId) {
+        await renderPart(main, itemId);
+        views.partTabs(main);
+      } else location.replace("/items.html");
       return;
     }
     const exportLink = node("a", "Export project", "ui-button");

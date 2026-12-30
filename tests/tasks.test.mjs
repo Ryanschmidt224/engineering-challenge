@@ -63,6 +63,7 @@ async function setup(t) {
 }
 test("only the current assignee advances work, and a vendor handoff waits for receipt and completion", async (t) => {
   const { seed, get, act, admin, member, db, wes } = await setup(t);
+  wes.departments = ["Machining"];
   const step = op("Heat treat", "Wes", {
     source: "outside",
     assigneeId: wes.id,

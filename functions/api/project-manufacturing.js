@@ -1,3 +1,4 @@
+import { checkRouteChange } from "./project-access.js";
 import {
   hasOpenBuild,
   newManufacturingSetup,
@@ -133,7 +134,15 @@ function retainSettings({ plan, includesTiming }, prior) {
   };
 }
 
-export async function saveManufacturing(db, input, project, itemId, data, env) {
+export async function saveManufacturing(
+  db,
+  input,
+  project,
+  itemId,
+  data,
+  env,
+  user,
+) {
   const { item } = await itemContext(db, project.id, itemId, {
     occurrenceId: data.occurrenceId,
     requireOccurrence: true,
@@ -149,6 +158,7 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
 
   const prior = item.fields.manufacturing;
   const draft = normalizeManufacturing(retainSettings(data, prior));
+  checkRouteChange(user, prior, draft, !!item.is_assembly);
   if (draft.partNotes !== prior?.partNotes) {
     const pin = await statement(
       db,
@@ -283,8 +293,16 @@ export async function saveManufacturing(db, input, project, itemId, data, env) {
 
 // Notes opened through a project pin go to the original definition using the
 // original project's revision. Never send the pin's setup back to its source.
-export async function savePartNotes(db, input, project, itemId, { notes }) {
+export async function savePartNotes(
+  db,
+  input,
+  project,
+  itemId,
+  { notes },
+  user,
+) {
   const { item } = await itemContext(db, project.id, itemId);
+  checkRouteChange(user, null, null, !!item.is_assembly);
   const source = await statement(
     db,
     "SELECT 1 FROM engine_company_parts WHERE storage_id=? AND item_id=?",

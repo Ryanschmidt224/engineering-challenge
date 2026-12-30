@@ -101,19 +101,21 @@ export function appendSale(body, order, ctx) {
     const actions = block("sale-actions", printDocument(paper));
     if (bill.stage !== "paid") {
       paid = false;
-      actions.append(
-        action(ctx, draft ? "Mark issued" : "Mark paid", () => ({
-          action: draft ? "issueInvoice" : "payInvoice",
-          invoiceId: bill.id,
-        })),
-      );
-      panel.append(
-        note(
-          draft
-            ? "Send the printed invoice or PDF to the customer, then record it as issued."
-            : "Mark paid after you receive payment. This records the payment status only.",
-        ),
-      );
+      if (ctx.can("issueInvoice"))
+        actions.append(
+          action(ctx, draft ? "Mark issued" : "Mark paid", () => ({
+            action: draft ? "issueInvoice" : "payInvoice",
+            invoiceId: bill.id,
+          })),
+        );
+      if (ctx.can("issueInvoice"))
+        panel.append(
+          note(
+            draft
+              ? "Send the printed invoice or PDF to the customer, then record it as issued."
+              : "Mark paid after you receive payment. This records the payment status only.",
+          ),
+        );
     }
     panel.append(actions, paper);
     host.append(panel);
@@ -129,7 +131,11 @@ export function appendSale(body, order, ctx) {
   }
   const done = order.actualCostCents != null;
   const review = group(
-    done ? "Sale closed · Review margin" : "Review actual cost and close sale",
+    done
+      ? "Sale closed · Review margin"
+      : ctx.can("closeSale")
+        ? "Review actual cost and close sale"
+        : "Sale margin",
   );
   review.open = !done;
   host.append(review);
@@ -156,7 +162,7 @@ export function appendSale(body, order, ctx) {
   if (done) {
     review.append(line("Actual cost", dollars(order.actualCostCents)), summary);
     compare(order.actualCostCents);
-  } else {
+  } else if (ctx.can("closeSale")) {
     const costs = block("sale-actions");
     const actual = field(costs, "Total actual cost ($)", "", {
       type: "number",

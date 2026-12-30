@@ -176,6 +176,7 @@ export function planWork(state, job, command) {
   const plan = {
     ...fields,
     recordType: "plannedWorkOrder",
+    ...(assembly && { assemblyPlan: true }),
     number: "PLAN-" + (1001 + plans.length),
     materials: materials(state, job),
     allowReviewHolds: command.allowReviewHolds === true,

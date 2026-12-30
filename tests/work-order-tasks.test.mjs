@@ -81,6 +81,9 @@ test("My tasks follows released work orders independently and never advances a s
     personId: directory.people.find((p) => p.name === "Wes").id,
     userId: "wes-user",
   };
+  directory.people.find((p) => p.id === member.personId).departments = [
+    "Machining",
+  ];
   const occurrenceId = (await call("/state")).result.occurrences[0].id;
   const step = (title, assignee) => ({
     id: id(),

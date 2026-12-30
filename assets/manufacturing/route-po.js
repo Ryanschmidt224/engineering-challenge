@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import {
   appendSpecifications,
   verificationWarning,
@@ -578,6 +579,23 @@ export function renderRoutePO(container, context) {
       : linkedOrder(state.orders, identity);
   const source = candidate || order?.lines.find(matches);
   if (!source) return;
+  // This panel also appears inside a manufacturing editor. Permission to
+  // change operations does not grant permission to place a vendor order.
+  if (!canInventory(state.access, "saveRouteOrder")) {
+    if (!order) {
+      container.append(
+        muted("Purchasing can create a purchase order for this operation."),
+      );
+      return;
+    }
+    const panel = node("div", "", "route-po");
+    const focus = orderSheet(panel, source, order);
+    for (const line of order.lines)
+      if (line !== focus) panel.append(lineSummary(line));
+    panel.append(receiptHistory(order, focus));
+    container.append(panel);
+    return;
+  }
   const client = ctx.client;
   if (!sessions.has(client)) sessions.set(client, new Map());
   const cache = sessions.get(client);

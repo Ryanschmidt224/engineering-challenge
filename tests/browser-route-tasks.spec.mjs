@@ -31,7 +31,12 @@ test("My tasks hands work to the owner and lets an assigned buyer combine lots i
     name: "Valley Anodizing",
   });
   const wes = team.people.find((p) => p.name === "Wes");
-  const { inviteUrl } = await write("/api/team", team.revision, {
+  const granted = await write("/api/team", team.revision, {
+    action: "departments",
+    id: wes.id,
+    departments: ["Machining", "Purchasing"],
+  });
+  const { inviteUrl } = await write("/api/team", granted.revision, {
     action: "invite",
     id: wes.id,
     email: "wes@example.test",

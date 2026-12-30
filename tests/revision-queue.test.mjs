@@ -85,6 +85,16 @@ test("D1 keeps the owner queue, approval evidence and manufacturing preview in a
   );
   const first = (await queue())[0];
   assert.equal(first.ownerId, empty.personId);
+  const reviewFor = async (personId, ...departments) =>
+    (
+      await request(env, { ...owner, teamMember: true, personId, departments })(
+        path + "/releases/" + releaseId,
+      )
+    ).operations[0];
+  assert.equal((await reviewFor(first.ownerId, "Machining")).readOnly, false);
+  assert.equal((await reviewFor(first.ownerId, "Assembly")).readOnly, true);
+  assert.equal((await reviewFor(id(), "Machining")).readOnly, true);
+  assert.equal((await reviewFor(first.ownerId)).readOnly, true);
   const change = {
     releaseId,
     opId: mill.id,

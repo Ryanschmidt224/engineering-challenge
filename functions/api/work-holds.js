@@ -1,3 +1,4 @@
+import { canProduce, requireAccess } from "./inventory-access.js";
 import { productionOperation } from "./operation-instructions.js";
 import { statement, uuid } from "./project-state.js";
 import { validateRouteSources } from "./route-batches.js";
@@ -215,7 +216,7 @@ export async function decideWork(
   now,
   revisions,
 ) {
-  if (!identity.admin) fail("Only the owner may decide on production.", 403);
+  requireAccess(canProduce(identity, false) || canProduce(identity, true));
   const { workOrderId, batchId, releaseId, decision, note } = command;
   if (
     !!workOrderId === !!batchId ||

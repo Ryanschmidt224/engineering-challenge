@@ -43,6 +43,23 @@ export function setupWindow({
   const strip = node("div", "", "mfg-strip");
   const pages = node("nav", "", "mfg-pages");
   pages.setAttribute("aria-label", "Setup pages");
+  // Changing setup pages can flush edits. Arrows move focus only so that
+  // scanning a long strip never triggers saves or a supplier request.
+  pages.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const tabs = [...pages.querySelectorAll("button[aria-pressed]:enabled")];
+    const i = tabs.indexOf(event.target);
+    if (i < 0) return;
+    const next = {
+      ArrowRight: (i + 1) % tabs.length,
+      ArrowLeft: (i + tabs.length - 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    tabs[next].focus();
+  });
   strip.append(pages);
   const editor = node("div", "", "mfg-inline-editor");
   editor.id = "mfg-editor-" + crypto.randomUUID();

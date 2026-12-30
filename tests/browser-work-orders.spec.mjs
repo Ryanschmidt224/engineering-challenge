@@ -577,9 +577,8 @@ test("an archived project keeps work accessible and starts new production only t
   await f.open("WO-1001");
   await f.close();
   await page.goto("/project.html?partId=" + partId + "&from=parts");
-  await expect(f.view).toBeAttached();
-  if ((await f.view.getAttribute("open")) === null)
-    await f.view.locator(":scope > summary").click();
+  await page.getByRole("tab", { name: "Manufacturing", exact: true }).click();
+  await expect(f.view).toBeVisible();
   await f.release("WO-1002", 2);
   await button(f.dialog, "Purchase order").click();
   const po = f.dialog.locator(".route-po");

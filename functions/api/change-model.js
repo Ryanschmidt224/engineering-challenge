@@ -574,8 +574,8 @@ export function transition(scope, prior, body, who) {
     actorId,
     participantId,
     participantName: team.name(participantId),
-    recordedById: scope.personId,
-    recordedByName: team.name(scope.personId),
+    recordedById: who.recordedById ?? scope.personId,
+    recordedByName: team.name(who.recordedById ?? scope.personId),
     at,
   };
   if (action !== "checklist") delete change.checklist;

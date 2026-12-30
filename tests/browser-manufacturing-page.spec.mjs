@@ -626,6 +626,7 @@ test("Orders share directory controls and retain entered quantities without chan
   await expect(rows).toHaveCount(2);
   const row = rows.filter({ hasText: "S-15" });
   await row.locator("summary").click();
+  await row.getByRole("tab", { name: "Shipping", exact: true }).click();
   const quantity = row.getByLabel("Ship qty", { exact: true });
   await quantity.fill("1");
   await button(page, "Columns").click();

@@ -5,7 +5,8 @@ import {
   departmentKey,
   departmentName,
 } from "../../assets/manufacturing/departments.js";
-import { accountSession, accountUser } from "./accounts.js";
+import { accountSession } from "./accounts.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
 import { activate, issueInvite } from "./team-invitations.js";
 import {
   loadDirectory,
@@ -77,12 +78,26 @@ export async function handleTeam(request, env) {
   try {
     if (!env.PHOTOS || !env.admin_password)
       throw Error("Account storage unavailable");
-    const user = activation ? null : await accountUser(request, env);
-    if (!activation && user?.role !== "admin")
+    const access = activation ? null : await businessAccess(request, env);
+    if (!activation && !access)
       return json({ error: "Owner sign-in required" }, 401);
     if (request.method === "GET")
-      return json(await readDirectory(env, user.id));
+      return json(
+        access.admin
+          ? await readDirectory(env, access.ownerId)
+          : staffDirectory(access.directory),
+      );
     const body = await readBody(request);
+    if (
+      !activation &&
+      !access.admin &&
+      !(
+        body.kind === "vendors" &&
+        access.can("Purchasing") &&
+        ["add", "rename", "archive", "restore"].includes(body.action)
+      )
+    )
+      return departmentDenied();
     const features = await workspaceFeatures(env.WORKSHOP_DB);
     const vendors = !activation && body.kind === "vendors";
     if (vendors ? !features.purchasing : !features.team)
@@ -93,7 +108,7 @@ export async function handleTeam(request, env) {
           : "Team management is off in Website settings.",
       );
     if (activation) return json(await activate(env, body));
-    const current = await loadDirectory(env, user.id);
+    const current = await loadDirectory(env, access.ownerId);
     if (body.expectedRevision !== current.data.revision) throw staleDirectory();
     const linked =
       (body.kind ?? "people") === "people" &&
@@ -102,7 +117,11 @@ export async function handleTeam(request, env) {
     const result = await editDirectory(current.data, body, env, origin);
     if (linked) await savePersonEdit(env, current, prior, body);
     else await saveDirectory(env, current);
-    return json({ ...publicDirectory(current.data), ...result });
+    const directory = publicDirectory(current.data);
+    return json({
+      ...(access.admin ? directory : staffDirectory(directory)),
+      ...result,
+    });
   } catch (error) {
     if (error instanceof TeamError || [400, 409].includes(error.status))
       return json({ error: error.message }, error.status);
@@ -239,4 +258,22 @@ async function editDirectory(data, body, env, origin) {
     default:
       throw new TeamError(400, "Unknown team action.");
   }
+}
+
+// People and assignments are shared. Invitation status and sign-in addresses
+// belong to account administration, even on a vendor directory update.
+function staffDirectory(directory) {
+  return {
+    ...directory,
+    people: directory.people.map(
+      ({ id, name, aliases, archived, departments, position }) => ({
+        id,
+        name,
+        aliases,
+        archived,
+        departments,
+        position,
+      }),
+    ),
+  };
 }

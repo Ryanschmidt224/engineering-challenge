@@ -1,3 +1,5 @@
+import {projectAccess} from "./project-access.js";
+import {departmentDenied} from "./business-access.js";
 import {numberHints} from "./project-part-numbers.js";
 import {isPartsOwner} from "./part-migration.js";
 import {workOrderContext} from "./work-order-context.js";
@@ -55,13 +57,16 @@ export async function commandBody(request,max=256000,membership=false){
 }
 // A replay is resolved before domain reads (including number allocation). The
 // route and target are fingerprinted so another action cannot reuse a receipt.
-export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset){
+export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset,access){
  const url=new URL(request.url),base="/api/project-engine/projects",library=url.pathname==="/api/project-engine/library",reminder=url.pathname==="/api/project-engine/backup-reminder",settings=url.pathname==="/api/project-engine/settings",maintenance=url.pathname==="/api/project-engine/maintenance/orphans",path=library||settings||reminder||maintenance?[]:url.pathname.slice(base.length).split("/").filter(Boolean),method=request.method,db=env.WORKSHOP_DB;
  const reviews=url.pathname==="/api/project-engine/reviews";
  const changes=url.pathname==="/api/project-engine/changes";
  const company=url.pathname==="/api/project-engine/responsibilities";
  const partId=/^\/api\/project-engine\/parts\/([a-f0-9]{32})$/.exec(url.pathname)?.[1];
  if(!partId&&!reviews&&!changes&&!company&&!library&&!settings&&!reminder&&!maintenance&&(!url.pathname.startsWith(base)||url.pathname!==base&&url.pathname[base.length]!=="/"))return engineJSON({error:"Not found"},404);
+ // Send only display capabilities with the record. Writes always recheck
+ // the current directory rather than trusting this cached presentation.
+ const editing=access&&!access.admin?{editing:{personId:access.personId,engineering:access.can("Engineering"),machining:access.can("Machining"),assembly:access.can("Assembly")}}:{};
  let body;
  try{
   if(partId){
@@ -72,11 +77,11 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(changes||reviews){
    if(method!=="GET")return engineJSON({error:"Method not allowed"},405);
    await initializeProjectEngine(db,initialPreset);
-   return engineJSON(reviews?await revisionQueue(env,owner.id):await changeQueue(env,owner));
+   return engineJSON(reviews?await revisionQueue(env,owner.id,access?.personId):await changeQueue(env,owner));
   }
   if(company){
    await initializeProjectEngine(db,initialPreset);
-   return engineJSON({...await responsibilities(request,env,owner.id),accountName:owner.displayName||"",...(await isPartsOwner(db,owner.id)&&{partsOnly:true})});
+   return engineJSON({...await responsibilities(request,env,owner.id,access?.personId),accountName:owner.displayName||"",...(await isPartsOwner(db,owner.id)&&{partsOnly:true})});
   }
   const importing=method==="POST"&&path.length===2&&["import","import-copy"].includes(path[1]);
   if(library&&!["GET","POST","PATCH"].includes(method))return engineJSON({error:"Method not allowed"},405);
@@ -84,6 +89,8 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(maintenance)validateOrphanInventory(url.searchParams);
   if(settings&&method==="PATCH")body=await websiteSettingsBody(request);
   if(!settings&&!reminder&&!importing&&!["GET","PUT"].includes(method))body=await commandBody(request,256000,library&&method==="PATCH");
+  if(access&&!projectAccess(access,method,url,body))return departmentDenied();
+  if(access&&!access.admin&&body&&path[1]==="items"&&["changes","releases","approvals"].includes(path[3]))body.participantId=access.personId;
   if(path.length&&!uuid(path[0]))throw new ProjectNotFound();
   // Reading a file never creates or migrates a project. Authorize and find it in one query.
   if(method==="GET"&&path.length===3&&path[1]==="files")return await downloadFile(env,path[0],owner.id,path[2],url,ctx);
@@ -91,7 +98,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   if(library&&method==="GET"&&url.searchParams.get("numberHints")==="1")return engineJSON(await numberHints(db,owner.id));
   if(library&&method==="GET"&&url.searchParams.get("navigation")==="1")return engineJSON(await libraryNavigation(db,owner.id));
   if(library&&method==="PATCH")return engineJSON(await changeMembership(db,owner.id,body));
-  if(library)return engineJSON(method==="GET"?await libraryDirectory(db,owner.id):await createStandalone(db,owner.id,body,env));
+  if(library)return engineJSON(method==="GET"?{...await libraryDirectory(db,owner.id),...editing}:await createStandalone(db,owner.id,body,env));
   if(reminder)return engineJSON(await backupReminderResponse(db,request));
   if(settings){
    const [data,converted]=await Promise.all([websiteSettingsResponse(db,body,env,owner.id),isPartsOwner(db,owner.id)]);
@@ -110,7 +117,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
   let input;
   if(body){
    const {operationId,expectedRevision,...data}=body;
-   input={projectId,actorId:owner.id,operationId,expectedRevision,payload:{method,path:url.pathname,data}};
+   input={projectId,actorId:owner.id,operationId,expectedRevision,payload:{method,path:url.pathname,data,...(access&&!access.admin&&{userId:access.userId})}};
    if(path.length===2&&path[1]==="delete"&&method==="POST")return engineJSON(await deleteProjectStep(env,owner,input,data));
    if(await deletionJob(db,projectId))throw new ProjectNotFound("This project is being permanently deleted.");
    const replay=await replayProjectCommand(db,input);if(replay){if(path.length===4&&path[1]==="steps"&&path[3]==="delete"&&method==="POST")await finishInstructionDeletion(env,projectId,owner.id,operationId);return engineJSON(replay.result);}
@@ -132,7 +139,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    if(method==="GET"){
     if(path.length===4&&action==="changes")return engineJSON(await partChanges(env,project,id,owner));
     if(path.length===4&&action==="releases")return engineJSON(await listReleases(db,projectId,id,env,owner.id));
-    if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4],env,owner.id));
+    if(path.length===5&&action==="releases")return engineJSON(await releaseDetail(db,projectId,id,path[4],env,owner.id,owner));
     if(path.length===4&&action==="conversations")return engineJSON(await conversations(db,project,id,url.searchParams));
    }
   }
@@ -159,7 +166,7 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
     const cached=request.headers.get("x-loaded-library-revision");
     if(request.headers.get("x-loaded-project-revision")===project.revision&&(!cached||cached===await libraryRevision(db,owner.id))&& (cached||!await isPartsOwner(db,owner.id)))return engineJSON({unchanged:true});
     const [state,directory]=await Promise.all([workspaceState(db,project),libraryDirectory(db,owner.id,project.id)]);
-    return engineJSON({...state,libraryItems:directory.items,libraryLinks:directory.libraryLinks,manufacturingNotes:directory.manufacturingNotes,librarySpace:directory.librarySpace,...(directory.partsOnly&&{partsOnly:true}),libraryRevision:directory.libraryRevision});
+    return engineJSON({...state,...editing,libraryItems:directory.items,libraryLinks:directory.libraryLinks,manufacturingNotes:directory.manufacturingNotes,librarySpace:directory.librarySpace,...(directory.partsOnly&&{partsOnly:true}),libraryRevision:directory.libraryRevision});
    }
    if(area==="history"&&path.length===2)return engineJSON(await historyPage(db,projectId,url.searchParams));
    if(area==="history"&&path.length===3)return engineJSON(await eventDetail(db,projectId,id));
@@ -197,8 +204,8 @@ export async function handleProjectWorkspace(request,env,owner,ctx,initialPreset
    }
    if(path.length===1&&method==="PATCH")return engineJSON(await commands.editProject(db,input,project,body,env));
    if(area==="items"){
-    if(path.length===4&&method==="PATCH"&&action==="manufacturing-notes")return engineJSON(await savePartNotes(db,input,project,id,body));
-    if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body,env));
+    if(path.length===4&&method==="PATCH"&&action==="manufacturing-notes")return engineJSON(await savePartNotes(db,input,project,id,body,access?.user));
+    if(path.length===4&&method==="PATCH"&&action==="manufacturing")return engineJSON(await saveManufacturing(db,input,project,id,body,env,access?.user));
     if(path.length===2&&method==="POST")return engineJSON(await commands.createItem(db,input,project,body));
     if(path.length===3&&method==="PATCH")return engineJSON(await commands.editItem(db,input,project,id,body));
     if(path.length===4&&method==="POST"){

@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { featureVisibility } from "../feature-visibility.js";
 import { node } from "../workshop-ui.js";
 import { beginActivity } from "../activity-feedback.js";
@@ -122,6 +123,7 @@ export function routeWorkspace({
     return !!link && !link.received;
   };
   function startable(op) {
+    if (!canInventory(state?.access, "startBatch")) return false;
     if (!ctx.partId && client.state?.project.archived_at) return false;
     const phase = operationStatus(draft.plan.operations, op).bucket;
     return (

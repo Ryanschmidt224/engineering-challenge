@@ -1,3 +1,4 @@
+export { partTabs } from "./part-tabs.js";
 import { loadOrganization } from "./part-organization.js";
 // The directory loads these views together when opening or creating a project.
 export { developmentPages, renderDevelopment } from "./project-development.js";

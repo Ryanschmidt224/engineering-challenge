@@ -1,3 +1,4 @@
+import { businessDepartments } from "./department-access.js";
 import { featureVisibility } from "./feature-visibility.js";
 import { beginActivity } from "./activity-feedback.js";
 import { getTeam, updateTeam } from "./team-client.js";
@@ -99,7 +100,7 @@ function editField(kind, entry, save, fallback, key = "name") {
         "p",
         "Give " +
           entry.name +
-          " access to My Work. You'll share the link yourself." +
+          " access to all company records. Department assignments control editing. You'll share the link yourself." +
           (entry.access
             ? " Creating a new link immediately ends their current access and cancels any previous link."
             : ""),
@@ -131,7 +132,42 @@ function editField(kind, entry, save, fallback, key = "name") {
     content.append(
       node(
         "p",
-        "Separate names with commas. This person can see and claim unassigned work in these departments. Leave blank for personal assignments only.",
+        "Everyone can view company records. Choose the departments this person can edit. Leave blank for read-only access. Separate additional queue names with commas.",
+      ),
+    );
+    const choices = node("div", "", "ui-actions");
+    const sync = () => {
+      const names = input.value.split(",").map((v) => v.trim().toLowerCase());
+      for (const option of choices.querySelectorAll("button")) {
+        const checked = names.includes(option.textContent.toLowerCase());
+        option.setAttribute("aria-pressed", String(checked));
+        option.classList.toggle("ui-button--primary", checked);
+      }
+    };
+    for (const name of businessDepartments.filter((d) => d !== "Management")) {
+      const option = button(name, () => {
+        const names = input.value
+          .split(",")
+          .map((v) => v.trim())
+          .filter(Boolean);
+        const rest = names.filter(
+          (v) => v.toLowerCase() !== name.toLowerCase(),
+        );
+        input.value = (
+          rest.length === names.length ? [...rest, name] : rest
+        ).join(", ");
+        sync();
+      });
+      option.type = "button";
+      choices.append(option);
+    }
+    input.addEventListener("input", sync);
+    sync();
+    content.append(
+      choices,
+      node(
+        "p",
+        "Manufacturing covers machining and assembly. Choose them separately for narrower access. Management is a view available to everyone.",
       ),
     );
   } else input.value = entry?.[key] || "";

@@ -1,3 +1,4 @@
+import { canInventory } from "../inventory-access.js";
 import { node } from "../workshop-ui.js";
 import { button } from "../ui.js";
 import { quoteControl } from "../quote-control.js";
@@ -40,7 +41,8 @@ export function drawPlannedOrders(host, state, plans, save) {
       (cmd) => save(cmd, "Schedule updated."),
       coverage.get(plan.id) || [],
     );
-    if (plan.id === review) {
+    const canPlan = canInventory(state.access, "editWorkOrder", { job: plan });
+    if (canPlan && plan.id === review) {
       section.append(
         node(
           "p",
@@ -107,11 +109,9 @@ export function drawPlannedOrders(host, state, plans, save) {
       },
       { small: true },
     );
-    actions.append(
-      release,
-      quoteControl({ plan: plan.id }, "What’s holding this up?"),
-      cancel,
-    );
+    if (canPlan) actions.append(release);
+    actions.append(quoteControl({ plan: plan.id }, "What’s holding this up?"));
+    if (canPlan) actions.append(cancel);
     section.append(actions);
     panels.append(section);
   }
