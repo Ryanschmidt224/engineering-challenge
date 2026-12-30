@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import worker from "../worker.js";
 import test from "node:test";
 import {
   accountUser,
@@ -305,7 +306,7 @@ test("positions, names and departments can change without changing a person's ID
   assert.equal((await directory(env, admin)).revision, team.revision);
 });
 
-test("one-time invitations create task-only sessions and never expose secrets in reads", async () => {
+test("one-time invitations create scoped team sessions and never expose secrets in reads", async () => {
   const env = fixture(),
     admin = await owner(env);
   const { id, data, token } = await invite(env, admin, " Wes@Example.Test ");
@@ -353,6 +354,9 @@ test("one-time invitations create task-only sessions and never expose secrets in
     displayName: "Wes",
     role: "member",
     taskOnly: true,
+    teamMember: true,
+    departments: [],
+    personId: id,
   });
   assert.deepEqual(await accountUser(member.req, env), member.user);
   assert.deepEqual(await taskIdentity(member.req, env), {
@@ -362,10 +366,12 @@ test("one-time invitations create task-only sessions and never expose secrets in
     userId: member.user.id,
     directory: d,
   });
-  assert.equal((await handleTeam(member.req, env)).status, 401);
+  const visible = await ok(await handleTeam(member.req, env));
+  assert.equal(visible.people[1].name, "Wes");
+  assert.equal(visible.people[1].email, undefined);
   assert.equal(
     (await edit(env, member, d, "add", { name: "Error" })).status,
-    401,
+    403,
   );
   const renamed = await update(env, admin, d, "rename", { id, name: "Wesley" });
   assert.equal((await accountUser(member.req, env)).displayName, "Wesley");
@@ -812,4 +818,97 @@ test("Transfer and change moves collections once and permits later assignment ba
   const final = await lists();
   assert.equal(final.collections[0].ownerId, second.id);
   assert.deepEqual(await lists(), final);
+});
+
+test("team members share company records while live memberships govern each action", async (t) => {
+  const { env, admin } = await linkedFixture(t);
+  const { id, token } = await invite(env, admin);
+  await ok(await activate(env, token));
+  const employee = await session(await login(env));
+  const api = (who, path, body, originOverride) =>
+    worker.fetch(request(path, who.cookie, body, originOverride), env, {});
+  const account = async () => (await ok(await api(employee, "accounts"))).user;
+  const set = async (departments) =>
+    update(env, admin, await directory(env, admin), "departments", {
+      id,
+      departments,
+    });
+  const project = "project-engine/projects/" + crypto.randomUUID();
+  const create = await ok(
+    await api(admin, project, {
+      name: "Fixture",
+      operationId: crypto.randomUUID(),
+      expectedRevision: null,
+    }),
+  );
+  const base = {
+    expectedRevision: create.revision,
+    operationId: crypto.randomUUID(),
+    details: { name: "Nest", fields: { supply: "made" } },
+  };
+  const read = () => api(employee, project + "/state");
+  const write = (body = base) => api(employee, project + "/items", body);
+  assert.deepEqual((await account()).departments, []);
+  assert.equal((await ok(await read())).project.name, "Fixture");
+  assert.equal(
+    (await write({ ...base, departments: ["Engineering"], admin: true }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await api(employee, "project-engine/settings", { value: {} })).status,
+    403,
+  );
+  assert.equal((await api(employee, "site-data-backup")).status, 401);
+  assert.equal(
+    (
+      await api(employee, "team", {
+        action: "departments",
+        id,
+        departments: ["Engineering"],
+      })
+    ).status,
+    403,
+  );
+  const first = await set(["Machining", "Sales"]);
+  assert.deepEqual((await account()).departments, ["Machining", "Sales"]);
+  assert.equal((await write()).status, 403);
+  assert.equal(
+    (
+      await api(employee, "team", {
+        expectedRevision: first.revision,
+        kind: "vendors",
+        action: "add",
+        name: "Test supplier",
+      })
+    ).status,
+    403,
+  );
+  await set(["Engineering", "Purchasing"]);
+  assert.equal(
+    (await api(employee, project + "/items", base, "https://untrusted.test"))
+      .status,
+    403,
+  );
+  const made = await ok(await write());
+  assert.equal(
+    (await ok(await api(admin, project + "/state"))).items[0].id,
+    made.itemId,
+  );
+  const revision = (await directory(env, admin)).revision;
+  const saved = await ok(
+    await api(employee, "team", {
+      expectedRevision: revision,
+      kind: "vendors",
+      action: "add",
+      name: "Test supplier",
+    }),
+  );
+  assert.equal(saved.people.find((p) => p.id === id).email, undefined);
+  assert.equal(saved.vendors.at(-1).name, "Test supplier");
+  await set([]);
+  assert.equal((await write()).status, 403);
+  assert.equal((await ok(await read())).items.length, 1);
+  await update(env, admin, await directory(env, admin), "revoke", { id });
+  assert.equal((await read()).status, 401);
 });

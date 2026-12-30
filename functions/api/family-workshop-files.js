@@ -1,7 +1,7 @@
 import { privateJson as json } from "./http.js";
 import { photoPreview } from "./photo-preview.js";
 import { isCadFileName } from "../../assets/cad-link-model.js";
-import { isAdmin } from "./auth.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
 import { initializeWorkshop, workshopSnapshot } from "./workshop-db.js";
 import { validId } from "../../assets/family-model.js";
 import { encodeBytes, sha256 } from "./binary-data.js";
@@ -37,8 +37,10 @@ const extensions = new Set([
   "txt",
 ]);
 async function access(request, env) {
-  if (!(await isAdmin(request, env)))
-    return json({ error: "Owner sign-in required" }, 401);
+  const access = await businessAccess(request, env);
+  if (!access) return json({ error: "Team sign-in required" }, 401);
+  if (!["GET", "HEAD"].includes(request.method) && !access.can("Engineering"))
+    return departmentDenied();
   if (
     request.method !== "GET" &&
     request.headers.get("origin") !== new URL(request.url).origin

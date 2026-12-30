@@ -1,3 +1,4 @@
+import { canOperate } from "../../assets/department-access.js";
 import { requireConcreteAssembly } from "./assembly-routing.js";
 import {
   recordReview,
@@ -369,6 +370,15 @@ export async function approveOperation(
   if (!saved) throw new ProjectNotFound("Release not found.");
   if (saved.imported || saved.partId !== partId)
     throw new CommandConflict("Imported history cannot authorize production.");
+  if (owner.teamMember) {
+    const op = saved.operations.find((row) => row.id === opId);
+    if (!op || !canOperate(owner, op, !!saved.snapshot?.item?.is_assembly)) {
+      throw Object.assign(
+        Error("Review this operation in its assigned department."),
+        { status: 403 },
+      );
+    }
+  }
   return recordReview(
     db,
     input,

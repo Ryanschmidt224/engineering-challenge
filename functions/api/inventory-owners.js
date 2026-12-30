@@ -1,3 +1,4 @@
+import { canProduce, requireAccess } from "./inventory-access.js";
 // Manufacturing ownership governs future automatic releases. A released job
 // keeps the people on its own operating plan.
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
@@ -60,6 +61,7 @@ export async function assignManufacturingOwners(
   team,
   stamp,
   revisions,
+  identity,
 ) {
   const bulk = command.action === "setManufacturingOwners";
   const { personId } = command;
@@ -88,7 +90,10 @@ export async function assignManufacturingOwners(
     if (seen.has(key)) fail("Select each part only once.");
     seen.add(key);
     if (field === "partId") parts.push(id);
-    else if (!personId) fail("Choose an active manufacturing owner.");
+    else {
+      if (identity) requireAccess(canProduce(identity, false));
+      if (!personId) fail("Choose an active manufacturing owner.");
+    }
     const existing = current.get(key);
     if (bulk) {
       if (!Object.hasOwn(target, "expectedOwnerId"))
@@ -120,8 +125,9 @@ export async function assignManufacturingOwners(
   if (parts.length) {
     const { results } = await statement(
       db,
-      `SELECT p.id,p.revision
+      `SELECT p.id,p.revision,i.is_assembly
         FROM engine_company_parts c JOIN engine_projects p ON p.id=c.storage_id
+        JOIN engine_items i ON i.project_id=p.id AND i.id=c.item_id
         WHERE c.part_id IN (SELECT value FROM json_each(?))
           AND p.owner_id=? AND p.restore_job_id IS NULL
           AND NOT EXISTS(SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
@@ -133,7 +139,10 @@ export async function assignManufacturingOwners(
     ).all();
     if (results.length !== parts.length)
       fail("A selected part is unavailable. Refresh Parts and try again.", 404);
-    for (const project of results) revisions.set(project.id, project.revision);
+    for (const project of results) {
+      if (identity) requireAccess(canProduce(identity, project.is_assembly));
+      revisions.set(project.id, project.revision);
+    }
   }
   for (const { existing, field, id } of changes) {
     const row = {

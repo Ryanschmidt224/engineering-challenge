@@ -37,7 +37,7 @@ test("setups are private versioned ledger rows, never manufacturing demand or an
   const features = { inventory: true, production: true, team: true };
   assert.throws(
     () => requireInventoryAction(features, { admin: false }, save(c)),
-    /Owner/,
+    { status: 403 },
   );
   assert.throws(
     () =>

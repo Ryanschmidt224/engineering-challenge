@@ -7,7 +7,7 @@ import {
 } from "./workshop-lookup-template.js";
 // AI-assisted Workshop product lookup. This endpoint creates a draft only.
 import { reserveLookupAttempt } from "./ai-lookup-quota.js";
-import { accountUser } from "./accounts.js";
+import { businessAccess, departmentDenied } from "./business-access.js";
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
     status,
@@ -56,9 +56,9 @@ function estimateLookupUsage(payload) {
 export async function onRequest({ request, env }) {
   if (request.method !== "POST")
     return json({ error: "Method not allowed" }, 405);
-  const user = await accountUser(request, env);
-  if (user?.role !== "admin")
-    return json({ error: "Sign in to use AI part lookup" }, 401);
+  const user = await businessAccess(request, env);
+  if (!user) return json({ error: "Sign in to use AI part lookup" }, 401);
+  if (!user.can("Engineering")) return departmentDenied();
   const url = new URL(request.url);
   if (request.headers.get("origin") !== url.origin)
     return json({ error: "Invalid request origin" }, 403);
@@ -112,7 +112,7 @@ export async function onRequest({ request, env }) {
     return json({ error: "Enter a valid manufacturer part number." }, 400);
   if (!env.PHOTOS) return json({ error: "Workshop storage unavailable" }, 503);
   try {
-    await reserveLookupAttempt(env.PHOTOS, user.id);
+    await reserveLookupAttempt(env.PHOTOS, user.ownerId);
   } catch (error) {
     return json(
       { error: error.message, code: error.code || "AI_USAGE_UNAVAILABLE" },

@@ -1,3 +1,4 @@
+import { inventoryAccess } from "./inventory-access.js";
 import { verifyRfqPlacement } from "./rfq-sources.js";
 import { changeRfq, reflectPurchase, ownerRfqs } from "./rfq.js";
 import { quoteSnapshot } from "./quote.js";
@@ -74,6 +75,7 @@ function summary(state, identity, brief, directory) {
   if (brief)
     return {
       revision: state.revision,
+      access: inventoryAccess(identity),
       ...(directory && {
         manufacturingOwners: state.manufacturingOwners,
         openOrderCounts: openOrderCounts(state.workOrders),
@@ -87,9 +89,9 @@ function summary(state, identity, brief, directory) {
     };
   return {
     ...state,
-    // Draft recovery belongs to the signed-in owner, even when that account
-    // isn't assigned a person in the team directory.
-    account: identity.ownerId,
+    // Local recovery belongs to the signed-in person, even on a shared PC.
+    account: identity.userId,
+    access: inventoryAccess(identity),
     rfqs: ownerRfqs(state.rfqs),
     purchaseNeeds: purchaseNeeds(items, totals, identity.directory),
     replenishment: state.replenishment.filter((row) => row.quantity > 0),
@@ -276,11 +278,7 @@ async function change(
     body,
     async (state, command, now, revisions, features) => {
       team.features = features;
-      if (
-        identity.admin &&
-        command.action === "releaseWorkOrder" &&
-        command.sourceWorkOrderId
-      ) {
+      if (command.action === "releaseWorkOrder" && command.sourceWorkOrderId) {
         // Read inside the receipt gate: retrying a successful release still
         // works if its old archive has since become temporarily unavailable.
         const original = state.workOrders.find(
@@ -638,7 +636,7 @@ export async function handleInventory(request, env) {
     return json({ error: "Invalid request origin" }, 403);
   try {
     const identity = await taskIdentity(request, env);
-    if (!identity?.admin) return json({ error: "Owner sign-in required" }, 401);
+    if (!identity) return json({ error: "Team sign-in required" }, 401);
     if (request.method === "GET" && url.searchParams.get("view") === "example")
       return json(exampleOrder(url.searchParams.get("run")));
     const db = env.WORKSHOP_DB,
@@ -652,6 +650,8 @@ export async function handleInventory(request, env) {
     let source, result;
     const workflow =
       request.method === "GET" && params.get("view") === "workflow";
+    const dashboard =
+      request.method === "GET" && params.get("view") === "departments";
     if (request.method === "POST") {
       const raw = await request.text();
       if (raw.length > 256000)
@@ -694,7 +694,13 @@ export async function handleInventory(request, env) {
     const data = await loadInventory(
       db,
       ownerId,
-      brief ? "stock" : workflow || quoting ? "workflow" : "all",
+      brief
+        ? "stock"
+        : workflow || quoting
+          ? "workflow"
+          : dashboard
+            ? "sales"
+            : "all",
     );
     if (!brief) {
       await resolveProductionStock(
@@ -724,7 +730,7 @@ export async function handleInventory(request, env) {
       if (!closedJob(job)) continue;
       if (job.id === historyId)
         data.workOrders[index] = await loadJobHistory(env.PHOTOS, ownerId, job);
-      else if (workflow) data.workOrders[index] = jobSummary(job);
+      else if (workflow || dashboard) data.workOrders[index] = jobSummary(job);
       else textOnlyJob(job);
     }
     // The register shows vendor commitments, while task users keep the
@@ -760,7 +766,10 @@ export async function handleInventory(request, env) {
   } catch (error) {
     if (error.scheduleWarning)
       return json({ error: error.message, scheduleWarning: true }, 409);
-    if (error.historyUnavailable || [400, 404, 409, 413].includes(error.status))
+    if (
+      error.historyUnavailable ||
+      [400, 403, 404, 409, 413].includes(error.status)
+    )
       return json({ error: error.message }, error.status);
     return json(
       {

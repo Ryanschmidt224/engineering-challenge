@@ -1,3 +1,4 @@
+import { purchasing, requireTransaction } from "./inventory-access.js";
 import { checkDrawings, releaseDrawings } from "./supplier-drawings.js";
 import { cancelForRevision, verifyReplacement } from "./rfq-revision.js";
 import { lineCents } from "./inventory-model.js";
@@ -269,7 +270,7 @@ function checkMoney(quantity, unitCents, leadDays) {
 }
 async function conversation(env, identity, q, v, cmd, team, now) {
   if (!v || !q.round) reject(400, "Choose an invited vendor.");
-  const buyer = !!identity.admin;
+  const buyer = !!purchasing(identity);
   const actor = buyer ? team.actorName : v.name;
   const row = { id: crypto.randomUUID(), round: q.round, at: now, buyer };
   if (cmd.task === "offer") {
@@ -333,8 +334,9 @@ export async function changeRfq(
   revisions,
 ) {
   const { task, rfqId } = cmd;
+  if (!identity.rfqLink) requireTransaction(identity,{ action:"rfq", task });
   let q = state.rfqs.find((r) => r.id === rfqId);
-  if (!q && !rfqId && identity.admin && ["draft", "issue"].includes(task)) {
+  if (!q && !rfqId && purchasing(identity) && ["draft", "issue"].includes(task)) {
     q = {
       id: crypto.randomUUID(),
       recordType: "vendorRequest",
@@ -351,7 +353,7 @@ export async function changeRfq(
   }
   if (!q) reject(404, "Request unavailable.");
   let result = { rfqId: q.id };
-  if (!identity.admin) {
+  if (identity.rfqLink) {
     // Check again inside the same admission gate as the write, so an
     // invitation revoked after the first read cannot add a last reply.
     const v = invited(q, identity.rfqLink?.hash);
@@ -453,7 +455,7 @@ export async function changeRfq(
   }
   if (
     new TextEncoder().encode(JSON.stringify(q)).length >
-    (identity.admin ? 1300000 : 950000)
+    (identity.rfqLink ? 950000 : 1300000)
   )
     reject(
       409,

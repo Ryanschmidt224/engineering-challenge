@@ -389,6 +389,9 @@ test("task completion releases unused stock without exposing material history or
   const { db, identity, read, materials, stockId, workOrderId } = await shop(t);
   await materials("consume", 3);
   const member = { ...identity, userId: "team-account", admin: false };
+  member.directory.people.find((p) => p.id === member.personId).departments = [
+    "Machining",
+  ];
   const { tasks } = await listTasks(db, member);
   assert.doesNotMatch(
     JSON.stringify(tasks),

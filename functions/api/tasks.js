@@ -1,3 +1,4 @@
+import { canOperate, canEdit } from "../../assets/department-access.js";
 import { serialComponents } from "../../assets/serial-pairing.js";
 import { isPartsOwner } from "./part-migration-store.js";
 import { privateJson as json } from "./http.js";
@@ -338,8 +339,14 @@ export async function listTasks(db, identity, inventory) {
                     ? "Needs assignee"
                     : "Needs vendor"
                   : status.label,
-          action,
-          actionLabel: actions[action] || "",
+          action:
+            admin || canOperate(taskUser(identity), op, !!order?.assembly)
+              ? action
+              : "",
+          actionLabel:
+            admin || canOperate(taskUser(identity), op, !!order?.assembly)
+              ? actions[action] || ""
+              : "",
           blocked:
             hold && !admin
               ? "Contact the owner about the revision hold."
@@ -483,6 +490,8 @@ export async function updateTask(db, identity, body) {
     (!person || person.id !== personId || person.archived)
   )
     fail(404, "Task unavailable.");
+  if (!admin && !canOperate(taskUser(identity), op))
+    fail(403, "This task is view-only for your departments.");
   const previous = await replayProjectCommand(db, input);
   if (previous) return previous.result;
   expectedProject(project, input);
@@ -753,6 +762,12 @@ export async function handleTasks(request, env) {
       return json({ error: "Open Projects before updating tasks." }, 409);
     if (!production && body?.source !== "development-test")
       fail(409, "Production management is off in Website settings.");
+    if (
+      body?.source === "development-test" &&
+      !identity.admin &&
+      !canEdit(taskUser(identity), "Engineering")
+    )
+      fail(403, "Engineering access is required.");
     if (body?.source === "development-test")
       return json(await updateDevelopmentTask(db, identity, body));
     return json(await updateTask(db, identity, body));
@@ -766,4 +781,11 @@ export async function handleTasks(request, env) {
       503,
     );
   }
+}
+
+function taskUser(identity) {
+  const member = identity.directory.people.find(
+    (p) => p.id === identity.personId && !p.archived,
+  );
+  return { teamMember: !!member, departments: member?.departments ?? [] };
 }

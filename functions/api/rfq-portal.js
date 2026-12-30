@@ -20,7 +20,7 @@ export async function handleRfq(request, env) {
     if (request.method !== "GET")
       reject(405, "Use GET for RFQ files and operations.");
     const identity = await taskIdentity(request, env);
-    if (!identity?.admin) reject(401, "Owner sign-in required.");
+    if (!identity) reject(401, "Team sign-in required.");
     const db = env.WORKSHOP_DB;
     const features = await workspaceFeatures(db);
     if (!features.purchasing)

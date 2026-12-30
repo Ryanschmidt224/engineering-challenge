@@ -1,8 +1,8 @@
 import { releaseDrawings, checkDrawings } from "./supplier-drawings.js";
 import { privateJson } from "./http.js";
 import { workspaceFeatures } from "./workspace-features.js";
-import { accountUser } from "./accounts.js";
-import { readDirectory } from "./team-directory.js";
+import { taskIdentity } from "./team.js";
+import { purchasing, requireAccess } from "./inventory-access.js";
 import { accessHash, changeRelease, publicOrder } from "./vendor-release.js";
 import {
   invalidLink,
@@ -50,12 +50,16 @@ async function command(request) {
 async function identity(request, env, admin, url) {
   const db = env.WORKSHOP_DB;
   if (admin) {
-    const user = await accountUser(request, env);
-    if (user?.role !== "admin") reject(401, "Owner sign-in required.");
+    const user = await taskIdentity(request, env);
+    if (!user) reject(401, "Team sign-in required.");
+    if (request.method === "POST") requireAccess(purchasing(user));
     const orderId = url.searchParams.get("order");
     return async () => ({
-      ownerId: user.id,
-      ...(await ownerRecord(db, user.id, orderId)),
+      ownerId: user.ownerId,
+      actor:
+        user.directory.people.find((p) => p.id === user.personId)?.name ||
+        "Building Schmidt",
+      ...(await ownerRecord(db, user.ownerId, orderId)),
     });
   }
   const token = /^Bearer ([0-9a-f]{64})$/.exec(
@@ -96,23 +100,6 @@ async function route(request, env, admin) {
     }
     if (request.method === "POST") {
       const body = await command(request);
-      if (
-        admin &&
-        [
-          "issue",
-          "reissue",
-          "note",
-          "decide",
-          "private",
-          "voidShipment",
-        ].includes(body.action)
-      ) {
-        const directory = await readDirectory(env, ctx.ownerId);
-        ctx.actor =
-          directory.people.find(
-            (person) => person.id === directory.ownerPersonId,
-          )?.name || "Building Schmidt";
-      }
       await savePortal(env.WORKSHOP_DB, ctx, body, (state, data, now) =>
         changeRelease(env, state, data, now),
       );
