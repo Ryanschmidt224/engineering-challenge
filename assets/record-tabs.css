@@ -1,0 +1,84 @@
+.record-pages,
+[data-record-panel]:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: var(--space-3);
+}
+[data-record-panel][hidden],
+.record-picker[hidden] {
+  display: none;
+}
+.record-bar {
+  display: flex;
+  min-width: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.record-tabs {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.record-tab,
+.record-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  min-height: var(--control-height);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.record-tab:hover,
+.record-picker:hover {
+  background: var(--color-hover);
+}
+.record-tab[aria-selected="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-selected);
+}
+.record-tab:focus-visible,
+.record-picker:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.record-attention {
+  margin-left: var(--space-1);
+  color: var(--color-warning);
+}
+.record-picker {
+  position: relative;
+  border-left: 1px solid var(--color-border);
+  font-size: var(--text-title);
+}
+.record-jump {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.record-section
+  > .ui-section__header:not(:has(.ui-section__aside:not(:empty))) {
+  display: none;
+}
+.record-section > .ui-section__header::before {
+  display: none;
+}
+.customer-body {
+  grid-template-columns: minmax(0, 1fr);
+}

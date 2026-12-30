@@ -165,7 +165,7 @@ test("Switching list profiles preserves a membership edit and sidebar shortcuts 
   const profile = rail.getByRole("combobox", { name: "List profile" });
   await expect(profile).toHaveValue("owner");
   const panel = page.locator('[data-section="collections-stock"]');
-  await panel.locator(":scope > summary").click();
+  await page.getByRole("tab", { name: "Collections", exact: true }).click();
   const checkbox = panel
     .locator(".ui-actions")
     .filter({ hasText: "Machine spares" })

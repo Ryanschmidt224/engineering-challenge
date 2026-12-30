@@ -103,6 +103,7 @@ function mountSidebar(ctx, rail, main, url, loadOrganization) {
       personal,
       data,
       partsOnly,
+      readOnly:ctx.client.state?.editing?.engineering===false,
       ...visibility,
       people: websiteSettings().ownerPeople,
     };

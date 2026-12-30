@@ -120,7 +120,9 @@ test("A customer can approve some lines now, deliver a service, and approve the 
     const rows = page.locator(".customer-entry");
     await expect(rows).toHaveCount(2);
     expect((await read()).items[0].reserved).toBe(3);
+    await page.getByRole("tab", { name: "Invoices", exact: true }).click();
     await page.getByRole("link", { name: "Line 3 · Fixture design" }).click();
+    await page.getByRole("tab", { name: "Delivery", exact: true }).click();
     await expect(button(page, "Record delivery")).toBeVisible();
     await button(page, "Record delivery").click();
     const invoice = page

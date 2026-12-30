@@ -156,7 +156,8 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     head.replaceChildren();
     const summary = node("div", "", "parts-heading-row");
     summary.append(node("h2", title));
-    if (group)
+    if (group && last.readOnly) summary.append(action("Compare with BOM",()=>open("compare",{group})));
+    if (group && !last.readOnly)
       summary.append(
         button("Add parts", () => open("members", { group }), {
           small: true,
@@ -169,7 +170,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
           variant: "danger",
         }),
       );
-    if (data && view === "commonStock")
+    if (!last.readOnly && data && view === "commonStock")
       summary.append(action("Choose parts", () => open("members")));
     if (view !== "all") head.append(summary);
     if (group && last.team)

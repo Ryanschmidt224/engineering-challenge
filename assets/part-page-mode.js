@@ -18,7 +18,25 @@ export function initPartPageMode(
 ) {
   root.classList.add("project-part-page");
   if (explicit) root.dataset.pageEditScope = "explicit";
-  let editing = partEditing();
+  const state = ctx.client.state;
+  const grants = state?.editing;
+  const item = state?.items?.find((row) => row.id === ctx.itemId);
+  // Routing, assembly instructions and engineering share one record. Keep
+  // other sections readable when only one section is editable.
+  const shop = item?.is_assembly ? grants?.assembly : grants?.machining;
+  const editable = !grants || grants.engineering || shop || grants.assembly;
+  const allowed = (target) => {
+    if (!grants) return true;
+    if (target.closest('[data-section="manufacturing"]')) return shop;
+    if (
+      target.closest(
+        '[data-section="work-instructions"],[data-section="item-build-test-log"],.wi-workspace',
+      )
+    )
+      return grants.assembly;
+    return grants.engineering;
+  };
+  let editing = editable && partEditing();
   const toggle = window.BSUI.button("", () => {
     if (
       editing &&
@@ -50,13 +68,24 @@ export function initPartPageMode(
     root.classList.toggle("is-editing", editing);
     // Some values (such as operation completion) stay visible in read mode.
     for (const control of root.querySelectorAll("[data-requires-edit]"))
-      control.disabled = !editing;
-    toggle.textContent = editing ? "Done editing" : "Edit page";
+      control.disabled = !editing || !allowed(control);
+    if (grants) {
+      root.toggleAttribute("data-no-engineering", !grants.engineering);
+      root.toggleAttribute("data-no-shop", !shop);
+      root.toggleAttribute("data-no-assembly", !grants.assembly);
+    }
+    toggle.textContent = editable
+      ? editing
+        ? "Done editing"
+        : "Edit page"
+      : "View only";
     toggle.classList.toggle("ui-button--primary", editing);
     toggle.setAttribute("aria-pressed", String(editing));
     root
       .querySelectorAll(".project-photo-gallery")
-      .forEach((gallery) => gallery.bsSetPhotoEditing?.(editing));
+      .forEach((gallery) =>
+        gallery.bsSetPhotoEditing?.(editing && allowed(gallery)),
+      );
   }
   // Lazy history and instruction content inherit the same reading policy.
   for (const type of [
@@ -70,7 +99,7 @@ export function initPartPageMode(
     root.addEventListener(
       type,
       (event) => {
-        if (editing) return;
+        if (editing && allowed(event.target)) return;
         const target = event.target.closest?.(
           "button, input, select, textarea, [data-page-edit]",
         );
@@ -102,6 +131,7 @@ export function initPartPageMode(
   root.bsEditPage = () => {
     if (!editing) toggle.click();
   };
+  toggle.disabled = !editable;
   actions.append(toggle);
   root.addEventListener("part-content-change", sync);
   sync();

@@ -11,8 +11,7 @@ import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
 import { appendSale } from "./sales-invoices.js";
 import { customerCoverage, orderStockLines } from "./order-schedule.js";
-// Outbound orders are distinct from purchase orders. Only the signed-in
-// owner receives the ledger or can record a shipment.
+import { orderTabs } from "./order-tabs.js";
 import { quoteControl } from "./quote-control.js";
 import { workOrderHref } from "./part-links.js";
 import { orderDirectory } from "./order-directory.js";
@@ -473,7 +472,7 @@ function integrationPanel(order, reserved, ctx) {
       ready + " passed and ready to ship · " + pending + " ready for testing",
     ),
   );
-  if (pending > 0) {
+  if (pending > 0 && ctx.can("recordIntegration")) {
     const amount = qtyInput(form, "Test quantity", "pcs", pending);
     const traced = tracedIntegration(ctx.state, order);
     amount.value = String(traced ? 1 : pending);
@@ -634,6 +633,10 @@ function fulfillment(order, item, reserved, ctx, items) {
     },
     { variant: "quiet" },
   );
+  const mayShip = ctx.can(
+    "fulfillCustomerOrder",
+    internal ? { internal } : undefined,
+  );
   const hold = order.serviceOnly && serviceWait(ctx.state, order);
   if (hold)
     form.append(
@@ -643,6 +646,14 @@ function fulfillment(order, item, reserved, ctx, items) {
         "/inventory.html?customerOrder=" +
           encodeURIComponent(order.requiresOrderId) +
           "#customer-orders",
+      ),
+    );
+  else if (!mayShip)
+    form.append(
+      node(
+        "span",
+        internal ? "Inventory issues stock." : "Shipping records fulfillment.",
+        "muted",
       ),
     );
   else if (order.serviceOnly) {
@@ -720,7 +731,8 @@ function fulfillment(order, item, reserved, ctx, items) {
         "muted",
       ),
     );
-  form.append(cancel);
+  if (ctx.can("cancelCustomerOrder", internal ? { internal } : undefined))
+    form.append(cancel);
   const controls = [...form.children];
   return form;
 }
@@ -794,10 +806,15 @@ function orderEntry(ctx, order, allocations, items, coverage) {
       );
   }
   body.append(info);
+  const sale = order.source === "customer";
+  const progressHost = sale ? node("div", "", "record-pages") : body;
+  const shipping = sale ? node("div") : body;
+  const invoices = sale && order.quoteId ? node("div") : null;
+  const log = sale ? node("div") : body;
   if (order.configuration)
-    body.append(configurationDetails(order, allocations, items));
+    progressHost.append(configurationDetails(order, allocations, items));
   if (remaining && order.configuration?.kind === "Assembly")
-    body.append(integrationPanel(order, allocated, ctx));
+    progressHost.append(integrationPanel(order, allocated, ctx));
   for (const { job, quantity } of coverage || []) {
     const planned = job.recordType === "plannedWorkOrder";
     info.append(
@@ -838,19 +855,18 @@ function orderEntry(ctx, order, allocations, items, coverage) {
             ". Record delivery as the work is completed.",
         ),
       );
-      body.append(progress);
-    } else body.append(orderProgress(root, ctx, order, allocated));
-    // Build printable invoices only for the customer the owner actually
+      progressHost.append(progress);
+    } else progressHost.append(orderProgress(root, ctx, order, allocated));
+    // Build printable invoices only for the customer the user actually
     // opens. Large order histories should not render every document at once.
-    if (order.quoteId) {
-      const sale = node("div");
-      body.append(sale);
+    if (invoices) {
       root.addEventListener("toggle", () => {
-        if (root.open && !sale.childElementCount) appendSale(sale, order, ctx);
+        if (root.open && !invoices.childElementCount)
+          appendSale(invoices, order, ctx);
       });
     }
   }
-  if (order.source === "customer" && remaining) {
+  if (sale && remaining && ctx.can("editCustomerOrder")) {
     const editor = node("form", "", "customer-actions");
     const deadline = input(editor, "Promised date");
     deadline.type = "date";
@@ -862,10 +878,11 @@ function orderEntry(ctx, order, allocations, items, coverage) {
         dueDate: deadline.value,
       })),
     );
-    body.append(editor);
+    progressHost.append(editor);
   }
-  if (remaining) body.append(fulfillment(order, item, allocated, ctx, items));
-  else if (order.cancelled) reviewPlans(body, ctx.state, order);
+  if (remaining)
+    shipping.append(fulfillment(order, item, allocated, ctx, items));
+  else if (order.cancelled) reviewPlans(progressHost, ctx.state, order);
   const past = {
     integration: "Tested",
     deliver: "Delivered",
@@ -874,7 +891,7 @@ function orderEntry(ctx, order, allocations, items, coverage) {
     cancel: "Cancelled",
   };
   for (const event of order.history) {
-    body.append(
+    log.append(
       node(
         "div",
         [
@@ -917,6 +934,16 @@ function orderEntry(ctx, order, allocations, items, coverage) {
       ),
     );
   }
+  if (sale)
+    orderTabs(
+      root,
+      body,
+      order,
+      progressHost,
+      remaining && shipping,
+      invoices,
+      log,
+    );
   root.append(summary, body);
   root.open =
     (ctx.state.customerOrderId ||
@@ -987,10 +1014,14 @@ export async function renderCustomerOrders(host, ctx, source) {
     },
     { variant: "primary" },
   );
+  const mayAdd = ctx.can(
+    "recordCustomerOrder",
+    source === "internal" ? { internal: true } : undefined,
+  );
   function open(yes) {
-    add.hidden = yes;
+    add.hidden = yes || !mayAdd;
     editor.replaceChildren();
-    if (!yes) return;
+    if (!yes || !mayAdd) return;
     if (!items.length) {
       editor.append(
         node("p", "Add an inventory item before recording an order."),

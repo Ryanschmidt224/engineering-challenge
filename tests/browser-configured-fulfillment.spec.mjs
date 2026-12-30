@@ -80,6 +80,7 @@ test("a configured backorder shows exact picks, partial shipment and the remaini
   );
   await expect(row.locator(".sale-progress")).toContainText("Bottleneck");
   await expect(row.locator(".sale-progress")).toContainText("Buy 1");
+  await row.getByRole("tab", { name: "Shipping", exact: true }).click();
   await expect(row.getByLabel("Ship qty")).toHaveValue("2");
   await row.getByLabel("Ship qty").fill("1");
   await expect(row).toContainText("1 pcs · Default bin");

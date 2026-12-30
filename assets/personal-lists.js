@@ -35,9 +35,9 @@ async function request(profile, options) {
   if (
     !response.ok ||
     !data?.account ||
-    profile !== data.profile ||
+    (profile !== data.profile && !(data.signedInProfile && !options)) ||
     !Array.isArray(data.profiles) ||
-    !data.profiles.some((p) => p.id === profile) ||
+    !data.profiles.some((p) => p.id === data.profile) ||
     !Array.isArray(data.parts) ||
     !Array.isArray(data.collections)
   ) {

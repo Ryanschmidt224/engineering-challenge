@@ -180,7 +180,7 @@ test("a stockless plan can be numbered later, reused in a nested assembly and ad
   const testRig = await f.add("Test stand", "TS200", null, true);
   await page.goto(await f.href(testRig));
   const components = page.locator('[data-section="components"]');
-  await components.locator(":scope > summary").click();
+  await page.getByRole("tab", { name: "Components", exact: true }).click();
   await fits(page);
   await button(components, "Add component").click();
   const picker = page.getByRole("dialog", { name: "Add component" });
@@ -215,7 +215,7 @@ test("a stockless plan can be numbered later, reused in a nested assembly and ad
   await fits(page);
 });
 
-test("Collections sits above the build log and keeps memberships and common stock across screens", async ({
+test("Collections precedes the build log and keeps edits while switching tabs and screen sizes", async ({
   page,
   context,
   request,
@@ -224,35 +224,33 @@ test("Collections sits above the build log and keeps memberships and common stoc
   const f = await fixture({ context, request, baseURL });
   await page.goto(await f.href(f.actuator));
   const panel = page.locator('[data-section="collections-stock"]');
-  const header = panel.locator(":scope > summary");
-  const other = page.locator('[data-section="components"] > summary');
-  await expect(header).toHaveText("Collections");
-  await expect(
-    page.locator(
-      '[data-section="collections-stock"] + [data-section="item-build-test-log"]',
-    ),
-  ).toHaveCount(1);
-  await other.click();
-  const style = (locator) =>
-    locator.evaluate((el) => {
-      const css = getComputedStyle(el);
-      return [
-        css.backgroundColor,
-        css.paddingInlineStart,
-        css.minHeight,
-        getComputedStyle(el, "::before").width,
-        getComputedStyle(el.querySelector("h2")).fontSize,
-      ];
-    });
+  const tabs = page.getByRole("tablist", { name: "Part sections" });
+  const header = tabs.getByRole("tab", { name: "Collections", exact: true });
+  const other = tabs.getByRole("tab", { name: "Components", exact: true });
+  await expect(other).toHaveAttribute("aria-selected", "true");
+  await expect(header.locator("xpath=following-sibling::*[1]")).toHaveText(
+    "Build & test log",
+  );
   for (const width of [1360, 360]) {
     await page.setViewportSize({ width, height: 860 });
-    expect(await style(header)).toEqual(await style(other));
     await header.click();
+    await expect(header).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toHaveCount(1);
+    await expect(page.getByRole("tabpanel")).toContainText(
+      "Manage collections",
+    );
     await expect(field(panel, "Pinned")).toHaveCount(0);
     const stock = field(panel, "Common stock");
     await expect(stock).toBeVisible();
     if (width === 1360) {
       await stock.check();
+      await header.press("ArrowRight");
+      await expect(
+        tabs.getByRole("tab", { name: "Build & test log" }),
+      ).toBeFocused();
+      await expect(panel).toBeHidden();
+      await page.keyboard.press("ArrowLeft");
+      await expect(stock).toBeChecked();
       await button(panel, "Save memberships").click();
       await expect(panel.getByRole("status")).toHaveText("Memberships saved.");
     } else {
@@ -262,7 +260,7 @@ test("Collections sits above the build log and keeps memberships and common stoc
     await panel.screenshot({
       path: info.outputPath("membership-" + width + ".png"),
     });
-    await header.click();
+    await other.click();
   }
 });
 
@@ -276,7 +274,10 @@ test("both assembly views create the same steps without opening a second editor"
   await page.setViewportSize({ width: 360, height: 840 });
   await page.goto(await f.href(f.actuator));
   const instructions = page.locator('[data-section="work-instructions"]');
-  await instructions.locator(":scope > summary").click();
+  await page
+    .getByRole("combobox", { name: "All part sections" })
+    .selectOption({ label: "Assembly instructions" });
+  await expect(page).toHaveURL(/partTab=work-instructions/);
   const first = button(instructions, "Create instructions");
   const more = button(instructions, "Add step");
   const editor = page.getByRole("dialog", { name: "Add step", exact: true });

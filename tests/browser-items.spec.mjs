@@ -252,7 +252,7 @@ test("Parts opens a shared definition independently, while Where used opens each
   await checkDefinition();
   await page.reload();
   await checkDefinition();
-  await page.locator('[data-section="details"] > summary').click();
+  await page.getByRole("tab", { name: "Part details", exact: true }).click();
   await button(page, "Edit part details").click();
   const edit = page.getByRole("dialog", { name: "Edit part details" });
   await expect(edit.getByLabel("Quantity", { exact: true })).toHaveCount(0);
@@ -270,7 +270,7 @@ test("Parts opens a shared definition independently, while Where used opens each
     pinned.project.revision,
   );
 
-  await page.locator('[data-section="revisions-history"] > summary').click();
+  await page.getByRole("tab", { name: "Revisions & history" }).click();
   await page.locator('[data-section="item-history"] > summary').click();
   await button(page, "View all history").click();
   const history = page.locator(".project-history-list");
@@ -351,7 +351,7 @@ test("A saved part URL still opens its assembly after archiving the project and 
     ).toHaveCount(0);
     await expect(page).toHaveURL(direct + "&from=parts");
   }
-  await page.locator('[data-section="details"] > summary').click();
+  await page.getByRole("tab", { name: "Part details", exact: true }).click();
   await button(page, "Edit part details").click();
   const edit = page.getByRole("dialog", { name: "Edit part details" });
   await edit.getByLabel("Description", { exact: true }).fill("New seal");
@@ -411,7 +411,7 @@ test("a removed placement stays read-only while its shared original remains edit
   );
   await expect(button(page, "Edit part details")).toHaveCount(0);
   await page.goto("/project.html?partId=" + partId);
-  await page.locator('[data-section="details"] > summary').click();
+  await page.getByRole("tab", { name: "Part details", exact: true }).click();
   await button(page, "Edit part details").click();
   const edit = page.getByRole("dialog", { name: "Edit part details" });
   await edit.getByLabel("Description", { exact: true }).fill("Chamfer added");

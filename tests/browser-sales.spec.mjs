@@ -103,6 +103,7 @@ test("Quote, review, reserve, ship, invoice, then compare actual profit", async 
   await expect(row).toHaveAttribute("open", "");
   expect((await read()).items[0]).toMatchObject({ reserved: 4, onHand: 5 });
   await fits(page);
+  await row.getByRole("tab", { name: "Shipping", exact: true }).click();
   await btn(row, "Ship order").click();
   const invoice = page
     .locator(".sale-box details")

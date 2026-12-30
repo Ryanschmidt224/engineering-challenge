@@ -95,9 +95,16 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   const brief = await read("?view=stock");
   expect(brief.items[0].available).toBe(2);
   expect(JSON.stringify(brief)).not.toContain("Maple Tools");
+  await owner.getByRole("tab", { name: "Shipping", exact: true }).click();
   await owner
     .getByRole("combobox", { name: "From location" })
     .selectOption({ label: "B · 3 pcs" });
+  await expect(field(owner, "Ship qty")).toHaveValue("3");
+  await owner.getByRole("tab", { name: "Order history" }).click();
+  await expect(owner.getByRole("tabpanel")).toContainText(
+    "2027-07-15 → 2027-07-21",
+  );
+  await owner.getByRole("tab", { name: "Shipping", exact: true }).click();
   await expect(field(owner, "Ship qty")).toHaveValue("3");
   await button(owner, "Ship order").click();
   await expect(owner.locator("summary")).toContainText("Partial");
@@ -141,6 +148,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   );
   await field(page, "Search orders").fill("maple");
   await owner.locator("summary").click();
+  await owner.getByRole("tab", { name: "Shipping", exact: true }).click();
   await button(owner, "Cancel remaining quantity").click();
   await button(owner, "Confirm cancellation").click();
   await expect(owner.locator("summary")).toContainText("Cancelled");

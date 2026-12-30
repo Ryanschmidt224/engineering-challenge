@@ -53,6 +53,7 @@ function locations(row, ctx) {
 }
 
 function addButton(item, ctx) {
+  if (ctx.readOnly) return null;
   const project =
     ctx.canAdd(item) && (!catalogOnly(item) || workshopListed(item));
   const canOrganize = ctx.views.available(item);
@@ -124,7 +125,7 @@ function renderRow(row, ctx, columns) {
     if (key === "collections") {
       const text =
         row.collections === null ? "Unavailable" : row.collections || "None";
-      if (ctx.bulk.active || !ctx.views.available(item))
+      if (ctx.readOnly || ctx.bulk.active || !ctx.views.available(item))
         cell.textContent = text;
       else {
         const edit = el("button", text, "item-collections");
@@ -137,7 +138,7 @@ function renderRow(row, ctx, columns) {
         cell.append(edit);
       }
     } else if (key === "owner" || key === "mfg") {
-      if (canAssignOwner(item) && ctx.people.length) {
+      if (!ctx.readOnly && canAssignOwner(item) && ctx.people.length) {
         cell.append(ownerControl(item, ctx, key));
       } else {
         cell.textContent = row[key] || "—";

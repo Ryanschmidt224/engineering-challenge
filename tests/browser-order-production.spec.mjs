@@ -473,6 +473,7 @@ test("a customer shortage opens a live production tree and prefills a linked pla
 
   // Cancelling the sale must leave an explicit decision about the linked
   // plan. Its reservations can still be useful for a separate stock build.
+  await page.getByRole("tab", { name: "Shipping", exact: true }).click();
   await page.getByRole("button", { name: "Cancel order", exact: true }).click();
   const review = page.getByRole("link", {
     name: "Cancel or repurpose PLAN-1001",

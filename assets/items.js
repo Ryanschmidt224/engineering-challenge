@@ -78,7 +78,7 @@ if (settingsPage) {
   directory.hidden = true;
   directory.before(error);
 }
-let layout;
+let layout, readOnly=false;
 function rememberLayout() {
   layout?.remember(
     { ...view.layout(), columns: prefs.layout() },
@@ -251,7 +251,9 @@ function render(pageSize = 100) {
   bulk.update(selectable, inventory, features, organize);
   if (!inventory && (features.inventory || features.team))
     bulk.toggle.disabled = true;
-  create.disabled = bulk.active;
+  if(readOnly) bulk.toggle.hidden=true;
+  create.hidden=readOnly;
+  create.disabled = bulk.active || readOnly;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;
   const destinations = items.filter(
@@ -269,6 +271,7 @@ function render(pageSize = 100) {
     href: workspace,
     workshop,
     views,
+    readOnly,
     canAdd: (item) =>
       projects.size ||
       (item.kind === "part" &&
@@ -404,6 +407,7 @@ async function load() {
       prefs.restore(layout.initial);
       error.before(layout.notice);
     }
+    readOnly=result.editing?.engineering===false;
     features = visible;
     inventory = state?.problem ? null : state;
     if (state?.problem) {
@@ -428,6 +432,7 @@ async function load() {
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
     views.refresh({
+      readOnly,
       partsOnly: !!result.partsOnly,
       items,
       projects,
