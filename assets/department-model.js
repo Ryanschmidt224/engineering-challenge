@@ -229,7 +229,7 @@ function sales(state, user) {
   }
   return [
     tab("drafts", "Drafts", drafts, "No draft quotes."),
-    tab("quotes", "Outstanding", sent, "No quotes awaiting review."),
+    tab("quotes", "Open", sent, "No open customer quotes."),
     tab("orders", "Open orders", open, "No open customer orders."),
   ];
 }

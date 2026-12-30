@@ -1,10 +1,10 @@
 # Customer orders and vendor quotes
 
-Open **Orders → Quotes** to see customer quotes and vendor requests for quotation (RFQs). Use **Customer orders** to see customer lines above vendor purchases. The two lists have independent filters. **Purchase orders** still has the full purchasing directory. **Receiving** lists incoming deliveries.
+Open **Quotes & Orders → Quotes** to see **Quotes for customers** and **Quote requests to vendors** (RFQs). Each list has its own **Open** filter. Use **Customer orders** to see customer lines above vendor purchases. The two lists have independent filters. **Purchase orders** still has the full purchasing directory. **Receiving** lists incoming deliveries.
 
 ## Walk through a sample order
 
-Open **Orders → Customer orders → Example order**. Choose an ordinary three-piece build, an initial shipment from stock or a rejected unit followed by a replacement. Move through the order to see each reservation, issue, inspection, serial number, shipment and invoice. The example runs on a separate in-memory ledger. It never spends a real invoice number, changes inventory or sends a document.
+Open **Quotes & Orders → Customer orders → Example order**. Choose an ordinary three-piece build, an initial shipment from stock or a rejected unit followed by a replacement. Move through the order to see each reservation, issue, inspection, serial number, shipment and invoice. The example runs on a separate in-memory ledger. It never spends a real invoice number, changes inventory or sends a document.
 
 ## From a customer request to a shipment
 
@@ -22,7 +22,7 @@ A direct customer order can have an optional unit price. A blank price means unk
 
 ## From an RFQ to an approved purchase
 
-1. Choose **Request quote** in the vendor list. Identify either a finished stock item or one outside operation. A setup may be quoted before a job is released. To buy that operation, select a matching released work order for the full quantity.
+1. Choose **Request vendor pricing** in the vendor list. Identify either a finished stock item or one outside operation. A setup may be quoted before a job is released. To buy that operation, select a matching released work order for the full quantity.
 2. Select the revision, quantity, reply date, suppliers and saved files. Review the exact files before issuing private links. [Save and compare models](INVENTORY.md#save-and-compare-models) describes the file history and the optional manual PartCheck record.
 3. Copy each supplier's link into a separate message. Anyone with that link can act for that supplier until it expires or is revoked. The reply date is a target. Links expire after 30 days. Renew a lost link to replace it. The app never emails suppliers automatically.
 4. Compare prices, lead times and terms. Supplier messages stay in their individual conversations. A supplier can attach a PDF up to 128 KB to a response. Use a private note for internal discussion.

@@ -184,7 +184,7 @@ function showTab() {
   if (department === "engineering" && featureVisibility().team)
     toolbar.append(link("Engineering inbox", "/tasks.html?view=inbox"));
   if (department === "sales" && canEdit(user, "Sales"))
-    toolbar.append(link("New quote", quoteURL("new"), true));
+    toolbar.append(link("New customer quote", quoteURL("new"), true));
   if (department === "purchasing")
     toolbar.append(link("Receiving", "/inventory.html#receiving"));
   if (

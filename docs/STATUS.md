@@ -2,7 +2,7 @@
 
 December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
 
-**Navigation** groups work under three main tabs. **Quote / Order** opens Quotes, **Manufacture / Assemble** opens Work orders and **Ship / Invoice** opens Ready to ship. The second row shows pages for the selected section. Each section remembers the last page you used in that browser tab, separately for each account. Owners start on Quotes when enabled unless they chose another start page. Team members keep their department defaults.
+**Navigation** groups work under three main tabs. **Quotes & Orders** opens Quotes, **Manufacture / Assemble** opens Work orders and **Ship / Invoice** opens Ready to ship. The second row shows pages for the selected section. Each section remembers the last page you used in that browser tab, separately for each account. Owners start on Quotes when enabled unless they chose another start page. Team members keep their department defaults.
 
 **Pinned pages** sit in the top row. Use the pin beside a page heading to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
 

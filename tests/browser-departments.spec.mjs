@@ -205,7 +205,7 @@ test("an invited machinist starts on the machining queue and can browse other de
   await select.selectOption("sales");
   await expect(page.locator(".department-body")).toContainText("Drafts");
   await expect(page.locator("#identity")).toContainText("View only");
-  await expect(page.getByRole("link", { name: "New quote" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "New customer quote" })).toHaveCount(0);
   await select.selectOption("engineering");
   await expect(page.locator(".department-body")).toContainText("Assemblies");
   await page.getByRole("button", { name: "Make Engineering my home" }).click();

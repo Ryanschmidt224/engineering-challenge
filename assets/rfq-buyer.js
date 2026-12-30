@@ -718,9 +718,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
         draft &&
         details(
           "Close draft",
-          sub(
-            "Keep this draft in All requests and remove it from Outstanding.",
-          ),
+          sub("Keep this draft in All requests and remove it from Open."),
           row(context.action("Close RFQ", { task: "close" })),
         ),
       context.canPurchase &&

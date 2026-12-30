@@ -32,8 +32,8 @@ async function start({ request, context, baseURL, page }) {
     item: { sku: "P101", name: "Square", unit: "pcs", initialQuantity: 2 },
   });
   await page.goto("/inventory.html#quotes");
-  const list = page.getByRole("region", { name: "Vendor RFQs" });
-  await link(list, "Request quote").click();
+  const list = page.getByRole("region", { name: "Quote requests to vendors" });
+  await link(list, "Request vendor pricing").click();
   await field(page, "Stock item").selectOption(itemId);
   await field(page, "Quantity").fill("25");
   await field(page, "Revision").fill("A");

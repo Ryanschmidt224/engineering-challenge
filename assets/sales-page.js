@@ -1,6 +1,7 @@
 import {
   register as tradeRegister,
   tradeTabs,
+  openLabel,
   tradeTable,
   withDetail,
   findControl,
@@ -81,22 +82,20 @@ function list(host, quotes, ctx) {
   let mode = open.length ? 0 : drafts.length ? 1 : newest.length ? 2 : 0;
   const search = findControl("Search quotes");
   const tabs = tradeTabs(
-    [
-      "Outstanding (" + open.length + ")",
-      "Drafts (" + drafts.length + ")",
-      "All quotes",
-    ],
+    [openLabel(open), "Drafts (" + drafts.length + ")", "All quotes"],
     mode,
     (i) => {
       mode = i;
       draw();
     },
   );
-  const body = tradeRegister(host, "Customer quotes", [
+  const body = tradeRegister(host, "Quotes for customers", [
     tabs,
     search,
     link("Configurations", "/inventory.html?setup=all#quotes"),
-    ...(ctx.can("saveQuote") ? [link("New quote", quoteURL("new"), true)] : []),
+    ...(ctx.can("saveQuote")
+      ? [link("New customer quote", quoteURL("new"), true)]
+      : []),
   ]);
   function draw() {
     const rows = [];
@@ -160,9 +159,9 @@ function list(host, quotes, ctx) {
         rows,
         search.value
           ? "No matching quotes."
-          : mode === 1
-            ? "No drafts."
-            : "No quotes in this view.",
+          : ["No open customer quotes.", "No drafts.", "No customer quotes."][
+              mode
+            ],
         "sale-row",
       ),
     );
@@ -430,7 +429,7 @@ export function renderQuotes(parent, ctx) {
   host.append(
     block(
       "sale-line",
-      node("h2", q ? rev(q) : "New quote"),
+      node("h2", q ? rev(q) : "New customer quote"),
       node("span", q ? label(q) : "Draft", "sale-badge"),
     ),
   );

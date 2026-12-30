@@ -232,7 +232,7 @@ test("moving from the work queue to orders or shipping replaces the limited prod
       page
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", {
-          name: target === "shipping" ? "Ship / Invoice" : "Quote / Order",
+          name: target === "shipping" ? "Ship / Invoice" : "Quotes & Orders",
           exact: true,
         }),
     ).toHaveAttribute("aria-current", "page");
