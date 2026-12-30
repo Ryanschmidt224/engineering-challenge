@@ -84,7 +84,7 @@ function secondaryNavigation(page) {
     const bar = node("nav", "", "ui-section-nav");
     bar.dataset.sectionNav = key;
     bar.setAttribute("aria-label", title);
-    for (const id of ids) {
+    const links = ids.map((id) => {
       const label = {
         items: "All parts",
         knowledge: "All knowledge",
@@ -92,10 +92,10 @@ function secondaryNavigation(page) {
         "production-overview": "Overview",
         shipping: "Overview",
       }[id];
-      bar.append(pageLink(id, label));
-    }
+      return pageLink(id, label);
+    });
     bar.addEventListener("click", rememberMenu);
-    bars.push(bar);
+    bars.push({ bar, links });
     return bar;
   }
   if (page === "inventory") {
@@ -164,15 +164,21 @@ function secondaryNavigation(page) {
         collections: "items",
         "my-settings": "items",
       }[active] || active;
-    for (const bar of bars) {
+    const flags = features();
+    for (const { bar, links } of bars) {
       bar.hidden = page === "inventory" && bar.dataset.sectionNav !== group;
-      for (const link of bar.children) {
-        link.hidden = !pageVisible(
-          pageById.get(link.dataset.destination),
-          features(),
-        );
+      // Keep paused tools out of the page entirely. Retain focus when a
+      // routine route change only updates which link is current.
+      const enabled = links.filter((link) =>
+        pageVisible(pageById.get(link.dataset.destination), flags),
+      );
+      if (
+        enabled.length !== bar.childElementCount ||
+        enabled.some((link, i) => link !== bar.children[i])
+      )
+        bar.replaceChildren(...enabled);
+      for (const link of enabled)
         current(link, link.dataset.destination === parent);
-      }
     }
   };
 }

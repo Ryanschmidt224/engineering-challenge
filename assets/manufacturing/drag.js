@@ -67,6 +67,10 @@ export function operationGrip(grip, row, list, move) {
     )
       return;
     const { pointerId, clientY: startY } = start;
+    // Start scrolling while the pointer is still over a visible row, before
+    // the sticky header intercepts the drop.
+    const top = parseFloat(getComputedStyle(grip).scrollMarginTop) || 0;
+    const first = list.querySelector("[data-mfg-operation]") || list;
     grip.setPointerCapture(pointerId);
     active = true;
     const listeners = new AbortController();
@@ -95,8 +99,11 @@ export function operationGrip(grip, row, list, move) {
           const header = list.firstElementChild.getBoundingClientRect();
           if (y < header.bottom + 10) list.scrollBy(0, -7);
           else if (y > bounds.bottom - 10) list.scrollBy(0, 7);
-        } else if (y < 45 && bounds.top < 0) window.scrollBy(0, -14);
-        else if (
+        } else if (y < top + 45) {
+          // The ruler above the first operation is not a drop target.
+          const hidden = top - first.getBoundingClientRect().top;
+          if (hidden > 1) window.scrollBy(0, -Math.min(14, hidden));
+        } else if (
           y > window.innerHeight - 45 &&
           bounds.bottom > window.innerHeight
         )

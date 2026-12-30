@@ -178,7 +178,8 @@ export function setupWindow({
     if (!control) return;
     control.focus({ preventScroll: true });
     const bounds = control.getBoundingClientRect();
-    if (bounds.top < 0 || bounds.bottom > window.innerHeight * 0.72)
+    const top = parseFloat(getComputedStyle(control).scrollMarginTop) || 0;
+    if (bounds.top < top || bounds.bottom > window.innerHeight * 0.72)
       control.scrollIntoView({ block: "start" });
     const tab = pages.querySelector('[aria-pressed="true"]');
     if (tab && pages.scrollWidth > pages.clientWidth)
