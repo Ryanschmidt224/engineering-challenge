@@ -22,6 +22,25 @@ test.beforeEach(async ({ context, request, baseURL, page }) => {
   await expect(pins(page)).toHaveText(defaults);
 });
 
+test("the page heading pins and unpins Quotes across page visits", async ({
+  page,
+}) => {
+  await page.goto("/inventory.html#quotes");
+  await button(page, "Pin Quotes").click();
+  await expect(button(page, "Unpin Quotes")).toBeEnabled();
+  await expect(pins(page)).toHaveText([...defaults, "Quotes"]);
+  await page.goto("/items.html");
+  await pins(page)
+    .filter({ hasText: /^Quotes$/ })
+    .click();
+  await expect(page).toHaveURL(/\/inventory\.html#quotes$/);
+  await button(page, "Unpin Quotes").click();
+  await expect(pins(page)).toHaveText(defaults);
+  await page.reload();
+  await expect(button(page, "Pin Quotes")).toBeEnabled();
+  await expect(pins(page)).toHaveText(defaults);
+});
+
 test("pin order and start page follow the signed-in account to another browser", async ({
   page,
   browser,
@@ -36,7 +55,7 @@ test("pin order and start page follow the signed-in account to another browser",
   const picker = page.getByRole("dialog", { name: "Edit pins" });
   await button(picker, "Move Collections up").click();
   await button(picker, "Unpin My Work").click();
-  await picker.getByLabel("Start page").selectOption("quotes");
+  await picker.getByLabel("Start page").selectOption("customer-orders");
   await button(picker, "Done").click();
   const chosen = ["Parts", "Collections", "Work orders"];
   await expect(pins(page)).toHaveText(chosen);
@@ -56,14 +75,17 @@ test("pin order and start page follow the signed-in account to another browser",
     expect(login.ok()).toBeTruthy();
     const remote = await other.newPage();
     await remote.goto("/");
-    await expect(remote).toHaveURL(/\/inventory\.html#quotes$/);
-    await expect(pins(remote)).toHaveText(chosen);
-    await pins(remote)
+    await expect(remote).toHaveURL(/\/inventory\.html#customer-orders$/);
+    const editor = await edit(remote);
+    await expect(pins(editor)).toHaveText(chosen);
+    await pins(editor)
       .filter({ hasText: /^Parts$/ })
       .click();
     await expect(remote.locator(".items-heading")).toBeVisible();
-    const editor = await edit(remote);
-    await expect(editor.getByLabel("Start page")).toHaveValue("quotes");
+    await edit(remote);
+    await expect(editor.getByLabel("Start page")).toHaveValue(
+      "customer-orders",
+    );
     for (const name of chosen) await button(editor, "Remove " + name).click();
     await expect(
       editor.getByText("Choose a pin below to add your first shortcut."),
@@ -71,13 +93,13 @@ test("pin order and start page follow the signed-in account to another browser",
     await button(editor, "Done").click();
     await remote.reload();
     await expect(button(remote, "Edit pins")).toBeEnabled();
-    await expect(pins(remote)).toHaveCount(0);
     await edit(remote);
+    await expect(pins(editor)).toHaveCount(0);
     await button(editor, "Reset pins").click();
+    await expect(pins(editor)).toHaveText(defaults);
     await button(editor, "Done").click();
-    await expect(pins(remote)).toHaveText(defaults);
     await remote.locator(".ui-site-brand").click();
-    await expect(remote).toHaveURL(/\/inventory\.html#quotes$/);
+    await expect(remote).toHaveURL(/\/inventory\.html#customer-orders$/);
   } finally {
     await other.close();
   }

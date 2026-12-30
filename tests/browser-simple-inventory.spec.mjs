@@ -122,6 +122,9 @@ test("Simple Mode pauses bookmarked pages, then tracks stock separately from wor
   await expect(
     page.getByRole("heading", { name: "Supply planning" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("searchbox", { name: "Search supply" }),
+  ).toBeEditable();
   await expect(page.locator("#stock")).not.toContainText(
     /production|work order|Draft PO/i,
   );
@@ -182,6 +185,9 @@ test("Solo production keeps setup instructions and manual work available without
   await page.goto("/inventory.html?shop=plan#manufacturing");
   const main = page.getByRole("main");
   await expect(main).toContainText("Cut plate");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+    "Work orders",
+  );
   const tabs = main.getByRole("navigation", { name: "Work Orders" });
   await expect(tabs.locator('[aria-current="page"]')).toHaveText(/^Open/);
   await expect(main).not.toContainText(

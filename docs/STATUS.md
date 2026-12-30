@@ -2,9 +2,13 @@
 
 December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
 
-**Navigation** follows Quote / Order → Manufacture / Assemble → Ship / Invoice. Open a stage for current queue counts and follow any row to the original record. Internal orders, stock builds and prototypes can finish without customer shipping. Inspection lists work whose current operation or department identifies inspection or quality control. Existing inspection and stock rules still apply. Customers groups names already used on quotes and customer orders.
+**Navigation** groups work under three main tabs. **Quote / Order** opens Quotes, **Manufacture / Assemble** opens Work orders and **Ship / Invoice** opens Ready to ship. The second row shows pages for the selected section. Each section remembers the last page you used in that browser tab, separately for each account. Owners start on Quotes when enabled unless they chose another start page. Team members keep their department defaults.
 
-Use **Resources** for Parts, Collections, People, Vendors, Knowledge and other directories. Use the pin beside a page or **Edit pins** to personalize shortcuts. Use the arrows to reorder, select **Start page** to choose where the logo and sign-in take you and choose **Done** to close. Changes save to your account as you make them. **Reset pins** restores department suggestions. A disabled feature hides its pins until restored. Search pages and records with the magnifier or Ctrl/Command + K.
+**Pinned pages** sit in the top row. Use the pin beside a page heading to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
+
+Find section overviews with queue counts in **Resources** or **Edit pins**. Resources also includes Parts, Collections, People, Vendors and Knowledge. Search pages and records with the magnifier or Ctrl/Command + K.
+
+Internal orders, stock builds and prototypes can finish without customer shipping. Inspection lists work whose current operation or department identifies inspection or quality control. Existing inspection and stock rules still apply. The Customers directory groups names already used on quotes and customer orders.
 
 **[Departments](DEPARTMENTS.md)** gives each team member a preferred home. Company records are visible to all invited employees. Department memberships control editing.
 

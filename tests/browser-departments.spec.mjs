@@ -145,7 +145,7 @@ test("department homes share orders and respect the signed-in account preference
     page.getByRole("button", { name: "Make Accounting my home" }),
   ).toBeVisible();
   await page.goto("/");
-  await expect(page).toHaveURL(/\/inventory\.html#order-overview$/);
+  await expect(page).toHaveURL(/\/inventory\.html#quotes$/);
   expect(errors).toEqual([]);
 });
 

@@ -134,9 +134,9 @@ export async function landingPage(request, env, user) {
       const page = pageById.get(home);
       if (page && pageVisible(page, features, user)) return page.href;
     }
-    const orders = pageById.get("order-overview");
-    if (user.role === "admin" && pageVisible(orders, features, user))
-      return orders.href;
+    const quotes = pageById.get("quotes");
+    if (user.role === "admin" && pageVisible(quotes, features, user))
+      return quotes.href;
   } catch {
     // A preference outage must not lock people out of the workspace.
   }

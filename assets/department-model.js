@@ -26,7 +26,7 @@ export const layouts = {
   },
   machining: {
     name: "Machining",
-    title: "Work orders",
+    title: "Machining",
     link: ["All work orders", jobs],
   },
   assembly: {

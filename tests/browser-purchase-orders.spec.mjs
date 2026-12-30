@@ -33,7 +33,11 @@ async function setup({ context, request, page, baseURL }) {
   await page.goto("/inventory.html#orders");
   await expect(page).toHaveTitle("Purchase orders · Orders — Building Schmidt");
   await expect(
-    page.getByRole("heading", { name: "Orders", exact: true }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Purchase orders",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page

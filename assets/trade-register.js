@@ -17,12 +17,13 @@ export function tradeTabs(names, active, select) {
   return area;
 }
 
-export function register(host, title, controls) {
+export function register(host, title, controls, { showTitle = true } = {}) {
   const area = node("section", "", "trade-register");
   area.setAttribute("aria-label", title);
   const bar = node("div", "", "trade-bar"),
     body = node("div", "", "trade-list");
-  bar.append(node("h2", title), ...controls);
+  if (showTitle) bar.append(node("h2", title));
+  bar.append(...controls);
   area.append(bar, body);
   host.append(area);
   return body;

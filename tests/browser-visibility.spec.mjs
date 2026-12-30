@@ -91,6 +91,9 @@ test("Inventory and purchasing are independently optional and preserve an open o
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const orders = page.getByRole("navigation", { name: "Orders", exact: true });
   const link = (name) => nav.getByRole("link", { name, exact: true });
+  const inventoryLink = page
+    .getByRole("navigation", { name: "Manufacture / Assemble", exact: true })
+    .getByRole("link", { name: "Inventory", exact: true });
   const po = orders.getByRole("link", { name: "Purchase orders", exact: true });
   const main = page.getByRole("main");
   const stockURL = "/inventory.html?stock=" + item.itemId + "#stock";
@@ -131,7 +134,6 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(main).not.toContainText("On order");
   await link("Quote / Order").click();
   await expect(orders.getByRole("link")).toHaveText([
-    "Overview",
     "Quotes",
     "Customer orders",
     "Internal orders",
@@ -155,7 +157,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
       .getByRole("link", { name: "Parts" }),
   ).toBeVisible();
   await expect(link("Quote / Order")).toBeHidden();
-  await expect(link("Inventory")).toBeHidden();
+  await expect(inventoryLink).toBeHidden();
   await expect(po).toBeHidden();
   await expect(main).not.toContainText(order.number);
   await expect(main).not.toContainText("Bearing holder");
@@ -167,7 +169,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
     "Receiving",
   ]);
   await expect(button(main, "New purchase order")).toBeVisible();
-  await expect(link("Inventory")).toBeHidden();
+  await expect(inventoryLink).toBeHidden();
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto(stockURL);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
@@ -183,7 +185,9 @@ test("Inventory and purchasing are independently optional and preserve an open o
   const detail = main.getByRole("heading", { name: order.number, exact: true });
   await expect(detail).toBeVisible();
   await expect(page).toHaveTitle(/Purchase orders · Orders/);
-  await expect(main.getByRole("heading", { level: 1 })).toHaveText("Orders");
+  await expect(main.getByRole("heading", { level: 1 })).toHaveText(
+    "Purchase orders",
+  );
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto("/inventory.html#stock");
   await expect(page).toHaveURL(/inventory\.html#stock$/);
@@ -202,12 +206,17 @@ test("Inventory and purchasing are independently optional and preserve an open o
   );
   await page.goto(stockURL);
   await expect(button(main, "Edit item")).toBeVisible();
+  await expect(link("Quote / Order")).toHaveAttribute(
+    "href",
+    "/inventory.html#orders",
+  );
   await link("Quote / Order").click();
-  await po.click();
   await expect(page).toHaveURL(/inventory\.html#orders$/);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
+  await orders.getByRole("link", { name: "Receiving", exact: true }).click();
+  await expect(page).toHaveURL(/inventory\.html#receiving$/);
   await page.goBack();
-  await expect(page).toHaveURL(/inventory\.html#order-overview$/);
+  await expect(page).toHaveURL(/inventory\.html#orders$/);
   await page.goBack();
   await expect(button(main, "Edit item")).toBeVisible();
   const restored = await f.stock();

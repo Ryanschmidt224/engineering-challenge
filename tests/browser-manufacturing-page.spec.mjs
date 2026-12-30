@@ -107,7 +107,7 @@ test("Work Orders defaults to Open and keeps bookmarked views and traceability a
   await page.goto("/inventory.html#manufacturing");
   await expect(page).toHaveTitle("Work Orders — Building Schmidt");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Work Orders",
+    "Work orders",
   );
   const shop = page.locator(".shop-page");
   const tabs = shop.getByRole("navigation", { name: "Work Orders" });

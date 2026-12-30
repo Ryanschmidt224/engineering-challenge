@@ -1,7 +1,7 @@
 import { pageById, pageVisible, sections } from "./navigation-pages.js";
 import { canInventory } from "./inventory-access.js";
 import { assemblyQuoteHref } from "./part-links.js";
-import { initSiteHeader, setPartsSection } from "./site-header.js";
+import { initSiteHeader, markPageActive } from "./site-header.js";
 import {
   featureVisibility,
   previousFeatureVisibility,
@@ -21,7 +21,36 @@ import { renderOrders, renderReceiving } from "./purchase-orders.js";
 
 import { renderManufacturing } from "./manufacturing-page.js";
 
+// An open work order or a paused tool can override the queue in a bookmark.
+// Once the shop resolves the view, use that result without rereading the URL.
+function setInventoryPage(id) {
+  const entry = pageById.get(id);
+  if (entry)
+    document.querySelector(".inventory-heading h1").textContent = entry.label;
+  markPageActive(id);
+}
+
+function syncInventoryRoute(section) {
+  const query = new URLSearchParams(location.search);
+  let id = section;
+  if (id === "quotes") {
+    if (query.has("rfq")) id = "vendor-quotes";
+    else if (query.has("setup")) id = "configurations";
+  } else if (
+    id === "production-overview" &&
+    query.get("queue") === "inspection"
+  )
+    id = "inspection";
+  else if (id === "manufacturing") {
+    const shop = query.get("shop");
+    if (query.has("setup") || shop === "setup") id = "instructions";
+    else if (["plan", "done", "trace"].includes(shop)) id = shop;
+  }
+  setInventoryPage(id);
+}
+
 initSiteHeader();
+syncInventoryRoute(location.hash.slice(1) || "stock");
 
 const byId = (id) => document.getElementById(id),
   stock = byId("stock"),
@@ -200,7 +229,7 @@ function render(extra = {}) {
     state = null;
     document.title = "Features — Building Schmidt";
     document.querySelector(".inventory-heading h1").textContent = "Features";
-    setPartsSection("inventory");
+    setInventoryPage("inventory");
     stock.replaceChildren();
     orders.replaceChildren();
     stock.hidden = orders.hidden = true;
@@ -226,8 +255,9 @@ function render(extra = {}) {
     shippingView(tab) && !overview.has(tab)
       ? pageById.get(tab).label
       : orderTitle || (tab === "planning" && "Supply planning");
-  setPartsSection(tab === "example" ? "customer-orders" : tab);
-  document.querySelector(".inventory-heading h1").textContent = section;
+  syncInventoryRoute(tab === "example" ? "customer-orders" : tab);
+  if (tab === "example")
+    document.querySelector(".inventory-heading h1").textContent = orderTitle;
   document.title =
     (subtitle ? subtitle + " · " : "") + section + " — Building Schmidt";
   const buying = tab === "orders" || tab === "receiving";
@@ -253,7 +283,7 @@ function render(extra = {}) {
     can: (action, target) => canInventory(snapshot.access, action, target),
     fromQueue: extra.fromQueue,
     features,
-    setSection: setPartsSection,
+    setSection: setInventoryPage,
     notify,
     refresh,
     showError,
