@@ -37,7 +37,6 @@ import {
   validateFamilyValues,
   isWebUrl,
 } from "./family-model.js";
-import { initProjectProductCopy } from "./project-product-copy.js";
 import {
   renderWorkshopProjectUses,
   projectReturnLink,
@@ -1154,6 +1153,9 @@ async function startWorkshop() {
   }
   renderDetail();
   if (product && phone.matches) detail.scrollIntoView({ block: "start" });
+  // Only Copy to catalog links need the project import and duplicate checks.
+  if (!params.get("copyPart") || !params.get("copyEngineProject")) return;
+  const { initProjectProductCopy } = await import("./project-product-copy.js");
   await initProjectProductCopy({
     params,
     data,
