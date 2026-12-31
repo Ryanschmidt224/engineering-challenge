@@ -114,7 +114,8 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
         .getByRole("link", { name: "Ship / Invoice" }),
     ).toHaveAttribute("aria-current", "page");
   };
-  await show("Shipments");
+  await show("Shipping");
+  await area.getByRole("link", { name: /Shipped/ }).click();
   await expect(area.locator("tbody tr")).toHaveCount(2);
   await page.setViewportSize({ width: 320, height: 820 });
   await fits();
@@ -133,7 +134,8 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
   );
   await click("link", "Back to Outstanding payments");
   await expect(area).toContainText("No outstanding payments.");
-  await page.getByRole("button", { name: "Resources", exact: true }).click();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Resources" }).click();
   await page
     .getByRole("dialog", { name: "Resources" })
     .locator('a[href="/inventory.html#shipping"]')
@@ -223,7 +225,7 @@ test("moving from the work queue to orders or shipping replaces the limited prod
   });
   for (const [target, selector] of [
     ["order-overview", ".workflow-board"],
-    ["internal-orders", ".customer-toolbar"],
+    ["internal-orders", ".customer-order-editor"],
     ["orders", ".purchase-toolbar"],
     ["receiving", ".receiving-list"],
     ["shipping", ".workflow-board"],

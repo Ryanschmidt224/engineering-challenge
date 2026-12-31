@@ -46,6 +46,13 @@
 }
 .trade-tabs {
   display: flex;
+  flex-wrap: wrap;
+}
+.trade-tabs > a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  min-height: var(--control-height);
 }
 .trade-tabs > button {
   min-height: var(--control-height);
@@ -55,6 +62,7 @@
   border-top-left-radius: 0;
 }
 @media (max-width: 30rem) {
+  .trade-tabs > a,
   .trade-tabs > button {
     flex: 1;
     min-width: 0;
@@ -268,24 +276,16 @@
   font-size: 0.8125rem;
   font-weight: var(--font-semibold);
   border-radius: var(--radius-medium);
-  background: var(--color-surface-inset);
+  background: transparent;
   color: var(--color-accent);
   padding: var(--space-1) var(--space-2);
 }
 .trade-badge.is-wait {
-  background: color-mix(
-    in srgb,
-    var(--color-warning) 11%,
-    var(--color-surface)
-  );
+  background: transparent;
   color: var(--color-warning);
 }
 .trade-badge.is-good {
-  background: color-mix(
-    in srgb,
-    var(--color-success) 11%,
-    var(--color-surface)
-  );
+  background: transparent;
   color: var(--color-success);
 }
 .trade-customers .customer-toolbar {

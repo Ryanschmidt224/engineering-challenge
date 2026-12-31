@@ -583,6 +583,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
         throw Error("Refresh the register to verify the saved request.");
       onSaved?.();
       context.r = found;
+      context.state.rfqs = result.rfqs;
       if (fields.task === "issue") {
         context.secrets.clear();
         for (const v of fields.rfq.vendors) context.secrets.set(v.id, v.token);
@@ -660,6 +661,20 @@ export function buyer(host, ctx, initial, requestedVendor) {
         ];
     if (!options.includes(tab)) tab = options[0];
     const head = stack(
+      r.groupId &&
+        row(
+          node("strong", "Request lines"),
+          ...context.state.rfqs
+            .filter((x) => x.groupId === r.groupId)
+            .map((x) =>
+              x.id === r.id
+                ? node("strong", label(x))
+                : link(
+                    label(x) + " · " + part(x),
+                    "?rfq=" + encodeURIComponent(x.id) + "#quotes",
+                  ),
+            ),
+        ),
       split(
         row(
           link(requestPage.label, requestPage.href),

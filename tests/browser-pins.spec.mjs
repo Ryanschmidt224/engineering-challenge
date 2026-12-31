@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-const defaults = ["My Work", "Parts", "Work orders"];
+const defaults = ["Tasks", "Parts", "Manufacture"];
 const pins = (page) =>
   page.getByRole("navigation", { name: "Pinned pages" }).getByRole("link");
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
 const edit = async (page) => {
-  await button(page, "Edit pins").click();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Edit pins" }).click();
   return page.getByRole("dialog", { name: "Edit pins" });
 };
 
@@ -29,6 +30,9 @@ test("customer quotes and vendor requests can be pinned independently across pag
   const vendorTab = page.getByRole("tab", { name: vendor, exact: true });
   await page.goto("/inventory.html#quotes");
   await expect(vendorTab).toBeVisible();
+  await expect(button(page, "Pin Quotes")).toBeHidden();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await button(page, "Pin Quotes").click();
   await expect(button(page, "Unpin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText([...defaults, "Quotes"]);
@@ -42,6 +46,8 @@ test("customer quotes and vendor requests can be pinned independently across pag
   await expect(
     page.getByRole("searchbox", { name: "Search RFQs" }),
   ).toBeEditable();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await button(page, "Unpin " + vendor).click();
   await expect(pins(page)).toHaveText([...defaults, "Quotes"]);
   await pins(page)
@@ -51,6 +57,8 @@ test("customer quotes and vendor requests can be pinned independently across pag
   await button(page, "Unpin Quotes").click();
   await expect(pins(page)).toHaveText(defaults);
   await page.reload();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await expect(button(page, "Pin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText(defaults);
 });
@@ -63,12 +71,16 @@ test("saved vendor purchases and invoice links open the intended list even with 
   const tab = (name) => page.getByRole("tab", { name, exact: true });
   await page.goto("/inventory.html#customer-orders");
   await expect(tab(vendor)).toBeVisible();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await button(page, "Pin " + vendor).click();
   await expect(pins(page)).toHaveText([...defaults, vendor]);
   await expect(tab("Customer orders")).toHaveAttribute("aria-selected", "true");
   await page.goto("/inventory.html?queue=invoice-actions#quotes");
   await expect(tab(bills)).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("No invoices awaiting action.")).toBeVisible();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await button(page, "Pin " + bills).click();
   await expect(pins(page)).toHaveText([...defaults, vendor, bills]);
   await pins(page).filter({ hasText: vendor }).click();
@@ -133,17 +145,18 @@ test("pin order and start page follow the signed-in account to another browser",
   baseURL,
 }) => {
   test.slow();
-  await button(page, "Resources").click();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Resources" }).click();
   const resources = page.getByRole("dialog", { name: "Resources" });
   await button(resources, "Pin Collections").click();
   await expect(button(resources, "Unpin Collections")).toBeVisible();
   await button(resources, "Edit pins").click();
   const picker = page.getByRole("dialog", { name: "Edit pins" });
   await button(picker, "Move Collections up").click();
-  await button(picker, "Unpin My Work").click();
+  await button(picker, "Unpin Tasks").click();
   await picker.getByLabel("Start page").selectOption("customer-orders");
   await button(picker, "Done").click();
-  const chosen = ["Parts", "Collections", "Work orders"];
+  const chosen = ["Parts", "Collections", "Manufacture"];
   await expect(pins(page)).toHaveText(chosen);
   const other = await browser.newContext({
     baseURL,
@@ -178,7 +191,7 @@ test("pin order and start page follow the signed-in account to another browser",
     ).toBeVisible();
     await button(editor, "Done").click();
     await remote.reload();
-    await expect(button(remote, "Edit pins")).toBeEnabled();
+    await expect(button(remote, "User")).toBeEnabled();
     await edit(remote);
     await expect(pins(editor)).toHaveCount(0);
     await button(editor, "Reset pins").click();

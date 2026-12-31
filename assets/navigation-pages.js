@@ -4,6 +4,7 @@ export const sections = {
   orders: "Quotes & Orders",
   manufacturing: "Manufacture / Assemble",
   shipping: "Ship / Invoice",
+  parts: "Parts & Inventory",
   resources: "Resources",
   knowledge: "Knowledge",
   departments: "Departments",
@@ -52,7 +53,13 @@ export const pages = [
   ]),
   ...group("manufacturing", [
     ["production-overview", "Manufacture / Assemble", null, "production"],
-    ["manufacturing", "Work orders", null, "production"],
+    ["manufacturing", "Manufacture", null, "production"],
+    [
+      "assemble",
+      "Assemble",
+      "/inventory.html?line=assemble#manufacturing",
+      "production",
+    ],
     [
       "department-machining",
       "Machining",
@@ -102,6 +109,7 @@ export const pages = [
   ]),
   ...group("resources", [
     ["items", "Parts", "/items.html"],
+    ["development", "Development", "/items.html?view=development"],
     ["collections", "Collections", "/items.html?collections=manage"],
     ["assemblies", "Assemblies", "/items.html?category=assemblies"],
     ["tools", "Tools & equipment", "/items.html?category=tools"],
@@ -114,7 +122,7 @@ export const pages = [
     ],
     ["vendors", "Vendors", "/departments.html?directory=vendors", "purchasing"],
     ["people", "People", "/departments.html?directory=people", "team"],
-    ["tasks", "My Work", "/tasks.html", "tasks"],
+    ["tasks", "Tasks", "/tasks.html?view=tasks", "tasks"],
     [
       "responsibilities",
       "Responsibilities",

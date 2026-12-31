@@ -43,6 +43,11 @@ export function orderViews({ inventory }) {
 
 export function orderPath(view, person, partId) {
   const params = new URLSearchParams();
+  if (
+    typeof location !== "undefined" &&
+    new URLSearchParams(location.search).get("line") === "assemble"
+  )
+    params.set("line", "assemble");
   if (view !== "open") params.set("shop", view);
   if (person) params.set("person", person);
   if (partId && ["open", "done"].includes(view)) params.set("partId", partId);

@@ -178,12 +178,53 @@ function orderForm(ctx, items, source, drafts, onClose) {
   const detail = node("div", "", "customer-impact");
   detail.setAttribute("aria-live", "polite");
   const actions = node("div", "", "customer-actions");
+  const lines = new Set();
+  const addLine = button("+ Add line", () => {
+    const row = node("div", "", "customer-fields");
+    const item = input(row, "Stock item", [
+      ["", "Select a stock item…"],
+      ...items.map((i) => [i.id, ref(i) + " · " + i.unit]),
+    ]);
+    const qty = qtyInput(row, "Qty", "pcs");
+    qty.value = "1";
+    item.onchange = () => {
+      qty.min = qty.step = unitStep(
+        items.find((i) => i.id === item.value)?.unit || "pcs",
+      );
+    };
+    const price = unitPrice && unitPrice.cloneNode();
+    if (price) {
+      price.value = "";
+      const label = node("label", "Unit price ($)");
+      label.append(price);
+      row.append(label);
+    }
+    const line = () => ({
+      stockId: item.value,
+      quantity: qty.valueAsNumber,
+      ...(price &&
+        price.value !== "" && {
+          unitCents: Math.round(price.valueAsNumber * 100),
+        }),
+    });
+    lines.add(line);
+    row.append(
+      button("Remove line", () => {
+        lines.delete(line);
+        row.remove();
+      }),
+    );
+    controls.append(row);
+    item.focus();
+  });
+  actions.append(addLine);
   const save = action(
     form,
     "Record order",
     ctx,
     () => ({
       action: "recordCustomerOrder",
+      ...(lines.size && { extraLines: Array.from(lines, (line) => line()) }),
       source,
       name: name.value,
       reference: reference.value,
@@ -1052,6 +1093,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   const add = button(
     "New order",
     () => {
+      if (editor.childElementCount) return;
       open(true);
       editor.querySelector("input, a")?.focus();
     },
@@ -1074,7 +1116,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     }
     editor.append(
       orderForm(ctx, items, source, drafts, () => {
-        open(false);
+        showStage(0);
         add.focus();
       }),
     );
@@ -1154,7 +1196,60 @@ export async function renderCustomerOrders(host, ctx, source) {
       views,
       vendor && ctx.features.purchasing ? "vendor-orders" : "customer-orders",
     );
-  } else title.append(filter, status, add);
+  } else title.append(filter, status);
+  const stages = node("div", "", "trade-tabs");
+  const working = button("◷ In Process", () => showStage(0));
+  const complete = button("✓ Complete", () => showStage(3));
+  // Keep the internal register on the same stage across reloads without adding history entries.
+  function rememberStage(index) {
+    if (selling) return;
+    const url = new URL(location.href);
+    if (index === 3) url.searchParams.set("stage", "complete");
+    else url.searchParams.delete("stage");
+    if (url.href !== location.href)
+      history.replaceState(history.state, "", url);
+  }
+  async function showStage(index) {
+    const pending = editor.querySelector(
+      "[data-inventory-draft]",
+    )?.inventoryDraft;
+    if (pending && !(await pending.leave())) return;
+    mode = index;
+    rememberStage(index);
+    open(false);
+    editor.hidden = false;
+    ledger.hidden = title.hidden = false;
+    for (const el of [working, complete, add])
+      el.setAttribute(
+        "aria-pressed",
+        String(el === (index === 0 ? working : complete)),
+      );
+    status.value = "";
+    if (draw) render();
+  }
+  add.setAttribute("aria-label", "New order");
+  add.textContent = "+ Create New";
+  add.className = "";
+  add.onclick = () => {
+    rememberStage(0);
+    add.hidden = false;
+    ledger.hidden = title.hidden = true;
+    for (const el of [working, complete, add])
+      el.setAttribute("aria-pressed", String(el === add));
+  };
+  if (mayAdd) stages.append(add);
+  stages.append(working, complete);
+  host.prepend(stages);
+  if (editor.childElementCount) {
+    add.hidden = false;
+    add.setAttribute("aria-pressed", "true");
+    ledger.hidden = title.hidden = true;
+  } else if (!selling)
+    showStage(
+      new URLSearchParams(location.search).get("stage") === "complete" ? 3 : 0,
+    );
+  else working.setAttribute("aria-pressed", String(mode === 0));
+
   host.append(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
@@ -1204,7 +1299,9 @@ export async function renderCustomerOrders(host, ctx, source) {
     const query = filter.value.trim().toLocaleLowerCase();
     const matches = records.filter(
       ({ id, values: v }) =>
-        (mode === 2 || (mode === 0 ? openIds : ready).has(id)) &&
+        (mode === 3
+          ? !openIds.has(id)
+          : mode === 2 || (mode === 0 ? openIds : ready).has(id)) &&
         (!status.value || status.value === v.status) &&
         [v.name, v.number, v.item, v.salesNumber]
           .join(" ")

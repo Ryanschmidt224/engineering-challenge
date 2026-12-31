@@ -320,6 +320,9 @@
   border-radius: 0.35rem;
   padding: 0.32rem;
 }
+.shop-body .wo-status {
+  background: transparent;
+}
 .shop-body .wo-status[data-status="Assigned"] {
   color: var(--color-status-assigned);
   font-weight: 400;

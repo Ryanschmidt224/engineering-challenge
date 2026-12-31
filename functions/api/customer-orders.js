@@ -55,7 +55,7 @@ function active(state, id) {
   return item;
 }
 
-function create(state, command, by, now, acceptance) {
+function create(state, command, by, now, acceptance, batch) {
   const { source, stockId } = command;
   if (source !== "customer" && source !== "internal")
     fail("Choose Customer or Internal.");
@@ -94,6 +94,7 @@ function create(state, command, by, now, acceptance) {
   let sequence = 1;
   for (const row of orders) {
     if (
+      !batch?.includes(row) &&
       (!quoteId || row.quoteId !== quoteId) &&
       row.source === source &&
       key(row.name) === key(name) &&
@@ -126,10 +127,11 @@ function create(state, command, by, now, acceptance) {
   // The customer's PO is an external reference. Use a shop number for
   // our own order, shared by approved lines from the same quote and PO.
   const prior =
-    quoteId &&
-    orders.find(
-      (o) => o.quoteId === quoteId && key(o.reference) === key(reference),
-    );
+    batch?.[0] ||
+    (quoteId &&
+      orders.find(
+        (o) => o.quoteId === quoteId && key(o.reference) === key(reference),
+      ));
   const salesNumber =
     prior?.salesNumber || "SO-" + (prior?.sequence || sequence);
   const unitCents = acceptance ? line.unitCents : command.unitCents;
@@ -322,6 +324,29 @@ function orderReceipt(order) {
 export function changeCustomerOrder(state, command, team, now, acceptance) {
   const by = field(team.actorName, "operator name", 240);
   if (command.action === "recordCustomerOrder") {
+    // Only rows created in this command may share the manual reference.
+    // The inventory store commits the full set after validation and replenishment.
+    if (command.extraLines !== undefined && !acceptance) {
+      if (!Array.isArray(command.extraLines) || command.extraLines.length > 99)
+        fail("Use at most 100 order lines.");
+      const batch = [create(state, command, by, now)];
+      for (const { stockId, quantity, unitCents } of command.extraLines)
+        batch.push(
+          create(
+            state,
+            { ...command, stockId, quantity, unitCents },
+            by,
+            now,
+            null,
+            batch,
+          ),
+        );
+      return {
+        ...orderReceipt(batch[0]),
+        stockIds: batch.map((o) => o.stockId),
+        customerOrderIds: batch.map((o) => o.id),
+      };
+    }
     const order = create(state, command, by, now, acceptance);
     return orderReceipt(order);
   }

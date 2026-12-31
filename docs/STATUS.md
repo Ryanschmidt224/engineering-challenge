@@ -2,13 +2,19 @@
 
 December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R2.
 
-**Navigation** groups work under three main tabs. **Quotes & Orders** opens Quotes, **Manufacture / Assemble** opens Work orders and **Ship / Invoice** opens Ready to ship. The second row shows pages for the selected section. Each section remembers the last page you used in that browser tab, separately for each account. Owners start on Quotes when enabled unless they chose another start page. Team members keep their department defaults.
+**Navigation** has five sections. Quotes & Orders starts on Quotes. Manufacture / Assemble opens Manufacture. Ship / Invoice opens Shipping with Ready to ship selected. Parts & Inventory opens Parts. Knowledge includes Customers and Software. The browser tab remembers the last available page in each section for the current account.
 
 **Third-level tabs** separate lists on the same page. Open Quotes to switch between customer quotes and vendor requests, or Customer orders to switch between sales and purchases. Each list keeps its filters while you switch. Stock details and the order and shipping overviews also show one list at a time.
 
-**Pinned pages** sit in the top row. My Work, Parts and Work orders are the default pins for the full workspace. Department assignments can change the defaults. Remove any of these in **Edit pins** to hide that shortcut and keep the original page available. Use the pin beside a page heading or a register tab to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
+**Pinned pages** appear next to the brand. Under **User**, choose **Show pin controls** to pin pages from their tabs or headings. Use **Edit pins** to change the order, remove shortcuts, restore defaults or choose a start page. Pins are saved to the account. Paused features retain their shortcuts until enabled again.
 
-Find section overviews with queue counts in **Resources** or **Edit pins**. Resources also includes Parts, Collections, People, Vendors and Knowledge. Search pages and records with the magnifier or Ctrl/Command + K.
+**User → Tasks** selects the current operator by default. Changing the person shown leaves login and edit permissions unchanged. **User → Resources** contains section overviews and directories. Open **Settings** for workspace choices. Search pages and records with the magnifier or Ctrl/Command + K.
+
+**Parts → Development** keeps designs, fixed copies of prototype work instructions and release history in the workspace’s development_workspaces table. The full site backup includes this table. A component order appears under Manufacture and an assembly order under Assemble. Both appear in Tasks with a Prototype label. Closing a prototype records results without stock movements.
+
+**Release design** is an owner action. It assigns permanent numbers to new or changed definitions and reuses linked parts. It creates an assembly through the existing parts engine. Each step commits separately. If interrupted, retry the unchanged design so the engine can replay its prior operations. Earlier releases and prototype orders retain their original records.
+
+**Multi-line orders** share a reference. Customer sales share an order number. Each line reserves stock and can be fulfilled separately. Multi-line vendor requests save as a group of drafts. Open each line to check its revision and attachments before issuing it. An order only follows an approved supplier offer.
 
 Internal orders, stock builds and prototypes can finish without customer shipping. Inspection lists work whose current operation or department identifies inspection or quality control. Existing inspection and stock rules still apply. The Customers directory groups names already used on quotes and customer orders.
 
@@ -64,7 +70,7 @@ Item numbers and names in Parts, part numbers linked from lessons, Open part in 
 
 The editor still looks up the original project and item IDs behind the scenes. Pinned project copies keep their saved revisions and quantities. This navigation change does not migrate ownership or make the original project safe to delete.
 
-The main navigation includes Orders, Parts, Manufacture and Knowledge when production is enabled. With team features enabled, My Work opens from Work Orders or appears in the main menu when production is off. Parts includes All parts and Catalog. Qty is on hand. Where used shows build requirements. Open **Inventory** from a part for balances, stock movements and supply planning. Orders groups Customer orders, Internal orders, Purchase orders and Receiving. Knowledge includes lessons, references, calculators and Software.
+Under **Parts & Inventory**, Parts includes the part directory, assemblies, collections, catalog and development. Inventory shows both owners and includes Supply planning. The quantity on the part is on hand. Where used shows build requirements. Shipping groups Coming soon, Ready to ship and Shipped.
 
 Parts and Workshop share one **New item** form. Check **Include in Workshop** for a part or tool to select its family and enter manufacturer details and specifications. Starting from Workshop preselects the checkbox and the current family. New items get an item number immediately. Existing catalog-only products keep their manufacturer number and receive an item number on first import.
 

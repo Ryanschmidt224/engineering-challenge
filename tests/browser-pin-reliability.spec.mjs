@@ -27,6 +27,8 @@ test.beforeEach(async ({ context, request, baseURL, page }) => {
   });
   expect(seed.ok(), await seed.text()).toBeTruthy();
   await page.goto("/inventory.html#quotes");
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await expect(page.getByRole("tab", { name: vendor })).toBeVisible();
   await expect(pins(page)).toHaveText(["Knowledge"]);
 });
@@ -75,7 +77,8 @@ test("a conflicting pin refreshes the other tab's preferences before a deliberat
 }) => {
   const other = await context.newPage();
   await other.goto("/items.html");
-  await button(other, "Edit pins").click();
+  await other.locator(".ui-site-account").click();
+  await other.getByRole("menuitem", { name: "Edit pins" }).click();
   const picker = other.getByRole("dialog", { name: "Edit pins" });
   await button(picker, "Pin Collections").click();
   await expect(button(picker, "Unpin Collections")).toBeVisible();
@@ -139,6 +142,9 @@ test("a delayed pin save cannot replace the next session's shortcuts", async ({
   } finally {
     release();
   }
+  await expect(button(page, "Pin Quotes")).toBeHidden();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await expect(button(page, "Pin " + vendor)).toBeEnabled();
   await expect(button(page, "Pin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText(["Parts"]);

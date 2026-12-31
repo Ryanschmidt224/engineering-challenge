@@ -74,9 +74,9 @@ test("My collections stay in the chosen order while the full list can be searche
     "Assemblies",
     "Individual parts",
     "Common parts",
-    "Tools & equipment",
     "Categories & families",
     "My settings",
+    "Open workspaces",
   ]);
   await expect(rail.getByRole("link", { name: "My settings" })).toHaveAttribute(
     "href",

@@ -46,7 +46,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   await expect(nav).toHaveText(["Parts", "Knowledge"]);
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
-  ).toHaveCount(0);
+  ).toHaveText(["Parts & Inventory", "Knowledge"]);
   const read = async () => (await api.get(settings)).json();
   const use = async (flags) => {
     const current = await read();
@@ -68,14 +68,14 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   });
   await use({ showTeam: true });
   await page.reload();
-  await expect(nav).toHaveText(["Parts", "My Work", "Knowledge"]);
+  await expect(nav).toHaveText(["Parts", "Tasks", "Knowledge"]);
   await expect(page.locator("#person")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Engineering", exact: true }),
   ).toBeVisible();
   await use({ showProduction: true, showTeam: false });
   await page.goto("/tasks.html?view=responsibilities&person=unassigned");
-  await expect(nav).toHaveText(["My Work", "Parts", "Work orders"]);
+  await expect(nav).toHaveText(["Tasks", "Parts", "Manufacture"]);
   await expect(
     page
       .getByRole("navigation", { name: "Main navigation" })
@@ -159,7 +159,7 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   });
   expect(result.ok(), await result.text()).toBe(true);
   await page.reload();
-  await expect(nav).toHaveText(["My Work", "Parts", "Work orders"]);
+  await expect(nav).toHaveText(["Tasks", "Parts", "Manufacture"]);
   await expect(
     page
       .getByRole("navigation", { name: "Main navigation" })

@@ -1074,7 +1074,7 @@ test("Workshop stock has one directory row before and after project placement", 
     button(page.locator("#workshop-detail"), "Edit product"),
   ).toBeVisible();
 
-  const parts = page.getByRole("navigation", { name: "Parts", exact: true });
+  const parts = page.getByRole("navigation", { name: "Part tabs", exact: true });
   const all = parts.getByRole("link", { name: "All parts", exact: true });
   await all.click();
   await button(await draft(page, "Axial bearing"), "Create item").click();

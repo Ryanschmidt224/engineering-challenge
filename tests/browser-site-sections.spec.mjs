@@ -20,15 +20,12 @@ for (const width of [1440, 390, 320]) {
       const main = nav("Main navigation");
       const link = (area, name) =>
         area.getByRole("link", { name, exact: true });
-      const resources = page.getByRole("button", {
-        name: "Resources",
-        exact: true,
-      });
       const orderLabel = "Quotes & Orders",
         makeLabel = "Manufacture / Assemble",
         shipLabel = "Ship / Invoice";
       async function openResources() {
-        await resources.click();
+        await page.locator(".ui-site-account").click();
+        await page.getByRole("menuitem", { name: "Resources" }).click();
         return page.getByRole("dialog", { name: "Resources" });
       }
       async function overview(hash, label) {
@@ -41,9 +38,8 @@ for (const width of [1440, 390, 320]) {
       async function openPinnedParts() {
         let scope = page;
         if (width <= 750) {
-          await page
-            .getByRole("button", { name: "Edit pins", exact: true })
-            .click();
+          await page.locator(".ui-site-account").click();
+          await page.getByRole("menuitem", { name: "Edit pins" }).click();
           scope = page.getByRole("dialog", { name: "Edit pins", exact: true });
         }
         await link(
@@ -56,16 +52,14 @@ for (const width of [1440, 390, 320]) {
           orderLabel,
           makeLabel,
           shipLabel,
+          "Parts & Inventory",
+          "Knowledge",
         ]);
-        if (["Parts", "Knowledge"].includes(pageName)) {
-          await expect(resources).toHaveAttribute("aria-current", "page");
-          await expect(main.locator('[aria-current="page"]')).toHaveCount(0);
-        } else {
-          await expect(main.locator('[aria-current="page"]')).toHaveText(
-            { Orders: orderLabel, Manufacture: makeLabel }[pageName] ||
-              pageName,
-          );
-        }
+        if (pageName === "Parts") subnav = "Part tabs";
+        await expect(main.locator('[aria-current="page"]')).toHaveText(
+          { Orders: orderLabel, Parts: "Parts & Inventory" }[pageName] ||
+            pageName,
+        );
         if (section) {
           await expect(nav(subnav).locator('[aria-current="page"]')).toHaveText(
             section,
@@ -95,10 +89,13 @@ for (const width of [1440, 390, 320]) {
           "/inventory.html#" + target,
         );
       }
-      const parts = nav("Parts");
+      const parts = nav("Part tabs");
       await expect(parts.getByRole("link")).toHaveText([
         "All parts",
+        "Assemblies",
+        "Collections",
         "Catalog",
+        "Development",
       ]);
       await link(parts, "Catalog").click();
       await check("Parts", "Catalog");
@@ -210,7 +207,9 @@ for (const width of [1440, 390, 320]) {
         await link(orders, title).click();
         await expect(page).toHaveURL("/inventory.html" + target);
         await check("Orders", title);
-        await expect(heading).toHaveText(title);
+        await expect(heading).toHaveText(
+          title === "Shipping" ? "Ready to ship" : title,
+        );
       }
       await expect(page.locator("#orders")).toBeVisible();
       await overview("order-overview", orderLabel);
@@ -222,7 +221,7 @@ for (const width of [1440, 390, 320]) {
       await page
         .getByRole("link", { name: "Open inventory", exact: true })
         .click();
-      await check(makeLabel, "Inventory");
+      await check("Parts & Inventory", "Inventory");
       await expect(page.locator("#stock")).toBeVisible();
       await page.goBack();
       await check("Orders", "Customer orders");
@@ -232,64 +231,37 @@ for (const width of [1440, 390, 320]) {
       await page.goBack();
       await check("Orders", "Purchase orders");
       await link(main, makeLabel).click();
-      await check(makeLabel, "Inventory");
+      await check(makeLabel, "Manufacture");
       await expect(nav(makeLabel).getByRole("link")).toHaveText([
-        "Work orders",
-        "Machining",
-        "Assembly",
-        "Inspection",
-        "Inventory",
-        "Supply planning",
-        "Instructions",
+        "Manufacture",
+        "Assemble",
       ]);
       await page.goto("/inventory.html#planning");
-      await check(makeLabel, "Supply planning");
+      await check("Parts & Inventory", "Supply planning", "Inventory views");
       await page.goBack();
-      await check(makeLabel, "Inventory");
+      await check(makeLabel, "Manufacture");
+      await link(nav(makeLabel), "Assemble").click();
+      await check(makeLabel, "Assemble");
       await openPinnedParts();
       await check("Parts", "All parts");
-      await expect(link(main, makeLabel)).toHaveAttribute(
-        "href",
-        "/inventory.html#stock",
-      );
       await link(main, makeLabel).click();
-      await check(makeLabel, "Inventory");
-      for (const department of ["Machining", "Assembly"]) {
-        await link(nav(makeLabel), department).click();
-        await expect(page).toHaveURL(
-          "/departments.html?department=" + department.toLowerCase(),
-        );
-        await check(makeLabel, department);
-        await expect(heading).toHaveText(department);
-      }
-      await link(main, orderLabel).click();
-      await check("Orders", "Purchase orders");
-      await link(main, makeLabel).click();
-      await check(makeLabel, "Assembly");
-      await link(nav(makeLabel), "Work orders").click();
+      await check(makeLabel, "Assemble");
+      await link(nav(makeLabel), "Manufacture").click();
       await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
       await expect(
         nav("Work Orders").locator('[aria-current="page"]'),
-      ).toHaveText(/^Open/);
-      await link(nav("Work Orders"), "Engineering").click();
-      await check("Manufacture", "Engineering", "Work Orders");
-      await check(makeLabel, "Work orders");
-      await link(nav("Work Orders"), "Open").click();
-      await check(makeLabel, "Work orders");
+      ).toHaveText(/In progress/);
       await overview("production-overview", makeLabel);
       await link(main, shipLabel).click();
-      await check(shipLabel, "Ready to ship");
-      const shippingTabs = [
-        "Ready to ship",
-        "Shipments",
-        "Invoices",
-        "Outstanding payments",
-      ];
+      await check(shipLabel, "Shipping");
+      const shippingTabs = ["Shipping", "Invoices", "Outstanding payments"];
       await expect(nav(shipLabel).getByRole("link")).toHaveText(shippingTabs);
       for (const title of shippingTabs) {
         await link(nav(shipLabel), title).click();
         await check(shipLabel, title);
-        await expect(heading).toHaveText(title);
+        await expect(heading).toHaveText(
+          title === "Shipping" ? "Ready to ship" : title,
+        );
       }
       await overview("shipping", shipLabel);
       await expect(link(main, shipLabel)).toHaveAttribute(
@@ -390,7 +362,11 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     "/project.html",
   ]) {
     await page.goto(path);
-    await expect(main.getByRole("link")).toHaveText(["Quotes & Orders"]);
+    await expect(main.getByRole("link")).toHaveText([
+      "Quotes & Orders",
+      "Parts & Inventory",
+      "Knowledge",
+    ]);
     await expect(
       main.getByRole("link", { name: "Quotes & Orders", exact: true }),
     ).toHaveAttribute("href", "/inventory.html#orders");
@@ -403,12 +379,15 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     }
     if (path === "/items.html") {
       const parts = page.getByRole("navigation", {
-        name: "Parts",
+        name: "Part tabs",
         exact: true,
       });
       await expect(parts.getByRole("link")).toHaveText([
         "All parts",
+        "Assemblies",
+        "Collections",
         "Catalog",
+        "Development",
       ]);
     }
   }

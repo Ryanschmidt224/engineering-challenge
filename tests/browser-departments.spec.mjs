@@ -17,7 +17,8 @@ test("department homes share orders and respect the signed-in account preference
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/items.html");
-  await page.getByRole("link", { name: "Departments", exact: true }).click();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Departments" }).click();
   const select = page.getByLabel("Department", { exact: true });
   const desk = page.locator(".department-body");
   await expect(select).toHaveValue("management");
@@ -205,7 +206,9 @@ test("an invited machinist starts on the machining queue and can browse other de
   await select.selectOption("sales");
   await expect(page.locator(".department-body")).toContainText("Drafts");
   await expect(page.locator("#identity")).toContainText("View only");
-  await expect(page.getByRole("link", { name: "New customer quote" })).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "New customer quote" }),
+  ).toHaveCount(0);
   await select.selectOption("engineering");
   await expect(page.locator(".department-body")).toContainText("Assemblies");
   await page.getByRole("button", { name: "Make Engineering my home" }).click();
@@ -227,7 +230,7 @@ test("an invited machinist starts on the machining queue and can browse other de
     await page.goto("/tasks.html?view=" + view);
     await expect(person).toHaveValue(id);
     await expect(
-      page.getByRole("link", { name: "Departments", exact: true }),
+      page.getByRole("button", { name: "User", exact: true }),
     ).toBeVisible();
   }
   await person.selectOption("all");

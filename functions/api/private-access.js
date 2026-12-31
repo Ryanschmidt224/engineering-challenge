@@ -4,6 +4,7 @@ import { businessAccess } from "./business-access.js";
 // Only these routes have a second, action-specific team authorization check.
 // Maintenance, raw backups and every new endpoint default to owner only.
 const shared = new Set([
+  "/api/development",
   "/api/team",
   "/api/inventory",
   "/api/vendor-orders",

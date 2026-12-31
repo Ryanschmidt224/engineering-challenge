@@ -92,7 +92,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   const orders = page.getByRole("navigation", { name: "Orders", exact: true });
   const link = (name) => nav.getByRole("link", { name, exact: true });
   const inventoryLink = page
-    .getByRole("navigation", { name: "Manufacture / Assemble", exact: true })
+    .getByRole("navigation", { name: "Parts & Inventory", exact: true })
     .getByRole("link", { name: "Inventory", exact: true });
   const po = orders.getByRole("link", { name: "Purchase orders", exact: true });
   const main = page.getByRole("main");
@@ -102,7 +102,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(f.inventory).toBeChecked();
   await expect(f.purchasing).toBeChecked();
   await page.goto("/inventory.html#stock");
-  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+  await expect(link("Parts & Inventory")).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -125,7 +125,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   );
   await page.goto(orderURL);
   await expect(button(main, "Adjust stock")).toBeVisible();
-  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+  await expect(link("Parts & Inventory")).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -212,7 +212,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto("/inventory.html#stock");
   await expect(page).toHaveURL(/inventory\.html#stock$/);
-  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+  await expect(link("Parts & Inventory")).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -221,7 +221,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(detail).toBeVisible();
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goForward();
-  await expect(link("Manufacture / Assemble")).toHaveAttribute(
+  await expect(link("Parts & Inventory")).toHaveAttribute(
     "aria-current",
     "page",
   );

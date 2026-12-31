@@ -545,7 +545,9 @@ function edit(state, order, op, command, team) {
       op !== current(order) ||
       op.reviewHold ||
       order.reviewHold ||
-      !["Assigned", "Acknowledged", "In progress"].includes(command.workStatus)
+      !["Assigned", "Acknowledged", "In progress", "On hold"].includes(
+        command.workStatus,
+      )
     )
       fail("Choose a valid status for the current active operation.");
     op.workStatus = command.workStatus;
