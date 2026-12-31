@@ -103,7 +103,9 @@ test("An item can start outside any project and show its exact project placement
     page.getByRole("heading", { name: "Parts", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "All parts", exact: true }),
+    page
+      .getByRole("navigation", { name: "Parts & Inventory", exact: true })
+      .getByRole("link", { name: "Parts", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("link", { name: "New Workshop product" }),
@@ -597,7 +599,7 @@ test("The row Add to menu supports keyboard choice and cancellation before listi
   await expect(menu).toBeHidden();
   await expect(add).toBeFocused();
   await add.click();
-  await page.getByRole("heading", { name: "Parts", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search items" }).click();
   await expect(menu).toBeHidden();
 
   const listing = page.getByRole("dialog", { name: "Catalog listing" });
@@ -1858,6 +1860,45 @@ test("Parts saves column visibility and sizes, supports mouse, keyboard and fit,
   );
 });
 
+test("More keeps a selected part list accessible on a narrow phone", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const { project, add } = await fixture({ request, context, baseURL });
+  const id = await project("Inspection");
+  await add(id, "/items", { details: { name: "Slide" } });
+  await add(id, "/items", { details: { name: "Gauge", is_tool: true } });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/items.html");
+  const views = page.getByRole("navigation", { name: "Part views" });
+  const more = button(views, "More");
+  const individual = button(views, "Individual parts");
+  const development = views.getByRole("link", { name: "Development" });
+  const rows = page.locator("#items-list [data-catalog-id]");
+  await expect(rows).toHaveCount(2);
+  await expect(individual).toBeHidden();
+  await more.click();
+  await expect(development).toBeVisible();
+  await individual.click();
+  await expect(development).toBeHidden();
+  await expect(individual).toBeVisible();
+  await expect(individual).toHaveAttribute("aria-current", "page");
+  await expect(rows).toHaveText([/Slide/]);
+  await page.reload();
+  await expect(individual).toBeVisible();
+  await expect(rows).toHaveText([/Slide/]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(more).toBeHidden();
+  await expect(individual).toHaveAttribute("aria-current", "page");
+});
+
 test("Collection changes preserve the BOM and survive reloads on a phone", async ({
   page,
   request,
@@ -1880,6 +1921,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   const browser = page.locator("#parts-rail"),
     editor = page.locator("#parts-organize");
   await page.goto("/items.html");
+  await button(browser, "Collections").click();
   await button(browser, "New collection").click();
   await editor.getByLabel("Collection name").fill("Qualification");
   await button(editor, "Create collection").click();
@@ -1908,7 +1950,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await page.setViewportSize({ width: 375, height: 780 });
   await page.reload();
   await expect(rows).toHaveCount(2);
-  await button(page, "Browse parts").click();
+  await expect(button(browser, "Manage collections")).toBeVisible();
   await button(browser, "Final inspection").click();
   await button(page, "Edit collection").click();
   await button(editor, "Delete collection").click();
@@ -1971,9 +2013,11 @@ test("My parts and common stock are independent of inventory and survive bulk co
   await expect(rows).toHaveCount(1);
   await page.reload();
   await expect(rows).toContainText("Contact ring");
-  await browser.locator("#parts-all-collections > summary").click();
+  await button(browser, "Collections").click();
+  await button(browser, "All collections").click();
   await button(browser, "Spares").click();
   await expect(rows).toHaveCount(2);
+  await button(browser, "Part lists").click();
   await button(browser, "My parts").click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Contact ring");
@@ -2002,8 +2046,10 @@ test("A legacy collection opens its original assembly workspace and compares dir
     build: { quantity: 2 },
   });
   await page.goto("/items.html");
-  await page.locator("#parts-all-collections > summary").click();
-  await button(page.locator("#parts-rail"), "Slip Ring Development").click();
+  const rail = page.locator("#parts-rail");
+  await button(rail, "Collections").click();
+  await button(rail, "All collections").click();
+  await button(rail, "Slip Ring Development").click();
   const root = page.locator("#parts-workspaces a");
   await expect(root).toHaveAttribute("href", "/project.html?project=" + id);
   await expect(page.locator("#items-list [data-catalog-id]")).toHaveCount(3);

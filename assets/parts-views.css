@@ -1,6 +1,5 @@
-/* Leave the directory's existing column and preview widths under user control.
-   Only the table region may scroll sideways as the navigation opens. */
-#parts-directory {
+/* The open part editor retains its collapsible side navigation. */
+:where(.project-workspace) #parts-directory {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
@@ -9,7 +8,7 @@
   flex: 1;
   min-width: 0;
 }
-#parts-rail {
+:where(.project-workspace) #parts-rail {
   flex: 0 0 clamp(13rem, 16vw, 17rem);
   padding: var(--space-2);
   border: 1px solid var(--color-border);
@@ -25,7 +24,7 @@
     top: calc(var(--site-header-height, 4rem) + var(--space-3));
   }
 }
-#parts-rail svg,
+:where(.project-workspace) #parts-rail svg,
 .collection-manager-choice svg,
 .parts-shortcut svg {
   display: block;
@@ -55,7 +54,7 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-#parts-rail .parts-shortcut {
+:where(.project-workspace) #parts-rail .parts-shortcut {
   width: 100%;
 }
 .parts-shortcut span {
@@ -72,7 +71,7 @@
   font-weight: var(--font-semibold);
   background: var(--color-accent-soft);
 }
-#parts-rail .ui-control {
+:where(.project-workspace) #parts-rail .ui-control {
   width: 100%;
   min-width: 0;
   margin-block: var(--space-1);
@@ -120,15 +119,15 @@
   text-transform: uppercase;
   letter-spacing: 0.075em;
 }
-#parts-rail summary {
+:where(.project-workspace) #parts-rail summary {
   font-size: var(--text-small);
   padding: var(--space-2);
   cursor: pointer;
 }
-#parts-rail details .parts-shortcut {
+:where(.project-workspace) #parts-rail details .parts-shortcut {
   padding-inline-start: var(--space-3);
 }
-#parts-rail .ui-button {
+:where(.project-workspace) #parts-rail .ui-button {
   margin: var(--space-2) 0;
   width: 100%;
 }
@@ -228,14 +227,14 @@
   margin-top: var(--space-2);
 }
 @media (max-width: 62.5rem) {
-  #parts-directory {
+  :where(.project-workspace) #parts-directory {
     display: block;
   }
-  #parts-rail {
+  :where(.project-workspace) #parts-rail {
     max-height: none;
     margin-bottom: var(--space-3);
   }
-  #parts-rail .parts-shortcut,
+  :where(.project-workspace) #parts-rail .parts-shortcut,
   .parts-check {
     min-height: 2.8rem;
   }

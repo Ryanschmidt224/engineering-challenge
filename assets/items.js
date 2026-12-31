@@ -16,18 +16,14 @@ import {
   ownerPart,
   canAssignOwner,
 } from "./item-owners.js";
-import { itemTypeChoices } from "./system-labels.js";
 import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
 import { projectLabel } from "./project-identity.js";
-import { genericPartNameLimit } from "./project-item-model.js";
 
 import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
-import { partSourceChoices } from "./project-sourcing.js";
 import { requestResult } from "./request-result.js";
-import { initSiteHeader } from "./site-header.js";
-import { membershipForm } from "./item-membership.js";
+import { initSiteHeader, markPageActive } from "./site-header.js";
 import {
   catalogOnly,
   directoryRows,
@@ -39,7 +35,7 @@ import { loadOrganization } from "./part-organization.js";
 import { loadPersonalLists } from "./personal-lists.js";
 import { createItemTable } from "./item-table.js";
 import { partHref, placementHref } from "./part-links.js";
-import { node, field, checkbox } from "./workshop-ui.js";
+import { node } from "./workshop-ui.js";
 
 initSiteHeader();
 const { button } = window.BSUI,
@@ -67,12 +63,12 @@ const { button } = window.BSUI,
     },
   });
 
-const settingsPage =
-  new URLSearchParams(location.search).get("view") === "my-settings";
+const initialPage = new URLSearchParams(location.search).get("view");
+const settingsPage = initialPage === "my-settings";
+const developmentPage = initialPage === "development";
 if (settingsPage) {
   document.title = "My settings — Building Schmidt";
   document.querySelector(".items-heading h1").textContent = "My settings";
-  document.getElementById("parts-browse").hidden = true;
   const directory = document.getElementById("parts-directory");
   directory.hidden = true;
   directory.before(error);
@@ -107,8 +103,15 @@ const views = createPartsViews({
     bulk.reset();
     render(loadedCount());
   },
-  select(id) {
+  select(id, collectionList) {
     const params = new URLSearchParams(location.search);
+    if (collectionList) {
+      params.set("view", "collections");
+      params.set("collectionList", collectionList);
+    } else {
+      params.delete("view");
+      params.delete("collectionList");
+    }
     if (id === "all") params.delete("category");
     else params.set("category", id);
     history.replaceState(
@@ -116,6 +119,7 @@ const views = createPartsViews({
       "",
       location.pathname + (params.size ? "?" + params : ""),
     );
+    markPageActive(["assemblies", "tools"].includes(id) ? id : "items");
     bulk.reset();
     if (!params.get("sort")) setupTable(params);
     prefs.clear();
@@ -434,6 +438,7 @@ async function load() {
     views.refresh({
       readOnly,
       partsOnly: !!result.partsOnly,
+      developmentCount: result.developmentCount,
       items,
       projects,
       inventory: features.inventory,
@@ -571,198 +576,36 @@ function edit(
   dialog.scrollTop = fields.scrollTop = 0;
 }
 
+// The catalog specifications and duplicate-name chooser are only needed
+// while editing. A slow first import must not replace a newer dialog.
 async function newItem(include = false, familyId = "", draft = null) {
-  const [{ manualNumberHint }, { projectLibraryChoice }] = await Promise.all([
-    import("./manual-number-hint.js"),
-    import("./project-library-choice.js"),
-  ]);
-  let type = "part",
-    chosenType = false,
-    name = "",
-    generic = "",
-    number = "",
-    source = include ? "purchased" : "made",
-    assignNumber = true;
-  const kind = field(
-      "Item type",
-      type,
-      (value) => {
-        type = value;
-        chosenType = true;
-        supply.hidden = type === "code" || type === "document";
-        membership.setEligible(!supply.hidden);
-      },
-      { options: itemTypeChoices },
-    ),
-    specific = field("Part Name (Specific)", name, (value) => (name = value), {
-      required: true,
-    }),
-    category = field(
-      "Part Name (Generic)",
-      generic,
-      (value) => (generic = value),
-    ),
-    supply = field("Part source", source, (value) => (source = value), {
-      options: partSourceChoices(source, features.purchasing),
-    }),
-    manual = field("Part number", number, (value) => (number = value)),
-    hint = manualNumberHint(manual, endpoint),
-    automatic = checkbox("Auto assign part number", true, (value) => {
-      assignNumber = value;
-      manual.hidden = value;
-      manual.querySelector("input").required = !value;
-      if (!value) hint.load();
-    });
-  const membership = membershipForm({
-    checked: include,
-    familyId,
-    onFamily(family) {
-      if (chosenType) return;
-      type = family.kind === "tool" ? "tool" : "part";
-      kind.querySelector("select").value = type;
-    },
-  });
-  specific.querySelector("input").maxLength = 180;
-  category.querySelector("input").maxLength = genericPartNameLimit;
-  manual.querySelector("input").maxLength = draft ? 76 : 80;
-  const extra = draft?.controls(manual, automatic) ?? [];
-  manual.hidden = true;
-  // A lost response must replay the same operation even if the first save
-  // has already allocated a number.
-  const pending = new Map();
-  edit(
-    draft?.title ?? "New item",
-    "Create item",
-    [
-      kind,
-      specific,
-      category,
-      supply,
-      automatic,
-      manual,
-      ...extra,
-      membership.root,
-    ],
-    async () => {
-      const details = {
-        name: name.trim(),
-        short_name: generic.trim(),
-        ...(assignNumber ? {} : { part_number: number.trim() }),
-        kind: type === "tool" ? "part" : type,
-        is_tool: type === "tool",
-        source: "custom",
-        fields:
-          type === "code" || type === "document"
-            ? {}
-            : source === "made"
-              ? { supply: "made" }
-              : source === "purchased"
-                ? { supply: "purchased" }
-                : { supply: "purchased", purchase_type: source },
-      };
-      if (!details.name) throw Error("Part Name (Specific) is required.");
-      const listing = membership.value();
-      const key = JSON.stringify({ details, assignNumber, listing });
-      let body = pending.get(key);
-      if (!body) {
-        const choice = await projectLibraryChoice(
-          draft?.library ?? items,
-          details.name,
-        );
-        if (!choice) return null;
-        if (typeof choice === "object")
-          return draft?.reuse ? draft.reuse(choice) : workspace(choice);
-        body = {
-          operationId: crypto.randomUUID(),
-          expectedRevision: null,
-          details,
-          assignNumber,
-          ...(listing ? { workshop: listing } : {}),
-          ...(choice === "create" ? { confirmDuplicateName: true } : {}),
-        };
-        pending.set(key, body);
-      }
-      try {
-        if (draft) return await draft.create(body);
-        const result = await requestResult(
-          endpoint,
-          {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-          },
-          {
-            valid: (value) =>
-              !!(
-                value?.itemId &&
-                value.projectId &&
-                value.occurrenceId &&
-                (!listing || (value.productId && value.familyId))
-              ),
-          },
-        );
-        return listing ? workshop(result) : workspace(result);
-      } catch (problem) {
-        if (!problem.uncertain) pending.delete(key);
-        if (!assignNumber && problem.status === 409) hint.load(true);
-        throw problem;
-      }
-    },
-    draft
-      ? (value) => {
-          if (typeof value === "string") location.assign(value);
-        }
-      : undefined,
-  );
+  const request = ++editorRequest;
+  try {
+    const { newItemForm } = await import("./item-forms.js");
+    if (request !== editorRequest || bulk.active) return;
+    newItemForm(
+      { edit, endpoint, features, library: () => items, workspace, workshop },
+      include,
+      familyId,
+      draft,
+    );
+  } catch (problem) {
+    if (request !== editorRequest) return;
+    if (draft) throw problem;
+    showError(error, problem);
+  }
 }
 
-function editMembership(item, checked = item.workshopListed) {
-  const membership = membershipForm({ item, checked }),
-    pending = new Map();
-  edit(
-    "Catalog listing",
-    "Save",
-    [
-      node(
-        "legend",
-        catalogOnly(item) ? item.name : partLabel(item, item.name),
-      ),
-      membership.root,
-    ],
-    async () => {
-      const listing = membership.value();
-      if (listing === item.workshopListed) return true;
-      const key = JSON.stringify(listing);
-      if (!pending.has(key)) pending.set(key, crypto.randomUUID());
-      const body = {
-        operationId: pending.get(key),
-        itemId: item.itemId,
-        projectId: item.projectId,
-        expectedRevision: item.membershipRevision,
-        workshop: listing,
-      };
-      try {
-        return await requestResult(
-          endpoint,
-          {
-            method: "PATCH",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(body),
-          },
-          {
-            valid: (value) =>
-              value?.itemId === item.itemId &&
-              value.projectId === item.projectId &&
-              value.listed === !!listing,
-          },
-        );
-      } catch (problem) {
-        if (!problem.uncertain) pending.delete(key);
-        throw problem;
-      }
-    },
-    load,
-  );
+async function editMembership(item, checked = item.workshopListed) {
+  const request = ++editorRequest;
+  try {
+    const { listingForm } = await import("./item-forms.js");
+    if (request !== editorRequest || !items.includes(item) || bulk.active)
+      return;
+    listingForm({ edit, endpoint, load }, item, checked);
+  } catch (problem) {
+    if (request === editorRequest) showError(error, problem);
+  }
 }
 
 async function addToProject(item) {
@@ -924,7 +767,7 @@ async function assign(select, item, key) {
   }
 }
 window.addEventListener("bs-team-changed", () => {
-  if (settingsPage) return;
+  if (settingsPage || developmentPage) return;
   if (assigning || bulk.saving) refreshOwners = true;
   else void load();
 });
@@ -942,20 +785,30 @@ window.addEventListener("feature-visibility-changed", ({ detail }) => {
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
   // A restored settings form may be for an account that has signed out.
-  if (settingsPage) location.reload();
+  if (settingsPage || developmentPage) location.reload();
   else void load();
 });
-if (new URLSearchParams(location.search).get("view") === "development") {
+if (developmentPage) {
   const main = document.querySelector(".items-page");
   main.hidden = true;
   const workspace = document.createElement("main");
   workspace.className = "ui-page dev-page";
-  main.after(workspace);
+  const nav = node("nav", "", "ui-page");
+  main.after(nav, workspace);
   window.addEventListener("bs:owner-session-changed", () => location.reload());
-  void import("./development.js").then((m) =>
-    m.development(workspace, (draft) => {
-      features = draft.visibility ?? features;
-      return newItem(false, "", draft);
-    }),
-  );
+  void Promise.all([
+    import("./development.js"),
+    import("./parts-page-tabs.js"),
+  ]).then(([m, { mountPageTabs }]) => {
+    const pin = document.querySelector(".items-heading .ui-pin-toggle");
+    const updateCount = mountPageTabs(nav, "development", pin);
+    return m.development(
+      workspace,
+      (draft) => {
+        features = draft.visibility ?? features;
+        return newItem(false, "", draft);
+      },
+      updateCount,
+    );
+  });
 } else void load();

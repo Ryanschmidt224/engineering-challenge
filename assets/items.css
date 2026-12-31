@@ -42,11 +42,10 @@
   font-weight: var(--font-semibold);
 }
 .items-panel {
-  /* Opening the views rail narrows the toolbar without resizing the window.
-     Let the available panel width choose its spacing and type size. */
+  /* Fit toolbar spacing to the available directory width. */
   container-type: inline-size;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-large);
+  border-radius: 0 0 var(--radius-large) var(--radius-large);
   background: var(--color-surface);
   overflow: clip;
 }

@@ -1,3 +1,4 @@
+import { renderPartsTabs } from "./parts-tabs.js";
 import { savePersonalLists } from "./personal-lists.js";
 import { organizationKey, saveOrganization } from "./part-organization.js";
 import { node } from "./workshop-ui.js";
@@ -26,10 +27,13 @@ const action = (text, run) => button(text, run, { small: true });
 export function createPartsViews({ repaint, select, href, reload, confirm }) {
   const rail = byId("parts-rail"),
     head = byId("parts-context"),
-    toggle = byId("parts-browse"),
+    heading = document.querySelector(".items-heading"),
     editor = byId("parts-organize"),
     warning = byId("parts-warning");
-  const phone = matchMedia("(max-width: 62.5rem)");
+  let scope,
+    lastScope,
+    lastCollection,
+    lastList = "all";
   let data,
     index,
     view = "all",
@@ -37,32 +41,54 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     saving = false,
     token = 0;
   let owners;
-  const {
-    paint: paintNavigation,
-    matches,
-    resetFilters,
-  } = createPartsNavigation({ rail, choose, open });
-  function reveal(open) {
-    rail.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.textContent = open ? "Hide views" : "Browse parts";
-  }
-  reveal(!phone.matches);
-  phone.addEventListener("change", () => reveal(!phone.matches));
-  toggle.onclick = () => reveal(rail.hidden);
-
+  const { prepare, myCollections, allCollections, matches, resetFilters } =
+    createPartsNavigation({ rail, choose, open });
   function close() {
     token++;
     editor.hidden = true;
     head.hidden = false;
     editor.replaceChildren();
   }
-  function choose(id) {
+  function choose(id, nextScope) {
     close();
+    const group = index.groups.find((g) => g.id === id);
+    if (group) {
+      lastCollection = id;
+      nextScope =
+        nextScope ||
+        (scope === "my" && index.myGroups.includes(group) ? "my" : "all");
+    }
+    if (nextScope) lastScope = nextScope;
+    else lastList = id;
+    scope = nextScope;
     view = id;
-    if (phone.matches) reveal(false);
-    select(id);
+    select(id, scope);
     paint();
+  }
+  function switchScope(next) {
+    const groups = next === "my" ? index.myGroups : index.groups;
+    const selected = groups.find((g) => g.id === lastCollection) || groups[0];
+    choose(selected?.id || "all", next);
+  }
+  function switchGroup(collections) {
+    if (collections === !!scope) return;
+    if (collections)
+      switchScope(lastScope || (index.myGroups.length ? "my" : "all"));
+    else choose(index.sets.has(lastList) ? lastList : "all");
+  }
+  function workspaces() {
+    if (last.partsOnly && !index.roots.length) return;
+    const links = node("details", "", "parts-spaces");
+    const area = node("div", "", "parts-popup");
+    links.append(node("summary", "Assembly workspaces"), area);
+    if (!last.partsOnly)
+      area.append(
+        iconLink("Open workspaces", "/project.html", "assembly"),
+        iconLink("Move to Parts", "/project.html?view=move-parts", "part"),
+      );
+    for (const p of index.roots)
+      area.append(iconLink(titleOf(p), assemblyHref(p.id), "folder"));
+    return links;
   }
   function problem(message) {
     warning.replaceChildren();
@@ -137,7 +163,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         stockable,
         ...props,
       });
-      if (phone.matches) reveal(false);
+
       head.hidden = manager || kind === "edit" || kind === "delete";
       editor.hidden = false;
       editor.scrollIntoView({ block: "nearest" });
@@ -152,11 +178,50 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     if (data && items.length) void open(kind, { items, isCurrent });
   }
   function paint() {
-    const { group, title } = paintNavigation(last, index, owners, view);
+    const { group, title } = prepare(last, index, owners, view);
+    const focused = rail.contains(document.activeElement)
+      ? document.activeElement.getAttribute("aria-label")
+      : null;
+    renderPartsTabs(rail, {
+      active: scope ? "collections" : view,
+      choose,
+      index,
+      scope,
+      switchScope,
+      open,
+      inventory: inventory && !!data,
+      personal: last.personal,
+      readOnly: last.readOnly,
+      developmentCount: last.developmentCount,
+      workspaces: workspaces(),
+      heading,
+      showLists: () => switchGroup(false),
+      showCollections: data ? () => switchGroup(true) : null,
+    });
+    if (scope) {
+      const choices = node("div", "", "parts-collection-picker");
+      choices.id =
+        scope === "my" ? "parts-my-collections" : "parts-all-collections";
+      if (scope === "my") myCollections(choices);
+      else allCollections(choices);
+      rail.append(choices);
+    }
+    if (focused)
+      rail
+        .querySelector('[aria-label="' + CSS.escape(focused) + '"]')
+        ?.focus({ preventScroll: true });
+    // An empty collection scope must never make the entire parts catalog
+    // look like the selection about to be edited.
+    byId("parts-results").querySelector(".items-panel").hidden =
+      !!scope && !group;
+
     head.replaceChildren();
     const summary = node("div", "", "parts-heading-row");
     summary.append(node("h2", title));
-    if (group && last.readOnly) summary.append(action("Compare with BOM",()=>open("compare",{group})));
+    if (group && last.readOnly)
+      summary.append(
+        action("Compare with BOM", () => open("compare", { group })),
+      );
     if (group && !last.readOnly)
       summary.append(
         button("Add parts", () => open("members", { group }), {
@@ -172,7 +237,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       );
     if (!last.readOnly && data && view === "commonStock")
       summary.append(action("Choose parts", () => open("members")));
-    if (view !== "all") head.append(summary);
+    if (group || view === "commonStock") head.append(summary);
     if (group && last.team)
       head.append(
         node("p", "Owner · " + collectionOwnerName(owners, group.ownerId)),
@@ -241,6 +306,27 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       (inventory || next !== "commonStock")
         ? next
         : "all";
+    const group = index.groups.find((g) => g.id === view);
+    const browsing =
+      data &&
+      (params.get("view") === "collections" ||
+        ["manage", "new"].includes(params.get("collections")));
+    if (group || browsing) {
+      const list = params.get("collectionList") || scope;
+      // A shared bookmark must open the requested collection even when
+      // the current profile doesn't have it in My collections.
+      if (group)
+        scope = index.myGroups.includes(group) && list !== "all" ? "my" : "all";
+      else if (list === "my" || list === "all") scope = list;
+      else scope = index.myGroups.length ? "my" : "all";
+      const options = scope === "my" ? index.myGroups : index.groups;
+      view = group?.id || options[0]?.id || "all";
+      lastCollection = view;
+      lastScope = scope;
+    } else {
+      scope = undefined;
+      lastList = view;
+    }
     paint();
     problem(
       options.problem

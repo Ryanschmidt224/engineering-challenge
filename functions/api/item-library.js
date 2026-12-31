@@ -164,9 +164,23 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
       ...(sources?.balances ? [sources.balances] : []),
       ...(sources?.catalog ? [sources.catalog] : []),
       ...(sources?.transfers ? [sources.transfers] : []),
+      // Match the design selector on Development without sending prototype
+      // records or counting them as production parts.
+      ...(sources
+        ? [
+            statement(
+              db,
+              "SELECT json_array_length(payload, '$.spaces') AS count FROM development_workspaces WHERE owner=? AND json_valid(payload)",
+              ownerId,
+            ),
+          ]
+        : []),
     ]);
   const changes = countIndex(openChanges.results);
   const releases = releaseLookup(released.results);
+  const developmentCount = sources
+    ? (extra.pop().results[0]?.count ?? 0)
+    : null;
   const balances = sources?.balances ? extra.shift().results : [];
   const catalog = new Map();
   if (sources?.catalog) {
@@ -501,6 +515,7 @@ export async function libraryDirectory(db, ownerId, projectId = null) {
     ...(sources && {
       inventoryVisible: sources.inventoryVisible,
       visibility: sources.visibility,
+      developmentCount,
     }),
     items: [...items.values()],
     projects: destinations,

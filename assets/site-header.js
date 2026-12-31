@@ -53,6 +53,7 @@ function startingPage(page) {
   if (page === "items") {
     if (view === "development") return view;
     if (view === "my-settings") return view;
+    if (view === "collections") return "items";
     if (params.get("collections") === "manage") return "collections";
     if (["tools", "assemblies"].includes(params.get("category")))
       return params.get("category");
@@ -114,7 +115,6 @@ const groups = {
     ["Order types", "Orders", ["customer-orders", "internal-orders", "orders"]],
   ],
   parts: [
-    ["Part tabs", "Parts", ["items", "assemblies", "development"]],
     ["Inventory views", "Inventory", ["stock", "planning"]],
     ["Part library views", "Part library", ["commonparts", "collections"]],
   ],
@@ -124,7 +124,6 @@ const groups = {
   ],
 };
 const labels = {
-  items: "All parts",
   knowledge: "All knowledge",
   "ready-to-ship": "Shipping",
   stock: "Stock",
@@ -320,8 +319,15 @@ export function initSiteHeader() {
       if (["department-shipping", "department-accounting"].includes(id))
         group = "shipping";
     }
+    // The same catalog also opens inside the local Parts tabs. Keep its
+    // canonical pin while highlighting the branch the user opened it from.
+    const tab =
+      id === "commonparts" &&
+      new URLSearchParams(location.search).get("from") === "parts"
+        ? "items"
+        : id;
     const parent =
-      id === "shipments"
+      tab === "shipments"
         ? "ready-to-ship"
         : {
             // Saved vendor pins still open the focused list under Quotes.
@@ -334,12 +340,11 @@ export function initSiteHeader() {
             done: "manufacturing",
             tools: "items",
             development: "items",
-
             planning: "stock",
             assemblies: "items",
             collections: "commonparts",
             "my-settings": "items",
-          }[id] || id;
+          }[tab] || tab;
     for (const link of stages) {
       const key = link.dataset.page;
       const target = stageTarget(key, parent, flags, preferences?.account);
@@ -349,7 +354,7 @@ export function initSiteHeader() {
     }
     for (const link of pins.children)
       current(link, link.dataset.destination === active);
-    secondary(parent, group, active);
+    secondary(parent, group, tab);
     decoratePins?.(flow, showPins, id, pagePin);
     for (const control of [
       pin,
