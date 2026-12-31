@@ -377,6 +377,9 @@ test("To make preserves manual review and automatically releases to the manufact
   await button(shop, "Save settings").click();
   await expect(shop.locator("summary")).toContainText("Wes");
   await shop.getByRole("link", { name: /Coming soon/ }).click();
+  const person = page.locator(".inventory-heading").getByLabel("Assigned to");
+  await expect(person.locator("option").first()).toHaveText("Everyone");
+  await person.selectOption({ label: "Wes" });
   await expect(shop).toContainText("Release the part revision");
   const path = f.route + "/items/" + f.itemId;
   const change = async (action, data) =>
@@ -401,6 +404,8 @@ test("To make preserves manual review and automatically releases to the manufact
   await change("/approvals", { releaseId, opId: f.opId, note: "Ready." });
   await page.reload();
   await expect(shop).toContainText("No parts are due");
+  await expect(person.locator("option:checked")).toHaveText("Wes");
+  await person.selectOption({ label: "Ryan" });
   await shop.getByRole("link", { name: /^◷ In progress\s*\d+$/ }).click();
   await expect(shop.getByRole("button", { name: /WO-1001/ })).toHaveCount(0);
   await page.getByLabel("Assigned to").selectOption({ label: "Everyone" });
