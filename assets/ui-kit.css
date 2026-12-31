@@ -299,6 +299,7 @@ summary.ui-button::-webkit-details-marker {
 }
 .ui-site-nav > .ui-site-nav__item:hover,
 .ui-section-nav > a:hover,
+.trade-tabs > a[href]:hover,
 .trade-tabs > button:hover,
 .record-tabs > .record-tab:hover,
 .register-tab:hover {
@@ -326,6 +327,7 @@ summary.ui-button::-webkit-details-marker {
 }
 .ui-site-nav > .ui-site-nav__item[aria-current="page"],
 .ui-section-nav > a[aria-current="page"],
+.trade-tabs > a[aria-current="page"],
 .trade-tabs > button[aria-pressed="true"],
 .record-tabs > .record-tab[aria-selected="true"],
 .register-tab:has([aria-selected="true"]) {

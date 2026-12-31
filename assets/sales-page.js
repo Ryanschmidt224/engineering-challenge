@@ -2,12 +2,14 @@ import { invoiceHref } from "./shipping-model.js";
 import {
   register as tradeRegister,
   quoteStages,
+  newQuoteStages,
   tradeTable,
   withDetail,
   findControl,
   matches,
 } from "./trade-register.js";
 import { registerTabs, registerFilter } from "./register-tabs.js";
+import { pageById } from "./navigation-pages.js";
 import { renderRFQ, requestRegister } from "./rfq-page.js";
 import { node } from "./workshop-ui.js";
 import { shopDate } from "./order-schedule.js";
@@ -67,7 +69,7 @@ function label(q) {
     declined: "Declined",
   }[q.stage];
 }
-function customerRegister(newest, ctx, complete) {
+function customerRegister(newest, ctx, complete, editing) {
   const panel = node("div");
   const title = "Quotes for customers";
   // A partly converted quote still needs attention while a line is pending.
@@ -75,6 +77,15 @@ function customerRegister(newest, ctx, complete) {
   const working = [],
     finished = [];
   for (const q of newest) (closed.has(label(q)) ? finished : working).push(q);
+  const view = {
+    key: "quotes",
+    title,
+    icon: "person",
+    count: working.length,
+    total: newest.length,
+    panel,
+  };
+  if (editing) return view;
   const drafts = working.filter((q) => q.stage === "draft");
   const open = working.filter((q) => q.stage !== "draft");
   const search = findControl("Search quotes");
@@ -185,11 +196,19 @@ function customerRegister(newest, ctx, complete) {
   }
   search.oninput = draw;
   draw();
-  return { key: "quotes", title, icon: "person", count: working.length, panel };
+  return view;
 }
-function invoiceRegister(bills, newest) {
+function invoiceRegister(bills, newest, editing) {
   const panel = node("div");
   const title = "Invoices awaiting action";
+  const view = {
+    key: "invoice-actions",
+    title,
+    icon: "document",
+    count: bills.length,
+    panel,
+  };
+  if (editing) return view;
   const due = tradeRegister(panel, title, []);
   if (bills.length) {
     for (const bill of bills) {
@@ -211,36 +230,39 @@ function invoiceRegister(bills, newest) {
       );
     }
   } else due.append(node("p", "No invoices awaiting action.", "trade-empty"));
-  return {
-    key: "invoice-actions",
-    title,
-    icon: "document",
-    count: bills.length,
-    panel,
-  };
+  return view;
 }
-function list(host, quotes, ctx, params) {
+function list(host, quotes, ctx, params, form) {
   host.classList.add("trade-home");
   const newest = quotes
     .filter((q) => q.stage !== "superseded")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const bills = (ctx.state.invoices || []).filter((i) => i.stage !== "paid");
-  const showInvoices = params.get("queue") === "invoice-actions";
+  const editing = !!form;
+  const showInvoices = !editing && params.get("queue") === "invoice-actions";
 
   const selected =
-    ctx.features.purchasing && params.get("rfq") === ""
+    ctx.features.purchasing && params.has("rfq")
       ? "vendor-quotes"
       : showInvoices
         ? "invoice-actions"
         : "quotes";
   const complete = params.get("stage") === "complete";
   const views = [
-    customerRegister(newest, ctx, complete && selected === "quotes"),
+    customerRegister(newest, ctx, complete && selected === "quotes", editing),
   ];
   if (ctx.features.purchasing)
-    views.push(requestRegister(ctx, complete && selected === "vendor-quotes"));
-  if (bills.length || showInvoices) views.push(invoiceRegister(bills, newest));
-  registerTabs(host, ctx, views, selected);
+    views.push(
+      requestRegister(ctx, complete && selected === "vendor-quotes", editing),
+    );
+  if (bills.length || showInvoices)
+    views.push(invoiceRegister(bills, newest, editing));
+  if (editing) {
+    const view = views.find((v) => v.key === selected);
+    newQuoteStages(view, pageById.get(selected).href);
+    view.panel.append(form);
+  }
+  registerTabs(host, ctx, views, selected, editing);
 }
 function locked(host, q, ctx, preview) {
   // An unfinished worksheet has no priced lines yet. Show saved inputs
@@ -453,12 +475,19 @@ export function renderQuotes(parent, ctx) {
   parent.replaceChildren(host);
   const quotes = ctx.state.quotes || [];
   const params = new URLSearchParams(location.search);
+  function showNew() {
+    const shell = block("sale-workspace");
+    parent.replaceChildren(shell);
+    list(shell, quotes, ctx, params, host);
+  }
   if (params.get("rfq")) {
     if (!ctx.features.purchasing) {
       host.append(note("Purchasing is off."));
       return;
     }
-    return renderRFQ(host, ctx, params);
+    if (params.get("rfq") === "new" && ctx.can("rfq")) showNew();
+    // The first save opens the request in place to keep invitation links.
+    return renderRFQ(host, ctx, params, () => parent.replaceChildren(host));
   }
   if (params.has("setup"))
     return import("./configuration-setup.js")
@@ -468,6 +497,7 @@ export function renderQuotes(parent, ctx) {
       .catch((e) => host.append(note(e.message, true)));
   const id = params.get("quote") || (params.has("configure") ? "new" : null);
   if (!id) return list(host, quotes, ctx, params);
+  if (id === "new" && ctx.can("saveQuote")) showNew();
   const q = quotes.find((row) => row.id === id);
   const preview = params.get("preview") === "1";
   host.append(block("sale-line", link("All quotes", register)));

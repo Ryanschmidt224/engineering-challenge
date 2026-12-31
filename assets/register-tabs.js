@@ -21,7 +21,7 @@ function folder(button, { key, count }) {
   return box;
 }
 
-export function registerTabs(host, ctx, views, selected) {
+export function registerTabs(host, ctx, views, selected, editing = false) {
   const first = views[0].key;
   if (views.length === 1) {
     host.append(views[0].panel);
@@ -32,6 +32,7 @@ export function registerTabs(host, ctx, views, selected) {
   host.append(container);
   const entries = views.map((view) => ({
     ...view,
+    href: editing && view.key !== selected ? pageById.get(view.key).href : null,
     decorate: (button) => folder(button, view),
   }));
   const current = views.some((view) => view.key === selected)
@@ -62,6 +63,9 @@ export function registerTabs(host, ctx, views, selected) {
   );
   ctx.setSection(current);
 
+  // Only list pages can switch panels in place. Editor links and Back
+  // must go through the inventory router's unsaved work checks.
+  if (editing) return;
   container.showRegister = (href) => {
     const match = views.find(
       ({ key }) =>

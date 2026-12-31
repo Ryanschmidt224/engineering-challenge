@@ -17,9 +17,13 @@ export function recordTabs(host, label, sections, selected, onChange) {
   picker.append(jump);
   bar.append(tabs, picker);
   host.append(bar);
-  const buttons = sections.map(({ key, title, panel, attention }, i) => {
-    const button = node("button", title, "record-tab");
-    button.type = "button";
+  const buttons = sections.map(({ key, title, panel, attention, href }, i) => {
+    const button = node(href ? "a" : "button", title, "record-tab");
+    if (href) button.href = href;
+    else {
+      button.type = "button";
+      button.onclick = () => activate(i, true);
+    }
     button.dataset.pageRead = "";
     button.setAttribute("role", "tab");
     button.id = id + "-tab-" + key;
@@ -35,7 +39,6 @@ export function recordTabs(host, label, sections, selected, onChange) {
       button.setAttribute("aria-description", "Needs attention");
       button.append(badge);
     }
-    button.onclick = () => activate(i, true);
     button.onkeydown = (event) => {
       const n = sections.length;
       const index = {
@@ -56,6 +59,13 @@ export function recordTabs(host, label, sections, selected, onChange) {
   let active = -1;
   function activate(index, focus = false) {
     if (!buttons[index] || index === active) return;
+    // An editor can veto leaving. Keyboard and picker choices must follow
+    // the same link as a click without selecting an empty panel first.
+    if (focus && sections[index].href) {
+      jump.selectedIndex = active;
+      buttons[index].click();
+      return;
+    }
     active = index;
     sections.forEach(({ panel, setOpen }, i) => {
       const visible = i === index;

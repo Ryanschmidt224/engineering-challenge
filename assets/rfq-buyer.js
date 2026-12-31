@@ -532,7 +532,7 @@ function safety(context) {
   return details("Hold or close request", controls);
 }
 
-export function buyer(host, ctx, initial, requestedVendor) {
+export function buyer(host, ctx, initial, requestedVendor, onCreated) {
   const context = {
     canPurchase: ctx.can("rfq"),
     canReview: ctx.can("approveEngineering"),
@@ -582,6 +582,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
       if (!found)
         throw Error("Refresh the register to verify the saved request.");
       onSaved?.();
+      if (!context.r) onCreated?.();
       context.r = found;
       context.state.rfqs = result.rfqs;
       if (fields.task === "issue") {

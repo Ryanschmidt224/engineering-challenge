@@ -107,12 +107,21 @@ function supplierRows(requests, match) {
     }
   return rows.sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.row);
 }
-export function requestRegister(ctx, complete) {
+export function requestRegister(ctx, complete, editing) {
   const panel = node("div");
   const requests = [...(ctx.state.rfqs || [])].sort(
     (a, b) => b.number - a.number,
   );
   const active = requests.filter(open);
+  const view = {
+    key: requestPage.id,
+    title: requestPage.label,
+    icon: "manufacturing",
+    count: active.length,
+    total: requests.length,
+    panel,
+  };
+  if (editing) return view;
   const finished = requests.filter((r) => !open(r));
   const search = findControl("Search RFQs");
   const filter = registerFilter(
@@ -184,15 +193,9 @@ export function requestRegister(ctx, complete) {
   }
   search.oninput = draw;
   draw();
-  return {
-    key: requestPage.id,
-    title: requestPage.label,
-    icon: "manufacturing",
-    count: active.length,
-    panel,
-  };
+  return view;
 }
-export function renderRFQ(host, ctx, params) {
+export function renderRFQ(host, ctx, params, onCreated) {
   const id = params.get("rfq");
   if (id === "new" && !ctx.can("rfq"))
     return host.append(
@@ -214,7 +217,9 @@ export function renderRFQ(host, ctx, params) {
   const area = group("rfq-stack rfq-workspace", sub("Loading request…"));
   host.append(area);
   return import("./rfq-buyer.js")
-    .then(({ buyer }) => buyer(area, ctx, request, params.get("vendor")))
+    .then(({ buyer }) =>
+      buyer(area, ctx, request, params.get("vendor"), onCreated),
+    )
     .catch(() =>
       area.replaceChildren(
         sub("Could not open this request."),

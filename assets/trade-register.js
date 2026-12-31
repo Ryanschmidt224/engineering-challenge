@@ -88,7 +88,7 @@ export const calendarDate = (value) =>
 
 // Quote editors have their own URLs. Keep New a real link so it also
 // works in a separate tab. Orders use inline or modal editors instead.
-function stageRow(count, total, complete, create, change, label) {
+function stageRow(count, total, label, { complete, create, change, listHref }) {
   const row = node("div", "", "trade-tabs");
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", label + " stage");
@@ -98,14 +98,21 @@ function stageRow(count, total, complete, create, change, label) {
       b.setAttribute("aria-pressed", String(key === id));
   }
   function add(key, name, n) {
-    const b = node("button", name);
-    b.type = "button";
+    const b = node(listHref ? "a" : "button", name);
     b.dataset.pageRead = "";
     if (n !== undefined) {
       b.setAttribute("aria-label", name);
       b.setAttribute("aria-description", n + " " + label.toLowerCase() + "s");
       b.append(node("small", " " + n));
     }
+    if (listHref) {
+      const url = new URL(listHref, location.origin);
+      if (key === "complete") url.searchParams.set("stage", "complete");
+      b.href = url.pathname + url.search + url.hash;
+      row.append(b);
+      return;
+    }
+    b.type = "button";
     b.onclick = async () => {
       if (b.getAttribute("aria-pressed") === "true") return;
       if (key === "new") {
@@ -132,7 +139,13 @@ function stageRow(count, total, complete, create, change, label) {
     row.append(b);
     controls.set(key, b);
   }
-  if (typeof create === "string") {
+  if (listHref) {
+    // New is the current page. Clicking it again must not reset the draft.
+    const current = node("a", "New");
+    current.setAttribute("role", "link");
+    current.setAttribute("aria-current", "page");
+    row.append(current);
+  } else if (typeof create === "string") {
     const link = node("a", "New");
     link.href = create;
     row.append(link);
@@ -143,33 +156,33 @@ function stageRow(count, total, complete, create, change, label) {
   return { row, controls };
 }
 
+export function newQuoteStages({ panel, count, total }, listHref) {
+  panel.classList.add("quote-register");
+  const { row } = stageRow(count, total, "Quote", { listHref });
+  panel.prepend(row);
+}
+
 export function quoteStages(panel, count, total, complete, href, change) {
   // A pin or Back may target a different stage from this mounted list.
   panel.classList.add("quote-register");
   panel.dataset.stage = complete ? "complete" : "";
-  const { row } = stageRow(
-    count,
-    total,
+  const { row } = stageRow(count, total, "Quote", {
     complete,
-    href,
-    (next) => {
+    create: href,
+    change(next) {
       panel.dataset.stage = next ? "complete" : "";
       change(next);
     },
-    "Quote",
-  );
+  });
   panel.prepend(row);
 }
 
 export function orderStages(count, total, complete, create, change) {
-  const { row, controls } = stageRow(
-    count,
-    total,
+  const { row, controls } = stageRow(count, total, "Order", {
     complete,
     create,
     change,
-    "Order",
-  );
+  });
   row.classList.add("order-stages");
   // Keep the backup reminder below the entire navigation stack.
   document.querySelector(".ui-workflow").after(row);
