@@ -193,7 +193,7 @@ async function listing(root, ctx, receiving = false) {
     render,
     team,
   });
-  if (!draw) return;
+  if (!draw || root.hidden) return;
   if (!receiving)
     orderStages(
       orders.filter((o) => !closed(o)).length,

@@ -136,7 +136,8 @@ export function orderStages(count, total, complete, create, change) {
   add("active", "In process", count);
   add("complete", "Complete", total - count);
   select(complete ? "complete" : "active");
-  document.querySelector(".inventory-page").before(row);
+  // Keep the backup reminder below the entire navigation stack.
+  document.querySelector(".ui-workflow").after(row);
   return () => {
     controls.get("active").click();
     controls.get("new")?.focus();

@@ -1163,7 +1163,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     internal: source === "internal",
     photos: orders.some((o) => byId.get(o.stockId)?.partId),
   });
-  if (!draw) return;
+  if (!draw || host.closest("[hidden]")) return;
   // Keep expanded forms, locations and entered quantities through a column change.
   // A backorder may already have a build. Show its source before suggesting
   // more work, and keep planned coverage separate from shippable pieces.
