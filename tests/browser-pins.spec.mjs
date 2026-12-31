@@ -119,7 +119,7 @@ test("third-tier quote tabs preserve independent searches and filters through ke
     exact: true,
   });
   await quotes.fill("Northline");
-  await quoteView.selectOption({ label: "All quotes" });
+  await quoteView.selectOption({ label: "Drafts (0)" });
   await customer.press("ArrowRight");
   await expect(vendor).toHaveAttribute("aria-selected", "true");
   await expect(vendor).toBeFocused();
@@ -132,7 +132,7 @@ test("third-tier quote tabs preserve independent searches and filters through ke
   await expect(customer).toBeFocused();
   await expect(page).toHaveURL("/inventory.html#quotes");
   await expect(quotes).toHaveValue("Northline");
-  await expect(quoteView.locator("option:checked")).toHaveText("All quotes");
+  await expect(quoteView.locator("option:checked")).toHaveText("Drafts (0)");
   await page.goBack();
   await expect(vendor).toHaveAttribute("aria-selected", "true");
   await expect(rfqs).toHaveValue("Heat treat");
@@ -140,7 +140,7 @@ test("third-tier quote tabs preserve independent searches and filters through ke
   await page.goForward();
   await expect(customer).toHaveAttribute("aria-selected", "true");
   await expect(quotes).toHaveValue("Northline");
-  await expect(quoteView.locator("option:checked")).toHaveText("All quotes");
+  await expect(quoteView.locator("option:checked")).toHaveText("Drafts (0)");
 });
 
 test("pin order and start page follow the signed-in account to another browser", async ({

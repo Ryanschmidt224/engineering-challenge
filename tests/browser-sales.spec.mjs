@@ -37,9 +37,7 @@ async function setup({ page, context, request, baseURL }) {
     throw e;
   });
   await page.goto("/inventory.html#quotes");
-  await page
-    .getByRole("link", { name: "New customer quote", exact: true })
-    .click();
+  await page.getByRole("link", { name: "New", exact: true }).click();
   await expect(page.locator(".sale-choice")).toHaveCount(5);
   await field(page, "Customer").fill("Sample Tool & Machine");
   await field(page, "Quantity").fill("4");
@@ -182,4 +180,10 @@ test("A sale between quote and acceptance requires schedule review without repri
     page.locator(".customer-entry").filter({ hasText: "PO-565" }),
   ).toContainText("Q-1001");
   expect((await read()).items[0].reserved).toBe(5);
+  await page.goto("/inventory.html#quotes");
+  await expect(page.locator(".sale-row")).toHaveCount(0);
+  await btn(page, "Complete").click();
+  await expect(page.locator(".sale-row")).toContainText("Ordered");
+  await page.reload();
+  await expect(page.locator(".sale-row")).toContainText("Q-1001");
 });

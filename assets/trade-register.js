@@ -1,8 +1,6 @@
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
 
-export const openLabel = (rows) => "Open (" + rows.length + ")";
-
 export function tradeTabs(names, active, select) {
   const area = node("div", "", "trade-tabs");
   for (const [index, name] of names.entries()) {
@@ -88,12 +86,12 @@ export const calendarDate = (value) =>
       })
     : "—";
 
-// Use one row for all three order types. A draft can veto a stage change,
-// so update the selection only after its leave prompt has resolved.
-export function orderStages(count, total, complete, create, change) {
-  const row = node("div", "", "trade-tabs order-stages");
+// Quote editors have their own URLs. Keep New a real link so it also
+// works in a separate tab. Orders use inline or modal editors instead.
+function stageRow(count, total, complete, create, change, label) {
+  const row = node("div", "", "trade-tabs");
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "Order stage");
+  row.setAttribute("aria-label", label + " stage");
   const controls = new Map();
   function select(key) {
     for (const [id, b] of controls)
@@ -105,7 +103,7 @@ export function orderStages(count, total, complete, create, change) {
     b.dataset.pageRead = "";
     if (n !== undefined) {
       b.setAttribute("aria-label", name);
-      b.setAttribute("aria-description", n + " orders");
+      b.setAttribute("aria-description", n + " " + label.toLowerCase() + "s");
       b.append(node("small", " " + n));
     }
     b.onclick = async () => {
@@ -120,7 +118,9 @@ export function orderStages(count, total, complete, create, change) {
         }
         return;
       }
-      if ((await change(key === "complete")) === false) return;
+      // A draft can veto a change while the leave prompt is open.
+      if ((await change(key === "complete")) === false || !row.isConnected)
+        return;
       complete = key === "complete";
       select(key);
       const url = new URL(location.href);
@@ -132,10 +132,45 @@ export function orderStages(count, total, complete, create, change) {
     row.append(b);
     controls.set(key, b);
   }
-  if (create) add("new", "New");
+  if (typeof create === "string") {
+    const link = node("a", "New");
+    link.href = create;
+    row.append(link);
+  } else if (create) add("new", "New");
   add("active", "In process", count);
   add("complete", "Complete", total - count);
   select(complete ? "complete" : "active");
+  return { row, controls };
+}
+
+export function quoteStages(panel, count, total, complete, href, change) {
+  // A pin or Back may target a different stage from this mounted list.
+  panel.classList.add("quote-register");
+  panel.dataset.stage = complete ? "complete" : "";
+  const { row } = stageRow(
+    count,
+    total,
+    complete,
+    href,
+    (next) => {
+      panel.dataset.stage = next ? "complete" : "";
+      change(next);
+    },
+    "Quote",
+  );
+  panel.prepend(row);
+}
+
+export function orderStages(count, total, complete, create, change) {
+  const { row, controls } = stageRow(
+    count,
+    total,
+    complete,
+    create,
+    change,
+    "Order",
+  );
+  row.classList.add("order-stages");
   // Keep the backup reminder below the entire navigation stack.
   document.querySelector(".ui-workflow").after(row);
   return () => {

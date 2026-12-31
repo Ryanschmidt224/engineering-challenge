@@ -42,7 +42,8 @@ export function registerTabs(host, ctx, views, selected) {
   let active = current;
   const visited = new Map();
   container.activeHref = location.href;
-  function choose(key, href = pageById.get(key).href) {
+  // Restore each mounted quote list's stage along with its search and filters.
+  function choose(key, href = visited.get(key) ?? pageById.get(key).href) {
     const target = new URL(href, location.origin).href;
     if (target !== location.href) {
       visited.set(active, location.href);
@@ -68,6 +69,10 @@ export function registerTabs(host, ctx, views, selected) {
         (href === location.href && visited.get(key) === href),
     );
     if (!match) return false;
+    // Rebuild only when a bookmark targets a different stage.
+    const stage =
+      new URL(href, location.origin).searchParams.get("stage") || "";
+    if ((match.panel.dataset.stage || "") !== stage) return false;
     activate(match.key);
     choose(match.key, href);
     return true;

@@ -108,7 +108,7 @@ export function showOrderGuide(root) {
       "1. Prepare a quote",
       "A customer wants four A1 assemblies. What is the price and when can they be ready?",
       [
-        "Open Quotes & Orders → Quotes → New customer quote. Enter the customer, part and quantity. Customer RFQ is the reference on their request for a quote. If a part is missing, check its Inventory setup in Parts. Match the revision to the drawing.",
+        "Open Quotes & Orders → Quotes → Quotes for customers → New. Enter the customer, part and quantity. Customer RFQ is the reference on their request for a quote. If a part is missing, check its Inventory setup in Parts. Match the revision to the drawing.",
         "Use Add line for another item. Off the shelf starts at the selling price saved in Inventory. Custom part uses your cost and margin. Custom work is a separate service, such as fixture design. Enter its price and workdays. It uses no inventory.",
         "For a system with choices, use Quotes & Orders → Quotes → Configurations. Set up the machines and computers you offer from Parts collections. Choose Configure, review the compatible parts and delivery options, then add that build to the quote. Each build can be approved separately.",
         "Each line has a quantity, price and lead time. If two prices depend on each other, give those lines the same Approval group. Leave it blank to let the customer choose either one.",

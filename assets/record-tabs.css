@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: var(--space-3);
+  gap: var(--record-panel-gap, var(--space-3));
 }
 [data-record-panel][hidden],
 .record-picker[hidden] {
