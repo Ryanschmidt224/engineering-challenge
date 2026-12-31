@@ -129,11 +129,16 @@ export const revisionsSQL = `SELECT json_group_object(id,revision) AS versions F
 const draftRevision =
   "SELECT COALESCE((SELECT revision FROM development_workspaces WHERE owner=?),0) AS revision";
 export async function numberPlan(db, project, releaseVersion = null) {
-  const [reservations, versions, drafts, draftState] = await db.batch([
+  const [reservations, versions, drafts] = await db.batch([
     ownerPartNumberReservations(db, project.owner_id),
-    db.prepare(revisionsSQL).bind(project.owner_id),
+    // Read both revision tokens together to keep staged restores within
+    // their three-statement batch limit, even for very large libraries.
+    db
+      .prepare(
+        `SELECT (${revisionsSQL}) AS versions, (${draftRevision}) AS draft`,
+      )
+      .bind(project.owner_id, project.owner_id),
     draftNumbers(db, project.owner_id),
-    db.prepare(draftRevision).bind(project.owner_id),
   ]);
   const existing = reservations.results;
   const claim =
@@ -182,7 +187,7 @@ export async function numberPlan(db, project, releaseVersion = null) {
       writer.require(
         `(${draftRevision})=?`,
         project.owner_id,
-        draftState.results[0].revision,
+        versions.results[0].draft,
       );
       writer.require(
         `(${revisionsSQL})=?`,
