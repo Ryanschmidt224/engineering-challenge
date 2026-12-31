@@ -354,5 +354,7 @@ test("Receiving lists open quantities, retains partial orders and clears complet
     .getByRole("link", { name: "Purchase orders" })
     .click();
   await expect(page.locator(".purchase-status")).toHaveText("Received");
-  await expect(field(page, "Search orders")).toHaveValue("");
+  await expect(
+    page.getByRole("searchbox", { name: "Search orders", exact: true }),
+  ).toHaveValue("");
 });

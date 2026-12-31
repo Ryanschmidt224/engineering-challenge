@@ -82,7 +82,7 @@ const tabs = {
   ],
   manufacturing: ["manufacturing", "assemble"],
   shipping: ["ready-to-ship", "invoices", "payments"],
-  parts: ["items", "stock"],
+  parts: ["items", "stock", "commonparts"],
   knowledge: [
     ...pages.filter((p) => p.section === "knowledge").map((p) => p.id),
     "customers",
@@ -116,7 +116,7 @@ const groups = {
   parts: [
     ["Part tabs", "Parts", ["items", "assemblies", "development"]],
     ["Inventory views", "Inventory", ["stock", "planning"]],
-    ["Part library views", "Part library", ["collections", "commonparts"]],
+    ["Part library views", "Part library", ["commonparts", "collections"]],
   ],
   knowledge: [
     ["Knowledge library", "Library", ["knowledge", "lessons", "reference"]],
@@ -135,23 +135,22 @@ const labels = {
 function alignChildren(flow) {
   let anchor = flow.querySelector(".ui-site-nav [aria-current]");
   for (const bar of flow.querySelectorAll("[data-section-nav]:not([hidden])")) {
+    // A stale offset can wrap children after the viewport shrinks.
+    bar.style.removeProperty("--tab-offset");
     const rect = bar.getBoundingClientRect();
     const first = bar.firstElementChild,
       last = bar.lastElementChild;
-    if (!first) continue;
-    let offset = 0;
-    if (anchor && rect.width > 750) {
-      const parent = anchor.getBoundingClientRect();
-      const width =
-        last.getBoundingClientRect().right - first.getBoundingClientRect().left;
-      offset = Math.max(
-        0,
-        Math.min(
-          rect.width - width - 32,
-          parent.left + parent.width / 2 - rect.left - width / 2 - 16,
-        ),
-      );
-    }
+    if (!anchor || rect.width <= 750) return;
+    const parent = anchor.getBoundingClientRect();
+    const width =
+      last.getBoundingClientRect().right - first.getBoundingClientRect().left;
+    const offset = Math.max(
+      0,
+      Math.min(
+        rect.width - width - 32,
+        parent.left + parent.width / 2 - rect.left - width / 2 - 16,
+      ),
+    );
     bar.style.setProperty("--tab-offset", Math.floor(offset) + "px");
     anchor = bar.querySelector("[aria-current]");
   }
@@ -338,10 +337,10 @@ export function initSiteHeader() {
             done: "manufacturing",
             tools: "items",
             development: "items",
-            commonparts: "items",
+
             planning: "stock",
             assemblies: "items",
-            collections: "items",
+            collections: "commonparts",
             "my-settings": "items",
           }[id] || id;
     for (const link of stages) {

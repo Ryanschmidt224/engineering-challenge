@@ -103,7 +103,10 @@ for (const width of [1440, 390, 320]) {
         "Development",
       ]);
       await link(nav("Parts & Inventory"), "Part library").click();
-      await link(nav("Part library views"), "Catalog").click();
+      await expect(nav("Part library views").getByRole("link")).toHaveText([
+        "Catalog",
+        "Collections",
+      ]);
       await check("Parts", "Catalog");
       await expect(page.locator("#category-tree")).toBeAttached();
       await expect(page.locator("#catalog-search")).toBeEditable();
