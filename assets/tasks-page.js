@@ -260,10 +260,14 @@ function showBoard(initial) {
   const queue = import("./prototype-queue.js").then((m) =>
     m.prototypeQueue(area),
   );
-  const prototypes = (opts) =>
-    queue
-      .then((render) => render(opts, true))
+  let lastPrototypeRead;
+  const prototypes = (opts) => {
+    const refresh = lastPrototypeRead !== data;
+    lastPrototypeRead = data;
+    return queue
+      .then((render) => render(opts, refresh))
       .catch(() => (area.textContent = "Prototype orders unavailable"));
+  };
   const url = new URL(location.href);
   const defaultPlaceholder = search.placeholder;
   let partId = url.searchParams.get("partId") || "",
@@ -272,6 +276,10 @@ function showBoard(initial) {
     url.searchParams.get("workOrder") || url.searchParams.get("workOrderId");
   const operation = url.searchParams.get("operation");
   const view = url.searchParams.get("view");
+  if (view === "tasks") {
+    main.querySelector("h1").textContent = "Tasks";
+    byId("person").placeholder = "Everyone";
+  }
   const allTasks = visibleTasks(initial);
   const engineering =
     !featureVisibility().production ||
@@ -289,7 +297,8 @@ function showBoard(initial) {
     !orderId &&
     url.searchParams.get("other") === "1";
   const inPath = (task) =>
-    administrative(task) === engineering && (!other || !task.workOrderId);
+    (view === "tasks" && !other && !orderId && !itemId && !partId) ||
+    (administrative(task) === engineering && (!other || !task.workOrderId));
   const filter = byId("task-filter"),
     filterPanel = byId("task-filters");
   const expanded = new Set();
@@ -560,33 +569,27 @@ function showBoard(initial) {
         );
       }
     }
-    prototypes(
-      {
-        person: data.admin ? personId() : data.personId,
-        closed: bucket === "completed",
-        query,
-        hide:
-          bucket === "upcoming" ||
-          partId ||
-          itemId ||
-          project.value ||
-          department.active,
-        count: (n) => {
-          if (n && !groups[bucket].length) results.replaceChildren();
-          const tab = tabs.querySelector('[data-bucket="' + bucket + '"]');
-          if (tab && n)
-            tab.setAttribute(
-              "aria-description",
-              groups[bucket].length +
-                n +
-                " tasks including " +
-                n +
-                " prototype",
-            );
-        },
+    prototypes({
+      person: data.admin ? personId() : data.personId,
+      closed: bucket === "completed",
+      query,
+      hide:
+        bucket === "upcoming" ||
+        partId ||
+        itemId ||
+        project.value ||
+        department.active,
+      count: (n) => {
+        if (n && !groups[bucket].length) results.replaceChildren();
+        const tab = tabs.querySelector('[data-bucket="' + bucket + '"]');
+        if (tab) tab.lastChild.textContent = String(groups[bucket].length + n);
+        if (tab && n)
+          tab.setAttribute(
+            "aria-description",
+            groups[bucket].length + n + " tasks including " + n + " prototype",
+          );
       },
-      true,
-    );
+    });
     const visible = groups[bucket];
     if (visible.length) {
       results.replaceChildren(

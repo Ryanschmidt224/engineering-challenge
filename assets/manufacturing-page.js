@@ -98,10 +98,24 @@ export function renderManufacturing(host, context) {
     ]),
   );
   const plannedOrders = (state.plannedOrders || []).filter(
-    (row) => !row.cancelledAt && !row.releasedAt,
+    (row) =>
+      !row.cancelledAt &&
+      !row.releasedAt &&
+      (!!row.assembly === !!assembly ||
+        row.id === query.get("reviewPlan") ||
+        row.stockId === query.get("make")),
   );
   const plan = state.items.filter(
-    (item) => !item.archived && (pending.has(item.id) || item.needsReorder),
+    (item) =>
+      !item.archived &&
+      (pending.has(item.id) || item.needsReorder) &&
+      (item.id === query.get("make") ||
+        !!(
+          item.is_assembly ||
+          state.workOrders.some(
+            (job) => job.assembly && job.stockId === item.id,
+          )
+        ) === !!assembly),
   );
   const root = node("div", "", "shop-page");
   const toolbar = node("div", "", "shop-navigation");

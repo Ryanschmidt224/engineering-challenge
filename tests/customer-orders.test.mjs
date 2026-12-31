@@ -262,3 +262,21 @@ test("fractional stock issues use the selected bin and four-place accounting", (
   assert.equal(state.customerOrders[0].fulfilled, 0.3);
   assert.equal(state.customerOrders[0].completedAt, now);
 });
+
+test("manual lines share one reference, reserve each item and reject a repeated submission", () => {
+  for (const source of ["customer", "internal"]) {
+    const { state, item, record, position } = fixture();
+    const second = { ...item, id: "second", name: "Pin", sku: "BR-101" };
+    state.items.push(second);
+    const extraLines = [{ stockId: second.id, quantity: 3 }];
+    record(2, "ORDER-1", { source, extraLines });
+    assert.equal(state.customerOrders.length, 2);
+    assert.equal(
+      state.customerOrders[0].salesNumber,
+      state.customerOrders[1].salesNumber,
+    );
+    assert.equal(position().available, 8);
+    assert.equal(inventoryPosition(state, second).available, 7);
+    assert.throws(() => record(2, "ORDER-1", { source, extraLines }), conflict);
+  }
+});

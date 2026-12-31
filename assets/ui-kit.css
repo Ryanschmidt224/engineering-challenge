@@ -241,7 +241,6 @@ summary.ui-button::-webkit-details-marker {
 }
 .ui-site-nav__item svg,
 .ui-site-account svg,
-.ui-departments-link svg,
 .ui-pin-bar svg,
 .ui-pin-toggle svg {
   flex: none;
@@ -508,7 +507,6 @@ dialog.ui-page-picker h3 {
   background: var(--color-hover);
 }
 @media (max-width: 1100px) {
-  .ui-departments-link span,
   .ui-site-account span {
     display: none;
   }

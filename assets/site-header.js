@@ -178,9 +178,9 @@ function defaultPins(user) {
     engineering: ["items", "collections", "responsibilities", "knowledge"],
     shipping: ["ready-to-ship", "shipments"],
     accounting: ["invoices", "payments"],
-    assembly: ["department-assembly", "manufacturing"],
-    machining: ["manufacturing", "tools"],
-    manufacturing: ["manufacturing", "tools"],
+    assembly: ["assemble"],
+    machining: ["manufacturing"],
+    manufacturing: ["manufacturing"],
   };
   const byRole =
     user?.departments?.flatMap((key) => shortcuts[key.toLowerCase()] || []) ||

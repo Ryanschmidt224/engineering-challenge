@@ -205,6 +205,10 @@ export async function drawOrders(
       query,
       count: (n) => {
         orders.hidden = !!n && !visible.length;
+        const counter = host
+          .closest(".shop-page")
+          ?.querySelector('[data-view="' + view + '"] .shop-count');
+        if (counter) counter.textContent = String(assignedRows.length + n);
       },
       hide:
         stage === "Waiting" ||

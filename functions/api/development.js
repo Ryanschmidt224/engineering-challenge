@@ -60,6 +60,7 @@ export function changeDevelopment(data, cmd, actor) {
     const items = w
       ? w.items.map((x) => ({ ...x, id: tmp(data), version: uuid() }))
       : [draft(data, cmd, true)];
+    items[0].name = text(cmd.name);
     data.spaces.unshift({
       id: uuid(),
       name: text(cmd.name),
@@ -156,6 +157,7 @@ export function changeDevelopment(data, cmd, actor) {
         });
     } else check(false, "Unknown development action.");
   }
+  w.name = w.items[0].name;
   w.items[0].version = uuid();
 }
 

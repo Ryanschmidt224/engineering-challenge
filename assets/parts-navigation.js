@@ -302,7 +302,7 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     const group = data?.collections.find((g) => g.id === view);
     const shown = views.filter(
       ([id]) =>
-        (data || id !== "commonStock") && (inventory || id !== "commonStock"),
+        (id!=="tools"||view==="tools") && (data || id !== "commonStock") && (inventory || id !== "commonStock"),
     );
     const title =
       group?.name || shown.find(([id]) => id === view)?.[1] || "All parts";
