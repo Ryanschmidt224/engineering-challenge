@@ -141,7 +141,14 @@ test("A customer can approve some lines now, deliver a service, and approve the 
     await expect(page.getByText("2 of 4", { exact: true })).toBeVisible();
     await page.getByRole("checkbox", { name: /reconfirmed/ }).check();
     await button(page, "Confirm order").click();
-    await expect(rows).toHaveCount(3);
+    await expect(button(page, "In process")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(rows).toHaveCount(2);
+    await button(page, "Complete").click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator("summary")).toContainText("Fixture design");
     const final = await read();
     expect(final.items[0].reserved).toBe(5);
     expect(final.customerOrders.map((r) => r.quoteLineNo).sort()).toEqual([
