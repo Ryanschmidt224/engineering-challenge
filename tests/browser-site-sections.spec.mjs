@@ -245,6 +245,7 @@ for (const width of [1440, 390, 320]) {
         "/inventory.html#orders",
       );
       await link(orders, "Orders").click();
+      await page.getByRole("button", { name: "New", exact: true }).click();
       await page
         .getByRole("link", { name: "Open inventory", exact: true })
         .click();

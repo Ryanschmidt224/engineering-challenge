@@ -3,8 +3,8 @@ import { integrationPicker } from "./integration-picker.js";
 import { shippable, shippingReadiness } from "./shipping-model.js";
 import { serviceWait } from "./service-prerequisite.js";
 import { shipmentPicker } from "./shipment-picker.js";
-import { openLabel, purchaseOverview, withDetail } from "./trade-register.js";
-import { registerFilter, registerTabs } from "./register-tabs.js";
+import { orderStages, withDetail } from "./trade-register.js";
+
 import { protectDraft } from "./inventory-draft.js";
 import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
@@ -1090,42 +1090,22 @@ export async function renderCustomerOrders(host, ctx, source) {
   // Named builds stay with their sale. Shared stock follows FIFO across tabs.
   const { allocations, drafts } = buildStockTotals(state);
   const editor = node("div", "", "customer-order-editor");
-  const add = button(
-    "New order",
-    () => {
-      if (editor.childElementCount) return;
-      open(true);
-      editor.querySelector("input, a")?.focus();
-    },
-    { variant: "primary" },
-  );
   const mayAdd = ctx.can(
     "recordCustomerOrder",
     source === "internal" ? { internal: true } : undefined,
   );
-  function open(yes) {
-    add.hidden = yes || !mayAdd;
-    editor.replaceChildren();
-    if (!yes || !mayAdd) return;
-    if (!items.length) {
+  const selling = source === "customer";
+  const panel = node("div");
+  function create() {
+    panel.hidden = true;
+    if (!items.length)
       editor.append(
         node("p", "Add an inventory item before recording an order."),
         link("Open inventory", "/inventory.html#stock"),
       );
-      return;
-    }
-    editor.append(
-      orderForm(ctx, items, source, drafts, () => {
-        showStage(0);
-        add.focus();
-      }),
-    );
+    else editor.append(orderForm(ctx, items, source, drafts, close));
+    editor.querySelector("input,a")?.focus();
   }
-  const selling = source === "customer";
-  open(
-    !orders.length &&
-      (!selling || !ctx.features.purchasing || !state.orders.length),
-  );
   const title = node("div", "", "customer-toolbar");
   const filter = node("input", "", "ui-control");
   filter.type = "search";
@@ -1133,11 +1113,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   filter.setAttribute("aria-label", "Search orders");
   const status = node("select", "", "ui-control");
   status.setAttribute("aria-label", "Order status");
-  status.add(new Option("All statuses", ""));
   const ledger = node("div", "", "customer-card");
-  let mode = 2;
-  let view;
-  let draw;
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
     openOrders
@@ -1145,99 +1121,26 @@ export async function renderCustomerOrders(host, ctx, source) {
       .map((o) => o.id),
   );
   const openIds = new Set(openOrders.map((o) => o.id));
-  // Keep completed and cancelled rows visible after a save or a return
-  // from another tab. Open and Ready are deliberate queue filters.
-  const root = host;
-  root.replaceChildren();
-  root.classList.toggle("trade-home", selling);
+
+  const params = new URLSearchParams(location.search);
+  // Keep an explicitly linked order visible through final shipment and invoicing.
+  // In a normal queue, completing the work removes it from In process.
+  const target = params.get("customerOrder");
+  let complete = orders.some((o) => o.id === target)
+    ? !openIds.has(target)
+    : params.get("stage") === "complete";
+  host.replaceChildren();
   if (selling) {
-    const panel = node("div");
-    host = node("section", "", "trade-register trade-customers");
-    host.setAttribute("aria-label", "Customer orders");
-    const bar = node("div", "", "trade-bar");
-    view = registerFilter(
-      "Order view",
-      [
-        openLabel(openOrders),
-        "Ready to ship (" + ready.size + ")",
-        "All orders",
-        "Complete",
-      ],
-      mode,
-      (i) => {
-        mode = i;
-        status.value = "";
-        if (draw) render();
-      },
-    );
-    bar.append(
-      filter,
-      view,
-      status,
-      add,
-      link("Example order", "/inventory.html?example=DG100"),
-    );
-    host.append(bar);
-    panel.append(host);
-    const views = [
-      {
-        key: "customer-orders",
-        title: "Customer orders",
-        icon: "person",
-        count: openOrders.length,
-        panel,
-      },
-    ];
-    if (ctx.features.purchasing) views.push(purchaseOverview(ctx));
-    const params = new URLSearchParams(location.search);
-    const vendor =
-      params.get("queue") === "vendor-orders" && !params.has("customerOrder");
-    registerTabs(
-      root,
-      ctx,
-      views,
-      vendor && ctx.features.purchasing ? "vendor-orders" : "customer-orders",
-    );
-  } else {
-    view = registerFilter("Order view", ["In Process", "Complete"], 0, (i) =>
-      showStage(i ? 3 : 0),
-    );
-    title.append(filter, view, status, add);
+    const section = node("section", "", "trade-register trade-customers");
+    section.setAttribute("aria-label", "Customer orders");
+    host.append(section);
+    host = section;
   }
-  // Keep the internal register on the same stage across reloads without adding history entries.
-  function rememberStage(index) {
-    if (selling) return;
-    const url = new URL(location.href);
-    if (index === 3) url.searchParams.set("stage", "complete");
-    else url.searchParams.delete("stage");
-    if (url.href !== location.href)
-      history.replaceState(history.state, "", url);
-  }
-  async function showStage(index) {
-    const pending = editor.querySelector(
-      "[data-inventory-draft]",
-    )?.inventoryDraft;
-    if (pending && !(await pending.leave())) return;
-    mode = index;
-    rememberStage(index);
-    open(false);
-    editor.hidden = false;
-    ledger.hidden = title.hidden = false;
-    view.selectedIndex = selling ? index : index === 3 ? 1 : 0;
-    status.value = "";
-    if (draw) render();
-  }
-  add.onclick = () => {
-    rememberStage(0);
-    ledger.hidden = title.hidden = true;
-  };
-  if (editor.childElementCount) {
-    ledger.hidden = title.hidden = true;
-  } else if (!selling)
-    showStage(
-      new URLSearchParams(location.search).get("stage") === "complete" ? 3 : 0,
-    );
-  host.append(editor);
+  title.append(filter, status);
+  if (selling)
+    title.append(link("Example order", "/inventory.html?example=DG100"));
+  host.append(editor, panel);
+  host = panel;
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);
     if (row && !row.serviceOnly) {
@@ -1251,7 +1154,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     }
   }
   host.append(title, ledger);
-  draw = await orderDirectory({
+  const draw = await orderDirectory({
     directory: "orders",
     title: "Orders",
     toolbar: title,
@@ -1260,7 +1163,7 @@ export async function renderCustomerOrders(host, ctx, source) {
     internal: source === "internal",
     photos: orders.some((o) => byId.get(o.stockId)?.partId),
   });
-  if (!draw) return;
+  if (!draw || host.closest("[hidden]")) return;
   // Keep expanded forms, locations and entered quantities through a column change.
   // A backorder may already have a build. Show its source before suggesting
   // more work, and keep planned coverage separate from shippable pieces.
@@ -1280,16 +1183,44 @@ export async function renderCustomerOrders(host, ctx, source) {
   const records = orders.map((o) =>
     orderEntry(ctx, o, allocations, byId, bySale.get(o.id)),
   );
-  for (const name of new Set(records.map((row) => row.values.status)))
-    status.add(new Option(name, name));
+  function statuses() {
+    status.replaceChildren(new Option("All statuses", ""));
+    if (selling && !complete && ready.size)
+      status.add(new Option("Ready to ship (" + ready.size + ")", "ready"));
+    for (const name of new Set(
+      records
+        .filter((r) => openIds.has(r.id) !== complete)
+        .map((r) => r.values.status),
+    ))
+      status.add(new Option(name, name));
+  }
+  statuses();
+  const close = orderStages(
+    openOrders.length,
+    orders.length,
+    complete,
+    mayAdd ? create : null,
+    async (next) => {
+      const draft = editor.querySelector(
+        "[data-inventory-draft]",
+      )?.inventoryDraft;
+      if (draft && !(await draft.leave())) return false;
+      editor.replaceChildren();
+      panel.hidden = false;
+      complete = next;
+      filter.value = "";
+      statuses();
+      render();
+    },
+  );
   function render() {
     const query = filter.value.trim().toLocaleLowerCase();
     const matches = records.filter(
       ({ id, values: v }) =>
-        (mode === 3
-          ? !openIds.has(id)
-          : mode === 2 || (mode === 0 ? openIds : ready).has(id)) &&
-        (!status.value || status.value === v.status) &&
+        openIds.has(id) !== complete &&
+        (status.value === "ready"
+          ? ready.has(id)
+          : !status.value || status.value === v.status) &&
         [v.name, v.number, v.item, v.salesNumber]
           .join(" ")
           .toLocaleLowerCase()
@@ -1299,9 +1230,13 @@ export async function renderCustomerOrders(host, ctx, source) {
       matches,
       node(
         "div",
-        orders.length
+        filter.value || status.value
           ? "No matching orders."
-          : "No orders yet. The oldest open order receives shared stock first.",
+          : complete
+            ? "No completed orders."
+            : orders.length
+              ? "No orders in process."
+              : "No orders yet. The oldest open order receives shared stock first.",
         "customer-body",
       ),
     );

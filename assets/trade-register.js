@@ -1,7 +1,5 @@
 import { node } from "./workshop-ui.js";
 import { button } from "./ui.js";
-import { orderAmount, usd } from "./purchase-cost.js";
-import { registerFilter } from "./register-tabs.js";
 
 export const openLabel = (rows) => "Open (" + rows.length + ")";
 
@@ -90,149 +88,58 @@ export const calendarDate = (value) =>
       })
     : "—";
 
-function purchaseStage(order) {
-  if (order.status === "cancelled") return "Cancelled";
-  if (order.status === "received") return "Received";
-  if (order.lines.some((l) => l.reviewHold)) return "On hold";
-  if (order.status === "draft") return "Draft";
-  if (order.lines.some((l) => l.pendingInspection)) return "Inspection due";
-  const arrived = order.lines.reduce(
-    (q, l) => q + l.received + (l.rejected || 0),
-    0,
-  );
-  if (order.shipping?.shipped > arrived) return "In transit";
-  return order.status === "partial" ? "Partial" : "Awaiting shipment";
-}
-function purchaseScope(line) {
-  if (line.opId || line.batchId) return line.opTitle || "Outside operation";
-  if (line.stockId) return "Finished part";
-  return line.service ? "Outside service" : "Direct purchase";
-}
-function purchaseLink(order, label) {
-  const link = node("a", label);
-  link.href =
-    "/inventory.html?order=" + encodeURIComponent(order.id) + "#orders";
-  return link;
-}
-function purchaseRow(order) {
-  const first = order.lines[0],
-    stage = purchaseStage(order);
-  const badge = ["On hold", "Inspection due"].includes(stage)
-    ? " is-wait"
-    : stage === "Received"
-      ? " is-good"
-      : "";
-  return [
-    withDetail(
-      purchaseLink(order, order.number),
-      order.rfqNumber ? "RFQ-" + order.rfqNumber : order.reference,
-    ),
-    withDetail(
-      node("strong", order.vendor),
-      order.lines.length > 1
-        ? order.lines.length + " lines"
-        : first.quantity + " " + first.unit,
-    ),
-    withDetail(
-      [first.sku, first.description].filter(Boolean).join(" · "),
-      order.lines.length > 1 ? "Multiple lines" : purchaseScope(first),
-    ),
-    node("strong", usd(orderAmount(order.lines))),
-    withDetail(
-      calendarDate(order.expectedDate),
-      order.shipping?.ship
-        ? "Promised ship " + calendarDate(order.shipping.ship)
-        : "",
-    ),
-    node("span", stage, "trade-badge" + badge),
-    purchaseLink(
-      order,
-      stage === "Draft"
-        ? "Review draft"
-        : stage === "Inspection due"
-          ? "Inspect delivery"
-          : stage === "In transit"
-            ? "Receive parts"
-            : "View PO",
-    ),
-  ];
-}
-
-// Reuse the same purchase ledger as the full Purchase orders tab. In
-// particular, drafts count as work to finish but never as arriving stock.
-export function purchaseOverview(ctx) {
-  const all = [...ctx.state.orders].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-  const open = all.filter((o) => !["received", "cancelled"].includes(o.status));
-  const incoming = open.filter((o) => o.status !== "draft");
-  let mode = 0;
-  const view = registerFilter(
-    "Purchase view",
-    [
-      openLabel(open),
-      "Receiving (" + incoming.length + ")",
-      "All orders",
-      "Complete",
-    ],
-    mode,
-    (i) => {
-      mode = i;
-      draw();
-    },
-  );
-  const search = findControl("Search POs");
-  const controls = [search, view];
-  if (ctx.can("saveOrder"))
-    controls.push(
-      button("New purchase order", ctx.newPurchase, { variant: "primary" }),
-    );
-  const panel = node("div");
-  const title = "Vendor purchase orders";
-  const body = register(panel, title, controls);
-
-  function draw() {
-    const rows = [open, incoming, all, all.filter((o) => !open.includes(o))][
-      mode
-    ].filter((o) =>
-      matches(
-        search,
-        o.number,
-        o.vendor,
-        o.buyer,
-        o.reference,
-        o.rfqNumber ? "RFQ-" + o.rfqNumber : "",
-        purchaseStage(o),
-        ...o.lines.flatMap((l) => [l.sku, l.description, purchaseScope(l)]),
-      ),
-    );
-    body.replaceChildren(
-      tradeTable(
-        [
-          "PO",
-          "Vendor",
-          "Part and scope",
-          "PO total",
-          "Delivery by",
-          "Status",
-          "",
-        ],
-        rows.map(purchaseRow),
-        search.value
-          ? "No matching purchases."
-          : mode === 1
-            ? "No deliveries pending."
-            : "No purchase orders in this view.",
-      ),
-    );
+// Use one row for all three order types. A draft can veto a stage change,
+// so update the selection only after its leave prompt has resolved.
+export function orderStages(count, total, complete, create, change) {
+  const row = node("div", "", "trade-tabs order-stages");
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Order stage");
+  const controls = new Map();
+  function select(key) {
+    for (const [id, b] of controls)
+      b.setAttribute("aria-pressed", String(key === id));
   }
-  search.oninput = draw;
-  draw();
-  return {
-    key: "vendor-orders",
-    title,
-    icon: "orders",
-    count: open.length,
-    panel,
+  function add(key, name, n) {
+    const b = node("button", name);
+    b.type = "button";
+    b.dataset.pageRead = "";
+    if (n !== undefined) {
+      b.setAttribute("aria-label", name);
+      b.setAttribute("aria-description", n + " orders");
+      b.append(node("small", " " + n));
+    }
+    b.onclick = async () => {
+      if (b.getAttribute("aria-pressed") === "true") return;
+      if (key === "new") {
+        select(key);
+        const modal = create();
+        // The purchase editor is modal. Closing it restores its previous list.
+        if (modal) {
+          await modal;
+          select(complete ? "complete" : "active");
+        }
+        return;
+      }
+      if ((await change(key === "complete")) === false) return;
+      complete = key === "complete";
+      select(key);
+      const url = new URL(location.href);
+      for (const k of ["customerOrder", "orderTab", "stage", "invoice"])
+        url.searchParams.delete(k);
+      if (complete) url.searchParams.set("stage", "complete");
+      history.replaceState(history.state, "", url);
+    };
+    row.append(b);
+    controls.set(key, b);
+  }
+  if (create) add("new", "New");
+  add("active", "In process", count);
+  add("complete", "Complete", total - count);
+  select(complete ? "complete" : "active");
+  // Keep the backup reminder below the entire navigation stack.
+  document.querySelector(".ui-workflow").after(row);
+  return () => {
+    controls.get("active").click();
+    controls.get("new")?.focus();
   };
 }

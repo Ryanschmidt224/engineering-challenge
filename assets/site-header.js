@@ -327,7 +327,7 @@ export function initSiteHeader() {
             // Saved vendor pins still open the focused list under Quotes.
             "vendor-quotes": "quotes",
             "invoice-actions": "quotes",
-            "vendor-orders": "customer-orders",
+            "vendor-orders": "orders",
             configurations: "quotes",
             trace: "manufacturing",
             plan: "manufacturing",

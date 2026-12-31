@@ -47,7 +47,7 @@ async function setup({ context, request, page, baseURL }) {
 }
 
 async function draft(page) {
-  await button(page, "New purchase order").click();
+  await button(page, "New").click();
   const form = page.getByRole("dialog", { name: "New purchase order" });
   await button(form, "Add vendor").click();
   const create = page.getByRole("dialog", { name: "Add vendor" });
@@ -169,9 +169,11 @@ test("PO with inventory and service lines, printable record, partial and complet
   expect(inventory.orders[0].receipts).toHaveLength(2);
   await expect(button(page, "Receive items")).toHaveCount(0);
   await button(page, "Back to orders").click();
+  await expect(page.getByRole("link", { name: number })).toHaveCount(0);
+  await button(page, "Complete").click();
   await field(page, "Search orders").fill("Edge finish");
   await expect(page.getByRole("link", { name: number })).toBeVisible();
-  await field(page, "Order status").selectOption("open");
+  await field(page, "Order status").selectOption("cancelled");
   await expect(page.getByText("No matching orders")).toBeVisible();
   await button(page, "Reset").click();
   await page.getByRole("link", { name: number }).click();
@@ -287,7 +289,7 @@ test("Receiving lists open quantities, retains partial orders and clears complet
   const empty = page.getByText("No deliveries pending");
   await receiving.click();
   await expect(empty).toBeVisible();
-  await expect(button(page, "New purchase order")).toHaveCount(0);
+  await expect(button(page, "New")).toHaveCount(0);
   await page.goBack();
   await confirm(page, "Place order");
   await expect(button(page, "Receive items")).toBeVisible();
@@ -353,6 +355,7 @@ test("Receiving lists open quantities, retains partial orders and clears complet
     .getByRole("navigation", { name: "Order types" })
     .getByRole("link", { name: "Purchase orders" })
     .click();
+  await button(page, "Complete").click();
   await expect(page.locator(".purchase-status")).toHaveText("Received");
   await expect(
     page.getByRole("searchbox", { name: "Search orders", exact: true }),

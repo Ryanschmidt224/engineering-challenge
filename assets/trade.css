@@ -265,7 +265,6 @@
 }
 .trade-customers .customer-toolbar {
   margin-top: 0;
-  padding-top: 0;
 }
 .trade-customers .order-section .order-directory {
   max-height: clamp(15rem, 38vh, 34rem);
@@ -275,9 +274,6 @@
 }
 .trade-customers .customer-toolbar:empty {
   display: none;
-}
-.trade-customers .trade-bar button.ui-button {
-  margin-left: auto;
 }
 .trade-customers .customer-card {
   border-inline: 0;
@@ -352,4 +348,12 @@
 }
 .register-tab:has(.ui-pin-toggle:not([hidden])) .record-tab {
   padding-inline-end: 2rem;
+}
+.order-stages {
+  --tab-face: var(--color-page);
+  background: var(--color-surface);
+}
+.order-stages small {
+  margin-inline-start: var(--space-1);
+  color: var(--color-text-muted);
 }

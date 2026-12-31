@@ -65,6 +65,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
     quantity: 3,
   });
   await page.goto(url);
+  await button(page, "New").click();
   await expect(tab(page, "Customer")).toHaveAttribute("aria-current", "page");
   await expect(field(page, "Source")).toHaveCount(0);
   await field(page, "Customer").fill("Maple Tools");
@@ -115,7 +116,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
     projected: 2,
   });
   await page.reload();
-  await button(page, "New order").click();
+  await button(page, "New").click();
   await expect(field(page, "Customer")).toBeFocused();
   await button(page, "Cancel").click();
   await tab(page, "Internal").click();
@@ -123,6 +124,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await expect(page).toHaveURL(/#internal-orders$/);
   await expect(owner).toHaveCount(0);
   await expect(field(page, "Customer")).toHaveCount(0);
+  await button(page, "New").click();
   await field(page, "Requested by").fill("Assembly");
   await field(page, "Reference").fill("REQ-20");
   await field(page, "Qty").fill("4");
@@ -151,6 +153,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await owner.getByRole("tab", { name: "Shipping", exact: true }).click();
   await button(owner, "Cancel remaining quantity").click();
   await button(owner, "Confirm cancellation").click();
+  await button(page, "Complete").click();
   await expect(owner.locator("summary")).toContainText("Cancelled");
   await tab(page, "Internal").click();
   await expect(field(page, "Search orders")).toHaveValue("");
@@ -158,7 +161,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await requestRow.locator("summary").click();
   await button(requestRow, "Issue stock").click();
   await expect(requestRow).toHaveCount(0);
-  await field(page, "Order view").selectOption({ label: "Complete" });
+  await button(page, "Complete").click();
   await expect(requestRow.locator("summary")).toContainText("Issued");
   const finished = await read();
   expect(finished.items[0]).toMatchObject({
@@ -175,6 +178,7 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await expect(requestRow.locator("summary")).toContainText("Issued");
   await expect(owner).toHaveCount(0);
   await tab(page, "Customer").click();
+  await button(page, "Complete").click();
   await expect(owner.locator("summary")).toContainText("Cancelled");
   await expect(requestRow).toHaveCount(0);
   await fits(page);
@@ -216,6 +220,7 @@ test("order entry previews the buyer's draft and accounts for existing proposals
     },
   });
   await page.goto(url);
+  await button(page, "New").click();
   await field(page, "Customer").fill("Maple Tools");
   await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-77");
@@ -249,6 +254,7 @@ test("order entry previews the buyer's draft and accounts for existing proposals
   await expect(page).toHaveURL(/\?order=.*#orders$/);
   await expect(button(page, "Edit draft")).toBeVisible();
   await tab(page, "Internal").click();
+  await button(page, "New").click();
   await field(page, "Requested by").fill("Assembly");
   await field(page, "Reference").fill("REQ-12");
   await expect(impact).toContainText("5 pcs in draft POs");
@@ -262,7 +268,7 @@ test("order entry previews the buyer's draft and accounts for existing proposals
   await field(settings, "Show purchasing").uncheck();
   await expect(settings.getByRole("status")).toHaveText("Saved");
   await page.goto(url);
-  await button(page, "New order").click();
+  await button(page, "New").click();
   await field(page, "Customer").fill("Maple Tools");
   await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-78");

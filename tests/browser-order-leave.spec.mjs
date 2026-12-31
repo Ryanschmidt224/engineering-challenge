@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 const button = (scope, name) =>
   scope.getByRole("button", { name, exact: true });
-const tab = (page, name) => page.getByRole("tab", { name, exact: true });
 const field = (page, name) => page.getByLabel(name, { exact: true });
-const vendor = "Vendor purchase orders";
+const vendor = (page) =>
+  page.getByRole("link", { name: "Purchase orders", exact: true });
 const endpoint = "/api/inventory";
 
 async function fixture({ context, request, baseURL }) {
@@ -41,7 +41,7 @@ async function fixture({ context, request, baseURL }) {
   return { read, write, itemId };
 }
 
-test("An order under the vendor tab stays protected until the user discards it", async ({
+test("A new customer order stays protected until the user discards it", async ({
   page,
   context,
   request,
@@ -49,19 +49,18 @@ test("An order under the vendor tab stays protected until the user discards it",
 }) => {
   const { read } = await fixture({ context, request, baseURL });
   await page.goto("/inventory.html#customer-orders");
+  await button(page, "New").click();
   const customer = field(page, "Customer");
   await customer.fill("Sample Tooling");
-  await tab(page, vendor).click();
-  await button(page, "New purchase order").click();
+  await vendor(page).click();
   await button(page, "Keep editing").click();
-  await expect(page).toHaveURL(
-    "/inventory.html?queue=vendor-orders#customer-orders",
-  );
+  await expect(page).toHaveURL("/inventory.html#customer-orders");
   await page
     .getByRole("link", { name: "Internal orders", exact: true })
     .click();
   await button(page, "Keep editing").click();
-  await tab(page, "Customer orders").click();
+  await button(page, "Complete").click();
+  await button(page, "Keep editing").click();
   await expect(customer).toHaveValue("Sample Tooling");
   await button(page, "Cancel").click();
   await button(page, "Keep editing").click();
@@ -69,13 +68,13 @@ test("An order under the vendor tab stays protected until the user discards it",
   await button(page, "Cancel").click();
   await button(page, "Discard changes").click();
   await expect(customer).toHaveCount(0);
-  await expect(button(page, "New order")).toBeFocused();
+  await expect(button(page, "New")).toBeFocused();
   const state = await read();
   expect(state.customerOrders).toEqual([]);
   expect(state.orders).toEqual([]);
 });
 
-test("Back to a specific order preserves the entered partial shipment and the open order form", async ({
+test("Switching stages protects the new order and preserves the entered partial shipment", async ({
   page,
   context,
   request,
@@ -98,13 +97,15 @@ test("Back to a specific order preserves the entered partial shipment and the op
   const ship = field(page, "Ship qty");
   await expect(ship).toHaveValue("2");
   await ship.fill("1");
-  await button(page, "New order").click();
+  await button(page, "New").click();
   await field(page, "Customer").fill("Second customer");
-  await tab(page, vendor).click();
-  await page.goBack();
+  await button(page, "In process").click();
+  await button(page, "Keep editing").click();
   await expect(page).toHaveURL(url);
-  await expect(ship).toHaveValue("1");
   await expect(field(page, "Customer")).toHaveValue("Second customer");
+  await button(page, "In process").click();
+  await button(page, "Discard changes").click();
+  await expect(ship).toHaveValue("1");
   expect((await read()).items[0].onHand).toBe(4);
 });
 
@@ -116,6 +117,7 @@ test("An unsuccessful internal order stays editable and guarded until a confirme
 }) => {
   const { read } = await fixture({ context, request, baseURL });
   await page.goto("/inventory.html#internal-orders");
+  await button(page, "New").click();
   const requester = field(page, "Requested by");
   await requester.fill("Assembly");
   await field(page, "Reference").fill("REQ-5");
