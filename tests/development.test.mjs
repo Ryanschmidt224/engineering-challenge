@@ -1,3 +1,5 @@
+import { database } from "../functions/api/site-data-backup.js";
+import { TestD1 } from "./helpers/d1.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -79,6 +81,25 @@ test("drafts, prototypes and real part releases remain separate and replay safel
     team,
   );
   assert.equal(w.jobs[0].result, "OK");
+  const restored = new TestD1();
+  t.after(() => restored.close());
+  for await (const entry of database(f.db, { automatic: true })) {
+    if (entry.type === "schema")
+      restored.sqlite.exec(
+        entry.objects.find((o) => o.name === "development_workspaces").sql,
+      );
+    if (entry.table === "development_workspaces") {
+      const { owner, revision, payload } = entry.value;
+      await restored
+        .prepare(
+          "INSERT INTO development_workspaces(owner,revision,payload) VALUES(?,?,?)",
+        )
+        .bind(owner, revision, payload)
+        .run();
+    }
+  }
+  assert.deepEqual((await state(restored, actor)).spaces, store.spaces);
+
   assert.equal((await state(f.db, other)).spaces.length, 0);
   await assert.rejects(
     state(f.db, actor, { action: "create", owner: actor.ownerId, revision: 0 }),

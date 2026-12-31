@@ -46,6 +46,7 @@
 }
 .trade-tabs {
   display: flex;
+  flex-wrap: wrap;
 }
 .trade-tabs > a {
   display: inline-flex;
@@ -61,6 +62,7 @@
   border-top-left-radius: 0;
 }
 @media (max-width: 30rem) {
+  .trade-tabs > a,
   .trade-tabs > button {
     flex: 1;
     min-width: 0;

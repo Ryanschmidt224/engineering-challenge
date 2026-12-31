@@ -42,7 +42,7 @@ export function orderStages(panel, create, filter, working, complete) {
     create.className = "";
     tabs.prepend(create);
   }
-  panel.prepend(tabs);
+  panel.querySelector(".trade-register").prepend(tabs);
   sync();
 }
 export function register(host, title, controls) {

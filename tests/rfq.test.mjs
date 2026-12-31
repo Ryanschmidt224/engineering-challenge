@@ -769,3 +769,18 @@ test("Signed operations limit both RFQ and PO supplier drawings to the original 
     404,
   );
 });
+test("grouped request lines save separate drafts without sharing drawings or PartCheck results", async (t) => {
+  const f = await setup(t);
+  const data = await f.write({
+    action: "rfq",
+    task: "draft",
+    rfq: { ...f.requestFields, check: true, checkNotes: "First line only" },
+    draftLines: [{ ...f.requestFields, quantity: 9 }],
+  });
+  assert.equal(data.rfqs.length, 2);
+  assert.deepEqual(data.rfqs.map((q) => q.quantity).sort(), [4, 9]);
+  assert.ok(
+    data.rfqs.every((q) => q.groupId === data.rfqId && q.stage === "draft"),
+  );
+  assert.equal(data.rfqs.find((q) => q.quantity === 9).check, false);
+});

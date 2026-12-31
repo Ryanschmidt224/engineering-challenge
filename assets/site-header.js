@@ -32,6 +32,7 @@ function pageLink(id, label) {
   const link = node("a", label || page.label);
   link.href = page.href;
   link.dataset.destination = id;
+  link.setAttribute("aria-label", link.textContent);
   return link;
 }
 

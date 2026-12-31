@@ -335,6 +335,52 @@ export async function changeRfq(
 ) {
   const { task, rfqId } = cmd;
   if (!identity.rfqLink) requireTransaction(identity, { action: "rfq", task });
+  // Each supplier decision, drawing package and invitation stays scoped to a single line.
+  if (cmd.draftLines !== undefined) {
+    if (
+      identity.rfqLink ||
+      rfqId ||
+      task !== "draft" ||
+      !Array.isArray(cmd.draftLines) ||
+      cmd.draftLines.length < 1 ||
+      cmd.draftLines.length > 19
+    )
+      reject(400, "Group up to 20 new draft lines.");
+    const { draftLines, ...first } = cmd;
+    const result = await changeRfq(
+      env,
+      identity,
+      state,
+      first,
+      team,
+      now,
+      revisions,
+    );
+    const group = state.rfqs.at(-1);
+    group.groupId = group.id;
+    for (const line of draftLines) {
+      const rfq = {
+        ...line,
+        files: [],
+        check: false,
+        checkNotes: "",
+        vendors: first.rfq.vendors,
+        due: first.rfq.due,
+        instructions: first.rfq.instructions,
+      };
+      await changeRfq(
+        env,
+        identity,
+        state,
+        { ...first, rfq },
+        team,
+        now,
+        revisions,
+      );
+      state.rfqs.at(-1).groupId = group.id;
+    }
+    return result;
+  }
   let q = state.rfqs.find((r) => r.id === rfqId);
   if (
     !q &&

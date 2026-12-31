@@ -241,6 +241,7 @@ summary.ui-button::-webkit-details-marker {
 }
 .ui-site-nav__item svg,
 .ui-site-account svg,
+.ui-site-account-actions a[data-destination="settings"] svg,
 .ui-pin-bar svg,
 .ui-pin-toggle svg {
   flex: none;

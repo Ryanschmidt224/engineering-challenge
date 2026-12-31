@@ -243,6 +243,8 @@ function outcome(task, undo, next, receipt) {
 function showBoard(initial) {
   main.replaceChildren(byId("task-board").content.cloneNode(true));
   main.querySelector("h1").textContent = workHeading();
+  if (new URLSearchParams(location.search).get("view") === "tasks")
+    byId("person").placeholder = "Everyone";
   const person = taskFilter(byId("person"), changePerson),
     department = taskFilter(byId("department"), render),
     project = byId("project"),
@@ -278,7 +280,6 @@ function showBoard(initial) {
   const view = url.searchParams.get("view");
   if (view === "tasks") {
     main.querySelector("h1").textContent = "Tasks";
-    byId("person").placeholder = "Everyone";
   }
   const allTasks = visibleTasks(initial);
   const engineering =

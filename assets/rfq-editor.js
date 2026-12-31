@@ -479,13 +479,40 @@ export function editor(context, host, cancel) {
       throw Error("Choose a saved model matching the request revision.");
     return { body, list, caption, unit, attachments };
   }
+  const additional = new Set(),
+    lines = stack();
+  const addLine = btn("+ Add line", () => {
+    if (additional.size >= 19) return;
+    const line = sourceFields(state, new URLSearchParams(), null, () => {});
+    const box = card(
+      line.area,
+      btn("Remove line", () => {
+        additional.delete(line);
+        box.remove();
+        next.hidden = !!additional.size;
+        saveDraft.textContent = additional.size ? "Save drafts" : "Save draft";
+      }),
+    );
+    lines.append(box);
+    additional.add(line);
+    next.hidden = true;
+    saveDraft.textContent = "Save drafts";
+  });
   const saveDraft = btn("Save draft", async () => {
     if (!form.reportValidity()) return;
     error.textContent = "";
     try {
       await context.save(
-        { task: "draft", rfq: collect(false).body },
-        "Draft saved.",
+        {
+          task: "draft",
+          rfq: collect(false).body,
+          ...(additional.size && {
+            draftLines: Array.from(additional, (x) => x.read().fields),
+          }),
+        },
+        additional.size
+          ? "Drafts saved. Review drawings and issue each request individually."
+          : "Draft saved.",
         draft.clear,
       );
     } catch (e) {
@@ -496,7 +523,18 @@ export function editor(context, host, cancel) {
   next.type = "submit";
   form.noValidate = false;
   form.append(
-    card(title("Scope"), source.area, due.box, instructions.box),
+    card(
+      title("Scope"),
+      source.area,
+      lines,
+      !r && addLine,
+      !r &&
+        sub(
+          "Lines share vendors, instructions and reply date. Files and PartCheck below apply to the first line. Review and issue each line separately.",
+        ),
+      due.box,
+      instructions.box,
+    ),
     card(
       split(
         title("Vendors"),
@@ -514,6 +552,7 @@ export function editor(context, host, cancel) {
   );
   form.onsubmit = (e) => {
     e.preventDefault();
+    if (additional.size) return saveDraft.click();
     error.textContent = reviewError.textContent = "";
     try {
       const { body, list, caption, unit, attachments } = collect(true);
