@@ -1,3 +1,4 @@
+import { invoiceHref } from "./shipping-model.js";
 import {
   register as tradeRegister,
   openLabel,
@@ -181,7 +182,7 @@ function invoiceRegister(bills, newest) {
           "trade-bar",
           link(
             bill.number + " · " + (q?.customer || "Customer"),
-            orderURL(bill.customerOrderId),
+            invoiceHref(bill),
           ),
           node(
             "strong",

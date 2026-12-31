@@ -58,6 +58,17 @@ export function shippingHref(orderId, orderTab, tab, invoiceId, stage) {
   return "/inventory.html?" + query + "#" + tab;
 }
 
+// The same order can have multiple deliveries and unpaid invoices. All
+// entry points must identify the exact invoice being reviewed.
+export function invoiceHref(invoice) {
+  return shippingHref(
+    invoice.customerOrderId,
+    "invoices",
+    invoice.stage === "issued" ? "payments" : "invoices",
+    invoice.id,
+  );
+}
+
 export function shippingQueues(state) {
   const queues = {
     ready: [],
@@ -82,12 +93,7 @@ export function shippingQueues(state) {
       order,
       invoice,
       status: labels[invoice.stage],
-      href: shippingHref(
-        order.id,
-        "invoices",
-        invoice.stage === "issued" ? "payments" : "invoices",
-        invoice.id,
-      ),
+      href: invoiceHref(invoice),
     });
   }
   for (const key of Object.keys(labels))

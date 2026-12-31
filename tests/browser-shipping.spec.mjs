@@ -159,6 +159,11 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
   const active = area.getByRole("tabpanel");
   await expect(active.getByRole("link", { name: /INV-1002/ })).toBeVisible();
   await expect(active).not.toContainText("INV-1001");
+  await active.getByRole("link", { name: /INV-1002/ }).click();
+  await expect(page).toHaveURL(/orderTab=invoices&invoice=.+#invoices$/);
+  await expect(area.locator(".sale-panel[open] > summary")).toContainText(
+    "INV-1002",
+  );
   await fits();
   expect(errors).toEqual([]);
 });

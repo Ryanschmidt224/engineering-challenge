@@ -248,6 +248,7 @@ export function initSiteHeader() {
   );
   shortcuts.append(pins, edit);
   const pin = pagePin();
+  let pinWrite = Promise.resolve();
   let preferences,
     active = startingPage(page);
   const visible = () =>
@@ -279,7 +280,18 @@ export function initSiteHeader() {
       control.setAttribute("aria-pressed", String(pinned));
       control.onclick = async () => {
         control.disabled = true;
-        await customize("pin", target);
+        const { account, session } = preferences;
+        // Serialize separate tab buttons against the last confirmed revision.
+        // Keep the clicked destination even if the active page changes.
+        pinWrite = pinWrite.then(() => {
+          if (
+            preferences?.account === account &&
+            preferences.session === session &&
+            ordered().includes(target) === pinned
+          )
+            return customize("pin", target);
+        });
+        await pinWrite;
         control.disabled = false;
       };
     }
@@ -328,13 +340,14 @@ export function initSiteHeader() {
   function paint() {
     const enabled = new Set(visible().map((p) => p.id));
     pins.replaceChildren(
-      ...ordered()
+      ...(preferences ? ordered() : [])
         .filter((id) => enabled.has(id))
         .map((id) => pageLink(id)),
     );
     selectPage(active);
   }
   function received(next) {
+    flow.querySelector(".ui-pin-error")?.remove();
     preferences = next;
     edit.disabled = false;
     paint();
@@ -347,13 +360,19 @@ export function initSiteHeader() {
           openMenu(contextMenu);
         return;
       }
-      const previous = preferences,
-        pins = ordered();
+      const previous = preferences;
       const { navigationDialog, togglePin } =
         await import("./navigation-dialog.js");
-      if (mode === "pin") await togglePin(previous, pins, id);
-      else
+      if (mode === "pin")
+        await togglePin(
+          previous,
+          previous.pins ?? defaultPins(previous.user),
+          id,
+        );
+      else {
+        await pinWrite;
         await navigationDialog(mode, visible, ordered, preferences, received);
+      }
     } catch (problem) {
       if (mode === "account") menuButton.setAttribute("aria-expanded", "false");
       const error = node("span", problem.message, "ui-pin-error");
@@ -374,6 +393,7 @@ export function initSiteHeader() {
   window.addEventListener("feature-visibility-changed", paint);
   window.addEventListener("bs:owner-session-changed", () => {
     preferences = null;
+    edit.disabled = true;
     paint();
     void reload();
   });

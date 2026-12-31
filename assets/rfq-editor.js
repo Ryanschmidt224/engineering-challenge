@@ -1,4 +1,5 @@
 import { requestResult } from "./request-result.js";
+import { protectDraft } from "./inventory-draft.js";
 import { shopDate } from "./order-schedule.js";
 import { invitationToken } from "./vendor-client.js";
 import {
@@ -311,7 +312,12 @@ export function editor(context, host, cancel) {
     reviewError = feedback();
   const form = node("form", "", "rfq-stack"),
     review = stack();
-  const back = btn("Back", cancel);
+  // Review temporarily hides the same form. Keep its selections protected
+  // until the ledger confirms a draft or an issued package.
+  const draft = protectDraft(form, "vendor request");
+  const back = btn("Back", async () => {
+    if (await draft.leave()) cancel();
+  });
   const vendors = r?.reorderVendorId
     ? people.length
       ? stack(
@@ -480,6 +486,7 @@ export function editor(context, host, cancel) {
       await context.save(
         { task: "draft", rfq: collect(false).body },
         "Draft saved.",
+        draft.clear,
       );
     } catch (e) {
       error.textContent = e.message;
@@ -540,6 +547,7 @@ export function editor(context, host, cancel) {
             await context.save(
               { task: "issue", rfq: body },
               "Invitations ready. Share each private link with its named vendor.",
+              draft.clear,
             );
           } catch (e) {
             reviewError.textContent = e.message;

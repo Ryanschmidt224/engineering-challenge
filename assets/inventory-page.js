@@ -1,4 +1,5 @@
 import { pageById, pageVisible, sections } from "./navigation-pages.js";
+import { inventoryDraft } from "./inventory-draft.js";
 import { canInventory } from "./inventory-access.js";
 import { assemblyQuoteHref } from "./part-links.js";
 import { initSiteHeader, markPageActive } from "./site-header.js";
@@ -299,7 +300,11 @@ function render(extra = {}) {
     showError,
     save: (command, nextView) => save(snapshot, command, nextView),
     openOrder: (id) => navigate("orders", id),
-    newPurchase: () => navigate("orders", null, { newOrder: true }),
+    newPurchase: async () => {
+      const draft = inventoryDraft();
+      if (!draft || (!saving && (await draft.leave())))
+        navigate("orders", null, { newOrder: true });
+    },
     openStock: (id) => navigate("stock", id),
     reorder: (id, quantity) =>
       navigate("orders", null, { stockId: id, newOrder: true, quantity }),
@@ -359,6 +364,17 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     return;
   }
+  const draft = inventoryDraft();
+  if (draft) {
+    event.preventDefault();
+    if (saving || reading)
+      return notify("Wait for the current update to finish.");
+    const href = link.href;
+    void draft.leave().then((discard) => {
+      if (discard) location.assign(href);
+    });
+    return;
+  }
   if (link.closest(".shop-page") && !link.closest(".shop-workspace")) {
     const url = new URL(link.href);
     if (
@@ -408,6 +424,15 @@ document.addEventListener("click", (event) => {
 });
 window.addEventListener("popstate", async (event) => {
   if (!features || switchRegister(location.href)) return;
+  const draft = inventoryDraft();
+  if (draft && (saving || reading || !(await draft.leave()))) {
+    history.pushState(
+      null,
+      "",
+      stock.querySelector(".register-pages")?.activeHref || draft.href,
+    );
+    return;
+  }
   const quote = stock.querySelector(".sale-editor[data-unsaved-page-edit]");
   if (quote) {
     if (!(await quote.leave())) {
@@ -437,6 +462,10 @@ function syncVisibility() {
     (features && Object.keys(next).every((key) => features[key] === next[key]))
   )
     return;
+  if (inventoryDraft()) {
+    notify("Website settings changed. Finish editing and refresh this page.");
+    return;
+  }
   if (stock.querySelector(".sale-editor[data-unsaved-page-edit]")) {
     notify("Save your quote, then refresh to apply settings.");
     return;
@@ -531,6 +560,15 @@ async function save(snapshot, command, nextView) {
     throw Error("Please wait for the current update to finish.");
   if (snapshot.revision !== state?.revision)
     throw Error("Records changed. Review the latest quantities and try again.");
+  // Saving a different record replaces the entire register, including any
+  // new order the user still has open beside it.
+  const draft = inventoryDraft();
+  if (
+    draft &&
+    !["recordCustomerOrder", "rfq"].includes(command.action) &&
+    !(await draft.leave())
+  )
+    throw Error("No changes saved. Finish editing the new order first.");
   refreshButton.disabled = saving = true;
   error.replaceChildren();
   const finish = beginActivity(
@@ -624,7 +662,9 @@ async function save(snapshot, command, nextView) {
     syncVisibility();
   }
 }
-refreshButton.onclick = () => {
+refreshButton.onclick = async () => {
+  const draft = inventoryDraft();
+  if (draft && !(await draft.leave())) return;
   if (!features || document.querySelector(".shop-workspace"))
     return location.reload();
   return refresh();
