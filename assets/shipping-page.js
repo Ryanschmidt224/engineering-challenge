@@ -141,7 +141,20 @@ export function renderShipping(host, { state }, tab, label) {
   host.classList.add("trade-home");
   const panel = node("div");
   host.append(panel);
-  if (filters.length > 1)
+  if (picks || shipmentHistory) {
+    const nav = node("nav", "", "ui-section-nav ui-view-tabs");
+    for (const [name, href, active] of [
+      ["Coming soon", "?stage=waiting#ready-to-ship", picks && selected === 1],
+      ["◷ Ready to ship", "/inventory.html#ready-to-ship", picks && !selected],
+      ["✓ Shipped", "/inventory.html#shipments", shipmentHistory],
+    ]) {
+      const a = node("a", name);
+      a.href = href;
+      if (active) a.setAttribute("aria-current", "page");
+      nav.append(a);
+    }
+    panel.append(nav);
+  } else if (filters.length > 1)
     panel.append(
       tradeTabs(
         filters.map(([name, rows]) => name + " (" + rows.length + ")"),

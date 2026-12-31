@@ -1242,3 +1242,74 @@ dialog.bs-dialog.ui-site-search {
   background: var(--color-selected);
   outline-offset: -2px;
 }
+.dev-page {
+  padding-block: var(--space-4);
+}
+.dev-list:not(:empty),
+.dev-dialog {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.dev-list:not(:empty) {
+  margin-block: var(--space-3);
+}
+.dev-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.dev-row + .dev-row {
+  border-top: 1px solid var(--color-border);
+}
+.dev-row b,
+.dev-row h1,
+.dev-row h2 {
+  margin: 0;
+  flex: 1 1 12rem;
+}
+.dev-tag {
+  border: 1px solid currentColor;
+  border-radius: var(--radius-small);
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-accent);
+}
+.dev-dialog {
+  width: min(30rem, 90vw);
+  padding: var(--space-4);
+}
+.dev-dialog::backdrop {
+  background: rgb(10 23 40 / 40%);
+}
+.dev-dialog form,
+.dev-dialog label {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.dev-dialog p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dev-dialog .dev-row {
+  justify-content: flex-end;
+}
+.dev-dialog [role="alert"] {
+  color: var(--color-warning);
+}
+.dev-dialog .ui-control {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .ui-site-nav {
+    overflow-x: auto;
+  }
+  .ui-site-nav > .ui-site-nav__item {
+    min-width: 7rem;
+  }
+}

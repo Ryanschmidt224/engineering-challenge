@@ -135,7 +135,32 @@ function actions(ctx, item, detail = false) {
   return controls;
 }
 
+import { attachItemContext } from "./item-owners.js";
+import { requestResult as loadOwners } from "./request-result.js";
 function stockList(host, ctx) {
+  const owners = new Map();
+  if (ctx.features.team)
+    loadOwners("/api/project-engine/library", { cache: "no-store" })
+      .then(({ items }) => {
+        if (!host.isConnected || !results.isConnected) return;
+        attachItemContext(items, ctx.state);
+        for (const p of items)
+          if (!p.archived) {
+            const names = [p.owner?.name || "—", p.mfg?.name || "—"];
+            if (p.partId) owners.set(p.partId, names);
+            for (const id of p.stockIds || []) owners.set(id, names);
+          }
+        draw();
+      })
+      .catch(() => {
+        if (results.isConnected)
+          toolbar.append(node("span", "Owners unavailable"));
+      });
+  const namesFor = (item) =>
+    ctx.features.team
+      ? owners.get(item.partId) || owners.get(item.id) || ["—", "—"]
+      : [];
+
   const { state } = ctx;
   const { purchasing } = ctx.features;
   const toolbar = node("div", "", "ui-directory-toolbar stock-toolbar");
@@ -245,6 +270,7 @@ function stockList(host, ctx) {
         const text = [
           item.name,
           item.sku,
+          ...namesFor(item),
           ...stockLocations(item).map((bin) => label(bin.location)),
           ...(jobs.get(item.id) || []),
           purchasing ? vendorName(state, item) : "",
@@ -294,6 +320,9 @@ function stockList(host, ctx) {
       "Stock items",
       [
         "Item",
+        ...(ctx.features.team
+          ? ["Engineering owner", "Manufacturing owner"]
+          : []),
         "Location",
         "On hand",
         ...(reserved ? ["Reserved"] : []),
@@ -377,6 +406,7 @@ function stockList(host, ctx) {
         );
       listing.append(
         title,
+        ...namesFor(item),
         locations,
         count,
         ...(reserved ? [amount(item.reserved, item.unit)] : []),

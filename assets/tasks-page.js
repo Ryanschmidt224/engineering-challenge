@@ -25,7 +25,6 @@ import {
   componentFields,
   assemblyFields,
 } from "./manufacturing/assembly-fields.js";
-import { receiveOrder } from "./purchase-receipt.js";
 import { teamHeader, signIn } from "./tasks-account.js";
 import {
   partName,
@@ -256,6 +255,15 @@ function showBoard(initial) {
     unread = byId("unread");
   const results = byId("results"),
     tabs = byId("buckets");
+  const area = node("div");
+  results.before(area);
+  const queue = import("./prototype-queue.js").then((m) =>
+    m.prototypeQueue(area),
+  );
+  const prototypes = (opts) =>
+    queue
+      .then((render) => render(opts, true))
+      .catch(() => (area.textContent = "Prototype orders unavailable"));
   const url = new URL(location.href);
   const defaultPlaceholder = search.placeholder;
   let partId = url.searchParams.get("partId") || "",
@@ -552,6 +560,23 @@ function showBoard(initial) {
         );
       }
     }
+    prototypes(
+      {
+        person: data.admin ? personId() : data.personId,
+        closed: bucket === "completed",
+        query,
+        hide:
+          bucket === "upcoming" ||
+          partId ||
+          itemId ||
+          project.value ||
+          department.active,
+        count: (n) => {
+          if (n && !groups[bucket].length) results.replaceChildren();
+        },
+      },
+      true,
+    );
     const visible = groups[bucket];
     if (visible.length) {
       results.replaceChildren(
@@ -657,7 +682,7 @@ function showBoard(initial) {
         ? completeProduction
         : issuing
           ? issueComponents
-          : receiveOrder;
+          : (await import("./purchase-receipt.js")).receiveOrder;
       const saved = await dialog(
         completing || issuing
           ? task
@@ -800,7 +825,7 @@ function showBoard(initial) {
       projectId ||
       partId ||
       itemId ||
-      tasks.some((task) => task.department)
+      (view !== "tasks" && tasks.some((task) => task.department))
         ? ""
         : data.personId || ""),
   );

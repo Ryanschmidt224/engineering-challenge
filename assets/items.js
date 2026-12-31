@@ -1,4 +1,3 @@
-import { manualNumberHint } from "./manual-number-hint.js";
 import { changeInventory, getInventory } from "./inventory-client.js";
 import { createBulkOwners } from "./bulk-owners.js";
 import {
@@ -22,7 +21,7 @@ import { beginActivity } from "./activity-feedback.js";
 import { createProjectClient } from "./project-client.js";
 import { projectLabel } from "./project-identity.js";
 import { genericPartNameLimit } from "./project-item-model.js";
-import { projectLibraryChoice } from "./project-library-choice.js";
+
 import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
@@ -78,7 +77,8 @@ if (settingsPage) {
   directory.hidden = true;
   directory.before(error);
 }
-let layout, readOnly=false;
+let layout,
+  readOnly = false;
 function rememberLayout() {
   layout?.remember(
     { ...view.layout(), columns: prefs.layout() },
@@ -251,8 +251,8 @@ function render(pageSize = 100) {
   bulk.update(selectable, inventory, features, organize);
   if (!inventory && (features.inventory || features.team))
     bulk.toggle.disabled = true;
-  if(readOnly) bulk.toggle.hidden=true;
-  create.hidden=readOnly;
+  if (readOnly) bulk.toggle.hidden = true;
+  create.hidden = readOnly;
   create.disabled = bulk.active || readOnly;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;
@@ -407,7 +407,7 @@ async function load() {
       prefs.restore(layout.initial);
       error.before(layout.notice);
     }
-    readOnly=result.editing?.engineering===false;
+    readOnly = result.editing?.engineering === false;
     features = visible;
     inventory = state?.problem ? null : state;
     if (state?.problem) {
@@ -566,7 +566,11 @@ function edit(
   dialog.scrollTop = fields.scrollTop = 0;
 }
 
-function newItem(include = false, familyId = "") {
+async function newItem(include = false, familyId = "") {
+  const [{ manualNumberHint }, { projectLibraryChoice }] = await Promise.all([
+    import("./manual-number-hint.js"),
+    import("./project-library-choice.js"),
+  ]);
   let type = "part",
     chosenType = false,
     name = "",
@@ -916,4 +920,12 @@ window.addEventListener("pageshow", (event) => {
   if (settingsPage) location.reload();
   else void load();
 });
-void load();
+if (new URLSearchParams(location.search).get("view") === "development") {
+  const main = document.querySelector(".items-page");
+  main.hidden = true;
+  const workspace = document.createElement("main");
+  workspace.className = "ui-page dev-page";
+  main.after(workspace);
+  window.addEventListener("bs:owner-session-changed", () => location.reload());
+  void import("./development.js").then((m) => m.development(workspace));
+} else void load();

@@ -26,8 +26,15 @@ export function handoff({
     list ? "Status for " + job.number : "Status",
   );
   const original = op.workStatus || "Assigned";
-  for (const name of ["Assigned", "Acknowledged", "In progress"])
-    status.add(new Option(name, name, false, name === original));
+  for (const name of ["Assigned", "Acknowledged", "In progress", "On hold"])
+    status.add(
+      new Option(
+        name === "In progress" ? "In process" : name,
+        name,
+        false,
+        name === original,
+      ),
+    );
   status.dataset.status = original;
   status.disabled = !!(job.reviewHold || op.reviewHold);
   status.onchange = async () => {

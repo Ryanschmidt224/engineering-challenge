@@ -50,6 +50,7 @@ function startingPage(page) {
   const view = params.get("view");
   if (page === "home") return "items";
   if (page === "items") {
+    if (view === "development") return view;
     if (view === "my-settings") return view;
     if (params.get("collections") === "manage") return "collections";
     if (["tools", "assemblies"].includes(params.get("category")))
@@ -78,16 +79,13 @@ const tabs = {
     "orders",
     "receiving",
   ],
-  manufacturing: [
-    "manufacturing",
-    "department-machining",
-    "department-assembly",
-    "inspection",
-    "stock",
-    "planning",
-    "instructions",
+  manufacturing: ["manufacturing", "assemble"],
+  shipping: ["ready-to-ship", "invoices", "payments"],
+  parts: ["items", "stock"],
+  knowledge: [
+    ...pages.filter((p) => p.section === "knowledge").map((p) => p.id),
+    "customers",
   ],
-  shipping: ["ready-to-ship", "shipments", "invoices", "payments"],
 };
 
 // Remember a queue, never the specific job or customer a person opened.
@@ -117,7 +115,9 @@ function secondaryNavigation(page, flow) {
     bar.setAttribute("aria-label", title);
     const links = ids.map((id) => {
       const label = {
-        items: "All parts",
+        items: key === "parts" ? "Parts" : "All parts",
+        "ready-to-ship": "Shipping",
+        stock: key === "stock" ? "Stock" : "Inventory",
         knowledge: "All knowledge",
         instructions: "Instructions",
       }[id];
@@ -127,36 +127,28 @@ function secondaryNavigation(page, flow) {
     bars.push({ bar, links });
     return bar;
   }
-  if (["inventory", "departments", "tasks"].includes(page)) {
-    for (const [key, ids] of Object.entries(tabs))
-      flow.append(add(key, key === "orders" ? "Orders" : sections[key], ids));
-  } else if (
-    ["items", "commonparts"].includes(page) ||
-    pageById.get(page)?.section === "knowledge"
-  ) {
-    const parts = ["items", "commonparts"].includes(page);
-    const bar = parts
-      ? add("items", "Parts", ["items", "commonparts"])
-      : add(
-          "knowledge",
-          "Knowledge",
-          pages.filter((p) => p.section === "knowledge").map((p) => p.id),
-        );
-    if (page === "items") document.querySelector(".items-panel").prepend(bar);
-    else if (page === "calculators" || page === "software")
-      document.querySelector("." + page + "-page h1").after(bar);
-    else {
-      const row = node("div", "", "ui-page");
-      row.append(bar);
-      document
-        .querySelector(parts ? ".workshop-heading" : ".knowledge-heading")
-        .after(row);
-    }
+  for (const [key, ids] of Object.entries(tabs))
+    flow.append(add(key, key === "orders" ? "Orders" : sections[key], ids));
+  const sub = {
+    items: ["items", "assemblies", "collections", "commonparts", "development"],
+    stock: ["stock", "planning"],
+  };
+  for (const [key, ids] of Object.entries(sub)) {
+    const bar = add(
+      key,
+      key === "items" ? "Part views" : "Inventory views",
+      ids,
+    );
+    bar.classList.add("ui-view-tabs");
+    flow.append(bar);
   }
-  return (parent, group) => {
+  return (parent, group, active) => {
     const flags = features();
     for (const { bar, links } of bars) {
-      bar.hidden = bar.parentNode === flow && bar.dataset.sectionNav !== group;
+      bar.hidden =
+        bar.parentNode === flow &&
+        bar.dataset.sectionNav !== group &&
+        bar.dataset.sectionNav !== parent;
       // Keep paused tools out of the page entirely. Retain focus when a
       // routine route change only updates which link is current.
       const enabled = links.filter((link) =>
@@ -168,7 +160,11 @@ function secondaryNavigation(page, flow) {
       )
         bar.replaceChildren(...enabled);
       for (const link of enabled)
-        current(link, link.dataset.destination === parent);
+        current(
+          link,
+          link.dataset.destination ===
+            (sub[bar.dataset.sectionNav] ? active : parent),
+        );
     }
   };
 }
@@ -226,7 +222,7 @@ export function initSiteHeader() {
   const stages = Object.keys(tabs).map((key) => {
     const link = node("a", sections[key], "ui-site-nav__item");
     link.dataset.page = key;
-    link.prepend(itemIcon(key));
+    link.prepend(itemIcon({ parts: "part", knowledge: "book" }[key] || key));
     nav.append(link);
     return link;
   });
@@ -246,7 +242,8 @@ export function initSiteHeader() {
     "dialog",
     "Pins",
   );
-  shortcuts.append(pins, edit);
+  shortcuts.append(pins);
+  let showPins = false;
   const pin = pagePin();
   let pinWrite = Promise.resolve();
   let preferences,
@@ -272,7 +269,10 @@ export function initSiteHeader() {
       const target = control.dataset.pagePin || id;
       const page = pageById.get(target);
       control.hidden =
-        !preferences || !page || !pageVisible(page, flags, preferences.user);
+        !showPins ||
+        !preferences ||
+        !page ||
+        !pageVisible(page, flags, preferences.user);
       if (control.hidden) continue;
       const pinned = ordered().includes(target);
       control.title = (pinned ? "Unpin " : "Pin ") + page.label;
@@ -295,8 +295,20 @@ export function initSiteHeader() {
         control.disabled = false;
       };
     }
-    if (["tasks", "inbox", "responsibilities"].includes(id) && flags.production)
-      group = "manufacturing";
+    if (
+      [
+        "items",
+        "assemblies",
+        "collections",
+        "tools",
+        "development",
+        "commonparts",
+        "stock",
+        "planning",
+      ].includes(id)
+    )
+      group = "parts";
+    if (id === "customers") group = "knowledge";
     if (group === "departments") {
       if (["department-sales", "department-purchasing"].includes(id))
         group = "orders";
@@ -304,8 +316,8 @@ export function initSiteHeader() {
         group = "shipping";
     }
     const parent =
-      page === "tasks" && flags.production
-        ? "manufacturing"
+      id === "shipments"
+        ? "ready-to-ship"
         : {
             // Saved vendor pins still open the focused list under Quotes.
             "vendor-quotes": "quotes",
@@ -316,6 +328,9 @@ export function initSiteHeader() {
             plan: "manufacturing",
             done: "manufacturing",
             tools: "items",
+            development: "items",
+            commonparts: "items",
+            planning: "stock",
             assemblies: "items",
             collections: "items",
             "my-settings": "items",
@@ -335,7 +350,23 @@ export function initSiteHeader() {
     );
     for (const link of pins.children)
       current(link, link.dataset.destination === active);
-    secondary(parent, group);
+    secondary(parent, group, active);
+    for (const a of flow.querySelectorAll(
+      ".ui-section-nav a[data-destination]",
+    )) {
+      if (!showPins) {
+        a.querySelector(".ui-pin-toggle")?.remove();
+        continue;
+      }
+      if (!a.querySelector(".ui-pin-toggle")) {
+        const b = pagePin(a.dataset.destination);
+        b.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+        a.append(b);
+      }
+    }
   };
   function paint() {
     const enabled = new Set(visible().map((p) => p.id));
@@ -349,6 +380,7 @@ export function initSiteHeader() {
   function received(next) {
     flow.querySelector(".ui-pin-error")?.remove();
     preferences = next;
+    settings.hidden = !!preferences.user?.teamMember;
     edit.disabled = false;
     paint();
   }
@@ -392,6 +424,7 @@ export function initSiteHeader() {
   );
   window.addEventListener("feature-visibility-changed", paint);
   window.addEventListener("bs:owner-session-changed", () => {
+    showPins = false;
     preferences = null;
     edit.disabled = true;
     paint();
@@ -425,12 +458,7 @@ export function initSiteHeader() {
   const account = node("a", "Account", "ui-button ui-site-account-action");
   account.href = "/project.html";
   account.hidden = true;
-  const menuButton = headerButton(
-    "Account",
-    "person",
-    "ui-site-account",
-    "menu",
-  );
+  const menuButton = headerButton("User", "person", "ui-site-account", "menu");
   menuButton.setAttribute("aria-expanded", "false");
   let closeMenu = null;
   menuButton.onclick = () => {
@@ -448,6 +476,18 @@ export function initSiteHeader() {
       null,
       [
         { label: account.textContent || "Account", run: () => account.click() },
+        { label: "Tasks", href: "/tasks.html?view=tasks" },
+        { label: "Edit pins", run: () => edit.click() },
+        {
+          label: showPins ? "Hide pin controls" : "Show pin controls",
+          run: () => {
+            showPins = !showPins;
+            paint();
+            paint();
+          },
+        },
+        { label: "Resources", run: () => resources.click() },
+        { label: "Departments", href: departments.href },
         { label: "My settings", href: "/items.html?view=my-settings" },
         ...(preferences?.user?.teamMember
           ? []
@@ -470,9 +510,12 @@ export function initSiteHeader() {
   });
   const accountActions = node("div", "", "ui-site-account-actions");
   const signedOut = !!document.querySelector("[data-signin]");
-  accountActions.append(resources);
+  const settings = pageLink("settings", "Settings");
+  settings.className = "ui-button";
+  settings.prepend(itemIcon("settings"));
+  if (!signedOut) accountActions.append(settings);
   if (!signedOut) accountActions.append(siteSearch(visible));
-  accountActions.append(departments, menuButton, account);
+  accountActions.append(menuButton, account);
   inner.append(brand, shortcuts, accountActions);
   header.append(inner);
   // Only the utility row sticks, so the tall mobile tabs never cover a

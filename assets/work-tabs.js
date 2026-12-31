@@ -35,14 +35,19 @@ export const workHeading = () =>
 // Invited members only get the views authorized by the tasks endpoint.
 export function orderViews({ inventory }) {
   return [
-    ...(inventory ? [["plan", "To Make"]] : []),
-    ["open", "Open"],
+    ...(inventory ? [["plan", "Coming soon"]] : []),
+    ["open", "◷ In progress"],
     ["done", "Completed"],
   ];
 }
 
 export function orderPath(view, person, partId) {
   const params = new URLSearchParams();
+  if (
+    typeof location !== "undefined" &&
+    new URLSearchParams(location.search).get("line") === "assemble"
+  )
+    params.set("line", "assemble");
   if (view !== "open") params.set("shop", view);
   if (person) params.set("person", person);
   if (partId && ["open", "done"].includes(view)) params.set("partId", partId);

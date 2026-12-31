@@ -107,6 +107,7 @@ function entry(
   };
 }
 
+import { prototypeQueue } from "./prototype-queue.js";
 export async function drawOrders(
   host,
   context,
@@ -138,7 +139,9 @@ export async function drawOrders(
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
   const panel = node("div", "", "mfg-picker");
-  host.append(toolbar, panel, orders);
+  host.append(toolbar, panel);
+  const prototypes = prototypeQueue(host);
+  host.append(orders);
   const buttons = new Map();
   if (view === "open")
     for (const label of ["All", "Ready", "Waiting"]) {
@@ -194,6 +197,15 @@ export async function drawOrders(
     detail?.remove();
     const assignedRows = rows();
     const query = search.value.trim().toLocaleLowerCase();
+    prototypes({
+      person: assigned.control?.value,
+      assembly: context.assembly,
+      closed: view === "done",
+      query,
+      hide:
+        stage === "Waiting" ||
+        new URLSearchParams(location.search).has("partId"),
+    });
     const filtered = assignedRows.filter(
       ({ job, op, status, assignee }) =>
         !query ||

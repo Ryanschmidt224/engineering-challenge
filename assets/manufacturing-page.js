@@ -17,6 +17,7 @@ import {
   queued,
   routedTo,
 } from "./manufacturing/departments.js";
+
 import { drawOrders } from "./work-order-directory.js";
 import { jobRow } from "./manufacturing/job-status.js";
 import { materialPosition, reorderLot } from "./work-order-stock.js";
@@ -70,12 +71,16 @@ export function renderManufacturing(host, context) {
   const { state, features } = context;
   const query = new URLSearchParams(location.search);
   const selected = state.workOrders.find((job) => job.id === query.get("job"));
+  const assembly = selected?.assembly ?? query.get("line") === "assemble";
+  context.assembly = !!assembly;
   const partId =
     selected && selected.partId !== query.get("partId")
       ? ""
       : query.get("partId");
   const jobs = state.workOrders
-    .filter((job) => !partId || job.partId === partId)
+    .filter((job) =>
+      partId ? job.partId === partId : !!job.assembly === !!assembly,
+    )
     .map((job) => jobRow(job, state, features));
   const assigned = assignmentFilter(
     jobs,
@@ -137,11 +142,13 @@ export function renderManufacturing(host, context) {
     // These local views replace history without notifying the page router.
     // Keep a pinned view and the active header in step with the actual queue.
     context.setSection?.(
-      view === "setup"
-        ? "instructions"
-        : view === "open"
-          ? "manufacturing"
-          : view,
+      assembly
+        ? "assemble"
+        : view === "setup"
+          ? "instructions"
+          : view === "open"
+            ? "manufacturing"
+            : view,
     );
     for (const [key, tab] of views) {
       if (key === view) tab.setAttribute("aria-current", "page");
@@ -213,7 +220,11 @@ export function renderManufacturing(host, context) {
         const actions = node("div", "", "shop-actions");
         // A configured sale has no reusable parent SKU. Its final job stays
         // with the customer line so it cannot create loose finished stock.
-        if (!partId && (!assigned.person || assigned.person === "all"))
+        if (
+          assembly &&
+          !partId &&
+          (!assigned.person || assigned.person === "all")
+        )
           for (const sale of state.customerOrders || []) {
             if (sale.configuration?.kind !== "Assembly") continue;
             const remaining =
@@ -264,7 +275,42 @@ export function renderManufacturing(host, context) {
     views.set(key, tab);
     tabs.append(tab);
   }
-  tabs.append(engineering);
+  const create = link(
+    "+ Create New",
+    "/inventory.html?shop=create" +
+      (assembly ? "&line=assemble" : "") +
+      "#manufacturing",
+  );
+  tabs.prepend(create);
+  if (query.get("shop") === "create") {
+    create.setAttribute("aria-current", "page");
+    context.setSection?.(assembly ? "assemble" : "manufacturing");
+    const picker = selector(
+      "Part",
+      "Choose a " + (assembly ? "released assembly" : "released part"),
+    );
+    body.append(
+      picker,
+      link("Prototype order", "/items.html?view=development"),
+    );
+    requestResult("/api/project-engine/library", { cache: "no-store" })
+      .then(({ items }) => {
+        const parts = items.filter(
+          (p) =>
+            !p.archived && p.kind === "part" && !!p.is_assembly === !!assembly,
+        );
+        for (const [i, p] of parts.entries())
+          picker.add(new Option(title(p.part_number, p.name), String(i)));
+        picker.onchange = () => {
+          if (picker.value)
+            location.href =
+              partHref(parts[Number(picker.value)]) + "&show=manufacturing";
+        };
+      })
+      .catch(context.showError);
+    syncLinks();
+    return;
+  }
   syncLinks();
   const view = query.has("job")
     ? jobs.some((row) => row.job === selected && row.closed)
