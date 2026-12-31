@@ -1,16 +1,14 @@
 # Customer orders and vendor quotes
 
-Under **Quotes & Orders**, open **Quotes** to switch between **Quotes for customers** and **Quote requests to vendors** (RFQs). Each tab shows its open count. **Invoices awaiting action** appears when a bill needs attention, or when you follow a saved link to that list.
+Under **Quotes & Orders**, open **Quotes** to switch between **Quotes for customers** and **Quote requests to vendors** (RFQs). Both lists default to **In process**. Choose **New** to start a quote or request. Drafts, open responses and approvals stay in process. **Complete** shows ordered, expired and declined customer quotes, or ordered and closed vendor requests. Each list keeps its own search and filters when you switch tabs. Vendor requests require purchasing to be enabled.
 
-Open **Customer orders** to switch between **Customer orders** and **Vendor purchase orders**. Each list keeps its own search and filters while you switch tabs. Use a tab’s pin to save a shortcut without opening the list. Vendor tabs require purchasing to be enabled.
+Open **Orders** to choose **Customer orders**, **Internal orders** or **Purchase orders**. These use the same three stages. Partially filled orders stay in process. Completed and cancelled records appear under **Complete**. Use **Receiving** for incoming deliveries.
 
-Switching between customer and vendor lists keeps an unfinished order open. If you leave an edited order or vendor request, choose **Keep editing** to return to it or **Discard changes** to leave. A vendor request can also be saved as a draft. Select an invoice number in **Invoices awaiting action** to review that specific shipment’s invoice.
-
-**Purchase orders** opens the full purchasing directory. **Receiving** lists incoming deliveries.
+If you leave an edited order or vendor request, choose **Keep editing** to return to it or **Discard changes** to leave. A vendor request can also be saved as a draft. Select an invoice number in **Invoices awaiting action** to review that shipment’s invoice.
 
 ## Walk through a sample order
 
-Open **Quotes & Orders → Customer orders → Example order**. Choose an ordinary three-piece build, an initial shipment from stock or a rejected unit followed by a replacement. Move through the order to see each reservation, issue, inspection, serial number, shipment and invoice. The example runs on a separate in-memory ledger. It never spends a real invoice number, changes inventory or sends a document.
+Open **Quotes & Orders → Orders → Customer orders → In process → Example order**. Choose an ordinary three-piece build, an initial shipment from stock or a rejected unit followed by a replacement. Move through the order to see each reservation, issue, inspection, serial number, shipment and invoice. The example runs on a separate in-memory ledger. It never spends a real invoice number, changes inventory or sends a document.
 
 ## From a customer request to a shipment
 
@@ -28,7 +26,7 @@ A direct customer order can have an optional unit price. A blank price means unk
 
 ## From an RFQ to an approved purchase
 
-1. Choose **Request vendor pricing** in the vendor list. Identify either a finished stock item or one outside operation. A setup may be quoted before a job is released. To buy that operation, select a matching released work order for the full quantity.
+1. Choose **New** in **Quotes → Quote requests to vendors**. Identify either a finished stock item or one outside operation. A setup may be quoted before a job is released. To buy that operation, select a matching released work order for the full quantity.
 2. Select the revision, quantity, reply date, suppliers and saved files. Review the exact files before issuing private links. [Save and compare models](INVENTORY.md#save-and-compare-models) describes the file history and the optional manual PartCheck record.
 3. Copy each supplier's link into a separate message. Anyone with that link can act for that supplier until it expires or is revoked. The reply date is a target. Links expire after 30 days. Renew a lost link to replace it. The app never emails suppliers automatically.
 4. Compare prices, lead times and terms. Supplier messages stay in their individual conversations. A supplier can attach a PDF up to 128 KB to a response. Use a private note for internal discussion.
