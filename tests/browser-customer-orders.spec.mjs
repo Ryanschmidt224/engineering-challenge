@@ -157,6 +157,8 @@ test("customer and internal tabs reserve, ship and issue against the same stock 
   await expect(requestRow.locator("summary")).toContainText("Partial");
   await requestRow.locator("summary").click();
   await button(requestRow, "Issue stock").click();
+  await expect(requestRow).toHaveCount(0);
+  await button(page, "✓ Complete").click();
   await expect(requestRow.locator("summary")).toContainText("Issued");
   const finished = await read();
   expect(finished.items[0]).toMatchObject({

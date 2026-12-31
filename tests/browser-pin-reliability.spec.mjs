@@ -142,6 +142,9 @@ test("a delayed pin save cannot replace the next session's shortcuts", async ({
   } finally {
     release();
   }
+  await expect(button(page, "Pin Quotes")).toBeHidden();
+  await page.locator(".ui-site-account").click();
+  await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await expect(button(page, "Pin " + vendor)).toBeEnabled();
   await expect(button(page, "Pin Quotes")).toBeEnabled();
   await expect(pins(page)).toHaveText(["Parts"]);

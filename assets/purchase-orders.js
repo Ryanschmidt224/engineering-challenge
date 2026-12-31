@@ -210,19 +210,26 @@ async function listing(root, ctx, receiving = false) {
     });
     clear.hidden = !(filters.query || filters.status);
     if (!matches.length) {
+      const hasRows = orders.some(
+        (o) =>
+          stage === -1 ||
+          ["received", "cancelled"].includes(o.status) === (stage === 1),
+      );
       const empty = node("div", "", "purchase-empty");
       empty.append(
         node(
           "strong",
-          orders.length
+          hasRows
             ? "No matching orders"
             : receiving
-              ? "No deliveries pending"
+              ? stage === 1
+                ? "No completed deliveries"
+                : "No deliveries pending"
               : "No purchase orders yet",
         ),
         node(
           "span",
-          orders.length
+          hasRows
             ? "Try another search or status."
             : receiving
               ? "Placed orders stay here until received or cancelled."

@@ -32,7 +32,7 @@ function pageLink(id, label) {
   const link = node("a", label || page.label);
   link.href = page.href;
   link.dataset.destination = id;
-  link.setAttribute("aria-label", link.textContent);
+
   return link;
 }
 
@@ -109,6 +109,8 @@ function stageTarget(key, active, flags, account) {
 }
 
 function secondaryNavigation(page, flow) {
+  // A part already has its own navigation and inventory link scoped to that record.
+  if (page === "home") return () => {};
   const bars = [];
   function add(key, title, ids) {
     const bar = node("nav", "", "ui-section-nav");
@@ -137,7 +139,7 @@ function secondaryNavigation(page, flow) {
   for (const [key, ids] of Object.entries(sub)) {
     const bar = add(
       key,
-      key === "items" ? "Part views" : "Inventory views",
+      key === "items" ? "Part tabs" : "Inventory views",
       ids,
     );
     bar.classList.add("ui-view-tabs");
@@ -339,10 +341,12 @@ export function initSiteHeader() {
         ) ||
         a.dataset.destination === id
       ) {
+        a.removeAttribute("aria-label");
         a.querySelector(".ui-pin-toggle")?.remove();
         continue;
       }
       if (!a.querySelector(".ui-pin-toggle")) {
+        a.setAttribute("aria-label", a.textContent);
         const b = pagePin(a.dataset.destination);
         b.addEventListener("click", (e) => {
           e.preventDefault();

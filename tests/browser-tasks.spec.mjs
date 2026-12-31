@@ -113,11 +113,19 @@ test("private invitation, two projects, a vendor handoff and revocation across i
     await button(user, "Activate account").click();
     await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     expect(user.url()).not.toContain("invite=");
-    await expect(user.getByRole("link", { name: "Departments" })).toBeVisible();
+    await user.locator(".ui-site-account").click();
+    await expect(
+      user.getByRole("menuitem", { name: "Departments" }),
+    ).toBeVisible();
+    await user.keyboard.press("Escape");
     await user.goto("/project.html");
     await expect(user).toHaveURL(/\/project\.html$/);
     await user.goto("/tasks.html?view=reviews&person=" + wes.id);
-    await expect(user.getByRole("link", { name: "Departments" })).toBeVisible();
+    await user.locator(".ui-site-account").click();
+    await expect(
+      user.getByRole("menuitem", { name: "Departments" }),
+    ).toBeVisible();
+    await user.keyboard.press("Escape");
     await user.goto("/tasks.html");
     await expect(turnRow(user)).toHaveText(turn.partNumber || "—");
     await expect(user.getByRole("combobox", { name: "Person" })).toHaveCount(0);

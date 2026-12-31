@@ -55,7 +55,7 @@ for (const width of [1440, 390, 320]) {
           "Parts & Inventory",
           "Knowledge",
         ]);
-        if (pageName === "Parts") subnav = "Part views";
+        if (pageName === "Parts") subnav = "Part tabs";
         await expect(main.locator('[aria-current="page"]')).toHaveText(
           { Orders: orderLabel, Parts: "Parts & Inventory" }[pageName] ||
             pageName,
@@ -89,7 +89,7 @@ for (const width of [1440, 390, 320]) {
           "/inventory.html#" + target,
         );
       }
-      const parts = nav("Part views");
+      const parts = nav("Part tabs");
       await expect(parts.getByRole("link")).toHaveText([
         "All parts",
         "Assemblies",
@@ -362,7 +362,11 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     "/project.html",
   ]) {
     await page.goto(path);
-    await expect(main.getByRole("link")).toHaveText(["Quotes & Orders"]);
+    await expect(main.getByRole("link")).toHaveText([
+      "Quotes & Orders",
+      "Parts & Inventory",
+      "Knowledge",
+    ]);
     await expect(
       main.getByRole("link", { name: "Quotes & Orders", exact: true }),
     ).toHaveAttribute("href", "/inventory.html#orders");
@@ -375,7 +379,7 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     }
     if (path === "/items.html") {
       const parts = page.getByRole("navigation", {
-        name: "Parts",
+        name: "Part tabs",
         exact: true,
       });
       await expect(parts.getByRole("link")).toHaveText([

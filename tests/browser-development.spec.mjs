@@ -42,7 +42,8 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await click("PT-0001");
   await page.getByRole("dialog").getByLabel("Status").selectOption("On hold");
   await click("Save");
-  await expect(page.locator(".dev-row")).toContainText("On hold");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".dev-list .dev-row")).toContainText("On hold");
   await page.goto("/inventory.html?line=assemble#manufacturing");
   await expect(page.locator(".dev-row")).toContainText("Gauge");
   await page.goto("/tasks.html?view=tasks");
