@@ -225,7 +225,7 @@ test("moving from the work queue to orders or shipping replaces the limited prod
   });
   for (const [target, selector] of [
     ["order-overview", ".workflow-board"],
-    ["internal-orders", ".customer-order-editor"],
+    ["internal-orders", ".customer-toolbar"],
     ["orders", ".purchase-toolbar"],
     ["receiving", ".receiving-list"],
     ["shipping", ".workflow-board"],

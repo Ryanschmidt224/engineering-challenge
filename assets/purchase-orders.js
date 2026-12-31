@@ -9,6 +9,7 @@ import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
+import { orderStages } from "./trade-register.js";
 import { registerFilter } from "./register-tabs.js";
 import { editOrder } from "./purchase-editor.js";
 import { receiveOrder } from "./purchase-receipt.js";
@@ -121,11 +122,28 @@ async function listing(root, ctx, receiving = false) {
     ? "PO, vendor, buyer, reference or item"
     : "PO, vendor, reference or item";
   const select = node("select");
-  select.add(new Option(receiving ? "All deliveries" : "All orders", ""));
-  if (!receiving) select.add(new Option("Awaiting delivery", "open"));
-  for (const [value, label] of Object.entries(states))
-    if (!receiving || awaitingDelivery.has(value))
-      select.add(new Option(label, value));
+  const closed = (o) => ["received", "cancelled"].includes(o.status);
+  let stage = Number(
+    !receiving &&
+      new URLSearchParams(location.search).get("stage") === "complete",
+  );
+  function statuses() {
+    select.replaceChildren(
+      new Option(receiving ? "All deliveries" : "All statuses", ""),
+    );
+    if (!receiving && !stage)
+      select.add(new Option("Awaiting delivery", "open"));
+    for (const [value, label] of Object.entries(states))
+      if (
+        receiving
+          ? awaitingDelivery.has(value)
+          : closed({ status: value }) === Boolean(stage)
+      )
+        select.add(new Option(label, value));
+    if (!Array.from(select.options).some((o) => o.value === filters.status))
+      filters.status = "";
+  }
+  statuses();
   field(toolbar, "Order status", select, filters.status);
   const clear = button(
     "Reset",
@@ -138,21 +156,14 @@ async function listing(root, ctx, receiving = false) {
   );
   clear.hidden = true;
   toolbar.append(clear);
-  let stage = receiving ? 0 : -1;
-  const options = receiving
-    ? ["In Process", "Complete"]
-    : ["All stages", "In Process", "Complete"];
-  const stages = registerFilter("Stage", options, 0, (i) => {
-    stage = receiving ? i : i - 1;
-    filters.status = select.value = "";
-    render();
-  });
-  toolbar.insertBefore(stages, clear);
-  if (!receiving && ctx.can("saveOrder"))
-    toolbar.append(
-      button("New purchase order", () => editOrder(ctx), {
-        variant: "primary",
+  if (receiving)
+    toolbar.insertBefore(
+      registerFilter("Stage", ["In Process", "Complete"], 0, (i) => {
+        stage = i;
+        filters.status = select.value = "";
+        render();
       }),
+      clear,
     );
   const results = node("div", "", "purchase-list");
   if (receiving) results.classList.add("receiving-list");
@@ -183,12 +194,23 @@ async function listing(root, ctx, receiving = false) {
     team,
   });
   if (!draw) return;
+  if (!receiving)
+    orderStages(
+      orders.filter((o) => !closed(o)).length,
+      orders.length,
+      Boolean(stage),
+      ctx.can("saveOrder") ? () => editOrder(ctx) : null,
+      (next) => {
+        stage = Number(next);
+        filters.status = filters.query = search.value = "";
+        statuses();
+        render();
+      },
+    );
   function render() {
     const query = filters.query.toLocaleLowerCase().trim();
     const matches = orders.filter((order) => {
-      const closed = ["received", "cancelled"].includes(order.status);
-      if ((stage >= 0 || receiving) && closed !== (stage === 1)) return false;
-
+      if (closed(order) !== Boolean(stage)) return false;
       if (
         filters.status &&
         (filters.status === "open"
@@ -212,11 +234,7 @@ async function listing(root, ctx, receiving = false) {
     });
     clear.hidden = !(filters.query || filters.status);
     if (!matches.length) {
-      const hasRows = orders.some(
-        (o) =>
-          stage === -1 ||
-          ["received", "cancelled"].includes(o.status) === (stage === 1),
-      );
+      const hasRows = orders.some((o) => closed(o) === Boolean(stage));
       const empty = node("div", "", "purchase-empty");
       empty.append(
         node(
@@ -227,7 +245,11 @@ async function listing(root, ctx, receiving = false) {
               ? stage === 1
                 ? "No completed deliveries"
                 : "No deliveries pending"
-              : "No purchase orders yet",
+              : stage
+                ? "No completed purchase orders"
+                : orders.length
+                  ? "No purchase orders in process"
+                  : "No purchase orders yet",
         ),
         node(
           "span",
@@ -235,9 +257,11 @@ async function listing(root, ctx, receiving = false) {
             ? "Try another search or status."
             : receiving
               ? "Placed orders stay here until received or cancelled."
-              : ctx.features.inventory
-                ? "Create a draft for stock items or outside services."
-                : "Create a draft for items or outside services.",
+              : stage
+                ? "Received and cancelled orders appear here."
+                : ctx.features.inventory
+                  ? "Create a draft for stock items or outside services."
+                  : "Create a draft for items or outside services.",
         ),
       );
       draw([], empty);

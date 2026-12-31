@@ -1,5 +1,4 @@
-// A new order can still be mounted behind the vendor register, and an RFQ
-// can be hidden behind its review. Both drafts belong to the current page.
+// Protect new orders and RFQs even while a review hides their fields.
 export function inventoryDraft() {
   return document.querySelector("#stock [data-inventory-draft]")
     ?.inventoryDraft;

@@ -66,16 +66,20 @@ test("customer quotes and vendor requests can be pinned independently across pag
 test("saved vendor purchases and invoice links open the intended list even with no work", async ({
   page,
 }) => {
-  const vendor = "Vendor purchase orders";
+  await page.goto("/inventory.html?queue=vendor-orders#customer-orders");
+  await expect(
+    page.getByRole("heading", { name: "Purchase orders", level: 1 }),
+  ).toBeVisible();
+  const vendor = "Purchase orders";
   const bills = "Invoices awaiting action";
   const tab = (name) => page.getByRole("tab", { name, exact: true });
   await page.goto("/inventory.html#customer-orders");
-  await expect(tab(vendor)).toBeVisible();
+  await expect(tab("Vendor purchase orders")).toHaveCount(0);
   await page.locator(".ui-site-account").click();
   await page.getByRole("menuitem", { name: "Show pin controls" }).click();
   await button(page, "Pin " + vendor).click();
   await expect(pins(page)).toHaveText([...defaults, vendor]);
-  await expect(tab("Customer orders")).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/#customer-orders$/);
   await page.goto("/inventory.html?queue=invoice-actions#quotes");
   await expect(tab(bills)).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("No invoices awaiting action.")).toBeVisible();
@@ -84,9 +88,9 @@ test("saved vendor purchases and invoice links open the intended list even with 
   await button(page, "Pin " + bills).click();
   await expect(pins(page)).toHaveText([...defaults, vendor, bills]);
   await pins(page).filter({ hasText: vendor }).click();
-  await expect(tab(vendor)).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL(/#orders$/);
   await expect(
-    page.getByRole("searchbox", { name: "Search POs" }),
+    page.getByRole("searchbox", { name: "Search orders" }),
   ).toBeVisible();
   await pins(page).filter({ hasText: bills }).click();
   await expect(tab(bills)).toHaveAttribute("aria-selected", "true");

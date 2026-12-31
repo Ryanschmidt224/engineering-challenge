@@ -33,8 +33,8 @@ export const pages = [
     [
       "vendor-orders",
       "Vendor purchase orders",
-      "/inventory.html?queue=vendor-orders#customer-orders",
-      "sales-purchasing",
+      "/inventory.html#orders",
+      "purchasing",
     ],
     [
       "invoice-actions",

@@ -185,13 +185,13 @@ test("Inventory and purchasing are independently optional and preserve an open o
     "Purchase orders",
     "Receiving",
   ]);
-  await expect(button(main, "New purchase order")).toBeVisible();
+  await expect(button(page, "New")).toBeVisible();
   await expect(inventoryLink).toBeHidden();
   await expect(po).toHaveAttribute("aria-current", "page");
   await page.goto(stockURL);
   await expect(main.getByRole("link", { name: order.number })).toBeVisible();
   await expect(button(main, "Adjust stock")).toBeHidden();
-  await button(main, "New purchase order").click();
+  await button(page, "New").click();
   const editor = page.getByRole("dialog");
   await expect(editor.getByLabel("Description", { exact: true })).toBeVisible();
   await expect(editor.getByLabel("Inventory item")).toBeHidden();

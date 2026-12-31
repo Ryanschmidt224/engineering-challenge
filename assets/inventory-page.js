@@ -37,12 +37,6 @@ function syncInventoryRoute(section) {
     else if (query.has("setup")) id = "configurations";
     else if (query.get("queue") === "invoice-actions") id = "invoice-actions";
   } else if (
-    id === "customer-orders" &&
-    query.get("queue") === "vendor-orders" &&
-    !query.has("customerOrder")
-  ) {
-    id = "vendor-orders";
-  } else if (
     id === "production-overview" &&
     query.get("queue") === "inspection"
   )
@@ -107,6 +101,14 @@ function selection(visible = features) {
   const orderId = visible.purchasing && url.searchParams.get("order");
   const stockId = visible.inventory && url.searchParams.get("stock");
   const tab = url.hash.slice(1);
+  // Old vendor pins pointed at a second list inside Customer orders.
+  if (
+    visible.purchasing &&
+    tab === "customer-orders" &&
+    url.searchParams.get("queue") === "vendor-orders" &&
+    !url.searchParams.has("customerOrder")
+  )
+    return { tab: "orders", orderId };
   if (
     queueView(tab) ||
     tab === "quotes" ||
@@ -230,6 +232,7 @@ async function renderStockView(tab, context, options) {
 }
 
 function render(extra = {}) {
+  document.querySelector(".order-stages")?.remove();
   document.querySelector(".inventory-heading .shop-person")?.remove();
   if (!features) return;
   const { tab, orderId, stockId } = selection();
@@ -302,11 +305,6 @@ function render(extra = {}) {
     showError,
     save: (command, nextView) => save(snapshot, command, nextView),
     openOrder: (id) => navigate("orders", id),
-    newPurchase: async () => {
-      const draft = inventoryDraft();
-      if (!draft || (!saving && (await draft.leave())))
-        navigate("orders", null, { newOrder: true });
-    },
     openStock: (id) => navigate("stock", id),
     reorder: (id, quantity) =>
       navigate("orders", null, { stockId: id, newOrder: true, quantity }),
@@ -595,6 +593,13 @@ async function save(snapshot, command, nextView) {
     }
     state = updated;
     queueOnly = false;
+    // A new order may have been started from history or a linked record.
+    if (command.action === "recordCustomerOrder") {
+      const url = new URL(location.href);
+      for (const key of ["stage", "customerOrder", "orderTab", "invoice"])
+        url.searchParams.delete(key);
+      history.replaceState(history.state, "", url);
+    }
     if (command.action === "saveQuote" && nextView === "leave") return updated;
     // A single order may already have several paid shipments. Reveal the
     // draft for this delivery, even if the order is only partially filled.

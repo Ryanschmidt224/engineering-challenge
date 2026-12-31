@@ -249,7 +249,7 @@ test("Purchasing alone supports an untracked draft while stock-linked orders wai
   await expect(main).toContainText("Enable Inventory to update this order.");
   await expect(button(main, "Cancel order")).toHaveCount(0);
   await button(main, "Back to orders").click();
-  await button(main, "New purchase order").click();
+  await button(page, "New").click();
   const modal = page.getByRole("dialog");
   await expect(modal).not.toContainText(/Buyer|My Work|Inventory item/);
   await field(modal, "Vendor").selectOption(team.addedId);
@@ -292,6 +292,7 @@ test("Solo orders reserve stock with automation off and keep replenishment avail
     },
   });
   await page.goto("/inventory.html#customer-orders");
+  await button(page, "New").click();
   await field(page, "Customer").fill("Metal shop");
   await field(page, "Customer due date").fill("2027-07-15");
   await field(page, "Reference").fill("SO-1");
