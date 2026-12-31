@@ -134,30 +134,20 @@ const labels = {
 // custom font sizes, hidden features or pin controls. Clamp at both edges.
 function alignChildren(flow) {
   let anchor = flow.querySelector(".ui-site-nav [aria-current]");
-  const bars = flow.querySelectorAll("[data-section-nav]:not([hidden])");
-  // Clear every tier before the mobile early return. Otherwise a desktop
-  // margin can reappear on the third tier before ResizeObserver runs.
-  for (const bar of bars) bar.style.removeProperty("--tab-offset");
-  for (const bar of bars) {
+  for (const bar of flow.querySelectorAll("[data-section-nav]:not([hidden])")) {
+    // Reset every tier, including the rows below a collapsed mobile menu.
+    bar.style.removeProperty("--tab-offset");
     const rect = bar.getBoundingClientRect();
-    const first = bar.firstElementChild,
-      last = bar.lastElementChild;
-    if (!anchor || rect.width <= 750) return;
+    if (!anchor || rect.width <= 750) continue;
     const parent = anchor.getBoundingClientRect();
     const width =
-      last.getBoundingClientRect().right - first.getBoundingClientRect().left;
-    const offset = Math.max(
-      0,
-      Math.min(
-        rect.width - width - 32,
-        parent.left + parent.width / 2 - rect.left - width / 2 - 16,
-      ),
-    );
-    // A desktop-to-tablet resize can paint before ResizeObserver runs.
-    // Keep the whole group inside the current content box on that frame.
+      bar.lastElementChild.getBoundingClientRect().right -
+      bar.firstElementChild.getBoundingClientRect().left;
+    const offset = parent.left + (parent.width - width) / 2 - rect.left - 16;
+    // CSS enforces both edges even before ResizeObserver handles a resize.
     bar.style.setProperty(
       "--tab-offset",
-      `clamp(0px, ${Math.floor(offset)}px, 100% - ${Math.ceil(width)}px)`,
+      `clamp(0px, ${offset}px, 100% - ${width}px)`,
     );
     anchor = bar.querySelector("[aria-current]");
   }
