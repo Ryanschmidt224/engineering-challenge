@@ -134,9 +134,11 @@ const labels = {
 // custom font sizes, hidden features or pin controls. Clamp at both edges.
 function alignChildren(flow) {
   let anchor = flow.querySelector(".ui-site-nav [aria-current]");
-  for (const bar of flow.querySelectorAll("[data-section-nav]:not([hidden])")) {
-    // A stale offset can wrap children after the viewport shrinks.
-    bar.style.removeProperty("--tab-offset");
+  const bars = flow.querySelectorAll("[data-section-nav]:not([hidden])");
+  // Clear every tier before the mobile early return. Otherwise a desktop
+  // margin can reappear on the third tier before ResizeObserver runs.
+  for (const bar of bars) bar.style.removeProperty("--tab-offset");
+  for (const bar of bars) {
     const rect = bar.getBoundingClientRect();
     const first = bar.firstElementChild,
       last = bar.lastElementChild;
