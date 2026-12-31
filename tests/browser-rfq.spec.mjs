@@ -35,8 +35,8 @@ async function start({ request, context, baseURL, page }) {
   await page
     .getByRole("tab", { name: "Quote requests to vendors", exact: true })
     .click();
-  const list = page.getByRole("region", { name: "Quote requests to vendors" });
-  await link(list, "Request vendor pricing").click();
+
+  await link(page, "New").click();
   await field(page, "Stock item").selectOption(itemId);
   await field(page, "Quantity").fill("25");
   await field(page, "Revision").fill("A");
@@ -185,6 +185,17 @@ test("A private RFQ receives separate offers and converts approved pricing to on
     const state = await (await context.request.get("/api/inventory")).json();
     expect(state.orders).toHaveLength(1);
     expect(state.orders[0].status).toBe("draft");
+    await page.goto("/inventory.html?rfq=#quotes");
+    await expect(button(page, "In process")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(link(page, "View PO")).toHaveCount(0);
+    await button(page, "Complete").click();
+    await expect(link(page, "View PO")).toHaveAttribute(
+      "href",
+      "/inventory.html?order=" + state.orders[0].id + "#orders",
+    );
     expect(state.orders[0].lines[0].unitCents).toBe(5125);
     expect(state.items.find((i) => i.sku === "P101").onHand).toBe(2);
   } finally {

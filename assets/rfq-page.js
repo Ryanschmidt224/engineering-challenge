@@ -1,7 +1,7 @@
 import {
   register as tradeRegister,
   tradeTable,
-  openLabel,
+  quoteStages,
   withDetail as compact,
   findControl,
   matches,
@@ -107,42 +107,46 @@ function supplierRows(requests, match) {
     }
   return rows.sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.row);
 }
-export function requestRegister(ctx) {
+export function requestRegister(ctx, complete) {
   const panel = node("div");
   const requests = [...(ctx.state.rfqs || [])].sort(
     (a, b) => b.number - a.number,
   );
   const active = requests.filter(open);
-  const options = [openLabel(active), "By vendor", "All requests", "Complete"];
-  let mode = 0;
+  const finished = requests.filter((r) => !open(r));
   const search = findControl("Search RFQs");
-  const filter = registerFilter("Request view", options, mode, (i) => {
-    mode = i;
-    draw();
-  });
-  const content = tradeRegister(panel, requestPage.label, [
-    search,
-    filter,
-    ...(ctx.can("rfq")
-      ? [link("Request vendor pricing", detail("new"), true)]
-      : []),
-  ]);
+  const filter = registerFilter(
+    "Request view",
+    ["All in process", "By vendor"],
+    0,
+    draw,
+  );
+  const content = tradeRegister(panel, requestPage.label, [search, filter]);
   content.classList.add("rfq-list");
+  quoteStages(
+    panel,
+    active.length,
+    requests.length,
+    complete,
+    ctx.can("rfq") ? detail("new") : null,
+    (next) => {
+      complete = next;
+      filter.selectedIndex = 0;
+      search.value = "";
+      draw();
+    },
+  );
   function draw() {
+    filter.hidden = complete;
     const match = (r, name) =>
       matches(search, label(r), part(r), scope(r), name, situation(r));
-    const byVendor = mode === 1;
+    const byVendor = filter.selectedIndex === 1;
     const rows = byVendor
       ? supplierRows(
           active.filter((r) => r.stage !== "draft"),
           match,
         )
-      : (mode === 3
-          ? requests.filter((r) => !open(r))
-          : mode === 2
-            ? requests
-            : active
-        )
+      : (complete ? finished : active)
           .filter((r) => match(r, r.vendors.map((v) => v.name).join(" ")))
           .map(requestRow);
     const headers = byVendor
@@ -170,12 +174,11 @@ export function requestRegister(ctx) {
         rows,
         search.value
           ? "No matching requests."
-          : [
-              "No open requests for vendor pricing.",
-              "No open invitations.",
-              "No requests for vendor pricing.",
-              "No completed requests.",
-            ][mode],
+          : complete
+            ? "No completed requests."
+            : byVendor
+              ? "No open invitations."
+              : "No open requests for vendor pricing.",
       ),
     );
   }

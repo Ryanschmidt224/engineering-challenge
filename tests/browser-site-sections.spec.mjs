@@ -150,19 +150,9 @@ for (const width of [1440, 390, 320]) {
         vendor = "Quote requests to vendors";
       const tabs = page.getByRole("tablist").filter({ has: quoteTab(vendor) });
       await expect(tabs.getByRole("tab")).toHaveCount(2);
-      for (const [name, empty, action, filter] of [
-        [
-          customer,
-          "No open customer quotes.",
-          "New customer quote",
-          "Quote view",
-        ],
-        [
-          vendor,
-          "No open requests for vendor pricing.",
-          "Request vendor pricing",
-          "Request view",
-        ],
+      for (const [name, empty, filter] of [
+        [customer, "No quotes in process.", "Quote view"],
+        [vendor, "No open requests for vendor pricing.", "Request view"],
       ]) {
         if (name === vendor) await quoteTab(vendor).click();
         await expect(quoteTab(name)).toHaveAttribute("aria-selected", "true");
@@ -177,9 +167,29 @@ for (const width of [1440, 390, 320]) {
           list
             .getByRole("combobox", { name: filter, exact: true })
             .locator("option:checked"),
-        ).toHaveText("Open (0)");
+        ).toHaveText("All in process");
         await expect(list.getByText(empty, { exact: true })).toBeVisible();
-        await expect(link(list, action)).toBeVisible();
+        const stages = page.getByRole("group", { name: "Quote stage" });
+        await expect(link(stages, "New")).toHaveAttribute(
+          "href",
+          name === vendor
+            ? "/inventory.html?rfq=new#quotes"
+            : "/inventory.html?quote=new#quotes",
+        );
+        const active = stages.getByRole("button", {
+          name: "In process",
+          exact: true,
+        });
+        await expect(active).toHaveAttribute("aria-pressed", "true");
+        await stages
+          .getByRole("button", { name: "Complete", exact: true })
+          .click();
+        await expect(
+          list.getByText(
+            name === vendor ? "No completed requests." : "No completed quotes.",
+          ),
+        ).toBeVisible();
+        await active.click();
         await expect
           .poll(() => tabs.evaluate((el) => el.scrollWidth - el.clientWidth))
           .toBeLessThanOrEqual(1);

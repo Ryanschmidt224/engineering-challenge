@@ -1,7 +1,7 @@
 import { invoiceHref } from "./shipping-model.js";
 import {
   register as tradeRegister,
-  openLabel,
+  quoteStages,
   tradeTable,
   withDetail,
   findControl,
@@ -67,52 +67,52 @@ function label(q) {
     declined: "Declined",
   }[q.stage];
 }
-function customerRegister(newest, ctx) {
+function customerRegister(newest, ctx, complete) {
   const panel = node("div");
   const title = "Quotes for customers";
-  const open = newest.filter((q) =>
-    ["Sent", "Partly accepted", "Accepted", "Partly ordered"].includes(
-      label(q),
-    ),
-  );
-  const drafts = newest.filter((q) => q.stage === "draft");
-  // An unfinished first quote should remain immediately reachable when
-  // returning to an otherwise empty register.
-  let mode = open.length ? 0 : drafts.length ? 1 : newest.length ? 2 : 0;
+  // A partly converted quote still needs attention while a line is pending.
+  const closed = new Set(["Ordered", "Declined", "Expired"]);
+  const working = [],
+    finished = [];
+  for (const q of newest) (closed.has(label(q)) ? finished : working).push(q);
+  const drafts = working.filter((q) => q.stage === "draft");
+  const open = working.filter((q) => q.stage !== "draft");
   const search = findControl("Search quotes");
   const filter = registerFilter(
     "Quote view",
     [
-      openLabel(open),
+      "All in process",
       "Drafts (" + drafts.length + ")",
-      "All quotes",
-      "In process",
-      "Complete",
+      "Open (" + open.length + ")",
     ],
-    mode,
-    (i) => {
-      mode = i;
-      draw();
-    },
+    0,
+    draw,
   );
   const body = tradeRegister(panel, title, [
     search,
     filter,
     link("Configurations", "/inventory.html?setup=all#quotes"),
-    ...(ctx.can("saveQuote")
-      ? [link("New customer quote", quoteURL("new"), true)]
-      : []),
   ]);
-  const working = [...drafts, ...open];
+  quoteStages(
+    panel,
+    working.length,
+    newest.length,
+    complete,
+    ctx.can("saveQuote") ? quoteURL("new") : null,
+    (next) => {
+      complete = next;
+      filter.selectedIndex = 0;
+      search.value = "";
+      draw();
+    },
+  );
   function draw() {
+    filter.hidden = complete;
     const rows = [];
-    for (const q of [
-      open,
-      drafts,
-      newest,
-      working,
-      newest.filter((q) => !working.includes(q)),
-    ][mode]) {
+    const shown = complete
+      ? finished
+      : [working, drafts, open][filter.selectedIndex];
+    for (const q of shown) {
       if (
         !matches(
           search,
@@ -172,20 +172,20 @@ function customerRegister(newest, ctx) {
         rows,
         search.value
           ? "No matching quotes."
-          : [
-              "No open customer quotes.",
-              "No drafts.",
-              "No customer quotes.",
-              "No quotes in process.",
-              "No completed quotes.",
-            ][mode],
+          : complete
+            ? "No completed quotes."
+            : [
+                "No quotes in process.",
+                "No drafts.",
+                "No open customer quotes.",
+              ][filter.selectedIndex],
         "sale-row",
       ),
     );
   }
   search.oninput = draw;
   draw();
-  return { key: "quotes", title, icon: "person", count: open.length, panel };
+  return { key: "quotes", title, icon: "person", count: working.length, panel };
 }
 function invoiceRegister(bills, newest) {
   const panel = node("div");
@@ -224,17 +224,22 @@ function list(host, quotes, ctx, params) {
   const newest = quotes
     .filter((q) => q.stage !== "superseded")
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const views = [customerRegister(newest, ctx)];
-  if (ctx.features.purchasing) views.push(requestRegister(ctx));
   const bills = (ctx.state.invoices || []).filter((i) => i.stage !== "paid");
   const showInvoices = params.get("queue") === "invoice-actions";
-  if (bills.length || showInvoices) views.push(invoiceRegister(bills, newest));
+
   const selected =
     ctx.features.purchasing && params.get("rfq") === ""
       ? "vendor-quotes"
       : showInvoices
         ? "invoice-actions"
         : "quotes";
+  const complete = params.get("stage") === "complete";
+  const views = [
+    customerRegister(newest, ctx, complete && selected === "quotes"),
+  ];
+  if (ctx.features.purchasing)
+    views.push(requestRegister(ctx, complete && selected === "vendor-quotes"));
+  if (bills.length || showInvoices) views.push(invoiceRegister(bills, newest));
   registerTabs(host, ctx, views, selected);
 }
 function locked(host, q, ctx, preview) {

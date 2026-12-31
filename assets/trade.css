@@ -349,11 +349,22 @@
 .register-tab:has(.ui-pin-toggle:not([hidden])) .record-tab {
   padding-inline-end: 2rem;
 }
+.register-pages .quote-register {
+  --record-panel-gap: 0;
+}
+.register-pages .record-tabs {
+  --tab-face: var(--color-nav-view);
+  background: var(--color-nav-group);
+}
+.quote-register .trade-tabs > a {
+  justify-content: center;
+  font-size: var(--text-small);
+}
 .order-stages {
   --tab-face: var(--color-page);
   background: var(--color-surface);
 }
-.order-stages small {
+.trade-tabs small {
   margin-inline-start: var(--space-1);
   color: var(--color-text-muted);
 }
