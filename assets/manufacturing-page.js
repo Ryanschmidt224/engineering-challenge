@@ -91,12 +91,13 @@ export function renderManufacturing(host, context) {
     query,
     selected,
   );
-  const heading = document.querySelector(".inventory-heading");
-  heading?.querySelector(".shop-person")?.remove();
+  const header = document.querySelector(".inventory-heading");
+  const heading = header?.querySelector("h1");
+  header?.querySelector(".shop-person")?.remove();
   const picker = assigned.control;
   if (heading && picker) {
     picker.classList.add("shop-person");
-    heading.querySelector("h1")?.after(picker);
+    heading.after(picker);
   }
   const pending = new Map(
     (features.automation ? state.replenishment : []).map((row) => [
