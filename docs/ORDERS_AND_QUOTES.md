@@ -4,6 +4,8 @@ Under **Quotes & Orders**, open **Quotes** to switch between **Quotes for custom
 
 Open **Customer orders** to switch between **Customer orders** and **Vendor purchase orders**. Each list keeps its own search and filters while you switch tabs. Use a tab’s pin to save a shortcut without opening the list. Vendor tabs require purchasing to be enabled.
 
+Switching between customer and vendor lists keeps an unfinished order open. If you leave an edited order or vendor request, choose **Keep editing** to return to it or **Discard changes** to leave. A vendor request can also be saved as a draft. Select an invoice number in **Invoices awaiting action** to review that specific shipment’s invoice.
+
 **Purchase orders** opens the full purchasing directory. **Receiving** lists incoming deliveries.
 
 ## Walk through a sample order

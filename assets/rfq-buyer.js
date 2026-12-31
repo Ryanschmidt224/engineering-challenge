@@ -565,7 +565,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
   let busy = false;
   // The signed-in ledger serializes writes and handles retries. The tokens
   // live only here, never in the saved RFQ or in browser storage.
-  async function save(fields, message) {
+  async function save(fields, message, onSaved) {
     if (busy) return;
     busy = host.inert = true;
     error.textContent = notice.textContent = "";
@@ -581,6 +581,7 @@ export function buyer(host, ctx, initial, requestedVendor) {
       );
       if (!found)
         throw Error("Refresh the register to verify the saved request.");
+      onSaved?.();
       context.r = found;
       if (fields.task === "issue") {
         context.secrets.clear();

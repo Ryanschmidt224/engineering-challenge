@@ -48,7 +48,14 @@ export async function navigationDialog(
   const close = action("Done", () => dialog.close());
   top.append(heading, switchMode, close);
   dialog.append(top, status, content);
-  dialog.addEventListener("close", () => dialog.remove());
+  const dismiss = () => dialog.close();
+  window.addEventListener("bs:owner-session-changed", dismiss);
+  window.addEventListener("pagehide", dismiss);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("bs:owner-session-changed", dismiss);
+    window.removeEventListener("pagehide", dismiss);
+    dialog.remove();
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
     if (event.target.closest("a")) {
@@ -67,6 +74,7 @@ export async function navigationDialog(
       saved = await saveNavigationPreferences(saved, changes);
       status.textContent = "";
     } catch (problem) {
+      if (problem.latest) saved = problem.latest;
       status.textContent = problem.message;
     } finally {
       content.inert = switchMode.disabled = close.disabled = false;
@@ -223,6 +231,7 @@ export async function navigationDialog(
   if (!saved) {
     try {
       saved = await loadNavigationPreferences();
+      if (!dialog.open) return;
       received(saved);
     } catch (problem) {
       status.textContent = problem.message;

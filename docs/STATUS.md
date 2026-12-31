@@ -6,7 +6,7 @@ December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R
 
 **Third-level tabs** separate lists on the same page. Open Quotes to switch between customer quotes and vendor requests, or Customer orders to switch between sales and purchases. Each list keeps its filters while you switch. Stock details and the order and shipping overviews also show one list at a time.
 
-**Pinned pages** sit in the top row. Use the pin beside a page heading or a register tab to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
+**Pinned pages** sit in the top row. My Work, Parts and Work orders are the default pins for the full workspace. Department assignments can change the defaults. Remove any of these in **Edit pins** to hide that shortcut and keep the original page available. Use the pin beside a page heading or a register tab to add or remove a shortcut. Open **Edit pins** to reorder shortcuts or choose the **Start page** for sign-in and the site logo. Changes save to your account automatically. **Reset pins** restores department suggestions. A paused feature hides its pins until restored.
 
 Find section overviews with queue counts in **Resources** or **Edit pins**. Resources also includes Parts, Collections, People, Vendors and Knowledge. Search pages and records with the magnifier or Ctrl/Command + K.
 

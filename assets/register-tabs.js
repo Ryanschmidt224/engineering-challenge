@@ -42,10 +42,19 @@ export function registerTabs(host, ctx, views, selected) {
   const current = views.some((view) => view.key === selected)
     ? selected
     : first;
-  function choose(key) {
-    const { href } = pageById.get(key);
-    if (new URL(href, location.origin).href !== location.href)
-      history.pushState(null, "", href);
+  // Remember the exact order and subsection we left. Back to that URL must
+  // restore the mounted form, while a link to a different record still loads it.
+  let active = current;
+  const visited = new Map();
+  container.activeHref = location.href;
+  function choose(key, href = pageById.get(key).href) {
+    const target = new URL(href, location.origin).href;
+    if (target !== location.href) {
+      visited.set(active, location.href);
+      history.pushState(null, "", target);
+    }
+    container.activeHref = target;
+    active = key;
     ctx.setSection(key);
   }
   const activate = recordTabs(
@@ -57,16 +66,15 @@ export function registerTabs(host, ctx, views, selected) {
   );
   ctx.setSection(current);
 
-  // Only handle exact register links in place. Record URLs and editor leave
-  // guards still go through the inventory router.
   container.showRegister = (href) => {
     const match = views.find(
       ({ key }) =>
-        new URL(pageById.get(key).href, location.origin).href === href,
+        new URL(pageById.get(key).href, location.origin).href === href ||
+        (href === location.href && visited.get(key) === href),
     );
     if (!match) return false;
     activate(match.key);
-    choose(match.key);
+    choose(match.key, href);
     return true;
   };
 }

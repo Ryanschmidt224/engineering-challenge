@@ -5,6 +5,7 @@ import { serviceWait } from "./service-prerequisite.js";
 import { shipmentPicker } from "./shipment-picker.js";
 import { openLabel, purchaseOverview, withDetail } from "./trade-register.js";
 import { registerFilter, registerTabs } from "./register-tabs.js";
+import { protectDraft } from "./inventory-draft.js";
 import { lineAmount, usd } from "./purchase-cost.js";
 import { orderProgress } from "./order-progress.js";
 import { appendSale } from "./sales-invoices.js";
@@ -63,16 +64,21 @@ function qtyInput(host, label, unit, max = 1e9) {
   inputQty.max = String(max);
   return inputQty;
 }
-function action(form, label, ctx, value) {
+function action(form, label, ctx, value, draft) {
   const b = button(label, null, { variant: "primary" });
   b.type = "submit";
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (!form.reportValidity() || b.disabled) return;
     b.disabled = true;
+    // Don't let the user edit an order after its values have been sent.
+    // A rejected or unconfirmed write still needs the same leave protection.
+    if (draft) form.inert = true;
     try {
       await ctx.save(value());
+      draft?.clear();
     } catch (error) {
+      if (draft) form.inert = false;
       ctx.showError(error);
       b.disabled = false;
     }
@@ -142,6 +148,7 @@ function orderForm(ctx, items, source, drafts, onClose) {
     "customer-head",
   );
   const controls = node("div", "", "customer-fields");
+  const draft = protectDraft(controls, "order");
   const name = input(
     controls,
     source === "internal" ? "Requested by" : "Customer",
@@ -171,23 +178,35 @@ function orderForm(ctx, items, source, drafts, onClose) {
   const detail = node("div", "", "customer-impact");
   detail.setAttribute("aria-live", "polite");
   const actions = node("div", "", "customer-actions");
-  const save = action(form, "Record order", ctx, () => ({
-    action: "recordCustomerOrder",
-    source,
-    name: name.value,
-    reference: reference.value,
-    ...(deadline && { dueDate: deadline.value }),
-    ...(unitPrice &&
-      unitPrice.value !== "" && {
-        unitCents: Math.round(unitPrice.valueAsNumber * 100),
-      }),
-    stockId: stock.value,
-    quantity: quantity.valueAsNumber,
-  }));
+  const save = action(
+    form,
+    "Record order",
+    ctx,
+    () => ({
+      action: "recordCustomerOrder",
+      source,
+      name: name.value,
+      reference: reference.value,
+      ...(deadline && { dueDate: deadline.value }),
+      ...(unitPrice &&
+        unitPrice.value !== "" && {
+          unitCents: Math.round(unitPrice.valueAsNumber * 100),
+        }),
+      stockId: stock.value,
+      quantity: quantity.valueAsNumber,
+    }),
+    draft,
+  );
   const explanation = node("span", "", "customer-prediction");
   actions.append(
     explanation,
-    button("Cancel", onClose, { variant: "quiet" }),
+    button(
+      "Cancel",
+      async () => {
+        if (await draft.leave()) onClose();
+      },
+      { variant: "quiet" },
+    ),
     save,
   );
   form.append(heading, controls, detail, actions);
