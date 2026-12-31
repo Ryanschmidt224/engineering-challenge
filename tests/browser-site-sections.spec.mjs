@@ -108,6 +108,16 @@ for (const width of [1440, 390, 320]) {
         "Collections",
       ]);
       await check("Parts", "Catalog");
+      const catalogHeader = page.locator(".workshop-heading");
+      await expect(
+        catalogHeader.getByRole("heading", {
+          name: "Categories & families",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        catalogHeader.getByRole("link", { name: "Parts", exact: true }),
+      ).toHaveCount(0);
       await expect(page.locator("#category-tree")).toBeAttached();
       await expect(page.locator("#catalog-search")).toBeEditable();
       await expect(
