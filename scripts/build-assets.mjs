@@ -1,6 +1,6 @@
 import { renderSoftware, verifyDownloads } from "./software-releases.mjs";
 import { softwareAssets } from "./software-assets.mjs";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
@@ -72,11 +72,15 @@ async function compilePage(page, destination) {
   const entries = new Set();
   for (const [tag, path] of html.matchAll(scripts)) {
     if (/\btype=["']module["']/.test(tag)) entries.add(path);
-    else
-      paths.set(
-        path,
-        await publish(destination, basename(path), await readFile(path)),
-      );
+    else {
+      // Keep recovery independent of the UI bundle. Minifying both shared
+      // scripts keeps the startup transfer below its previous size.
+      let bytes = await readFile(path);
+      if (path === "assets/ui-kit.js" || path === "assets/page-recovery.js")
+        bytes = (await transform(bytes, { minify: true, target: "es2022" }))
+          .code;
+      paths.set(path, await publish(destination, basename(path), bytes));
+    }
   }
   if (entries.size) {
     const result = await build({
@@ -127,6 +131,9 @@ export async function buildAssets(destination) {
   await verifyDownloads();
   await cp("assets", join(destination, "assets"), { recursive: true });
   await cp("_headers", join(destination, "_headers"));
+  // Pages opened before recovery shipped may still ask for the original
+  // unminified kit. Keep its content-addressed URL valid over the transition.
+  await publish(destination, "ui-kit.js", await readFile("assets/ui-kit.js"));
   const tools = join(destination, "assets/software");
   await mkdir(tools, { recursive: true });
   for (const [name, content] of await softwareAssets())
