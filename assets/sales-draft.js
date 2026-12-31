@@ -47,8 +47,7 @@ export function quoteRecovery(state, saved) {
 
 export function guardQuote(form, recovery, read, save) {
   const href = location.href;
-  let listening,
-    confirming = false;
+  let listening, confirmation;
   function finish() {
     listening?.abort();
     listening = null;
@@ -120,10 +119,12 @@ export function guardQuote(form, recovery, read, save) {
   }
 
   function leave() {
-    if (confirming || form.inert) return false;
-    confirming = true;
+    // close() clears open immediately, but the close event may arrive after
+    // a second tab choice. Only block navigation while the prompt is open.
+    if (confirmation?.open || form.inert) return false;
     return new Promise((resolve) => {
       const dialog = node("dialog");
+      confirmation = dialog;
       const content = node(
         "p",
         "Save your work to resume it from Orders. The draft won’t reserve stock or go to the customer.",
@@ -161,7 +162,7 @@ export function guardQuote(form, recovery, read, save) {
       };
       dialog.onclose = () => {
         dialog.remove();
-        confirming = false;
+        if (confirmation === dialog) confirmation = null;
         resolve(false);
       };
       document.body.append(dialog);

@@ -107,6 +107,8 @@
   padding: 0 var(--space-1) 0 0;
 }
 .register-tab .record-tab {
+  text-decoration: none;
+  text-align: center;
   color: inherit;
   font-size: 0.95rem;
   font-weight: inherit;
@@ -355,6 +357,10 @@
 .register-pages .record-tabs {
   --tab-face: var(--color-nav-view);
   background: var(--color-nav-group);
+}
+.quote-register > .sale-workspace {
+  width: 100%;
+  padding-top: var(--space-3);
 }
 .quote-register .trade-tabs > a {
   justify-content: center;
