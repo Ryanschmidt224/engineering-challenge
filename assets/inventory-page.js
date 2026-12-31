@@ -196,7 +196,8 @@ async function renderStockView(tab, context, options) {
   let view;
   try {
     view = await stockView(tab);
-  } catch {
+  } catch (reason) {
+    console.error("Inventory module failed", tab, reason);
     if (!current()) return;
     loading.remove();
     showError(
