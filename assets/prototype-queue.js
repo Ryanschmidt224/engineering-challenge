@@ -78,6 +78,12 @@ export function form(title, fields, submit, run, description = "") {
   d.showModal();
 }
 export const operators = (data) => data.people.map((p) => [p.id, p.name]);
+export function draftLabel(p, published = p.published) {
+  if (published && p.details) return p.details.part_number + " · Rev A";
+  return p.details
+    ? p.details.part_number + "-Dev · Rev X" + p.devRevision
+    : p.id;
+}
 export function prototypeRow(data, w, j, done) {
   const row = node("div", "", "dev-row"),
     name =
@@ -86,12 +92,12 @@ export function prototypeRow(data, w, j, done) {
     const statuses = ["Assigned", "Acknowledged", "In process", "On hold"];
     const details = [
       w.name,
-      j.item.id + " · " + j.item.name + " × " + j.qty,
+      draftLabel(j.item) + " · " + j.item.name + " × " + j.qty,
       j.operation,
       j.item.material,
       j.item.notes,
       j.notes,
-      ...j.components.map((x) => x.qty + " × " + x.name),
+      ...j.components.map((x) => x.qty + " × " + draftLabel(x) + " " + x.name),
       "Prototype only. No inventory transactions.",
     ]
       .filter(Boolean)
@@ -131,7 +137,7 @@ export function prototypeRow(data, w, j, done) {
   row.append(
     node("strong", "Prototype", "dev-tag"),
     action(j.id, open),
-    node("b", j.item.name + " × " + j.qty),
+    node("b", draftLabel(j.item) + " " + j.item.name + " × " + j.qty),
     node("span", j.operation),
     node("span", name),
     node("span", j.status),

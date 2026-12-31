@@ -1,9 +1,10 @@
-import { node, requestWorkshop } from "./workshop-ui.js";
+import { node, field, requestWorkshop } from "./workshop-ui.js";
 import {
   action,
   form,
   operators,
   prototypeRow,
+  draftLabel,
   read,
   save,
 } from "./prototype-queue.js";
@@ -12,7 +13,7 @@ const request = (path, body) =>
   requestWorkshop("/api/project-engine" + path, body ? "POST" : "GET", body);
 const library = async () =>
   (await request("/library")).items.filter((p) => !p.archived);
-export async function development(host) {
+export async function development(host, newItem) {
   host.textContent = "Loading development…";
   let data;
   try {
@@ -35,32 +36,105 @@ export async function development(host) {
     );
     const change = async (cmd) =>
       draw(await save(data, w, cmd), cmd.action === "create" ? null : w.id);
-    const create = (copy) =>
-      form(
-        copy ? "Copy design" : "New design",
-        [["name", "Assembly name", copy ? w.name + " copy" : ""]],
-        "Create",
-        (c) => change({ ...c, action: "create", space: copy ? w.id : "" }),
-      );
+    const notice = node("div");
+    notice.setAttribute("role", "alert");
+    async function create(component = false) {
+      try {
+        const result = await request("/library");
+        let qty = 1;
+        const saveItem = async (body) => {
+          await change({
+            ...body,
+            qty,
+
+            action: component ? "add" : "create",
+            space: component ? w.id : "",
+          });
+          return true;
+        };
+        await newItem({
+          title: component
+            ? "New development component"
+            : "New development part",
+          visibility: result.visibility,
+          library: result.items.filter((p) => !p.archived),
+          controls(manual, automatic) {
+            const hint = node("p", "", "muted");
+            const input = manual.querySelector("input");
+            const preview = () => {
+              const base = input.value
+                .trim()
+                .replace(/-dev$/i, "")
+                .trim()
+                .toUpperCase();
+              hint.textContent =
+                manual.hidden || !base
+                  ? "The number is reserved on save. Development adds -Dev and starts at Rev X1."
+                  : base + "-Dev · Rev X1 → " + base + " · Rev A on release";
+            };
+            input.addEventListener("input", preview);
+            automatic.addEventListener("change", preview);
+            preview();
+            return [
+              hint,
+              ...(component
+                ? [
+                    field("Quantity", 1, (v) => (qty = v), {
+                      type: "number",
+                      required: true,
+                    }),
+                  ]
+                : []),
+            ];
+          },
+          create: ({ details, assignNumber, workshop }) =>
+            saveItem({ name: details.name, details, assignNumber, workshop }),
+          reuse: component
+            ? (part) => saveItem({ name: part.name, ref: part.partId })
+            : null,
+        });
+      } catch (e) {
+        notice.textContent = e.message;
+      }
+    }
+    host.append(notice);
     if (w) {
       const select = node("select", "", "ui-control");
       select.setAttribute("aria-label", "Design");
-      for (const x of data.spaces) select.add(new Option(x.name, x.id));
+      for (const x of data.spaces) {
+        const root = x.items[0];
+        const label = draftLabel(
+          root,
+          x.releases.some((r) => r.version === root.version),
+        );
+        select.add(new Option(label + " · " + x.name, x.id));
+      }
       select.value = w.id;
       select.onchange = () => draw(data, select.value);
       bar.append(select);
     }
-    if (data.edit) bar.append(action("+ New design", () => create(false)));
+    if (data.edit) bar.append(action("+ New part", () => create()));
     if (!w) {
       host.append(node("p", "No designs yet."));
       return;
     }
-    if (data.edit) bar.append(action("Duplicate", () => create(true)));
+    if (data.edit)
+      bar.append(
+        action("Duplicate", () =>
+          form(
+            "Copy design",
+            [["name", "Name", w.name + " copy"]],
+            "Create",
+            (c) => change({ ...c, action: "create", space: w.id }),
+            "The copy gets new automatic numbers and starts at X1.",
+          ),
+        ),
+      );
     const list = node("section", "", "dev-list");
     const qty = (p) => ["qty", "Quantity", p?.qty || 1, "number"];
-    function edit(p) {
+    function edit(p, published) {
       form(
-        p ? "Edit " + p.id : "New component",
+        "Edit " + draftLabel(p, published),
         [
           ...(!p?.ref
             ? [
@@ -72,7 +146,10 @@ export async function development(host) {
           ...(p?.root ? [] : [qty(p)]),
         ],
         "Save",
-        (cmd) => change({ ...cmd, action: p ? "edit" : "add", item: p?.id }),
+        (cmd) => change({ ...cmd, action: "edit", item: p.id }),
+        published && !p.ref
+          ? "Changing a released part creates a new development number at X1. The released part stays unchanged."
+          : "",
       );
     }
     async function link() {
@@ -107,29 +184,35 @@ export async function development(host) {
         notice.textContent = e.message;
       }
     }
-    const notice = node("div");
-    notice.setAttribute("role", "alert");
+
     const tools = node("div", "", "dev-row");
     tools.append(node("h2", "Design"));
     if (data.edit)
       tools.append(
-        action("+ New component", () => edit()),
+        action("+ New component", () => create(true)),
         action("Use released part", link),
       );
-    host.append(tools, notice, list);
+    host.append(tools, list);
     for (const p of w.items) {
       const row = node("div", "", "dev-row");
+      const published = w.releases.some((r) =>
+        r.parts.some((x) => x.version === p.version),
+      );
       row.append(
-        node("strong", p.id),
+        node("strong", draftLabel(p, published)),
         node("b", p.name),
         node(
           "span",
-          p.root ? "Assembly" : (p.ref ? "Released" : "Draft") + " × " + p.qty,
+          p.root
+            ? w.items.length > 1
+              ? "Assembly"
+              : "Part"
+            : (p.ref || published ? "Released" : "Draft") + " × " + p.qty,
         ),
         node("span", p.material),
       );
       if (data.edit) {
-        row.append(action("Edit", () => edit(p)));
+        row.append(action("Edit", () => edit(p, published)));
         if (!p.ref)
           row.append(
             action("+ Prototype order", () =>
@@ -139,7 +222,7 @@ export async function development(host) {
                   [
                     "operation",
                     "Operation",
-                    p.root ? "Assemble" : "Manufacture",
+                    p.root && w.items.length > 1 ? "Assemble" : "Manufacture",
                   ],
                   qty(),
                   ["person", "Assigned to", data.person, operators(data)],
@@ -175,7 +258,7 @@ export async function development(host) {
     release.append(node("h2", "Release history"));
     if (w.releases.some((r) => r.version === w.items[0].version))
       release.append(node("strong", "✓ Current design released"));
-    else if (data.release && w.items.length > 1)
+    else if (data.release)
       release.append(
         action("Release design", () =>
           form(
@@ -195,7 +278,7 @@ export async function development(host) {
                 parts: parts.map((p) => p.partId),
               });
             },
-            "Each new or changed part and the assembly gets a permanent number. Existing references are reused. If interrupted, retry this same design. Prototype orders remain separate.",
+            "Release removes -Dev and starts each new part at Rev A. Existing references and prototype snapshots stay unchanged.",
           ),
         ),
       );
@@ -214,7 +297,9 @@ export async function development(host) {
                   r.parts
                     .map((x) => {
                       const p = parts.find((y) => y.partId === x.partId);
-                      return p ? [p.part_number, p.name].join(" ") : x.partId;
+                      return p
+                        ? [p.part_number, p.name, "· Rev A"].join(" ")
+                        : x.partId;
                     })
                     .join(" · "),
                 "dev-row",

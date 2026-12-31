@@ -3,7 +3,7 @@
 // retry replays the same receipts instead of creating duplicate parts.
 export async function publishDesign(space, library, request) {
   const [assembly, ...items] = space.items;
-  if (!items.length) throw Error("Add at least one component.");
+
   const previous = space.releases.flatMap((r) => r.parts);
   function reference(x) {
     const id = x.ref || previous.find((a) => a.version === x.version)?.partId;
@@ -32,13 +32,19 @@ export async function publishDesign(space, library, request) {
     return request("/library", {
       operationId: x.version,
       expectedRevision: null,
-      assignNumber: true,
+      assignNumber: !x.details,
+      ...(x.details && { developmentRelease: true }),
+      ...(x.workshop && { workshop: x.workshop }),
       confirmDuplicateName: true,
       details: {
         name: x.name,
         kind: "part",
         source: "custom",
-        fields: { supply: "made", specs },
+        ...x.details,
+        fields: {
+          ...(x.details?.fields ?? { supply: "made" }),
+          ...(specs.length ? { specs } : {}),
+        },
       },
     });
   }

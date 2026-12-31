@@ -122,3 +122,106 @@ test("drafts, prototypes and real part releases remain separate and replay safel
     4,
   );
 });
+
+test("a standalone draft reserves both spellings, releases once at A and never renumbers a prototype", async (t) => {
+  const f = await fixture();
+  t.after(() => f.db.close());
+  const actor = {
+    ownerId: f.owner.id,
+    admin: true,
+    personId: "p",
+    directory: { people: [{ name: "Pat", id: "p" }] },
+  };
+  let snapshot = await state(f.db, actor);
+  async function send(action, values = {}) {
+    snapshot = await state(f.db, actor, {
+      owner: f.owner.id,
+      revision: snapshot.revision,
+      action,
+      ...values,
+    });
+    return snapshot.spaces[0];
+  }
+  const create = (part_number) =>
+    send("create", {
+      name: "Jaw guide",
+      assignNumber: false,
+      details: {
+        part_number,
+        short_name: "Guide",
+        fields: { supply: "purchased", purchase_type: "off_the_shelf" },
+      },
+    });
+  const path = "https://preview.example.test";
+  async function api(route, body) {
+    const response = await handleProjectWorkspace(
+      new Request(path + "/api/project-engine" + route, {
+        method: body ? "POST" : "GET",
+        headers: { origin: path, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      f.env,
+      f.owner,
+    );
+    const data = await response.json();
+    if (!response.ok)
+      throw Object.assign(Error(data.error), { status: response.status });
+    return data;
+  }
+  const manual = (part_number) =>
+    api("/library", {
+      operationId: crypto.randomUUID(),
+      expectedRevision: null,
+      details: { name: "Other", part_number },
+      assignNumber: false,
+    });
+  await assert.rejects(create("NR100"), /reserved/);
+  let w = await create("hp103-dev");
+  const initial = w.items[0];
+  assert.equal(initial.details.part_number, "HP103");
+  assert.equal(initial.devRevision, 1);
+  await assert.rejects(create("HP0103"), /reserved/);
+  for (const n of ["hp103", "HP0103", "HP103-DEV"])
+    await assert.rejects(manual(n), { status: 409 });
+  const library = async () => (await api("/library")).items;
+  const origin = { space: w.id, item: initial.id };
+  await send("prototype", {
+    ...origin,
+    person: "p",
+    operation: "Grind",
+    qty: 1,
+  });
+  w = await send("edit", { ...origin, name: "Jaw guide", material: "Ceramic" });
+  assert.equal(w.items[0].devRevision, 2);
+  assert.equal(w.jobs[0].item.devRevision, 1);
+  assert.equal(w.jobs[0].item.root, false);
+  assert.equal(w.items[0].details.part_number, "HP103");
+  await assert.rejects(
+    publishDesign({ items: [initial], releases: [] }, await library(), api),
+    { status: 409 },
+  );
+  const [part] = await publishDesign(w, await library(), api);
+  assert.equal(part.part_number, "HP103");
+  assert.equal(part.revision_level, 1);
+  assert.equal(part.short_name, "Guide");
+  assert.equal(
+    (await publishDesign(w, await library(), api))[0].partId,
+    part.partId,
+  );
+  await send("published", { space: w.id, parts: [part.partId] });
+  await assert.rejects(manual("HP103"), { status: 409 });
+  const copy = await send("create", { space: w.id, name: "Jaw guide copy" });
+  assert.equal(copy.items[0].details.part_number, "IT1000");
+  assert.equal(copy.items[0].devRevision, 1);
+  const hints = (await api("/library?numberHints=1")).hints;
+  assert.equal(hints.find((x) => x.prefix === "IT").number, "IT1001");
+  const ordinary = await api("/library", {
+    operationId: crypto.randomUUID(),
+    expectedRevision: null,
+    details: { name: "Other" },
+  });
+  assert.equal(
+    (await library()).find((x) => x.itemId === ordinary.itemId).part_number,
+    "IT1001",
+  );
+});

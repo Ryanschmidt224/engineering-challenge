@@ -70,7 +70,7 @@ export async function editProject(db,input,project,data,env){
  if(overview===project.overview&&name===project.name&&prefix===project.prefix&&digits===project.digits&&owner_name===project.owner_name)return unchanged(db,project,input);
  return commitProjectCommand(db,input,w=>{guard?.(w);owner.guard(w);plan.guard(w);w.update("engine_projects",{name,prefix,digits,owner_name,overview},{id:project.id,owner_id:input.actorId});return {projectId:project.id};});
 }
-export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null}={}){
+export async function createItem(db,input,project,data,{from=null,selectionPlan=null,variantGuard=null,numbering=project,listing=null,releaseVersion=null}={}){
  const tree=await loadProjectTree(db,project.id);
  const promote=await prepareComponentParent(db,tree,project,data);
  const parent_id=parentPlacement(tree,data.parentId);
@@ -80,7 +80,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
  if(data.assignNumber!==undefined&&typeof data.assignNumber!=="boolean")throw Error("Choose automatic numbering or provide a part number.");
  if(!automatic&&data.numberSeries!==undefined)throw Error("Choose automatic numbering or enter a manual number.");
  if(data.numberSeries==="main"&&parent_id!==null)throw Error("A main assembly must start at the project root.");
- const original=from?itemDetails(from.item):null,numbers=await numberPlan(db,project);
+ const original=from?itemDetails(from.item):null,numbers=await numberPlan(db,project,releaseVersion);
  const draft=data.details??original;
  const details=normalizeCustomItem({
   ...draft,

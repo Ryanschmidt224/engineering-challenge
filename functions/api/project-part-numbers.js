@@ -42,11 +42,28 @@ const reservationsSQL = (owner) => `WITH originals AS MATERIALIZED (
 SELECT i.*,r.part_number FROM originals i JOIN numbers r USING(project_id,id)
 ORDER BY i.project_id,i.id,r.part_number`;
 
-export const partNumberReservationsSQL = reservationsSQL(
-  "(SELECT owner_id FROM engine_projects WHERE id=?)",
-);
+// Only current, unreleased drafts own a reservation. Once published, the
+// ordinary item and its historical configurations protect the number.
+const draftNumbersSQL = (owner) => `
+ SELECT json_extract(i.value,'$.name') name,
+        json_extract(i.value,'$.details.part_number') part_number,
+        json_extract(i.value,'$.version') version
+ FROM development_workspaces d, json_each(d.payload,'$.spaces') s,
+      json_each(s.value,'$.items') i
+ WHERE d.owner=${owner} AND json_extract(i.value,'$.details.part_number') IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM json_each(s.value,'$.releases') r,
+ json_each(r.value,'$.parts') p WHERE json_extract(p.value,'$.version')=json_extract(i.value,'$.version'))`;
+const draftNumbers = (db, owner) =>
+  db.prepare(draftNumbersSQL("?")).bind(owner);
+
+// Keep project previews in sync with allocation. Never expose the version
+// used to claim a reservation through the project number lookup.
+const projectOwner = "(SELECT owner_id FROM engine_projects WHERE id=?)";
+export const partNumberReservationsSQL = `SELECT * FROM (${reservationsSQL(projectOwner)})
+ UNION ALL SELECT 'development',NULL,name,part_number,'Development',NULL,0,1,part_number
+ FROM (${draftNumbersSQL(projectOwner)})`;
 export const partNumberReservations = (db, projectId) =>
-  db.prepare(partNumberReservationsSQL).bind(projectId);
+  db.prepare(partNumberReservationsSQL).bind(projectId, projectId);
 export const ownerPartNumberReservations = (db, ownerId) =>
   db.prepare(reservationsSQL("?")).bind(ownerId);
 
@@ -54,7 +71,7 @@ export const ownerPartNumberReservations = (db, ownerId) =>
 // each series. Archived definitions and old revisions still reserve numbers
 // even though they may be absent from the visible Parts directory.
 export async function numberHints(db, ownerId) {
-  const [numbers, formats] = await db.batch([
+  const [numbers, formats, drafts] = await db.batch([
     db
       .prepare(
         "SELECT DISTINCT part_number FROM (" + reservationsSQL("?") + ")",
@@ -68,11 +85,12 @@ export async function numberHints(db, ownerId) {
       ORDER BY NOT EXISTS(SELECT 1 FROM engine_project_archives a WHERE a.project_id=p.id), p.created_at, p.id`,
       )
       .bind(ownerId),
+    draftNumbers(db, ownerId),
   ]);
   const series = new Map();
   const reserved = new Map();
   const stem = (value) => value.replace(/\d+$/, "");
-  for (const row of numbers.results) {
+  for (const row of [...numbers.results, ...drafts.results]) {
     const number = row.part_number.trim().toUpperCase();
     const prefix = stem(number);
     if (!prefix || prefix.length > 10 || prefix === number) continue;
@@ -103,20 +121,36 @@ export async function numberHints(db, ownerId) {
 // that same set at admission, before the receipt or any writes. A check of the
 // destination project alone misses concurrent allocations in other projects.
 // A single bound value also works for owners with more than 100 projects.
-const revisionsSQL = `SELECT json_group_object(id,revision) AS versions FROM (
+export const revisionsSQL = `SELECT json_group_object(id,revision) AS versions FROM (
  SELECT p.id,p.revision FROM engine_projects p
  WHERE p.owner_id=? AND ${visibleProject} ORDER BY p.id
 )`;
 
-export async function numberPlan(db, project) {
-  const [reservations, versions] = await db.batch([
+const draftRevision =
+  "SELECT COALESCE((SELECT revision FROM development_workspaces WHERE owner=?),0) AS revision";
+export async function numberPlan(db, project, releaseVersion = null) {
+  const [reservations, versions, drafts, draftState] = await db.batch([
     ownerPartNumberReservations(db, project.owner_id),
     db.prepare(revisionsSQL).bind(project.owner_id),
+    draftNumbers(db, project.owner_id),
+    db.prepare(draftRevision).bind(project.owner_id),
   ]);
   const existing = reservations.results;
+  const claim =
+    releaseVersion && drafts.results.find((x) => x.version === releaseVersion);
+  if (releaseVersion && !claim)
+    throw new CommandConflict(
+      "This development revision changed. Reload the design.",
+    );
+  for (const row of drafts.results) {
+    if (row !== claim) existing.push(row);
+    existing.push({ part_number: row.part_number + "-Dev" });
+  }
   return {
     existing,
     checkNumber(number, itemId = null) {
+      if (claim && number !== claim.part_number)
+        throw new CommandConflict("Release the reserved part number.");
       const key = projectNumberKey(number);
       if (
         existing.some(
@@ -144,6 +178,12 @@ export async function numberPlan(db, project) {
         );
     },
     guard(writer) {
+      // Close the race with a draft saved after the library snapshot.
+      writer.require(
+        `(${draftRevision})=?`,
+        project.owner_id,
+        draftState.results[0].revision,
+      );
       writer.require(
         `(${revisionsSQL})=?`,
         project.owner_id,

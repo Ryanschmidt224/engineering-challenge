@@ -4,6 +4,7 @@ import { canOperate } from "../../assets/department-access.js";
 // dispatcher uses, before command replay, file admission or any data writes.
 export function projectAccess(access, method, url, body) {
   if (access.admin) return true;
+  if (body?.developmentRelease === true) return false;
   const path = url.pathname.slice("/api/project-engine/".length);
   const [root, project, area, id, action] = path.split("/").filter(Boolean);
   const engineering = access.can("Engineering");
