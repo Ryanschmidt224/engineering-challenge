@@ -26,7 +26,7 @@ import { partLabel } from "./project-presentation.js";
 import { initProjectSignin } from "./project-signin.js";
 import { partSourceChoices } from "./project-sourcing.js";
 import { requestResult } from "./request-result.js";
-import { initSiteHeader } from "./site-header.js";
+import { initSiteHeader, markPageActive } from "./site-header.js";
 import { membershipForm } from "./item-membership.js";
 import {
   catalogOnly,
@@ -67,12 +67,12 @@ const { button } = window.BSUI,
     },
   });
 
-const settingsPage =
-  new URLSearchParams(location.search).get("view") === "my-settings";
+const initialPage = new URLSearchParams(location.search).get("view");
+const settingsPage = initialPage === "my-settings";
+const developmentPage = initialPage === "development";
 if (settingsPage) {
   document.title = "My settings — Building Schmidt";
   document.querySelector(".items-heading h1").textContent = "My settings";
-  document.getElementById("parts-browse").hidden = true;
   const directory = document.getElementById("parts-directory");
   directory.hidden = true;
   directory.before(error);
@@ -107,8 +107,15 @@ const views = createPartsViews({
     bulk.reset();
     render(loadedCount());
   },
-  select(id) {
+  select(id, collectionList) {
     const params = new URLSearchParams(location.search);
+    if (collectionList) {
+      params.set("view", "collections");
+      params.set("collectionList", collectionList);
+    } else {
+      params.delete("view");
+      params.delete("collectionList");
+    }
     if (id === "all") params.delete("category");
     else params.set("category", id);
     history.replaceState(
@@ -116,6 +123,7 @@ const views = createPartsViews({
       "",
       location.pathname + (params.size ? "?" + params : ""),
     );
+    markPageActive(["assemblies", "tools"].includes(id) ? id : "items");
     bulk.reset();
     if (!params.get("sort")) setupTable(params);
     prefs.clear();
@@ -434,6 +442,7 @@ async function load() {
     views.refresh({
       readOnly,
       partsOnly: !!result.partsOnly,
+      developmentCount: result.developmentCount,
       items,
       projects,
       inventory: features.inventory,
@@ -924,7 +933,7 @@ async function assign(select, item, key) {
   }
 }
 window.addEventListener("bs-team-changed", () => {
-  if (settingsPage) return;
+  if (settingsPage || developmentPage) return;
   if (assigning || bulk.saving) refreshOwners = true;
   else void load();
 });
@@ -942,20 +951,30 @@ window.addEventListener("feature-visibility-changed", ({ detail }) => {
 window.addEventListener("pageshow", (event) => {
   if (!event.persisted) return;
   // A restored settings form may be for an account that has signed out.
-  if (settingsPage) location.reload();
+  if (settingsPage || developmentPage) location.reload();
   else void load();
 });
-if (new URLSearchParams(location.search).get("view") === "development") {
+if (developmentPage) {
   const main = document.querySelector(".items-page");
   main.hidden = true;
   const workspace = document.createElement("main");
   workspace.className = "ui-page dev-page";
-  main.after(workspace);
+  const nav = node("nav", "", "ui-page");
+  main.after(nav, workspace);
   window.addEventListener("bs:owner-session-changed", () => location.reload());
-  void import("./development.js").then((m) =>
-    m.development(workspace, (draft) => {
-      features = draft.visibility ?? features;
-      return newItem(false, "", draft);
-    }),
-  );
+  void Promise.all([
+    import("./development.js"),
+    import("./parts-page-tabs.js"),
+  ]).then(([m, { mountPageTabs }]) => {
+    const pin = document.querySelector(".items-heading .ui-pin-toggle");
+    const updateCount = mountPageTabs(nav, "development", pin);
+    return m.development(
+      workspace,
+      (draft) => {
+        features = draft.visibility ?? features;
+        return newItem(false, "", draft);
+      },
+      updateCount,
+    );
+  });
 } else void load();

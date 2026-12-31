@@ -84,14 +84,11 @@ for (const width of [1440, 360])
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/items.html");
       const by = (role, name) => page.getByRole(role, { name, exact: true });
-      const browse = async () => {
-        if (width < 700) {
-          const browseButton = by("button", "Browse parts");
-          await expect(browseButton).toHaveAttribute("aria-expanded", "false");
-          await browseButton.click();
-        }
-      };
-      await browse();
+      const views = by("navigation", "Part views");
+      const workspaces = views.getByText("Assembly workspaces", {
+        exact: true,
+      });
+      await workspaces.click();
       await by("link", "Move to Parts").click();
       await expect(page.locator(".part-transfer")).toContainText(
         "2 distinct items",
@@ -162,10 +159,12 @@ for (const width of [1440, 360])
       await expect(page).toHaveURL(new RegExp("partId=" + f.original.partId));
       await page.goto("/project.html");
       await expect(page).toHaveURL(/items\.html$/);
-      await browse();
+      await expect(views).toBeVisible();
+      await expect(workspaces).toHaveCount(0);
       await expect(by("link", "Original records")).toHaveCount(0);
       await expect(by("link", "Parts guide")).toHaveCount(0);
-      await page.locator("#parts-all-collections > summary").click();
+      await by("button", "Collections").click();
+      await by("button", "All collections").click();
       await expect(by("link", "Open workspaces")).toHaveCount(0);
       await by("button", "Inspection machine").click();
       await expect(page.locator("#parts-context")).toContainText(

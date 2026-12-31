@@ -11,7 +11,7 @@ import { button } from "./ui.js";
 // Collection IDs cannot contain a colon. A collection called "mine" can
 // therefore coexist with the personal view, including in a bookmarked URL.
 export const mine = ":mine";
-const views = [
+export const partLists = [
   ["all", "All parts", "part"],
   [mine, "My parts", "person"],
   ["assemblies", "Assemblies", "assembly"],
@@ -48,7 +48,7 @@ export function indexedParts(items, projects, data, personal) {
       .map((item) => [organizationKey(item), item])
       .filter(([id]) => id),
   );
-  const sets = new Map(views.map(([id]) => [id, new Set()]));
+  const sets = new Map(partLists.map(([id]) => [id, new Set()]));
   const add = (view, list) => {
     for (const id of list) if (records.has(id)) sets.get(view).add(id);
   };
@@ -166,6 +166,23 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
       "My collections",
       myOpen,
     );
+    myCollections(my);
+    const all = collectionSection(
+      "parts-all-collections",
+      "Collections",
+      allOpen,
+    );
+    // Most visits need only the personal list. Defer building the larger
+    // directory and owner filter until the user expands it.
+    const show = () => {
+      if (!all.open) return;
+      all.ontoggle = null;
+      allCollections(all);
+    };
+    all.ontoggle = show;
+    show();
+  }
+  function myCollections(my) {
     if (index.myGroups.length) {
       const search = node("input", "", "ui-control");
       search.type = "search";
@@ -196,20 +213,6 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
           "muted",
         ),
       );
-    const all = collectionSection(
-      "parts-all-collections",
-      "Collections",
-      allOpen,
-    );
-    // Most visits need only the personal list. Defer building the larger
-    // directory and owner filter until the user expands it.
-    const show = () => {
-      if (!all.open) return;
-      all.ontoggle = null;
-      allCollections(all);
-    };
-    all.ontoggle = show;
-    show();
   }
   function allCollections(all) {
     const filter = node("input", "", "ui-control");
@@ -290,7 +293,7 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     control.onclick = () => choose(id);
     return control;
   }
-  function paint(options, currentIndex, choices, selected) {
+  function prepare(options, currentIndex, choices, selected) {
     if (currentIndex !== index) searchText.clear();
     last = options;
     data = options.data;
@@ -300,12 +303,23 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     view = selected;
     if (!owners) ownerFilter = "";
     const group = data?.collections.find((g) => g.id === view);
-    const shown = views.filter(
+    const shown = partLists.filter(
       ([id]) =>
-        (id!=="tools"||view==="tools") && (data || id !== "commonStock") && (inventory || id !== "commonStock"),
+        (id !== "tools" || view === "tools") &&
+        (data || id !== "commonStock") &&
+        (inventory || id !== "commonStock"),
     );
     const title =
       group?.name || shown.find(([id]) => id === view)?.[1] || "All parts";
+    return { group, title, shown };
+  }
+  function paint(options, currentIndex, choices, selected) {
+    const { group, title, shown } = prepare(
+      options,
+      currentIndex,
+      choices,
+      selected,
+    );
     const expanded = byId("parts-workspace-list")?.open;
     const myOpen = byId("parts-my-collections")?.open ?? true;
     const allOpen =
@@ -319,13 +333,13 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     rail.append(iconLink("Categories & families", "/workshop.html", "book"));
     if (data) {
       collections(myOpen, allOpen);
-      if(!last.readOnly){
-      const create = action("New collection", () => open("new"));
-      create.prepend(itemIcon("add"));
-      rail.append(
-        action("Manage collections", () => open("manage")),
-        create,
-      );
+      if (!last.readOnly) {
+        const create = action("New collection", () => open("new"));
+        create.prepend(itemIcon("add"));
+        rail.append(
+          action("Manage collections", () => open("manage")),
+          create,
+        );
       }
     }
     rail.append(
@@ -356,7 +370,15 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     if (!goTo || goTo === "all") return;
     ownerFilter = "";
     collectionFilter = "";
-    byId("parts-all-collections").open = true;
+    const section = byId("parts-all-collections");
+    if (section?.tagName === "DETAILS") section.open = true;
   }
-  return { paint, matches, resetFilters };
+  return {
+    paint,
+    prepare,
+    myCollections,
+    allCollections,
+    matches,
+    resetFilters,
+  };
 }

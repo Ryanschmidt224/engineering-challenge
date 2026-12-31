@@ -55,8 +55,6 @@ for (const width of [1440, 390, 320]) {
           "Parts & Inventory",
           "Knowledge",
         ]);
-        if (pageName === "Parts")
-          subnav = section === "Catalog" ? "Part library views" : "Part tabs";
         if (pageName === "Orders" && section.endsWith(" orders"))
           subnav = "Order types";
         if (pageName === "Knowledge")
@@ -64,8 +62,7 @@ for (const width of [1440, 390, 320]) {
             ? "Knowledge tools"
             : "Knowledge library";
         await expect(main.locator('[aria-current="page"]')).toHaveText(
-          { Orders: orderLabel, Parts: "Parts & Inventory" }[pageName] ||
-            pageName,
+          pageName === "Orders" ? orderLabel : pageName,
         );
         if (section) {
           await expect(nav(subnav).locator('[aria-current="page"]')).toHaveText(
@@ -85,7 +82,7 @@ for (const width of [1440, 390, 320]) {
         }
       }
       await page.goto("/items.html");
-      await check("Parts", "All parts");
+      await check("Parts & Inventory", "Parts");
       for (const [label, target] of [
         [orderLabel, "quotes"],
         [makeLabel, "manufacturing"],
@@ -96,18 +93,28 @@ for (const width of [1440, 390, 320]) {
           "/inventory.html#" + target,
         );
       }
-      const parts = nav("Part tabs");
+      const parts = nav("Parts & Inventory");
       await expect(parts.getByRole("link")).toHaveText([
-        "All parts",
-        "Assemblies",
-        "Development",
+        "Parts",
+        "Inventory",
+        "Part library",
       ]);
-      await link(nav("Parts & Inventory"), "Part library").click();
+      await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
+      for (const path of [
+        "/items.html?view=collections",
+        "/workshop.html?from=parts",
+      ]) {
+        await page.goto(path);
+        await check("Parts & Inventory", "Parts");
+        await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
+      }
+      await link(parts, "Part library").click();
+      await expect(page).toHaveURL("/workshop.html");
       await expect(nav("Part library views").getByRole("link")).toHaveText([
         "Catalog",
         "Collections",
       ]);
-      await check("Parts", "Catalog");
+      await check("Parts & Inventory", "Catalog", "Part library views");
       const catalogHeader = page.locator(".workshop-heading");
       await expect(
         catalogHeader.getByRole("heading", {
@@ -129,6 +136,13 @@ for (const width of [1440, 390, 320]) {
       await page.screenshot({
         path: testInfo.outputPath("workshop-" + width + ".png"),
       });
+      const collections = link(nav("Part library views"), "Collections");
+      await expect(collections).toHaveAttribute(
+        "href",
+        "/items.html?collections=manage",
+      );
+      await collections.click();
+      await check("Parts & Inventory", "Collections", "Part library views");
       await link(main, orderLabel).click();
       const orders = nav("Orders");
       await check("Orders", "Quotes");
@@ -281,7 +295,7 @@ for (const width of [1440, 390, 320]) {
       await link(nav(makeLabel), "Assemble").click();
       await check(makeLabel, "Assemble");
       await openPinnedParts();
-      await check("Parts", "All parts");
+      await check("Parts & Inventory", "Parts");
       await link(main, makeLabel).click();
       await check(makeLabel, "Assemble");
       await link(nav(makeLabel), "Manufacture").click();
@@ -344,7 +358,7 @@ for (const width of [1440, 390, 320]) {
         await check("Knowledge", title);
       }
       await openPinnedParts();
-      await check("Parts", "All parts");
+      await check("Parts & Inventory", "Parts");
       const create = page.getByRole("button", {
         name: "New item",
         exact: true,
@@ -427,14 +441,14 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     }
     if (path === "/items.html") {
       const parts = page.getByRole("navigation", {
-        name: "Part tabs",
+        name: "Parts & Inventory",
         exact: true,
       });
       await expect(parts.getByRole("link")).toHaveText([
-        "All parts",
-        "Assemblies",
-        "Development",
+        "Parts",
+        "Part library",
       ]);
+      await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
     }
   }
 });

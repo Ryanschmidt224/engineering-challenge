@@ -13,7 +13,7 @@ const request = (path, body) =>
   requestWorkshop("/api/project-engine" + path, body ? "POST" : "GET", body);
 const library = async () =>
   (await request("/library")).items.filter((p) => !p.archived);
-export async function development(host, newItem) {
+export async function development(host, newItem, updateCount) {
   host.textContent = "Loading development…";
   let data;
   try {
@@ -24,6 +24,7 @@ export async function development(host, newItem) {
   }
   function draw(next, id) {
     data = next;
+    updateCount?.(data.spaces.length);
     const w = data.spaces.find((x) => x.id === id) || data.spaces[0];
     const bar = node("div", "", "dev-row");
     bar.append(node("h1", "Development"));

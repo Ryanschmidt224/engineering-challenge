@@ -70,6 +70,7 @@ test("Personal shortcuts are searchable, ordered, saved across visits and remova
   await button(area, "Move Assembly up").click();
   await expect(area.getByText("Saved", { exact: true })).toBeVisible();
   await button(area, "Done").click();
+  await button(page.locator("#parts-rail"), /^Collections$/).click();
   await expect(page.locator("#parts-my-collections button span")).toHaveText([
     "Assembly",
     "Machining",
@@ -167,14 +168,21 @@ test("Switching list profiles keeps each person's parts and collections together
   await save("Machining");
   await button(settingsPanel, "Done").click();
   await expect(profile(rail)).toHaveValue("owner");
+  await button(rail, /^Collections$/).click();
   await expect(collections).toHaveText(["Machining"]);
+  await button(rail, "Part lists").click();
   await button(rail, "My parts").click();
   await expect(rows).toHaveText([/Drive hub/]);
 
   await selectList(rail, member.id);
   await expect(profile(rail)).toHaveValue(member.id);
-  await expect(collections).toHaveCount(0);
   await expect(rows).toHaveCount(0);
+  await button(rail, /^Collections$/).click();
+  await button(rail, "My collections").click();
+  await expect(rail.locator("#parts-my-collections")).toContainText(
+    "Choose collections in My settings.",
+  );
+  await expect(collections).toHaveCount(0);
   await rail.getByRole("link", { name: "My settings" }).click();
   await expect(profile(settingsPanel)).toHaveValue(member.id);
   await expect(choice(/Drive hub/)).not.toBeChecked();
@@ -194,22 +202,17 @@ test("Switching list profiles keeps each person's parts and collections together
   await expect(choice("Machining")).toBeChecked();
   await expect(choice("Assembly")).not.toBeChecked();
   await button(settingsPanel, "Done").click();
-  await expect(
-    rail.locator('select[aria-label="List profile"]'),
-  ).toBeAttached();
-  await button(page, "Browse parts").click();
   await checkPhone(rail);
   await expect(profile(rail)).toHaveValue("owner");
+  await button(rail, /^Collections$/).click();
   await expect(collections).toHaveText(["Machining"]);
 
   await selectList(rail, member.id);
-  await expect(
-    rail.locator('select[aria-label="List profile"]'),
-  ).toBeAttached();
-  await button(page, "Browse parts").click();
   await checkPhone(rail);
   await expect(profile(rail)).toHaveValue(member.id);
+  await button(rail, /^Collections$/).click();
   await expect(collections).toHaveText(["Assembly"]);
+  await button(rail, "Part lists").click();
   await button(rail, "My parts").click();
   await expect(rows).toHaveText([/Plate/]);
   await page.reload();

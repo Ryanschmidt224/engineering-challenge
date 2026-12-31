@@ -14,17 +14,18 @@
     <link rel="stylesheet" href="assets/project-catalog.css" />
     <link rel="stylesheet" href="assets/items.css" />
     <link rel="stylesheet" href="assets/parts-views.css" />
+    <link rel="stylesheet" href="assets/parts-tabs.css" />
     <link rel="stylesheet" href="assets/my-settings.css" />
     <link rel="stylesheet" href="assets/bulk-owners.css" />
   </head>
   <body>
     <header class="ui-site-header" data-site-header="items"></header>
     <main class="ui-page items-page">
-      <div class="parts-heading-row items-heading"><h1>Parts</h1><button id="parts-browse" type="button" class="ui-button ui-button--small" aria-controls="parts-rail">Browse parts</button></div>
+      <div class="parts-heading-row items-heading"><h1>Parts</h1></div>
       <noscript>Enable JavaScript to use this page.</noscript>
       <div id="items-success" role="status"></div>
       <div id="parts-directory">
-      <nav id="parts-rail" aria-label="Part views" hidden></nav>
+      <nav id="parts-rail" class="parts-tabs" aria-label="Part views"></nav>
       <div id="parts-results">
       <div id="parts-warning" role="alert"></div>
       <section id="parts-context"></section>

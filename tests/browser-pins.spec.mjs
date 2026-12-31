@@ -23,6 +23,40 @@ test.beforeEach(async ({ context, request, baseURL, page }) => {
   await expect(pins(page)).toHaveText(defaults);
 });
 
+test("Parts views keep their own pins without a duplicate header row", async ({
+  page,
+}) => {
+  const parts = page.getByRole("navigation", {
+    name: "Parts & Inventory",
+    exact: true,
+  });
+  const views = [
+    ["Assemblies", "/items.html?category=assemblies"],
+    ["Development", "/items.html?view=development"],
+  ];
+  const showPins = async () => {
+    await page.locator(".ui-site-account").click();
+    await page.getByRole("menuitem", { name: "Show pin controls" }).click();
+  };
+  await showPins();
+  await expect(button(page, "Unpin Parts")).toBeVisible();
+  for (const [name, url] of views) {
+    await page.goto(url);
+    await showPins();
+    await button(page, "Pin " + name).click();
+    await expect(button(page, "Unpin " + name)).toBeEnabled();
+  }
+  await page.goto("/items.html");
+  for (const [name, url] of views) {
+    const pin = pins(page).filter({ hasText: name });
+    await pin.click();
+    await expect(page).toHaveURL(url);
+    await expect(pin).toHaveAttribute("aria-current", "page");
+    await expect(parts.locator("[aria-current]")).toHaveText("Parts");
+    await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
+  }
+});
+
 test("customer quotes and vendor requests can be pinned independently across page visits", async ({
   page,
 }) => {

@@ -74,7 +74,7 @@ async function setup({ page, request, baseURL, context, simple = false }) {
   const rail = page.locator("#parts-rail"),
     editor = page.locator("#parts-organize");
   const open = async ({ bulk = true } = {}) => {
-    if (!(await rail.isVisible())) await button(page, "Browse parts").click();
+    await button(rail, "Collections").click();
     await button(rail, "Manage collections").click();
     await expect(
       editor.getByRole("heading", { name: "Manage collections" }),
@@ -186,7 +186,6 @@ test("Profile additions and removals on a phone preserve prior order, parts, oth
     before = await get(personal("owner"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/items.html");
-  await button(page, "Browse parts").click();
   await Promise.all([
     page.waitForEvent("domcontentloaded"),
     rail.getByRole("combobox", { name: "List profile" }).selectOption(wes.id),
@@ -360,7 +359,7 @@ test("A collection's plus menu offers only applicable actions and saves one revi
   expect(await get(personal("owner"))).toEqual(before);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(button(page, "Browse parts")).toBeVisible();
+  await expect(button(page, "Collections")).toBeVisible();
   await open({ bulk: false });
   await expect(tooling.locator("svg")).not.toHaveCSS("stroke", "none");
   await tooling.click();
