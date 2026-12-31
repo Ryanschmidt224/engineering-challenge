@@ -1200,12 +1200,22 @@ export async function renderCustomerOrders(host, ctx, source) {
   const stages = node("div", "", "trade-tabs");
   const working = button("◷ In Process", () => showStage(0));
   const complete = button("✓ Complete", () => showStage(3));
+  // Keep the internal register on the same stage across reloads without adding history entries.
+  function rememberStage(index) {
+    if (selling) return;
+    const url = new URL(location.href);
+    if (index === 3) url.searchParams.set("stage", "complete");
+    else url.searchParams.delete("stage");
+    if (url.href !== location.href)
+      history.replaceState(history.state, "", url);
+  }
   async function showStage(index) {
     const pending = editor.querySelector(
       "[data-inventory-draft]",
     )?.inventoryDraft;
     if (pending && !(await pending.leave())) return;
     mode = index;
+    rememberStage(index);
     open(false);
     editor.hidden = false;
     ledger.hidden = title.hidden = false;
@@ -1221,6 +1231,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   add.textContent = "+ Create New";
   add.className = "";
   add.onclick = () => {
+    rememberStage(0);
     add.hidden = false;
     ledger.hidden = title.hidden = true;
     for (const el of [working, complete, add])
@@ -1233,7 +1244,10 @@ export async function renderCustomerOrders(host, ctx, source) {
     add.hidden = false;
     add.setAttribute("aria-pressed", "true");
     ledger.hidden = title.hidden = true;
-  } else if (!selling) showStage(0);
+  } else if (!selling)
+    showStage(
+      new URLSearchParams(location.search).get("stage") === "complete" ? 3 : 0,
+    );
   else working.setAttribute("aria-pressed", String(mode === 0));
 
   host.append(editor);
