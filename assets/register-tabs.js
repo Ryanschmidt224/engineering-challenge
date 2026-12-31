@@ -1,4 +1,3 @@
-import { itemIcon } from "./item-icon.js";
 import { pageById } from "./navigation-pages.js";
 import { recordTabs } from "./record-tabs.js";
 import { pagePin } from "./site-header.js";
@@ -14,13 +13,9 @@ export function registerFilter(label, names, selected, onChange) {
   return filter;
 }
 
-function folder(button, { key, count, icon }) {
+function folder(button, { key, count }) {
   const box = node("div", "", "register-tab");
-  const badge = node("span", count + " open", "register-count");
-  badge.setAttribute("aria-hidden", "true");
-  button.setAttribute("aria-description", badge.textContent);
-  button.prepend(itemIcon(icon));
-  button.append(badge);
+  button.setAttribute("aria-description", count + " open");
   // Keep the pin separate so pinning an inactive list doesn't change the view.
   box.append(button, pagePin(key));
   return box;

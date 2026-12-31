@@ -94,7 +94,9 @@ test("Inventory and purchasing are independently optional and preserve an open o
   const inventoryLink = page
     .getByRole("navigation", { name: "Parts & Inventory", exact: true })
     .getByRole("link", { name: "Inventory", exact: true });
-  const po = orders.getByRole("link", { name: "Purchase orders", exact: true });
+  const po = page
+    .locator(".ui-workflow")
+    .getByRole("link", { name: "Purchase orders", exact: true });
   const main = page.getByRole("main");
   const stockURL = "/inventory.html?stock=" + item.itemId + "#stock";
   const orderURL = "/inventory.html?order=" + order.id + "#orders";
@@ -133,11 +135,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(button(main, "Reorder")).toBeHidden();
   await expect(main).not.toContainText("On order");
   await link("Quotes & Orders").click();
-  await expect(orders.getByRole("link")).toHaveText([
-    "Quotes",
-    "Customer orders",
-    "Internal orders",
-  ]);
+  await expect(orders.getByRole("link")).toHaveText(["Quotes", "Orders"]);
   await expect(po).toBeHidden();
   await expect(
     main.getByRole("searchbox", { name: "Search quotes" }),
@@ -148,9 +146,7 @@ test("Inventory and purchasing are independently optional and preserve an open o
   await expect(
     main.getByRole("searchbox", { name: "Search RFQs" }),
   ).toHaveCount(0);
-  await orders
-    .getByRole("link", { name: "Customer orders", exact: true })
-    .click();
+  await orders.getByRole("link", { name: "Orders", exact: true }).click();
   await expect(
     main.getByRole("searchbox", { name: "Search orders" }),
   ).toBeEditable();

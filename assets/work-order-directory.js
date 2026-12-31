@@ -135,7 +135,7 @@ export async function drawOrders(
   const count = node("span");
   count.setAttribute("role", "status");
   footer.append(count, node("span", "Select an order for details"));
-  if (assigned.control) toolbar.append(assigned.control);
+
   const orders = node("div", "", "shop-sheet");
   orders.append(list, footer);
   const panel = node("div", "", "mfg-picker");
@@ -168,7 +168,7 @@ export async function drawOrders(
     bulk: false,
     photos: jobs.some(({ job }) => job.partId),
   });
-  if (!draw) return;
+  if (!draw || !toolbar.isConnected) return;
   toolbar.inert = false;
   if (assigned.control)
     assigned.control.onchange = () => {

@@ -53,15 +53,19 @@ for (const width of [390,1440]) test("Lessons Learned and Calculators have separ
  await expect(nav.getByRole("link")).toHaveText(["Quotes & Orders","Manufacture / Assemble","Ship / Invoice","Parts & Inventory","Knowledge"]);
  await expect(page.getByRole("heading",{name:"Knowledge",exact:true})).toBeVisible();
  const sections=page.getByRole("navigation",{name:"Knowledge",exact:true});
- await expect(sections.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference","Calculators","Software","Customers"]);
- await sections.getByRole("link",{name:"Lessons learned"}).click();
- await expect(sections.getByRole("link",{name:"Lessons learned"})).toHaveAttribute("aria-current","page");
+ await expect(sections.getByRole("link")).toHaveText(["Library","Tools","Customers"]);
+ const library=page.getByRole("navigation",{name:"Knowledge library",exact:true});
+ await expect(library.getByRole("link")).toHaveText(["All knowledge","Lessons learned","Reference"]);
+ await library.getByRole("link",{name:"Lessons learned"}).click();
+ await expect(library.getByRole("link",{name:"Lessons learned"})).toHaveAttribute("aria-current","page");
  await expect(page.locator("#resource-calculators")).toHaveCount(0);
  await expect(page.getByRole("button",{name:"+ Add lesson",exact:true})).toBeVisible();
  await page.goto("/knowledge.html#calculators");
  await expect(page).toHaveURL(/\/calculators\.html$/);
  await expect(nav.getByRole("link",{name:"Knowledge",exact:true})).toHaveAttribute("aria-current","page");
- await expect(sections.getByRole("link",{name:"Calculators",exact:true})).toHaveAttribute("aria-current","page");
+ const tools=page.getByRole("navigation",{name:"Knowledge tools",exact:true});
+ await expect(tools.getByRole("link")).toHaveText(["Calculators","Software"]);
+ await expect(tools.getByRole("link",{name:"Calculators",exact:true})).toHaveAttribute("aria-current","page");
  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
 

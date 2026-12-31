@@ -55,7 +55,14 @@ for (const width of [1440, 390, 320]) {
           "Parts & Inventory",
           "Knowledge",
         ]);
-        if (pageName === "Parts") subnav = "Part tabs";
+        if (pageName === "Parts")
+          subnav = section === "Catalog" ? "Part library views" : "Part tabs";
+        if (pageName === "Orders" && section.endsWith(" orders"))
+          subnav = "Order types";
+        if (pageName === "Knowledge")
+          subnav = ["Software", "Calculators"].includes(section)
+            ? "Knowledge tools"
+            : "Knowledge library";
         await expect(main.locator('[aria-current="page"]')).toHaveText(
           { Orders: orderLabel, Parts: "Parts & Inventory" }[pageName] ||
             pageName,
@@ -93,11 +100,13 @@ for (const width of [1440, 390, 320]) {
       await expect(parts.getByRole("link")).toHaveText([
         "All parts",
         "Assemblies",
-        "Collections",
-        "Catalog",
         "Development",
       ]);
-      await link(parts, "Catalog").click();
+      await link(nav("Parts & Inventory"), "Part library").click();
+      await expect(nav("Part library views").getByRole("link")).toHaveText([
+        "Catalog",
+        "Collections",
+      ]);
       await check("Parts", "Catalog");
       await expect(page.locator("#category-tree")).toBeAttached();
       await expect(page.locator("#catalog-search")).toBeEditable();
@@ -123,9 +132,7 @@ for (const width of [1440, 390, 320]) {
       );
       await expect(orders.getByRole("link")).toHaveText([
         "Quotes",
-        "Customer orders",
-        "Internal orders",
-        "Purchase orders",
+        "Orders",
         "Receiving",
       ]);
       const quoteTab = (name) => page.getByRole("tab", { name, exact: true });
@@ -204,7 +211,17 @@ for (const width of [1440, 390, 320]) {
         ["Customer orders", "#customer-orders"],
         ["Purchase orders", "#orders"],
       ]) {
-        await link(orders, title).click();
+        if (title.endsWith(" orders")) {
+          if (!(await nav("Order types").isVisible()))
+            await link(orders, "Orders").click();
+          await expect(nav("Order types").getByRole("link")).toHaveText([
+            "Customer orders",
+            "Internal orders",
+            "Purchase orders",
+          ]);
+          if (title !== "Customer orders")
+            await link(nav("Order types"), title).click();
+        } else await link(orders, title).click();
         await expect(page).toHaveURL("/inventory.html" + target);
         await check("Orders", title);
         await expect(heading).toHaveText(
@@ -217,7 +234,7 @@ for (const width of [1440, 390, 320]) {
         "href",
         "/inventory.html#orders",
       );
-      await link(orders, "Customer orders").click();
+      await link(orders, "Orders").click();
       await page
         .getByRole("link", { name: "Open inventory", exact: true })
         .click();
@@ -247,7 +264,15 @@ for (const width of [1440, 390, 320]) {
       await link(main, makeLabel).click();
       await check(makeLabel, "Assemble");
       await link(nav(makeLabel), "Manufacture").click();
-      await expect(nav("Work Orders").getByRole("link")).toHaveCount(4);
+      await expect(nav("Work Orders").getByRole("link")).toHaveCount(3);
+      if (width > 750) {
+        const a = await link(main, makeLabel).boundingBox(),
+          b = await link(nav(makeLabel), "Manufacture").boundingBox(),
+          c = await link(nav(makeLabel), "Assemble").boundingBox();
+        expect(
+          Math.abs(a.x + a.width / 2 - (b.x + c.x + c.width) / 2),
+        ).toBeLessThan(3);
+      }
       await expect(
         nav("Work Orders").locator('[aria-current="page"]'),
       ).toHaveText(/In progress/);
@@ -269,7 +294,8 @@ for (const width of [1440, 390, 320]) {
         "/inventory.html#payments",
       );
       await link(await openResources(), "Knowledge").click();
-      await link(nav("Knowledge"), "Software").click();
+      await link(nav("Knowledge"), "Tools").click();
+      await link(nav("Knowledge tools"), "Software").click();
       await check("Knowledge", "Software");
       await expect(
         page.getByRole("heading", { name: "LabelingSchmidt" }),
@@ -292,7 +318,8 @@ for (const width of [1440, 390, 320]) {
       });
       const knowledge = nav("Knowledge");
       for (const title of ["Lessons learned", "Reference", "Calculators"]) {
-        await link(knowledge, title).click();
+        if (title === "Calculators") await link(knowledge, "Tools").click();
+        else await link(nav("Knowledge library"), title).click();
         await check("Knowledge", title);
       }
       await openPinnedParts();
@@ -385,8 +412,6 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
       await expect(parts.getByRole("link")).toHaveText([
         "All parts",
         "Assemblies",
-        "Collections",
-        "Catalog",
         "Development",
       ]);
     }

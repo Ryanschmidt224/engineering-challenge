@@ -1136,6 +1136,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   status.add(new Option("All statuses", ""));
   const ledger = node("div", "", "customer-card");
   let mode = 2;
+  let view;
   let draw;
   const openOrders = orders.filter((o) => due(o) > 0);
   const ready = new Set(
@@ -1154,12 +1155,13 @@ export async function renderCustomerOrders(host, ctx, source) {
     host = node("section", "", "trade-register trade-customers");
     host.setAttribute("aria-label", "Customer orders");
     const bar = node("div", "", "trade-bar");
-    const view = registerFilter(
+    view = registerFilter(
       "Order view",
       [
         openLabel(openOrders),
         "Ready to ship (" + ready.size + ")",
         "All orders",
+        "Complete",
       ],
       mode,
       (i) => {
@@ -1196,10 +1198,12 @@ export async function renderCustomerOrders(host, ctx, source) {
       views,
       vendor && ctx.features.purchasing ? "vendor-orders" : "customer-orders",
     );
-  } else title.append(filter, status);
-  const stages = node("div", "", "trade-tabs");
-  const working = button("◷ In Process", () => showStage(0));
-  const complete = button("✓ Complete", () => showStage(3));
+  } else {
+    view = registerFilter("Order view", ["In Process", "Complete"], 0, (i) =>
+      showStage(i ? 3 : 0),
+    );
+    title.append(filter, view, status, add);
+  }
   // Keep the internal register on the same stage across reloads without adding history entries.
   function rememberStage(index) {
     if (selling) return;
@@ -1219,37 +1223,20 @@ export async function renderCustomerOrders(host, ctx, source) {
     open(false);
     editor.hidden = false;
     ledger.hidden = title.hidden = false;
-    for (const el of [working, complete, add])
-      el.setAttribute(
-        "aria-pressed",
-        String(el === (index === 0 ? working : complete)),
-      );
+    view.selectedIndex = selling ? index : index === 3 ? 1 : 0;
     status.value = "";
     if (draw) render();
   }
-  add.setAttribute("aria-label", "New order");
-  add.textContent = "+ Create New";
-  add.className = "";
   add.onclick = () => {
     rememberStage(0);
-    add.hidden = false;
     ledger.hidden = title.hidden = true;
-    for (const el of [working, complete, add])
-      el.setAttribute("aria-pressed", String(el === add));
   };
-  if (mayAdd) stages.append(add);
-  stages.append(working, complete);
-  host.prepend(stages);
   if (editor.childElementCount) {
-    add.hidden = false;
-    add.setAttribute("aria-pressed", "true");
     ledger.hidden = title.hidden = true;
   } else if (!selling)
     showStage(
       new URLSearchParams(location.search).get("stage") === "complete" ? 3 : 0,
     );
-  else working.setAttribute("aria-pressed", String(mode === 0));
-
   host.append(editor);
   if (state.customerOrderId) {
     const row = orders.find((o) => o.id === state.customerOrderId);

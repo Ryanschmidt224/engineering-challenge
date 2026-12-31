@@ -82,7 +82,7 @@ const tabs = {
   ],
   manufacturing: ["manufacturing", "assemble"],
   shipping: ["ready-to-ship", "invoices", "payments"],
-  parts: ["items", "stock"],
+  parts: ["items", "stock", "commonparts"],
   knowledge: [
     ...pages.filter((p) => p.section === "knowledge").map((p) => p.id),
     "customers",
@@ -108,66 +108,117 @@ function stageTarget(key, active, flags, account) {
   return enabled.includes(active) ? active : enabled[0];
 }
 
-function secondaryNavigation(page, flow) {
-  // A part already has its own navigation and inventory link scoped to that record.
-  if (page === "home") return () => {};
-  const bars = [];
-  function add(key, title, ids) {
-    const bar = node("nav", "", "ui-section-nav");
-    bar.dataset.sectionNav = key;
-    bar.setAttribute("aria-label", title);
-    const links = ids.map((id) => {
-      const label = {
-        items: key === "parts" ? "Parts" : "All parts",
-        "ready-to-ship": "Shipping",
-        stock: key === "stock" ? "Stock" : "Inventory",
-        knowledge: "All knowledge",
-        instructions: "Instructions",
-      }[id];
-      return pageLink(id, label);
-    });
-    bar.addEventListener("click", rememberMenu);
-    bars.push({ bar, links });
-    return bar;
-  }
-  for (const [key, ids] of Object.entries(tabs))
-    flow.append(add(key, key === "orders" ? "Orders" : sections[key], ids));
-  const sub = {
-    items: ["items", "assemblies", "collections", "commonparts", "development"],
-    stock: ["stock", "planning"],
-  };
-  for (const [key, ids] of Object.entries(sub)) {
-    const bar = add(
-      key,
-      key === "items" ? "Part tabs" : "Inventory views",
-      ids,
+// Group existing destinations, keeping URLs, deep links and saved pins stable.
+const groups = {
+  orders: [
+    ["Order types", "Orders", ["customer-orders", "internal-orders", "orders"]],
+  ],
+  parts: [
+    ["Part tabs", "Parts", ["items", "assemblies", "development"]],
+    ["Inventory views", "Inventory", ["stock", "planning"]],
+    ["Part library views", "Part library", ["commonparts", "collections"]],
+  ],
+  knowledge: [
+    ["Knowledge library", "Library", ["knowledge", "lessons", "reference"]],
+    ["Knowledge tools", "Tools", ["calculators", "software"]],
+  ],
+};
+const labels = {
+  items: "All parts",
+  knowledge: "All knowledge",
+  "ready-to-ship": "Shipping",
+  stock: "Stock",
+};
+
+// Measure actual link widths so the group stays under its parent even with
+// custom font sizes, hidden features or pin controls. Clamp at both edges.
+function alignChildren(flow) {
+  let anchor = flow.querySelector(".ui-site-nav [aria-current]");
+  for (const bar of flow.querySelectorAll("[data-section-nav]:not([hidden])")) {
+    // Reset every tier, including the rows below a collapsed mobile menu.
+    bar.style.removeProperty("--tab-offset");
+    const rect = bar.getBoundingClientRect();
+    if (!anchor || rect.width <= 750) continue;
+    const parent = anchor.getBoundingClientRect();
+    const width =
+      bar.lastElementChild.getBoundingClientRect().right -
+      bar.firstElementChild.getBoundingClientRect().left;
+    const offset = parent.left + (parent.width - width) / 2 - rect.left - 16;
+    // CSS enforces both edges even before ResizeObserver handles a resize.
+    bar.style.setProperty(
+      "--tab-offset",
+      `clamp(0px, ${offset}px, 100% - ${width}px)`,
     );
-    bar.classList.add("ui-view-tabs");
-    flow.append(bar);
+    anchor = bar.querySelector("[aria-current]");
   }
-  return (parent, group, active) => {
+}
+function secondaryNavigation(page, flow) {
+  if (page === "home") return () => {};
+  let lastKey;
+  const rows = [];
+  function bar(title, key, children = false) {
+    const el = node(
+      "nav",
+      "",
+      "ui-section-nav" + (children ? " ui-view-tabs" : ""),
+    );
+    el.dataset.sectionNav = key;
+    el.setAttribute("aria-label", title);
+    el.addEventListener("click", rememberMenu);
+    return el;
+  }
+  const observer = new ResizeObserver(() => alignChildren(flow));
+  observer.observe(flow);
+  return (parent, section, active) => {
     const flags = features();
-    for (const { bar, links } of bars) {
-      bar.hidden =
-        bar.parentNode === flow &&
-        bar.dataset.sectionNav !== group &&
-        bar.dataset.sectionNav !== parent;
-      // Keep paused tools out of the page entirely. Retain focus when a
-      // routine route change only updates which link is current.
-      const enabled = links.filter((link) =>
-        pageVisible(pageById.get(link.dataset.destination), flags),
+    const enabled = (id) => pageVisible(pageById.get(id), flags);
+    const ids = (tabs[section] || []).filter(enabled);
+    const key = section + ":" + ids.join(",");
+    // Reuse mounted controls on selection changes to preserve keyboard focus.
+    if (lastKey !== key) {
+      lastKey = key;
+      rows.length = 0;
+      for (const bar of flow.querySelectorAll("[data-section-nav]"))
+        bar.remove();
+      if (!ids.length) return;
+      const main = bar(
+        section === "orders" ? "Orders" : sections[section],
+        section,
       );
-      if (
-        enabled.length !== bar.childElementCount ||
-        enabled.some((link, i) => link !== bar.children[i])
-      )
-        bar.replaceChildren(...enabled);
-      for (const link of enabled)
-        current(
-          link,
-          link.dataset.destination ===
-            (sub[bar.dataset.sectionNav] ? active : parent),
+      flow.append(main);
+      for (const id of ids) {
+        const group = groups[section]?.find(([, , members]) =>
+          members.includes(id),
         );
+        const members = group ? group[2].filter(enabled) : [id];
+        if (id !== members[0]) continue;
+        const expanded = group && members.length > 1;
+        const link = pageLink(members[0], expanded ? group[1] : labels[id]);
+        // The parent is a shortcut, not a second pin for its first child.
+        if (expanded) link.dataset.parentTab = "true";
+        main.append(link);
+        let children;
+        if (expanded) {
+          children = bar(group[0], members[0], true);
+          children.append(...members.map((m) => pageLink(m, labels[m])));
+        }
+        rows.push({ link, children, members });
+      }
+    }
+    const selected = rows.some((row) => row.members.includes(active))
+      ? active
+      : parent;
+    for (const { link, children, members } of rows) {
+      const on = members.includes(selected);
+      current(link, on);
+      if (!children) continue;
+      if (!on) {
+        children.remove();
+        continue;
+      }
+      if (children.parentNode !== flow) flow.append(children);
+      for (const child of children.children)
+        current(child, child.dataset.destination === selected);
     }
   };
 }
@@ -225,7 +276,7 @@ export function initSiteHeader() {
   const stages = Object.keys(tabs).map((key) => {
     const link = node("a", sections[key], "ui-site-nav__item");
     link.dataset.page = key;
-    link.prepend(itemIcon({ parts: "part", knowledge: "book" }[key] || key));
+
     nav.append(link);
     return link;
   });
@@ -233,7 +284,8 @@ export function initSiteHeader() {
   const pins = node("nav", "", "ui-pins");
   pins.setAttribute("aria-label", "Pinned pages");
   shortcuts.append(pins);
-  let showPins = false;
+  let showPins = false,
+    decoratePins;
   const pin = pagePin();
   let pinWrite = Promise.resolve();
   let preferences,
@@ -248,39 +300,6 @@ export function initSiteHeader() {
     const entry = pageById.get(id);
     let group = entry?.section;
     const flags = features();
-    for (const control of [
-      pin,
-      ...document.querySelectorAll("[data-page-pin]"),
-    ]) {
-      const target = control.dataset.pagePin || id;
-      const page = pageById.get(target);
-      control.hidden =
-        !showPins ||
-        !preferences ||
-        !page ||
-        !pageVisible(page, flags, preferences.user);
-      if (control.hidden) continue;
-      const pinned = ordered().includes(target);
-      control.title = (pinned ? "Unpin " : "Pin ") + page.label;
-      control.setAttribute("aria-label", control.title);
-      control.setAttribute("aria-pressed", String(pinned));
-      control.onclick = async () => {
-        control.disabled = true;
-        const { account, session } = preferences;
-        // Serialize separate tab buttons against the last confirmed revision.
-        // Keep the clicked destination even if the active page changes.
-        pinWrite = pinWrite.then(() => {
-          if (
-            preferences?.account === account &&
-            preferences.session === session &&
-            ordered().includes(target) === pinned
-          )
-            return customize("pin", target);
-        });
-        await pinWrite;
-        control.disabled = false;
-      };
-    }
     if (
       [
         "items",
@@ -315,10 +334,10 @@ export function initSiteHeader() {
             done: "manufacturing",
             tools: "items",
             development: "items",
-            commonparts: "items",
+
             planning: "stock",
             assemblies: "items",
-            collections: "items",
+            collections: "commonparts",
             "my-settings": "items",
           }[id] || id;
     for (const link of stages) {
@@ -331,30 +350,41 @@ export function initSiteHeader() {
     for (const link of pins.children)
       current(link, link.dataset.destination === active);
     secondary(parent, group, active);
-    for (const a of flow.querySelectorAll(
-      ".ui-section-nav a[data-destination]",
-    )) {
-      if (
+    decoratePins?.(flow, showPins, id, pagePin);
+    for (const control of [
+      pin,
+      ...document.querySelectorAll("[data-page-pin]"),
+    ]) {
+      const target = control.dataset.pagePin || id;
+      const page = pageById.get(target);
+      control.hidden =
         !showPins ||
-        document.querySelector(
-          ".register-tab [data-page-pin='" + a.dataset.destination + "']",
-        ) ||
-        a.dataset.destination === id
-      ) {
-        a.removeAttribute("aria-label");
-        a.querySelector(".ui-pin-toggle")?.remove();
-        continue;
-      }
-      if (!a.querySelector(".ui-pin-toggle")) {
-        a.setAttribute("aria-label", a.textContent);
-        const b = pagePin(a.dataset.destination);
-        b.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
+        !preferences ||
+        !page ||
+        !pageVisible(page, flags, preferences.user);
+      if (control.hidden) continue;
+      const pinned = ordered().includes(target);
+      control.title = (pinned ? "Unpin " : "Pin ") + page.label;
+      control.setAttribute("aria-label", control.title);
+      control.setAttribute("aria-pressed", String(pinned));
+      control.onclick = async () => {
+        control.disabled = true;
+        const { account, session } = preferences;
+        // Serialize separate tab buttons against the last confirmed revision.
+        // Keep the clicked destination even if the active page changes.
+        pinWrite = pinWrite.then(() => {
+          if (
+            preferences?.account === account &&
+            preferences.session === session &&
+            ordered().includes(target) === pinned
+          )
+            return customize("pin", target);
         });
-        a.append(b);
-      }
+        await pinWrite;
+        control.disabled = false;
+      };
     }
+    alignChildren(flow);
   };
   function paint() {
     const enabled = new Set(visible().map((p) => p.id));
@@ -375,9 +405,24 @@ export function initSiteHeader() {
   async function customize(mode, id) {
     try {
       if (mode === "account") {
-        const { contextMenu } = await import("./context-menu.js");
+        const { userMenu, pinControls } = await import("./user-menu.js");
+        decoratePins = pinControls;
         if (menuButton.getAttribute("aria-expanded") === "true" && !closeMenu)
-          openMenu(contextMenu);
+          closeMenu = userMenu(
+            menuButton,
+            account,
+            preferences?.user,
+            customize,
+            showPins,
+            () => {
+              showPins = !showPins;
+              paint();
+            },
+            () => {
+              closeMenu = null;
+              menuButton.setAttribute("aria-expanded", "false");
+            },
+          );
         return;
       }
       const previous = preferences;
@@ -455,38 +500,6 @@ export function initSiteHeader() {
     menuButton.setAttribute("aria-expanded", String(open));
     if (open) void customize("account");
   };
-  function openMenu(contextMenu) {
-    closeMenu = contextMenu(
-      menuButton,
-      null,
-      [
-        { label: account.textContent || "Account", run: () => account.click() },
-        { label: "My settings", href: "/items.html?view=my-settings" },
-        ...(preferences?.user?.teamMember
-          ? []
-          : [{ label: "Website settings", href: "/website-settings.html" }]),
-        { label: "Tasks", href: "/tasks.html?view=tasks" },
-        { label: "Edit pins", run: () => customize("edit") },
-        {
-          label: showPins ? "Hide pin controls" : "Show pin controls",
-          run: () => {
-            showPins = !showPins;
-            paint();
-            paint();
-          },
-        },
-        { label: "Resources", run: () => customize("resources") },
-        { label: "Departments", href: "/departments.html" },
-      ],
-      {
-        label: "Account menu",
-        onClose: () => {
-          closeMenu = null;
-          menuButton.setAttribute("aria-expanded", "false");
-        },
-      },
-    );
-  }
   menuButton.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" && !closeMenu) {
       event.preventDefault();

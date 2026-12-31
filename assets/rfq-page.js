@@ -1,6 +1,5 @@
 import {
   register as tradeRegister,
-  orderStages,
   tradeTable,
   openLabel,
   withDetail as compact,
@@ -129,7 +128,6 @@ export function requestRegister(ctx) {
       : []),
   ]);
   content.classList.add("rfq-list");
-  orderStages(panel, panel.querySelector("a.ui-button--primary"), filter, 0, 3);
   function draw() {
     const match = (r, name) =>
       matches(search, label(r), part(r), scope(r), name, situation(r));

@@ -229,6 +229,7 @@ async function renderStockView(tab, context, options) {
 }
 
 function render(extra = {}) {
+  document.querySelector(".inventory-heading .shop-person")?.remove();
   if (!features) return;
   const { tab, orderId, stockId } = selection();
   stock.classList.remove("trade-home");

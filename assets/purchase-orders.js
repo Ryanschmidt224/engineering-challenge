@@ -9,7 +9,7 @@ import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
-import { tradeTabs } from "./trade-register.js";
+import { registerFilter } from "./register-tabs.js";
 import { editOrder } from "./purchase-editor.js";
 import { receiveOrder } from "./purchase-receipt.js";
 import { manufacturingHref } from "./part-links.js";
@@ -139,19 +139,21 @@ async function listing(root, ctx, receiving = false) {
   clear.hidden = true;
   toolbar.append(clear);
   let stage = receiving ? 0 : -1;
-  const stages = tradeTabs(["◷ In Process", "✓ Complete"], stage, (i) => {
-    stage = i;
+  const options = receiving
+    ? ["In Process", "Complete"]
+    : ["All stages", "In Process", "Complete"];
+  const stages = registerFilter("Stage", options, 0, (i) => {
+    stage = receiving ? i : i - 1;
     filters.status = select.value = "";
     render();
   });
-  if (!receiving && ctx.can("saveOrder")) {
-    const create = button("+ Create New", () => editOrder(ctx));
-    create.setAttribute("aria-label", "New purchase order");
-    create.className = "";
-    stages.prepend(create);
-  }
-  root.append(stages);
-
+  toolbar.insertBefore(stages, clear);
+  if (!receiving && ctx.can("saveOrder"))
+    toolbar.append(
+      button("New purchase order", () => editOrder(ctx), {
+        variant: "primary",
+      }),
+    );
   const results = node("div", "", "purchase-list");
   if (receiving) results.classList.add("receiving-list");
   const orders = receiving
