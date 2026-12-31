@@ -13,6 +13,12 @@
   color-scheme: light;
 
   --color-page: #edf2f7;
+  --color-nav-main: #dfe8f1;
+  --color-nav-group: #eaf1f8;
+  --color-nav-view: #f5f8fb;
+  --color-nav-current: #163e63;
+  --color-nav-edge: #233f5918;
+  --color-nav-shadow: #1c334715;
   --color-sidebar: #fbfdff;
   --color-tree-header: #e7eef7;
   --color-header: #dfe8f3;

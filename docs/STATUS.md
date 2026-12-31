@@ -10,9 +10,11 @@ December 30, 2026. One private company workspace on Cloudflare Workers, D1 and R
 
 **User → Tasks** selects the current operator by default. Changing the person shown leaves login and edit permissions unchanged. **User → Resources** contains section overviews and directories. Open **Settings** for workspace choices. Search pages and records with the magnifier or Ctrl/Command + K.
 
-**Parts → Development** keeps designs, fixed copies of prototype work instructions and release history in the workspace’s development_workspaces table. The full site backup includes this table. A component order appears under Manufacture and an assembly order under Assemble. Both appear in Tasks with a Prototype label. Closing a prototype records results without stock movements.
+**Parts → Development** keeps designs, fixed copies of prototype work instructions and release history in the workspace’s development_workspaces table. The full site backup includes this table. A standalone part or component order appears under Manufacture and an assembly order under Assemble. Both appear in Tasks with a Prototype label. Closing a prototype records results without stock movements.
 
-**Release design** is an owner action. It assigns permanent numbers to new or changed definitions and reuses linked parts. It creates an assembly through the existing parts engine. Each step commits separately. If interrupted, retry the unchanged design so the engine can replay its prior operations. Earlier releases and prototype orders retain their original records.
+**New part** and **New component** use the Parts form. Automatic numbering uses the IT series. Manual entry reserves the base number immediately on save. For example, HP103-Dev starts at X1 and reserves HP103. Saving changed design details advances the X revision. Prototype work orders retain the revision used when created. Duplicating a design assigns new numbers to its drafts.
+
+**Release design** is an owner action. It creates the standalone part or assembly in Parts and reuses linked parts. HP103-Dev becomes HP103 at Rev A. Editing a published design in Development starts a new numbered draft for each changed definition. Use Parts for production revisions of the same part. Each step commits separately. If interrupted, retry the unchanged design so the engine can replay its prior operations. Earlier releases and prototype orders retain their original records.
 
 **Multi-line orders** share a reference. Customer sales share an order number. Each line reserves stock and can be fulfilled separately. Multi-line vendor requests save as a group of drafts. Open each line to check its revision and attachments before issuing it. An order only follows an approved supplier offer.
 

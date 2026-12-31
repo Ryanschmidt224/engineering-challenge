@@ -199,16 +199,26 @@ summary.ui-button::-webkit-details-marker {
 .ui-site-brand span {
   color: var(--color-accent);
 }
+/* Each selected tab shares its fill with the next visible row. Use
+   inset edges so no divider runs through the open side of the tab. */
 .ui-site-nav,
-.ui-section-nav {
+.ui-section-nav,
+.record-tabs,
+.trade-tabs {
+  --tab-face: var(--color-surface);
   display: flex;
   min-width: 0;
+  background: var(--color-nav-view);
+  box-shadow: inset 0 -1px var(--color-nav-edge);
+  gap: 3px;
+  padding: 6px var(--space-1) 0;
 }
 .ui-site-nav {
-  background: var(--color-surface);
-  padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  gap: var(--space-2);
+  background: var(--color-nav-main);
+  padding: 8px var(--space-3) 0;
+}
+.ui-site-nav:has(+ .ui-section-nav) {
+  --tab-face: var(--color-nav-group);
 }
 .ui-site-nav:not(:has(a:not([hidden]))) {
   display: none;
@@ -219,24 +229,20 @@ summary.ui-button::-webkit-details-marker {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--control-height);
-  border-bottom: 3px solid transparent;
-  padding: var(--space-2) var(--space-4);
-  color: var(--color-text-muted);
+  min-height: 2.25rem;
+  padding: 6px var(--space-3);
   font: inherit;
-  font-weight: var(--font-semibold);
   text-decoration: none;
   text-align: center;
-  line-height: 1.3;
+  line-height: 1.24;
   gap: var(--space-2);
 }
 .ui-site-nav > .ui-site-nav__item {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 3rem;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: transparent;
+  min-height: 2.625rem;
+  padding-inline: 6px;
+  font-size: 0.9375rem;
 }
 .ui-site-nav__item svg,
 .ui-site-account svg,
@@ -256,30 +262,14 @@ summary.ui-button::-webkit-details-marker {
   width: 1.375rem;
   height: 1.375rem;
 }
-.ui-site-nav > .ui-site-nav__item:hover,
-.ui-section-nav > a:hover {
-  background: var(--color-hover);
-  color: var(--color-text);
-}
-.ui-site-nav > .ui-site-nav__item[aria-current="page"] {
-  color: var(--color-accent);
-  font-weight: var(--font-bold);
-  border-bottom-color: currentColor;
-}
 .ui-site-account-actions [aria-current="page"] {
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
 .ui-section-nav {
   flex-wrap: wrap;
-  gap: var(--space-4);
-  padding-inline: var(--space-4);
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
 }
 .ui-section-nav > a {
-  overflow-wrap: normal;
-  padding-inline: var(--space-1);
   font-size: var(--text-small);
 }
 .ui-site-nav > .ui-site-nav__item[hidden],
@@ -287,67 +277,64 @@ summary.ui-button::-webkit-details-marker {
 .ui-section-nav > a[hidden] {
   display: none;
 }
-.ui-section-nav > [aria-current="page"] {
-  color: var(--color-info);
-  border-bottom-color: var(--color-info);
-  font-weight: var(--font-bold);
-}
 .ui-section-nav > a:focus-visible,
 .ui-site-nav > a:focus-visible {
   outline-offset: -3px;
 }
-/* One underline for selection across links, register tabs and record views. */
-.ui-section-nav.ui-view-tabs,
-.record-tabs,
-.trade-tabs {
-  gap: var(--space-2);
-  padding-inline: 0;
-  background: var(--color-surface);
-}
+.ui-site-nav > .ui-site-nav__item,
+.ui-section-nav > a,
 .trade-tabs > a,
-.ui-view-tabs.ui-section-nav > a,
 .trade-tabs > button,
 .record-tabs > .record-tab,
 .register-tab {
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--color-text-muted);
-  padding-inline: var(--space-3);
   font-weight: var(--font-semibold);
 }
-.ui-view-tabs > a:hover,
+.trade-tabs > button,
+.trade-tabs > a {
+  padding-inline: var(--space-3);
+}
+.ui-site-nav > .ui-site-nav__item:hover,
+.ui-section-nav > a:hover,
 .trade-tabs > button:hover,
 .record-tabs > .record-tab:hover,
 .register-tab:hover {
-  background: var(--color-hover);
-}
-.ui-view-tabs > a[aria-current="page"],
-.trade-tabs > button[aria-pressed="true"],
-.record-tabs > .record-tab[aria-selected="true"],
-.register-tab:has([aria-selected="true"]) {
-  border-bottom-color: currentColor;
-  color: var(--color-accent);
-  font-weight: var(--font-bold);
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 .ui-page > .ui-section-nav {
   margin-bottom: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-medium);
 }
 .ui-workflow .ui-section-nav {
-  gap: var(--space-2);
   padding-inline: 16px;
 }
+.ui-workflow .ui-section-nav:not(.ui-view-tabs) {
+  background: var(--color-nav-group);
+}
+.ui-workflow .ui-section-nav:has(+ .ui-view-tabs) {
+  --tab-face: var(--color-nav-view);
+}
 .ui-workflow .ui-section-nav > a {
-  padding-inline: var(--space-2);
-  min-height: 2.6rem;
+  padding-inline: 18px;
   font-weight: var(--font-medium, 500);
 }
-.ui-workflow .ui-section-nav > [aria-current="page"] {
-  color: var(--color-accent);
-  border-bottom: 2px solid currentColor;
+.ui-workflow .ui-view-tabs > a {
+  font-size: 0.8125rem;
+}
+.ui-site-nav > .ui-site-nav__item[aria-current="page"],
+.ui-section-nav > a[aria-current="page"],
+.trade-tabs > button[aria-pressed="true"],
+.record-tabs > .record-tab[aria-selected="true"],
+.register-tab:has([aria-selected="true"]) {
+  color: var(--color-nav-current);
+  background: var(--tab-face);
+  box-shadow:
+    0 -1px 3px var(--color-nav-shadow),
+    0 0 0 1px var(--color-nav-edge);
+  clip-path: inset(-4px -2px 0);
   font-weight: var(--font-bold);
 }
 @media (min-width: 751px) {
@@ -1310,11 +1297,22 @@ dialog.bs-dialog.ui-site-search {
 }
 @media (max-width: 600px) {
   .ui-site-nav {
-    flex-wrap: wrap;
+    gap: 0;
+    padding-inline: 4px;
+    padding-top: 5px;
   }
   .ui-site-nav > .ui-site-nav__item {
-    flex: 1 1 30%;
+    min-height: 3.3125rem;
+    padding: 4px 1px;
+    font-size: clamp(0.625rem, 2.5vw, 0.75rem);
+    letter-spacing: -0.2px;
     overflow-wrap: anywhere;
+  }
+  .ui-site-nav > [data-page="manufacturing"] {
+    flex-grow: 1.36;
+  }
+  .ui-site-nav > [data-page="shipping"] {
+    flex-grow: 0.85;
   }
   .ui-workflow .ui-section-nav > a {
     overflow-wrap: anywhere;
@@ -1331,6 +1329,7 @@ dialog.bs-dialog.ui-site-search {
 
 @media (max-width: 750px) {
   .ui-workflow .ui-section-nav[data-section-nav] > a {
+    font-size: var(--text-caption);
     flex: 1 1 0;
     padding-inline: var(--space-1);
     overflow-wrap: anywhere;

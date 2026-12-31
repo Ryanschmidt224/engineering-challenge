@@ -1,3 +1,5 @@
+import { reserveDrafts } from "./development-numbers.js";
+import { revisionsSQL } from "./project-part-numbers.js";
 import { privateJson } from "./http.js";
 import { taskIdentity } from "./team.js";
 import { inventoryAccess } from "./inventory-access.js";
@@ -7,7 +9,7 @@ const uuid = () => crypto.randomUUID();
 const check = (ok, message, status = 400) => {
   if (!ok) throw Object.assign(Error(message), { status });
 };
-function text(x, max = 100, optional = false) {
+function text(x, max = 180, optional = false) {
   check(
     typeof x === "string" && x.length <= max && (optional || x.trim()),
     "Check the name, material and instructions.",
@@ -40,6 +42,19 @@ const statuses = [
   "Completed",
 ];
 const tmp = (data) => "D-" + String(++data.number).padStart(4, "0");
+// A published identity stays with its production part. Continue editing a
+// released design as a new development part, preserving old snapshots.
+function advance(w, p) {
+  if (w.releases.some((r) => r.parts.some((x) => x.version === p.version))) {
+    p.setup = p.details;
+    delete p.details;
+    delete p.workshop;
+  } else if (p.details) {
+    p.devRevision++;
+    p.details.name = p.name;
+  }
+  p.version = uuid();
+}
 const draft = (data, d, root = false) => ({
   id: tmp(data),
   root,
@@ -58,7 +73,12 @@ export function changeDevelopment(data, cmd, actor) {
   check(edit || canUpdate, "Engineering access required.", 403);
   if (cmd.action === "create") {
     const items = w
-      ? w.items.map((x) => ({ ...x, id: tmp(data), version: uuid() }))
+      ? w.items.map(({ details, workshop, ...x }) => ({
+          ...x,
+          setup: details,
+          id: tmp(data),
+          version: uuid(),
+        }))
       : [draft(data, cmd, true)];
     items[0].name = text(cmd.name);
     data.spaces.unshift({
@@ -106,14 +126,22 @@ export function changeDevelopment(data, cmd, actor) {
       people.some((r) => r.id === cmd.person),
       "Choose an active operator.",
     );
+    function snapshot(item) {
+      const copy = structuredClone(item);
+      if (
+        w.releases.some((r) => r.parts.some((x) => x.version === item.version))
+      )
+        copy.published = true;
+      return copy;
+    }
     w.jobs.unshift({
       id: "PT-" + String(++data.jobNumber).padStart(4, "0"),
       person: cmd.person,
       qty: qty(cmd.qty),
       operation: text(cmd.operation),
       notes: text(cmd.notes || "", 1200, true),
-      item: structuredClone(p),
-      components: p.root ? structuredClone(w.items.slice(1)) : [],
+      item: { ...snapshot(p), root: p.root && w.items.length > 1 },
+      components: p.root ? w.items.slice(1).map(snapshot) : [],
       status: "Assigned",
       result: "",
     });
@@ -146,19 +174,23 @@ export function changeDevelopment(data, cmd, actor) {
       w.items.splice(w.items.indexOf(p), 1);
     } else if (cmd.action === "edit") {
       if (p.ref) {
-        p.qty = qty(cmd.qty);
-      } else
-        Object.assign(p, {
+        if (p.qty === qty(cmd.qty)) return;
+        p.qty = cmd.qty;
+      } else {
+        const changes = {
           name: text(cmd.name),
           material: text(cmd.material || "", 160, true),
           notes: text(cmd.notes || "", 1200, true),
           qty: p.root ? 1 : qty(cmd.qty),
-          version: uuid(),
-        });
+        };
+        if (Object.keys(changes).every((k) => p[k] === changes[k])) return;
+        Object.assign(p, changes);
+        if (!p.root) advance(w, p);
+      }
     } else check(false, "Unknown development action.");
   }
   w.name = w.items[0].name;
-  w.items[0].version = uuid();
+  advance(w, w.items[0]);
 }
 
 export async function developmentState(db, actor, command) {
@@ -187,6 +219,11 @@ export async function developmentState(db, actor, command) {
       409,
     );
     changeDevelopment(state, command, actor);
+    const versions = ["create", "add", "edit", "remove"].includes(
+      command.action,
+    )
+      ? await reserveDrafts(db, key, state, command)
+      : null;
     const payload = JSON.stringify(state);
     check(
       new TextEncoder().encode(payload).length < 1500000,
@@ -195,9 +232,17 @@ export async function developmentState(db, actor, command) {
     );
     const result = await db
       .prepare(
-        "INSERT INTO development_workspaces(owner,revision,payload) VALUES(?,?,?) ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload,revision=excluded.revision WHERE development_workspaces.revision=?",
+        `INSERT INTO development_workspaces(owner,revision,payload)
+        SELECT ?,?,? WHERE ${versions === null ? "1" : "(" + revisionsSQL + ")=?"}
+        ON CONFLICT(owner) DO UPDATE SET payload=excluded.payload,revision=excluded.revision WHERE development_workspaces.revision=?`,
       )
-      .bind(key, revision + 1, payload, revision)
+      .bind(
+        key,
+        revision + 1,
+        payload,
+        ...(versions === null ? [] : [key, versions]),
+        revision,
+      )
       .run();
     check(result.meta.changes === 1, conflict, 409);
     revision++;

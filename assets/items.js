@@ -553,7 +553,12 @@ function edit(
       showError(feedback, problem);
       // Keep the form open. A newer project token or duplicate-name warning
       // must be reviewed on a deliberate subsequent submission.
-      if (problem.status === 409 && (await load()) && review) {
+      if (
+        problem.status === 409 &&
+        !document.querySelector(".items-page").hidden &&
+        (await load()) &&
+        review
+      ) {
         const message = review({ items, projects });
         feedback.textContent = message;
       }
@@ -566,7 +571,7 @@ function edit(
   dialog.scrollTop = fields.scrollTop = 0;
 }
 
-async function newItem(include = false, familyId = "") {
+async function newItem(include = false, familyId = "", draft = null) {
   const [{ manualNumberHint }, { projectLibraryChoice }] = await Promise.all([
     import("./manual-number-hint.js"),
     import("./project-library-choice.js"),
@@ -619,15 +624,25 @@ async function newItem(include = false, familyId = "") {
   });
   specific.querySelector("input").maxLength = 180;
   category.querySelector("input").maxLength = genericPartNameLimit;
-  manual.querySelector("input").maxLength = 80;
+  manual.querySelector("input").maxLength = draft ? 76 : 80;
+  const extra = draft?.controls(manual, automatic) ?? [];
   manual.hidden = true;
   // A lost response must replay the same operation even if the first save
   // has already allocated a number.
   const pending = new Map();
   edit(
-    "New item",
+    draft?.title ?? "New item",
     "Create item",
-    [kind, specific, category, supply, automatic, manual, membership.root],
+    [
+      kind,
+      specific,
+      category,
+      supply,
+      automatic,
+      manual,
+      ...extra,
+      membership.root,
+    ],
     async () => {
       const details = {
         name: name.trim(),
@@ -650,9 +665,13 @@ async function newItem(include = false, familyId = "") {
       const key = JSON.stringify({ details, assignNumber, listing });
       let body = pending.get(key);
       if (!body) {
-        const choice = await projectLibraryChoice(items, details.name);
+        const choice = await projectLibraryChoice(
+          draft?.library ?? items,
+          details.name,
+        );
         if (!choice) return null;
-        if (typeof choice === "object") return workspace(choice);
+        if (typeof choice === "object")
+          return draft?.reuse ? draft.reuse(choice) : workspace(choice);
         body = {
           operationId: crypto.randomUUID(),
           expectedRevision: null,
@@ -664,6 +683,7 @@ async function newItem(include = false, familyId = "") {
         pending.set(key, body);
       }
       try {
+        if (draft) return await draft.create(body);
         const result = await requestResult(
           endpoint,
           {
@@ -688,6 +708,11 @@ async function newItem(include = false, familyId = "") {
         throw problem;
       }
     },
+    draft
+      ? (value) => {
+          if (typeof value === "string") location.assign(value);
+        }
+      : undefined,
   );
 }
 
@@ -927,5 +952,10 @@ if (new URLSearchParams(location.search).get("view") === "development") {
   workspace.className = "ui-page dev-page";
   main.after(workspace);
   window.addEventListener("bs:owner-session-changed", () => location.reload());
-  void import("./development.js").then((m) => m.development(workspace));
+  void import("./development.js").then((m) =>
+    m.development(workspace, (draft) => {
+      features = draft.visibility ?? features;
+      return newItem(false, "", draft);
+    }),
+  );
 } else void load();

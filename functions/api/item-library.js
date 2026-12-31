@@ -601,7 +601,10 @@ export async function createStandalone(db, ownerId, body, env) {
       ...(data.assignNumber !== false && { numberSeries: "general" }),
       confirmDuplicateName: data.confirmDuplicateName,
     },
-    { listing },
+    {
+      listing,
+      releaseVersion: data.developmentRelease === true ? operationId : null,
+    },
   );
   return { ...result, projectId };
 }
