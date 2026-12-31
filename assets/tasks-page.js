@@ -573,6 +573,16 @@ function showBoard(initial) {
           department.active,
         count: (n) => {
           if (n && !groups[bucket].length) results.replaceChildren();
+          const tab = tabs.querySelector('[data-bucket="' + bucket + '"]');
+          if (tab && n)
+            tab.setAttribute(
+              "aria-description",
+              groups[bucket].length +
+                n +
+                " tasks including " +
+                n +
+                " prototype",
+            );
         },
       },
       true,

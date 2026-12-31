@@ -193,6 +193,7 @@ export async function drawOrders(
     buildStockTotals(context.state).allocations,
   );
   function render() {
+    orders.hidden = false;
     panel.replaceChildren();
     detail?.remove();
     const assignedRows = rows();
@@ -202,6 +203,9 @@ export async function drawOrders(
       assembly: context.assembly,
       closed: view === "done",
       query,
+      count: (n) => {
+        orders.hidden = !!n && !visible.length;
+      },
       hide:
         stage === "Waiting" ||
         new URLSearchParams(location.search).has("partId"),

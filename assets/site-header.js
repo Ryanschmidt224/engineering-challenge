@@ -226,22 +226,9 @@ export function initSiteHeader() {
     nav.append(link);
     return link;
   });
-  const resources = headerButton(
-    "Resources",
-    "resources",
-    "ui-site-nav__item",
-    "dialog",
-  );
   const shortcuts = node("div", "", "ui-pin-bar");
   const pins = node("nav", "", "ui-pins");
   pins.setAttribute("aria-label", "Pinned pages");
-  const edit = headerButton(
-    "Edit pins",
-    "pin",
-    "ui-button--quiet",
-    "dialog",
-    "Pins",
-  );
   shortcuts.append(pins);
   let showPins = false;
   const pin = pagePin();
@@ -253,10 +240,6 @@ export function initSiteHeader() {
   const ordered = () => preferences?.pins ?? defaultPins(preferences?.user);
   const secondary = secondaryNavigation(page, flow);
   if (page !== "home") document.querySelector("h1")?.after(pin);
-  const departments = node("a", "", "ui-button ui-departments-link");
-  departments.href = "/departments.html";
-  departments.setAttribute("aria-label", "Departments");
-  departments.append(itemIcon("assembly"), node("span", "Departments"));
   selectPage = (id) => {
     active = id;
     const entry = pageById.get(id);
@@ -342,19 +325,19 @@ export function initSiteHeader() {
       if (target) link.href = pageById.get(target).href;
       current(link, group === key);
     }
-    current(resources, !stages.some((s) => s.dataset.page === group));
-    current(
-      departments,
-      page === "departments" &&
-        !["people", "customers", "vendors"].includes(id),
-    );
     for (const link of pins.children)
       current(link, link.dataset.destination === active);
     secondary(parent, group, active);
     for (const a of flow.querySelectorAll(
       ".ui-section-nav a[data-destination]",
     )) {
-      if (!showPins) {
+      if (
+        !showPins ||
+        document.querySelector(
+          ".register-tab [data-page-pin='" + a.dataset.destination + "']",
+        ) ||
+        a.dataset.destination === id
+      ) {
         a.querySelector(".ui-pin-toggle")?.remove();
         continue;
       }
@@ -381,7 +364,7 @@ export function initSiteHeader() {
     flow.querySelector(".ui-pin-error")?.remove();
     preferences = next;
     settings.hidden = !!preferences.user?.teamMember;
-    edit.disabled = false;
+
     paint();
   }
   async function customize(mode, id) {
@@ -414,8 +397,6 @@ export function initSiteHeader() {
       setTimeout(() => error.remove(), 6000);
     }
   }
-  resources.onclick = () => customize("resources");
-  edit.onclick = () => customize("edit");
   window.addEventListener("navigation-preferences-changed", (event) =>
     received(event.detail),
   );
@@ -426,7 +407,7 @@ export function initSiteHeader() {
   window.addEventListener("bs:owner-session-changed", () => {
     showPins = false;
     preferences = null;
-    edit.disabled = true;
+
     paint();
     void reload();
   });
@@ -438,7 +419,6 @@ export function initSiteHeader() {
     } catch {
       // Keep core navigation usable during a preference outage. Editing
       // retries the read before a user can overwrite a previous selection.
-      edit.disabled = false;
     }
   }
   window.addEventListener("pageshow", (event) => {
@@ -476,8 +456,12 @@ export function initSiteHeader() {
       null,
       [
         { label: account.textContent || "Account", run: () => account.click() },
+        { label: "My settings", href: "/items.html?view=my-settings" },
+        ...(preferences?.user?.teamMember
+          ? []
+          : [{ label: "Website settings", href: "/website-settings.html" }]),
         { label: "Tasks", href: "/tasks.html?view=tasks" },
-        { label: "Edit pins", run: () => edit.click() },
+        { label: "Edit pins", run: () => customize("edit") },
         {
           label: showPins ? "Hide pin controls" : "Show pin controls",
           run: () => {
@@ -486,12 +470,8 @@ export function initSiteHeader() {
             paint();
           },
         },
-        { label: "Resources", run: () => resources.click() },
-        { label: "Departments", href: departments.href },
-        { label: "My settings", href: "/items.html?view=my-settings" },
-        ...(preferences?.user?.teamMember
-          ? []
-          : [{ label: "Website settings", href: "/website-settings.html" }]),
+        { label: "Resources", run: () => customize("resources") },
+        { label: "Departments", href: "/departments.html" },
       ],
       {
         label: "Account menu",
@@ -512,6 +492,7 @@ export function initSiteHeader() {
   const signedOut = !!document.querySelector("[data-signin]");
   const settings = pageLink("settings", "Settings");
   settings.className = "ui-button";
+  settings.setAttribute("aria-label", "Settings");
   settings.prepend(itemIcon("settings"));
   if (!signedOut) accountActions.append(settings);
   if (!signedOut) accountActions.append(siteSearch(visible));
@@ -523,7 +504,6 @@ export function initSiteHeader() {
   header.after(flow);
   if (signedOut) shortcuts.replaceChildren();
   else {
-    edit.disabled = true;
     void reload();
   }
   paint();

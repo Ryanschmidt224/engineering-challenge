@@ -1,6 +1,7 @@
 import { invoiceHref } from "./shipping-model.js";
 import {
   register as tradeRegister,
+  orderStages,
   openLabel,
   tradeTable,
   withDetail,
@@ -82,7 +83,13 @@ function customerRegister(newest, ctx) {
   const search = findControl("Search quotes");
   const filter = registerFilter(
     "Quote view",
-    [openLabel(open), "Drafts (" + drafts.length + ")", "All quotes"],
+    [
+      openLabel(open),
+      "Drafts (" + drafts.length + ")",
+      "All quotes",
+      "In process",
+      "Complete",
+    ],
     mode,
     (i) => {
       mode = i;
@@ -97,9 +104,17 @@ function customerRegister(newest, ctx) {
       ? [link("New customer quote", quoteURL("new"), true)]
       : []),
   ]);
+  orderStages(panel, panel.querySelector("a.ui-button--primary"), filter, 3, 4);
+  const working = [...drafts, ...open];
   function draw() {
     const rows = [];
-    for (const q of [open, drafts, newest][mode]) {
+    for (const q of [
+      open,
+      drafts,
+      newest,
+      working,
+      newest.filter((q) => !working.includes(q)),
+    ][mode]) {
       if (
         !matches(
           search,
@@ -159,9 +174,13 @@ function customerRegister(newest, ctx) {
         rows,
         search.value
           ? "No matching quotes."
-          : ["No open customer quotes.", "No drafts.", "No customer quotes."][
-              mode
-            ],
+          : [
+              "No open customer quotes.",
+              "No drafts.",
+              "No customer quotes.",
+              "No quotes in process.",
+              "No completed quotes.",
+            ][mode],
         "sale-row",
       ),
     );

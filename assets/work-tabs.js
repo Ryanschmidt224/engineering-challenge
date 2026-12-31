@@ -35,8 +35,8 @@ export const workHeading = () =>
 // Invited members only get the views authorized by the tasks endpoint.
 export function orderViews({ inventory }) {
   return [
-    ...(inventory ? [["plan", "Coming soon"]] : []),
-    ["open", "◷ In progress"],
+    ...(inventory ? [["plan", "To Make"]] : []),
+    ["open", "Open"],
     ["done", "Completed"],
   ];
 }

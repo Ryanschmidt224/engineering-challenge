@@ -196,7 +196,7 @@ test("Search respects Simple Mode and keeps other results when one source fails"
   await expect(dialog.getByRole("button", { name: "Retry" })).toBeHidden();
   await input.fill("work orders");
   await expect(
-    dialog.getByRole("link", { name: /Work orders Page/ }),
+    dialog.getByRole("link", { name: /Manufacture Page/ }),
   ).toHaveCount(0);
   await input.press("Escape");
   await expect(dialog).not.toBeAttached();

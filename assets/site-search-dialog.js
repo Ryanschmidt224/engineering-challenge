@@ -243,7 +243,14 @@ export function initSearch(dialog, input, status, getPages) {
   }
   function render() {
     const query = input.value.trim().toLowerCase();
-    const pages = getPages().map(({ label, href }) => row("Page", label, href));
+    const pages = getPages().map(({ id, label, href }) =>
+      row(
+        "Page",
+        label,
+        href,
+        ...(id === "manufacturing" ? ["work orders"] : []),
+      ),
+    );
     if (query && !reading) {
       reading = new AbortController();
       const { signal } = reading;

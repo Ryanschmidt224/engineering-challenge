@@ -107,23 +107,23 @@ test("Work Orders defaults to Open and keeps bookmarked views and traceability a
   await page.goto("/inventory.html#manufacturing");
   await expect(page).toHaveTitle("Work Orders — Building Schmidt");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Work orders",
+    "Manufacture",
   );
   const shop = page.locator(".shop-page");
   const tabs = shop.getByRole("navigation", { name: "Work Orders" });
   await expect(tabs.getByRole("link")).toHaveText([
-    /^To Make\s*\d+$/,
-    /^Open\s*\d+$/,
-    /^Completed\s*\d+$/,
-    "Engineering",
+    "+ Create New",
+    /^Coming soon\s*\d+$/,
+    /^◷ In progress\s*\d+$/,
+    /^✓ Completed\s*\d+$/,
   ]);
   const current = tabs.locator('[aria-current="page"]');
-  await expect(current).toHaveText(/^Open/);
+  await expect(current).toHaveText(/^◷ In progress/);
   await expect(shop.getByRole("link", { name: "Traceability" })).toHaveCount(0);
-  await tabs.getByRole("link", { name: /^Completed/ }).click();
+  await tabs.getByRole("link", { name: /^✓ Completed/ }).click();
   await expect(page).toHaveURL("/inventory.html?shop=done#manufacturing");
   await page.reload();
-  await expect(current).toHaveText(/^Completed/);
+  await expect(current).toHaveText(/^✓ Completed/);
 });
 
 test("Work Orders shows live ready and waiting operations and opens each job’s setup and inline work order", async ({
@@ -187,7 +187,7 @@ test("Work Orders shows live ready and waiting operations and opens each job’s
   await shop.getByRole("link", { name: /Completed/ }).click();
   await shop.getByRole("button", { name: /WO-1003/ }).click();
   await expect(shop).toContainText("1 accepted · 1 rejected");
-  await shop.getByRole("link", { name: /^Open\s*\d+$/ }).click();
+  await shop.getByRole("link", { name: /^◷ In progress\s*\d+$/ }).click();
   await shop
     .getByLabel("Assigned to")
     .selectOption({ label: "Mill (department)" });
@@ -376,7 +376,7 @@ test("To make preserves manual review and automatically releases to the manufact
   await shop.getByLabel("Per piece").fill("1.5");
   await button(shop, "Save settings").click();
   await expect(shop.locator("summary")).toContainText("Wes");
-  await shop.getByRole("link", { name: /To Make/ }).click();
+  await shop.getByRole("link", { name: /Coming soon/ }).click();
   await expect(shop).toContainText("Release the part revision");
   const path = f.route + "/items/" + f.itemId;
   const change = async (action, data) =>
@@ -401,7 +401,7 @@ test("To make preserves manual review and automatically releases to the manufact
   await change("/approvals", { releaseId, opId: f.opId, note: "Ready." });
   await page.reload();
   await expect(shop).toContainText("No parts are due");
-  await shop.getByRole("link", { name: /^Open\s*\d+$/ }).click();
+  await shop.getByRole("link", { name: /^◷ In progress\s*\d+$/ }).click();
   await expect(shop.getByRole("button", { name: /WO-1001/ })).toHaveCount(0);
   await shop.getByLabel("Assigned to").selectOption({ label: "Everyone" });
   await shop.getByRole("button", { name: /WO-1001/ }).click();

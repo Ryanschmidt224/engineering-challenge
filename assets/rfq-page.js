@@ -1,5 +1,6 @@
 import {
   register as tradeRegister,
+  orderStages,
   tradeTable,
   openLabel,
   withDetail as compact,
@@ -113,7 +114,7 @@ export function requestRegister(ctx) {
     (a, b) => b.number - a.number,
   );
   const active = requests.filter(open);
-  const options = [openLabel(active), "By vendor", "All requests"];
+  const options = [openLabel(active), "By vendor", "All requests", "Complete"];
   let mode = 0;
   const search = findControl("Search RFQs");
   const filter = registerFilter("Request view", options, mode, (i) => {
@@ -128,6 +129,7 @@ export function requestRegister(ctx) {
       : []),
   ]);
   content.classList.add("rfq-list");
+  orderStages(panel, panel.querySelector("a.ui-button--primary"), filter, 0, 3);
   function draw() {
     const match = (r, name) =>
       matches(search, label(r), part(r), scope(r), name, situation(r));
@@ -137,7 +139,12 @@ export function requestRegister(ctx) {
           active.filter((r) => r.stage !== "draft"),
           match,
         )
-      : (mode === 2 ? requests : active)
+      : (mode === 3
+          ? requests.filter((r) => !open(r))
+          : mode === 2
+            ? requests
+            : active
+        )
           .filter((r) => match(r, r.vendors.map((v) => v.name).join(" ")))
           .map(requestRow);
     const headers = byVendor
@@ -169,6 +176,7 @@ export function requestRegister(ctx) {
               "No open requests for vendor pricing.",
               "No open invitations.",
               "No requests for vendor pricing.",
+              "No completed requests.",
             ][mode],
       ),
     );

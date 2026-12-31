@@ -84,7 +84,10 @@ export function renderManufacturing(host, context) {
     .map((job) => jobRow(job, state, features));
   const assigned = assignmentFilter(
     jobs,
-    features.team && state.team,
+    features.team && {
+      ...state.team,
+      ownerPersonId: state.access?.personId || state.team.ownerPersonId,
+    },
     query,
     selected,
   );
@@ -111,7 +114,7 @@ export function renderManufacturing(host, context) {
   if (features.inventory && state.items.some((i) => !i.archived))
     toolbar.after(quoteControl({ items: state.items }));
   host.replaceChildren(root);
-  const engineering = link("Engineering", workPath("admin"));
+
   const otherWork = link("Other shop work", workPath("tasks"));
   otherWork.title =
     "Open department tasks, batches and work started before work orders";
@@ -131,7 +134,7 @@ export function renderManufacturing(host, context) {
     const person = assigned.control?.value || "all";
     const all = person.startsWith("department:") || person.startsWith("name:");
     const scope = all ? "all" : person;
-    engineering.href = workPath("admin", scope);
+
     otherWork.href = workPath("tasks", scope, {
       view: "tasks",
       other: "1",
@@ -154,6 +157,7 @@ export function renderManufacturing(host, context) {
       if (key === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
+    create.removeAttribute("aria-current");
     body.replaceChildren();
     if (view === "setup") {
       body.append(link("Back to Parts", "/items.html"));
@@ -253,7 +257,12 @@ export function renderManufacturing(host, context) {
     }
   }
   for (const [key, label] of orderViews(features)) {
-    const tab = node("a", label);
+    const tab = node(
+      "a",
+      { open: "◷ In progress", plan: "Coming soon", done: "✓ Completed" }[
+        key
+      ] || label,
+    );
     tab.dataset.view = key;
     tab.onclick = (event) => {
       if (

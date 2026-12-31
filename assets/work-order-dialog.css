@@ -321,7 +321,7 @@
   padding: 0.32rem;
 }
 .shop-body .wo-status[data-status="Assigned"] {
-  color: var(--color-status-assigned);
+  color: inherit;
   font-weight: 400;
 }
 .shop-job .shop-status {

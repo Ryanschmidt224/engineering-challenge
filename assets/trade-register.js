@@ -20,6 +20,31 @@ export function tradeTabs(names, active, select) {
   return area;
 }
 
+// Keep the detailed list filters available for drafts, vendor views and history.
+export function orderStages(panel, create, filter, working, complete) {
+  const tabs = tradeTabs(["◷ In Process", "✓ Complete"], -1, (i) => {
+    filter.selectedIndex = i ? complete : working;
+    filter.onchange();
+  });
+  const sync = () =>
+    Array.from(tabs.children)
+      .slice(-2)
+      .forEach((b, i) =>
+        b.setAttribute(
+          "aria-pressed",
+          String(filter.selectedIndex === (i ? complete : working)),
+        ),
+      );
+  filter.addEventListener("change", sync);
+  if (create) {
+    create.setAttribute("aria-label", create.textContent);
+    create.textContent = "+ Create New";
+    create.className = "";
+    tabs.prepend(create);
+  }
+  panel.prepend(tabs);
+  sync();
+}
 export function register(host, title, controls) {
   const area = node("section", "", "trade-register");
   area.setAttribute("aria-label", title);
@@ -169,7 +194,12 @@ export function purchaseOverview(ctx) {
   let mode = 0;
   const view = registerFilter(
     "Purchase view",
-    [openLabel(open), "Receiving (" + incoming.length + ")", "All orders"],
+    [
+      openLabel(open),
+      "Receiving (" + incoming.length + ")",
+      "All orders",
+      "Complete",
+    ],
     mode,
     (i) => {
       mode = i;
@@ -185,8 +215,11 @@ export function purchaseOverview(ctx) {
   const panel = node("div");
   const title = "Vendor purchase orders";
   const body = register(panel, title, controls);
+  orderStages(panel, controls[2], view, 0, 3);
   function draw() {
-    const rows = [open, incoming, all][mode].filter((o) =>
+    const rows = [open, incoming, all, all.filter((o) => !open.includes(o))][
+      mode
+    ].filter((o) =>
       matches(
         search,
         o.number,

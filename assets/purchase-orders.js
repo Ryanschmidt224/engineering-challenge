@@ -9,6 +9,7 @@ import { orderDirectory } from "./order-directory.js";
 import { node } from "./workshop-ui.js";
 import { field, lineTitle, remaining } from "./purchase-dialog.js";
 import { usd, orderAmount, lineAmount } from "./purchase-cost.js";
+import { tradeTabs } from "./trade-register.js";
 import { editOrder } from "./purchase-editor.js";
 import { receiveOrder } from "./purchase-receipt.js";
 import { manufacturingHref } from "./part-links.js";
@@ -137,19 +138,28 @@ async function listing(root, ctx, receiving = false) {
   );
   clear.hidden = true;
   toolbar.append(clear);
-  if (!receiving && ctx.can("saveOrder"))
-    toolbar.append(
-      button("New purchase order", () => editOrder(ctx), {
-        variant: "primary",
-      }),
-    );
+  let stage = receiving ? 0 : -1;
+  const stages = tradeTabs(["◷ In Process", "✓ Complete"], stage, (i) => {
+    stage = i;
+    filters.status = select.value = "";
+    render();
+  });
+  if (!receiving && ctx.can("saveOrder")) {
+    const create = button("+ Create New", () => editOrder(ctx));
+    create.setAttribute("aria-label", "New purchase order");
+    create.className = "";
+    stages.prepend(create);
+  }
+  root.append(stages);
+
   const results = node("div", "", "purchase-list");
   if (receiving) results.classList.add("receiving-list");
   const orders = receiving
     ? ctx.state.orders
         .filter(
           (order) =>
-            open(order) && order.lines.some((line) => remaining(line) > 0),
+            order.status === "received" ||
+            (open(order) && order.lines.some((line) => remaining(line) > 0)),
         )
         .sort(
           (a, b) =>
@@ -174,6 +184,9 @@ async function listing(root, ctx, receiving = false) {
   function render() {
     const query = filters.query.toLocaleLowerCase().trim();
     const matches = orders.filter((order) => {
+      const closed = ["received", "cancelled"].includes(order.status);
+      if ((stage >= 0 || receiving) && closed !== (stage === 1)) return false;
+
       if (
         filters.status &&
         (filters.status === "open"
@@ -284,6 +297,10 @@ async function listing(root, ctx, receiving = false) {
                     : "Batch return",
                   "muted",
                 );
+        if (order.status === "received") {
+          cells.receipt = node("span", "Received");
+          cells.remaining = node("span", "0");
+        }
         values.receipt = cells.receipt.textContent;
         values.remaining = cells.remaining.textContent;
       }

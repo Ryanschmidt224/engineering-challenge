@@ -307,6 +307,7 @@ summary.ui-button::-webkit-details-marker {
   padding-inline: 0;
   background: transparent;
 }
+.trade-tabs > a,
 .ui-view-tabs.ui-section-nav > a,
 .trade-tabs > button,
 .record-tabs > .record-tab,
@@ -1283,7 +1284,7 @@ dialog.bs-dialog.ui-site-search {
   padding: var(--space-4);
 }
 .dev-dialog::backdrop {
-  background: rgb(10 23 40 / 40%);
+  background: var(--color-dialog-backdrop);
 }
 .dev-dialog form,
 .dev-dialog label {
@@ -1307,9 +1308,21 @@ dialog.bs-dialog.ui-site-search {
 }
 @media (max-width: 600px) {
   .ui-site-nav {
-    overflow-x: auto;
+    flex-wrap: wrap;
   }
   .ui-site-nav > .ui-site-nav__item {
-    min-width: 7rem;
+    flex: 1 1 30%;
+    overflow-wrap: anywhere;
+  }
+  .ui-workflow .ui-section-nav > a {
+    overflow-wrap: anywhere;
+  }
+  .ui-site-account-actions a[data-destination="settings"] {
+    font-size: 0;
+    gap: 0;
+  }
+  .ui-site-account-actions a[data-destination="settings"] svg {
+    width: 1.1rem;
+    height: 1.1rem;
   }
 }

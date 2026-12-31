@@ -1093,6 +1093,7 @@ export async function renderCustomerOrders(host, ctx, source) {
   const add = button(
     "New order",
     () => {
+      if (editor.childElementCount) return;
       open(true);
       editor.querySelector("input, a")?.focus();
     },
@@ -1199,7 +1200,11 @@ export async function renderCustomerOrders(host, ctx, source) {
   const stages = node("div", "", "trade-tabs");
   const working = button("◷ In Process", () => showStage(0));
   const complete = button("✓ Complete", () => showStage(3));
-  function showStage(index) {
+  async function showStage(index) {
+    const pending = editor.querySelector(
+      "[data-inventory-draft]",
+    )?.inventoryDraft;
+    if (pending && !(await pending.leave())) return;
     mode = index;
     open(false);
     editor.hidden = false;
@@ -1212,9 +1217,10 @@ export async function renderCustomerOrders(host, ctx, source) {
     status.value = "";
     if (draw) render();
   }
+  add.setAttribute("aria-label", "New order");
   add.textContent = "+ Create New";
   add.className = "";
-  add.onclick = (e) => {
+  add.onclick = () => {
     add.hidden = false;
     ledger.hidden = title.hidden = true;
     for (const el of [working, complete, add])
