@@ -46,6 +46,19 @@ for (const isVendor of [false, true]) {
       await create.click();
       await expect(field).toHaveValue(text);
       const dialog = page.getByRole("dialog");
+      if (!isVendor) {
+        await complete.click();
+        // A second navigation can arrive before the previous dialog's
+        // asynchronous close event. Reproduce both actions in one frame.
+        await named(dialog, "button", "Continue editing").evaluate((stay) => {
+          stay.click();
+          document
+            .querySelector('.trade-tabs a[aria-label="In process"]')
+            .click();
+        });
+        await named(dialog, "button", "Continue editing").click();
+        await expect(field).toHaveValue(text);
+      }
       for (const leave of [
         () => named(page, "tab", other).click(),
         () =>
