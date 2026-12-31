@@ -205,9 +205,9 @@ summary.ui-button::-webkit-details-marker {
   min-width: 0;
 }
 .ui-site-nav {
-  background: var(--color-header);
-  padding: var(--space-2) var(--space-4) 0;
-  border-bottom: 3px solid var(--color-accent);
+  background: var(--color-surface);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-border);
   gap: var(--space-2);
 }
 .ui-site-nav:not(:has(a:not([hidden]))) {
@@ -234,10 +234,9 @@ summary.ui-button::-webkit-details-marker {
   flex: 1 1 0;
   min-width: 0;
   min-height: 3rem;
-  border: 1px solid var(--color-border);
-  border-bottom: 0;
-  border-radius: var(--radius-medium) var(--radius-medium) 0 0;
-  background: var(--color-surface-raised);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
 }
 .ui-site-nav__item svg,
 .ui-site-account svg,
@@ -263,10 +262,9 @@ summary.ui-button::-webkit-details-marker {
   color: var(--color-text);
 }
 .ui-site-nav > .ui-site-nav__item[aria-current="page"] {
-  color: var(--color-on-accent);
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  outline-color: var(--color-on-accent);
+  color: var(--color-accent);
+  font-weight: var(--font-bold);
+  border-bottom-color: currentColor;
 }
 .ui-site-account-actions [aria-current="page"] {
   background: var(--color-accent-soft);
@@ -298,24 +296,23 @@ summary.ui-button::-webkit-details-marker {
 .ui-site-nav > a:focus-visible {
   outline-offset: -3px;
 }
-/* Third-tier views share a raised edge, whether they use a normal page
-   link, a local list filter, or a keyboard-controlled record tab. */
+/* One underline for selection across links, register tabs and record views. */
 .ui-section-nav.ui-view-tabs,
 .record-tabs,
 .trade-tabs {
-  gap: var(--space-1);
+  gap: var(--space-2);
   padding-inline: 0;
-  background: transparent;
+  background: var(--color-surface);
 }
 .trade-tabs > a,
 .ui-view-tabs.ui-section-nav > a,
 .trade-tabs > button,
 .record-tabs > .record-tab,
 .register-tab {
-  border: 1px solid var(--color-border);
-  border-bottom: 0;
-  border-radius: var(--radius-medium) var(--radius-medium) 0 0;
-  background: var(--color-header);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
   color: var(--color-text-muted);
   padding-inline: var(--space-3);
   font-weight: var(--font-semibold);
@@ -330,8 +327,7 @@ summary.ui-button::-webkit-details-marker {
 .trade-tabs > button[aria-pressed="true"],
 .record-tabs > .record-tab[aria-selected="true"],
 .register-tab:has([aria-selected="true"]) {
-  background: var(--color-surface);
-  box-shadow: inset 0 3px var(--color-accent);
+  border-bottom-color: currentColor;
   color: var(--color-accent);
   font-weight: var(--font-bold);
 }
@@ -341,16 +337,23 @@ summary.ui-button::-webkit-details-marker {
   border-radius: var(--radius-medium);
 }
 .ui-workflow .ui-section-nav {
-  gap: var(--space-1);
+  gap: var(--space-2);
+  padding-inline: 16px;
 }
 .ui-workflow .ui-section-nav > a {
-  padding-inline: clamp(var(--space-2), 1.4vw, var(--space-5));
-  min-height: 2.875rem;
+  padding-inline: var(--space-2);
+  min-height: 2.6rem;
+  font-weight: var(--font-medium, 500);
 }
 .ui-workflow .ui-section-nav > [aria-current="page"] {
   color: var(--color-accent);
-  border-color: currentColor;
-  background: var(--color-selected);
+  border-bottom: 2px solid currentColor;
+  font-weight: var(--font-bold);
+}
+@media (min-width: 751px) {
+  .ui-workflow .ui-section-nav > a:first-child {
+    margin-inline-start: var(--tab-offset, 0);
+  }
 }
 .ui-pin-bar,
 .ui-pins {
@@ -1323,5 +1326,13 @@ dialog.bs-dialog.ui-site-search {
   .ui-site-account-actions a[data-destination="settings"] svg {
     width: 1.1rem;
     height: 1.1rem;
+  }
+}
+
+@media (max-width: 750px) {
+  .ui-workflow .ui-section-nav[data-section-nav] > a {
+    flex: 1 1 0;
+    padding-inline: var(--space-1);
+    overflow-wrap: anywhere;
   }
 }

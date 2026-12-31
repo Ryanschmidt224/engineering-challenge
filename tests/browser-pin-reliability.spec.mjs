@@ -53,7 +53,7 @@ test("quick pin clicks retain their order and destinations across a route change
     await button(page, "Pin " + vendor).click();
     await page
       .getByRole("navigation", { name: "Orders", exact: true })
-      .getByRole("link", { name: "Customer orders", exact: true })
+      .getByRole("link", { name: "Orders", exact: true })
       .click();
     await expect(page).toHaveURL("/inventory.html#customer-orders");
   } finally {

@@ -1,7 +1,6 @@
 import { invoiceHref } from "./shipping-model.js";
 import {
   register as tradeRegister,
-  orderStages,
   openLabel,
   tradeTable,
   withDetail,
@@ -104,7 +103,6 @@ function customerRegister(newest, ctx) {
       ? [link("New customer quote", quoteURL("new"), true)]
       : []),
   ]);
-  orderStages(panel, panel.querySelector("a.ui-button--primary"), filter, 3, 4);
   const working = [...drafts, ...open];
   function draw() {
     const rows = [];

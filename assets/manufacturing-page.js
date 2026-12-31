@@ -91,6 +91,12 @@ export function renderManufacturing(host, context) {
     query,
     selected,
   );
+  const heading = document.querySelector(".inventory-heading h1");
+  const picker = assigned.control;
+  if (picker) {
+    picker.classList.add("shop-person");
+    heading?.after(picker);
+  }
   const pending = new Map(
     (features.automation ? state.replenishment : []).map((row) => [
       row.stockId,
@@ -117,6 +123,24 @@ export function renderManufacturing(host, context) {
           )
         ) === !!assembly),
   );
+  const owners = new Map(
+    (state.manufacturingOwners || []).map((o) => [o.partId, o.personId]),
+  );
+  const partsByStock = new Map(
+    state.items.map((item) => [item.id, item.partId]),
+  );
+  // Keep shared, unassigned shortages visible until someone takes ownership.
+  function inScope(row) {
+    const owner = owners.get(row.partId || partsByStock.get(row.stockId));
+    const person = picker?.value;
+    return (
+      !person ||
+      !owner ||
+      owner === person ||
+      row.id === query.get("reviewPlan") ||
+      (query.has("make") && (row.stockId || row.id) === query.get("make"))
+    );
+  }
   const root = node("div", "", "shop-page");
   const toolbar = node("div", "", "shop-navigation");
   const tabs = node("nav", "", "ui-section-nav ui-view-tabs");
@@ -139,7 +163,7 @@ export function renderManufacturing(host, context) {
     const counts = {
       open: rows.length - closed,
       done: closed,
-      plan: plan.length + plannedOrders.length,
+      plan: plan.filter(inScope).length + plannedOrders.filter(inScope).length,
     };
     for (const [key, tab] of views) {
       tab.href = orderPath(key, assigned.person, partId);
@@ -171,6 +195,16 @@ export function renderManufacturing(host, context) {
       if (key === view) tab.setAttribute("aria-current", "page");
       else tab.removeAttribute("aria-current");
     }
+    if (picker) {
+      picker.hidden = !views.has(view) || query.has("run");
+      picker.onchange = () => {
+        syncLinks();
+        history.replaceState(history.state, "", views.get(view).href);
+        show(view);
+      };
+    }
+    if (heading && picker && views.has(view) && !query.has("run"))
+      heading.textContent = assembly ? "To Assemble" : "To Make";
     create.removeAttribute("aria-current");
     body.replaceChildren();
     if (view === "setup") {
@@ -180,7 +214,14 @@ export function renderManufacturing(host, context) {
       void drawSetup(content, context);
     } else if (view === "trace") drawTraceability(body, context);
     else if (view === "plan")
-      drawPlan(body, context, plan, pending, show, plannedOrders);
+      drawPlan(
+        body,
+        context,
+        plan.filter(inScope),
+        pending,
+        show,
+        plannedOrders.filter(inScope),
+      );
     else if (selected && query.has("run")) {
       const workspace = node(
         "div",
@@ -304,8 +345,10 @@ export function renderManufacturing(host, context) {
       (assembly ? "&line=assemble" : "") +
       "#manufacturing",
   );
-  tabs.prepend(create);
+  create.className = "ui-button ui-button--primary";
+  toolbar.append(create);
   if (query.get("shop") === "create") {
+    if (picker) picker.hidden = true;
     create.setAttribute("aria-current", "page");
     context.setSection?.(assembly ? "assemble" : "manufacturing");
     const picker = selector(

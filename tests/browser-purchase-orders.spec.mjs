@@ -41,7 +41,7 @@ async function setup({ context, request, page, baseURL }) {
   ).toBeVisible();
   await expect(
     page
-      .getByRole("navigation", { name: "Orders", exact: true })
+      .getByRole("navigation", { name: "Order types", exact: true })
       .getByRole("link", { name: "Purchase orders", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 }
@@ -348,7 +348,11 @@ test("Receiving lists open quantities, retains partial orders and clears complet
   expect(inventory.items).toHaveLength(1);
   expect(inventory.items[0]).toMatchObject({ onHand: 3.5, onOrder: 0 });
   expect(inventory.orders[0].receipts).toHaveLength(2);
-  await tabs.getByRole("link", { name: "Purchase orders" }).click();
+  await tabs.getByRole("link", { name: "Orders", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Order types" })
+    .getByRole("link", { name: "Purchase orders" })
+    .click();
   await expect(page.locator(".purchase-status")).toHaveText("Received");
   await expect(field(page, "Search orders")).toHaveValue("");
 });

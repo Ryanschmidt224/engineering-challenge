@@ -108,67 +108,127 @@ function stageTarget(key, active, flags, account) {
   return enabled.includes(active) ? active : enabled[0];
 }
 
-function secondaryNavigation(page, flow) {
-  // A part already has its own navigation and inventory link scoped to that record.
-  if (page === "home") return () => {};
-  const bars = [];
-  function add(key, title, ids) {
-    const bar = node("nav", "", "ui-section-nav");
-    bar.dataset.sectionNav = key;
-    bar.setAttribute("aria-label", title);
-    const links = ids.map((id) => {
-      const label = {
-        items: key === "parts" ? "Parts" : "All parts",
-        "ready-to-ship": "Shipping",
-        stock: key === "stock" ? "Stock" : "Inventory",
-        knowledge: "All knowledge",
-        instructions: "Instructions",
-      }[id];
-      return pageLink(id, label);
-    });
-    bar.addEventListener("click", rememberMenu);
-    bars.push({ bar, links });
-    return bar;
-  }
-  for (const [key, ids] of Object.entries(tabs))
-    flow.append(add(key, key === "orders" ? "Orders" : sections[key], ids));
-  const sub = {
-    items: ["items", "assemblies", "collections", "commonparts", "development"],
-    stock: ["stock", "planning"],
-  };
-  for (const [key, ids] of Object.entries(sub)) {
-    const bar = add(
-      key,
-      key === "items" ? "Part tabs" : "Inventory views",
-      ids,
-    );
-    bar.classList.add("ui-view-tabs");
-    flow.append(bar);
-  }
-  return (parent, group, active) => {
-    const flags = features();
-    for (const { bar, links } of bars) {
-      bar.hidden =
-        bar.parentNode === flow &&
-        bar.dataset.sectionNav !== group &&
-        bar.dataset.sectionNav !== parent;
-      // Keep paused tools out of the page entirely. Retain focus when a
-      // routine route change only updates which link is current.
-      const enabled = links.filter((link) =>
-        pageVisible(pageById.get(link.dataset.destination), flags),
+// Group existing destinations, keeping URLs, deep links and saved pins stable.
+const groups = {
+  orders: [
+    ["Order types", "Orders", ["customer-orders", "internal-orders", "orders"]],
+  ],
+  parts: [
+    ["Part tabs", "Parts", ["items", "assemblies", "development"]],
+    ["Inventory views", "Inventory", ["stock", "planning"]],
+    ["Part library views", "Part library", ["collections", "commonparts"]],
+  ],
+  knowledge: [
+    ["Knowledge library", "Library", ["knowledge", "lessons", "reference"]],
+    ["Knowledge tools", "Tools", ["calculators", "software"]],
+  ],
+};
+const labels = {
+  items: "All parts",
+  knowledge: "All knowledge",
+  "ready-to-ship": "Shipping",
+  stock: "Stock",
+};
+
+// Measure actual link widths so the group stays under its parent even with
+// custom font sizes, hidden features or pin controls. Clamp at both edges.
+function alignChildren(flow) {
+  let anchor = flow.querySelector(".ui-site-nav [aria-current]");
+  for (const bar of flow.querySelectorAll("[data-section-nav]:not([hidden])")) {
+    const rect = bar.getBoundingClientRect();
+    const first = bar.firstElementChild,
+      last = bar.lastElementChild;
+    if (!first) continue;
+    let offset = 0;
+    if (anchor && rect.width > 750) {
+      const parent = anchor.getBoundingClientRect();
+      const width =
+        last.getBoundingClientRect().right - first.getBoundingClientRect().left;
+      offset = Math.max(
+        0,
+        Math.min(
+          rect.width - width - 32,
+          parent.left + parent.width / 2 - rect.left - width / 2 - 16,
+        ),
       );
-      if (
-        enabled.length !== bar.childElementCount ||
-        enabled.some((link, i) => link !== bar.children[i])
-      )
-        bar.replaceChildren(...enabled);
-      for (const link of enabled)
-        current(
-          link,
-          link.dataset.destination ===
-            (sub[bar.dataset.sectionNav] ? active : parent),
-        );
     }
+    bar.style.setProperty("--tab-offset", Math.floor(offset) + "px");
+    anchor = bar.querySelector("[aria-current]");
+  }
+}
+function secondaryNavigation(page, flow) {
+  if (page === "home") return () => {};
+  const cache = new Map();
+  function bar(title, key, children = false) {
+    const el = node(
+      "nav",
+      "",
+      "ui-section-nav" + (children ? " ui-view-tabs" : ""),
+    );
+    el.dataset.sectionNav = key;
+    el.setAttribute("aria-label", title);
+    el.addEventListener("click", rememberMenu);
+    return el;
+  }
+  const observer = new ResizeObserver(() => alignChildren(flow));
+  observer.observe(flow);
+  let previous;
+  return (parent, section, active) => {
+    const flags = features();
+    const enabled = (id) => pageVisible(pageById.get(id), flags);
+    const ids = (tabs[section] || []).filter(enabled);
+    const key = section + ":" + ids.join(",");
+    if (!cache.has(key)) {
+      const main = bar(
+        section === "orders" ? "Orders" : sections[section],
+        section,
+      );
+      const rows = [];
+      const seen = new Set();
+      for (const id of ids) {
+        const group = groups[section]?.find(([, , members]) =>
+          members.includes(id),
+        );
+        if (group && seen.has(group)) continue;
+        seen.add(group);
+        const members = group ? group[2].filter(enabled) : [id];
+        const expanded = group && members.length > 1;
+        const link = pageLink(members[0], expanded ? group[1] : labels[id]);
+        // The parent is a shortcut, not a second pin for its first child.
+        if (expanded) link.dataset.parentTab = "true";
+        main.append(link);
+        let children;
+        if (expanded) {
+          children = bar(group[0], members[0], true);
+          children.append(...members.map((m) => pageLink(m, labels[m])));
+        }
+        rows.push({ link, children, members });
+      }
+      cache.set(key, { main, rows });
+    }
+    const state = cache.get(key);
+    if (previous !== state) {
+      previous?.main.remove();
+      for (const row of previous?.rows || []) row.children?.remove();
+      if (ids.length) flow.append(state.main);
+      previous = state;
+    }
+    const selected = state.rows.some((row) => row.members.includes(active))
+      ? active
+      : parent;
+    for (const { link, children, members } of state.rows) {
+      const on = members.includes(selected);
+      current(link, on);
+      if (!children) continue;
+      if (!on) {
+        children.remove();
+        continue;
+      }
+      if (children.parentNode !== flow) flow.append(children);
+      for (const child of children.children)
+        current(child, child.dataset.destination === selected);
+    }
+    alignChildren(flow);
   };
 }
 
@@ -225,7 +285,7 @@ export function initSiteHeader() {
   const stages = Object.keys(tabs).map((key) => {
     const link = node("a", sections[key], "ui-site-nav__item");
     link.dataset.page = key;
-    link.prepend(itemIcon({ parts: "part", knowledge: "book" }[key] || key));
+
     nav.append(link);
     return link;
   });
@@ -332,7 +392,7 @@ export function initSiteHeader() {
       current(link, link.dataset.destination === active);
     secondary(parent, group, active);
     for (const a of flow.querySelectorAll(
-      ".ui-section-nav a[data-destination]",
+      ".ui-section-nav a[data-destination]:not([data-parent-tab])",
     )) {
       if (
         !showPins ||
@@ -355,6 +415,7 @@ export function initSiteHeader() {
         a.append(b);
       }
     }
+    alignChildren(flow);
   };
   function paint() {
     const enabled = new Set(visible().map((p) => p.id));

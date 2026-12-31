@@ -96,7 +96,7 @@ test("drawing selections remain protected while the RFQ form is hidden for revie
   await expect(button(page, "Create vendor links")).toBeVisible();
   await page
     .getByRole("navigation", { name: "Orders", exact: true })
-    .getByRole("link", { name: "Customer orders", exact: true })
+    .getByRole("link", { name: "Orders", exact: true })
     .click();
   await button(confirm(page), "Keep editing").click();
   await expect(page).toHaveURL(url);
