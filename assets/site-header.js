@@ -153,7 +153,12 @@ function alignChildren(flow) {
         parent.left + parent.width / 2 - rect.left - width / 2 - 16,
       ),
     );
-    bar.style.setProperty("--tab-offset", Math.floor(offset) + "px");
+    // A desktop-to-tablet resize can paint before ResizeObserver runs.
+    // Keep the whole group inside the current content box on that frame.
+    bar.style.setProperty(
+      "--tab-offset",
+      `clamp(0px, ${Math.floor(offset)}px, 100% - ${Math.ceil(width)}px)`,
+    );
     anchor = bar.querySelector("[aria-current]");
   }
 }
