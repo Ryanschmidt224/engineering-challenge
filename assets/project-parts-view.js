@@ -14,7 +14,7 @@ import { resetBOMColumns } from "./project-bom-columns.js";
 const optional = [
   "Status",
   "Used in",
-  "Item type",
+  "Type",
   "Source",
   "Specifications",
   "Manufacturer",
@@ -36,7 +36,7 @@ const extraKinds = ["tool", "document", "code"];
 const categories = [
   ["all", "All types"],
   ["assembly", "Subassemblies"],
-  ["part", "Parts"],
+  ["part", "Components"],
   ["tool", "Tools"],
   ["document", "Documents"],
   ["code", "Software"],
@@ -55,15 +55,17 @@ export function partsToolbar(
     columns = node("div", "", "project-bom-options");
   const select = (value, label) =>
     Object.assign(node("option", label), { value });
-  scope.setAttribute("aria-label", "Items to show");
-  scope.append(select("bom", "BOM items"), select("all", "All items"));
+  scope.setAttribute("aria-label", "Parts to show");
+  scope.append(select("bom", "BOM parts"), select("all", "All parts"));
   scope.value = session.scope;
   count.setAttribute("aria-live", "polite");
   const saved = readPreference(preferences);
   const options = (session.filters ??= { ...defaults });
   const selected = new Set(
     Array.isArray(saved?.columns)
-      ? saved.columns.filter((label) => optional.includes(label))
+      ? saved.columns
+          .map((label) => (label === "Item type" ? "Type" : label))
+          .filter((label) => optional.includes(label))
       : [],
   );
   // Keep saved stock columns when editing unrelated preferences while hidden.
@@ -189,7 +191,7 @@ export function partsToolbar(
           ...projectStatusChoices,
         ],
       }),
-      choice("Item type", "kind", categories),
+      choice("Type", "kind", categories),
       choice("Sort parts", "sort", [
         ["number", "Part number"],
         ["name", "Name A–Z"],
@@ -289,7 +291,7 @@ export function reservedNumbers(state, tree) {
                   "Former number; now " + number,
                 active ? "Active" : "Archived; number reserved",
                 reservation.library_space
-                  ? "Items"
+                  ? "Parts"
                   : projectLabel(
                       local
                         ? state.project

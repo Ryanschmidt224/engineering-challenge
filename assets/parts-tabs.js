@@ -189,5 +189,6 @@ export function renderPartsTabs(host, options) {
       developmentCount,
     ),
   );
+  if (options.picker) host.append(options.picker);
   fitLists(host, row);
 }

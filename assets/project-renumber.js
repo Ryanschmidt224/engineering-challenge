@@ -70,7 +70,7 @@ export function projectRenumberSection(ctx, project, clean, onSaved) {
               plan.prefix +
               " and change " +
               count +
-              (count === 1 ? " item number" : " item numbers") +
+              (count === 1 ? " part number" : " part numbers") +
               " in " +
               projectLabel(project) +
               "?";

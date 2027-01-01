@@ -15,7 +15,7 @@ export const partLists = [
   ["all", "All parts", "part"],
   [mine, "My parts", "person"],
   ["assemblies", "Assemblies", "assembly"],
-  ["individual", "Individual parts", "part"],
+  ["individual", "Components", "part"],
   ["commonStock", "Common parts", "inventory"],
   ["tools", "Tools & equipment", "tool"],
 ];

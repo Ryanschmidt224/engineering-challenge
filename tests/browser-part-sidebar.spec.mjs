@@ -135,7 +135,7 @@ test("Direct part links keep the phone editor full width and offer the same coll
   await expect(title).toContainText("Housing");
   await button(rail, "Retry loading views").click();
   await expect(button(rail, "New collection")).toBeVisible();
-  await expect(button(rail, "Individual parts")).toBeVisible();
+  await expect(button(rail, "Components")).toBeVisible();
   await fits(page);
   await page.screenshot({ path: info.outputPath("part-sidebar-phone.png") });
   await button(page, "Hide views").click();

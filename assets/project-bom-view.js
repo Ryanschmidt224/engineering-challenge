@@ -166,7 +166,7 @@ function addRow(ctx, table, labels, row, expanded, photo, inventory) {
         return row.status === "mixed" ? "Mixed" : systemLabel(row.status);
       case "Used in":
         return row.usedIn;
-      case "Item type":
+      case "Type":
         return itemTypeLabel(item);
       case "Source":
         return row.source || "—";

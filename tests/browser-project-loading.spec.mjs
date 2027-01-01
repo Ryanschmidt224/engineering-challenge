@@ -215,8 +215,8 @@ test("A lost part save shows retry guidance, retains the draft and reuses the co
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto(url);
   await page.getByRole("tab", { name: "Part details", exact: true }).click();
-  await page.getByRole("button", { name: "Edit part details" }).click();
-  const editor = page.getByRole("dialog", { name: "Edit part details" });
+  await page.getByRole("button", { name: "Edit part" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit part" });
   const description = editor.getByLabel("Description", { exact: true });
   const save = editor.getByRole("button", { name: "Save", exact: true });
   await description.fill("Deburr after drilling");

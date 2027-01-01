@@ -152,8 +152,8 @@ for (const width of [1440, 390])
       });
 
       await openDetails(page.locator('[data-section="details"]'));
-      await button(page, "Edit part details").click();
-      const edit = page.getByRole("dialog", { name: "Edit part details" });
+      await button(page, "Edit part").click();
+      const edit = page.getByRole("dialog", { name: "Edit part" });
       await edit
         .getByLabel("Description", { exact: true })
         .fill("Draft only, enlarge the bore to 9 mm");
@@ -171,7 +171,7 @@ for (const width of [1440, 390])
         page.getByText("Fit the new locating pin", { exact: true }),
       ).toBeVisible();
       await expect(page.getByText(/enlarge the bore/)).toHaveCount(0);
-      await expect(button(page, "Edit part details")).toHaveCount(0);
+      await expect(button(page, "Edit part")).toHaveCount(0);
       for (const [name, bytes] of [
         ["Housing.step", "STEP data for A"],
         ["Housing.nc", "CAM program for A"],
@@ -271,8 +271,8 @@ test("a release dialog opened before another editor's save cannot issue unseen c
   const other = await context.newPage();
   await other.goto(f.url);
   await openDetails(other.locator('[data-section="details"]'));
-  await button(other, "Edit part details").click();
-  const edit = other.getByRole("dialog", { name: "Edit part details" });
+  await button(other, "Edit part").click();
+  const edit = other.getByRole("dialog", { name: "Edit part" });
   await edit
     .getByLabel("Description", { exact: true })
     .fill("Changed in another tab");

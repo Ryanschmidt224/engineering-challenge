@@ -348,6 +348,9 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       data,
       options.personal,
     );
+    // Count drafts in All parts without making them collection/stock targets.
+    for (const draft of options.drafts || [])
+      index.sets.get("all").add(organizationKey(draft));
     const collection = byId("items-collection");
     const prior = collection.value;
     // The special values contain a colon, which cannot occur in a
@@ -439,7 +442,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         return members?.has(key);
       });
     }
-    if (view === "all") return items;
+    if (view === "all")
+      return !scope && !filter && last.drafts?.length
+        ? items.concat(last.drafts)
+        : items;
     const keys = index.sets.get(view);
     const query = filters.search.trim().toLowerCase();
     if (

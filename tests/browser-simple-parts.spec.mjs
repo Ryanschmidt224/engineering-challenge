@@ -54,7 +54,7 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
   await expect(list.getByRole("row")).toHaveCount(3);
   const columns = page.locator("#items-head th");
   await expect(columns).toHaveText([
-    "Item number",
+    "Part number",
     "Name",
     "Type",
     "Latest rev",
@@ -70,9 +70,9 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
   await expect(page.locator("#items-criteria-choices")).not.toContainText(
     /owner|stock/i,
   );
-  await button(page, "New item").click();
+  await button(page, "New part").click();
   await expect(
-    page.getByRole("dialog", { name: "New item" }),
+    page.getByRole("dialog", { name: "New part" }),
   ).not.toContainText(/vendor|inventory|owner/i);
   await button(page, "Cancel").click();
   expect(requests).toEqual([]);
@@ -81,7 +81,7 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
   await page.goto("/items.html");
   await expect(list.getByRole("row")).toHaveCount(3);
   await expect(columns).toHaveText([
-    "Item number",
+    "Part number",
     "Name",
     "Type",
     "Latest rev",

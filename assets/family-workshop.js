@@ -701,7 +701,7 @@ function renderDetail() {
     controls.append(membership);
     if (!listed(product))
       identity.append(
-        node("p", "Available in All items. Hidden from the catalog.", "muted"),
+        node("p", "Available in All parts. Hidden from the catalog.", "muted"),
       );
   }
   controls.append(

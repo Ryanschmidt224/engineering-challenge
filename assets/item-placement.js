@@ -294,7 +294,7 @@ export function placementEditor(
         : rows.length +
           " placements here. Choose which one to increase or add another."
       : catalogOnly(item)
-        ? "Assigns a new item number and copies the current catalog specifications."
+        ? "Assigns a new part number and copies the current catalog specifications."
         : destinations.get(destinationKey)?.leaf
           ? "Adding the first component makes this part an assembly. Its number and on-hand quantity stay the same."
           : projectId
@@ -390,7 +390,7 @@ export function placementEditor(
         );
         if (!choice) return null;
         if (typeof choice === "object") {
-          // The selected numbered item can have its own existing placements.
+          // The selected numbered part can have its own existing placements.
           // Review those settings before writing to a different identity.
           item = choice;
           loadDefinition();
@@ -516,7 +516,7 @@ export function placementEditor(
     ) {
       projects = new Map();
       destinations = new Map();
-      return "This item changed. Cancel and choose it again from All items.";
+      return "This part changed. Cancel and choose it again from All parts.";
     }
     ({ projects, items } = directory);
     item = fresh;
@@ -526,7 +526,7 @@ export function placementEditor(
     replaceOptions(project, projectOptions());
     selectProject("");
     return (
-      (conflict || "The item or assembly changed. ") +
+      (conflict || "The part or assembly changed. ") +
       "Choose the assembly again to review the latest placements."
     );
   }

@@ -24,12 +24,12 @@ async function fixture({ page, context, request, baseURL }) {
   });
   expect(created.ok(), await created.text()).toBe(true);
   await page.goto("/items.html");
-  await button(page, "New item").click();
-  const editor = page.getByRole("dialog", { name: "New item" });
+  await button(page, "New part").click();
+  const editor = page.getByRole("dialog", { name: "New part" });
   await editor.getByLabel("Part Name (Generic)").fill("Bearing");
   await editor.getByLabel("Part Name (Specific)").fill("Sealed bearing");
   await editor.getByLabel("Part source").selectOption("made_to_order");
-  await button(editor, "Create item").click();
+  await button(editor, "Create part").click();
   await expect(page).toHaveURL(/project\.html\?partId=/);
   const read = async (path) => (await context.request.get(path)).json();
   const [item] = (await read(library)).items;

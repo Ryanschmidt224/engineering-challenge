@@ -9,11 +9,11 @@ for(const width of [390,1440])test('approved New part workflow persists tool, so
  await page.getByRole("button",{name:"New part",exact:true}).click();
  const editor=page.getByRole('dialog',{name:'New part',exact:true});await expect(editor).toBeVisible();
  await expect(editor.getByLabel('Hide from feature tree?')).toHaveCount(0);
- await editor.getByLabel('Item type',{exact:true}).selectOption({label:'Software'});
+ await editor.getByLabel('Type',{exact:true}).selectOption({label:'Software'});
  await expect(editor.getByLabel('Quantity',{exact:true})).toHaveCount(0);
  await expect(editor.getByLabel('Unit',{exact:true})).toHaveCount(0);await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
- await editor.getByLabel('Item type',{exact:true}).selectOption('document');await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
- await editor.getByLabel('Item type',{exact:true}).selectOption('tool');
+ await editor.getByLabel('Type',{exact:true}).selectOption('document');await expect(editor.getByLabel('Part source',{exact:true})).not.toBeVisible();
+ await editor.getByLabel('Type',{exact:true}).selectOption('tool');
  await expect(editor.getByLabel('Quantity',{exact:true})).toBeVisible();
  await expect(editor.getByLabel('Unit',{exact:true})).toBeVisible();
  const source=editor.getByLabel('Part source',{exact:true});
@@ -31,7 +31,7 @@ for(const width of [390,1440])test('approved New part workflow persists tool, so
  await expect(editor.getByRole('button',{name:'Cancel',exact:true})).toBeInViewport();await expect(editor.getByRole('button',{name:'Add part',exact:true})).toBeInViewport();
  await editor.getByRole('button',{name:'Add part',exact:true}).click();await expect(editor).not.toBeVisible();
  const id=new URL(page.url()).searchParams.get('project'),state=await(await context.request.get('/api/project-engine/projects/'+id+'/state')).json(),item=state.items[0];expect(item.short_name).toBe(genericName);expect(item.is_tool).toBe(1);expect(item.fields.supply).toBe('purchased');expect(item.fields.purchase_type).toBe(purchaseType);expect(item.fields.vendor).toBe('Example vendor');expect(item.fields.cost.price).toBe(0);expect(item.fields.specs[0].value).toBe('4 mm');expect(state.occurrences[0].build_status).toBe('ordered');
- await page.goto('/project.html?project='+id+'&item='+item.id);await page.locator('[data-section="details"] > summary').click();await page.getByRole('button',{name:'Edit part details',exact:true}).click();await expect(page.getByLabel('Item type',{exact:true})).toHaveValue('tool');await expect(page.getByLabel('Part source',{exact:true})).toHaveValue(purchaseType);await expect(page.getByRole('dialog').getByLabel('Status',{exact:true})).toHaveValue('ordered');await expect(page.getByLabel('Outside vendor',{exact:true})).toHaveValue('Example vendor');await expect(page.getByLabel('Size',{exact:true})).toHaveValue('4 mm');
+ await page.goto('/project.html?project='+id+'&item='+item.id);await page.locator('[data-section="details"] > summary').click();await page.getByRole('button',{name:'Edit part',exact:true}).click();await expect(page.getByLabel('Type',{exact:true})).toHaveValue('tool');await expect(page.getByLabel('Part source',{exact:true})).toHaveValue(purchaseType);await expect(page.getByRole('dialog').getByLabel('Status',{exact:true})).toHaveValue('ordered');await expect(page.getByLabel('Outside vendor',{exact:true})).toHaveValue('Example vendor');await expect(page.getByLabel('Size',{exact:true})).toHaveValue('4 mm');
 });
 
 test('an existing vendor part stays unclassified until a vendor type is selected',async({page,request,context})=>{
@@ -53,9 +53,9 @@ test('an existing vendor part stays unclassified until a vendor type is selected
  const section=page.locator('[data-section="details"]');
  const edit=async()=>{
   if(await section.getAttribute('open')===null)await section.locator(':scope > summary').click();
-  await section.getByRole('button',{name:'Edit part details',exact:true}).click();
+  await section.getByRole('button',{name:'Edit part',exact:true}).click();
  };
- const dialog=page.getByRole('dialog',{name:'Edit part details',exact:true});
+ const dialog=page.getByRole('dialog',{name:'Edit part',exact:true});
  const source=dialog.getByLabel('Part source',{exact:true});
  const save=async()=>{
   await dialog.getByRole('button',{name:'Save',exact:true}).click();

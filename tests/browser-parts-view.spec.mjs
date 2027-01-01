@@ -56,7 +56,7 @@ test("Parts shares preview controls with Projects and saves its own view, image 
     page.getByRole("region", { name: "Photo viewer" }).locator("img"),
   ).toHaveAttribute("alt", image);
   await page.goto("/items.html");
-  const table = page.getByRole("table", { name: "Items" });
+  const table = page.getByRole("table", { name: "Parts" });
   const view = field(page, "Parts view");
   const pane = field(page, "Preview pane");
   const preview = field(page, "Part preview");
@@ -78,8 +78,8 @@ test("Parts shares preview controls with Projects and saves its own view, image 
         for (const control of controls) control.style.fontFamily = family;
       }, font);
     const controls = [
-      button(page, "New item"),
-      field(page, "Search items"),
+      button(page, "New part"),
+      field(page, "Search parts"),
       button(page, "Filters"),
       button(page, "Columns"),
       button(page, "Bulk Select"),
@@ -176,7 +176,7 @@ test("Grouped tiles preserve adjustable columns, filter results and bulk owner c
   await expect(tiles).toHaveCount(2);
   await tool.click();
   await expect(tiles).toHaveCount(3);
-  const search = field(page, "Search items");
+  const search = field(page, "Search parts");
   await search.fill("gauge");
   await expect(tiles).toHaveCount(1);
   await expect(field(page, "Part preview")).toContainText("Gauge");

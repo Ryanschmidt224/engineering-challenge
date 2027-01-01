@@ -65,7 +65,7 @@ async function savePlacement(page, dialog, projectId) {
   await expect(status).toHaveAttribute("role", "status");
   const link = status.getByRole("link", { name: "Open assembly", exact: true });
   await expect(link).toBeVisible();
-  await expect(button(page, "New item")).toBeEnabled();
+  await expect(button(page, "New part")).toBeEnabled();
   await expect(page).toHaveURL(before);
   const destination = new URL(await link.getAttribute("href"), before);
   expect(destination.pathname).toBe("/project.html");
@@ -80,8 +80,8 @@ function expectDestination(destination, use) {
 }
 
 async function draft(page, name) {
-  await button(page, "New item").click();
-  const editor = page.getByRole("dialog", { name: "New item" });
+  await button(page, "New part").click();
+  const editor = page.getByRole("dialog", { name: "New part" });
   await editor.getByLabel("Part Name (Specific)").fill(name);
   return editor;
 }
@@ -114,7 +114,7 @@ test("An item can start outside any project and show its exact project placement
   await expect(editor.getByLabel("Include in catalog")).not.toBeChecked();
   await expect(editor.getByLabel("Catalog family")).toBeHidden();
   await editor.getByLabel("Part Name (Generic)").fill("Fastener");
-  await button(editor, "Create item").click();
+  await button(editor, "Create part").click();
   await expect(page).toHaveURL(standalone);
   await expect(items).toHaveAttribute("aria-current", "page");
   const [item] = (await read(library)).items;
@@ -154,9 +154,9 @@ test("An item can start outside any project and show its exact project placement
   const [use] = placed.uses;
   expect(use).toMatchObject({ projectId: id, quantity: 3, unit: "ea" });
   expectDestination(destination, use);
-  await expect(page.getByText("No items match this search.")).toBeVisible();
+  await expect(page.getByText("No parts match this search.")).toBeVisible();
   await usage.selectOption(id);
-  const search = page.getByRole("searchbox", { name: "Search items" });
+  const search = page.getByRole("searchbox", { name: "Search parts" });
   await search.fill("fastener");
   await expect(title).toBeVisible();
   await search.fill("lift arm");
@@ -255,8 +255,8 @@ test("Parts opens a shared definition independently, while Where used opens each
   await page.reload();
   await checkDefinition();
   await page.getByRole("tab", { name: "Part details", exact: true }).click();
-  await button(page, "Edit part details").click();
-  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await button(page, "Edit part").click();
+  const edit = page.getByRole("dialog", { name: "Edit part" });
   await expect(edit.getByLabel("Quantity", { exact: true })).toHaveCount(0);
   await expect(edit.getByLabel("Status", { exact: true })).toHaveCount(0);
   await edit.getByLabel("Description", { exact: true }).fill("Updated fit");
@@ -284,9 +284,9 @@ test("Parts opens a shared definition independently, while Where used opens each
   await button(page, "Clear Filters").click();
   await expect(history).toContainText("Torso note");
   await expect(history).not.toContainText("Cover note");
-  await button(page, "Back to item").click();
+  await button(page, "Back to part").click();
   await checkDefinition();
-  await page.getByRole("link", { name: "All items", exact: true }).click();
+  await page.getByRole("link", { name: "All parts", exact: true }).click();
   await expect(page).toHaveURL(directory);
   await name.click();
   await checkDefinition();
@@ -354,8 +354,8 @@ test("A saved part URL still opens its assembly after archiving the project and 
     await expect(page).toHaveURL(direct + "&from=parts");
   }
   await page.getByRole("tab", { name: "Part details", exact: true }).click();
-  await button(page, "Edit part details").click();
-  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await button(page, "Edit part").click();
+  const edit = page.getByRole("dialog", { name: "Edit part" });
   await edit.getByLabel("Description", { exact: true }).fill("New seal");
   await button(edit, "Save").click();
   await expect(edit).toBeHidden();
@@ -411,11 +411,11 @@ test("a removed placement stays read-only while its shared original remains edit
   await expect(page.locator(".project-part-overview")).toContainText(
     "Archived placement",
   );
-  await expect(button(page, "Edit part details")).toHaveCount(0);
+  await expect(button(page, "Edit part")).toHaveCount(0);
   await page.goto("/project.html?partId=" + partId);
   await page.getByRole("tab", { name: "Part details", exact: true }).click();
-  await button(page, "Edit part details").click();
-  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await button(page, "Edit part").click();
+  const edit = page.getByRole("dialog", { name: "Edit part" });
   await edit.getByLabel("Description", { exact: true }).fill("Chamfer added");
   await button(edit, "Save").click();
   await expect(edit).toBeHidden();
@@ -577,8 +577,8 @@ test("The row Add to menu supports keyboard choice and cancellation before listi
   await project("Fixture build");
   await page.goto("/items.html");
   const editor = await draft(page, "Shop caliper");
-  await editor.getByLabel("Item type", { exact: true }).selectOption("tool");
-  await button(editor, "Create item").click();
+  await editor.getByLabel("Type", { exact: true }).selectOption("tool");
+  await button(editor, "Create tool").click();
   await expect(page).toHaveURL(standalone);
   await page.goto("/items.html");
   const row = page.getByRole("row").filter({ hasText: "Shop caliper" });
@@ -599,7 +599,7 @@ test("The row Add to menu supports keyboard choice and cancellation before listi
   await expect(menu).toBeHidden();
   await expect(add).toBeFocused();
   await add.click();
-  await page.getByRole("searchbox", { name: "Search items" }).click();
+  await page.getByRole("searchbox", { name: "Search parts" }).click();
   await expect(menu).toBeHidden();
 
   const listing = page.getByRole("dialog", { name: "Catalog listing" });
@@ -642,7 +642,7 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   const first = await draft(page, "Drive pin");
   await first.getByLabel("Auto assign part number").uncheck();
   await first.getByLabel("Part number", { exact: true }).fill("DP-94");
-  await button(first, "Create item").click();
+  await button(first, "Create part").click();
   await expect(page).toHaveURL(standalone);
   const original = page.url();
   await page.goto("/items.html");
@@ -650,19 +650,19 @@ test("Standalone specific-name matches allow cancel, reuse or a separately numbe
   const match = page.getByRole("dialog", {
     name: "Specific name already used",
   });
-  await button(next, "Create item").click();
+  await button(next, "Create part").click();
   await expect(match).toContainText("DP-94");
   await button(match, "Cancel").click();
   await expect(next.getByLabel("Part Name (Specific)")).toHaveValue(
     "  DRIVE   pin ",
   );
-  await button(next, "Create item").click();
+  await button(next, "Create part").click();
   await button(match, "Reuse existing").click();
   await expect(page).toHaveURL(original);
   expect((await read(library)).items).toHaveLength(1);
 
   await page.goto("/items.html");
-  await button(await draft(page, "drive pin"), "Create item").click();
+  await button(await draft(page, "drive pin"), "Create part").click();
   await button(match, "Create new").click();
   await expect(page).toHaveURL(standalone);
   const { items } = await read(library);
@@ -731,19 +731,19 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   });
   expect(orderReceipt.ok(), await orderReceipt.text()).toBe(true);
   await page.goto("/items.html");
-  const table = page.getByRole("table", { name: "Items" });
+  const table = page.getByRole("table", { name: "Parts" });
   const numbers = table.locator("tbody tr td:first-child a");
   const header = (name) =>
     table.getByRole("columnheader", { name, exact: true });
   const order = (label) => header(label).getByRole("button").click();
   await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
-  const type = page.getByRole("combobox", { name: "Item type" });
+  const type = page.getByRole("combobox", { name: "Type" });
   await type.selectOption("Tool");
   await expect(numbers).toHaveText(["AP10"]);
   await type.selectOption("");
   await expect(page.getByText("Qty shows inventory on hand")).toBeVisible();
   await expect(table.getByRole("columnheader")).toHaveText([
-    "Item number",
+    "Part number",
     "Name",
     "Engineering owner",
     "Manufacturing owner",
@@ -786,12 +786,12 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(
     shaft.locator(".item-location").filter({ hasText: "Brake" }),
   ).toContainText("Requires 3 pcs");
-  await order("Item number");
+  await order("Part number");
   await expect(numbers).toHaveText(["AP20", "AP10", "AP2"]);
   await order("Name");
   await expect(numbers).toHaveText(["AP10", "AP20", "AP2"]);
   await order("Type");
-  await expect(numbers).toHaveText(["AP20", "AP2", "AP10"]);
+  await expect(numbers).toHaveText(["AP2", "AP20", "AP10"]);
   await order("Latest rev");
   await expect(header("Latest rev")).toHaveAttribute("aria-sort", "ascending");
   await order("Where used");
@@ -828,7 +828,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(numbers).toHaveText(["AP2"]);
   await expect(header("Qty")).toHaveCount(0);
   await expect(page.getByText("Qty shows inventory on hand")).toBeHidden();
-  await expect(header("Item number")).toHaveAttribute("aria-sort", "ascending");
+  await expect(header("Part number")).toHaveAttribute("aria-sort", "ascending");
   await expect(shaft.getByRole("cell")).toHaveCount(7);
   await shaft.locator("summary").click();
   await expect(shaft).toContainText("Requires 2 pcs");
@@ -844,7 +844,7 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   const id = await project("Electronics");
   await page.goto("/items.html");
   const editor = await draft(page, "Motor driver");
-  const type = editor.getByLabel("Item type", { exact: true });
+  const type = editor.getByLabel("Type", { exact: true });
   await type.selectOption({ label: "Tool" });
   await editor.getByLabel("Include in catalog").check();
   await expect(editor.getByLabel("Catalog family")).toBeVisible();
@@ -854,7 +854,7 @@ test("Standalone software can be placed and moved without a quantity or unit", a
     await expect(editor.getByLabel("Catalog family")).toBeHidden();
   }
   await expect(editor.getByLabel("Part source", { exact: true })).toBeHidden();
-  await button(editor, "Create item").click();
+  await button(editor, "Create software").click();
   await expect(
     page.getByRole("heading", { name: "Software files", exact: true }),
   ).toBeVisible();
@@ -901,13 +901,13 @@ test("Standalone software can be placed and moved without a quantity or unit", a
   await noAmount();
   await button(dialog, "Cancel").click();
   await button(tree, "New part").click();
-  await button(dialog, "Use existing item").click();
+  await button(dialog, "Use existing part").click();
   await dialog.getByRole("button", { name: /Motor driver/ }).click();
   await noAmount();
   await button(dialog, "Cancel").click();
   await button(dialog, "Cancel").click();
   await button(page, "Open BOM").click();
-  await page.getByLabel("Items to show", { exact: true }).selectOption("all");
+  await page.getByLabel("Parts to show", { exact: true }).selectOption("all");
   await button(page, "Show usage for " + item.part_number).click();
   await expect(page.locator(".project-bom-usage")).not.toContainText("pcs");
   await button(page.locator(".project-bom-usage"), "Edit").click();
@@ -1080,7 +1080,7 @@ test("Workshop stock has one directory row before and after project placement", 
     .getByRole("navigation", { name: "Parts & Inventory", exact: true })
     .getByRole("link", { name: "Parts", exact: true });
   await all.click();
-  await button(await draft(page, "Axial bearing"), "Create item").click();
+  await button(await draft(page, "Axial bearing"), "Create part").click();
   const warning = page.getByRole("dialog", {
     name: "Specific name already used",
   });
@@ -1116,7 +1116,7 @@ test("Workshop stock has one directory row before and after project placement", 
   await page.reload();
   await chooseDestination(page, rows, "Add to assembly");
   const placement = page.getByRole("dialog", { name: "Add to assembly" });
-  await expect(placement).toContainText("Assigns a new item number");
+  await expect(placement).toContainText("Assigns a new part number");
   await placement
     .getByLabel("Parent subassembly", { exact: true })
     .selectOption(housing.occurrenceId);
@@ -1140,7 +1140,7 @@ test("Workshop stock has one directory row before and after project placement", 
     .getByRole("combobox", { name: "Assembly" })
     .selectOption("workshop");
   await page
-    .getByRole("searchbox", { name: "Search items" })
+    .getByRole("searchbox", { name: "Search parts" })
     .fill("Acme AB-23");
   await expect(rows).toHaveCount(1);
   await expect(title).toHaveAttribute("href", standalone);
@@ -1171,14 +1171,14 @@ test("Workshop stock has one directory row before and after project placement", 
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Idler");
   await expect(
-    page.getByRole("searchbox", { name: "Search items" }),
+    page.getByRole("searchbox", { name: "Search parts" }),
   ).toHaveValue("Acme AB-23");
   await expect(qty).toHaveText("7");
   await page.goto("/inventory.html#stock");
   await expect(page.locator("#stock")).toContainText("7 pcs");
 });
 
-test("Family setup and refresh keep the New item draft and explicit type", async ({
+test("Family setup and refresh keep the New part draft and explicit type", async ({
   request,
   context,
   baseURL,
@@ -1191,9 +1191,12 @@ test("Family setup and refresh keep the New item draft and explicit type", async
     { times: 1 },
   );
   await page.goto("/items.html?new=workshop&q=roller");
-  const dialog = page.getByRole("dialog", { name: "New item", exact: true });
+  const dialog = page.getByRole("dialog", { name: "New part", exact: true });
   const picker = dialog.getByLabel("Catalog family");
-  const type = dialog.getByLabel("Item type");
+  // A catalog family can have its own specification called Type.
+  const type = dialog
+    .getByLabel("Type", { exact: true })
+    .filter({ has: page.locator('option[value="tool"]') });
   await expect(dialog.getByLabel("Include in catalog")).toBeChecked();
   await expect(dialog.getByLabel("Part source")).toHaveValue("purchased");
   await expect(dialog).toContainText("Create a family");
@@ -1215,7 +1218,7 @@ test("Family setup and refresh keep the New item draft and explicit type", async
   await button(dialog, "Cancel").click();
   await expect(page).toHaveURL(/items\.html\?q=roller$/);
   await page.reload();
-  await expect(button(page, "New item")).toBeEnabled();
+  await expect(button(page, "New part")).toBeEnabled();
   await expect(dialog).toBeHidden();
 });
 
@@ -1238,7 +1241,7 @@ test("Workshop creation replays one save with the selected family, identity and 
     return route.continue();
   });
   await page.goto("/items.html?new=workshop&family=f-resistor");
-  const dialog = page.getByRole("dialog", { name: "New item", exact: true });
+  const dialog = page.getByRole("dialog", { name: "New part", exact: true });
   const picker = dialog.getByLabel("Catalog family");
   await expect(picker).toHaveValue("f-resistor");
   await dialog.getByLabel("Part Name (Specific)").fill("Precision resistor");
@@ -1255,9 +1258,9 @@ test("Workshop creation replays one save with the selected family, identity and 
   await picker.selectOption("f-capacitor");
   await picker.selectOption("f-resistor");
   await expect(resistance).toHaveValue("220");
-  await button(dialog, "Create item").click();
+  await button(dialog, "Create part").click();
   await expect(dialog.getByRole("alert")).toContainText("Save unconfirmed");
-  await button(dialog, "Create item").click();
+  await button(dialog, "Create part").click();
   await expect(
     button(page.locator("#workshop-detail"), "Edit product"),
   ).toBeVisible();
@@ -1288,7 +1291,7 @@ test("A numbered item can join and leave Workshop without losing its identity or
 }) => {
   const { read } = await fixture({ request, context, baseURL });
   await page.goto("/items.html");
-  await button(await draft(page, "Beam gauge"), "Create item").click();
+  await button(await draft(page, "Beam gauge"), "Create part").click();
   await expect(page).toHaveURL(standalone);
   const [original] = (await read(library)).items;
   const filters = "/items.html?q=beam&type=Part&sort=name";
@@ -1874,7 +1877,7 @@ test("More keeps a selected part list accessible on a narrow phone", async ({
   await page.goto("/items.html");
   const views = page.getByRole("navigation", { name: "Part views" });
   const more = button(views, "More");
-  const individual = button(views, "Individual parts");
+  const individual = button(views, "Components");
   const development = views.getByRole("link", { name: "Development" });
   const rows = page.locator("#items-list [data-catalog-id]");
   await expect(rows).toHaveCount(2);
@@ -2108,9 +2111,9 @@ test("A part changes directory views with its first and last component, retainin
   });
   await page.reload();
   await expect(page.locator("#items-empty")).toBeVisible();
-  await button(page.locator("#parts-rail"), "Individual parts").click();
+  await button(page.locator("#parts-rail"), "Components").click();
   await expect(rows).toHaveCount(2);
   const after = rows.filter({ hasText: "Fixture hub" });
-  await expect(after.locator('[data-field="type"]')).toHaveText("Part");
+  await expect(after.locator('[data-field="type"]')).toHaveText("Component");
   await expect(after).toContainText(original.part_number);
 });

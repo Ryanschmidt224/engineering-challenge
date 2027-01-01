@@ -8,7 +8,7 @@ const topics = [
     title: "Find parts from an earlier project",
     brief: "Start in Parts. On a phone, tap Browse parts to see the sidebar.",
     steps: [
-      "Open the collection with the former project name. Choose a numbered item to edit it in Parts. Shared numbers open the same original wherever you find them.",
+      "Open the collection with the former project name. Choose a numbered part to edit it in Parts. Shared numbers open the same original wherever you find them.",
       "The starting collection lists the parts in use when it was created. Later changes to the build and collection are independent. Use Compare with BOM to see the difference.",
       "After moving to Parts, open Website settings → Legacy records → Original records for earlier files, notes, development tests and history. Old project bookmarks open the same read-only records. A test with no parts can still contain useful notes.",
     ],
@@ -40,14 +40,14 @@ const topics = [
     title: "Build an assembly from parts",
     brief: "A bill of materials (BOM) answers “What does it take to make one?”",
     steps: [
-      "Search Parts by number first. Create a new item only when the part needs its own identity. Open the parent part, expand Components, choose Add component and select a part from All parts, Common stock or Collections.",
+      "Search Parts by number first. Create a new part only when the part needs its own identity. Open the parent part, expand Components, choose Add component and select a part from All parts, Common stock or Collections.",
       "Enter the quantity for one parent. If one slip ring needs six copper rings, enter six. A build of three slip rings requires 18 copper rings before subtracting available inventory.",
       "Adding the first physical component makes an eligible part an assembly. It keeps its number. Expanding Components shows its feature tree. A fixture used to build it belongs in the collection unless it also goes into the finished assembly.",
       "To change the order, drag a row into the gap between two children. On a phone, tap the row’s grip, choose Parent assembly and position, check Quantity per parent and select Save component.",
     ],
     links: [
       ["View assemblies", "/items.html?category=assemblies"],
-      ["Open individual parts", "/items.html?category=individual"],
+      ["Open components", "/items.html?category=individual"],
     ],
   },
   {

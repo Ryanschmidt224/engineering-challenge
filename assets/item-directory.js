@@ -4,7 +4,7 @@ import { asAssembly, itemNameKey } from "./project-identity.js";
 import { itemTypeLabel } from "./system-labels.js";
 
 export const itemColumns = [
-  ["number", "Item number"],
+  ["number", "Part number"],
   ["name", "Name"],
   ["owner", "Engineering owner"],
   ["mfg", "Manufacturing owner"],
@@ -121,9 +121,11 @@ export function directoryRows(
         use.projectName,
       ]),
     );
-    const revisionLabel = catalogOnly(item)
-      ? String(item.revision_level)
-      : revisionLetter(item.revision_level || 1);
+    const revisionLabel =
+      item.development?.revision ??
+      (catalogOnly(item)
+        ? String(item.revision_level)
+        : revisionLetter(item.revision_level || 1));
     if (!selected) {
       if (owner && owner !== (item.owner?.id || "unassigned")) continue;
       if (mfg && mfg !== (item.mfg?.id || "unassigned")) continue;
@@ -143,7 +145,11 @@ export function directoryRows(
       if (projectId && !projects.has(projectId)) continue;
       if (
         type &&
-        (type === "Subassembly" ? "Assembly" : type) !== directoryType(item)
+        (type === "Subassembly"
+          ? "Assembly"
+          : type === "Part"
+            ? "Component"
+            : type) !== directoryType(item)
       )
         continue;
       if (filter === "workshop" && !workshopListed(item)) continue;
@@ -171,6 +177,8 @@ export function directoryRows(
             item.variant?.label,
             item.variant?.original?.part_number,
             item.sourceProjectName,
+            item.development?.space,
+            item.development?.revision,
             ...item.uses.map(projectName),
           ].join(" "),
         );

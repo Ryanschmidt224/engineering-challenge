@@ -62,8 +62,8 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
       path: "/items.html",
       view: "Parts view",
       group: "Group by type",
-      search: "Search items",
-      filter: "Item type",
+      search: "Search parts",
+      filter: "Type",
       choice: "Part",
       hide: "Latest rev",
       resize: "Name",
@@ -74,7 +74,9 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
     await page.goto(item.path);
     await expect(field(page, item.view)).toBeEnabled();
     await field(page, item.search).fill("Bench");
-    await field(page, item.filter).selectOption(item.choice);
+    await page
+      .getByRole("combobox", { name: item.filter, exact: true })
+      .selectOption(item.choice);
     const grip = separator(page, "Resize " + item.resize + " column");
     await expect(grip).toBeVisible();
     expect((await read(context, item.directory)).layout).toBeNull();
@@ -115,7 +117,9 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
       await remote.goto(item.path);
       await expect(field(remote, item.view)).toHaveValue("list");
       await expect(field(remote, item.search)).toHaveValue("");
-      await expect(field(remote, item.filter)).toHaveValue("");
+      await expect(
+        remote.getByRole("combobox", { name: item.filter, exact: true }),
+      ).toHaveValue("");
       await expect(field(remote, item.group)).toBeChecked();
       await expect(field(remote, "Thumbnails")).not.toBeChecked();
       await expect(

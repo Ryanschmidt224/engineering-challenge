@@ -377,7 +377,7 @@ test("removing a unique child from a standalone part detaches the component and 
   const nav = page.locator(".component-tree");
   const kind = page
     .locator('[data-section="details"] .ui-field-row')
-    .filter({ hasText: "Item type" })
+    .filter({ hasText: "Type" })
     .first()
     .locator(".ui-field-row__value");
   await expect(kind).toHaveText("Assembly");
@@ -385,14 +385,14 @@ test("removing a unique child from a standalone part detaches the component and 
   await nav
     .getByRole("button", { name: "Remove from assembly", exact: true })
     .click();
-  await expect(nav).toContainText("standalone item");
+  await expect(nav).toContainText("standalone part");
   await nav
     .getByRole("button", { name: "Confirm removal", exact: true })
     .click();
   const undo = page.getByRole("button", { name: "Undo move", exact: true });
   await expect(undo).toBeVisible();
   await expect(nav).toHaveCount(0);
-  await expect(kind).toHaveText("Part");
+  await expect(kind).toHaveText("Component");
   const detached = await state();
   expect(
     detached.occurrences.find((r) => r.id === child.occurrenceId),

@@ -78,7 +78,7 @@ export async function mountPartNavigation(ctx, main, url) {
   } catch {
     if (main.isConnected)
       ctx.notify(
-        "Part views could not load. Use All items to return to Parts.",
+        "Part views could not load. Use All parts to return to Parts.",
       );
   }
 }

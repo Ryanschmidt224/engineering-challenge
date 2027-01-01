@@ -110,7 +110,7 @@ for(const width of [1440,390])test("BOM browses grouped parts and all items with
  await expect(headers).toHaveText(["Part number","Name","Total quantity","Unit"]);
  await expect(rows).toHaveCount(2);
  await expect(table).not.toContainText("Caliper");
- const items=page.getByLabel("Items to show",{exact:true});
+ const items=page.getByLabel("Parts to show",{exact:true});
  await expect(items).toHaveValue("bom");
  await items.selectOption("all");
  await expect(rows).toHaveCount(3);
@@ -159,7 +159,7 @@ for(const width of [1440,390])test("BOM browses grouped parts and all items with
  await button("Show usage for "+number).click();
  await expect(usage.getByRole("button",{name:"Edit",exact:true})).toBeInViewport();
  await usage.getByRole("button",{name:"Edit",exact:true}).click();
- const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ const editor=page.getByRole("dialog",{name:"Edit part",exact:true});
  await expect(editor).toBeVisible();
  await expect(editor.getByLabel("Quantity",{exact:true})).toHaveValue("3");
  await editor.getByRole("button",{name:"Cancel",exact:true}).click();
@@ -299,7 +299,7 @@ test("BOM status filtering keeps the full requirement and Edit changes only the 
  await expect(usage(second.occurrenceId)).toContainText("Base");
  expect(await f.state()).toEqual(before);
  await usage(second.occurrenceId).getByRole("button",{name:"Edit",exact:true}).click();
- const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ const editor=page.getByRole("dialog",{name:"Edit part",exact:true});
  const quantity=editor.getByLabel("Quantity",{exact:true});
  await expect(quantity).toHaveValue("5");
  await quantity.fill("7");
@@ -311,11 +311,11 @@ test("BOM status filtering keeps the full requirement and Edit changes only the 
  expect(saved.occurrences.find(p=>p.id===f.part.occurrenceId)).toEqual(before.occurrences.find(p=>p.id===f.part.occurrenceId));
  expect(saved.occurrences.find(p=>p.id===second.occurrenceId).quantity).toBe(7);
 });
-test("old Parts Management bookmarks open All items in the BOM",async({page,request,context})=>{
+test("old Parts Management bookmarks open All parts in the BOM",async({page,request,context})=>{
  const f=await setup(page,request,context),before=await f.state();
  await page.goto("/project.html?project="+f.id+"&view=parts");
  const table=page.getByRole("table",{name:"Bill of materials",exact:true});
- await expect(page.getByLabel("Items to show",{exact:true})).toHaveValue("all");
+ await expect(page.getByLabel("Parts to show",{exact:true})).toHaveValue("all");
  await expect(table).toContainText("Caliper");
  await expect(table).not.toContainText("Retired plate");
  await expect(page.getByRole("button",{name:"Open BOM",exact:true})).toHaveAttribute("aria-current","page");
@@ -368,8 +368,8 @@ for(const width of [1440,900,390])test("familiar project shell keeps tree and pa
 for(const width of [1440,390])test("container identity and familiar field groups survive save and reload at "+width+"px",async({page,request,context},testInfo)=>{
  await page.setViewportSize({width,height:1000});const f=await setup(page,request,context);
  await page.goto("/project.html?"+new URLSearchParams({project:f.id,item:f.part.itemId,occurrence:f.part.occurrenceId}));
- await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part details",exact:true}).click();
- const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part",exact:true}).click();
+ const editor=page.getByRole("dialog",{name:"Edit part",exact:true});
  await expect(editor.locator("legend:visible")).toHaveText(["Part identity","Part details","Display options"]);
  await expect(editor.getByLabel("Cost",{exact:true})).toBeHidden();
  await editor.getByLabel("Part source",{exact:true}).selectOption("off_the_shelf");
@@ -514,7 +514,7 @@ for(const width of [390,1440])test("project root opens summary and a single asse
  test("same-project page switches render cached content without loading closed history",async({page,request,context})=>{
  const f=await setup(page,request,context),before=await f.state();let release,reads=0,writes=0,historyReads=0;const gate=new Promise(resolve=>release=resolve);page.on("request",r=>{if(r.url().includes("/api/project-engine/")&&r.method()!=="GET")writes++;});
  await page.route("**/api/project-engine/projects/"+f.id+"/state",async route=>{reads++;await gate;await route.continue();});await page.route("**/api/project-engine/projects/"+f.id+"/history?*",async route=>{historyReads++;await gate;await route.continue();});
- await page.getByRole("button",{name:"Open BOM",exact:true}).click();await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toBeVisible();await page.getByLabel("Items to show",{exact:true}).selectOption("all");await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toContainText("Caliper");await page.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]').click();await expect(page.getByRole("heading",{name:"A very long mounting bracket",exact:true})).toBeVisible();await page.getByRole("button",{name:"Project details",exact:true}).click();await expect(page.locator(".project-summary-overview")).toBeVisible();await expect.poll(()=>reads).toBe(3);expect(historyReads).toBe(0);release();await expect(page.locator("[data-notice]")).not.toContainText("Refreshing project");await expect(page.locator(".project-summary-overview")).toBeVisible();expect(writes).toBe(0);expect(await f.state()).toEqual(before);
+ await page.getByRole("button",{name:"Open BOM",exact:true}).click();await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toBeVisible();await page.getByLabel("Parts to show",{exact:true}).selectOption("all");await expect(page.getByRole("table",{name:"Bill of materials",exact:true})).toContainText("Caliper");await page.locator('[data-occurrence-id="'+f.part.occurrenceId+'"]').click();await expect(page.getByRole("heading",{name:"A very long mounting bracket",exact:true})).toBeVisible();await page.getByRole("button",{name:"Project details",exact:true}).click();await expect(page.locator(".project-summary-overview")).toBeVisible();await expect.poll(()=>reads).toBe(3);expect(historyReads).toBe(0);release();await expect(page.locator("[data-notice]")).not.toContainText("Refreshing project");await expect(page.locator(".project-summary-overview")).toBeVisible();expect(writes).toBe(0);expect(await f.state()).toEqual(before);
  });
 
 // These workflows exercise the existing working page, now named Details.

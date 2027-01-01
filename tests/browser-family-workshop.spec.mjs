@@ -18,12 +18,12 @@ const productRecord=()=>({id:crypto.randomUUID(),family_id:"f-resistor",name:"Ex
 test("family and name-only product work without templates, stock or a manufacturer number",async({page},testInfo)=>{
  await page.goto("/workshop.html");await expect(page.locator("#family-list .family-card")).toHaveCount(60);
  await page.getByRole("button",{name:"Add family",exact:true}).click();await page.getByLabel("Family name",{exact:true}).fill("Bench fixture");await save(page,"family");
- await page.getByRole("link",{name:"New item",exact:true}).click();
- const editor=page.getByRole("dialog",{name:"New item",exact:true});
+ await page.getByRole("link",{name:"New part",exact:true}).click();
+ const editor=page.getByRole("dialog",{name:"New part",exact:true});
  await expect(editor.getByLabel("Include in catalog")).toBeChecked();
  await expect(editor.getByLabel("Catalog family")).toHaveValue((await snapshot(page)).families.find(row=>row.name==="Bench fixture").id);
  await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Fixture prototype");
- await editor.getByRole("button",{name:"Create item",exact:true}).click();
+ await editor.getByRole("button",{name:"Create part",exact:true}).click();
  await expect(detail(page).getByRole("button",{name:"Edit product",exact:true})).toBeVisible();
  await expect(detail(page)).not.toContainText(/In stock|Master template|Product Builder/);
  await expect(detail(page).getByRole("link",{name:"Inventory",exact:true})).toHaveAttribute("href","/inventory.html?product="+(await snapshot(page)).products[0].id);

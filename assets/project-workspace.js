@@ -221,8 +221,8 @@ export function initProjectWorkspace(root = document) {
         node(
           "p",
           partsView
-            ? "This item is unavailable. Return to All items to find the current record."
-            : "Choose an item from the feature tree, or find removed work in History.",
+            ? "This part is unavailable. Return to All parts to find the current record."
+            : "Choose a part from the feature tree, or find removed work in History.",
         ),
       );
       return;
@@ -531,9 +531,7 @@ export function initProjectWorkspace(root = document) {
     );
     if (!reference.pin)
       window.BSUI.sectionActions(details.body, {
-        primary: button("Edit part details", () =>
-          views.editItem(context, item, occ),
-        ),
+        primary: button("Edit part", () => views.editItem(context, item, occ)),
         secondary: [
           ...(!partsView && !summary ? [remove] : []),
           ...(!partsView && !item.is_assembly ? [duplicate] : []),
@@ -554,10 +552,10 @@ export function initProjectWorkspace(root = document) {
         "Part identity",
         [
           [
-            "Item type",
+            "Type",
             partsView && item.is_assembly
               ? reference.source?.effectiveAssembly === false
-                ? "Part"
+                ? "Component"
                 : "Assembly"
               : views.itemTypeLabel(item),
             "item-type",
@@ -765,7 +763,7 @@ export function initProjectWorkspace(root = document) {
         (item ? item.part_number + " — " + item.name : "Parts") +
         " — Building Schmidt";
       const main = node("div", "", "project-main project-stack");
-      const allItems = node("a", "All items", "ui-button");
+      const allItems = node("a", "All parts", "ui-button");
       allItems.href = views.directoryHref(url.searchParams);
       pageActions.replaceChildren(allItems);
       content.replaceChildren(main);
@@ -791,7 +789,7 @@ export function initProjectWorkspace(root = document) {
         historyMemos.set(historyKey(), memo);
         if (itemId)
           pageActions.append(
-            button("Back to item", () => navigate(projectId, itemId)),
+            button("Back to part", () => navigate(projectId, itemId)),
           );
         main.append(views.createHistoryView(ctx(), memo));
       } else if (itemId) {

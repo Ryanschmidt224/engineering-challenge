@@ -90,7 +90,7 @@ test("Configurations keep their own numbers and change only the chosen position 
   await expect(
     details.getByRole("heading", { name: "Preview · XY890 · Rev A" }),
   ).toBeVisible();
-  await expect(button(details, "Edit part details")).toBeHidden();
+  await expect(button(details, "Edit part")).toBeHidden();
   await button(table, "Preview Standard " + before.part_number).click();
   await toggle.click();
   await expect(toggle).toBeChecked();
@@ -140,7 +140,7 @@ test("Modification shows its read-only source, retains stock details, and does n
   await original.click();
   await expect(details.getByText("H-10", { exact: true })).toBeVisible();
   await expect(details).toContainText("3 required here");
-  await expect(button(details, "Edit part details")).toBeHidden();
+  await expect(button(details, "Edit part")).toBeHidden();
   await button(details, "Modified part").click();
   await expect(
     details.getByText("Bore 20 mm", { exact: true }).last(),
