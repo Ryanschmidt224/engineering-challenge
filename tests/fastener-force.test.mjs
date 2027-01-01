@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clampForce, dowelFit } from "../assets/fastener-force.js";
+import { clampForce, dowelFit, hexKey, handTorque } from "../assets/fastener-force.js";
 
 test("10-32 clamp force and nut factor sensitivity", () => {
   assert.equal(Math.round(clampForce(50, .19, .2)), 1316);
@@ -21,4 +21,16 @@ test("Dowel pressure, friction, yield and empirical galling comparison", () => {
   assert.ok(Math.abs(fit({ gall: 10 }).gallFit - .000183908) < 1e-9);
   assert.equal(fit({ gall: 50 }).gallFit, null);
   assert.throws(() => fit({ od: .25 }));
+});
+
+test("Socket head drive, grip and perpendicular hand force", () => {
+  assert.deepEqual(hexKey(.19), { tip: "5/32", length: 2.5, grip: 2 });
+  assert.equal(hexKey(.25).tip, "3/16");
+  assert.equal(hexKey(.5).grip, 3.4);
+  assert.deepEqual([5, 12.5, 25].map(f => handTorque(2, f)), [10, 25, 50]);
+  assert.equal(handTorque(1, 12.5), 12.5);
+  for (const n of [0, -1, NaN, Infinity]) {
+    assert.equal(handTorque(n, 5), null);
+    assert.equal(handTorque(2, n), null);
+  }
 });
