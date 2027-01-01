@@ -60,7 +60,7 @@ test("Parts requests only the directory summary while its library is pending", a
     () => expect(page.locator("#items-search")).toBeDisabled(),
   );
   await expect(page.locator("#items-search")).toBeEnabled();
-  await expect(page.locator("#items-count")).toContainText("items");
+  await expect(page.locator("#items-count")).toHaveText("0 parts");
   expect(received).toHaveLength(1);
 });
 
