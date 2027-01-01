@@ -38,12 +38,23 @@ const compact = {
 export function itemSizing(table, prefs, save) {
   return catalogSizing(table, prefs, save, {
     widths,
-    compact,
+    compact: {
+      ...compact,
+      get revision() {
+        return table.dataset.development ? 112 : compact.revision;
+      },
+      get where() {
+        return table.dataset.development ? 164 : compact.where;
+      },
+    },
     numberKey: "number",
     minWidth(key, i, keys) {
       // Keep the type icon beside Component and the draft badge on one line.
-      if (key === "type") return 128;
-      if (key === "revision" && table.dataset.development) return 112;
+      if (table.dataset.development) {
+        if (key === "type") return 128;
+        if (key === "revision") return 112;
+        if (key === "where") return 164;
+      }
       return key === "where" ||
         (!keys.includes("where") && i === keys.length - 1)
         ? 115

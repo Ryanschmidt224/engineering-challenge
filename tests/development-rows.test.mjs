@@ -24,7 +24,14 @@ const space = {
   id: "fixture",
   name: "Guide",
   items: [root, child, ref],
-  releases: [{ parts: [{ version: "v2", partId: "jaw" }] }],
+  releases: [
+    {
+      parts: [
+        { version: "v2", partId: "jaw" },
+        { version: "v3", partId: "pin" },
+      ],
+    },
+  ],
 };
 
 test("Only pending definitions join All parts and none receive stock or production IDs", () => {
@@ -59,6 +66,10 @@ test("A reference and a released component keep inventory separate from per-buil
   assert.equal(rows[2].qty, 18);
   assert.equal(rows[2].item.uses[0].quantity, 6);
   assert.equal(rows[2].number, "PN123");
+  assert.equal(
+    rows[2].item.uses[0].development,
+    "/items.html?view=development&design=fixture",
+  );
 });
 test("Historical designs show the release state recorded at close", () => {
   const past = { dev: 1, items: [root, child], released: [] };

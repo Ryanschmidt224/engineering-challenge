@@ -105,7 +105,6 @@ export async function development(host, newItem, parts, show) {
           await change({
             ...body,
             qty,
-
             action: component ? "add" : "create",
             space: component ? w.id : "",
           });
@@ -263,6 +262,7 @@ export async function development(host, newItem, parts, show) {
               [],
               request,
             );
+            records.set(result.partId, result);
             parts.push({ version: p.version, partId: result.partId });
           }
           await change({ action: "releaseParts", parts });
@@ -282,6 +282,7 @@ export async function development(host, newItem, parts, show) {
               async () => {
                 await fresh();
                 const parts = await publishDesign(w, await library(), request);
+                for (const part of parts) records.set(part.partId, part);
                 await change({
                   action: "published",
                   parts: parts.map((p) => p.partId),
@@ -363,6 +364,7 @@ export async function development(host, newItem, parts, show) {
     async function link() {
       try {
         const parts = await library();
+        for (const part of parts) records.set(part.partId, part);
         form(
           "Use released part",
           [

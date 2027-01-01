@@ -120,7 +120,7 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
   const boxes = page.locator("#items-list").getByRole("checkbox");
   await expect(boxes).toHaveCount(100);
   await all(page).check();
-  await button(page, "Show more items").click();
+  await button(page, "Show more parts").click();
   await expect(boxes).toHaveCount(101);
   await expect(boxes.last()).toBeChecked();
   await boxes.last().scrollIntoViewIfNeeded();

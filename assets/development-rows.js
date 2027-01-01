@@ -9,7 +9,7 @@ export function designRows(space, past, library, controls) {
   );
   const released = new Set(past ? past.released : receipts.keys());
   return active.items.flatMap((p) => {
-    const published = released.has(p.version);
+    const published = !p.ref && released.has(p.version);
     if (!library && (p.ref || published)) return [];
     const record = library?.get(
       p.ref || (published && receipts.get(p.version)?.partId),
@@ -23,6 +23,8 @@ export function designRows(space, past, library, controls) {
       draft: p.id,
     });
     if (past) url.set("dev", past.dev);
+    const design = new URLSearchParams(url);
+    design.delete("draft");
     const parent = !space.collection && !p.root;
     const number = details.part_number;
     const development = {
@@ -30,8 +32,16 @@ export function designRows(space, past, library, controls) {
       id: p.id,
       space: space.name,
       design: space.id,
-      qty: p.qty,
-      revision: draft ? "X" + (p.devRevision || 1) : published ? "A" : null,
+      qty: parent ? p.qty : null,
+      material: p.material,
+      notes: p.notes,
+      revision: draft
+        ? "X" + (p.devRevision || 1)
+        : published
+          ? "A"
+          : record
+            ? null
+            : "—",
       href: "/items.html?" + url,
       ...controls?.(p, published),
     };
@@ -60,7 +70,7 @@ export function designRows(space, past, library, controls) {
                 projectName: space.name,
                 quantity: p.qty,
                 unit: "pcs",
-                development: true,
+                development: "/items.html?" + design,
               },
             ]
           : [],

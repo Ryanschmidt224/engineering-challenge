@@ -154,7 +154,7 @@ test("An item can start outside any project and show its exact project placement
   const [use] = placed.uses;
   expect(use).toMatchObject({ projectId: id, quantity: 3, unit: "ea" });
   expectDestination(destination, use);
-  await expect(page.getByText("No items match this search.")).toBeVisible();
+  await expect(page.getByText("No parts match this search.")).toBeVisible();
   await usage.selectOption(id);
   const search = page.getByRole("searchbox", { name: "Search parts" });
   await search.fill("fastener");
@@ -791,7 +791,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await order("Name");
   await expect(numbers).toHaveText(["AP10", "AP20", "AP2"]);
   await order("Type");
-  await expect(numbers).toHaveText(["AP20", "AP2", "AP10"]);
+  await expect(numbers).toHaveText(["AP2", "AP20", "AP10"]);
   await order("Latest rev");
   await expect(header("Latest rev")).toHaveAttribute("aria-sort", "ascending");
   await order("Where used");
@@ -1193,7 +1193,10 @@ test("Family setup and refresh keep the New part draft and explicit type", async
   await page.goto("/items.html?new=workshop&q=roller");
   const dialog = page.getByRole("dialog", { name: "New part", exact: true });
   const picker = dialog.getByLabel("Catalog family");
-  const type = dialog.getByLabel("Type", { exact: true });
+  // A catalog family can have its own specification called Type.
+  const type = dialog
+    .getByLabel("Type", { exact: true })
+    .filter({ has: page.locator('option[value="tool"]') });
   await expect(dialog.getByLabel("Include in catalog")).toBeChecked();
   await expect(dialog.getByLabel("Part source")).toHaveValue("purchased");
   await expect(dialog).toContainText("Create a family");

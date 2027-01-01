@@ -223,10 +223,10 @@ function render(pageSize = 100) {
     selected: design ? null : selected,
     projectName,
   };
-  const visible = directoryRows(
-    design ? design.items : views.visible(items, selected, filters),
-    filters,
-  );
+  const source = design
+    ? design.items
+    : views.visible(items, selected, filters);
+  const visible = directoryRows(source, filters);
   if (design) {
     design.render(visible, {
       view,
@@ -305,7 +305,7 @@ function render(pageSize = 100) {
   empty.textContent = selected
     ? "This part is no longer available."
     : views.emptyListMessage ||
-      (items.length
+      (items.length || source.length
         ? "No parts match this search."
         : "No parts yet. Create a part here to get started.");
 }

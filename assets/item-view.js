@@ -83,6 +83,9 @@ export function partPreview(row, ctx) {
   field("Latest rev", row.revisionLabel);
   if (item.development) {
     field("Development", item.development.space);
+    field("Qty per assembly", item.development.qty);
+    field("Material", item.development.material);
+    field("Instructions", item.development.notes);
     if (item.development.open)
       link.onclick = open.onclick = (e) => {
         e.preventDefault();

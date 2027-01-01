@@ -84,12 +84,13 @@ export function designTable({
   const focus = url.searchParams.get("draft");
   if (focus) {
     url.searchParams.delete("draft");
-    history.replaceState(history.state, "", url);
     const part = items.find((x) => x.development.id === focus);
+    if (part && !part.development.open)
+      url.searchParams.set("q", part.part_number);
+    history.replaceState(history.state, "", url);
     if (part?.development.open) part.development.open();
     else if (!part)
       notice.textContent = "This part is no longer in the design.";
-    else find("items-search").value = part.part_number;
   }
   return {
     items,

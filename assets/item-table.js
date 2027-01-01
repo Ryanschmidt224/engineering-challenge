@@ -32,11 +32,11 @@ function locations(row, ctx) {
   panel.append(summary);
   for (const use of row.item.uses) {
     const entry = el("div", "", "item-location");
-    const target = use.development
-      ? row.item.development.href
-      : use.parentPartId
+    const target =
+      use.development ||
+      (use.parentPartId
         ? partHref({ partId: use.parentPartId }, { directory: location.search })
-        : placementHref(use);
+        : placementHref(use));
     entry.append(link(ctx.projectName(use), target));
     const qty = use.effectiveQuantity ?? use.quantity;
     const info = use.development
