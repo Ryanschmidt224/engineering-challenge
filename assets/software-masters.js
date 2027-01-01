@@ -11,15 +11,15 @@ const action = "ui-button ui-button--small";
 
 // Names are not unique in Parts. Never pick the first hit, revive an archive
 // or attach a master to a similarly named physical part or project copy.
-function findPart(rows, name) {
-  const matches = rows.filter(
-    (row) => row.name?.toLowerCase() === name.toLowerCase(),
+function findPart(rows, names) {
+  const matches = rows.filter((row) =>
+    names.some((name) => row.name?.toLowerCase() === name.toLowerCase()),
   );
   if (!matches.length) return null;
   const [row] = matches;
   if (
     matches.length !== 1 ||
-    row.name !== name ||
+    !names.includes(row.name) ||
     row.kind !== "code" ||
     !row.standalone ||
     row.archived ||
@@ -31,7 +31,7 @@ function findPart(rows, name) {
 }
 
 function inspect(state, identity, spec) {
-  const row = findPart(state.libraryItems, spec.name);
+  const row = findPart(state.libraryItems, spec.names);
   if (
     !row ||
     row.itemId !== identity.itemId ||
@@ -40,7 +40,7 @@ function inspect(state, identity, spec) {
   )
     throw Error("Software record changed. Reload this page.");
   const item = state.items.find((entry) => entry.id === row.itemId);
-  if (item?.name !== spec.name || item.kind !== "code")
+  if (item?.name !== row.name || item.kind !== "code")
     throw Error("Software record changed. Reload this page.");
   const details = detailsFor(item);
   const sources = details.fields.code?.sources || [];
@@ -48,8 +48,8 @@ function inspect(state, identity, spec) {
   for (const [index, source] of sources.entries()) {
     if (source.role !== "Source" || !source.fileId) continue;
     const file = state.files.find((entry) => entry.id === source.fileId);
-    const match = /^([a-zA-Z]+)_(\d+(?:\.\d+)+)_Source\.zip$/.exec(file?.name);
-    if (match?.[1] === spec.name)
+    const match = /^([a-zA-Z ]+)_(\d+(?:\.\d+)+)_Source\.zip$/.exec(file?.name);
+    if (match && spec.names.includes(match[1]))
       matches.push({ index, file, version: match[2] });
   }
   const [master] = matches;
@@ -87,6 +87,14 @@ async function verifiedZip(file, spec) {
 
 async function saveMaster(spec, before, file) {
   const zip = await verifiedZip(file, spec);
+  // The creation API checks duplicate names but doesn't know past names.
+  // Recheck them after the file picker, allowing a lost creation reply to replay.
+  if (!before && spec.names.length > 1) {
+    const directory = await requestResult(library, { cache: "no-store" });
+    const match = findPart(directory.items, spec.names);
+    if (match && match.name !== spec.names[0])
+      throw Error("Software record changed. Reload this page.");
+  }
   const identity =
     before?.row ||
     (await requestResult(library, {
@@ -98,7 +106,7 @@ async function saveMaster(spec, before, file) {
         expectedRevision: null,
         assignNumber: true,
         details: {
-          name: spec.name,
+          name: spec.names[0],
           kind: "code",
           fields: { code: { target: "Windows x64" } },
         },
@@ -209,14 +217,24 @@ export async function initSoftwareMasters() {
       async (container) => {
         const { masterFor: name, version, sha256 } = container.dataset;
         const spec = {
-          name,
+          // The packaged app has changed names. Keep the original part ID and
+          // replace its source in place, even if the part was renamed separately.
+          names:
+            name === "SimpleSnip"
+              ? [
+                  "Simple Snip",
+                  "SimpleSnip",
+                  "SnippingSchmidt",
+                  "SchmidtSnippinGoodTime",
+                ]
+              : [name],
           version,
           sha256,
           creationId: crypto.randomUUID(),
           filename: name + "_" + version + "_Source.zip",
         };
         try {
-          const row = findPart((await directory).items, name);
+          const row = findPart((await directory).items, spec.names);
           if (row && !projects.has(row.projectId))
             projects.set(
               row.projectId,

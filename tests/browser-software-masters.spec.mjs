@@ -8,40 +8,51 @@ const archive = Buffer.from(
   "UEsDBBQAAAAAAG5nlF0xqnThDQAAAA0AAAAGAAAAbWFpbi5jdm9pZCBtYWluKCl7fVBLAQIUAxQAAAAAAG5nlF0xqnThDQAAAA0AAAAGAAAAAAAAAAAAAACAAQAAAABtYWluLmNQSwUGAAAAAAEAAQA0AAAAMQAAAAAA",
   "base64",
 );
-const binary = (version) => ({
-  name: app + "_" + version + "_Source.zip",
+const binary = (version, name = app) => ({
+  name: name + "_" + version + "_Source.zip",
   mimeType: "application/zip",
   buffer: archive,
 });
 
-async function setup({ page, request, context, baseURL }) {
+async function setup({ page, request, context, baseURL }, product = app) {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1&simple=1")
   ).json();
-  const [name, value] = cookie.split("=");
+  const [cookieName, value] = cookie.split("=");
   await context.addCookies([
-    { name, value, url: baseURL, httpOnly: true, sameSite: "Strict" },
+    {
+      name: cookieName,
+      value,
+      url: baseURL,
+      httpOnly: true,
+      sameSite: "Strict",
+    },
   ]);
   let version = "1.00";
+  let name = product;
   // Use a tiny deterministic archive instead of distributing a private master
   // in the repository. All auth, upload, storage and download APIs are real.
   const digest = createHash("sha256").update(archive).digest("hex");
   await page.route("**/software.html", async (route) => {
     const response = await route.fetch();
     const body = (await response.text()).replace(
-      /<div [^>]*data-master-for="LabelingSchmidt"[^>]*>/,
+      new RegExp('<div [^>]*data-master-for="' + product + '"[^>]*>'),
       (tag) =>
         tag
+          .replace(
+            'data-master-for="' + product + '"',
+            'data-master-for="' + name + '"',
+          )
           .replace(/data-version="[^"]+"/, 'data-version="' + version + '"')
           .replace(/data-sha256="[^"]+"/, 'data-sha256="' + digest + '"'),
     );
     await route.fulfill({ response, body });
   });
   const api = context.request;
-  const box = page.locator('[data-master-for="LabelingSchmidt"]');
+  const box = page.locator('[data-master-for][data-sha256="' + digest + '"]');
   const save = box.getByRole("button", { name: "Save private master" });
   const download = box.getByRole("link", { name: "Download master" });
-  async function pick(file = binary(version)) {
+  async function pick(file = binary(version, name)) {
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       save.click(),
@@ -68,8 +79,9 @@ async function setup({ page, request, context, baseURL }) {
     save,
     pick,
     create,
-    open: async (v = version) => {
+    open: async (v = version, releaseName = product) => {
       version = v;
+      name = releaseName;
       await page.goto("/software.html");
     },
     items: async () => (await (await api.get(library)).json()).items,
@@ -200,6 +212,74 @@ test("A new master replaces only the previous source and leaves issued revisions
   await expect(f.save).toHaveCount(0);
 });
 
+test("Simple Snip keeps the existing software part and replaces its earlier master across renames", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ page, request, context, baseURL }, "SimpleSnip");
+  await f.open("1.50", "SnippingSchmidt");
+  await f.pick();
+  await expect(f.download).toBeVisible();
+  const [original] = await f.items();
+  expect(original.name).toBe("SnippingSchmidt");
+  const previous = await f.download.getAttribute("href");
+  await f.open("1.56");
+  await f.pick();
+  await expect(f.download).toHaveAttribute(
+    "download",
+    "SimpleSnip_1.56_Source.zip",
+  );
+  await page.reload();
+  await expect(f.download).toBeVisible();
+  expect((await f.api.get(previous)).ok()).toBe(true);
+  const rows = await f.items();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    partId: original.partId,
+    name: original.name,
+    revision_level: original.revision_level,
+  });
+  const response = await f.api.get(
+    "/api/project-engine/projects/" + original.projectId + "/state",
+  );
+  const state = await response.json();
+  expect(state.items[0].fields.code.sources).toEqual([
+    {
+      name: "SimpleSnip_1.56_Source.zip",
+      role: "Source",
+      fileId: expect.any(String),
+    },
+  ]);
+
+  await f.create({ name: "SchmidtSnippinGoodTime", kind: "code" });
+  await f.open();
+  await expect(f.box).toContainText("Check the matching item");
+  await expect(f.download).toHaveCount(0);
+  await expect(f.save).toHaveCount(0);
+});
+
+test("A first Simple Snip master uses the display name and a versioned SimpleSnip file", async ({
+  page,
+  request,
+  context,
+  baseURL,
+}) => {
+  const f = await setup({ page, request, context, baseURL }, "SimpleSnip");
+  await f.open("1.56");
+  await f.pick();
+  await expect(f.download).toHaveAttribute(
+    "download",
+    "SimpleSnip_1.56_Source.zip",
+  );
+  expect((await f.items()).map((row) => row.name)).toEqual(["Simple Snip"]);
+  await f.create({ name: "SimpleSnip", kind: "part" }, true);
+  await f.open();
+  await expect(f.box).toContainText("Check the matching item");
+  await expect(f.save).toHaveCount(0);
+});
+
 test("Conflicting record names never attach a master to an unrelated item", async ({
   page,
   request,
@@ -216,7 +296,7 @@ test("Conflicting record names never attach a master to an unrelated item", asyn
   await expect(f.box).toContainText("Check the matching item");
   await expect(f.save).toHaveCount(0);
   await expect(
-    page.locator('[data-master-for="SnippingSchmidt"] button'),
+    page.locator('[data-master-for="SimpleSnip"] button'),
   ).toBeVisible();
   expect(await f.items()).toHaveLength(2);
 });

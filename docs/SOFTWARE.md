@@ -8,11 +8,27 @@ The owner signs in, opens **Knowledge → Software** and chooses **Save private 
 
 A new software file defaults to **Upload file** in Building Schmidt. Dropbox and internal shortcuts are still available. The program version and the part's revision letter serve different purposes. Uploading source does not approve or release an engineering draft.
 
-## Publish an update
+## Release Simple Snip
+
+Every new Simple Snip version updates **Knowledge → Software** in the same release. Keep the private master outside Git. The public downloads use Microsoft .NET Desktop Runtime 10 (x64). The full Windows packages include the runtime.
+
+In the private source folder, set the version once in `src/SimpleSnip/SimpleSnip.csproj`. Run `python3 release.py /path/to/engineering-challenge /private/new-release "What changed"` with a new output folder. The command runs the Page Scroll tests, checks the Windows installer against the portable app and prepares the website release automatically. An ordinary debug build leaves the website untouched.
+
+If the release was built elsewhere, use its original private source ZIP. It contains the two verified website packages, a change note and the source. Run this once from a clean site checkout with Python 3 and Node.js installed, substituting the version being published.
+
+```sh
+npm run release:software -- /private/SimpleSnip_1.56_Source.zip
+```
+
+The importer reads the package as data. It checks the version and copies only the named MSI and portable ZIP to `assets/software/`. It replaces the previous public pair and appends their checksums, the master fingerprint and notes to `software/releases.json`. The ledger key and article anchor still use SnippingSchmidt so earlier records and links continue to work. A matching private part under an earlier name keeps its identity. Resolve duplicate names in Parts before saving a master.
+
+Run the site checks below, review the release PR, then verify both live downloads against the log after deployment. Never publish a source ZIP or change a part's engineering revision to reflect an app version.
+
+## Release LabelingSchmidt
 
 1. Start from the private master in Building Schmidt. Increase the program version, for example from 1.00 to 1.01. Update the window title, Windows file and installer versions, and the editor title where applicable. Keep the upgrade family stable. Verify upgrade and removal on Windows.
 2. Keep the source ZIP outside the public repository. Name it with the application name and the new version followed by `_Source.zip`. Exclude private label templates and printer settings from public downloads.
-3. Replace the corresponding installer in `assets/software/` with the new `App_1.01_x64.msi`. Replace the portable ZIP for SnippingSchmidt too. For LabelingSchmidt, use the exact same generic `software/LabelingSchmidt.html` for the browser, offline and MSI builds.
+3. Replace the corresponding installer in `assets/software/` with the new `LabelingSchmidt_1.01_x64.msi`. Use the exact same generic `software/LabelingSchmidt.html` for the browser, offline and MSI builds.
 4. Record the release from the repository root. Adapt the version, path and release note to the build.
 
 ```sh
