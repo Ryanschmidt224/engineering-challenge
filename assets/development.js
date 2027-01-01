@@ -1,3 +1,5 @@
+import { mountPageTabs } from "./parts-page-tabs.js";
+import { designPicker, designTable } from "./development-directory.js";
 import { node, field, requestWorkshop } from "./workshop-ui.js";
 import {
   action,
@@ -26,8 +28,18 @@ const request = (path, body) =>
   requestWorkshop("/api/project-engine" + path, body ? "POST" : "GET", body);
 const library = async () =>
   (await request("/library")).items.filter((p) => !p.archived);
-export async function development(host, newItem, updateCount) {
+export async function development(host, newItem, parts, show) {
   host.textContent = "Loading development…";
+  const picker = node("div", "", "dw-switch");
+  const updateCount = mountPageTabs(
+    document.getElementById("parts-rail"),
+    "development",
+    document.querySelector(".items-heading"),
+    picker,
+  );
+  const records = new Map(
+    parts.filter((p) => p.partId).map((p) => [p.partId, p]),
+  );
   let data;
   try {
     data = await read();
@@ -44,6 +56,24 @@ export async function development(host, newItem, updateCount) {
     const editable = data.edit && !past;
     const url = new URL(location.href);
     if (w) {
+      if (
+        url.searchParams.get("design") !== w.id ||
+        Number(url.searchParams.get("dev")) !== (past?.dev || 0)
+      ) {
+        for (const key of [
+          "q",
+          "usage",
+          "owner",
+          "mfg",
+          "scope",
+          "stock",
+          "type",
+          "rev",
+          "collection",
+          "draft",
+        ])
+          url.searchParams.delete(key);
+      }
       url.searchParams.set("design", w.id);
       if (past) url.searchParams.set("dev", past.dev);
       else url.searchParams.delete("dev");
@@ -51,8 +81,10 @@ export async function development(host, newItem, updateCount) {
       else url.searchParams.set("section", tab);
       history.replaceState(history.state, "", url);
     }
-    const bar = line(node("h1", "Development"));
-    host.replaceChildren(bar);
+    const createActions = [];
+    host.replaceChildren();
+    picker.replaceChildren();
+    show(null);
     const change = async (cmd) => {
       const saved = await save(data, w, cmd);
       draw(
@@ -62,7 +94,8 @@ export async function development(host, newItem, updateCount) {
           : w.id,
       );
     };
-    const notice = node("div");
+    const notice = document.getElementById("parts-warning");
+    notice.replaceChildren();
     notice.setAttribute("role", "alert");
     async function create(component = false) {
       try {
@@ -123,31 +156,24 @@ export async function development(host, newItem, updateCount) {
         notice.textContent = e.message;
       }
     }
-    host.append(notice);
     if (data.edit) {
-      const start = action("+ New development", () =>
+      const start = action("New development", () =>
         reserveDialog(data, null, change),
       );
-      start.classList.add("ui-button--primary");
-      bar.append(
-        action("+ New part", () => create()),
+      createActions.push(
+        action("New standalone part", () => create()),
         start,
       );
     }
     if (!w) {
-      host.append(
-        node(
-          "p",
-          "No designs yet. Reserve a group of part numbers or start with a single part.",
-        ),
-      );
+      show(designTable({ createActions, notice }));
       return;
     }
     const group = header(w, data, past, draw);
-    host.append(group);
+    const tools = node("div", "", "dw-commands");
 
     if (editable)
-      bar.append(
+      tools.append(
         action("Duplicate", () =>
           form(
             "Copy design",
@@ -199,7 +225,20 @@ export async function development(host, newItem, updateCount) {
         );
       tabs.append(b);
     }
-    host.append(tabs);
+    designPicker(
+      picker,
+      w.name + " · Dev " + (past?.dev || w.dev || 1),
+      group,
+      tools,
+      tabs,
+    );
+    if (tab !== "Design")
+      host.append(
+        line(
+          action("Design", () => draw(data, w.id, revision)),
+          node("h2", tab),
+        ),
+      );
     const isPublished = (p) =>
       past
         ? past.released.includes(p.version)
@@ -212,24 +251,24 @@ export async function development(host, newItem, updateCount) {
       if (current.revision !== data.revision || current.owner !== data.owner)
         throw Error("The design changed. Reload first.");
     }
-    if (!past && data.release && eligible.length)
-      group.append(
-        action("Release selected…", () =>
-          releaseDialog(eligible, async (selected) => {
-            await fresh();
-            const parts = [];
-            for (const p of selected) {
-              const [result] = await publishDesign(
-                { items: [p], releases: [] },
-                [],
-                request,
-              );
-              parts.push({ version: p.version, partId: result.partId });
-            }
-            await change({ action: "releaseParts", parts });
-          }),
-        ),
-      );
+    let bulkRelease;
+    if (!past && data.release && eligible.length) {
+      bulkRelease = () =>
+        releaseDialog(eligible, async (selected) => {
+          await fresh();
+          const parts = [];
+          for (const p of selected) {
+            const [result] = await publishDesign(
+              { items: [p], releases: [] },
+              [],
+              request,
+            );
+            parts.push({ version: p.version, partId: result.partId });
+          }
+          await change({ action: "releaseParts", parts });
+        });
+      group.append(action("Release selected…", bulkRelease));
+    }
     if (!past && !w.collection) {
       if (isPublished(w.items[0]))
         group.append(node("strong", "✓ Current design released"));
@@ -300,7 +339,6 @@ export async function development(host, newItem, updateCount) {
           .catch((e) => (notice.textContent = e.message));
       return;
     }
-    const list = node("section", "", "dev-list");
     const qty = (p) => ["qty", "Quantity", p?.qty || 1, "number"];
     function edit(p, published) {
       form(
@@ -355,18 +393,13 @@ export async function development(host, newItem, updateCount) {
       }
     }
 
-    const tools = line(
-      node(
-        "h2",
-        (w.collection ? "Parts" : "Design") + " · " + active.items.length,
-      ),
-    );
-    if (editable)
-      tools.append(
+    if (editable) {
+      createActions.unshift(
+        action("New component", () => create(true)),
         action("Reserve more parts", () => reserveDialog(data, w, change)),
-        action("+ New component", () => create(true)),
         action("Use released part", link),
       );
+    }
     const renameable = w.items.filter(
       (p) => !p.root && !p.ref && p.details && !isPublished(p),
     );
@@ -376,103 +409,62 @@ export async function development(host, newItem, updateCount) {
       tools.append(
         action("SolidWorks preview", () => cadPreview(active.items)),
       );
-    if (!past) {
-      const open = w.jobs.filter((j) => j.status !== "Completed");
-      if (open.length)
-        host.append(
-          line(
-            node("strong", "Open prototypes · " + open.length),
-            action("View orders", () =>
-              draw(data, w.id, null, "Prototype orders"),
-            ),
-            node(
-              "span",
-              open[0].id +
-                " · " +
-                open[0].item.name +
-                " · " +
-                (open[0].disposition || open[0].status),
+    function controlsFor(p, published) {
+      const controls = [];
+      if (!editable) return controls;
+      controls.push(
+        action(p.reserved ? "Add name" : "Edit", () => edit(p, published)),
+      );
+      if (
+        !p.ref &&
+        !p.reserved &&
+        (!p.root || !w.items.some((x) => x.reserved))
+      )
+        controls.push(
+          action("+ Prototype order", () =>
+            form(
+              "Prototype · " + p.name,
+              [
+                [
+                  "operation",
+                  "Operation",
+                  p.root && w.items.length > 1 ? "Assemble" : "Manufacture",
+                ],
+                qty(),
+                ["person", "Assigned to", data.person, operators(data)],
+                ["notes", "Order notes", "", "textarea", true],
+              ],
+              "Create order",
+              (cmd) => change({ ...cmd, action: "prototype", item: p.id }),
+              "This order keeps a snapshot of the current design.",
             ),
           ),
         );
-    }
-    host.append(tools, list);
-    if (!active.items.length)
-      list.append(line(node("p", "No parts in this revision.")));
-    for (const p of active.items) {
-      const row = node("div", "", "dev-row dw-part");
-      const published = isPublished(p);
-      row.append(
-        node("strong", draftLabel(p, published)),
-        node("b", p.name || "Reserved"),
-        node(
-          "span",
-          p.root
-            ? active.items.length > 1
-              ? "Assembly"
-              : "Part"
-            : "Qty " + p.qty,
-        ),
-        node("span", p.material || ""),
-        node(
-          "span",
-          p.pending
-            ? "Revise on change"
-            : p.ref || published
-              ? "Released"
-              : p.reserved
-                ? "Unnamed"
-                : "Draft",
-          "muted",
-        ),
-      );
-      if (p.copiedFrom) row.title = "Copied from " + p.copiedFrom;
-      if (editable) {
-        const controls = node("div", "", "dw-controls");
-        row.append(controls);
-        controls.append(
-          action(p.reserved ? "Add name" : "Edit", () => edit(p, published)),
+      if (!p.root)
+        controls.push(
+          action("Remove", () =>
+            form(
+              "Remove " + p.name + "?",
+              [],
+              "Remove",
+              () => change({ action: "remove", item: p.id }),
+              "Existing orders and released parts are unchanged.",
+            ),
+          ),
         );
-        if (
-          !p.ref &&
-          !p.reserved &&
-          (!p.root || !w.items.some((x) => x.reserved))
-        )
-          controls.append(
-            action("+ Prototype order", () =>
-              form(
-                "Prototype · " + p.name,
-                [
-                  [
-                    "operation",
-                    "Operation",
-                    p.root && w.items.length > 1 ? "Assemble" : "Manufacture",
-                  ],
-                  qty(),
-                  ["person", "Assigned to", data.person, operators(data)],
-                  ["notes", "Order notes", "", "textarea", true],
-                ],
-                "Create order",
-                (cmd) => change({ ...cmd, action: "prototype", item: p.id }),
-                "This order keeps a snapshot of the current design.",
-              ),
-            ),
-          );
-        if (!p.root)
-          controls.append(
-            action("Remove", () =>
-              form(
-                "Remove " + p.name + "?",
-                [],
-                "Remove",
-                () => change({ action: "remove", item: p.id }),
-                "Existing orders and released parts are unchanged.",
-              ),
-            ),
-          );
-      }
-      list.append(row);
+      return controls;
     }
+    show(
+      designTable({
+        space: w,
+        past,
+        library: records,
+        controls: controlsFor,
+        createActions,
+        bulkRelease,
+        notice,
+      }),
+    );
   }
   const params = new URL(location.href).searchParams;
   draw(

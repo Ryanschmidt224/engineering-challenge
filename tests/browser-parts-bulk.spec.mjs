@@ -115,7 +115,7 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
     .map((item) => item.partId)
     .sort();
   await page.goto("/items.html");
-  await page.getByRole("searchbox", { name: "Search items" }).fill("gear");
+  await page.getByRole("searchbox", { name: "Search parts" }).fill("gear");
   await button(page, "Bulk Select").click();
   const boxes = page.locator("#items-list").getByRole("checkbox");
   await expect(boxes).toHaveCount(100);
@@ -170,7 +170,7 @@ test("Narrowing filters removes hidden selections and a stale owner blocks the w
   await page.goto("/items.html");
   await button(page, "Bulk Select").click();
   await all(page).check();
-  const search = page.getByRole("searchbox", { name: "Search items" });
+  const search = page.getByRole("searchbox", { name: "Search parts" });
   await search.fill("plate");
   await search.clear();
   await expect(page.locator("#items-list input:checked")).toHaveCount(2);

@@ -16,14 +16,14 @@ test.beforeEach(async ({ request, context, baseURL }) => {
   ]);
 });
 
-test("Workshop and old product bookmarks open the same New item form with the correct family", async ({
+test("Workshop and old product bookmarks open the same New part form with the correct family", async ({
   page,
 }) => {
   await page.goto("/workshop.html");
-  const newItem = link(page, "New item");
+  const newItem = link(page, "New part");
   await expect(newItem).toHaveAttribute("href", "/items.html?new=workshop");
   await newItem.click();
-  const editor = page.getByRole("dialog", { name: "New item", exact: true });
+  const editor = page.getByRole("dialog", { name: "New part", exact: true });
   const picker = editor.getByLabel("Catalog family", { exact: true });
   await expect(editor.getByLabel("Include in catalog")).toBeChecked();
   await expect(picker).toBeEnabled();
@@ -44,14 +44,14 @@ test("A Workshop item retains the full product editor and its saved details when
   page,
 }) => {
   await page.goto("/workshop.html?family=f-resistor");
-  const newItem = link(page, "New item");
+  const newItem = link(page, "New part");
   await expect(newItem).toHaveAttribute(
     "href",
     "/items.html?new=workshop&family=f-resistor",
   );
   await expect(button(page, "Add product")).toHaveCount(0);
   await newItem.click();
-  const editor = page.getByRole("dialog", { name: "New item", exact: true });
+  const editor = page.getByRole("dialog", { name: "New part", exact: true });
   await expect(
     editor.getByLabel("Catalog family", { exact: true }),
   ).toHaveValue("f-resistor");
@@ -61,7 +61,7 @@ test("A Workshop item retains the full product editor and its saved details when
   await editor
     .getByLabel("Manufacturer part number", { exact: true })
     .fill("R100");
-  await button(editor, "Create item").click();
+  await button(editor, "Create part").click();
   const main = detail(page);
   await expect(button(main, "Edit product")).toBeVisible();
   const productUrl = page.url();
@@ -144,7 +144,7 @@ test("New family opens directly on a phone, protects unsaved edits and updates t
   const main = detail(page);
   const name = main.getByLabel("Family name", { exact: true });
   await name.fill("Workshop jigs");
-  const newItem = link(page, "New item");
+  const newItem = link(page, "New part");
   await expect(newItem).toHaveAttribute("href", "/items.html?new=workshop");
   await newItem.click();
   const prompt = page.getByRole("dialog", { name: "Discard unsaved changes?" });

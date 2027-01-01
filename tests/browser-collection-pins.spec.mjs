@@ -77,7 +77,7 @@ test("My collections stay in the chosen order while the full list can be searche
     "All parts",
     "My parts",
     "Assemblies",
-    "Individual parts",
+    "Components",
     "Common parts",
   ])
     await expect(button(rail, label)).toBeVisible();
@@ -92,7 +92,7 @@ test("My collections stay in the chosen order while the full list can be searche
   const row = await button(rail, "All parts").boundingBox();
   expect(row.y).toBeGreaterThanOrEqual(first.y + first.height - 1);
   expect(row.y + row.height).toBeLessThanOrEqual(
-    (await page.getByRole("region", { name: "Item directory" }).boundingBox())
+    (await page.getByRole("region", { name: "Part directory" }).boundingBox())
       .y,
   );
   await expect(rail.getByRole("link", { name: "My settings" })).toHaveAttribute(
@@ -322,7 +322,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   await page.reload();
   await expect(labels).toHaveText(["Assembly, Service", "Service"]);
   await expect(filter).toHaveValue("b");
-  await expect(page.locator("#items-count")).toHaveText("2 items");
+  await expect(page.locator("#items-count")).toHaveText("2 parts");
   const editor = page.locator("#parts-organize");
   async function organize() {
     await button(page, "Bulk Select").click();
@@ -338,7 +338,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   await editor.getByLabel("Service", { exact: true }).uncheck();
   await button(editor, "Save changes").click();
   await expect(rows).toHaveCount(0);
-  await expect(page.locator("#items-count")).toHaveText("0 items");
+  await expect(page.locator("#items-count")).toHaveText("0 parts");
   await filter.selectOption({ label: "Assembly" });
   await expect(labels).toHaveText(["Assembly", "Assembly"]);
   await filter.selectOption({ label: "No collection" });

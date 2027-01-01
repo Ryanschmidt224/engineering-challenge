@@ -33,10 +33,10 @@ export function libraryPicker(
     keepUnit = !!draft.build.unit && draft.build.unit !== "pcs";
   const editor = editable(
     ctx,
-    component ? "Add component" : "Use existing item",
+    component ? "Add component" : "Use existing part",
     component ? "Add to assembly" : "Add placement",
     () => {
-      if (!selected) throw Error("Choose an item from the library.");
+      if (!selected) throw Error("Choose a part from the library.");
       return libraryPlacement(selected, draft);
     },
     (data, revision) =>
@@ -44,7 +44,7 @@ export function libraryPicker(
     { onCancel },
   );
   const searchRow = field(
-      component ? "Find a part" : "Search all items",
+      component ? "Find a part" : "Search all parts",
       "",
       () => render(),
       {
@@ -304,7 +304,7 @@ export function libraryPicker(
       });
     results.replaceChildren();
     count.textContent =
-      matches.length + (matches.length === 1 ? " item" : " items");
+      matches.length + (matches.length === 1 ? " part" : " parts");
     if (!matches.length)
       results.append(
         node(
@@ -317,7 +317,7 @@ export function libraryPicker(
                 ? "No eligible parts in this collection. Manage collections in Parts."
                 : assembly
                   ? "No subassemblies in the library yet."
-                  : "No items in the library yet.",
+                  : "No parts in the library yet.",
           "muted",
         ),
       );
@@ -355,7 +355,7 @@ export function libraryPicker(
       }
       index += page.length;
       if (index < matches.length) {
-        const more = window.BSUI.button("Show more items", () => {
+        const more = window.BSUI.button("Show more parts", () => {
           more.remove();
           nextPage();
         });

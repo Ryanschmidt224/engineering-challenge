@@ -360,10 +360,10 @@ for (const width of [1440, 390, 320]) {
       await openPinnedParts();
       await check("Parts & Inventory", "Parts");
       const create = page.getByRole("button", {
-        name: "New item",
+        name: "New part",
         exact: true,
       });
-      const search = page.getByRole("searchbox", { name: "Search items" });
+      const search = page.getByRole("searchbox", { name: "Search parts" });
       await expect(create).toBeEnabled();
       await expect(search).toBeEditable();
       const buttonBox = await create.boundingBox(),

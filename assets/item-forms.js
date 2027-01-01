@@ -22,11 +22,17 @@ export function newItemForm(
     number = "",
     source = include ? "purchased" : "made",
     assignNumber = true;
+  function updateLabel() {
+    const target = kind.closest("form")?.querySelector('[type="submit"]');
+    if (target)
+      target.textContent = "Create " + (type === "code" ? "software" : type);
+  }
   const kind = field(
-      "Item type",
+      "Type",
       type,
       (value) => {
         type = value;
+        updateLabel();
         chosenType = true;
         supply.hidden = type === "code" || type === "document";
         membership.setEligible(!supply.hidden);
@@ -59,6 +65,7 @@ export function newItemForm(
       if (chosenType) return;
       type = family.kind === "tool" ? "tool" : "part";
       kind.querySelector("select").value = type;
+      updateLabel();
     },
   });
   specific.querySelector("input").maxLength = 180;
@@ -70,8 +77,8 @@ export function newItemForm(
   // has already allocated a number.
   const pending = new Map();
   edit(
-    draft?.title ?? "New item",
-    "Create item",
+    draft?.title ?? "New part",
+    "Create part",
     [
       kind,
       specific,
@@ -153,6 +160,7 @@ export function newItemForm(
         }
       : undefined,
   );
+  updateLabel();
 }
 
 export function listingForm({ edit, endpoint, load }, item, checked) {

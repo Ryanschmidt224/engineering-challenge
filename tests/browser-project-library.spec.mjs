@@ -125,10 +125,10 @@ test("specific name warning retains drafts and distinguishes reuse from creating
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Duplicate part" }).click();
   await save.click();
-  await expect(field(warning, "Item to reuse").locator("option")).toHaveCount(
+  await expect(field(warning, "Part to reuse").locator("option")).toHaveCount(
     2,
   );
-  await field(warning, "Item to reuse").selectOption({ index: 1 });
+  await field(warning, "Part to reuse").selectOption({ index: 1 });
   await button(warning, "Reuse existing").click();
   await expect(editor).toBeHidden();
   state = await target.state();
@@ -148,10 +148,10 @@ test("phone item search keeps a draft on Cancel and places a match with its own 
   const { target, open } = await setup({ page, context, request, baseURL });
   const editor = await open();
   await field(editor, "Part Name (Generic)").fill("Draft shaft");
-  const browse = button(editor, "Use existing item");
+  const browse = button(editor, "Use existing part");
   await browse.click();
-  const picker = dialog(page, "Use existing item");
-  const search = field(picker, "Search all items");
+  const picker = dialog(page, "Use existing part");
+  const search = field(picker, "Search all parts");
   await search.fill("unavailable");
   await expect(picker).toContainText("No matches");
   await expect(button(picker, "Add placement")).toBeDisabled();
@@ -214,8 +214,8 @@ test("matching generic labels are allowed and a rename warns about archived spec
   await page.goto("/project.html?project=" + target.id + "&item=" + first.id);
   const details = page.locator('[data-section="details"]');
   await details.locator(":scope > summary").click();
-  await button(details, "Edit part details").click();
-  const edit = dialog(page, "Edit part details");
+  await button(details, "Edit part").click();
+  const edit = dialog(page, "Edit part");
   const specific = field(edit, "Part Name (Specific)");
   await specific.fill("Drive shaft");
   await button(edit, "Save").click();

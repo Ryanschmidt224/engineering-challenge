@@ -1234,9 +1234,6 @@ dialog.bs-dialog.ui-site-search {
   background: var(--color-selected);
   outline-offset: -2px;
 }
-.dev-page {
-  padding-block: var(--space-4);
-}
 .dev-list:not(:empty),
 .dev-dialog {
   border: 1px solid var(--color-border);

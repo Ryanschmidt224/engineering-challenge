@@ -168,7 +168,7 @@ export function definitionFields(
   };
   if (!details.is_assembly) {
     const type = field(
-      "Item type",
+      "Type",
       details.is_tool ? "tool" : details.kind,
       (value) => {
         details.kind = value === "tool" ? "part" : value;
@@ -194,7 +194,7 @@ export function definitionFields(
       },
       {
         type: "textarea",
-        placeholder: "What does this item need to accomplish?",
+        placeholder: "What does this part need to accomplish?",
       },
     ),
   );

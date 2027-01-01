@@ -31,7 +31,7 @@
       <section id="parts-context"></section>
       <section id="parts-organize" aria-label="Part organization" hidden></section>
       <div id="parts-workspaces"></div>
-      <section class="items-panel" aria-label="Item directory">
+      <section class="items-panel" aria-label="Part directory">
         <div class="ui-directory-toolbar">
           <div class="items-search-actions">
             <button
@@ -51,7 +51,7 @@
               >
                 <path d="M12 4v16M4 12h16" />
               </svg>
-              New item
+              New part
             </button>
             <label class="ui-toolbar-search">
               <svg
@@ -71,7 +71,7 @@
                 id="items-search"
                 disabled
                 type="search"
-                aria-label="Search items"
+                aria-label="Search parts"
                 placeholder="Search…"
                 title="Name, number or MPN"
               />
@@ -92,12 +92,12 @@
           ></select>
           <select
             id="items-type"
-            aria-label="Item type"
+            aria-label="Type"
             class="ui-control"
             disabled
           >
             <option value="">All types</option>
-            <option>Part</option>
+            <option value="Part">Component</option>
             <option>Modification</option>
             <option value="Subassembly">Assembly</option>
             <option>Tool</option>
@@ -233,10 +233,10 @@
         <div
           class="items-scroll"
           role="region"
-          aria-label="Item columns"
+          aria-label="Part columns"
           tabindex="0"
         >
-          <table id="items-table" aria-label="Items">
+          <table id="items-table" aria-label="Parts">
             <thead>
               <tr id="items-head"></tr>
             </thead>

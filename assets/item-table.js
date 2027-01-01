@@ -32,12 +32,16 @@ function locations(row, ctx) {
   panel.append(summary);
   for (const use of row.item.uses) {
     const entry = el("div", "", "item-location");
-    const target = use.parentPartId
-      ? partHref({ partId: use.parentPartId }, { directory: location.search })
-      : placementHref(use);
+    const target = use.development
+      ? row.item.development.href
+      : use.parentPartId
+        ? partHref({ partId: use.parentPartId }, { directory: location.search })
+        : placementHref(use);
     entry.append(link(ctx.projectName(use), target));
     const qty = use.effectiveQuantity ?? use.quantity;
-    const info = ["Rev " + revisionLetter(use.revision_level || 1)];
+    const info = use.development
+      ? []
+      : ["Rev " + revisionLetter(use.revision_level || 1)];
     if (!["document", "code"].includes(row.item.kind)) {
       const total = "Requires " + Number(qty.toPrecision(12)) + " " + use.unit;
       info.unshift(
@@ -125,7 +129,12 @@ function renderRow(row, ctx, columns) {
     if (key === "collections") {
       const text =
         row.collections === null ? "Unavailable" : row.collections || "None";
-      if (ctx.readOnly || ctx.bulk.active || !ctx.views.available(item))
+      if (
+        item.development ||
+        ctx.readOnly ||
+        ctx.bulk.active ||
+        !ctx.views.available(item)
+      )
         cell.textContent = text;
       else {
         const edit = el("button", text, "item-collections");
@@ -157,7 +166,7 @@ function renderRow(row, ctx, columns) {
     rev = cells.get("revision"),
     qty = cells.get("qty"),
     where = cells.get("where");
-  const href = ctx.href(item);
+  const href = item.development?.href || ctx.href(item);
   const product = catalogOnly(item);
   if (number) {
     if (!product) number.append(link(row.number, href));
@@ -246,11 +255,34 @@ function renderRow(row, ctx, columns) {
       (name || number).append(info);
     }
   }
-  const add = ctx.bulk.active ? null : addButton(item, ctx);
+  const dev = item.development;
+  if (dev?.draft) {
+    const tag = el("a", "Dev", "part-dev-mark");
+    tag.href = href;
+    tag.title = "In development · " + dev.space;
+    tag.setAttribute("aria-label", tag.title);
+    tag.prepend(itemIcon("development"));
+    (rev || number || name).append(tag);
+  }
+  const add = ctx.bulk.active ? null : dev ? dev.actions : addButton(item, ctx);
   const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));
   const thumb = ctx.view.thumbnails && itemPhoto(item);
   const nameLink = name?.querySelector("a");
   const numberLink = number?.querySelector("a");
+  if (dev?.open) {
+    for (const target of [
+      nameLink,
+      numberLink,
+      card.querySelector(".part-dev-mark"),
+    ]) {
+      if (target)
+        target.onclick = (e) => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          dev.open();
+        };
+    }
+  }
   if (where) where.append(locations(row, ctx));
   if (tile) {
     // Use the very same owner controls, placement links and bulk checkboxes.
@@ -297,7 +329,7 @@ function renderRow(row, ctx, columns) {
     card,
     link: nameLink,
     number: numberLink,
-    open: () => location.assign(href),
+    open: dev?.open || (() => location.assign(href)),
     preview: () => partPreview(row, ctx),
   });
   return card;
@@ -377,7 +409,7 @@ export function createItemTable(
             name +
               " · " +
               members.length +
-              (members.length === 1 ? " item" : " items"),
+              (members.length === 1 ? " part" : " parts"),
           ),
         );
       }
@@ -389,7 +421,7 @@ export function createItemTable(
         slice.length < members.length ||
         (!remaining && names.at(-1) !== name)
       ) {
-        const more = el("button", "Show more items", "ui-button");
+        const more = el("button", "Show more parts", "ui-button");
         more.type = "button";
         const container = view.tiles
           ? el("div")

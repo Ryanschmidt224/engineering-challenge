@@ -35,7 +35,7 @@ export function placementSummary(item, projectId) {
   const local = item.uses.find((use) => use.projectId === projectId);
   const message =
     item.projectId === projectId
-      ? "Placements in this assembly share the same item details."
+      ? "Placements in this assembly share the same part details."
       : local
         ? "This assembly already uses revision " +
           revisionLetter(local.revision_level || 1) +
@@ -52,7 +52,7 @@ export function placementSummary(item, projectId) {
     (item.effectiveAssembly ?? item.is_assembly) &&
       "The subassembly includes its child placements.",
     item.numberConflict &&
-      "Another item uses this number. Check the source before reusing it.",
+      "Another part uses this number. Check the source before reusing it.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -98,7 +98,7 @@ export async function projectLibraryChoice(
         "p",
         "The specific name “" +
           name.trim() +
-          "” is already in the item library.",
+          "” is already in the part library.",
       ),
     );
     const describe = (item) =>
@@ -117,20 +117,20 @@ export async function projectLibraryChoice(
       if (matches.length > 5)
         summary.textContent += "\nAnd " + (matches.length - 5) + " more.";
       note.textContent =
-        "Keeping this name leaves the items separate. Cancel to change the name.";
+        "Keeping this name leaves the parts separate. Cancel to change the name.";
     } else {
       const select = (item) => {
         selected = item;
         summary.textContent = describe(item);
         note.textContent = projectId
-          ? "Create new saves a separate item. Reuse keeps the existing number and details with your placement settings. " +
+          ? "Create new saves a separate part. Reuse keeps the existing number and details with your placement settings. " +
             placementSummary(item, projectId)
-          : "Reuse opens the existing item. Create new saves a separate item with its own number.";
+          : "Reuse opens the existing part. Create new saves a separate part with its own number.";
       };
       if (matches.length > 1)
         content.append(
           field(
-            "Item to reuse",
+            "Part to reuse",
             "0",
             (value) => select(matches[Number(value)]),
             {

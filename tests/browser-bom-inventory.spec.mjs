@@ -180,7 +180,7 @@ test("BOM inventory is opt-in, retries errors and preserves row expansion and co
   await expect(
     page.getByText(/Viewing this BOM does not reserve stock/),
   ).toBeVisible();
-  await page.getByLabel("Items to show").selectOption("all");
+  await page.getByLabel("Parts to show").selectOption("all");
   await expect(
     stockCells(table.getByRole("row").filter({ hasText: "Caliper" })),
   ).toHaveText(["—", "—", "—"]);

@@ -652,7 +652,7 @@ test("Approved release remains available after emptying the draft and opens its 
   await expect(
     design.getByText("Set the bore.", { exact: true }),
   ).toBeVisible();
-  await expect(button(design, "Edit part details")).toHaveCount(0);
+  await expect(button(design, "Edit part")).toHaveCount(0);
   await design.close();
   const [job] = (await f.inventory()).workOrders;
   expect(job.releaseId).toEqual(releaseId);

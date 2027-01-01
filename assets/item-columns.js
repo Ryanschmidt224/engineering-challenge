@@ -41,6 +41,9 @@ export function itemSizing(table, prefs, save) {
     compact,
     numberKey: "number",
     minWidth(key, i, keys) {
+      // Keep the type icon beside Component and the draft badge on one line.
+      if (key === "type") return 128;
+      if (key === "revision" && table.dataset.development) return 112;
       return key === "where" ||
         (!keys.includes("where") && i === keys.length - 1)
         ? 115

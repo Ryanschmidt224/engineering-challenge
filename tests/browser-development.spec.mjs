@@ -1,4 +1,11 @@
 import { expect, test } from "@playwright/test";
+async function create(page, name = "New standalone part") {
+  await page.getByRole("button", { name: "New part", exact: true }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+const switcher = (page) => page.locator(".dw-switch > button");
+const rowFor = (page, n) =>
+  page.locator("#items-list tr").filter({ hasText: n });
 test("Prototype work follows the operator and stays in its build queue", async ({
   page,
   context,
@@ -19,10 +26,10 @@ test("Prototype work follows the operator and stays in its build queue", async (
       .getByRole("button", { name: label, exact: true })
       .click({ timeout: 5000 });
   await page.goto("/items.html?view=development");
-  await click("+ New part");
+  await create(page);
   await page.getByLabel("Part Name (Specific)").fill("Gauge");
-  await click("Create item");
-  await click("+ New component");
+  await click("Create part");
+  await create(page, "New component");
   await page
     .getByRole("dialog")
     .getByLabel("Part Name (Specific)", { exact: true })
@@ -31,30 +38,33 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await dialog.getByLabel("Auto assign part number").uncheck();
   await dialog.getByLabel("Part number", { exact: true }).fill("HP103");
   await expect(dialog).toContainText("HP103-Dev · Rev X1");
-  await click("Create item");
-  await expect(page.locator(".dev-list").first()).toContainText(
-    "HP103-Dev · Rev X1",
-  );
-  for (const part of ["Guide", "Gauge"]) {
+  await click("Create part");
+  const guide = rowFor(page, "HP103-Dev");
+  await expect(guide.locator('[data-field="revision"]')).toContainText("X1");
+  await expect(guide.locator(".part-dev-mark")).toBeVisible();
+  for (const name of ["Guide", "Gauge"]) {
     await page
-      .locator(".dev-row")
-      .filter({ hasText: part })
-      .getByText("+ Prototype order")
-      .click({ timeout: 5000 });
+      .locator("#items-list tr")
+      .filter({ has: page.getByRole("link", { name, exact: true }) })
+      .getByRole("button", { name: /Actions for/ })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "+ Prototype order", exact: true })
+      .click();
     await click("Create order");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
-  await page
-    .locator(".dev-row")
-    .filter({ hasText: "HP103-Dev" })
-    .filter({ has: page.getByText("Edit", { exact: true }) })
-    .getByText("Edit")
-    .click();
+  await guide.getByRole("link", { name: "HP103-Dev" }).click();
   await dialog.getByLabel("Material").fill("Ceramic");
   await click("Save");
-  await expect(page.locator(".dev-list").first()).toContainText(
-    "HP103-Dev · Rev X2",
-  );
+  await expect(guide.locator('[data-field="revision"]')).toContainText("X2");
+  await page.goto("/items.html");
+  await expect(guide.locator(".part-dev-mark")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Search parts" }).fill("HP103");
+  await expect(page.locator("#items-list tr")).toHaveCount(1);
+  await guide.locator(".part-dev-mark").click();
+  await expect(dialog.getByLabel("Material")).toHaveValue("Ceramic");
+  await click("Cancel");
   await page.goto("/inventory.html#manufacturing");
   await expect(page.locator(".dev-row")).toContainText("Guide");
   await expect(page.locator(".dev-row")).toContainText("HP103-Dev · Rev X1");
@@ -68,15 +78,18 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await page.goto("/tasks.html?view=tasks");
   await expect(page.locator(".dev-tag")).toHaveCount(2);
   await page.goto("/items.html?view=development");
+  await switcher(page).click();
   await click("Release design");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Release design", exact: true })
     .click();
+  await expect(page.locator("#items-list .part-dev-mark")).toHaveCount(0);
+  await switcher(page).click();
   await expect(page.getByText("✓ Current design released")).toBeVisible();
-  await expect(page.locator(".dev-list").first()).toContainText(
-    "HP103 · Rev A",
-  );
+  await expect(
+    rowFor(page, "HP103").locator('[data-field="revision"]'),
+  ).toContainText("A");
   expect(errors).toEqual([]);
 });
 
@@ -97,27 +110,30 @@ test("a single development part uses the normal setup and keeps its number on re
     scope.getByRole("button", { name, exact: true });
   const dialog = page.getByRole("dialog");
   const manual = async (n) => {
-    await button(page, "+ New part").click();
+    await create(page);
     await dialog.getByLabel("Part Name (Specific)").fill("Jaw guide");
     await dialog.getByLabel("Part Name (Generic)").fill("Guide");
     await dialog.getByLabel("Auto assign part number").uncheck();
     await dialog.getByLabel("Part number", { exact: true }).fill(n);
-    await button(dialog, "Create item").click();
+    await button(dialog, "Create part").click();
   };
   await page.goto("/items.html?view=development");
   await manual("HP100");
-  await expect(page.locator(".dev-list").first()).toContainText(
-    "HP100-Dev · Rev X1",
-  );
+  await expect(
+    rowFor(page, "HP100-Dev").locator('[data-field="revision"]'),
+  ).toContainText("X1");
   await manual("hp0100");
   await expect(dialog.getByRole("alert")).toContainText("already reserved");
   await expect(button(dialog, "Use HP101")).toBeVisible();
   await button(dialog, "Cancel").click();
   await page.reload();
+  await switcher(page).click();
   await button(page, "Release design").click();
   await button(dialog, "Release design").click();
-  await expect(page.locator(".dev-list").first()).toContainText(
-    "HP100 · Rev A",
-  );
+  await expect(
+    rowFor(page, "HP100").locator('[data-field="revision"]'),
+  ).toContainText("A");
+  await expect(page.locator("#items-list .part-dev-mark")).toHaveCount(0);
+  await switcher(page).click();
   await expect(page.getByText("✓ Current design released")).toBeVisible();
 });

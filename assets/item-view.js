@@ -61,7 +61,7 @@ export function partPreview(row, ctx) {
       product ? "Open catalog product" : "Open part",
       "ui-button ui-button--primary",
     );
-  open.href = ctx.href(item);
+  open.href = item.development?.href || ctx.href(item);
   const identifier = product ? item.mpn && "MPN " + item.mpn : row.number;
   const heading = node("h2");
   const link = node("a", row.name, "project-catalog-link");
@@ -81,6 +81,14 @@ export function partPreview(row, ctx) {
   if (item.short_name !== row.name)
     field(product ? "Family" : "Generic name", item.short_name);
   field("Latest rev", row.revisionLabel);
+  if (item.development) {
+    field("Development", item.development.space);
+    if (item.development.open)
+      link.onclick = open.onclick = (e) => {
+        e.preventDefault();
+        item.development.open();
+      };
+  }
   if (item.release) field("Released", revisionLetter(item.release.level));
   field("Manufacturer", row.manufacturer);
   if (!product) field("MPN", row.mpn);

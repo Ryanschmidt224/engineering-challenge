@@ -122,8 +122,8 @@ test("pausing supplies and team preserves part data, costs, BOM quantities and r
   });
   await page.goto("/project.html?" + query);
   await openDetails(page.locator('[data-section="details"]'));
-  await button(page, "Edit part details").click();
-  const edit = page.getByRole("dialog", { name: "Edit part details" });
+  await button(page, "Edit part").click();
+  const edit = page.getByRole("dialog", { name: "Edit part" });
   await expect(field(edit, "Outside vendor")).toHaveCount(0);
   await field(edit, "Cost").fill("5");
   await button(edit, "Save").click();

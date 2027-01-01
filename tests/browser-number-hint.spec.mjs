@@ -43,8 +43,8 @@ async function start(page, name) {
     if (request.method() === "POST") creates++;
   });
   await page.goto("/items.html");
-  await button(page, "New item").click();
-  const dialog = page.getByRole("dialog", { name: "New item" });
+  await button(page, "New part").click();
+  const dialog = page.getByRole("dialog", { name: "New part" });
   await dialog.getByLabel("Part Name (Specific)").fill(name);
   const automatic = dialog.getByLabel("Auto assign part number");
   const number = dialog.getByLabel("Part number", { exact: true });
@@ -69,7 +69,7 @@ async function start(page, name) {
       await expect(number).toHaveValue(expected);
       expect(creates).toBe(0);
       expect(reads).toBe(1);
-      await button(dialog, "Create item").click();
+      await button(dialog, "Create part").click();
       await expect(page).toHaveURL(/project\.html\?partId=/);
       expect(creates).toBe(1);
       const { items } = await (await page.request.get(library)).json();
@@ -157,13 +157,13 @@ test("Late hints use the current input and a conflicting reservation refreshes t
         new URL(r.url()).pathname === library &&
         r.request().method() === "POST",
     ),
-    button(dialog, "Create item").click(),
+    button(dialog, "Create part").click(),
   ]);
   expect(result.status()).toBe(409);
   await expect(button(dialog, "Use HP103")).toBeVisible();
   await expect(number).toHaveValue("HP102");
   await button(dialog, "Use HP103").click();
-  await button(dialog, "Create item").click();
+  await button(dialog, "Create part").click();
   await expect(page).toHaveURL(/project\.html\?partId=/);
   const { items } = await (await context.request.get(library)).json();
   expect(items.map((item) => item.part_number).sort()).toEqual([

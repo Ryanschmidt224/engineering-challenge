@@ -47,7 +47,7 @@ export function mountPartNavigation(ctx, main, url, loadOrganization) {
 
 function mountSidebar(ctx, rail, main, url, loadOrganization) {
   // Only the directory category belongs to a new shortcut. The existing
-  // All items link still takes the user back to the exact filtered table.
+  // All parts link still takes the user back to the exact filtered table.
   const category = new URLSearchParams(url.searchParams.get("list") || "").get(
     "category",
   );
@@ -103,7 +103,7 @@ function mountSidebar(ctx, rail, main, url, loadOrganization) {
       personal,
       data,
       partsOnly,
-      readOnly:ctx.client.state?.editing?.engineering===false,
+      readOnly: ctx.client.state?.editing?.engineering === false,
       ...visibility,
       people: websiteSettings().ownerPeople,
     };

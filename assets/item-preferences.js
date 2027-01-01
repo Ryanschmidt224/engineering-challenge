@@ -189,10 +189,12 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
       const rev = find("rev");
       rev.replaceChildren(new Option("All revisions", ""));
       const revisions = new Set(
-        items.map((item) =>
-          catalogOnly(item)
-            ? String(item.revision_level)
-            : revisionLetter(item.revision_level || 1),
+        items.map(
+          (item) =>
+            item.development?.revision ??
+            (catalogOnly(item)
+              ? String(item.revision_level)
+              : revisionLetter(item.revision_level || 1)),
         ),
       );
       for (const label of [...revisions].sort())

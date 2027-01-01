@@ -331,7 +331,7 @@ export function editItem(
   const submitLabel = () => (reuseNumber ? "Add placement" : "Add part");
   const editor = editable(
     ctx,
-    item ? "Edit part details" : assembly ? "Add subassembly" : "New part",
+    item ? "Edit part" : assembly ? "Add subassembly" : "New part",
     item ? "Save" : assembly ? "Add subassembly" : submitLabel,
     collect,
     async (data, token) => {
@@ -362,7 +362,7 @@ export function editItem(
           ? changeRows(diffCustomItems(detailsFor(current), details))
           : node(
               "p",
-              "This item is archived. Cancel and inspect History → Archive.",
+              "This part is archived. Cancel and inspect History → Archive.",
             );
       },
     },
@@ -406,7 +406,7 @@ export function editItem(
       "Reuse a linked item or import a separate copy with catalog details.";
     importRow.append(
       node("span"),
-      actions(importAction("Use existing item", libraryPicker), fromWorkshop),
+      actions(importAction("Use existing part", libraryPicker), fromWorkshop),
     );
   }
   const placementControls =
@@ -446,7 +446,7 @@ export function editItem(
     options.setAttribute("role", "group");
     options.setAttribute("aria-label", "Part number choice");
     explanation.setAttribute("aria-live", "polite");
-    sharedIdentity.append(sharedField("Item type", itemTypeLabel(copyFrom)));
+    sharedIdentity.append(sharedField("Type", itemTypeLabel(copyFrom)));
     if (copyFrom.kind === "part")
       sharedIdentity.append(
         sharedField(

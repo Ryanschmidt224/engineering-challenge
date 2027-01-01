@@ -24,13 +24,14 @@ const labels = Object.freeze({
 });
 export const systemLabel = (value) =>
   Object.hasOwn(labels, value) ? labels[value] : value;
+const partType = (kind) => (kind === "part" ? "Component" : systemLabel(kind));
 export const itemTypeLabel = (item) =>
   item.fields?.variant?.original || item.variant?.original
     ? "Modification"
-    : systemLabel(
+    : partType(
         item.is_assembly ? "assembly" : item.is_tool ? "tool" : item.kind,
       );
 
 export const itemTypeChoices = ["part", "tool", "document", "code"].map(
-  (value) => ({ value, label: systemLabel(value) }),
+  (value) => ({ value, label: partType(value) }),
 );

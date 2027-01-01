@@ -58,6 +58,7 @@ const { button } = window.BSUI,
   cancel = form.querySelector("[type=button]"),
   signIn = initProjectSignin({
     onSignIn: () => {
+      if (developmentPage) return location.reload();
       feedback.textContent = "";
       void load();
     },
@@ -90,7 +91,8 @@ const prefs = itemPreferences(
   },
   rememberLayout,
 );
-let inventory,
+let design,
+  inventory,
   people = [],
   table,
   features = featureVisibility(),
@@ -169,7 +171,7 @@ function workspace(item) {
   return partHref(item, { directory: location.search });
 }
 function projectName(use) {
-  if (use.parentPartId) return use.projectName;
+  if (use.development || use.parentPartId) return use.projectName;
   return [
     projectLabel(projects.get(use.projectId)) || use.projectName,
     use.parentName,
@@ -211,18 +213,32 @@ function render(pageSize = 100) {
   const filters = {
     ...prefs.read(),
     projectId:
-      projects.has(usage.value) || usage.value.startsWith("part:")
+      projects.has(usage.value) ||
+      usage.value.startsWith("part:") ||
+      usage.value.startsWith("development:")
         ? usage.value
         : "",
     filter: usage.value,
     search: search.value,
-    selected,
+    selected: design ? null : selected,
     projectName,
   };
   const visible = directoryRows(
-    views.visible(items, selected, filters),
+    design ? design.items : views.visible(items, selected, filters),
     filters,
   );
+  if (design) {
+    design.render(visible, {
+      view,
+      features,
+      views,
+      projectName,
+      pageSize,
+      showMore: render,
+      table,
+    });
+    return;
+  }
   const showMemberships = prefs
     .columns()
     .some(([key]) => key === "collections");
@@ -230,10 +246,10 @@ function render(pageSize = 100) {
     for (const row of visible) row.collections = views.memberships(row.item);
   count.textContent =
     visible.length +
-    (visible.length === 1 ? " item" : " items") +
+    (visible.length === 1 ? " part" : " parts") +
     (views.rootCount ? " · " + views.rootCount + " workspaces" : "");
   if (selected)
-    count.prepend(button("All items", prefs.clear, { small: true }), " ");
+    count.prepend(button("All parts", prefs.clear, { small: true }), " ");
   // Include every matching original, even when Show more has not rendered it.
   // Existing collections should be editable even in Simple Mode, without
   // first asking the user to add a column or enable purchasing.
@@ -287,11 +303,11 @@ function render(pageSize = 100) {
   });
   empty.hidden = visible.length > 0 || views.rootCount > 0;
   empty.textContent = selected
-    ? "This item is no longer available."
+    ? "This part is no longer available."
     : views.emptyListMessage ||
       (items.length
-        ? "No items match this search."
-        : "No items yet. Create a part here to get started.");
+        ? "No parts match this search."
+        : "No parts yet. Create a part here to get started.");
 }
 function filter() {
   view.collapsed.clear();
@@ -353,7 +369,7 @@ async function load() {
   view.shell.inert = true;
   const finish = settingsPage
     ? beginActivity(document.querySelector(".items-page"), "Loading settings…")
-    : beginActivity(list, "Loading items…");
+    : beginActivity(list, "Loading parts…");
   error.replaceChildren();
   // Keep the existing page of a long directory visible after a placement.
   const pageSize = loadedCount();
@@ -418,6 +434,22 @@ async function load() {
       error.textContent = "Some part details could not load. ";
       error.append(button("Retry", load));
     }
+    const drafts = result.developmentCount
+      ? await import("./development-rows.js")
+          .then((m) => m.readDrafts(organization.data?.account))
+          .catch(() => {
+            if (id === loadId)
+              error.append(
+                "Development parts unavailable. ",
+                button("Retry", load),
+              );
+            return [];
+          })
+      : [];
+    if (id !== loadId) return false;
+    document.querySelector("#items-table").dataset.development = drafts.length
+      ? "1"
+      : "";
     items = result.items;
     people = attachItemContext(items, inventory, features.team);
     const group = document.querySelector("#items-projects");
@@ -429,6 +461,13 @@ async function load() {
         standalone.append(
           new Option(partLabel(item, item.name), "part:" + item.partId),
         );
+
+    const designs = new Map();
+    for (const draft of drafts)
+      if (draft.uses.length)
+        designs.set(draft.projectId, draft.development.space);
+    for (const [key, name] of designs)
+      standalone.append(new Option(name + " · Dev", key));
     standalone.hidden = !standalone.childElementCount;
     for (const project of projects.values())
       group.append(new Option(projectLabel(project), project.id));
@@ -436,6 +475,7 @@ async function load() {
     const params = new URLSearchParams(location.search);
     search.value = params.get("q") || "";
     views.refresh({
+      drafts,
       readOnly,
       partsOnly: !!result.partsOnly,
       developmentCount: result.developmentCount,
@@ -447,7 +487,7 @@ async function load() {
       ...organization,
       ...custom,
     });
-    prefs.setup(items, people, features, params);
+    prefs.setup(items.concat(drafts), people, features, params);
     setupTable(params);
     for (const control of controls) control.disabled = false;
     render(pageSize);
@@ -520,7 +560,7 @@ function openRequestedEditor(params) {
         ? items.find((row) => row.partId === partId)
         : membershipTarget(items, membership, project);
     if (item?.membershipRevision) editMembership(item);
-    else error.textContent = "This item is unavailable for catalog listing.";
+    else error.textContent = "This part is unavailable for catalog listing.";
   } else newItem(true, family);
 }
 
@@ -559,6 +599,7 @@ function edit(
       // Keep the form open. A newer project token or duplicate-name warning
       // must be reviewed on a deliberate subsequent submission.
       if (
+        !developmentPage &&
         problem.status === 409 &&
         !document.querySelector(".items-page").hidden &&
         (await load()) &&
@@ -775,6 +816,7 @@ create.onclick = () => newItem();
 search.oninput = filter;
 window.addEventListener("feature-visibility-changed", ({ detail }) => {
   if (
+    developmentPage ||
     !table ||
     Object.keys(detail).every((key) => detail[key] === features[key])
   )
@@ -789,26 +831,47 @@ window.addEventListener("pageshow", (event) => {
   else void load();
 });
 if (developmentPage) {
-  const main = document.querySelector(".items-page");
-  main.hidden = true;
-  const workspace = document.createElement("main");
-  workspace.className = "ui-page dev-page";
-  const nav = node("nav", "", "ui-page");
-  main.after(nav, workspace);
+  panel.hidden = true;
+  const host = document.querySelector("#parts-context");
   window.addEventListener("bs:owner-session-changed", () => location.reload());
   void Promise.all([
     import("./development.js"),
-    import("./parts-page-tabs.js"),
-  ]).then(([m, { mountPageTabs }]) => {
-    const pin = document.querySelector(".items-heading .ui-pin-toggle");
-    const updateCount = mountPageTabs(nav, "development", pin);
-    return m.development(
-      workspace,
-      (draft) => {
-        features = draft.visibility ?? features;
-        return newItem(false, "", draft);
-      },
-      updateCount,
-    );
-  });
+    loadParts(previousFeatureVisibility()),
+    loadDirectoryLayout("parts"),
+  ])
+    .then(([m, { result, visible, state }, account]) => {
+      features = visible;
+      items = result.items;
+      people = attachItemContext(
+        items,
+        state?.problem ? null : state,
+        visible.team,
+      );
+      layout = account;
+      view.restore(layout.initial);
+      prefs.restore(layout.initial);
+      error.before(layout.notice);
+      if (state?.problem)
+        error.textContent = "Some part details could not load.";
+      return m.development(
+        host,
+        (draft) => newItem(false, "", draft),
+        items,
+        (next) => {
+          design = next;
+          panel.hidden = !next;
+          if (!next) return;
+          const params = new URLSearchParams(location.search);
+          search.value = params.get("q") || "";
+          document.querySelector("#items-table").dataset.development = "1";
+          prefs.setup(next.items, people, features, params);
+          setupTable(params);
+          render();
+        },
+      );
+    })
+    .catch((problem) => {
+      showError(host, problem);
+      host.append(button("Retry", () => location.reload()));
+    });
 } else void load();

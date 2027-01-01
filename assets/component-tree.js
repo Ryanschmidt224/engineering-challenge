@@ -202,7 +202,7 @@ export function componentTree(ctx, occ, source, groups, add) {
           "?",
       );
       const help = detach
-        ? "The original and its contents will stay in Parts as a standalone item."
+        ? "The original and its contents will stay in Parts as a standalone part."
         : "This archives " +
           members.size +
           " placement" +

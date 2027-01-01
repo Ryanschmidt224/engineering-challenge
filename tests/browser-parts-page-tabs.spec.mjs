@@ -26,9 +26,10 @@ test("Development keeps the Parts tabs and updates its design count without relo
   await expect(development).toHaveAttribute("aria-current", "page");
   await expect(nav(page).getByLabel("List profile")).toBeVisible();
   await expect(development.locator("small")).toHaveText("0");
-  await button(page, "+ New part").click();
+  await button(page, "New part").click();
+  await page.getByRole("menuitem", { name: "New standalone part" }).click();
   await page.getByLabel("Part Name (Specific)").fill("Fixture");
-  await button(page, "Create item").click();
+  await button(page, "Create part").click();
   await expect(development.locator("small")).toHaveText("1");
   await expect(link(page, "All parts")).toBeVisible();
   await link(page, "Assemblies").click();

@@ -15,7 +15,7 @@ test("owner signs in and out directly on the engine page",async({page,request,co
  await request.post("/__test__/reset?engine=1");await context.clearCookies();await page.goto("/project.html");await page.locator("[data-project-content]").getByRole("button",{name:"Sign in",exact:true}).click();await signin(page);await expect(page.getByLabel("Search workspaces",{exact:true})).toBeVisible();await openAccount(page);await page.getByRole("button",{name:"Sign out",exact:true}).click();await expect(page.locator("[data-project-content]")).toContainText("Sign in through Account on this page");expect(new URL(page.url()).pathname).toBe("/project.html");
 });
 test("an expired-session save retains its draft through sign-in and retry",async({page,request,context})=>{
- const f=await start(page,request,context);await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part details",exact:true}).click();const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});await editor.getByRole("checkbox",{name:"Part Name (Generic) and Part Name (Specific) are the same.",exact:true}).uncheck();await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Retained controller draft");await context.request.delete("/api/accounts",{headers:{origin}});await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor.getByRole("alert")).not.toBeEmpty();await editor.getByRole("button",{name:"Log in again",exact:true}).click();await signin(page);await expect(editor.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("Retained controller draft");await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor).not.toBeVisible();const saved=await page.evaluate(async path=>(await fetch(path)).json(),f.base+"/state");expect(saved.items[0].name).toBe("Retained controller draft");
+ const f=await start(page,request,context);await page.locator('[data-section="details"] > summary').click();await page.getByRole("button",{name:"Edit part",exact:true}).click();const editor=page.getByRole("dialog",{name:"Edit part",exact:true});await editor.getByRole("checkbox",{name:"Part Name (Generic) and Part Name (Specific) are the same.",exact:true}).uncheck();await editor.getByLabel("Part Name (Specific)",{exact:true}).fill("Retained controller draft");await context.request.delete("/api/accounts",{headers:{origin}});await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor.getByRole("alert")).not.toBeEmpty();await editor.getByRole("button",{name:"Log in again",exact:true}).click();await signin(page);await expect(editor.getByLabel("Part Name (Specific)",{exact:true})).toHaveValue("Retained controller draft");await editor.getByRole("button",{name:"Save",exact:true}).click();await expect(editor).not.toBeVisible();const saved=await page.evaluate(async path=>(await fetch(path)).json(),f.base+"/state");expect(saved.items[0].name).toBe("Retained controller draft");
 });
 test("project loading, read failure and retry show useful states",async({page,request,context})=>{
  await start(page,request,context);let release;const gate=new Promise(resolve=>release=resolve);await page.route("**/api/project-engine/projects",async route=>{await gate;await route.fulfill({status:503,json:{error:"Synthetic read failure"}});});await page.getByRole("button",{name:"All workspaces",exact:true}).click();await expect(page.locator("[data-project-content]")).toContainText("Loading workspaces…");release();await expect(page.locator("[data-notice]")).toContainText("Synthetic read failure");await page.unroute("**/api/project-engine/projects");await page.getByRole("button",{name:"Try again",exact:true}).click();await expect(page.getByRole("button",{name:/^Open P\d+ — Brief notebook$/,exact:true})).toBeVisible();
@@ -31,7 +31,7 @@ test("BOM usage saves the selected row and retains a stale draft for review",asy
  const edit=table.getByRole("button",{name:"Edit",exact:true});
  await expect(edit).toHaveCount(0);
  await table.getByRole("button",{name:"Show usage for "+number,exact:true}).click();
- const editor=page.getByRole("dialog",{name:"Edit part details",exact:true});
+ const editor=page.getByRole("dialog",{name:"Edit part",exact:true});
  const specific=editor.getByLabel("Part Name (Specific)",{exact:true});
  async function rename(name){
   await edit.click();
@@ -75,7 +75,7 @@ test("all active tree rows stay visible while BOM grouping preserves membership"
  await expect(table.getByRole("row",{name:"Subassemblies",exact:true})).toBeVisible();
  await expect(table).toContainText("Workshop controller");
  await expect(table).not.toContainText("Drawing notes");
- await page.getByLabel("Items to show",{exact:true}).selectOption("all");
+ await page.getByLabel("Parts to show",{exact:true}).selectOption("all");
  await expect(table).toContainText("Drawing notes");
  await expect(table.getByRole("row").filter({hasText:"Drawing notes"}).getByRole("cell").nth(2)).toHaveText("—");
  expect(await f.state()).toEqual(before);
