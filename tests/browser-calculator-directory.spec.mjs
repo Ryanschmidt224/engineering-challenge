@@ -486,3 +486,26 @@ test("Fastener forces respond to inputs on a phone", async ({ page }) => {
   await expect(result).toContainText("Yield predicted");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
+
+test("Socket head wrench estimates follow grip, hand force and screw size", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path + "#screw-clamp");
+  const panel = page.locator(".calculator-detail");
+  const torque = panel.getByLabel("Torque (in-lb)", { exact: true });
+  await expect(panel).toContainText("5/32″ hex key");
+  await panel.getByRole("button", { name: "Medium · 25 in-lb" }).click();
+  await expect(torque).toHaveValue("25");
+  await expect(panel.locator(".wire-big")).toHaveText("658 lbf");
+  await panel.getByLabel("Screw center to grip (in)").fill("1");
+  await panel.getByText("Edit example hand forces").click();
+  await panel.getByLabel("Snug (lbf)").fill("4");
+  await panel.getByRole("button", { name: "Snug · 4 in-lb" }).click();
+  await expect(torque).toHaveValue("4");
+  await panel.getByLabel("Screw size").selectOption("1/4-20 UNC");
+  await expect(panel).toContainText("3/16″ hex key");
+  await expect(panel.getByLabel("Screw center to grip (in)")).toHaveValue("2.2");
+  await panel.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "High · 50 in-lb" })).toBeVisible();
+  await expect(torque).toHaveValue("50");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});

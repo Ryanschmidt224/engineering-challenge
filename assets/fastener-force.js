@@ -32,3 +32,23 @@ export function dowelFit({ pin, bore, od, length, mu, ep, eh, vp, vh, yp, yh, ga
     compression: p * shaft, expansion: p * hub, pull: yielded ? null : mu * p * area * 1000,
     gallFit: gall && gall < limit ? gall * compliance : null };
 }
+
+// Eklind short series, long leg in hand. Dimensions vary by key series and brand.
+// https://www.eklindtool.com/assets/2019eklindcatalog.pdf#page=17
+// Standard socket head cap screw drives: https://www.wihatools.com/pages/hex-info
+const keys = new Map([
+  [.112, ["3/32", 2]], [.138, ["7/64", 2.12]], [.164, ["9/64", 2.38]],
+  [.19, ["5/32", 2.5]], [.216, ["5/32", 2.5]], [.25, ["3/16", 2.75]],
+  [.3125, ["1/4", 3.25]], [.375, ["5/16", 3.75]], [.4375, ["3/8", 4.25]], [.5, ["3/8", 4.25]],
+]);
+
+export function hexKey(diameter) {
+  const [tip, length] = keys.get(diameter);
+  // The effective moment arm ends at the center of the grip, usually inside the tip.
+  return { tip, length, grip: Number((length * .8).toFixed(3)) };
+}
+
+export function handTorque(grip, force) {
+  if (![grip, force, grip * force].every(x => Number.isFinite(x) && x > 0)) return null;
+  return Number((grip * force).toPrecision(12));
+}

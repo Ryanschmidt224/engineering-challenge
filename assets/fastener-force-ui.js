@@ -1,4 +1,4 @@
-import { clampForce, dowelFit } from "./fastener-force.js";
+import { clampForce, dowelFit, hexKey, handTorque } from "./fastener-force.js";
 
 const fmt = (x, digits = 2) => x && Math.abs(x) < 0.5 * 10 ** -digits
   ? x.toExponential(2) : x.toLocaleString("en-US", { maximumFractionDigits: digits });
@@ -40,6 +40,7 @@ export function renderFastener(root, item, el) {
     container.append(group);
   };
   const note = text => el("p", "calculator-note", text);
+  let refreshWrench, resetGrip;
   if (screw) {
     row(["size", "Screw size", "#10-32 UNF"], ["torque", "Torque (in-lb)", 50]);
     slider = el("input", "");
@@ -52,6 +53,34 @@ export function renderFastener(root, item, el) {
     for (const [label, k] of [["Lubricated", "0.15"], ["Dry", "0.20"], ["Higher friction", "0.25"]])
       modes.append(window.BSUI.button(label + " · " + k, () => { fields.k.value = k; update(); }));
     form.append(modes, note("These are examples. Use a measured K for your threads, coating, lubricant and bearing surface."));
+
+    const heading = el("strong", ""), gripNote = note(""), effort = el("details", "");
+    form.append(heading, gripNote);
+    row(["grip", "Screw center to grip (in)", 2]);
+    const options = el("div", "wire-modes");
+    form.append(options, note("Click an effort to use its torque. These examples assume a perpendicular pull. They can exceed screw or tool limits. Check specified torque with a torque wrench."));
+    effort.append(el("summary", "", "Edit example hand forces"));
+    form.append(effort);
+    container = effort;
+    row(["snug", "Snug (lbf)", 5], ["medium", "Medium (lbf)", 12.5]);
+    row(["high", "High (lbf)", 25]);
+    const getKey = () => hexKey(Number(fields.size.selectedOptions[0].dataset.diameter));
+    resetGrip = () => { fields.grip.value = getKey().grip; };
+    fields.size.addEventListener("input", resetGrip);
+    refreshWrench = v => {
+      const key = getKey();
+      heading.textContent = key.tip + "″ hex key · standard socket head cap screw";
+      gripNote.textContent = "Eklind short series, " + key.length.toFixed(2) +
+        "″ long leg in hand. Default grip is 80% of its length. Enter your actual distance for a different wrench or grip.";
+      options.replaceChildren();
+      for (const name of ["Snug", "Medium", "High"]) {
+        const pull = v[name.toLowerCase()], torque = handTorque(v.grip, pull);
+        const button = window.BSUI.button(name, () => { fields.torque.value = torque; update(); });
+        button.disabled = torque == null;
+        button.textContent = name + (torque == null ? " · check inputs" : " · " + fmt(torque, 3) + " in-lb");
+        options.append(button);
+      }
+    };
   } else {
     row(["pin", "Measured pin Ø (in)", "0.2502"], ["bore", "Measured bore Ø (in)", "0.2500"]);
     row(["od", "Round hub OD (in)", "1.000"], ["length", "Engagement (in)", "0.500"]);
@@ -82,6 +111,7 @@ export function renderFastener(root, item, el) {
       v[key] = key === "gall" && !input.value && !input.validity.badInput ? null : input.valueAsNumber;
     try {
       if (screw) {
+        refreshWrench(v);
         const d = Number(fields.size.selectedOptions[0].dataset.diameter);
         const load = clampForce(v.torque, d, v.k);
         if (v.torque > Number(slider.max)) slider.max = v.torque;
@@ -92,6 +122,21 @@ export function renderFastener(root, item, el) {
         ]);
         result.append(note("F = T ÷ (K × D) = " + v.torque + " ÷ (" + v.k + " × " + d + "). Pitch enters through K."),
           note("The seated head pushes down with the screw tension. Check proof load, thread engagement and bearing strength separately."));
+        const valid = v.grip > 0 && Number.isFinite(v.grip);
+        result.append(el("strong", "", "Hand force for " + fmt(v.torque, 3) + " in-lb"),
+          note(valid ? fmt(v.torque / v.grip) + " lbf at " + fmt(v.grip, 3) + " in from the screw center. Torque = hand force × grip distance."
+            : "Enter a positive grip distance."));
+        if (valid) {
+          const list = el("dl", "wire-facts");
+          for (const name of ["Snug", "Medium", "High"]) {
+            const pull = v[name.toLowerCase()], torque = handTorque(v.grip, pull);
+            const pair = el("div", "");
+            pair.append(el("dt", "", name + (torque ? " · " + fmt(pull, 3) + " lbf pull" : "")),
+              el("dd", "", torque ? fmt(torque, 3) + " in-lb · " + force(clampForce(torque, d, v.k)) + " clamp" : "Check hand force"));
+            list.append(pair);
+          }
+          result.append(list);
+        }
         return;
       }
       const f = dowelFit(v);
@@ -122,6 +167,7 @@ export function renderFastener(root, item, el) {
     for (const input of Object.values(fields))
       if (input.tagName === "SELECT") input.value = "#10-32 UNF";
       else input.value = input.defaultValue;
+    resetGrip?.();
     update();
   }));
   update();
