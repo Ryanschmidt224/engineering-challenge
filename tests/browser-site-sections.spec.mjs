@@ -336,7 +336,7 @@ for (const width of [1440, 390, 320]) {
         page.getByRole("heading", { name: "LabelingSchmidt" }),
       ).toBeVisible();
       await expect(
-        page.getByRole("heading", { name: "SnippingSchmidt" }),
+        page.getByRole("heading", { name: "Simple Snip" }),
       ).toBeVisible();
       expect(
         await page.evaluate(

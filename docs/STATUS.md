@@ -22,7 +22,7 @@ Internal orders, stock builds and prototypes can finish without customer shippin
 
 **[Departments](DEPARTMENTS.md)** gives each team member a preferred home. Company records are visible to all invited employees. Department memberships control editing.
 
-**[Software](SOFTWARE.md)** offers the latest LabelingSchmidt editor and installer, the current SnippingSchmidt downloads and private software masters for owners.
+**[Software](SOFTWARE.md)** offers the latest LabelingSchmidt editor and installer, the current Simple Snip downloads and private software masters for owners.
 
 **[Orders and vendor quotes](ORDERS_AND_QUOTES.md)** connects customer demand with supplier pricing, approval, purchase orders, shipment and inspection. Each issued package retains the selected files.
 
