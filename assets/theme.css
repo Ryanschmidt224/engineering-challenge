@@ -72,6 +72,21 @@
   --warm: var(--color-warning);
 }
 
+/* Soft sand belongs to the Development directory, including its empty state. */
+.parts-development {
+  --dev-ink: #736149;
+  --dev-action: #796850;
+  --dev-secondary: #564d41;
+  --dev-label: #423e38;
+  --dev-wash: #fbf9f4;
+  --dev-header: #f3ede0;
+  --dev-edge: #cfc6b5;
+  --dev-line: #dbd6ca;
+  --dev-stripe: #faf9f6;
+  --dev-selected: #f6f3ec;
+  --dev-mark: #b39a72;
+}
+
 /* Browser controls share the same palette and contrast rules. */
 html,
 body {

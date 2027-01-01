@@ -29,6 +29,8 @@ const request = (path, body) =>
 const library = async () =>
   (await request("/library")).items.filter((p) => !p.archived);
 export async function development(host, newItem, parts, show) {
+  // All parts can contain drafts too. Only the Development view gets the tint.
+  document.getElementById("parts-directory").classList.add("parts-development");
   host.textContent = "Loading development…";
   const picker = node("div", "", "dw-switch");
   const updateCount = mountPageTabs(
