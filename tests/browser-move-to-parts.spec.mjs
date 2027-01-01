@@ -166,7 +166,10 @@ for (const width of [1440, 360])
       await by("button", "Collections").click();
       await by("button", "All collections").click();
       await expect(by("link", "Open workspaces")).toHaveCount(0);
+      await page.getByRole("button", { name: /^Switch collection,/ }).click();
+      await expect(page.locator(".parts-collection-picker")).toBeVisible();
       await by("button", "Inspection machine").click();
+      await expect(page.locator(".parts-collection-picker")).toBeHidden();
       await expect(page.locator("#parts-context")).toContainText(
         "Inspection machine",
       );

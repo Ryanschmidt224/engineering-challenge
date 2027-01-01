@@ -1,4 +1,12 @@
-import { reserveDrafts } from "./development-numbers.js";
+import {
+  keepNumbers,
+  remember,
+  nextX,
+  reserve,
+  newCollection,
+  restart,
+} from "./development-history.js";
+import { previewNumbers, reserveDrafts } from "./development-numbers.js";
 import { revisionsSQL } from "./project-part-numbers.js";
 import { privateJson } from "./http.js";
 import { taskIdentity } from "./team.js";
@@ -50,7 +58,9 @@ function advance(w, p) {
     delete p.details;
     delete p.workshop;
   } else if (p.details) {
-    p.devRevision++;
+    if (!p.reserved) p.devRevision = nextX(w, p);
+    delete p.reserved;
+    delete p.pending;
     p.details.name = p.name;
   }
   p.version = uuid();
@@ -71,6 +81,10 @@ export function changeDevelopment(data, cmd, actor) {
   const w = data.spaces.find((s) => s.id === cmd.space);
   const canUpdate = cmd.action === "status";
   check(edit || canUpdate, "Engineering access required.", 403);
+  if (cmd.action === "collection") {
+    reserve(data, newCollection(data, cmd), cmd);
+    return;
+  }
   if (cmd.action === "create") {
     const items = w
       ? w.items.map(({ details, workshop, ...x }) => ({
@@ -80,17 +94,55 @@ export function changeDevelopment(data, cmd, actor) {
           version: uuid(),
         }))
       : [draft(data, cmd, true)];
-    items[0].name = text(cmd.name);
+    if (!w?.collection) items[0].name = text(cmd.name);
     data.spaces.unshift({
       id: uuid(),
       name: text(cmd.name),
       items,
+      ...(w?.collection ? { collection: true, prefix: w.prefix, dev: 1 } : {}),
       jobs: [],
       releases: [],
     });
     return;
   }
   check(w, "Workspace unavailable.", 404);
+  if (cmd.action === "rename") {
+    check(
+      Array.isArray(cmd.rows) &&
+        cmd.rows.length &&
+        cmd.rows.length <= w.items.length,
+      "Select parts to name.",
+    );
+    let changed = false;
+    for (const row of cmd.rows) {
+      const item = w.items.find((p) => p.version === row?.version);
+      check(
+        item?.details &&
+          !item.root &&
+          !item.ref &&
+          !w.releases.some((r) =>
+            r.parts.some((x) => x.version === item.version),
+          ),
+        "Only active draft names can be changed.",
+      );
+      const name = text(row.name);
+      if (name === item.name) continue;
+      if (!item.reserved) remember(w, item);
+      item.name = name;
+      advance(w, item);
+      changed = true;
+    }
+    if (changed && !w.collection) advance(w, w.items[0]);
+    return;
+  }
+  if (cmd.action === "reserve" || cmd.action === "restart") {
+    const changed =
+      cmd.action === "reserve"
+        ? (reserve(data, w, cmd), true)
+        : restart(data, w, cmd);
+    if (changed && !w.collection) advance(w, w.items[0]);
+    return;
+  }
   const p = w.items.find((x) => x.id === cmd.item);
   if (canUpdate) {
     const j = w.jobs.find((x) => x.id === cmd.job);
@@ -103,6 +155,7 @@ export function changeDevelopment(data, cmd, actor) {
       403,
     );
     check(statuses.includes(cmd.status), "Invalid status.");
+    delete j.disposition;
     j.status = cmd.status;
     j.result = text(cmd.result || "", 1800, true);
     if (cmd.person !== undefined && cmd.person !== j.person) {
@@ -126,6 +179,10 @@ export function changeDevelopment(data, cmd, actor) {
       people.some((r) => r.id === cmd.person),
       "Choose an active operator.",
     );
+    check(
+      !p.reserved && (!p.root || !w.items.some((x) => x.reserved)),
+      "Name reserved parts before ordering a prototype.",
+    );
     function snapshot(item) {
       const copy = structuredClone(item);
       if (
@@ -136,6 +193,7 @@ export function changeDevelopment(data, cmd, actor) {
     }
     w.jobs.unshift({
       id: "PT-" + String(++data.jobNumber).padStart(4, "0"),
+      dev: w.dev || 1,
       person: cmd.person,
       qty: qty(cmd.qty),
       operation: text(cmd.operation),
@@ -147,7 +205,48 @@ export function changeDevelopment(data, cmd, actor) {
     });
     return;
   }
+  if (cmd.action === "releaseParts") {
+    check(release, "Only the workspace owner can publish parts.", 403);
+    check(
+      Array.isArray(cmd.parts) &&
+        cmd.parts.length > 0 &&
+        cmd.parts.length <= w.items.length,
+      "Choose parts to release.",
+    );
+    const seen = new Set(
+      w.releases.flatMap((r) => r.parts.map((x) => x.version)),
+    );
+    const parts = cmd.parts.map((x) => {
+      const part = w.items.find((i) => i.version === x?.version);
+      check(
+        part &&
+          part.details &&
+          !part.root &&
+          !part.ref &&
+          !part.reserved &&
+          !seen.has(part.version),
+        "Choose named, unreleased parts.",
+      );
+      seen.add(part.version);
+      return {
+        version: part.version,
+        partId: text(x.partId, 64),
+        number: part.details.part_number,
+      };
+    });
+    w.releases.unshift({
+      dev: w.dev || 1,
+      version: uuid(),
+      date: new Date().toISOString(),
+      parts,
+    });
+    return;
+  }
   if (cmd.action === "published") {
+    check(
+      !w.collection && !w.items.some((i) => i.reserved),
+      "Name the remaining parts before releasing this design.",
+    );
     check(release, "Only the workspace owner can publish a design.", 403);
     check(
       Array.isArray(cmd.parts) && cmd.parts.length === w.items.length,
@@ -155,22 +254,25 @@ export function changeDevelopment(data, cmd, actor) {
     );
     if (w.releases.some((x) => x.version === w.items[0].version)) return;
     w.releases.unshift({
+      dev: w.dev || 1,
       version: w.items[0].version,
       date: new Date().toISOString(),
       parts: w.items.map((x, i) => ({
         version: x.version,
         partId: text(cmd.parts[i], 64),
+        number: x.details?.part_number,
       })),
     });
     return;
   }
   if (cmd.action === "add") {
-    check(w.items.length < 100, "Use a smaller assembly.");
+    check(w.items.length < 500, "Use a smaller assembly.");
     w.items.push(draft(data, cmd));
   } else {
     check(p, "Choose a component.");
     if (cmd.action === "remove") {
       check(!p.root, "Cannot remove the assembly root.");
+      remember(w, p);
       w.items.splice(w.items.indexOf(p), 1);
     } else if (cmd.action === "edit") {
       if (p.ref) {
@@ -184,11 +286,17 @@ export function changeDevelopment(data, cmd, actor) {
           qty: p.root ? 1 : qty(cmd.qty),
         };
         if (Object.keys(changes).every((k) => p[k] === changes[k])) return;
+        // Quantity belongs to the assembly, not the component definition.
+        const modified = ["name", "material", "notes"].some(
+          (k) => p[k] !== changes[k],
+        );
+        if (modified && !p.reserved) remember(w, p);
         Object.assign(p, changes);
-        if (!p.root) advance(w, p);
+        if (modified && !p.root) advance(w, p);
       }
     } else check(false, "Unknown development action.");
   }
+  if (w.collection) return;
   w.name = w.items[0].name;
   advance(w, w.items[0]);
 }
@@ -218,12 +326,46 @@ export async function developmentState(db, actor, command) {
       conflict,
       409,
     );
+    if (command.action === "preview") {
+      check(info(actor).edit, "Engineering access required.", 403);
+      return previewNumbers(db, key, state, command);
+    }
     changeDevelopment(state, command, actor);
-    const versions = ["create", "add", "edit", "remove"].includes(
-      command.action,
-    )
+    const active = state.spaces.find((w) => w.id === command.space);
+    if (active) keepNumbers(active);
+    if (command.action === "releaseParts") {
+      const batch = active.releases[0].parts;
+      const receipts = await db
+        .prepare(
+          `SELECT c.part_id AS id,i.part_number AS number FROM engine_company_parts c
+        JOIN engine_projects p ON p.id=c.storage_id JOIN engine_items i ON i.project_id=c.storage_id AND i.id=c.item_id
+        WHERE p.owner_id=? AND c.part_id IN (SELECT value FROM json_each(?))`,
+        )
+        .bind(key, JSON.stringify(batch.map((x) => x.partId)))
+        .all();
+      check(
+        batch.every((p) =>
+          receipts.results.some(
+            (r) => r.id === p.partId && r.number === p.number,
+          ),
+        ),
+        "Verify the released parts before recording their revisions.",
+        409,
+      );
+    }
+    const versions = [
+      "create",
+      "add",
+      "edit",
+      "remove",
+      "reserve",
+      "collection",
+      "restart",
+      "rename",
+    ].includes(command.action)
       ? await reserveDrafts(db, key, state, command)
       : null;
+    if (active && versions !== null) keepNumbers(active);
     const payload = JSON.stringify(state);
     check(
       new TextEncoder().encode(payload).length < 1500000,
@@ -262,11 +404,13 @@ export async function handleDevelopment(request, env) {
         403,
       );
       check(
-        Number(request.headers.get("content-length")) <= 32000,
+        Number(request.headers.get("content-length")) <= 256000,
         "Request too large.",
         413,
       );
-      command = await request.json();
+      const body = await request.text();
+      check(body.length <= 256000, "Request too large.", 413);
+      command = JSON.parse(body);
       check(command?.action, "Missing action.");
     }
     return privateJson(await developmentState(env.WORKSHOP_DB, actor, command));

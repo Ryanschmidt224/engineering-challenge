@@ -141,6 +141,15 @@ export function prototypeRow(data, w, j, done) {
     node("span", j.operation),
     node("span", name),
     node("span", j.status),
+    node(
+      "small",
+      [
+        "Dev " + (j.dev || 1),
+        j.disposition === "Review" ? "Needs review" : j.disposition,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    ),
   );
   return row;
 }

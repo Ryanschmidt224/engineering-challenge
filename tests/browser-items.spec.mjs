@@ -1951,6 +1951,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await page.reload();
   await expect(rows).toHaveCount(2);
   await expect(button(browser, "Manage collections")).toBeVisible();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(browser, "Final inspection").click();
   await button(page, "Edit collection").click();
   await button(editor, "Delete collection").click();
@@ -2015,6 +2016,7 @@ test("My parts and common stock are independent of inventory and survive bulk co
   await expect(rows).toContainText("Contact ring");
   await button(browser, "Collections").click();
   await button(browser, "All collections").click();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(browser, "Spares").click();
   await expect(rows).toHaveCount(2);
   await button(browser, "Part lists").click();
@@ -2049,6 +2051,7 @@ test("A legacy collection opens its original assembly workspace and compares dir
   const rail = page.locator("#parts-rail");
   await button(rail, "Collections").click();
   await button(rail, "All collections").click();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(rail, "Slip Ring Development").click();
   const root = page.locator("#parts-workspaces a");
   await expect(root).toHaveAttribute("href", "/project.html?project=" + id);
