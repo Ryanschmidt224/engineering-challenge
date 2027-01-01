@@ -1951,6 +1951,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await page.reload();
   await expect(rows).toHaveCount(2);
   await expect(button(browser, "Manage collections")).toBeVisible();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(browser, "Final inspection").click();
   await button(page, "Edit collection").click();
   await button(editor, "Delete collection").click();
@@ -2015,6 +2016,7 @@ test("My parts and common stock are independent of inventory and survive bulk co
   await expect(rows).toContainText("Contact ring");
   await button(browser, "Collections").click();
   await button(browser, "All collections").click();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(browser, "Spares").click();
   await expect(rows).toHaveCount(2);
   await button(browser, "Part lists").click();
