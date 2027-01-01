@@ -36,10 +36,10 @@
       "version": "1.56",
       "date": "2027-01-01",
       "changes": "Simple Snip is back under its original name. Page Scroll captures long windows and saves them as a PDF or PNG. Your existing settings carry over.",
-      "source": "0613afb6c156181b97ed06f37311ec7b588953d4843ee64acd1d77c012f436a4",
+      "source": "83cc03e2f02ddc2a07045e9e38114ed23d7ac333dca3e7bdbbada51b97470443",
       "files": {
-        "SimpleSnip_1.56_x64.msi": "dd28ba2e184eb5809818af2164bf73531fc09e2c25f839c8d26820f21c6bf6c3",
-        "SimpleSnip_1.56_Portable.zip": "6fc5d3ef7b19aa23e9383b878b9cddd86bf4b078c5f284ed974bce3e72870e76"
+        "SimpleSnip_1.56_x64.msi": "11038c6a656c069ef26a8a875e5aa27e4e4c50f1d5714ba1e3e12bf6ddddb5c9",
+        "SimpleSnip_1.56_Portable.zip": "5e7ba34bfd9b74668608a676e134e836912df555353f009a5182a36331f84864"
       }
     }
   ]

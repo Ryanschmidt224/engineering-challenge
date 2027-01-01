@@ -30,8 +30,11 @@ with ZipFile(io.BytesIO(portable)) as archive:
         raise ValueError("Unexpected portable ZIP contents")
     readme = member(archive, "README.txt", 256 * 1024).decode()
     exe = member(archive, "SimpleSnip.exe", 25 * 1024 * 1024)
+    # A Windows version resource can normalize the numeric minor component.
+    numeric = ".".join(str(int(part)) for part in version.split("."))
+    valid_versions = [(v + ".0.0\0").encode("utf-16-le") for v in {numeric, version}]
     if (not readme.startswith("Simple Snip " + version + "\n") or not exe.startswith(b"MZ")
-            or (version + ".0.0\0").encode("utf-16-le") not in exe):
+            or not any(value in exe for value in valid_versions)):
         raise ValueError("The portable app does not match this version")
 
 # The packaging step checks the actual MSI properties and extracts its EXE.
