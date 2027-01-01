@@ -6,12 +6,12 @@ for(const width of [1440,390])test("Calculator discovery shares project views an
  const loaded=[];page.on("request",request=>loaded.push(new URL(request.url()).pathname));
  await page.setViewportSize({width,height:1000});await page.goto(path);
  const root=page.locator("#resource-calculators"),grid=root.locator(".ui-project-list"),view=root.getByRole("combobox",{name:"Calculator view"}),search=root.getByRole("searchbox",{name:"Search calculators and references",exact:true});
- await expect(grid.locator(".ui-project-card")).toHaveCount(10);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
+ await expect(grid.locator(".ui-project-card")).toHaveCount(12);await expect(view.locator("option")).toHaveText(["Details","List","Tiles"]);
  await expect(view).toHaveValue(width>1024?"list":"details");
- await expect(grid.locator("img")).toHaveCount(10);
- expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(10).fill(210));
+ await expect(grid.locator("img")).toHaveCount(12);
+ expect(await grid.locator("img").evaluateAll(images=>Promise.all(images.map(image=>image.decode().then(()=>image.naturalWidth))))).toEqual(Array(12).fill(210));
  for(const mode of ["list","tiles","details"]){await view.selectOption(mode);await expect(grid).toHaveAttribute("data-view",mode);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);await page.screenshot({path:testInfo.outputPath("calculators-"+mode+".png"),fullPage:true});}
- await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Total machining time","Surface speed / SFM","Sheet metal","Ohm's law","Material properties","Inches and millimeters","DC wire power","Bolts, taps & clearance holes"]);
+ await root.getByRole("combobox",{name:"Calculator sort order"}).selectOption("name_desc");await expect(grid.locator(".ui-project-name")).toHaveText(["Wire resistance","Wheel surface speed","Total machining time","Surface speed / SFM","Sheet metal","Screw clamp force","Ohm's law","Material properties","Inches and millimeters","Dowel press fit","DC wire power","Bolts, taps & clearance holes"]);
  await search.fill("watts");await expect(grid.locator(".ui-project-name")).toHaveText(["Ohm's law","DC wire power"]);await search.fill("does-not-exist");await expect(root.getByText("No entries match your search or filters.",{exact:true})).toBeVisible();await search.fill("");
  await root.locator(".project-filter-menu > summary").click();
  const filters=await root.locator(".ui-toolbar-menu__panel").boundingBox();
@@ -301,7 +301,7 @@ for (const width of [390, 1440]) test("Materials groups both reference pages at 
   await expect(materials).toHaveAttribute("aria-pressed", "true");
   await expect(names).toHaveText(["Material properties", "Sheet metal"]);
   await categories.getByRole("button", { name: "All", exact: true }).click();
-  await expect(names).toHaveCount(10);
+  await expect(names).toHaveCount(12);
 });
 
 test("Material properties connects condition-specific data and mass to the units selection", async ({ page }) => {
@@ -438,7 +438,7 @@ test("Calc/Ref loads tools on demand and Back can interrupt a slow module", asyn
   const tools = [];
   page.on("request", request => {
     const path = new URL(request.url()).pathname;
-    const tool = path.match(/\/(basic-calculators|bolts-threads(?:-data)?|dc-wire-power-ui|material-properties(?:-data)?|sheet-metal-reference|wire-resistance-ui)(?:-[A-Z0-9]+)?\.js$/);
+    const tool = path.match(/\/(basic-calculators|bolts-threads(?:-data)?|dc-wire-power-ui|material-properties(?:-data)?|sheet-metal-reference|fastener-force-ui|wire-resistance-ui)(?:-[A-Z0-9]+)?\.js$/);
     if (tool) tools.push(tool[1]);
   });
   let release;
@@ -469,4 +469,20 @@ test("a failed calculator import leaves the directory accessible and can recover
   await expect(page.getByRole("button", {name:"Back to Calculators"})).toBeVisible();
   await page.getByRole("button", {name:"Reload page"}).click();
   await expect(page.getByRole("button", {name:"Taps",exact:true})).toBeVisible();
+});
+
+test("Fastener forces respond to inputs on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const result = page.locator(".calculator-detail .wire-result");
+  await page.goto(path + "#screw-clamp");
+  await expect(result).toContainText("1,316 lbf");
+  await page.getByLabel("Nut factor (K)").fill("0.15");
+  await expect(result.locator(".wire-big")).toHaveText("1,754 lbf");
+  await page.goto(path + "#dowel-fit");
+  await expect(result).toContainText("641 lbf");
+  await page.getByLabel("Galling test (ksi, optional)").fill("10");
+  await expect(result).toContainText("At or above the test pressure");
+  await page.getByLabel("Measured pin Ø (in)").fill("0.251");
+  await expect(result).toContainText("Yield predicted");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210" height="158" viewBox="0 0 64 48" fill="none" stroke="#2d4864" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+ <title>Screw head clamping a plate</title>
+ <path fill="#dce7f4" d="M5 20h20v12H5zM39 20h20v12H39z"/>
+ <path fill="#c2d0e1" d="M20 5h24v14H20zM27 19h10v23H27z"/>
+ <path d="M27 5v6h10V5M27 29l10-2m-10 7 10-2m-10 7 10-2"/>
+ <path stroke="#007463" d="M12 5v11m-4-4 4 4 4-4M52 5v11m-4-4 4 4 4-4"/>
+</svg>

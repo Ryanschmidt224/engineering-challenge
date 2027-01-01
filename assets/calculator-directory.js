@@ -179,6 +179,9 @@ export function initCalculatorDirectory({ root, calculators }) {
 
 async function calculatorRenderer(id) {
   switch (id) {
+    case "screw-clamp":
+    case "dowel-fit":
+      return (await import("./fastener-force-ui.js")).renderFastener;
     case "units":
     case "time":
       return (await import("./calculator-shop.js")).renderShopCalculator;
