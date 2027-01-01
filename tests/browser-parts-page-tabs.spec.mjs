@@ -26,11 +26,22 @@ test("Development keeps the Parts tabs and updates its design count without relo
   await expect(development).toHaveAttribute("aria-current", "page");
   await expect(nav(page).getByLabel("List profile")).toBeVisible();
   await expect(development.locator("small")).toHaveText("0");
-  await button(page, "New part").click();
+  const header = page.locator('#items-head th[data-field="number"]');
+  const create = button(page, "New part");
+  await expect(development).toHaveCSS("background-color", "rgb(251, 249, 244)");
+  await expect(create).toHaveCSS("background-color", "rgb(121, 104, 80)");
+  await expect(header).toHaveCSS("background-color", "rgb(243, 237, 224)");
+  await create.click();
   await page.getByRole("menuitem", { name: "New standalone part" }).click();
   await page.getByLabel("Part Name (Specific)").fill("Fixture");
   await button(page, "Create part").click();
   await expect(development.locator("small")).toHaveText("1");
+  await expect(page.locator(".dw-switch > button")).toHaveCSS(
+    "color",
+    "rgb(115, 97, 73)",
+  );
+  const badge = page.locator("#items-list .part-dev-mark");
+  await expect(badge).toHaveCSS("background-color", "rgb(255, 241, 207)");
   await expect(link(page, "All parts")).toBeVisible();
   await link(page, "Assemblies").click();
   await expect(page).toHaveURL("/items.html?category=assemblies");
@@ -39,6 +50,11 @@ test("Development keeps the Parts tabs and updates its design count without relo
     "page",
   );
   await expect(development.locator("small")).toHaveText("1");
+  // A draft in All parts must not switch the whole directory to Soft sand.
+  await button(nav(page), "All parts").click();
+  await expect(badge).toBeVisible();
+  await expect(header).toHaveCSS("background-color", "rgb(223, 232, 243)");
+  await expect(create).toHaveCSS("background-color", "rgb(36, 75, 122)");
 });
 
 test("Categories & families preserves the Parts context through family selection and a phone reload", async ({

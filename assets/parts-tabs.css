@@ -335,6 +335,60 @@
 .parts-page-nav .parts-tab-header {
   grid-column: 1/-1;
 }
+.parts-development .parts-lists {
+  --tab-face: var(--dev-wash);
+  --color-nav-current: var(--dev-ink);
+  --color-nav-edge: var(--dev-line);
+}
+.parts-development .parts-lists > [aria-current="page"] {
+  box-shadow:
+    inset 0 2px 0 var(--dev-mark),
+    0 0 0 1px var(--dev-line);
+}
+.parts-development .parts-lists > [aria-current="page"] small,
+.parts-development .dw-switch > .ui-button {
+  color: var(--dev-ink);
+}
+.parts-development .dw-switch {
+  box-shadow: inset 0 -1px var(--dev-line);
+}
+/* Keep the standard blue part links and amber Dev badges in the table. */
+.parts-development .items-panel {
+  --color-header: var(--dev-header);
+  --color-border: var(--dev-line);
+  --color-border-strong: var(--dev-edge);
+  --color-surface-raised: var(--dev-stripe);
+  --color-selected: var(--dev-selected);
+  --color-hover: var(--dev-header);
+  --color-accent-soft: var(--dev-header);
+}
+.parts-development .ui-directory-toolbar,
+.parts-development .project-catalog-footer {
+  background: var(--dev-wash);
+}
+.parts-development .ui-directory-toolbar {
+  --color-surface: var(--color-on-accent);
+  --color-accent: var(--dev-secondary);
+  --color-focus: var(--dev-secondary);
+}
+.parts-development .ui-directory-toolbar .ui-button--primary {
+  --color-accent: var(--dev-action);
+  --color-accent-hover: var(--dev-secondary);
+}
+.parts-development #items-table th,
+.parts-development .project-catalog-footer {
+  color: var(--dev-label);
+}
+.parts-development .item-add {
+  --color-accent: var(--dev-secondary);
+}
+.parts-development
+  .items-panel
+  #items-table
+  .project-catalog-selected
+  td:first-child {
+  box-shadow: inset 3px 0 var(--dev-action);
+}
 .dw-switch {
   display: flex;
   align-items: center;
