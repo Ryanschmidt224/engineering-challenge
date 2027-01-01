@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
+const switchCollection = async (page) => {
+  const toggle = page.getByRole("button", { name: /^Switch collection,/ });
+  await toggle.click();
+  await expect(page.locator(".parts-collection-picker")).toBeVisible();
+};
 const endpoint = "/api/project-engine/part-organization";
 test("My collections stay in the chosen order while the full list can be searched and edited on desktop and phone", async ({
   page,
@@ -105,6 +110,7 @@ test("My collections stay in the chosen order while the full list can be searche
   await expect(button(rail, "Manage collections")).toBeHidden();
   await collections.click();
   await expect(button(rail, "All parts")).toBeHidden();
+  await switchCollection(page);
   await expect(my).toBeVisible();
   await expect(all).toBeHidden();
   const selected = my.locator("button span");
@@ -114,6 +120,7 @@ test("My collections stay in the chosen order while the full list can be searche
   await expect(selected).toHaveText(["Drive fixtures"]);
   await button(rail, "All collections").click();
   await expect(my).toBeHidden();
+  await switchCollection(page);
   await expect(all).toBeVisible();
   await expect(all.locator("button span")).toHaveText([
     "Assembly fixtures",
@@ -130,6 +137,7 @@ test("My collections stay in the chosen order while the full list can be searche
   await filter.fill("FIX drive");
   await expect(all.locator("button span")).toHaveText(["Drive fixtures"]);
   await button(rail, "My collections").click();
+  await switchCollection(page);
   await expect(mine).toHaveValue("DH101");
   await mine.fill("missing");
   await expect(my).toContainText("No matching collections");
@@ -138,17 +146,24 @@ test("My collections stay in the chosen order while the full list can be searche
   await button(rail, "All collections").click();
   await lists.click();
   await collections.click();
+  await switchCollection(page);
   await expect(filter).toHaveValue("FIX drive");
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await button(all, "Drive fixtures").click();
   await button(contextBar, "Edit collection").click();
   await editor.getByLabel("Collection name").fill("Final fixtures");
   await button(editor, "Save collection").click();
+  await expect(editor).toBeHidden();
+  await switchCollection(page);
   await expect(button(all, "Final fixtures")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(all).toBeHidden();
   await button(rail, "My collections").click();
+  await switchCollection(page);
   await expect(button(my, "Final fixtures")).toBeVisible();
   await page.setViewportSize({ width: 360, height: 780 });
   await page.reload();
+  await switchCollection(page);
   await expect(button(my, "Final fixtures")).toBeVisible();
   await expect(all).toBeHidden();
   await page.screenshot({ path: info.outputPath("phone.png"), fullPage: true });
@@ -264,6 +279,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   const rail = page.locator("#parts-rail");
   await button(rail, "Collections").click();
   await button(rail, "All collections").click();
+  await switchCollection(page);
   await expect(button(rail, "Service")).toBeVisible();
   await expect(
     page.getByRole("combobox", { name: "Filter collections by owner" }),
@@ -391,6 +407,7 @@ test("collection owners follow People, filter by name and leave member assignmen
   });
   await page.goto("/items.html");
   await button(rail, "Collections").click();
+  await switchCollection(page);
   await expect(rail.locator("#parts-all-collections")).toBeVisible();
   await button(rail, "New collection").click();
   await editor.getByLabel("Collection name").fill("Cooling");
@@ -406,6 +423,7 @@ test("collection owners follow People, filter by name and leave member assignmen
   await editor.getByLabel("Collection name").fill("Controls");
   await button(editor, "Create collection").click();
   await expect(heading).toContainText("Owner · Unassigned");
+  await switchCollection(page);
   await filter.selectOption({ label: "Unassigned" });
   await expect(button(rail, "Cooling")).toHaveCount(0);
   await filter.selectOption(wes.id);
@@ -516,11 +534,13 @@ test("a failed personal list read leaves the shared directory usable and can be 
     "My parts unavailable.",
   );
   await button(rail, "Collections").click();
+  await switchCollection(page);
   await button(rail, "Stock room").click();
   await expect(page.locator("#parts-context h2")).toHaveText("Stock room");
   await button(warning, "Reload parts").click();
   await expect(warning).toBeEmpty();
   await button(rail, "My collections").click();
+  await switchCollection(page);
   await expect(
     button(rail.locator("#parts-my-collections"), "Stock room"),
   ).toBeVisible();

@@ -170,36 +170,67 @@
 .parts-collection-actions .ui-button {
   gap: var(--space-2);
 }
-.parts-collection-picker {
+.collection-title.ui-button {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  padding-inline: var(--space-3);
+  white-space: normal;
+  font-size: var(--text-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.collection-title::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateY(-0.12rem) rotate(45deg);
+  margin-left: var(--space-3);
+  flex: none;
+}
+.parts-collection-picker:popover-open {
+  position: fixed;
+  inset: auto;
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
   align-items: start;
+  width: min(26rem, calc(100vw - 1rem));
+  max-height: calc(50dvh - 1rem);
+  overflow: auto;
   background: var(--color-surface);
-  padding: var(--space-2);
+  color: var(--color-text);
+  padding: var(--space-3);
+  gap: var(--space-2);
   border: 1px solid var(--color-border);
-  border-top: 0;
-  border-radius: 0 0 var(--radius-medium) var(--radius-medium);
-  margin-bottom: var(--space-3);
+  border-radius: var(--radius-medium);
+  box-shadow: 0 5px 16px var(--color-nav-shadow);
 }
 .parts-collection-picker .ui-control {
   width: min(100%, 14rem);
+  flex: 1 1 9rem;
   min-height: 2.5rem;
   font-size: var(--text-small);
 }
 .parts-collection-picker .collection-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: var(--space-1);
-  flex: 1 1 18rem;
+  flex: 1 0 100%;
   min-width: 0;
-  max-height: 9rem;
+  max-height: 30dvh;
   overflow: auto;
 }
 .parts-collection-picker .parts-shortcut {
-  max-width: 100%;
+  width: 100%;
   min-height: 2.5rem;
+  justify-content: start;
+  text-align: left;
   padding-inline: var(--space-3);
+}
+.parts-collection-picker .parts-shortcut small {
+  margin-left: auto;
 }
 .parts-collection-picker .muted {
   margin: var(--space-2);
@@ -293,5 +324,211 @@
   }
   .parts-collection-picker .collection-list {
     flex-basis: 100%;
+  }
+}
+.dw-tabs,
+.dw-title,
+.dw-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dw-title,
+.dw-controls {
+  justify-content: space-between;
+}
+.dw-controls {
+  justify-content: flex-end;
+}
+.dw-tabs {
+  gap: 0;
+  border-bottom: 1px solid var(--color-border);
+  margin-block: var(--space-3);
+}
+.dw-tabs .ui-button {
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  border: 1px solid transparent;
+  background: transparent;
+}
+.dw-tabs .ui-button[aria-pressed="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  border-bottom-color: var(--color-surface);
+  margin-bottom: -1px;
+  color: var(--color-accent);
+}
+.dw-tabs small {
+  margin-left: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.dw-heading {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  padding: var(--space-3);
+}
+.dw-heading select {
+  max-width: 100%;
+  width: auto;
+  min-width: 0;
+}
+.dw-heading select:first-child {
+  font-weight: 600;
+  flex: 0 1 22rem;
+}
+.dw-heading span {
+  flex: 1;
+}
+.dw-part.dev-row {
+  display: grid;
+  grid-template-columns:
+    minmax(9rem, 1fr) minmax(8rem, 1.3fr) 4rem minmax(5rem, 0.8fr)
+    minmax(5rem, 0.6fr) minmax(16rem, auto);
+  padding-inline: var(--space-3);
+}
+.dw-part strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-accent);
+}
+.dw-part b {
+  font-weight: 500;
+}
+.dw-part:hover,
+.dw-table tbody tr:hover {
+  background: var(--color-hover);
+}
+.dw-dialog.dev-dialog {
+  width: min(58rem, 94vw);
+  max-height: 92dvh;
+  box-sizing: border-box;
+}
+.dw-title h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+.dw-dialog section,
+.dw-fields,
+.dw-record {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.dw-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dw-record {
+  padding: var(--space-3);
+}
+.dw-record:empty {
+  display: none;
+}
+.dw-record summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dw-dialog .dev-row {
+  justify-content: start;
+  padding-inline: 0;
+}
+.dw-dialog .dev-row label {
+  flex: 1 1 9rem;
+}
+.dw-dialog > .dev-row:last-child {
+  border-top: 1px solid var(--color-border);
+  padding-bottom: 0;
+}
+.dw-dialog > .dev-row:last-child button:first-child {
+  margin-inline-end: auto;
+}
+.dw-dialog p,
+.dw-record p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.dw-preview {
+  background: var(--color-hover);
+  padding: var(--space-3);
+  font-weight: 600;
+}
+.dw-scroll {
+  max-width: 100%;
+  overflow: auto;
+  max-height: 49dvh;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+}
+.dw-table {
+  width: 100%;
+  text-align: left;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-small);
+}
+.dw-table :is(td, th) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: middle;
+  min-width: 5rem;
+  overflow-wrap: anywhere;
+}
+.dw-table th {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+  z-index: 1;
+}
+.dw-table .ui-control:not([type="number"]) {
+  min-width: 9rem;
+}
+.dw-table .ui-control[type="number"] {
+  width: 5rem;
+}
+.dw-dialog .dw-check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.dw-dialog label[hidden] {
+  display: none;
+}
+@media (max-width: 66rem) {
+  .dw-part.dev-row {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .dw-controls {
+    flex: 1 1 auto;
+  }
+  .dw-part b {
+    flex: 1 1 9rem;
+  }
+}
+@media (max-width: 42rem) {
+  .dw-fields {
+    grid-template-columns: 1fr;
+  }
+  .dw-controls {
+    width: 100%;
+    justify-content: start;
+  }
+  .dw-tabs .ui-button {
+    padding-inline: var(--space-2);
+    font-size: var(--text-small);
+  }
+  .dw-heading .ui-control {
+    width: 100%;
+  }
+  .dw-heading span:empty {
+    display: none;
+  }
+  .dw-dialog .dev-row label {
+    flex: 1 1 100%;
+  }
+  .dw-dialog > .dev-row:last-child button {
+    white-space: normal;
+    height: auto;
   }
 }

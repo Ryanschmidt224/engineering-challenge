@@ -2049,6 +2049,7 @@ test("A legacy collection opens its original assembly workspace and compares dir
   const rail = page.locator("#parts-rail");
   await button(rail, "Collections").click();
   await button(rail, "All collections").click();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(rail, "Slip Ring Development").click();
   const root = page.locator("#parts-workspaces a");
   await expect(root).toHaveAttribute("href", "/project.html?project=" + id);

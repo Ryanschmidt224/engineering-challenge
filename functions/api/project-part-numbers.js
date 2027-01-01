@@ -42,17 +42,18 @@ const reservationsSQL = (owner) => `WITH originals AS MATERIALIZED (
 SELECT i.*,r.part_number FROM originals i JOIN numbers r USING(project_id,id)
 ORDER BY i.project_id,i.id,r.part_number`;
 
-// Only current, unreleased drafts own a reservation. Once published, the
+// Leave-behind reservations have no release token. Once published, the
 // ordinary item and its historical configurations protect the number.
 const draftNumbersSQL = (owner) => `
+ WITH spaces AS (SELECT s.value AS body FROM development_workspaces d, json_each(d.payload,'$.spaces') s WHERE d.owner=${owner})
  SELECT json_extract(i.value,'$.name') name,
         json_extract(i.value,'$.details.part_number') part_number,
-        json_extract(i.value,'$.version') version
- FROM development_workspaces d, json_each(d.payload,'$.spaces') s,
-      json_each(s.value,'$.items') i
- WHERE d.owner=${owner} AND json_extract(i.value,'$.details.part_number') IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM json_each(s.value,'$.releases') r,
- json_each(r.value,'$.parts') p WHERE json_extract(p.value,'$.version')=json_extract(i.value,'$.version'))`;
+        CASE WHEN NOT coalesce(json_extract(i.value,'$.reserved'),0) THEN json_extract(i.value,'$.version') END version
+ FROM spaces s, json_each(s.body,'$.items') i
+ WHERE json_extract(i.value,'$.details.part_number') IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM json_each(s.body,'$.releases') r,
+ json_each(r.value,'$.parts') p WHERE json_extract(p.value,'$.version')=json_extract(i.value,'$.version'))
+ UNION ALL SELECT 'Earlier development',h.value,NULL FROM spaces s,json_each(s.body,'$.held') h`;
 const draftNumbers = (db, owner) =>
   db.prepare(draftNumbersSQL("?")).bind(owner);
 

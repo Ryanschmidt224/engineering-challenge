@@ -198,13 +198,49 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       showLists: () => switchGroup(false),
       showCollections: data ? () => switchGroup(true) : null,
     });
+    // Keep the full directory and owner filter inside the switcher. The
+    // selected collection, not the search results, owns the table below.
+    const chooser = node(
+      "button",
+      group?.name || "Choose a collection",
+      "ui-button collection-title",
+    );
     if (scope) {
       const choices = node("div", "", "parts-collection-picker");
       choices.id =
         scope === "my" ? "parts-my-collections" : "parts-all-collections";
+      choices.popover = "auto";
       if (scope === "my") myCollections(choices);
       else allCollections(choices);
       rail.append(choices);
+      chooser.type = "button";
+      chooser.setAttribute(
+        "aria-label",
+        "Switch collection, " + chooser.textContent,
+      );
+      chooser.popoverTargetElement = choices;
+      choices.onbeforetoggle = (e) => {
+        if (e.newState !== "open") return;
+        const rect = chooser.getBoundingClientRect();
+        choices.style.left =
+          Math.max(8, Math.min(rect.left, innerWidth - 432)) + "px";
+        // Keep the tabs accessible above the picker after the page has
+        // scrolled to a saved collection. Small screens can scroll the list.
+        const below = innerHeight - rect.bottom - 12;
+        choices.style.top =
+          below < 145 ? "auto" : Math.max(8, rect.bottom + 4) + "px";
+        choices.style.bottom =
+          below < 145 ? Math.max(8, innerHeight - rect.top + 4) + "px" : "auto";
+        choices.style.maxHeight =
+          Math.max(
+            120,
+            Math.min(innerHeight * 0.48, below < 145 ? rect.top - 12 : below),
+          ) + "px";
+      };
+      choices.ontoggle = () => {
+        if (choices.matches(":popover-open"))
+          choices.querySelector("input")?.focus({ preventScroll: true });
+      };
     }
     if (focused)
       rail
@@ -217,7 +253,32 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
 
     head.replaceChildren();
     const summary = node("div", "", "parts-heading-row");
-    summary.append(node("h2", title));
+    if (scope) {
+      const label = node("h2");
+      label.append(chooser);
+      summary.append(label);
+      if (group && last.personal && !last.personalProblem) {
+        const personal = last.personal;
+        const mine = personal.collections.includes(group.id);
+        const toggle = action(
+          mine ? "Remove from My collections" : "Add to My collections",
+          () =>
+            saveProfile(
+              {
+                ...personal,
+                collections: mine
+                  ? personal.collections.filter((k) => k !== group.id)
+                  : [...personal.collections, group.id],
+              },
+              mine
+                ? "Removed from My collections."
+                : "Added to My collections.",
+            ),
+        );
+        toggle.setAttribute("aria-pressed", String(mine));
+        summary.append(toggle);
+      }
+    } else summary.append(node("h2", title));
     if (group && last.readOnly)
       summary.append(
         action("Compare with BOM", () => open("compare", { group })),
@@ -237,17 +298,30 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       );
     if (!last.readOnly && data && view === "commonStock")
       summary.append(action("Choose parts", () => open("members")));
-    if (group || view === "commonStock") head.append(summary);
-    if (group && last.team)
-      head.append(
-        node("p", "Owner · " + collectionOwnerName(owners, group.ownerId)),
-      );
-    if (group)
+    if (scope || view === "commonStock") head.append(summary);
+    if (group) {
+      const count = index.sets.get(group.id).size;
       head.append(
         node(
           "p",
-          group.description ||
-            "Membership leaves quantities and inventory unchanged.",
+          [
+            count + (count === 1 ? " item" : " items"),
+            last.team &&
+              "Owner · " + collectionOwnerName(owners, group.ownerId),
+            group.description,
+          ]
+            .filter(Boolean)
+            .join("  ·  "),
+          "muted",
+        ),
+      );
+    } else if (scope)
+      head.append(
+        node(
+          "p",
+          scope === "my"
+            ? "No collections selected. Browse All collections to add one."
+            : "No collections yet.",
           "muted",
         ),
       );
