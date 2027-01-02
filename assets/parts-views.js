@@ -119,10 +119,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       // A newly created or renamed collection must be findable immediately,
       // even when the old filter wouldn't match its name or owner.
       if (profile || goTo) resetFilters(goTo);
-      refresh({
-        ...last,
-        ...(profile ? { personal: updated } : { data: updated }),
-      });
+      // A direct Collections link may have no category. Reordering the pins
+      // must not change the table underneath the active collection.
+      refresh(
+        { ...last, ...(profile ? { personal: updated } : { data: updated }) },
+        profile && scope ? view : null,
+      );
       if (goTo) choose(goTo);
       else repaint();
       confirm(notice);
@@ -351,7 +353,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       );
   }
   let last;
-  function refresh(options) {
+  function refresh(options, keepCollection) {
     close();
     last = options;
 
@@ -386,7 +388,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     collection.value = prior;
     if (collection.selectedIndex < 0) collection.value = "";
     const params = new URLSearchParams(location.search);
-    const category = params.get("category");
+    const category = keepCollection || params.get("category");
     const next =
       ["pinned", "mine"].includes(category) && !index.sets.has(category)
         ? mine

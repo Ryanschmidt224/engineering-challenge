@@ -61,14 +61,61 @@ export function collectionPicker({
     });
     footer.append(button);
   }
-  panel.append(filter);
-  if (owners?.size) panel.append(owner);
+  const filters = node("details");
+  const search = node("summary", "Filter collections");
+  search.title = "Filter collections";
+  search.setAttribute("aria-label", search.title);
+  filters.append(search, filter);
+  if (owners?.size) filters.append(owner);
+  filters.ontoggle = () => {
+    if (filters.open) filter.focus({ preventScroll: true });
+    else filter.value = owner.value = "";
+    paint();
+  };
+  panel.append(filters);
   panel.append(results, notice);
   if (actions.length) panel.append(footer);
   host.append(panel);
   let entries = development ? development.spaces.map(developmentOption) : all;
   let refreshing = false,
     loaded = false;
+  function pinFor(c) {
+    const on = personal.collections.includes(c.id);
+    const pin = action("", async () => {
+      if (refreshing) return;
+      refreshing = true;
+      const next = {
+        ...personal,
+        collections: on
+          ? personal.collections.filter((x) => x !== c.id)
+          : [c.id, ...personal.collections],
+      };
+      try {
+        if (savePins)
+          await savePins(
+            next,
+            on ? "Collection unpinned." : "Collection pinned.",
+          );
+        else {
+          personal = await savePersonalLists(next);
+          paint();
+        }
+      } catch (e) {
+        notice.textContent = e.message;
+      } finally {
+        refreshing = false;
+      }
+    });
+    pin.classList.add("collection-pin", "ui-button--quiet");
+    pin.setAttribute("aria-label", (on ? "Unpin " : "Pin ") + c.name);
+    pin.setAttribute("aria-pressed", String(on));
+    pin.append(itemIcon("pin"));
+    return pin;
+  }
+  if (personal && group && !development) {
+    const current = all.find((c) => c.id === group);
+    if (current) trigger.parentElement.after(pinFor(current));
+  }
   function paint() {
     const pins = new Map((personal?.collections || []).map((id, i) => [id, i]));
     const query = filter.value.trim().toLowerCase();
@@ -91,13 +138,22 @@ export function collectionPicker({
       .sort((a, b) => pins.get(a.id) - pins.get(b.id));
     const others = visible.filter((c) => !pins.has(c.id));
     results.replaceChildren();
+    search.replaceChildren(
+      pinned.length && !filters.open ? "Pinned" : search.title,
+      itemIcon("search"),
+    );
+    if (pinned.length && !filters.open)
+      search.append(node("span", pinned.length));
     for (const [title, groups] of [
       ["Pinned", pinned],
       ["Other collections", others],
     ]) {
       if (!groups.length) continue;
-      if (pinned.length)
-        results.append(node("strong", title, "collection-label"));
+      if (pinned.length && (filters.open || groups !== pinned)) {
+        const label = node("strong", title, "collection-label");
+        if (groups === pinned) label.append(node("span", pinned.length));
+        results.append(label);
+      }
       for (const c of groups) {
         const row = node("div", "", "collection-option");
         const select = action("", () => {
@@ -113,44 +169,13 @@ export function collectionPicker({
         select.setAttribute("aria-label", c.name);
         if (c.id === group) select.setAttribute("aria-current", "page");
         select.append(
-          itemIcon(c.development ? "development" : "folder"),
           node("span", [c.number, c.name].filter(Boolean).join(" · ")),
-          node("small", String(c.count ?? c.partIds.length)),
         );
+        if (c.id === group) select.append(itemIcon("check", "M4 12l6 6L20 6"));
+        const count = c.count ?? c.partIds.length;
+        select.title = count + (count === 1 ? " part" : " parts");
         row.append(select);
-        if (personal) {
-          const on = pins.has(c.id);
-          const pin = action("", async () => {
-            if (refreshing) return;
-            refreshing = true;
-            const next = {
-              ...personal,
-              collections: on
-                ? personal.collections.filter((x) => x !== c.id)
-                : [c.id, ...personal.collections],
-            };
-            try {
-              if (savePins)
-                await savePins(
-                  next,
-                  on ? "Collection unpinned." : "Collection pinned.",
-                );
-              else {
-                personal = await savePersonalLists(next);
-                paint();
-              }
-            } catch (e) {
-              notice.textContent = e.message;
-            } finally {
-              refreshing = false;
-            }
-          });
-          pin.classList.add("collection-pin", "ui-button--quiet");
-          pin.setAttribute("aria-label", (on ? "Unpin " : "Pin ") + c.name);
-          pin.setAttribute("aria-pressed", String(on));
-          pin.append(itemIcon("pin"));
-          row.append(pin);
-        }
+        if (personal) row.prepend(pinFor(c));
         results.append(row);
       }
     }
@@ -170,8 +195,16 @@ export function collectionPicker({
     if (e.newState !== "open") return;
     const r = trigger.getBoundingClientRect();
     const below = innerHeight - r.bottom - 12,
-      up = below < 210 && r.top > below;
-    panel.style.left = Math.max(8, Math.min(r.left, innerWidth - 432)) + "px";
+      // Keep the tabs clear when a small list fits below the trigger.
+      preferred = Math.min(365, 88 + 38 * (entries.length + actions.length)),
+      up = below < preferred && r.top > below;
+    const width = Math.min(
+      innerWidth - 16,
+      innerWidth < 540 ? innerWidth - 16 : Math.max(220, r.width),
+    );
+    panel.style.width = width + "px";
+    panel.style.left =
+      Math.max(8, Math.min(r.left, innerWidth - width - 8)) + "px";
     panel.style.top = up ? "auto" : Math.max(8, r.bottom + 4) + "px";
     panel.style.bottom = up
       ? Math.max(8, innerHeight - r.top + 4) + "px"
@@ -183,7 +216,7 @@ export function collectionPicker({
   };
   panel.ontoggle = async () => {
     if (!panel.matches(":popover-open")) return;
-    filter.focus({ preventScroll: true });
+    if (filters.open) filter.focus({ preventScroll: true });
     if (loaded) return;
     try {
       if (development) {
