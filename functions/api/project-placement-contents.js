@@ -100,11 +100,12 @@ export async function outsideProjectConditions(
         (k.source_project_id=o.project_id OR ${field("projectId")}=o.project_id))`;
     return {
       sql: `NOT EXISTS(SELECT 1 FROM engine_occurrences o
+        JOIN engine_projects p ON p.id=o.project_id
         LEFT JOIN engine_part_keys k ON k.project_id=o.project_id AND k.item_id=o.item_id
         JOIN ${source}
-        WHERE o.project_id=? AND o.id=? AND r.owner_id=? AND r.kind IN (${kinds})
+        WHERE o.project_id=? AND o.id=? AND r.owner_id=p.owner_id AND r.kind IN (${kinds})
           AND (${placement}${eraseDefinition ? " OR " + definition : ""}))`,
-      values: [project.id, row.id, project.owner_id],
+      values: [project.id, row.id],
       reason,
     };
   }
