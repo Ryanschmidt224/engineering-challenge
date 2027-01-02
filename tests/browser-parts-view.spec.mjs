@@ -41,7 +41,7 @@ async function setup({ request, context, baseURL }, simple = false) {
   return "/project.html?project=" + project + "&item=" + shaft.itemId;
 }
 
-test("Parts shares preview controls with Projects and saves its own view, image and selection preferences", async ({
+test("Parts keeps Details and saves its docked preview and selection independently of Projects", async ({
   request,
   context,
   page,
@@ -62,9 +62,16 @@ test("Parts shares preview controls with Projects and saves its own view, image 
   const preview = field(page, "Part preview");
   const thumbs = field(page, "Thumbnails");
   const separator = page.getByRole("separator", { name: "Preview width" });
-  await expect(view).toHaveValue("details");
-  await expect(view).toBeEnabled();
-  // A wide system font can wrap the view controls while the rail is open.
+  await expect(table).toBeVisible();
+  for (const removed of [
+    view,
+    pane,
+    thumbs,
+    field(page, "Group by type"),
+    button(page, "Bulk Select"),
+  ])
+    await expect(removed).toHaveCount(0);
+  // The search box and New part button should stay adjacent.
   // Exercise both the installed default and the wider Linux fallback.
   for (const [width, font] of [
     [1440, ""],
@@ -78,15 +85,11 @@ test("Parts shares preview controls with Projects and saves its own view, image 
         for (const control of controls) control.style.fontFamily = family;
       }, font);
     const controls = [
-      button(page, "New part"),
+      field(page, "Select all filtered parts"),
       field(page, "Search parts"),
-      button(page, "Filters"),
-      button(page, "Columns"),
-      button(page, "Bulk Select"),
-      view,
-      field(page, "Group by type"),
-      thumbs,
-      pane,
+      button(page, "New part"),
+      button(page, "Filter"),
+      button(page, "Parts settings"),
     ];
     const bounds = await Promise.all(
       controls.map((control) => control.boundingBox()),
@@ -99,23 +102,21 @@ test("Parts shares preview controls with Projects and saves its own view, image 
       expect(Math.abs(center(bounds[i]) - center(bounds[0]))).toBeLessThan(2);
     }
   }
-  await thumbs.check();
-  await pane.check();
+  await expect(preview).toBeVisible();
   const row = table.getByRole("row").filter({ hasText: "Drive shaft" });
   await link(table, "AP2").focus();
-  await expect(row.locator("img")).toHaveAttribute("src", /size=thumb/);
+
   await expect(preview.locator("img")).toHaveAttribute("src", /size=preview/);
   await expect
     .poll(() => preview.locator("img").evaluate((img) => img.naturalWidth))
     .toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath("parts-preview.png") });
-  await thumbs.uncheck();
   await expect(row.locator("img")).toHaveCount(0);
   await expect(preview.locator("img")).toBeVisible();
-  await pane.uncheck();
+  await button(preview, "Close preview").click();
   await expect(preview.locator("img")).toHaveCount(0);
   await expect(table.locator("img")).toHaveCount(0);
-  await pane.check();
+  await button(page, "Open preview").click();
   await expect(preview.locator("img")).toHaveAttribute("src", /size=preview/);
   await link(table, "AP2").press("ArrowDown");
   await expect(link(table, "AP10")).toBeFocused();
@@ -127,29 +128,23 @@ test("Parts shares preview controls with Projects and saves its own view, image 
   await separator.press("ArrowLeft");
   const width = String(prior + 2);
   await expect(separator).toHaveAttribute("aria-valuenow", width);
-  await view.selectOption("list");
   await page.reload();
-  await expect(view).toHaveValue("list");
-  await expect(thumbs).not.toBeChecked();
   await expect(preview).toContainText("Gauge");
   await expect(separator).toHaveAttribute("aria-valuenow", width);
   await button(preview, "Close preview").click();
   await expect(preview).toBeHidden();
-  await expect(pane).not.toBeChecked();
-  await expect(pane).toBeFocused();
-  await field(page, "Group by type").check();
+  await expect(button(page, "Open preview")).toBeFocused();
   await page.goto("/project.html");
   await expect(field(page, "Workspace view")).toHaveValue("details");
   await expect(field(page, "Group by category")).not.toBeChecked();
   await expect(thumbs).toBeChecked();
   await expect(pane).toBeChecked();
   await page.goto("/items.html");
-  await expect(field(page, "Group by type")).toBeChecked();
-  await expect(pane).not.toBeChecked();
-  await expect(view).toHaveValue("list");
+  await expect(button(page, "Open preview")).toBeVisible();
+  await expect(table).toBeVisible();
 });
 
-test("Grouped tiles preserve adjustable columns, filter results and bulk owner changes across views", async ({
+test("Details preserves adjustable columns, filter results and bulk owner changes", async ({
   request,
   context,
   baseURL,
@@ -158,48 +153,36 @@ test("Grouped tiles preserve adjustable columns, filter results and bulk owner c
   await setup({ request, context, baseURL });
   await page.setViewportSize({ width: 1440, height: 950 });
   await page.goto("/items.html");
-  const view = field(page, "Parts view");
   const grip = page.getByRole("separator", { name: "Resize Name column" });
   await grip.press("ArrowRight");
   const width = await grip.getAttribute("aria-valuenow");
-  await field(page, "Group by type").check();
-  await view.selectOption("tiles");
-  const tiles = page.getByRole("article");
-  const tool = page.getByRole("button", { name: /^Tools?\b.*1/ });
-  await expect(tiles).toHaveCount(3);
-  await field(page, "Preview pane").check();
-  await link(tiles, "Gauge").focus();
+  const rows = page.locator("#items-list [data-catalog-id]");
+  await expect(rows).toHaveCount(3);
+  await link(rows, "Gauge").focus();
   await expect(field(page, "Part preview")).toContainText("Gauge");
-  await tool.click();
-  await expect(field(page, "Part preview")).not.toContainText("Gauge");
-  await expect(tool).toHaveAttribute("aria-expanded", "false");
-  await expect(tiles).toHaveCount(2);
-  await tool.click();
-  await expect(tiles).toHaveCount(3);
   const search = field(page, "Search parts");
   await search.fill("gauge");
-  await expect(tiles).toHaveCount(1);
+  await expect(rows).toHaveCount(1);
   await expect(field(page, "Part preview")).toContainText("Gauge");
   await search.fill("missing");
-  await expect(tiles).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
   await expect(field(page, "Part preview")).toBeHidden();
   await search.clear();
-  await expect(tiles).toHaveCount(3);
-  await page.screenshot({ path: info.outputPath("parts-tiles.png") });
-  await button(page, "Bulk Select").click();
+  await expect(rows).toHaveCount(3);
+  await page.screenshot({ path: info.outputPath("parts-details.png") });
   const pick = (number) => field(page, "Select " + number);
   await pick("AP2").check();
   await pick("AP10").check();
-  await view.selectOption("details");
   await expect(pick("AP2")).toBeChecked();
   await expect(pick("AP10")).toBeChecked();
   await expect(grip).toHaveAttribute("aria-valuenow", width);
-  await view.selectOption("tiles");
   await field(page, "New owner").selectOption({ label: "Wes" });
   await button(page, "Review").click();
   await button(page, "Transfer").click();
-  await expect(button(page, "Bulk Select")).toBeEnabled();
-  await expect(tiles).toHaveCount(3);
+  await expect(page.locator("#items-success")).toContainText(
+    "Manufacturing owner set",
+  );
+  await expect(rows).toHaveCount(3);
   for (const number of ["AP2", "AP10"])
     await expect(
       field(page, "Manufacturing owner for " + number).locator(
@@ -207,15 +190,16 @@ test("Grouped tiles preserve adjustable columns, filter results and bulk owner c
       ),
     ).toHaveText("Wes");
   await expect(field(page, "Manufacturing owner for AP12")).toHaveValue("");
-  await button(page, "Columns").click();
+  await page.locator("#items-settings").click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
   await page.locator('#items-columns-choices [data-field="number"]').uncheck();
   await page.locator("#items-columns-done").click();
-  await expect(link(tiles, "AP2")).toHaveCount(0);
-  await link(tiles, "Drive shaft").focus();
-  await link(tiles, "Drive shaft").press("ArrowUp");
-  await expect(link(tiles, "Base plate")).toBeFocused();
+  await expect(link(rows, "AP2")).toHaveCount(0);
+  await link(rows, "Drive shaft").focus();
+  await link(rows, "Drive shaft").press("ArrowUp");
+  await expect(link(rows, "Base plate")).toBeFocused();
   await expect(field(page, "Part preview")).toContainText("Base plate");
-  const original = link(tiles, "Drive shaft");
+  const original = link(rows, "Drive shaft");
   const destination = new URL(await original.getAttribute("href"), baseURL);
   expect(destination.searchParams.get("from")).toBe("parts");
   await original.click();
@@ -231,27 +215,21 @@ test("The Parts preview fits narrow screens and respects Simple Mode", async ({
   await setup({ request, context, baseURL }, true);
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/items.html");
-  const pane = field(page, "Preview pane");
   const preview = field(page, "Part preview");
-  await pane.check();
-  await field(page, "Group by type").check();
-  await field(page, "Thumbnails").check();
-  for (const mode of ["details", "list", "tiles"]) {
-    await field(page, "Parts view").selectOption(mode);
-    await expect(preview).toBeVisible();
-    await expect(preview).not.toContainText(
-      /owner|on hand|available|stock|inventory/i,
-    );
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(320);
-  }
-  await expect(page.getByRole("article")).toHaveCount(3);
+  await button(page, "Open preview").click();
+  await expect(preview).toBeVisible();
+  await expect(preview).not.toContainText(
+    /owner|on hand|available|stock|inventory/i,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await expect(page.locator("#items-list [data-catalog-id]")).toHaveCount(3);
   await expect(page.getByRole("combobox", { name: /owner/i })).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("parts-phone.png"),
     fullPage: true,
   });
   await button(preview, "Close preview").click();
-  await expect(pane).not.toBeChecked();
+  await expect(button(page, "Open preview")).toBeVisible();
 });

@@ -260,6 +260,8 @@ export async function downloadProjectHTML(projectId) {
     "Preparing readable export…",
   );
   try {
+    // Only a printable export needs the standalone archive renderer.
+    await import("./project-readable-backup.js");
     const response = await fetch(
         "/api/project-engine/projects/" +
           encodeURIComponent(projectId) +

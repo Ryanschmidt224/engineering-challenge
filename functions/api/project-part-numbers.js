@@ -48,12 +48,13 @@ const draftNumbersSQL = (owner) => `
  WITH spaces AS (SELECT s.value AS body FROM development_workspaces d, json_each(d.payload,'$.spaces') s WHERE d.owner=${owner})
  SELECT json_extract(i.value,'$.name') name,
         json_extract(i.value,'$.details.part_number') part_number,
+        json_extract(i.value,'$.details.is_assembly') AS assembly,
         CASE WHEN NOT coalesce(json_extract(i.value,'$.reserved'),0) THEN json_extract(i.value,'$.version') END version
  FROM spaces s, json_each(s.body,'$.items') i
  WHERE json_extract(i.value,'$.details.part_number') IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM json_each(s.body,'$.releases') r,
  json_each(r.value,'$.parts') p WHERE json_extract(p.value,'$.version')=json_extract(i.value,'$.version'))
- UNION ALL SELECT 'Earlier development',h.value,NULL FROM spaces s,json_each(s.body,'$.held') h`;
+ UNION ALL SELECT 'Earlier development',h.value,NULL,NULL FROM spaces s,json_each(s.body,'$.held') h`;
 const draftNumbers = (db, owner) =>
   db.prepare(draftNumbersSQL("?")).bind(owner);
 
@@ -127,6 +128,12 @@ export const revisionsSQL = `SELECT json_group_object(id,revision) AS versions F
  WHERE p.owner_id=? AND ${visibleProject} ORDER BY p.id
 )`;
 
+// The label can be entered with nonstandard padding. Normalize its numeric
+// stem while preserving the distinct -Dev label on a release claim.
+const numberKey = (value) =>
+  /-dev$/i.test(value)
+    ? projectNumberKey(value.slice(0, -4)) + "-DEV"
+    : projectNumberKey(value);
 const draftRevision =
   "SELECT COALESCE((SELECT revision FROM development_workspaces WHERE owner=?),0) AS revision";
 export async function numberPlan(db, project, releaseVersion = null) {
@@ -154,15 +161,17 @@ export async function numberPlan(db, project, releaseVersion = null) {
   }
   return {
     existing,
-    checkNumber(number, itemId = null) {
+    checkNumber(number, itemId = null, assembly = false) {
+      if (claim && !!claim.assembly !== !!assembly)
+        throw new CommandConflict("Release the reserved part type.");
       if (claim && number !== claim.part_number)
         throw new CommandConflict("Release the reserved part number.");
-      const key = projectNumberKey(number);
+      const key = numberKey(number);
       if (
         existing.some(
           (row) =>
             (row.project_id !== project.id || row.id !== itemId) &&
-            projectNumberKey(row.part_number.trim()) === key,
+            numberKey(row.part_number.trim()) === key,
         )
       )
         throw new CommandConflict(

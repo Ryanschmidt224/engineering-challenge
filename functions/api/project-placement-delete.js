@@ -27,7 +27,12 @@ async function placement(db, project, id) {
   if (!uuid(id)) throw new ProjectNotFound();
   const row = await db
     .prepare(
-      "SELECT o.*,i.name,i.part_number FROM engine_occurrences o JOIN engine_items i ON i.project_id=o.project_id AND i.id=o.item_id WHERE o.project_id=? AND o.id=?",
+      `SELECT o.*, i.name, i.part_number, c.part_id,
+        EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=o.project_id) AS standalone
+       FROM engine_occurrences o
+       JOIN engine_items i ON i.project_id=o.project_id AND i.id=o.item_id
+       LEFT JOIN engine_company_parts c ON c.storage_id=o.project_id AND c.item_id=o.item_id
+       WHERE o.project_id=? AND o.id=?`,
     )
     .bind(project.id, id)
     .first();
@@ -144,6 +149,19 @@ export async function deleteUnusedPlacement(db, input, project, id, data) {
     throw Error("Confirm the exact item name before deleting it.");
   const result = await plan(db, project, row);
   if (!result.allowed) throw new CommandConflict(result.reason);
+  if (
+    Object.hasOwn(data, "partId") &&
+    (!row.standalone ||
+      !row.part_id ||
+      data.partId !== row.part_id ||
+      !result.eraseDefinition ||
+      row.parent_id ||
+      row.removed_at)
+  ) {
+    throw new CommandConflict(
+      "The selected part no longer has a single independent placement.",
+    );
+  }
   return commitProjectCommand(db, input, (writer) => {
     for (const condition of result.conditions)
       writer.require(condition.sql, ...condition.values);

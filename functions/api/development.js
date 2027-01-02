@@ -11,6 +11,7 @@ import { revisionsSQL } from "./project-part-numbers.js";
 import { privateJson } from "./http.js";
 import { taskIdentity } from "./team.js";
 import { inventoryAccess } from "./inventory-access.js";
+import { workspaceFeatures } from "./workspace-features.js";
 import { canEdit } from "../../assets/department-access.js";
 
 const uuid = () => crypto.randomUUID();
@@ -57,6 +58,7 @@ function advance(w, p) {
     p.setup = p.details;
     delete p.details;
     delete p.workshop;
+    delete p.cad;
   } else if (p.details) {
     if (!p.reserved) p.devRevision = nextX(w, p);
     delete p.reserved;
@@ -82,7 +84,7 @@ export function changeDevelopment(data, cmd, actor) {
   const canUpdate = cmd.action === "status";
   check(edit || canUpdate, "Engineering access required.", 403);
   if (cmd.action === "collection") {
-    reserve(data, newCollection(data, cmd), cmd);
+    reserve(data, newCollection(data, cmd, people), cmd);
     return;
   }
   if (cmd.action === "create") {
@@ -92,6 +94,7 @@ export function changeDevelopment(data, cmd, actor) {
           setup: details,
           id: tmp(data),
           version: uuid(),
+          cad: false,
         }))
       : [draft(data, cmd, true)];
     if (!w?.collection) items[0].name = text(cmd.name);
@@ -198,7 +201,10 @@ export function changeDevelopment(data, cmd, actor) {
       qty: qty(cmd.qty),
       operation: text(cmd.operation),
       notes: text(cmd.notes || "", 1200, true),
-      item: { ...snapshot(p), root: p.root && w.items.length > 1 },
+      item: {
+        ...snapshot(p),
+        root: !!p.assembly || (p.root && w.items.length > 1),
+      },
       components: p.root ? w.items.slice(1).map(snapshot) : [],
       status: "Assigned",
       result: "",
@@ -318,6 +324,8 @@ export async function developmentState(db, actor, command) {
     ? JSON.parse(prior.payload)
     : { number: 0, jobNumber: 0, spaces: [] };
   let revision = prior?.revision || 0;
+  const features =
+    command?.action === "preview" ? null : await workspaceFeatures(db);
   if (command) {
     const conflict =
       "Someone else changed this workspace. Reload before saving.";
@@ -330,6 +338,8 @@ export async function developmentState(db, actor, command) {
       check(info(actor).edit, "Engineering access required.", 403);
       return previewNumbers(db, key, state, command);
     }
+    if (command.action === "collection" && command.ownerId)
+      check(features.team, "Team management is off in Website settings.", 403);
     changeDevelopment(state, command, actor);
     const active = state.spaces.find((w) => w.id === command.space);
     if (active) keepNumbers(active);
@@ -389,7 +399,13 @@ export async function developmentState(db, actor, command) {
     check(result.meta.changes === 1, conflict, 409);
     revision++;
   }
-  return { owner: key, revision, ...info(actor), spaces: state.spaces };
+  return {
+    owner: key,
+    revision,
+    ...info(actor),
+    team: features.team,
+    spaces: state.spaces,
+  };
 }
 export async function handleDevelopment(request, env) {
   try {

@@ -72,7 +72,9 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
   ];
   for (const item of settings) {
     await page.goto(item.path);
-    await expect(field(page, item.view)).toBeEnabled();
+    if (item.directory === "parts")
+      await page.locator("#items-criteria").click();
+    else await expect(field(page, item.view)).toBeEnabled();
     await field(page, item.search).fill("Bench");
     await page
       .getByRole("combobox", { name: item.filter, exact: true })
@@ -80,19 +82,24 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
     const grip = separator(page, "Resize " + item.resize + " column");
     await expect(grip).toBeVisible();
     expect((await read(context, item.directory)).layout).toBeNull();
-    await button(page, "Columns").click();
+    if (item.directory === "parts") {
+      await page.locator("#items-settings").click();
+      await page
+        .getByRole("menuitem", { name: "Columns", exact: true })
+        .click();
+    } else await button(page, "Columns").click();
     const columns = page.getByRole("group", { name: "Show columns" });
     await field(columns, item.hide).uncheck();
     await button(columns, "Done").click();
     if (item.directory === "projects") {
       await button(page, "Category").dragTo(button(page, "Project number"));
       await expect(page.locator("thead th").first()).toHaveText("Category");
+      await field(page, item.view).selectOption("list");
+      await field(page, item.group).check();
+      await field(page, "Thumbnails").uncheck();
     }
-    await field(page, item.view).selectOption("list");
-    await field(page, item.group).check();
-    await field(page, "Thumbnails").uncheck();
     await separator(page, "Preview width").press("ArrowLeft");
-    if (item.directory === "parts") await field(page, "Preview pane").uncheck();
+    if (item.directory === "parts") await button(page, "Close preview").click();
     await grip.press("ArrowRight");
     item.width = Number(await grip.getAttribute("aria-valuenow"));
     await expect
@@ -115,13 +122,20 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
     const remote = await other.newPage();
     for (const item of settings) {
       await remote.goto(item.path);
-      await expect(field(remote, item.view)).toHaveValue("list");
+      if (item.directory === "parts") {
+        await remote.locator("#items-criteria").click();
+        await expect(field(remote, item.view)).toHaveCount(0);
+        await expect(field(remote, item.group)).toHaveCount(0);
+        await expect(field(remote, "Thumbnails")).toHaveCount(0);
+      } else {
+        await expect(field(remote, item.view)).toHaveValue("list");
+        await expect(field(remote, item.group)).toBeChecked();
+        await expect(field(remote, "Thumbnails")).not.toBeChecked();
+      }
       await expect(field(remote, item.search)).toHaveValue("");
       await expect(
         remote.getByRole("combobox", { name: item.filter, exact: true }),
       ).toHaveValue("");
-      await expect(field(remote, item.group)).toBeChecked();
-      await expect(field(remote, "Thumbnails")).not.toBeChecked();
       await expect(
         separator(remote, "Resize " + item.resize + " column"),
       ).toHaveAttribute("aria-valuenow", String(item.width));
@@ -134,7 +148,7 @@ test("Projects and Parts restore separate layouts in a fresh browser without cop
           "aria-valuenow",
           "30",
         );
-      } else await expect(field(remote, "Preview pane")).not.toBeChecked();
+      } else await expect(button(remote, "Open preview")).toBeVisible();
     }
   } finally {
     await other.close();

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
 import { developmentState } from "../functions/api/development.js";
+import { handleProjectWorkspace } from "../functions/api/project-workspace-api.js";
+import { publishDesign } from "../assets/development-release.js";
 import { numberPlan } from "../functions/api/project-part-numbers.js";
 async function setup(t) {
   const f = await fixture();
@@ -26,7 +28,23 @@ async function setup(t) {
     data = result;
     return data.spaces[0];
   };
-  return { send, db: f.db, actor };
+  async function request(path, body) {
+    const origin = "https://preview.example.test";
+    const response = await handleProjectWorkspace(
+      new Request(origin + "/api/project-engine" + path, {
+        method: body ? "POST" : "GET",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      f.env,
+      f.owner,
+    );
+    const value = await response.json();
+    if (!response.ok)
+      throw Object.assign(Error(value.error), { status: response.status });
+    return value;
+  }
+  return { send, db: f.db, actor, request };
 }
 test("wizard previews do not claim numbers, and a conflicting claim aborts the whole batch", async (t) => {
   const { send, actor, db } = await setup(t);
@@ -148,4 +166,203 @@ test("changing quantities revises the assembly only; restarting unchanged consum
   assert.equal(w.items[0].devRevision, 3);
   w = await send("restart", { rows: [] });
   assert.equal(w.items[0].devRevision, 4);
+});
+
+test("the first free number in each series skips aliases and fills gaps across restarts", async (t) => {
+  const { send, request, db, actor } = await setup(t);
+  const create = (part_number) =>
+    request("/library", {
+      operationId: crypto.randomUUID(),
+      expectedRevision: null,
+      assignNumber: false,
+      confirmDuplicateName: true,
+      details: { name: "Existing", part_number },
+    });
+  const mixed = { count: 4, assemblyCount: 2 };
+  const before = await send("preview", mixed);
+  assert.deepEqual(before, ["HP001", "HP002", "HP100", "HP101"]);
+  await create("hp0001-Dev");
+  await create("HP3");
+  await create("HP0100");
+  await create("HP102-Dev");
+  const cmd = {
+    name: "Mixed",
+    ...mixed,
+    names: ["Head", "Tail", "Cam", "Guide"],
+  };
+  await assert.rejects(send("collection", { ...cmd, numbers: before }), {
+    status: 409,
+  });
+  assert.equal((await developmentState(db, actor)).spaces.length, 0);
+  const numbers = await send("preview", mixed);
+  assert.deepEqual(numbers, ["HP002", "HP004", "HP101", "HP103"]);
+  const w = await send("collection", { ...cmd, numbers });
+  assert.deepEqual(
+    w.items.map((p) => !!p.details.is_assembly),
+    [true, true, false, false],
+  );
+  await assert.rejects(create("hp00002-Dev"), { status: 409 });
+  await assert.rejects(create("hp2"), { status: 409 });
+  const copied = await send("preview", { count: 2, assemblies: [false, true] });
+  assert.deepEqual(copied, ["HP104", "HP005"]);
+  const next = await send("restart", {
+    numbers: copied,
+    rows: [2, 0].map((i) => ({
+      action: "copy",
+      version: w.items[i].version,
+      qty: 1,
+    })),
+  });
+  assert.deepEqual(
+    next.items.map((p) => p.details.part_number),
+    copied,
+  );
+  assert.equal(next.items[1].details.is_assembly, true);
+  await send("restart", { rows: [] });
+  assert.deepEqual(await send("preview", mixed), [
+    "HP006",
+    "HP007",
+    "HP105",
+    "HP106",
+  ]);
+});
+
+test("collection metadata, links and typed CAD choices are optional and never imply a BOM", async (t) => {
+  const { send, request, db, actor } = await setup(t);
+  const [bracket] = (await request("/library")).items;
+  const empty = {
+    name: "Spare",
+    ownerId: "p",
+    number: "c100",
+    names: [],
+    numbers: [],
+  };
+  assert.deepEqual(await send("preview", { count: 0 }), []);
+  const w = await send("collection", empty);
+  assert.equal(w.ownerId, "p");
+  assert.equal(w.number, "C100");
+  assert.equal(w.items.length, 0);
+  await assert.rejects(send("collection", empty), { status: 409 });
+  await assert.rejects(
+    send("collection", { ...empty, number: "", ownerId: "nonexistent" }),
+    { status: 400 },
+  );
+  for (const refs of [[bracket.partId, bracket.partId], ["a".repeat(32)]])
+    await assert.rejects(
+      send("reserve", { names: [], refs }),
+      /distinct|available/,
+    );
+  const linked = await send("reserve", { names: [], refs: [bracket.partId] });
+  assert.equal(linked.items[0].name, bracket.name);
+  assert.equal(linked.items[0].ref, bracket.partId);
+  assert.equal(linked.items[0].details, undefined);
+  assert.equal(linked.items[0].cad, undefined);
+  await assert.rejects(
+    send("reserve", { names: [], refs: [bracket.partId] }),
+    /distinct/,
+  );
+  const mixed = { count: 3, assemblyCount: 1, prefix: "IT" };
+  const numbers = await send("preview", mixed);
+  assert.deepEqual(numbers, ["IT001", "IT100", "IT101"]);
+  const cmd = {
+    ...mixed,
+    numbers,
+    names: ["Indexer", "Plate", ""],
+    cad: [true, false, false],
+  };
+  await assert.rejects(send("reserve", { ...cmd, cad: [true] }), {
+    status: 400,
+  });
+  const reserved = await send("reserve", cmd);
+  const [, assembly, part] = reserved.items;
+  assert.equal(assembly.root, false);
+  assert.equal(assembly.cad, true);
+  assert.equal(part.cad, false);
+  const proto = await send("prototype", {
+    item: assembly.id,
+    person: "p",
+    operation: "Fit",
+    qty: 1,
+  });
+  assert.deepEqual(proto.jobs[0].components, []);
+  assert.equal(proto.jobs[0].item.root, true);
+  const publish = (p) =>
+    publishDesign({ items: [p], releases: [] }, [], request);
+  await assert.rejects(
+    publish({
+      ...assembly,
+      details: { ...assembly.details, is_assembly: false },
+    }),
+    { status: 409 },
+  );
+  const [released] = await publish(assembly);
+  assert.equal(released.part_number, "IT001");
+  assert.equal(released.is_assembly, true);
+  assert.equal(released.components?.length || 0, 0);
+  const [releasedPart] = await publish(part);
+  assert.equal(releasedPart.part_number, "IT100");
+  assert.equal(releasedPart.is_assembly, false);
+  await send("releaseParts", {
+    parts: [
+      { version: assembly.version, partId: released.partId },
+      { version: part.version, partId: releasedPart.partId },
+    ],
+  });
+  const saved = (await developmentState(db, actor)).spaces[0];
+  assert.equal(saved.releases[0].parts[0].number, "IT001");
+  assert.equal(saved.items[1].details.is_assembly, true);
+  assert.deepEqual(await send("preview", mixed), ["IT002", "IT102", "IT103"]);
+  const copy = await send("create", { name: "Another collection" });
+  assert.equal(copy.items[0].ref, bracket.partId);
+  assert.deepEqual(
+    copy.items.slice(1).map((p) => p.details.part_number),
+    ["IT002", "IT102", "IT103"],
+  );
+  assert.equal(copy.items[1].details.is_assembly, true);
+  assert.equal(copy.items[1].cad, false);
+  const changed = await send("edit", {
+    space: saved.id,
+    item: assembly.id,
+    name: "Smaller indexer",
+    qty: 1,
+  });
+  assert.equal(changed.id, copy.id);
+  const original = (await developmentState(db, actor)).spaces.find(
+    (s) => s.id === saved.id,
+  );
+  assert.equal(original.items[1].details.part_number, "IT003");
+  assert.equal(original.items[1].details.is_assembly, true);
+  assert.equal(original.releases[0].parts[0].number, "IT001");
+  assert.equal(original.jobs[0].item.details.part_number, "IT001");
+});
+
+test("team-off workspaces can create an unassigned collection", async (t) => {
+  const { send, db, actor } = await setup(t);
+  db.sqlite.exec(
+    "UPDATE website_settings SET value=json_set(value,'$.showTeam',json('false')) WHERE id='global'",
+  );
+  assert.equal((await developmentState(db, actor)).team, false);
+  const cmd = { name: "Design", names: [], numbers: [] };
+  await assert.rejects(send("collection", { ...cmd, ownerId: "p" }), {
+    status: 403,
+  });
+  assert.equal((await send("collection", cmd)).ownerId, undefined);
+});
+
+test("an exhausted assembly range never spills into the part series", async (t) => {
+  const { send } = await setup(t);
+  const args = { count: 99, assemblyCount: 99 };
+  const numbers = await send("preview", args);
+  assert.equal(numbers.at(-1), "HP099");
+  await send("collection", {
+    ...args,
+    numbers,
+    names: Array(99).fill(""),
+    name: "All assemblies",
+  });
+  await assert.rejects(
+    send("preview", { count: 1, assemblyCount: 1 }),
+    /001–099/,
+  );
+  assert.deepEqual(await send("preview", { count: 1 }), ["HP100"]);
 });

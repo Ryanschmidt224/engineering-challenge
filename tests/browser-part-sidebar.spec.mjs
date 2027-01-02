@@ -56,8 +56,7 @@ test("The Parts sidebar stays beside the assembly tree and its children and open
   const title = page.locator(".project-part-title");
   const tree = page.getByRole("navigation", { name: "Feature tree" });
   await page.setViewportSize({ width: 1440, height: 940 });
-  await page.goto("/items.html");
-  await button(rail, "Assemblies").click();
+  await page.goto("/items.html?category=assemblies");
   await rows.getByRole("link", { name: "P150", exact: true }).click();
   await expect(title).toContainText("Positioner");
   await expect(rail).toBeVisible();

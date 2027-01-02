@@ -10,46 +10,108 @@ import {
 } from "./project-part-numbers.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 
-import { guard } from "./development-history.js";
-async function pool(db, owner, data) {
+import { guard, referenced } from "./development-history.js";
+async function pool(db, owner, data, refs = []) {
   guard(
     await projectEngineSchemaReady(db),
     "Open Parts to initialize numbering and retry.",
     409,
   );
-  const [library, versions] = await db.batch([
+  // Resolve links and number availability in the same snapshot. A client
+  // supplies only a company ID, never an authoritative name or part type.
+  const [library, versions, linked] = await db.batch([
     ownerPartNumberReservations(db, owner),
     db.prepare(revisionsSQL).bind(owner),
+    ...(refs.length
+      ? [
+          db
+            .prepare(
+              `SELECT c.part_id AS id, i.name, i.is_assembly
+      FROM engine_company_parts c
+      JOIN engine_projects p ON p.id=c.storage_id
+      JOIN engine_items i ON i.project_id=c.storage_id AND i.id=c.item_id
+      WHERE p.owner_id=? AND p.restore_job_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM engine_project_deletions d WHERE d.project_id=p.id)
+      AND c.part_id IN (SELECT value FROM json_each(?))
+      AND EXISTS (SELECT 1 FROM engine_occurrences o WHERE o.project_id=i.project_id
+        AND o.item_id=i.id AND o.removed_at IS NULL)`,
+            )
+            .bind(owner, JSON.stringify(refs.map((p) => p.ref))),
+        ]
+      : []),
   ]);
+  if (refs.length) {
+    const records = new Map(linked.results.map((r) => [r.id, r]));
+    for (const p of refs) {
+      const record = records.get(p.ref);
+      guard(
+        record,
+        "One of the selected parts is no longer available. Review the selection.",
+        409,
+      );
+      p.name = record.name;
+      p.assembly = !!record.is_assembly;
+    }
+  }
   const taken = library.results.map((r) => r.part_number.trim());
   for (const w of data.spaces) {
     taken.push(...(w.held || []));
-    for (const p of w.items) if (p.details) taken.push(p.details.part_number);
+    for (const p of referenced(w))
+      if (p.details) taken.push(p.details.part_number);
+    for (const r of w.releases)
+      for (const p of r.parts) if (p.number) taken.push(p.number);
   }
-  // Canonicalize before stripping the suffix so HP0100-Dev blocks HP100.
+  // Strip the suffix before canonicalizing so HP0100-Dev blocks HP100.
   const unavailable = taken
     .filter((n) => /-dev$/i.test(n) && n.length > 4)
     .map((n) => n.slice(0, -4));
   return { taken, unavailable, versions: versions.results[0].versions };
 }
-function series(prefix, count, taken, unavailable) {
+function series(prefix, assemblies, taken, unavailable) {
   guard(
     typeof prefix === "string" && /^[A-Z]{1,6}$/.test(prefix),
     "Use one to six letters for the part prefix.",
   );
-  guard(
-    Number.isInteger(count) && count > 0 && count <= 500,
-    "Choose 1–500 numbers.",
-  );
   const used = new Set([...taken, ...unavailable].map(projectNumberKey));
-  const result = [];
-  for (let i = prefix === "IT" ? 1000 : 100; result.length < count; i++)
-    if (!used.has(prefix + i)) result.push(prefix + i);
-  return result;
+  // First free in each range, not max + 1. A restart may interleave copies
+  // of both types, so return results in the caller's row order.
+  let assembly = 1,
+    part = 100;
+  return assemblies.map((isAssembly) => {
+    let n = isAssembly ? assembly : part;
+    while (used.has(prefix + n)) n++;
+    guard(
+      !isAssembly || n < 100,
+      "No room for that many assemblies in 001–099. Choose another prefix or reserve fewer assemblies.",
+    );
+    if (isAssembly) assembly = n + 1;
+    else part = n + 1;
+    return prefix + String(n).padStart(3, "0");
+  });
 }
 export async function previewNumbers(db, owner, data, cmd) {
+  const { count, assemblyCount = 0 } = cmd;
+  guard(
+    Number.isInteger(count) &&
+      count >= 0 &&
+      count <= 500 &&
+      Number.isInteger(assemblyCount) &&
+      assemblyCount >= 0 &&
+      assemblyCount <= count,
+    "Choose up to 500 numbers and check the assembly quantity.",
+  );
+  const types =
+    cmd.assemblies ??
+    Array.from({ length: count }, (_, i) => i < assemblyCount);
+  guard(
+    Array.isArray(types) &&
+      types.length === count &&
+      types.every((a) => typeof a === "boolean"),
+    "Check the reservation types.",
+  );
+  if (!count) return { numbers: [] };
   const { taken, unavailable } = await pool(db, owner, data);
-  return { numbers: series(cmd.prefix, cmd.count, taken, unavailable) };
+  return { numbers: series(cmd.prefix, types, taken, unavailable) };
 }
 
 // Check both directions: a draft reserves the base and its visible -Dev label.
@@ -65,11 +127,14 @@ export async function reserveDrafts(db, owner, data, command) {
       !p.details &&
       !space.releases.some((r) => r.parts.some((x) => x.version === p.version)),
   );
-  if (!pending.length) return null;
-  const { taken, unavailable, versions } = await pool(db, owner, data);
-  const count = pending.filter((p) => p.allocate).length;
-  const ids = count ? series(command.prefix, count, taken, unavailable) : [];
-  if (count) {
+  const refs = space.items.filter((p) => p.ref && !p.name);
+  if (!pending.length && !refs.length) return null;
+  const { taken, unavailable, versions } = await pool(db, owner, data, refs);
+  const types = pending.filter((p) => p.allocate).map((p) => !!p.assembly);
+  const ids = types.length
+    ? series(command.prefix, types, taken, unavailable)
+    : [];
+  if (types.length) {
     guard(
       Array.isArray(command.numbers) &&
         JSON.stringify(ids) === JSON.stringify(command.numbers),
@@ -96,7 +161,14 @@ export async function reserveDrafts(db, owner, data, command) {
             .replace(/-dev$/i, "")
             .trim()
             .toUpperCase()
-        : allocatePartNumber({}, [...taken, ...unavailable], false, "general");
+        : p.assembly || (space.collection && !explicit)
+          ? series(space.prefix || "IT", [!!p.assembly], taken, unavailable)[0]
+          : allocatePartNumber(
+              {},
+              [...taken, ...unavailable],
+              false,
+              "general",
+            );
     if (!number || number.length > 76 || /-dev$/i.test(number))
       throw Object.assign(
         Error("Enter a base part number of up to 76 characters."),
@@ -113,6 +185,7 @@ export async function reserveDrafts(db, owner, data, command) {
     try {
       p.details = normalizeCustomItem({
         ...setup,
+        ...(p.assembly && { is_assembly: true }),
         name: p.name || "Reserved " + number,
         part_number: number,
         fields: setup?.fields ?? { supply: "made" },

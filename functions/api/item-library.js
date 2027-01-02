@@ -588,7 +588,7 @@ export async function createStandalone(db, ownerId, body, env) {
     expectedRevision !== null ||
     data.parentId ||
     !data.details ||
-    data.details.is_assembly
+    (data.details.is_assembly && data.developmentRelease !== true)
   )
     throw Error("Create a standalone item without a project or parent.");
   const project = await standaloneSpace(db, ownerId, env),

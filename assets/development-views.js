@@ -5,18 +5,6 @@ import { line, select, table, filename } from "./development-wizard.js";
 export function header(w, data, past, draw) {
   const current = w.dev || 1;
   const active = past || w;
-  const choices = data.spaces.map((s) => [
-    s.id,
-    s.name +
-      (s.collection
-        ? ""
-        : " · " +
-          draftLabel(
-            s.items[0],
-            s.releases.some((r) => r.version === s.items[0].version),
-          )),
-  ]);
-  const menu = select("Design", choices, w.id, (id) => draw(data, id));
   const options = [
     [current, "Dev " + current + " · Active"],
     ...(w.history || [])
@@ -30,7 +18,7 @@ export function header(w, data, past, draw) {
     past?.dev || current,
     (n) => draw(data, w.id, Number(n)),
   );
-  const group = line(menu, revision);
+  const group = line(revision);
   group.classList.add("dw-heading");
   const label = w.collection
     ? "Development collection"
@@ -121,33 +109,78 @@ export function orders(data, w, past, draw) {
     section.append(line(node("span", "No prototype orders yet.")));
   return section;
 }
-export function cadPreview(parts) {
+export function cadPreview(parts, eligible, run) {
   const dialog = node("dialog", "", "dev-dialog dw-dialog");
-  const grid = table(["Source", "SolidWorks part", "Plan"]);
+  dialog.setAttribute("aria-label", "SolidWorks preview");
+  const grid = table(["Source", "SOLIDWORKS file", "Plan"]);
+  const choices = new Map();
+  const error = node("div");
+  error.setAttribute("role", "alert");
+  const create = action("Create SOLIDWORKS files", async () => {
+    const items = Array.from(choices)
+      .filter(([, c]) => c.checked)
+      .map(([p]) => p);
+    if (!items.length) return;
+    create.disabled = true;
+    try {
+      await run(items);
+      dialog.close();
+    } catch (e) {
+      error.textContent = e.message;
+      create.disabled = false;
+    }
+  });
+  const refresh = () => {
+    create.disabled = ![...choices.values()].some((c) => c.checked);
+  };
   for (const p of parts) {
-    if (!p.root)
-      grid.add(
-        draftLabel(p),
-        filename(p),
-        p.ref
-          ? "Reference existing file"
-          : p.reserved
-            ? "Wait for name"
-            : p.copiedFrom
-              ? "Copy from " + p.copiedFrom
-              : p.devRevision > 1
-                ? "Copy previous geometry"
-                : "From template",
-      );
+    if (p.root) continue;
+    const file = filename(p);
+    const source = node("span", p.ref ? p.name : draftLabel(p));
+    if (
+      eligible.includes(p) &&
+      p.details &&
+      p.name &&
+      file !== "Waiting for a name"
+    ) {
+      const check = node("input");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", "Create " + file);
+      check.checked = !!p.cad;
+      check.onchange = refresh;
+      source.prepend(check);
+      choices.set(p, check);
+    }
+    grid.add(
+      source,
+      file,
+      p.ref
+        ? "Reference existing file"
+        : p.reserved || file === "Waiting for a name"
+          ? "Wait for name"
+          : !eligible.includes(p)
+            ? "Read only"
+            : p.assembly
+              ? "Assembly template"
+              : "Part template",
+    );
   }
+  refresh();
   dialog.append(
     line(
       node("h2", "SolidWorks preview"),
       action("Close", () => dialog.close()),
     ),
-    node("p", "File names only. No files are created or changed."),
+    node(
+      "p",
+      choices.size
+        ? "Choose named drafts to create from SOLIDWORKS templates. No files are created until you run the downloaded job on Windows."
+        : "No files are created or changed in this preview.",
+    ),
     grid.area,
+    error,
   );
+  if (choices.size) dialog.append(create);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();

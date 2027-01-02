@@ -1,10 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+const switcher = (page) =>
+  page.getByRole("button", { name: "Development actions", exact: true });
 async function create(page, name = "New standalone part") {
-  await page.getByRole("button", { name: "New part", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  if (name === "New component") {
+    await switcher(page).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    return;
+  }
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
+  await page
+    .getByRole("group", { name: "Choose collection" })
+    .getByRole("button", { name, exact: true })
+    .click();
 }
-const switcher = (page) => page.locator(".dw-switch > button");
 const rowFor = (page, n) =>
   page.locator("#items-list tr").filter({ hasText: n });
 test("full-width wizard: reserve, restart, restore, preview CAD and release just one part", async ({
@@ -31,17 +40,44 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
   const field = (name) => dlg.getByLabel(name, { exact: true });
   const part = (n) => rowFor(page, n);
   await page.goto("/items.html?view=development");
-  await create(page, "New development");
-  await field("Development name").fill("Fixture concept");
-  await field("Part prefix").fill("hp");
-  await field("Parts to reserve").fill("3");
+  await create(page, "New collection");
+  await field("Collection name").fill("Fixture concept");
   await dialog("Next");
+  await field("Prefix").fill("hp");
+  await field("Parts to reserve").fill("3");
+  await field("Assemblies to reserve").fill("1");
+  await field("Name HP001").fill("Fixture");
   await field("Name HP100").fill("Housing");
   await field("Name HP101").fill("Cam");
-  await expect(dlg).toContainText("HP100-Dev - Housing.SLDPRT");
+  const auto = field("Automatically create SOLIDWORKS files");
+  await expect(auto).not.toBeChecked();
+  await auto.check();
+  await expect(dlg).toContainText("HP100 - Housing.SLDPRT");
+  await expect(dlg).toContainText("HP001 - Fixture.SLDASM");
+  await field("HP101 - Cam.SLDPRT").uncheck();
+  await expect(dlg).toContainText("2 of 3 selected");
   await page.screenshot({ path: info.outputPath("reserve.png") });
+  await dialog("Next");
+  await expect(dlg).not.toContainText("SOLIDWORKS");
+  await expect(dlg.getByRole("searchbox")).toHaveCount(0);
+  await dialog("Add existing parts");
+  await expect(dlg.getByRole("searchbox")).toBeVisible();
+  await dialog("Hide list");
+  await dialog("Back");
+  await expect(field("Name HP001")).toHaveValue("Fixture");
+  await expect(field("HP101 - Cam.SLDPRT")).not.toBeChecked();
+  await auto.uncheck();
+  await dialog("Next");
   await dialog("Create collection");
+  await expect(part("HP001")).toContainText("Fixture");
   await expect(part("HP102")).toContainText("Reserved");
+  await switcher(page).click();
+  await click("Reserve more parts");
+  await expect(field("Name HP103")).toBeVisible();
+  await field("Assemblies to reserve").fill("1");
+  await expect(field("Name HP002")).toBeVisible();
+  await dialog("Cancel");
+  await expect(part("HP002")).toHaveCount(0);
   await switcher(page).click();
   await click("Edit names");
   await field("Name HP101").fill("Cam plate");
@@ -50,6 +86,9 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
   await switcher(page).click();
   await click("SolidWorks preview");
   await expect(dlg).toContainText("No files are created");
+  await expect(button(dlg, "Create SOLIDWORKS files")).toBeDisabled();
+  await field("Create HP001 - Fixture.SLDASM").check();
+  await expect(button(dlg, "Create SOLIDWORKS files")).toBeEnabled();
   await dialog("Close");
   await part("HP100")
     .getByRole("button", { name: /Actions for/ })
@@ -73,9 +112,9 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
   await page.reload();
   const rev = page.getByLabel("Development revision", { exact: true });
   await expect(rev).toHaveValue("2");
-  await expect(page.getByLabel("Design", { exact: true })).toContainText(
-    "Fixture concept",
-  );
+  await expect(
+    page.getByRole("button", { name: /^Switch collection,/ }),
+  ).toContainText("Fixture concept");
   await page.screenshot({ path: info.outputPath("design.png") });
   await switcher(page).click();
   await rev.selectOption("1");

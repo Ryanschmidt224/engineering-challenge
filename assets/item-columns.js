@@ -38,6 +38,7 @@ const compact = {
 export function itemSizing(table, prefs, save) {
   return catalogSizing(table, prefs, save, {
     widths,
+    fitViewport: true,
     compact: {
       ...compact,
       get revision() {

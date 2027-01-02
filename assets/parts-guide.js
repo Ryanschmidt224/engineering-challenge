@@ -25,8 +25,8 @@ const topics = [
       "For example, collect a slip ring, its bearing, the assembly fixture and test software. A technician can find all four together even though the fixture and software stay in the shop.",
       "Choose an optional Owner from People when creating a collection or under Edit collection. Use the owner filter to find their collections or choose Unassigned. The parts keep their own engineering and manufacturing owners.",
       "Use Compare with BOM to see the direct components of one assembly. Collect adds a shortcut. Remove takes one out of the collection. Finish with Save membership. Neither action changes a build or moves stock.",
-      "Choose a List profile at the top of the Parts sidebar. Open My settings to choose and order that person’s My parts and My collections. Switching profiles leaves sign-in and permissions unchanged. Open Collections to search all available lists.",
-      "Choose Bulk Select, check parts and open Change collections to add, remove or replace their memberships. Review hidden choices and confirm any replacement.",
+      "Choose a List profile at the top of the Parts sidebar. Open My settings to choose and order that person’s My parts and My collections. Switching profiles leaves sign-in and permissions unchanged. Open Collections to search all lists. Pinned collections appear first in the selector. Choose New collection at the bottom of the selector to get started.",
+      "Check parts and open Change collections to add, remove or replace their memberships. Review hidden choices and confirm any replacement.",
       "In Manage collections, search by name, description, owner or a member part. Choose + beside one collection or use Bulk Select for several. Choose an action, then Save changes.",
       "Use Filters → Collections to find parts in a collection, in My collections, in several collections or in none. Turn on Columns → Collections to see their memberships.",
       "Choose a collection for Edit collection or Delete collection. Confirming deletion removes the list. Its parts, inventory and previously published configurations stay intact.",
@@ -81,7 +81,7 @@ const topics = [
     brief:
       "Use the catalog to compare specifications and identify an exact part.",
     steps: [
-      "In Parts, open Categories & families or the Catalog tab. Browse by family or search for a manufacturer and part number. Check specifications, supplier links and documents before choosing a product.",
+      "In Parts, open Warehouse. Browse by family or search for a manufacturer and part number. Check specifications, supplier links and documents before choosing a product.",
       "An existing catalog listing can be useful even if you order it only once. Use the original numbered part for another assembly so the same component is easy to find under Where used.",
       "To change a numbered part’s listing, use its Add to menu in Parts and choose Add to catalog or Edit catalog listing.",
     ],
@@ -91,7 +91,7 @@ const topics = [
     title: "Choose common stock and set replenishment",
     brief: "Common stock identifies the parts you intend to keep on the shelf.",
     steps: [
-      "With inventory enabled, open a part and expand Collections just above Build & test log. Check Common stock and select Save memberships. For several parts, use Bulk Select in Parts, check the rows, choose Organize, then save your changes.",
+      "With inventory enabled, open a part and expand Collections just above Build & test log. Check Common stock and select Save memberships. For several parts, check the rows in Parts, choose Organize, then save your changes.",
       "The checkmark alone places no orders. Existing reorder rules continue independently. To change replenishment, open Inventory and review the reorder point, target stock or fixed quantity, and whether automation is enabled.",
       "If 10 bearings are available and the build requires 11, the immediate shortage is one. If replenishment runs and the target after the build is 25, the total need is 26 before incoming orders, supplier minimums or package rounding. The one missing bearing is already included.",
     ],

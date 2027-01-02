@@ -57,7 +57,12 @@ export function designRows(space, past, library, controls) {
         short_name: details.short_name,
         kind: details.kind || record?.kind || "part",
         is_tool: details.is_tool || record?.is_tool,
-        is_assembly: p.root ? active.items.length > 1 : !!record?.is_assembly,
+        is_assembly: !!(
+          p.assembly ||
+          details.is_assembly ||
+          record?.is_assembly ||
+          (p.root && active.items.length > 1)
+        ),
         revision_level: draft
           ? p.devRevision || 1
           : published

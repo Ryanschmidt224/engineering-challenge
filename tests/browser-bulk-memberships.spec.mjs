@@ -59,8 +59,7 @@ async function fixture({ request, context, baseURL }, simple = false) {
 }
 
 async function selectFixtures(page) {
-  await button(page, "Bulk Select").click();
-  await expect(button(page, "Change collections")).toBeDisabled();
+  await expect(button(page, "Change collections")).toBeHidden();
   await page.getByLabel("Select all filtered").check();
   await button(page, "Change collections").click();
   const editor = page.locator("#parts-organize");

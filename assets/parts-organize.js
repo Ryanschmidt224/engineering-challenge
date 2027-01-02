@@ -162,6 +162,7 @@ function editCollection({
         name: name.value.trim(),
         description: description.value.trim(),
         partIds: group?.partIds || [],
+        ...(group?.number && { number: group.number }),
         ...(group?.pinned && { pinned: true }),
         ...(ownerId && { ownerId }),
       };

@@ -83,7 +83,7 @@ const tabs = {
   ],
   manufacturing: ["manufacturing", "assemble"],
   shipping: ["ready-to-ship", "invoices", "payments"],
-  parts: ["items", "stock", "commonparts"],
+  parts: ["items", "stock"],
   knowledge: [
     ...pages.filter((p) => p.section === "knowledge").map((p) => p.id),
     "customers",
@@ -114,10 +114,7 @@ const groups = {
   orders: [
     ["Order types", "Orders", ["customer-orders", "internal-orders", "orders"]],
   ],
-  parts: [
-    ["Inventory views", "Inventory", ["stock", "planning"]],
-    ["Part library views", "Part library", ["commonparts", "collections"]],
-  ],
+  parts: [["Inventory views", "Inventory", ["stock", "planning"]]],
   knowledge: [
     ["Knowledge library", "Library", ["knowledge", "lessons", "reference"]],
     ["Knowledge tools", "Tools", ["calculators", "software"]],
@@ -342,7 +339,8 @@ export function initSiteHeader() {
             development: "items",
             planning: "stock",
             assemblies: "items",
-            collections: "commonparts",
+            collections: "items",
+            commonparts: "items",
             "my-settings": "items",
           }[tab] || tab;
     for (const link of stages) {

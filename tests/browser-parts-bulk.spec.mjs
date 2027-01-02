@@ -36,7 +36,7 @@ async function fixture({ request, context, baseURL }, names) {
   };
 }
 
-test("Parts selection is opt in, clears on Done and transfers only the chosen engineering responsibilities", async ({
+test("Parts selection is always available, clears on Done and transfers only the chosen engineering responsibilities", async ({
   request,
   context,
   baseURL,
@@ -55,23 +55,22 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
       .filter({ hasText: name })
       .getByRole("checkbox");
   const list = page.locator("#items-list");
-  await expect(button(page, "Bulk Select")).toBeVisible();
-  await expect(list.getByRole("checkbox")).toHaveCount(0);
-  await expect(all(page)).toBeHidden();
-  await button(page, "Columns").click();
+  await expect(button(page, "Bulk Select")).toBeHidden();
+  await expect(list.getByRole("checkbox")).toHaveCount(3);
+  await expect(all(page)).toBeVisible();
+  await page.locator("#items-settings").click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
   await page.locator('#items-columns-choices [data-field="number"]').uncheck();
   await page.locator('#items-columns-choices [data-field="owner"]').uncheck();
   await page.locator("#items-columns-done").click();
   const width = await page.locator("#items-head th").first().boundingBox();
-  await button(page, "Bulk Select").click();
   await box("Cover plate").check();
   await button(page, "Name").click();
   await expect(box("Cover plate")).toBeChecked();
   await expect(all(page)).toHaveJSProperty("indeterminate", true);
   await button(page, "Done").click();
-  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  await expect(list.getByRole("checkbox")).toHaveCount(3);
   await expect(combo(page, "New owner")).toBeHidden();
-  await button(page, "Bulk Select").click();
   await expect(box("Cover plate")).not.toBeChecked();
   await box("Shaft").check();
   await box("Base plate").check();
@@ -87,12 +86,13 @@ test("Parts selection is opt in, clears on Done and transfers only the chosen en
   expect((await read(parts)).items.some((item) => item.partOwner)).toBe(false);
   await button(page, "Review").click();
   await button(page, "Transfer").click();
-  await expect(button(page, "Bulk Select")).toBeEnabled();
-  await expect(list.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.locator("#items-success")).toContainText("owner set");
+  await expect(list.getByRole("checkbox")).toHaveCount(3);
   expect(
     (await page.locator("#items-head th").first().boundingBox()).width,
   ).toBe(width.width);
   await page.reload();
+  await page.locator("#items-criteria").click();
   await combo(page, "Engineering owner").selectOption(people.Wes);
   await expect(list.getByRole("row")).toHaveCount(2);
   await expect(list).toContainText("Shaft");
@@ -116,7 +116,6 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
     .sort();
   await page.goto("/items.html");
   await page.getByRole("searchbox", { name: "Search parts" }).fill("gear");
-  await button(page, "Bulk Select").click();
   const boxes = page.locator("#items-list").getByRole("checkbox");
   await expect(boxes).toHaveCount(100);
   await all(page).check();
@@ -135,7 +134,7 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
   await button(page, "Review").click();
   await expect(page.getByText(/\b101 parts\b/).first()).toBeVisible();
   await button(page, "Transfer").click();
-  await expect(button(page, "Bulk Select")).toBeEnabled();
+  await expect(page.locator("#items-success")).toContainText("owner set");
   expect(changes).toHaveLength(1);
   expect(changes[0].targets.map((row) => row.partId).sort()).toEqual(expected);
   const state = await read(inventory);
@@ -153,7 +152,8 @@ test("Select all filtered in Parts covers every page and sends one manufacturing
       .locator("#items-list select[aria-label^='Manufacturing owner for']")
       .first(),
   ).toHaveValue(people.Wyatt);
-  await expect(boxes).toHaveCount(0);
+  await expect(boxes).toHaveCount(100);
+  await expect(all(page)).not.toBeChecked();
 });
 
 test("Narrowing filters removes hidden selections and a stale owner blocks the whole handoff", async ({
@@ -168,7 +168,6 @@ test("Narrowing filters removes hidden selections and a stale owner blocks the w
     "Base plate",
   ]);
   await page.goto("/items.html");
-  await button(page, "Bulk Select").click();
   await all(page).check();
   const search = page.getByRole("searchbox", { name: "Search parts" });
   await search.fill("plate");
@@ -232,7 +231,6 @@ test("Changing an owner on a checked row transfers that field for the selection 
   await expect(notice).toContainText("set to Wes.");
   await owner("Guard", "Manufacturing").selectOption(people.Wyatt);
   await expect(notice).toContainText("set to Wyatt.");
-  await button(page, "Bulk Select").click();
   await pick("Plate").check();
   await pick("Guard").check();
   await expect(owner("Plate", "Manufacturing")).toBeEnabled();
@@ -260,7 +258,6 @@ test("Changing an owner on a checked row transfers that field for the selection 
   for (const name of ["Plate", "Guard"])
     await expect(owner(name, "Manufacturing")).toHaveValue(people.Ryan);
   await expect(owner("Bar", "Manufacturing")).toHaveValue("");
-  await button(page, "Bulk Select").click();
   await all(page).check();
   await owner("Guard", "Engineering").selectOption(people.Wyatt);
   await expect(combo(page, "Owner field")).toHaveValue("owner");
@@ -284,4 +281,44 @@ test("Changing an owner on a checked row transfers that field for the selection 
   await expect(owner("Guard", "Engineering")).toHaveValue("");
   for (const name of ["Plate", "Guard"])
     await expect(owner(name, "Manufacturing")).toHaveValue(people.Ryan);
+});
+
+test("The selection menu inverts rows and deletion requires confirming the exact unused originals", async ({
+  request,
+  context,
+  baseURL,
+  page,
+}) => {
+  const { read } = await fixture({ request, context, baseURL }, [
+    "Plate",
+    "Bracket",
+    "Spacer",
+  ]);
+  await page.goto("/items.html");
+  const row = (name) =>
+    page.locator("#items-list tr").filter({ hasText: name });
+  await row("Spacer").getByRole("checkbox").check();
+  await button(page, "Select parts").click();
+  await page.getByRole("menuitem", { name: "Invert selection" }).click();
+  await expect(row("Spacer").getByRole("checkbox")).not.toBeChecked();
+  await expect(page.locator("#items-list input:checked")).toHaveCount(2);
+  await button(page, "Delete").click();
+  const dialog = page.getByRole("dialog", {
+    name: "Permanently delete 2 parts?",
+  });
+  await expect(dialog).toContainText("Bracket");
+  await expect(dialog).toContainText("Plate");
+  await expect(dialog).not.toContainText("Spacer");
+  await expect(button(dialog, "Delete 2 parts")).toBeEnabled();
+  await button(dialog, "Cancel").click();
+  expect((await read(parts)).items).toHaveLength(3);
+  await button(page, "Delete").click();
+  await button(dialog, "Delete 2 parts").click();
+  await expect(page.locator("#items-success")).toContainText(
+    "Deleted 2 parts.",
+  );
+  expect((await read(parts)).items.map((item) => item.name)).toEqual([
+    "Spacer",
+  ]);
+  await expect(all(page)).not.toBeChecked();
 });

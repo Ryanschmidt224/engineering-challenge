@@ -140,6 +140,7 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
         group.id,
         [
           group.name,
+          group.number,
           group.description,
           owners && collectionOwnerName(owners, group.ownerId),
           ...members,
@@ -330,7 +331,7 @@ export function createPartsNavigation({ rail, choose, open, onProfile }) {
     );
     if (last.personal)
       rail.prepend(listProfile(last.personal, onProfile).label);
-    rail.append(iconLink("Categories & families", "/workshop.html", "book"));
+    rail.append(iconLink("Warehouse", "/workshop.html?from=parts", "book"));
     if (data) {
       collections(myOpen, allOpen);
       if (!last.readOnly) {

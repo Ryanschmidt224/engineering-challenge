@@ -17,7 +17,6 @@ import {
   cadPreview,
 } from "./development-views.js";
 import {
-  reserveDialog,
   namesDialog,
   restartDialog,
   releaseDialog,
@@ -95,6 +94,7 @@ export async function development(host, newItem, parts, show) {
           ? saved.spaces[0].id
           : w.id,
       );
+      return saved;
     };
     const notice = document.getElementById("parts-warning");
     notice.replaceChildren();
@@ -158,15 +158,25 @@ export async function development(host, newItem, parts, show) {
       }
     }
     if (data.edit) {
-      const start = action("New development", () =>
-        reserveDialog(data, null, change),
-      );
+      const start = action("New collection", async () => {
+        try {
+          const { openCollection } = await import("./collection-entry.js");
+          await openCollection(true);
+        } catch (e) {
+          notice.textContent = e.message;
+        }
+      });
       createActions.push(
         action("New standalone part", () => create()),
         start,
       );
     }
     if (!w) {
+      designPicker(picker, "Choose a collection", null, null, null, {
+        data,
+        draw,
+        createActions,
+      });
       show(designTable({ createActions, notice }));
       return;
     }
@@ -232,6 +242,7 @@ export async function development(host, newItem, parts, show) {
       group,
       tools,
       tabs,
+      { data, w, draw, createActions },
     );
     if (tab !== "Design")
       host.append(
@@ -397,10 +408,28 @@ export async function development(host, newItem, parts, show) {
       }
     }
 
+    const onCad = async (saved, requested) => {
+      try {
+        const { createCadFiles } = await import("./solidworks.js");
+        await createCadFiles(saved, requested);
+      } catch (error) {
+        notice.textContent =
+          "Could not prepare SOLIDWORKS files. Retry in SolidWorks preview. " +
+          error.message;
+      }
+    };
     if (editable) {
-      createActions.unshift(
+      const more = action("Reserve more parts", async () => {
+        try {
+          const { newCollection } = await import("./collection-wizard.js");
+          newCollection({ development: true, data, more: w, change, onCad });
+        } catch (e) {
+          notice.textContent = e.message;
+        }
+      });
+      tools.append(
         action("New component", () => create(true)),
-        action("Reserve more parts", () => reserveDialog(data, w, change)),
+        more,
         action("Use released part", link),
       );
     }
@@ -411,7 +440,16 @@ export async function development(host, newItem, parts, show) {
       tools.append(action("Edit names", () => namesDialog(renameable, change)));
     if (active.items.some((p) => !p.root))
       tools.append(
-        action("SolidWorks preview", () => cadPreview(active.items)),
+        action("SolidWorks preview", () =>
+          cadPreview(
+            active.items,
+            editable ? eligible : [],
+            async (requested) => {
+              await fresh();
+              await onCad(data, requested);
+            },
+          ),
+        ),
       );
     function controlsFor(p, published) {
       const controls = [];
@@ -432,7 +470,9 @@ export async function development(host, newItem, parts, show) {
                 [
                   "operation",
                   "Operation",
-                  p.root && w.items.length > 1 ? "Assemble" : "Manufacture",
+                  p.assembly || (p.root && w.items.length > 1)
+                    ? "Assemble"
+                    : "Manufacture",
                 ],
                 qty(),
                 ["person", "Assigned to", data.person, operators(data)],

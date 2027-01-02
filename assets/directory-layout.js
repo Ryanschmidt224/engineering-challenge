@@ -128,7 +128,7 @@ export async function loadDirectoryLayout(directory) {
         const importLayout =
           migrate &&
           (layout.view !== "details" ||
-            !layout.thumbnails ||
+            (directory !== "parts" && !layout.thumbnails) ||
             layout.grouped ||
             layout.preview !== matchMedia("(min-width: 1050px)").matches ||
             layout.width !== 28 ||
