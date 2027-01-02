@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./browser-preferences.js";
 import { itemIcon } from "./item-icon.js";
 import { renderPartsTabs } from "./parts-tabs.js";
 import { savePersonalLists } from "./personal-lists.js";
@@ -31,6 +32,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     heading = document.querySelector(".items-heading"),
     editor = byId("parts-organize"),
     warning = byId("parts-warning");
+  const hideDrafts = byId("items-hide-development");
+  let draftKey, draftsHidden;
+  hideDrafts.onchange = () => {
+    if (draftKey) savePreference(draftKey, hideDrafts.checked);
+    repaint({ keepSelection: true });
+  };
   let scope,
     lastScope,
     lastCollection,
@@ -189,6 +196,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     if (data && items.length) void open(kind, { items, isCurrent });
   }
   function paint() {
+    hideDrafts.parentElement.hidden = !!scope || view !== "all";
     const { group, title } = prepare(last, index, owners, view);
     const focused = rail.contains(document.activeElement)
       ? document.activeElement.getAttribute("aria-label")
@@ -358,6 +366,12 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     last = options;
 
     data = options.data;
+    const account = data?.account || options.personal?.account;
+    const key = account && "bs-hide-development-" + account;
+    if (key !== draftKey) {
+      draftKey = key;
+      hideDrafts.checked = !!key && readPreference(key) === true;
+    }
     inventory = options.inventory;
     owners = collectionOwners(options);
     index = indexedParts(
@@ -433,6 +447,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     );
   }
   function visible(items, selected, filters) {
+    draftsHidden = false;
     if (!index) return items;
     const roots = byId("parts-workspaces");
     roots.replaceChildren();
@@ -460,12 +475,14 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         return members?.has(key);
       });
     }
-    if (view === "all")
-      return !scope && !filter && last.drafts?.length
-        ? items.concat(last.drafts)
-        : items;
-    const keys = index.sets.get(view);
     const query = filters.search.trim().toLowerCase();
+    if (view === "all") {
+      // Search the original drafts without changing the saved browsing preference.
+      if (scope || filter || !last.drafts?.length) return items;
+      draftsHidden = hideDrafts.checked && !query;
+      return draftsHidden ? items : items.concat(last.drafts);
+    }
+    const keys = index.sets.get(view);
     if (
       ![
         "type",
@@ -514,6 +531,8 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       return view === mine;
     },
     get emptyListMessage() {
+      if (draftsHidden)
+        return "Development parts are hidden. Search for a part or uncheck Hide development parts.";
       if (view !== mine) return "";
       if (last.personalProblem) return "My parts unavailable.";
       return index.sets.get(mine).size ? "" : "Choose parts in My settings.";
