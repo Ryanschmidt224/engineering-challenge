@@ -30,6 +30,31 @@ export async function hasPartsOwners(db) {
 export async function readLists(obj, db, account) {
   if (!obj) return { data: emptyLists(), revision: null };
   const value = await obj.json();
+  if (value?.stage === "development-v1") {
+    // If an interrupted request never committed, fence it before allowing
+    // another writer to replace the staging object.
+    if (Date.now() >= value.until)
+      await db
+        .prepare(
+          "UPDATE development_workspaces SET revision=revision+1 WHERE owner=? AND revision=?",
+        )
+        .bind(account, value.version)
+        .run();
+    const current = await db
+      .prepare(
+        "SELECT revision,json_extract(payload,'$.linkToken') AS token FROM development_workspaces WHERE owner=?",
+      )
+      .bind(account)
+      .first();
+    if (!current || current.revision <= value.version)
+      throw Object.assign(Error("Collections are updating. Reload shortly."), {
+        status: 409,
+      });
+    return {
+      data: current.token === value.token ? value.after : value.before,
+      revision: obj.etag,
+    };
+  }
   if (value?.stage !== "parts-v1")
     return {
       data: value,

@@ -8,6 +8,7 @@ import {
   restart,
 } from "./development-history.js";
 import { previewNumbers, reserveDrafts } from "./development-numbers.js";
+import { lifecycle, lifecycleActions } from "./development-lifecycle.js";
 import { revisionsSQL } from "./project-part-numbers.js";
 import { privateJson } from "./http.js";
 import { taskIdentity } from "./team.js";
@@ -313,7 +314,7 @@ export function changeDevelopment(data, cmd, actor) {
   advance(w, w.items[0]);
 }
 
-export async function developmentState(db, actor, command) {
+export async function developmentState(db, actor, command, bucket) {
   const key = actor.ownerId;
   await db
     .prepare(
@@ -346,49 +347,72 @@ export async function developmentState(db, actor, command) {
     }
     if (command.action === "collection" && command.ownerId)
       check(features.team, "Team management is off in Website settings.", 403);
-    changeDevelopment(state, command, actor);
-    const active = state.spaces.find((w) => w.id === command.space);
-    // A collection title edit must leave all saved reservation data untouched.
-    if (active && command.action !== "renameCollection") keepNumbers(active);
-    if (command.action === "releaseParts") {
-      const batch = active.releases[0].parts;
-      const receipts = await db
-        .prepare(
-          `SELECT c.part_id AS id,i.part_number AS number FROM engine_company_parts c
-        JOIN engine_projects p ON p.id=c.storage_id JOIN engine_items i ON i.project_id=c.storage_id AND i.id=c.item_id
-        WHERE p.owner_id=? AND c.part_id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(key, JSON.stringify(batch.map((x) => x.partId)))
-        .all();
+    let versions = null,
+      stage;
+    if (lifecycleActions.has(command.action)) {
+      const operation = await lifecycle(
+        db,
+        bucket,
+        actor,
+        state,
+        command,
+        info(actor),
+      );
+      if (operation.preview) return operation.preview;
+      versions = operation.versions ?? null;
+      stage = operation.stage;
+    } else {
       check(
-        batch.every((p) =>
-          receipts.results.some(
-            (r) => r.id === p.partId && r.number === p.number,
-          ),
-        ),
-        "Verify the released parts before recording their revisions.",
+        !state.spaces.find((s) => s.id === command.space)?.decision ||
+          ["status", "create"].includes(command.action),
+        "Cancel the pending request before editing this development.",
         409,
       );
+      changeDevelopment(state, command, actor);
+      const active = state.spaces.find((w) => w.id === command.space);
+      // A collection title edit must leave all saved reservation data untouched.
+      if (active && command.action !== "renameCollection") keepNumbers(active);
+      if (command.action === "releaseParts") {
+        const batch = active.releases[0].parts;
+        const receipts = await db
+          .prepare(
+            `SELECT c.part_id AS id,i.part_number AS number FROM engine_company_parts c
+        JOIN engine_projects p ON p.id=c.storage_id JOIN engine_items i ON i.project_id=c.storage_id AND i.id=c.item_id
+        WHERE p.owner_id=? AND c.part_id IN (SELECT value FROM json_each(?))`,
+          )
+          .bind(key, JSON.stringify(batch.map((x) => x.partId)))
+          .all();
+        check(
+          batch.every((p) =>
+            receipts.results.some(
+              (r) => r.id === p.partId && r.number === p.number,
+            ),
+          ),
+          "Verify the released parts before recording their revisions.",
+          409,
+        );
+      }
+      versions = [
+        "create",
+        "add",
+        "edit",
+        "remove",
+        "reserve",
+        "collection",
+        "restart",
+        "rename",
+      ].includes(command.action)
+        ? await reserveDrafts(db, key, state, command)
+        : null;
+      if (active && versions !== null) keepNumbers(active);
     }
-    const versions = [
-      "create",
-      "add",
-      "edit",
-      "remove",
-      "reserve",
-      "collection",
-      "restart",
-      "rename",
-    ].includes(command.action)
-      ? await reserveDrafts(db, key, state, command)
-      : null;
-    if (active && versions !== null) keepNumbers(active);
-    const payload = JSON.stringify(state);
     check(
-      new TextEncoder().encode(payload).length < 1500000,
+      new TextEncoder().encode(JSON.stringify(state)).length < 1499900,
       "Workspace storage limit reached.",
       413,
     );
+    const finish = await stage?.(state, revision);
+    const payload = JSON.stringify(state);
     const result = await db
       .prepare(
         `INSERT INTO development_workspaces(owner,revision,payload)
@@ -404,6 +428,7 @@ export async function developmentState(db, actor, command) {
       )
       .run();
     check(result.meta.changes === 1, conflict, 409);
+    await finish?.();
     revision++;
   }
   return {
@@ -412,6 +437,17 @@ export async function developmentState(db, actor, command) {
     ...info(actor),
     team: features.team,
     spaces: state.spaces,
+    archives: (state.archives || []).map(
+      ({ space, by, date, numbers, links }) => ({
+        id: space.id,
+        name: space.name,
+        by,
+        date,
+        numbers,
+        collections: links.map((g) => g.name),
+      }),
+    ),
+    retired: state.retired || [],
   };
 }
 export async function handleDevelopment(request, env) {
@@ -436,7 +472,9 @@ export async function handleDevelopment(request, env) {
       command = JSON.parse(body);
       check(command?.action, "Missing action.");
     }
-    return privateJson(await developmentState(env.WORKSHOP_DB, actor, command));
+    return privateJson(
+      await developmentState(env.WORKSHOP_DB, actor, command, env.PHOTOS),
+    );
   } catch (e) {
     return privateJson(
       { error: e.status ? e.message : "Could not load or save Development." },

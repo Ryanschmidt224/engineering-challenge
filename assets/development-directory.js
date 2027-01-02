@@ -61,6 +61,15 @@ export function designPicker(
   trigger.title = title;
   trigger.classList.add("dw-current", "collection-title");
   picker.replaceChildren(trigger);
+  const lifecycle = () => import("./development-lifecycle.js");
+  const entries = [
+    action("Archived developments", async () =>
+      (await lifecycle()).registry(data, draw, false),
+    ),
+    action("Retired part numbers", async () =>
+      (await lifecycle()).registry(data, draw, true),
+    ),
+  ];
   if (w)
     createActions.push(action("Manage developments", () => manage(data, draw)));
   for (const entry of createActions)
@@ -77,20 +86,7 @@ export function designPicker(
     choose: (id) => draw(data, id),
     actions: createActions,
   });
-  if (!group) return;
-  const revision = group.querySelector("select");
-  // The selected revision stays compact. Other options retain their status.
-  revision.title = revision.selectedOptions[0].text;
-  revision.selectedOptions[0].label = "Dev " + revision.value;
-  const count =
-    w.history?.find((h) => h.dev === Number(revision.value))?.items.length ??
-    w.items.length;
   const actions = node("div", "", "parts-collection-actions");
-  picker.append(
-    revision,
-    node("span", count + (count === 1 ? " part" : " parts"), "muted"),
-    actions,
-  );
   function menu(title, ...sections) {
     const button = action(title, null);
     const sheet = node("div", "", "dw-picker");
@@ -110,6 +106,9 @@ export function designPicker(
             "New development revision": "development",
             "New component": "add",
             "Reserve more parts": "inventory",
+            "Archived developments": "folder",
+            "Retired part numbers": "book",
+            "Archive development": "inventory",
             Duplicate: "resources",
             "Release selected parts": "inventory",
             "Release design": "inventory",
@@ -124,6 +123,25 @@ export function designPicker(
     actions.append(button, sheet);
     return button;
   }
+  if (!group) {
+    const records = node("div", "", "dw-commands");
+    records.append(...entries);
+    picker.append(actions);
+    menu("More", records);
+    return;
+  }
+  const revision = group.querySelector("select");
+  // The selected revision stays compact. Other options retain their status.
+  revision.title = revision.selectedOptions[0].text;
+  revision.selectedOptions[0].label = "Dev " + revision.value;
+  const count =
+    w.history?.find((h) => h.dev === Number(revision.value))?.items.length ??
+    w.items.length;
+  picker.append(
+    revision,
+    node("span", count + (count === 1 ? " part" : " parts"), "muted"),
+    actions,
+  );
   if (additions) {
     const add = menu("Add parts", additions);
     add.classList.add("ui-button--primary");
@@ -131,7 +149,33 @@ export function designPicker(
     add.id = "dw-add";
     document.getElementById("items-criteria").before(add);
   }
-  menu("More", tabs, tools, group);
+  const history = node("div", "", "dw-commands");
+  history.append(...entries);
+  const decisions = node("div", "", "dw-commands");
+  const open = async (mode) =>
+    (await lifecycle()).decision(data, w, draw, mode);
+  if (w.decision) {
+    const title = "Review " + w.decision.mode + " request";
+    decisions.append(action(title, () => open(w.decision.mode)));
+    picker.append(action(title, () => open(w.decision.mode)));
+    const url = new URL(location.href);
+    if (url.searchParams.get("decision") === w.decision.id) {
+      url.searchParams.delete("decision");
+      window.history.replaceState(window.history.state, "", url);
+      void open(w.decision.mode);
+    }
+  } else if (data.edit) {
+    const del = action("Delete development", () => open("delete"));
+    del.classList.add("life-delete");
+    del.prepend(
+      itemIcon(null, "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"),
+    );
+    decisions.append(
+      action("Archive development", () => open("archive")),
+      del,
+    );
+  }
+  menu("More", tabs, history, decisions, tools, group);
 }
 
 function commandMenu(button, choices, label) {

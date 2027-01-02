@@ -287,6 +287,20 @@ export async function partOrganization(request, bucket, account, db) {
       return ownersUnavailable();
     }
   }
+  // A stale membership editor cannot resurrect a deleted or archived draft.
+  const keys = data.collections.flatMap((c) =>
+    c.partIds.filter((k) => k.startsWith("development:")),
+  );
+  if (keys.length) {
+    const current = await db
+      .prepare("SELECT payload FROM development_workspaces WHERE owner=?")
+      .bind(account)
+      .first();
+    const spaces = current ? JSON.parse(current.payload).spaces : [];
+    const active = new Set(spaces.map((w) => "development:" + w.id));
+    if (keys.some((k) => !active.has(k.split("/")[0])))
+      return json({ error: "This development is no longer active." }, 409);
+  }
   const pending = revision?.startsWith("pending_");
   if (pending && (!db || !(await claim(db, account, crypto.randomUUID()))))
     return json(

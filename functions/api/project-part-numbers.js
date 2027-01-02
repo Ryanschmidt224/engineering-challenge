@@ -1,3 +1,4 @@
+import { retirementKey } from "./retired-numbers.js";
 import { partStoreSQL } from "./part-storage.js";
 import {
   allocatePartNumber,
@@ -45,16 +46,21 @@ ORDER BY i.project_id,i.id,r.part_number`;
 // Leave-behind reservations have no release token. Once published, the
 // ordinary item and its historical configurations protect the number.
 const draftNumbersSQL = (owner) => `
- WITH spaces AS (SELECT s.value AS body FROM development_workspaces d, json_each(d.payload,'$.spaces') s WHERE d.owner=${owner})
+ WITH workspace AS (SELECT payload FROM development_workspaces WHERE owner=${owner}),
+ spaces AS (SELECT s.value AS body FROM workspace d, json_each(d.payload,'$.spaces') s)
  SELECT json_extract(i.value,'$.name') name,
         json_extract(i.value,'$.details.part_number') part_number,
         json_extract(i.value,'$.details.is_assembly') AS assembly,
-        CASE WHEN NOT coalesce(json_extract(i.value,'$.reserved'),0) THEN json_extract(i.value,'$.version') END version
+        CASE WHEN json_type(s.body,'$.decision') IS NULL AND NOT coalesce(json_extract(i.value,'$.reserved'),0) THEN json_extract(i.value,'$.version') END version,0 AS retired
  FROM spaces s, json_each(s.body,'$.items') i
  WHERE json_extract(i.value,'$.details.part_number') IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM json_each(s.body,'$.releases') r,
  json_each(r.value,'$.parts') p WHERE json_extract(p.value,'$.version')=json_extract(i.value,'$.version'))
- UNION ALL SELECT 'Earlier development',h.value,NULL,NULL FROM spaces s,json_each(s.body,'$.held') h`;
+ UNION ALL SELECT 'Earlier development',h.value,NULL,NULL,0 FROM spaces s,json_each(s.body,'$.held') h
+ UNION ALL SELECT 'Archived development',json_extract(i.value,'$.number'),NULL,NULL,0
+ FROM workspace d,json_each(d.payload,'$.archives') a,json_each(a.value,'$.numbers') i
+ UNION ALL SELECT 'Retired number',json_extract(i.value,'$.number'),NULL,NULL,1
+ FROM workspace d,json_each(d.payload,'$.retired') i WHERE json_type(i.value,'$.reissued') IS NULL`;
 const draftNumbers = (db, owner) =>
   db.prepare(draftNumbersSQL("?")).bind(owner);
 
@@ -149,6 +155,11 @@ export async function numberPlan(db, project, releaseVersion = null) {
     draftNumbers(db, project.owner_id),
   ]);
   const existing = reservations.results;
+  const retired = new Set(
+    drafts.results
+      .filter((r) => r.retired)
+      .map((r) => retirementKey(r.part_number)),
+  );
   const claim =
     releaseVersion && drafts.results.find((x) => x.version === releaseVersion);
   if (releaseVersion && !claim)
@@ -174,6 +185,10 @@ export async function numberPlan(db, project, releaseVersion = null) {
         throw new CommandConflict("Release the reserved part type.");
       if (claim && number !== claim.part_number)
         throw new CommandConflict("Release the reserved part number.");
+      if (retired.has(retirementKey(number)))
+        throw new CommandConflict(
+          "This part number is retired. Choose a new number or review Retired part numbers in Development.",
+        );
       const key = numberKey(number);
       if (
         existing.some(

@@ -62,7 +62,19 @@ export function numberFields(data, more, alert) {
     "Prefix",
     more?.prefix ||
       more?.items[0]?.details?.part_number?.match(/^[a-z]+/i)?.[0] ||
-      (more ? "IT" : nextDevelopmentPrefix(data.spaces)),
+      (more
+        ? "IT"
+        : nextDevelopmentPrefix([
+            ...data.spaces,
+            {
+              items: [],
+              releases: [],
+              held: [
+                ...(data.retired || []),
+                ...(data.archives || []).flatMap((a) => a.numbers),
+              ].map((r) => r.number),
+            },
+          ])),
   );
   const capacity = 500 - (more?.items.filter((p) => !p.root).length || 0);
   const parts = field("Parts to reserve", Math.min(capacity, 3), 500);

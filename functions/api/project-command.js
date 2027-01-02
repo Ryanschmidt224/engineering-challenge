@@ -119,6 +119,15 @@ export async function commitProjectCommand(db,input,build){
    guards.push({sql:"(SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL)=? AND (SELECT COUNT(*) FROM engine_occurrences WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND id IN(SELECT value FROM json_each(?)))=?",values:[projectId,parentId,ids.length,projectId,parentId,serialized,ids.length]});
    writes.push(statement(`UPDATE engine_occurrences SET sort_order=(SELECT key FROM json_each(?) WHERE value=engine_occurrences.id) WHERE project_id=? AND parent_id IS ? AND removed_at IS NULL AND ${gate}`,[serialized,projectId,parentId,...gateValues]));
   },
+  // Retire numbers in the same admission batch as deletion. A retry cannot
+  // append twice, and a concurrent draft save must reload its revision.
+  retireNumbers(rows){
+   writes.push(statement(`INSERT INTO development_workspaces(owner,revision,payload)
+    SELECT ?,1,json_object('number',0,'jobNumber',0,'spaces',json('[]'),'retired',json(?)) WHERE ${gate}
+    ON CONFLICT(owner) DO UPDATE SET revision=revision+1,payload=json_set(payload,'$.retired',json(
+     (SELECT json_group_array(json(value)) FROM (SELECT value FROM json_each(development_workspaces.payload,'$.retired')
+     UNION ALL SELECT value FROM json_each(excluded.payload,'$.retired')))))`,[actorId,JSON.stringify(rows),...gateValues]));
+  },
   deleteUnusedPlacement(id,itemId,contents){
    edits.push({id,deleted:true});
    if(!uuid(id)||!uuid(itemId))throw Error("Use exact placement and part IDs.");

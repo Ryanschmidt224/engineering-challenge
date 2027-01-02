@@ -571,6 +571,7 @@ function showBoard(initial) {
       }
     }
     prototypes({
+      decisions: true,
       person: data.admin ? personId() : data.personId,
       closed: bucket === "completed",
       query,
@@ -587,7 +588,11 @@ function showBoard(initial) {
         if (tab && n)
           tab.setAttribute(
             "aria-description",
-            groups[bucket].length + n + " tasks including " + n + " prototype",
+            groups[bucket].length +
+              n +
+              " tasks including " +
+              n +
+              " development tasks",
           );
       },
     });

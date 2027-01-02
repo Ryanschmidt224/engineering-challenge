@@ -14,7 +14,7 @@ export async function deleteParts(items, client) {
     danger: true,
     confirmLabel: "Delete " + count(items.length),
     message: [
-      "This removes each part, its instructions, records, attachments and history. Deletion cannot be undone. Earlier backups may retain copies.",
+      "This removes each part, its instructions, records, attachments and history. Its part numbers will be retired. Deletion cannot be undone. Earlier backups may retain copies.",
       items.map(title).join("\n"),
     ].join("\n\n"),
     async check() {
