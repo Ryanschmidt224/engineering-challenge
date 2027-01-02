@@ -33,7 +33,7 @@ test("compiled inventory opens both shop queues and customer orders", async ({
   await page.goto("/inventory.html#customer-orders");
   await expect(page.getByRole("navigation", {name:"Order types"}).getByRole("link")).toHaveCount(3);
   await expect(picker).toHaveCount(0);
-  await page.getByRole("link", {name:"Manufacture / Assemble",exact:true}).click();
+  await page.getByRole("link", {name:"Manufacture & Assemble",exact:true}).click();
   await expect(picker).toBeVisible();
   await rm(out, {recursive:true,force:true});
 });

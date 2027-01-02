@@ -2,11 +2,11 @@
 // destinations belong here, never record IDs or a URL supplied by a browser.
 export const sections = {
   orders: "Quotes & Orders",
-  manufacturing: "Manufacture / Assemble",
-  shipping: "Ship / Invoice",
+  manufacturing: "Manufacture & Assemble",
+  shipping: "Ship & Invoice",
   parts: "Parts & Inventory",
   resources: "Resources",
-  knowledge: "Knowledge",
+  knowledge: "Knowledge Base",
   departments: "Departments",
 };
 function group(section, entries) {
@@ -52,7 +52,7 @@ export const pages = [
     ],
   ]),
   ...group("manufacturing", [
-    ["production-overview", "Manufacture / Assemble", null, "production"],
+    ["production-overview", sections.manufacturing, null, "production"],
     ["manufacturing", "Manufacture", null, "production"],
     [
       "assemble",
@@ -101,7 +101,7 @@ export const pages = [
     ],
   ]),
   ...group("shipping", [
-    ["shipping", "Ship / Invoice", null, "sales"],
+    ["shipping", sections.shipping, null, "sales"],
     ["ready-to-ship", "Ready to ship", null, "sales"],
     ["shipments", "Shipments", null, "sales"],
     ["invoices", "Invoices", null, "sales"],
