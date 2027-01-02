@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
 const switcher = (page) =>
-  page.getByRole("button", { name: "Development actions", exact: true });
+  page.getByRole("button", { name: "More", exact: true });
 async function create(page, name = "New standalone part") {
   if (name === "New component") {
-    await switcher(page).click();
+    await page.getByRole("button", { name: "Add parts", exact: true }).click();
     await page.getByRole("button", { name, exact: true }).click();
     return;
   }
@@ -71,7 +71,7 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
   await dialog("Create collection");
   await expect(part("HP001")).toContainText("Fixture");
   await expect(part("HP102")).toContainText("Reserved");
-  await switcher(page).click();
+  await click("Add parts");
   await click("Reserve more parts");
   await expect(field("Name HP103")).toBeVisible();
   await field("Assemblies to reserve").fill("1");
@@ -116,7 +116,7 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
     page.getByRole("button", { name: /^Switch collection,/ }),
   ).toContainText("Fixture concept");
   await page.screenshot({ path: info.outputPath("design.png") });
-  await switcher(page).click();
+  await expect(rev).toBeVisible();
   await rev.selectOption("1");
   await expect(page.getByText("Reduce play")).toBeVisible();
   await expect(button(page, "Reserve more parts")).toHaveCount(0);
@@ -134,7 +134,7 @@ test("full-width wizard: reserve, restart, restore, preview CAD and release just
   await dialog("Save");
   await expect(part("HP102")).toContainText("X1");
   await switcher(page).click();
-  await click("Release selected…");
+  await click("Release selected parts");
   await dlg.getByRole("checkbox", { name: /Jaw/ }).check();
   await dialog("Release selected");
   await expect(part("HP102").locator('[data-field="revision"]')).toHaveText(

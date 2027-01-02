@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 const switcher = (page) =>
-  page.getByRole("button", { name: "Development actions", exact: true });
+  page.getByRole("button", { name: "More", exact: true });
 async function create(page, name = "New standalone part") {
   if (name === "New component") {
-    await switcher(page).click();
+    await page.getByRole("button", { name: "Add parts", exact: true }).click();
     await page.getByRole("button", { name, exact: true }).click();
     return;
   }

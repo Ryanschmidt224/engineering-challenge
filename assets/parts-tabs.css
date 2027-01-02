@@ -394,7 +394,7 @@
 .items-page .parts-page-nav {
   padding-top: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 .parts-page-nav .parts-tab-header {
   grid-column: 1/-1;
@@ -413,8 +413,32 @@
 .parts-development .dw-switch > .ui-button {
   color: var(--dev-ink);
 }
-.parts-development .dw-switch {
-  box-shadow: inset 0 -1px var(--dev-line);
+.parts-development .parts-collection-actions {
+  border-color: var(--dev-line);
+}
+.parts-development .ui-directory-toolbar .dw-switch {
+  display: contents;
+}
+.parts-development .dw-switch > select.ui-control {
+  flex: none;
+  width: 5.25rem;
+  font-size: 0.875rem;
+  padding-inline: var(--space-2);
+  min-width: 0;
+  color: var(--dev-ink);
+  font-weight: var(--font-bold);
+}
+.dw-switch > .muted {
+  margin-inline: var(--space-1);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.dw-switch:has(.parts-collection-picker:popover-open) .dw-current,
+.dw-switch button:last-of-type:has(+ .dw-picker:popover-open) {
+  background: var(--dev-header);
+  &::after {
+    transform: rotate(225deg);
+  }
 }
 /* Keep the standard blue part links and amber Dev badges in the table. */
 .parts-development .items-panel {
@@ -456,19 +480,19 @@
 .dw-switch {
   display: flex;
   align-items: center;
-  max-width: min(36vw, 25rem);
+  flex-wrap: wrap;
   background: var(--color-nav-view);
   padding-inline: var(--space-2);
 }
 .dw-switch > .ui-button {
-  display: block;
+  width: min(15.5rem, 46vw);
+}
+.dw-current > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--color-accent);
-  width: 100%;
 }
-.dw-switch > .ui-button::after {
+.dw-switch .parts-collection-actions > button:last-of-type::after {
   content: "";
   display: inline-block;
   margin-inline-start: var(--space-2);
@@ -479,16 +503,18 @@
   transform: translateY(-0.18rem) rotate(45deg);
 }
 .dw-picker {
-  margin: 0;
-  inset: auto var(--space-4) auto auto;
-  top: min(12rem, 25dvh);
-  width: min(25rem, 94vw);
-  max-height: 68dvh;
+  margin: var(--space-1) 0;
+  inset: auto;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block;
+  justify-self: end;
+  width: min(17rem, 94vw);
+  max-height: min(68dvh, 100%);
   overflow: auto;
-  padding: var(--space-3);
+  padding: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-medium);
-  box-shadow: 0 5px 16px var(--color-nav-shadow);
+  box-shadow: 3px 5px var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
 }
@@ -508,6 +534,7 @@
   overflow-wrap: anywhere;
 }
 .dw-picker .ui-button {
+  font-weight: 500;
   justify-content: flex-start;
   min-height: 2.15rem;
   padding: var(--space-1) var(--space-2);
@@ -523,12 +550,7 @@
 .dw-commands:empty {
   display: none;
 }
-.dw-heading .ui-control {
-  width: 100%;
-  min-width: 0;
-}
-.dw-tabs,
-.dw-commands {
+.dw-picker > :not(:first-child):not(:empty) {
   border-top: 1px solid var(--color-border);
   padding-top: var(--space-2);
   margin-top: var(--space-2);
@@ -683,16 +705,12 @@
   color: var(--directory-accent);
 }
 .parts-development .dw-switch {
-  max-width: min(47vw, 37rem);
+  max-width: 100%;
   gap: var(--space-2);
 }
 .parts-development .dw-switch > .dw-current {
   min-width: 0;
-  flex: 1 1 auto;
-}
-.parts-development .dw-switch > button:not(.dw-current) {
-  width: auto;
-  flex: none;
+  flex: 0 1 auto;
 }
 .parts-collection-picker .collection-option {
   display: flex;
@@ -728,12 +746,42 @@
   display: none;
 }
 @media (max-width: 52rem) {
-  .items-page .parts-page-nav {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .parts-development .dw-switch {
     max-width: 100%;
     padding-block: var(--space-1);
     flex-wrap: wrap;
+  }
+}
+@container (max-width: 35rem) {
+  .parts-development .parts-collection-actions > .ui-button {
+    padding-inline: var(--space-2);
+  }
+  .parts-development .ui-directory-toolbar:has(.dw-switch) {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .parts-development .ui-directory-toolbar .dw-current {
+    flex: 1 1 6rem;
+    padding-inline: var(--space-1);
+  }
+  .parts-development .items-panel .items-search-actions {
+    display: flex;
+    flex: 1 1 65%;
+  }
+  .parts-development .dw-switch > select.ui-control {
+    width: 4.7rem;
+    padding-inline: var(--space-1);
+  }
+  .dw-switch > .muted {
+    font-size: var(--text-caption);
+    margin-inline: 0;
+  }
+}
+@container (min-width: 35rem) and (max-width: 72rem) {
+  .parts-development .items-panel .items-search-actions {
+    flex-basis: 11rem;
+  }
+  .parts-development .ui-directory-toolbar .dw-current {
+    width: 20vw;
   }
 }
