@@ -1,3 +1,4 @@
+import { originalNumbers } from "./retired-numbers.js";
 import { commitProjectCommand, CommandConflict } from "./project-command.js";
 import {
   placementContents,
@@ -27,7 +28,8 @@ async function placement(db, project, id) {
   if (!uuid(id)) throw new ProjectNotFound();
   const row = await db
     .prepare(
-      `SELECT o.*, i.name, i.part_number, c.part_id,
+      `SELECT o.*, i.name, i.part_number, i.is_assembly, c.part_id,
+        EXISTS(SELECT 1 FROM engine_item_links l WHERE l.project_id=i.project_id AND l.item_id=i.id) AS linked,
         EXISTS(SELECT 1 FROM engine_library_spaces WHERE project_id=o.project_id) AS standalone
        FROM engine_occurrences o
        JOIN engine_items i ON i.project_id=o.project_id AND i.id=o.item_id
@@ -162,7 +164,12 @@ export async function deleteUnusedPlacement(db, input, project, id, data) {
       "The selected part no longer has a single independent placement.",
     );
   }
+  const retire =
+    result.eraseDefinition && !row.linked
+      ? await originalNumbers(db, project, row)
+      : [];
   return commitProjectCommand(db, input, (writer) => {
+    if (retire.length) writer.retireNumbers(retire);
     for (const condition of result.conditions)
       writer.require(condition.sql, ...condition.values);
     if (result.contents) removePartOverview(writer, project, row.item_id);

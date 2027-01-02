@@ -166,6 +166,36 @@ export function prototypeQueue(host) {
       if (!promise || refresh) promise = read();
       const data = await promise;
       if (token !== version) return;
+      if (opts.decisions && !opts.closed) {
+        for (const w of data.spaces) {
+          const r = w.decision;
+          if (!r) continue;
+          const me = r.people.find((p) => p.id === data.person);
+          if (!me && !data.edit) continue;
+          const row = node("div", "", "dev-row");
+          const url = new URLSearchParams({
+            view: "development",
+            design: w.id,
+            decision: r.id,
+          });
+          const link = node("a", "Review " + r.mode + " request");
+          link.href = "/items.html?" + url;
+          row.append(
+            node("strong", "Development", "dev-tag"),
+            link,
+            node("b", w.name),
+            node("span", r.by),
+            node(
+              "small",
+              r.deadline
+                ? "Assume approval " + new Date(r.deadline).toLocaleString()
+                : "Explicit approval required",
+            ),
+          );
+          if (!opts.query || row.textContent.toLowerCase().includes(opts.query))
+            block.append(row);
+        }
+      }
       for (const w of data.spaces)
         for (const j of w.jobs) {
           if (opts.assembly !== undefined && opts.assembly !== j.item.root)

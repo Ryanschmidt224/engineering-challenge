@@ -10,6 +10,7 @@ import {
 } from "./project-part-numbers.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 
+import { retirementKey } from "./retired-numbers.js";
 import { guard, referenced, validPrefix } from "./development-history.js";
 async function pool(db, owner, data, refs = []) {
   guard(
@@ -54,6 +55,12 @@ async function pool(db, owner, data, refs = []) {
     }
   }
   const taken = library.results.map((r) => r.part_number.trim());
+  for (const record of data.retired || [])
+    if (!record.reissued)
+      taken.push(record.number, retirementKey(record.number));
+  for (const archived of data.archives || [])
+    for (const part of archived.numbers)
+      taken.push(part.number, retirementKey(part.number));
   for (const w of data.spaces) {
     taken.push(...(w.held || []));
     for (const p of referenced(w))
@@ -177,6 +184,18 @@ export async function reserveDrafts(db, owner, data, command) {
               false,
               "general",
             );
+    if (
+      manual &&
+      (data.retired || []).some(
+        (r) => !r.reissued && retirementKey(r.number) === retirementKey(number),
+      )
+    )
+      throw Object.assign(
+        Error(
+          "This number is retired. Choose another or review Retired part numbers.",
+        ),
+        { status: 409 },
+      );
     if (!number || number.length > 76 || /-dev$/i.test(number))
       throw Object.assign(
         Error("Enter a base part number of up to 76 characters."),

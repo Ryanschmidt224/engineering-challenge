@@ -67,7 +67,9 @@ export function newCollection(data, cmd, people) {
     "Enter a valid collection number.",
   );
   guard(
-    !number || !data.spaces.some((space) => space.number === number),
+    !number ||
+      (!data.spaces.some((space) => space.number === number) &&
+        !data.archives?.some((a) => a.space.number === number)),
     "This development collection number is in use.",
     409,
   );

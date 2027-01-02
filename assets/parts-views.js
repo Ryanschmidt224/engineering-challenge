@@ -380,9 +380,22 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       data,
       options.personal,
     );
-    // Count drafts in All parts without making them collection/stock targets.
-    for (const draft of options.drafts || [])
-      index.sets.get("all").add(organizationKey(draft));
+    // Drafts can be linked to collections, but have no stock identity.
+    const drafts = new Set();
+    for (const draft of options.drafts || []) {
+      const key = organizationKey(draft);
+      index.sets.get("all").add(key);
+      index.records.set(key, draft);
+      drafts.add(key);
+    }
+    if (drafts.size)
+      for (const group of index.groups)
+        for (const key of group.partIds) {
+          if (!drafts.has(key)) continue;
+          index.sets.get(group.id).add(key);
+          if (!index.memberships.has(key)) index.memberships.set(key, []);
+          index.memberships.get(key).push(group.name);
+        }
     const collection = byId("items-collection");
     const prior = collection.value;
     // The special values contain a colon, which cannot occur in a
@@ -459,6 +472,8 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         index.records.get(key),
       ).filter((item) => !item.workspaceId);
     const filter = filters.collection;
+    if ((scope || filter) && view !== mine && last.drafts?.length)
+      items = items.concat(last.drafts);
     if (data && filter) {
       const members =
         filter === ":personal"

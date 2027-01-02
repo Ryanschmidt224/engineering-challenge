@@ -21,7 +21,10 @@ export const partLists = [
 ];
 const byId = (id) => document.getElementById(id);
 export const stockable = (item) =>
-  !item.workspaceId && item.kind === "part" && !item.archived;
+  !item.workspaceId &&
+  !item.development &&
+  item.kind === "part" &&
+  !item.archived;
 export const assemblyHref = (id) =>
   "/project.html?" + new URLSearchParams({ project: id });
 export const titleOf = (item) =>
