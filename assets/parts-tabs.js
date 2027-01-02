@@ -83,41 +83,40 @@ function profiles(personal, workspaces, scope) {
   const settings = node("a", "", "ui-button ui-button--small");
   settings.href = "/items.html?view=my-settings";
   settings.setAttribute("aria-label", "My settings");
-  settings.append(itemIcon("settings"), node("span", "My settings"));
-  tools.append(settings);
+  settings.append(itemIcon("settings"));
+  if (!document.getElementById("items-settings")) tools.append(settings);
   return tools;
 }
 
-function collectionTabs(row, { scope, switchScope, index, readOnly, open }) {
+function collectionTabs(
+  row,
+  { active, switchScope, index, readOnly, open, developmentCount },
+) {
+  const dev = active === "development";
   row.append(
     tab(
-      "My collections",
-      () => switchScope("my"),
-      scope === "my",
-      "person",
-      index.myGroups.length,
+      "All collections",
+      dev ? "/items.html?view=collections" : () => switchScope("all"),
+      !dev,
+      "folder",
+      index?.groups.length,
     ),
     tab(
-      "All collections",
-      () => switchScope("all"),
-      scope === "all",
-      "folder",
-      index.groups.length,
+      "Development",
+      "/items.html?view=development",
+      dev,
+      "development",
+      developmentCount,
     ),
   );
-  if (readOnly) return;
+  if (dev || readOnly) return;
   const actions = node("div", "", "parts-collection-actions");
-  for (const [kind, label, icon] of [
-    ["manage", "Manage collections", "settings"],
-    ["new", "New collection", "add"],
-  ]) {
-    const b = button(label, () => open(kind), {
+  actions.append(
+    button("Manage collections", () => open("manage"), {
       small: true,
       variant: "quiet",
-    });
-    b.prepend(itemIcon(icon));
-    actions.append(b);
-  }
+    }),
+  );
   row.append(actions);
 }
 
@@ -131,9 +130,8 @@ export function renderPartsTabs(host, options) {
     showCollections,
     index,
     workspaces,
-    developmentCount,
   } = options;
-  const collections = active === "collections";
+  const collections = active === "collections" || active === "development";
   const catalog = active === "catalog";
   const top = node("div", "", "parts-tab-header");
   const groups = node("div", "", "trade-tabs parts-groups");
@@ -149,9 +147,7 @@ export function renderPartsTabs(host, options) {
         collections,
       ),
     );
-  groups.append(
-    tab("Categories & families", "/workshop.html?from=parts", catalog),
-  );
+  groups.append(tab("Warehouse", "/workshop.html?from=parts", catalog));
   const tools = profiles(personal, workspaces, options.scope);
   if (options.heading) tools.prepend(options.heading);
   top.append(groups, tools);
@@ -161,10 +157,14 @@ export function renderPartsTabs(host, options) {
   host.replaceChildren(top);
   if (catalog) return;
   host.append(row);
-  if (collections) return collectionTabs(row, options);
+  if (collections) {
+    collectionTabs(row, options);
+    if (options.picker) host.append(options.picker);
+    return;
+  }
 
   for (const [id, name, icon] of partLists) {
-    if (id === "tools" && active !== id) continue;
+    if (!["all", "commonStock"].includes(id)) continue;
     if (id === "commonStock" && !inventory) continue;
     const href =
       id === "all"
@@ -174,21 +174,11 @@ export function renderPartsTabs(host, options) {
       tab(
         name,
         choose ? () => choose(id) : href,
-        active === id,
+        active === id || (id === "all" && active !== "commonStock"),
         icon,
         index?.sets.get(id).size,
       ),
     );
   }
-  row.append(
-    tab(
-      "Development",
-      "/items.html?view=development",
-      active === "development",
-      "development",
-      developmentCount,
-    ),
-  );
-  if (options.picker) host.append(options.picker);
   fitLists(host, row);
 }

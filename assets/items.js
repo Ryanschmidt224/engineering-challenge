@@ -135,6 +135,10 @@ const bulk = createBulkOwners({
   canOrganize: () => views.ready,
   engineering: true,
   trackingReview,
+  async deleteParts(selected) {
+    const { deleteParts } = await import("./item-delete.js");
+    return deleteParts(selected, client);
+  },
   onModeChange() {
     views.close();
     if (bulk.active) success.replaceChildren();
@@ -144,7 +148,7 @@ const bulk = createBulkOwners({
   onSaving(busy) {
     document.getElementById("parts-directory").inert = busy;
     panel.inert = busy;
-    if (!busy && view.shell.inert) bulk.toggle.disabled = true;
+    if (!busy && view.shell.inert) bulk.selection.inert = true;
     if (!busy && refreshOwners) {
       refreshOwners = false;
       void load();
@@ -156,8 +160,7 @@ const bulk = createBulkOwners({
     confirmation(message);
   },
 });
-bulk.toggle.hidden = true;
-document.querySelector("#items-columns").after(bulk.toggle);
+document.querySelector(".items-search-actions").before(bulk.selection);
 error.before(bulk.bar);
 
 function workshop({ familyId, productId }) {
@@ -258,21 +261,16 @@ function render(pageSize = 100) {
     (views.hasCollections ||
       showMemberships ||
       !document.getElementById("items-collection").hidden);
-  const selectable = visible
-    .map((row) => row.item)
-    .filter((item) =>
-      features.team || organize
-        ? canAssignOwner(item)
-        : features.inventory &&
-          item.tracking &&
-          !item.archived &&
-          !item.stockIds?.length,
-    );
+  const incomplete = !inventory && (features.inventory || features.team);
+  const selectable =
+    readOnly || incomplete
+      ? []
+      : visible.map((row) => row.item).filter(canAssignOwner);
   bulk.update(selectable, inventory, features, organize);
-  if (!inventory && (features.inventory || features.team))
-    bulk.toggle.disabled = true;
-  if (readOnly) bulk.toggle.hidden = true;
-  create.hidden = readOnly;
+  bulk.selection.hidden = readOnly;
+  bulk.selection.inert = incomplete;
+  create.hidden =
+    readOnly || params.get("view") === "collections" || bulk.active;
   create.disabled = bulk.active || readOnly;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;

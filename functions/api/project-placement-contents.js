@@ -134,6 +134,14 @@ export async function outsideProjectConditions(
       : missing("knowledge_links"),
   ];
   if (eraseDefinition) {
+    // Development stores references and historic release receipts by
+    // permanent part ID, outside the project and its revision token.
+    if (row.part_id)
+      conditions.push({
+        sql: "NOT EXISTS(SELECT 1 FROM development_workspaces WHERE owner=? AND instr(payload,?)>0)",
+        values: [project.owner_id, row.part_id],
+        reason: "A development collection or its history uses this part.",
+      });
     // Both last-placement removal and conversion to a pin retire the
     // permanent company part ID. A released definition must keep that ID.
     conditions.push({

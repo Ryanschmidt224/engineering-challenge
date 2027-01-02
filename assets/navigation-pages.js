@@ -110,10 +110,10 @@ export const pages = [
   ...group("resources", [
     ["items", "Parts", "/items.html"],
     ["development", "Development", "/items.html?view=development"],
-    ["collections", "Collections", "/items.html?collections=manage"],
+    ["collections", "Collections", "/items.html?view=collections"],
     ["assemblies", "Assemblies", "/items.html?category=assemblies"],
     ["tools", "Tools & equipment", "/items.html?category=tools"],
-    ["commonparts", "Catalog", "/workshop.html"],
+    ["commonparts", "Warehouse", "/workshop.html?from=parts"],
     [
       "customers",
       "Customers",

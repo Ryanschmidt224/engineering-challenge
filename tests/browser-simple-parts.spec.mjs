@@ -61,15 +61,16 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
     "Where used",
   ]);
   await expect(button(page, "Bulk Select")).toBeHidden();
-  await button(page, "Columns").click();
+  await page.locator("#items-settings").click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
   await expect(page.locator("#items-columns-choices")).not.toContainText(
     /owner|qty|available|committed|in production/i,
   );
-  await button(page, "Columns").click();
-  await button(page, "Filters").click();
-  await expect(page.locator("#items-criteria-choices")).not.toContainText(
-    /owner|stock/i,
-  );
+  await page.locator("#items-columns-done").click();
+  await page.locator("#items-criteria").click();
+  for (const id of ["owner", "mfg", "stock"])
+    await expect(page.locator("#items-" + id)).toBeHidden();
+  await page.locator("#items-criteria-done").click();
   await button(page, "New part").click();
   await expect(
     page.getByRole("dialog", { name: "New part" }),
@@ -89,7 +90,6 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
     "Available",
     "Where used",
   ]);
-  await button(page, "Bulk Select").click();
   await expect(page.getByRole("combobox", { name: "New owner" })).toBeHidden();
   const row = (name) => list.getByRole("row").filter({ hasText: name });
   for (const name of ["Spindle", "Jaw"])
@@ -130,8 +130,7 @@ test("Simple Mode keeps Parts usable without loading inventory and starts tracki
   await page.reload();
   await expect(row("Jaw").locator('[data-field="qty"]')).toHaveText("0");
   await expect(row("Spindle").locator('[data-field="qty"]')).toHaveText("4");
-  await button(page, "Bulk Select").click();
-  await expect(list.getByRole("checkbox")).toHaveCount(1);
+  await expect(list.getByRole("checkbox")).toHaveCount(3);
   await expect(row("Cover").getByRole("checkbox")).toBeVisible();
 });
 
@@ -198,7 +197,6 @@ test("Stock onboarding resolves Workshop and native sources, preserves existing 
       .supplier_links[0].supplier,
   ).toEqual("Supplier");
   await page.goto("/items.html");
-  await button(page, "Bulk Select").click();
   await page.getByRole("checkbox", { name: "Select all filtered" }).check();
   await button(page, "Track inventory").click();
   const review = page.getByRole("form", { name: "Starting inventory" });
@@ -233,7 +231,6 @@ test("A stale source rejects every starting quantity without posting a partial b
   await part("Drive");
   await enable({ showInventory: true });
   await page.goto("/items.html");
-  await button(page, "Bulk Select").click();
   await page.getByRole("checkbox", { name: "Select all filtered" }).check();
   await button(page, "Track inventory").click();
   await part("New standalone part");

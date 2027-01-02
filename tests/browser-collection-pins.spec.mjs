@@ -62,7 +62,9 @@ test("My collections stay in the chosen order while the full list can be searche
   });
   expect(choices.ok(), await choices.text()).toBe(true);
   const rail = page.getByRole("navigation", { name: "Part views" }),
-    my = rail.locator("#parts-my-collections"),
+    my = rail.locator(
+      ".collection-option:has(.collection-pin[aria-pressed=true])",
+    ),
     all = rail.locator("#parts-all-collections"),
     editor = page.locator("#parts-organize"),
     contextBar = page.locator("#parts-context");
@@ -73,18 +75,15 @@ test("My collections stay in the chosen order while the full list can be searche
     "aria-current",
     "page",
   );
-  for (const label of [
-    "All parts",
-    "My parts",
-    "Assemblies",
-    "Components",
-    "Common parts",
-  ])
+  for (const label of ["All parts", "Common parts"])
     await expect(button(rail, label)).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Development" })).toBeVisible();
-  await expect(
-    rail.getByRole("link", { name: "Categories & families" }),
-  ).toHaveAttribute("href", "/workshop.html?from=parts");
+  for (const label of ["My parts", "Assemblies", "Components"])
+    await expect(button(rail, label)).toHaveCount(0);
+  await expect(rail.getByRole("link", { name: "Development" })).toHaveCount(0);
+  await expect(rail.getByRole("link", { name: "Warehouse" })).toHaveAttribute(
+    "href",
+    "/workshop.html?from=parts",
+  );
   const first = await lists.boundingBox();
   const second = await collections.boundingBox();
   expect(first.x + first.width).toBeLessThanOrEqual(second.x + 1);
@@ -95,10 +94,7 @@ test("My collections stay in the chosen order while the full list can be searche
     (await page.getByRole("region", { name: "Part directory" }).boundingBox())
       .y,
   );
-  await expect(rail.getByRole("link", { name: "My settings" })).toHaveAttribute(
-    "href",
-    "/items.html?view=my-settings",
-  );
+  await expect(page.locator("#items-settings")).toBeVisible();
   await expect(
     rail.getByRole("link", { name: /Original records|Parts guide/ }),
   ).toHaveCount(0);
@@ -111,43 +107,42 @@ test("My collections stay in the chosen order while the full list can be searche
   await collections.click();
   await expect(button(rail, "All parts")).toBeHidden();
   await switchCollection(page);
-  await expect(my).toBeVisible();
-  await expect(all).toBeHidden();
-  const selected = my.locator("button span");
+  await expect(rail.getByRole("link", { name: "Development" })).toBeVisible();
+  await expect(page.locator("#new-item")).toBeHidden();
+  const selected = my.locator(".parts-shortcut span");
+  const visible = all.locator(".parts-shortcut span");
   await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
-  const mine = my.getByRole("searchbox", { name: "Filter my collections" });
-  await mine.fill("DH101");
-  await expect(selected).toHaveText(["Drive fixtures"]);
-  await button(rail, "All collections").click();
-  await expect(my).toBeHidden();
-  await switchCollection(page);
-  await expect(all).toBeVisible();
-  await expect(all.locator("button span")).toHaveText([
+  await expect(visible).toHaveText([
+    "Drive fixtures",
     "Assembly fixtures",
     "Drive assemblies",
-    "Drive fixtures",
   ]);
-  await expect(rail.getByRole("button", { name: /pin/i })).toHaveCount(0);
   const filter = all.getByRole("searchbox", { name: "Filter collections" });
-  await filter.fill("hub");
-  await expect(all.locator("button span")).toHaveText([
+  await filter.fill("DH101");
+  await expect(visible).toHaveText(["Drive fixtures", "Drive assemblies"]);
+  await filter.fill("missing");
+  await expect(all).toContainText("No matching collections");
+  await filter.fill("FIX drive");
+  await expect(visible).toHaveText(["Drive fixtures"]);
+  await filter.clear();
+  await button(all, "Pin Drive assemblies").click();
+  await expect(page.locator("#items-success")).toContainText(
+    "Collection pinned.",
+  );
+  await switchCollection(page);
+  await expect(selected).toHaveText([
     "Drive assemblies",
     "Drive fixtures",
+    "Assembly fixtures",
   ]);
-  await filter.fill("FIX drive");
-  await expect(all.locator("button span")).toHaveText(["Drive fixtures"]);
-  await button(rail, "My collections").click();
-  await switchCollection(page);
-  await expect(mine).toHaveValue("DH101");
-  await mine.fill("missing");
-  await expect(my).toContainText("No matching collections");
-  await mine.clear();
-  await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
-  await button(rail, "All collections").click();
+  await button(all, "Unpin Drive assemblies").click();
+  await expect(page.locator("#items-success")).toContainText(
+    "Collection unpinned.",
+  );
   await lists.click();
   await collections.click();
   await switchCollection(page);
-  await expect(filter).toHaveValue("FIX drive");
+  await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await button(all, "Drive fixtures").click();
   await button(contextBar, "Edit collection").click();
@@ -158,16 +153,12 @@ test("My collections stay in the chosen order while the full list can be searche
   await expect(button(all, "Final fixtures")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(all).toBeHidden();
-  await button(rail, "My collections").click();
-  await switchCollection(page);
-  await expect(button(my, "Final fixtures")).toBeVisible();
   await page.setViewportSize({ width: 360, height: 780 });
   await page.reload();
   await switchCollection(page);
-  await expect(button(my, "Final fixtures")).toBeVisible();
-  await expect(all).toBeHidden();
+  await expect(selected).toHaveText(["Final fixtures", "Assembly fixtures"]);
   await page.screenshot({ path: info.outputPath("phone.png"), fullPage: true });
-  await button(my, "Final fixtures").click();
+  await button(all, "Final fixtures").click();
   await button(contextBar, "Delete collection").click();
   await expect(editor).toContainText("1 member.");
   await expect(editor).toContainText("published configurations");
@@ -184,7 +175,7 @@ test("My collections stay in the chosen order while the full list can be searche
   ]);
   await expect(page.locator("#items-list")).toContainText("Drive hub");
   await collections.click();
-  await button(rail, "My collections").click();
+  await switchCollection(page);
   await expect(selected).toHaveText(["Assembly fixtures"]);
   expect(
     await page.evaluate(
@@ -263,8 +254,8 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   const labels = rows.locator('[data-field="collections"]');
   await expect(rows).toHaveCount(3);
   await expect(labels).toHaveCount(0);
-  await expect(button(page, "Bulk Select")).toBeVisible();
-  await button(page, "My parts").click();
+  await expect(page.locator("#items-selection")).toBeVisible();
+  await page.goto("/items.html?category=mine");
   await expect(rows).toHaveText([/Pulley/, /Drive/]);
   await page.reload();
   await expect(rows).toHaveText([/Pulley/, /Drive/]);
@@ -291,7 +282,8 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   expect(
     (await api.put(endpoint, { headers: { origin }, data: simple })).status(),
   ).toBe(403);
-  await button(page, "Columns").click();
+  await page.locator("#items-settings").click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
   await page
     .locator("#items-columns-choices")
     .getByLabel("Collections")
@@ -303,12 +295,7 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   await expect
     .poll(async () => (await get(layout)).layout?.columns.visible)
     .toContain("collections");
-  await button(page, "Filters").click();
-  await page
-    .locator("#items-criteria-choices")
-    .getByLabel("Collections")
-    .check();
-  await page.locator("#items-criteria-done").click();
+  await page.locator("#items-criteria").click();
   const filter = page.getByRole("combobox", {
     name: "Collections",
     exact: true,
@@ -321,11 +308,11 @@ test("a saved Collections column sorts, filters and updates mixed memberships in
   await expect(rows).toHaveCount(2);
   await page.reload();
   await expect(labels).toHaveText(["Assembly, Service", "Service"]);
+  await page.locator("#items-criteria").click();
   await expect(filter).toHaveValue("b");
   await expect(page.locator("#items-count")).toHaveText("2 parts");
   const editor = page.locator("#parts-organize");
   async function organize() {
-    await button(page, "Bulk Select").click();
     await page.getByLabel("Select all filtered").check();
     await button(page.locator(".bulk-owners"), "Organize").click();
   }
@@ -409,19 +396,25 @@ test("collection owners follow People, filter by name and leave member assignmen
   await button(rail, "Collections").click();
   await switchCollection(page);
   await expect(rail.locator("#parts-all-collections")).toBeVisible();
+  const wizard = page.getByRole("dialog", { name: "New collection" });
   await button(rail, "New collection").click();
-  await editor.getByLabel("Collection name").fill("Cooling");
-  await expect(selector).toHaveValue("");
-  await selector.selectOption(wes.id);
-  await button(editor, "Create collection").click();
+  await wizard.getByLabel("Collection name").fill("Cooling");
+  const owner = wizard.getByRole("combobox", { name: "Owner" });
+  await owner.selectOption(wes.id);
+  await button(wizard, "Next").click();
+  await expect(wizard.getByRole("searchbox")).toHaveCount(0);
+  await button(wizard, "Create collection").click();
   await expect(heading).toContainText("Owner · Wes");
   await button(heading, "Add parts").click();
   await editor.getByRole("checkbox", { name: /Fan hub/ }).check();
   await button(editor, "Save selection").click();
   await expect(editor).toBeHidden();
+  await switchCollection(page);
   await button(rail, "New collection").click();
-  await editor.getByLabel("Collection name").fill("Controls");
-  await button(editor, "Create collection").click();
+  await wizard.getByLabel("Collection name").fill("Controls");
+  await owner.selectOption("");
+  await button(wizard, "Next").click();
+  await button(wizard, "Create collection").click();
   await expect(heading).toContainText("Owner · Unassigned");
   await switchCollection(page);
   await filter.selectOption({ label: "Unassigned" });
@@ -442,7 +435,6 @@ test("collection owners follow People, filter by name and leave member assignmen
   expect(rename.ok(), await rename.text()).toBe(true);
   await page.reload();
   await expect(heading).toContainText("Owner · Wesley");
-  await button(page, "Bulk Select").click();
   await page.getByLabel("Select all filtered").check();
   await button(page.locator(".bulk-owners"), "Organize").click();
   const quickOwner = editor.getByRole("combobox", {
@@ -529,20 +521,16 @@ test("a failed personal list read leaves the shared directory usable and can be 
   const rail = page.locator("#parts-rail"),
     warning = page.locator("#parts-warning");
   await expect(warning).toContainText("Please retry.");
-  await button(rail, "My parts").click();
-  await expect(page.locator("#items-empty")).toHaveText(
-    "My parts unavailable.",
-  );
+  await expect(button(rail, "My parts")).toHaveCount(0);
   await button(rail, "Collections").click();
   await switchCollection(page);
   await button(rail, "Stock room").click();
   await expect(page.locator("#parts-context h2")).toHaveText("Stock room");
   await button(warning, "Reload parts").click();
   await expect(warning).toBeEmpty();
-  await button(rail, "My collections").click();
   await switchCollection(page);
   await expect(
-    button(rail.locator("#parts-my-collections"), "Stock room"),
+    button(rail.locator("#parts-all-collections"), "Unpin Stock room"),
   ).toBeVisible();
   await expect(page.locator("#parts-context h2")).toHaveText("Stock room");
 });

@@ -641,3 +641,118 @@
   color: var(--color-text-muted);
   font-size: var(--text-small);
 }
+
+/* A fixed selection affordance sits in line with the first row checkbox.
+   The remaining space belongs to search, with the gear at the far edge. */
+.items-panel .ui-directory-toolbar {
+  padding-inline: var(--space-2);
+}
+.items-selection:not([hidden]) {
+  display: flex;
+  align-items: center;
+}
+.items-selection input {
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+  cursor: pointer;
+  accent-color: var(--color-accent);
+}
+.items-selection .ui-button {
+  min-width: 1.5rem;
+  padding-inline: var(--space-1);
+}
+.items-panel .ui-directory-toolbar svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.items-panel .items-search-actions {
+  flex: 1 1 20rem;
+  max-width: 38rem;
+}
+.items-panel .items-search-actions .ui-toolbar-search {
+  max-width: 22rem;
+}
+#items-settings {
+  margin-left: auto;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+}
+#items-settings svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+#items-criteria[aria-expanded="true"],
+#items-criteria:has(#items-active:not(:empty)) {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+#items-criteria-choices {
+  margin-top: 0;
+  gap: var(--space-3);
+}
+#items-criteria-choices label:not([hidden]) {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  min-width: 0;
+}
+#items-criteria-choices label select.ui-control {
+  width: 100%;
+  min-width: 0;
+}
+.items-panel .project-catalog-body {
+  align-items: stretch;
+}
+.items-panel .project-preview-heading {
+  min-height: 2.9rem;
+  border-block: 1px solid var(--color-border);
+}
+.items-panel .project-preview-heading button,
+.items-panel .items-expand {
+  font-size: 1.55rem;
+  line-height: 1;
+}
+.items-panel .items-collapsed {
+  grid-template-columns: minmax(0, 1fr) 2.2rem;
+}
+.items-panel .items-expand {
+  border-radius: 0;
+  border-inline-start: 1px solid var(--color-border);
+  padding: 0;
+  background: var(--color-header);
+}
+@container (max-width: 35rem) {
+  .items-panel .ui-directory-toolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .items-panel .items-search-actions {
+    display: contents;
+  }
+  .items-panel .ui-toolbar-search {
+    width: 100%;
+    max-width: none;
+    grid-column: 2;
+  }
+  .items-panel #items-settings {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .items-panel #new-item {
+    grid-column: 1 / span 2;
+    width: fit-content;
+    padding-inline: var(--space-2);
+  }
+  #items-criteria {
+    grid-column: 3;
+    justify-self: end;
+    padding-inline: var(--space-2);
+  }
+}

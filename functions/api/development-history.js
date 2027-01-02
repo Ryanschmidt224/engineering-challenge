@@ -55,13 +55,30 @@ export function keepNumbers(w) {
   for (const r of w.releases) for (const p of r.parts) held.delete(p.number);
   w.held = [...held];
 }
-export function newCollection(data, cmd) {
+export function newCollection(data, cmd, people) {
+  const ownerId = clean(cmd.ownerId, 64);
+  const number = clean(cmd.number, 16).toUpperCase();
+  guard(
+    !ownerId || people.some((p) => p.id === ownerId),
+    "Choose an active owner or leave the collection unassigned.",
+  );
+  guard(
+    !number || /^[A-Z0-9][A-Z0-9._-]*$/.test(number),
+    "Enter a valid collection number.",
+  );
+  guard(
+    !number || !data.spaces.some((space) => space.number === number),
+    "This development collection number is in use.",
+    409,
+  );
   const name = clean(cmd.name, 100, true);
   const w = {
     id: crypto.randomUUID(),
     collection: true,
     dev: 1,
     name,
+    ...(number && { number }),
+    ...(ownerId && { ownerId }),
     items: [],
     jobs: [],
     releases: [],
@@ -70,26 +87,65 @@ export function newCollection(data, cmd) {
   return w;
 }
 export function reserve(data, w, cmd) {
+  const { names, refs = [], cad, assemblyCount = 0 } = cmd;
   guard(
-    Array.isArray(cmd.names) &&
-      cmd.names.length > 0 &&
-      cmd.names.length <= 500 &&
-      w.items.length + cmd.names.length <= (w.collection ? 500 : 501),
-    "Reserve 1–500 parts per design.",
+    Array.isArray(names) &&
+      Array.isArray(refs) &&
+      (cmd.action === "collection" || names.length + refs.length > 0) &&
+      w.items.length + names.length + refs.length <= (w.collection ? 500 : 501),
+    "Use up to 500 parts and assemblies per design.",
   );
-  for (const raw of cmd.names) {
-    const name = clean(raw, 100);
+  guard(
+    Number.isInteger(assemblyCount) &&
+      assemblyCount >= 0 &&
+      assemblyCount <= names.length &&
+      (cmd.count === undefined || cmd.count === names.length),
+    "Check the number of assemblies and parts.",
+  );
+  guard(
+    cad === undefined ||
+      (Array.isArray(cad) &&
+        cad.length === names.length &&
+        cad.every((b) => typeof b === "boolean")),
+    "Check the SOLIDWORKS file selections.",
+  );
+  if (!names.length) {
+    guard(
+      !cmd.numbers || (Array.isArray(cmd.numbers) && !cmd.numbers.length),
+      "Preview the numbers again.",
+      409,
+    );
+    if (typeof cmd.prefix === "string" && /^[A-Z]{1,6}$/.test(cmd.prefix))
+      w.prefix = cmd.prefix;
+  }
+  const seen = new Set(w.items.map((p) => p.ref).filter(Boolean));
+  for (const ref of refs) {
+    guard(
+      typeof ref === "string" && /^[a-f0-9]{32}$/.test(ref) && !seen.has(ref),
+      "Choose distinct existing parts.",
+    );
+    seen.add(ref);
+  }
+  // The rows describe independent definitions. An assembly in a collection
+  // never becomes a design root that owns every other member.
+  for (const [i, raw] of [...names, ...refs].entries()) {
+    const ref = i >= names.length ? raw : "";
+    const name = ref ? "" : clean(raw, 100);
     w.items.push({
       id: "D-" + String(++data.number).padStart(4, "0"),
       version: crypto.randomUUID(),
       name,
-      reserved: !name,
       qty: 1,
       material: "",
       notes: "",
-      ref: "",
+      ref,
       root: false,
-      allocate: true,
+      ...(!ref && {
+        reserved: !name,
+        assembly: i < assemblyCount,
+        cad: Boolean(name && cad?.[i]),
+        allocate: true,
+      }),
     });
   }
 }
@@ -165,6 +221,7 @@ export function restart(data, w, cmd) {
         name,
         reserved: !name,
         setup: p.details,
+        cad: false,
         allocate: true,
         id: "D-" + String(++data.number).padStart(4, "0"),
         version: crypto.randomUUID(),

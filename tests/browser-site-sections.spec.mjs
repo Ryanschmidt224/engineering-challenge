@@ -94,11 +94,7 @@ for (const width of [1440, 390, 320]) {
         );
       }
       const parts = nav("Parts & Inventory");
-      await expect(parts.getByRole("link")).toHaveText([
-        "Parts",
-        "Inventory",
-        "Part library",
-      ]);
+      await expect(parts.getByRole("link")).toHaveText(["Parts", "Inventory"]);
       await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
       for (const path of [
         "/items.html?view=collections",
@@ -108,17 +104,13 @@ for (const width of [1440, 390, 320]) {
         await check("Parts & Inventory", "Parts");
         await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
       }
-      await link(parts, "Part library").click();
-      await expect(page).toHaveURL("/workshop.html");
-      await expect(nav("Part library views").getByRole("link")).toHaveText([
-        "Catalog",
-        "Collections",
-      ]);
-      await check("Parts & Inventory", "Catalog", "Part library views");
+      await expect(nav("Part library views")).toHaveCount(0);
+      await expect(page).toHaveURL("/workshop.html?from=parts");
+      await check("Parts & Inventory", "Parts");
       const catalogHeader = page.locator(".workshop-heading");
       await expect(
         catalogHeader.getByRole("heading", {
-          name: "Categories & families",
+          name: "Warehouse",
           exact: true,
         }),
       ).toBeVisible();
@@ -136,13 +128,16 @@ for (const width of [1440, 390, 320]) {
       await page.screenshot({
         path: testInfo.outputPath("workshop-" + width + ".png"),
       });
-      const collections = link(nav("Part library views"), "Collections");
+      const collections = link(nav("Part views"), "Collections");
       await expect(collections).toHaveAttribute(
         "href",
-        "/items.html?collections=manage",
+        "/items.html?view=collections",
       );
       await collections.click();
-      await check("Parts & Inventory", "Collections", "Part library views");
+      await check("Parts & Inventory", "Parts");
+      await expect(
+        nav("Part views").getByRole("link", { name: "Development" }),
+      ).toBeVisible();
       await link(main, orderLabel).click();
       const orders = nav("Orders");
       await check("Orders", "Quotes");
@@ -444,10 +439,7 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
         name: "Parts & Inventory",
         exact: true,
       });
-      await expect(parts.getByRole("link")).toHaveText([
-        "Parts",
-        "Part library",
-      ]);
+      await expect(parts.getByRole("link")).toHaveText(["Parts"]);
       await expect(page.locator(".ui-workflow .ui-view-tabs")).toHaveCount(0);
     }
   }

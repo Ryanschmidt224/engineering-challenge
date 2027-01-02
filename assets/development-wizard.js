@@ -30,7 +30,14 @@ export function filename(p) {
   const safe = p.name
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, "_")
     .replace(/[ .]+$/, "");
-  return p.details.part_number + "-Dev - " + safe + ".SLDPRT";
+  // Keep filenames stable when development ends and an X revision becomes A.
+  if (!safe) return "Waiting for a name";
+  return (
+    p.details.part_number +
+    " - " +
+    safe +
+    (p.assembly || p.details.is_assembly ? ".SLDASM" : ".SLDPRT")
+  );
 }
 export function table(labels) {
   const area = node("div", "", "dw-scroll");
@@ -115,155 +122,6 @@ function wizard(title, steps, paint) {
 const check = (ok, msg) => {
   if (!ok) throw Error(msg);
 };
-export function reserveDialog(data, w, change) {
-  const more = !!w;
-  const name = field("Development name", w?.name),
-    prefix = field(
-      "Part prefix",
-      w?.prefix ||
-        w?.items[0]?.details?.part_number.match(/^[a-z]+/i)?.[0] ||
-        "IT",
-      "text",
-      6,
-    ),
-    count = field("Parts to reserve", "5", "number");
-  count.el.min = 1;
-  count.el.max = 500;
-  name.el.readOnly = more;
-  let numbers = [],
-    names = [];
-  wizard(
-    more ? "Reserve more parts" : "New development collection",
-    ["Reserve numbers", "Name parts (optional)"],
-    ({ step, content, go, draw, close, alert }) => {
-      const series = () => prefix.el.value.trim().toUpperCase();
-      if (!step) {
-        const example = node("div", "", "dw-preview");
-        let ticket = 0;
-        async function update() {
-          const serial = ++ticket;
-          const qty = Number(count.el.value);
-          check(
-            name.el.value.trim() || !name.el.value,
-            "Enter a development name.",
-          );
-          check(
-            /^[A-Z]{1,6}$/.test(series()),
-            "Use one to six letters for the part prefix.",
-          );
-          check(
-            Number.isInteger(qty) && qty >= 1 && qty <= 500,
-            "Reserve between 1 and 500 parts.",
-          );
-          const result = await save(data, w, {
-            action: "preview",
-            prefix: series(),
-            count: qty,
-          });
-          if (serial !== ticket || !example.parentNode) return;
-          numbers = result.numbers;
-          example.textContent =
-            numbers[0] +
-            "-Dev" +
-            (qty > 1 ? " through " + numbers.at(-1) + "-Dev" : "") +
-            " · " +
-            qty +
-            " at X1 · Available numbers only";
-        }
-        let timer;
-        function schedule() {
-          ticket++;
-          clearTimeout(timer);
-          example.textContent = "Checking available numbers…";
-          timer = setTimeout(() => {
-            if (example.isConnected)
-              update().catch((e) => {
-                example.textContent = e.message;
-              });
-          }, 250);
-        }
-        prefix.el.oninput = count.el.oninput = schedule;
-        const picks = [5, 10, 20].map((q) =>
-          action(String(q), () => {
-            count.el.value = q;
-            schedule();
-          }),
-        );
-        content.append(
-          name.group,
-          line(prefix.group, count.group, ...picks),
-          example,
-          node(
-            "p",
-            "You can leave names blank. Numbers are reserved only when you confirm.",
-            "muted",
-          ),
-        );
-        schedule();
-        go("Next", async () => {
-          check(name.el.value.trim(), "Enter a development name.");
-          clearTimeout(timer);
-          await update();
-          draw(1);
-        });
-      } else {
-        const grid = table([
-          "Part number",
-          "Name (optional)",
-          "SolidWorks preview",
-        ]);
-        const inputs = [];
-        const summary = node("strong");
-        const refresh = () => {
-          summary.textContent =
-            numbers.length +
-            " parts · " +
-            inputs.filter((i) => i.value.trim()).length +
-            " named";
-        };
-        numbers.forEach((number, i) => {
-          const entry = field("", names[i] || "").el;
-          entry.setAttribute("aria-label", "Name " + number);
-          entry.placeholder = "Reserved";
-          const file = node("span", "", "muted");
-          function update() {
-            names[i] = entry.value;
-            file.textContent = filename({
-              name: entry.value.trim(),
-              details: { part_number: number },
-            });
-            refresh();
-          }
-          inputs.push(entry);
-          entry.oninput = update;
-          pasteNames(inputs, i, alert);
-          grid.add(number + "-Dev · X1", entry, file);
-          update();
-        });
-        content.append(
-          summary,
-          node(
-            "p",
-            "Paste a column from Excel into any name. File names are a preview only; no CAD files are created.",
-            "muted",
-          ),
-          grid.area,
-        );
-        go(more ? "Reserve numbers" : "Create collection", async () => {
-          await change({
-            action: more ? "reserve" : "collection",
-            name: name.el.value.trim(),
-            space: w?.id || "",
-            prefix: series(),
-            numbers,
-            names: numbers.map((_, i) => names[i].trim()),
-          });
-          close();
-        });
-      }
-    },
-  );
-}
 export function restartDialog(data, w, from, change) {
   const dev = w.dev || 1,
     history = w.history || [];
@@ -484,6 +342,9 @@ export function restartDialog(data, w, from, change) {
                   action: "preview",
                   prefix: prefix.el.value.trim().toUpperCase(),
                   count: copies().length,
+                  assemblies: copies().map(
+                    ({ p }) => !!(p.assembly || p.details?.is_assembly),
+                  ),
                 })
               ).numbers
             : [];
@@ -581,7 +442,7 @@ export function releaseDialog(parts, run) {
 
 // Excel paste is all or nothing. In particular, pasting into a blank row
 // cannot silently replace the next part's name or discard a second column.
-function pasteNames(inputs, i, alert) {
+export function pasteNames(inputs, i, alert) {
   inputs[i].onpaste = (e) => {
     const text = e.clipboardData?.getData("text/plain");
     if (!text || !/[\r\n\t]/.test(text)) return;

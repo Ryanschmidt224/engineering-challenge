@@ -1,3 +1,6 @@
+import { contextMenu } from "./context-menu.js";
+import { toolbarIcon } from "./item-toolbar-icon.js";
+import { node } from "./workshop-ui.js";
 import { readPreference, savePreference } from "./browser-preferences.js";
 import { itemColumns, catalogOnly } from "./item-directory.js";
 import { itemSizing } from "./item-columns.js";
@@ -14,7 +17,6 @@ const criteria = [
   ["stock", "Stock"],
   ["rev", "Latest rev"],
 ];
-const defaultFilters = ["owner", "type", "usage"];
 const defaultColumns = [
   "number",
   "name",
@@ -46,9 +48,6 @@ function preferences() {
         ? columns
         : defaultColumns,
     ),
-    criteria: new Set(
-      Array.isArray(prefs?.criteria) ? prefs.criteria : defaultFilters,
-    ),
     widths:
       prefs?.widths &&
       typeof prefs.widths === "object" &&
@@ -64,7 +63,6 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
     onLayout();
     savePreference(storage, {
       columns: [...prefs.columns],
-      criteria: [...prefs.criteria],
       widths: prefs.widths,
     });
   }
@@ -76,43 +74,69 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
     (features.production || !["producing", "openOrders"].includes(k));
   const columns = () =>
     itemColumns.filter(([k]) => available(k) && prefs.columns.has(k));
-  const groups = [
-    ["criteria", criteria, defaultFilters],
-    ["columns", itemColumns, defaultColumns],
-  ];
+  const gear = find("settings");
+  gear.append(toolbarIcon("gear"));
+  find("criteria").prepend(toolbarIcon("filter"));
+  const filters = new Map();
+  for (const [key, title] of criteria) {
+    const control = find(key);
+    const label = node("label", title);
+    control.before(label);
+    label.append(control);
+    filters.set(key, label);
+  }
   function show(id) {
-    for (const [key] of groups) {
-      find(key).setAttribute("aria-expanded", key === id);
+    find("criteria").setAttribute("aria-expanded", id === "criteria");
+    for (const key of ["columns", "criteria"])
       find(key + "-panel").hidden = key !== id;
-    }
+    if (id === "columns")
+      find("columns-choices").querySelector("input:enabled")?.focus();
   }
   function sync() {
-    for (const [k] of criteria) {
-      const el = find(k);
-      el.hidden = !available(k) || !prefs.criteria.has(k);
-      if (el.hidden) el.value = "";
+    for (const [key, label] of filters) {
+      label.hidden = find(key).hidden = !available(key);
+      if (label.hidden) find(key).value = "";
     }
     find("qty-note").hidden = !features.inventory || !prefs.columns.has("qty");
   }
-  function choices(id, fields) {
-    const column = id === "columns";
+  function choices() {
     fieldChoices(
-      find(id + "-choices"),
-      fields.filter(([key]) => available(key)),
-      prefs[id],
+      find("columns-choices"),
+      itemColumns.filter(([key]) => available(key)),
+      prefs.columns,
       () => {
         sync();
         save();
-        if (column) onColumns();
-        else onFilter();
+        onColumns();
       },
-      column ? ["number", "name"] : [],
+      ["number", "name"],
     );
   }
-  for (const [id, fields, defaults] of groups) {
-    const btn = find(id),
+  let dismiss;
+  gear.onclick = () => {
+    if (dismiss) return dismiss();
+    gear.setAttribute("aria-expanded", "true");
+    dismiss = contextMenu(
+      gear,
+      null,
+      [
+        { label: "Columns", run: () => show("columns") },
+        { label: "My settings", href: "/items.html?view=my-settings" },
+      ],
+      {
+        label: "Parts settings",
+        alignEnd: true,
+        onClose() {
+          gear.setAttribute("aria-expanded", "false");
+          dismiss = null;
+        },
+      },
+    );
+  };
+  for (const id of ["criteria", "columns"]) {
+    const btn = id === "columns" ? gear : find(id),
       panel = find(id + "-panel");
-    btn.onclick = () => show(panel.hidden ? id : null);
+    if (id === "criteria") btn.onclick = () => show(panel.hidden ? id : null);
     function close() {
       show(null);
       btn.focus();
@@ -121,16 +145,19 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
     panel.onkeydown = (e) => {
       if (e.key === "Escape") close();
     };
-    find(id + "-reset").onclick = () => {
-      prefs[id] = new Set(defaults);
-      if (id === "columns") prefs.widths = {};
-      choices(id, fields);
-      sync();
-      save();
-      if (id === "columns") onColumns();
-      else clear();
-    };
   }
+  find("columns-reset").onclick = () => {
+    prefs.columns = new Set(defaultColumns);
+    prefs.widths = {};
+    choices();
+    sync();
+    save();
+    onColumns();
+  };
+  find("criteria-reset").onclick = () => {
+    for (const [key] of criteria) find(key).value = "";
+    onFilter();
+  };
   function clear() {
     for (const [k] of criteria) find(k).value = "";
     find("search").value = "";
@@ -203,13 +230,12 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
         const control = find(k);
         control.value = params.get(k) || "";
         if (control.selectedIndex < 0) control.value = "";
-        if (control.value && available(k)) prefs.criteria.add(k);
       }
       if (features.team && params.get("assign") === "manufacturing")
         prefs.columns.add("mfg");
       if (features.team && params.get("assign") === "engineering")
         prefs.columns.add("owner");
-      for (const [id, fields] of groups) choices(id, fields);
+      choices();
       sync();
     },
     write(params) {

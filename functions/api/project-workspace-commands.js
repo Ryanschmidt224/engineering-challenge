@@ -96,7 +96,7 @@ export async function createItem(db,input,project,data,{from=null,selectionPlan=
   delete details.fields.variant;
  }
  const build=normalizeOccurrence(data.build),itemId=crypto.randomUUID(),occurrenceId=crypto.randomUUID();
- numbers.checkNumber(details.part_number);
+ numbers.checkNumber(details.part_number,null,details.is_assembly);
  if(!automatic)checkManualNumber(numbering,details,parent_id);
  if(!from&&!selectionPlan&&data.confirmDuplicateName!==true)numbers.checkName(details.name);
  const item={id:itemId,...details},occurrence={id:occurrenceId,parent_id,...build},file=from?await currentEngineeringFile(db,project.id,from.item.id):null;

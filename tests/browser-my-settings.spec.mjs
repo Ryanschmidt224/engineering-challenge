@@ -2,6 +2,20 @@ import { expect, test } from "@playwright/test";
 
 const settings = "/items.html?view=my-settings";
 const button = (root, name) => root.getByRole("button", { name });
+async function mySettings(page) {
+  await page.locator("#items-settings").click();
+  await page
+    .getByRole("menuitem", { name: "My settings", exact: true })
+    .click();
+}
+async function showPins(page) {
+  await button(page, /^Switch collection,/).click();
+  await expect(page.locator("#parts-all-collections")).toBeVisible();
+}
+const pinned = (page) =>
+  page.locator(
+    '#parts-all-collections .collection-option:has(.collection-pin[aria-pressed="true"]) .parts-shortcut span',
+  );
 test.beforeEach(async ({ context, request, baseURL }) => {
   const { cookie } = await (
     await request.post("/__test__/reset?engine=1")
@@ -47,10 +61,7 @@ test("Personal shortcuts are searchable, ordered, saved across visits and remova
   page,
 }, info) => {
   await page.goto("/items.html");
-  await page
-    .locator("#parts-rail")
-    .getByRole("link", { name: "My settings" })
-    .click();
+  await mySettings(page);
   const area = page.locator(".my-settings");
   const search = area.getByRole("searchbox");
   const check = (name) => area.getByRole("checkbox", { name });
@@ -71,10 +82,8 @@ test("Personal shortcuts are searchable, ordered, saved across visits and remova
   await expect(area.getByText("Saved", { exact: true })).toBeVisible();
   await button(area, "Done").click();
   await button(page.locator("#parts-rail"), /^Collections$/).click();
-  await expect(page.locator("#parts-my-collections button span")).toHaveText([
-    "Assembly",
-    "Machining",
-  ]);
+  await showPins(page);
+  await expect(pinned(page)).toHaveText(["Assembly", "Machining"]);
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto(settings);
   await expect(rows.first()).toContainText("Plate");
@@ -125,7 +134,7 @@ test("Switching list profiles keeps each person's parts and collections together
   const settingsPanel = page.locator(".my-settings");
   const rail = page.locator("#parts-rail");
   const rows = page.locator("#items-list [data-catalog-id]");
-  const collections = rail.locator("#parts-my-collections button span");
+  const collections = pinned(page);
   const profile = (root) =>
     root.getByRole("combobox", { name: "List profile", exact: true });
   const choice = (name) => settingsPanel.getByRole("checkbox", { name });
@@ -169,21 +178,23 @@ test("Switching list profiles keeps each person's parts and collections together
   await button(settingsPanel, "Done").click();
   await expect(profile(rail)).toHaveValue("owner");
   await button(rail, /^Collections$/).click();
+  await showPins(page);
   await expect(collections).toHaveText(["Machining"]);
-  await button(rail, "Part lists").click();
-  await button(rail, "My parts").click();
+  await page.goto("/items.html?category=mine");
   await expect(rows).toHaveText([/Drive hub/]);
 
   await selectList(rail, member.id);
   await expect(profile(rail)).toHaveValue(member.id);
   await expect(rows).toHaveCount(0);
   await button(rail, /^Collections$/).click();
-  await button(rail, "My collections").click();
-  await expect(rail.locator("#parts-my-collections")).toContainText(
-    "Choose collections in My settings.",
-  );
+  await showPins(page);
+  await expect(
+    rail.locator("#parts-all-collections .parts-shortcut"),
+  ).toHaveCount(2);
   await expect(collections).toHaveCount(0);
-  await rail.getByRole("link", { name: "My settings" }).click();
+  await page.keyboard.press("Escape");
+  await button(rail, "Part lists").click();
+  await mySettings(page);
   await expect(profile(settingsPanel)).toHaveValue(member.id);
   await expect(choice(/Drive hub/)).not.toBeChecked();
   await save(/Plate/);
@@ -205,15 +216,17 @@ test("Switching list profiles keeps each person's parts and collections together
   await checkPhone(rail);
   await expect(profile(rail)).toHaveValue("owner");
   await button(rail, /^Collections$/).click();
+  await showPins(page);
   await expect(collections).toHaveText(["Machining"]);
+  await page.keyboard.press("Escape");
 
   await selectList(rail, member.id);
   await checkPhone(rail);
   await expect(profile(rail)).toHaveValue(member.id);
   await button(rail, /^Collections$/).click();
+  await showPins(page);
   await expect(collections).toHaveText(["Assembly"]);
-  await button(rail, "Part lists").click();
-  await button(rail, "My parts").click();
+  await page.goto("/items.html?category=mine");
   await expect(rows).toHaveText([/Plate/]);
   await page.reload();
   await expect(rows).toHaveText([/Plate/]);

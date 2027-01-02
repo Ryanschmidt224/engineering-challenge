@@ -177,12 +177,20 @@ test("library storage cannot be erased or used as a restore target, but unused i
       .get(item.projectId).n,
     0,
   );
+  const removal = path + "/occurrences/" + item.occurrenceId + "/delete";
+  const { partId } = state.libraryItems.find((i) => i.itemId === item.itemId);
   await command(
     f,
-    path + "/occurrences/" + item.occurrenceId + "/delete",
+    removal,
     item.revision,
-    { title: "Jig" },
+    { title: "Jig", partId: "stale" },
+    409,
   );
+  const receipt = await command(f, removal, item.revision, {
+    title: "Jig",
+    partId,
+  });
+  assert.equal(receipt.itemDeleted, true);
   assert.equal((await (await api(f, path + "/state")).json()).items.length, 0);
 });
 

@@ -34,25 +34,6 @@
       <section class="items-panel" aria-label="Part directory">
         <div class="ui-directory-toolbar">
           <div class="items-search-actions">
-            <button
-              class="ui-button ui-button--primary"
-              type="button"
-              id="new-item"
-              disabled
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                aria-hidden="true"
-              >
-                <path d="M12 4v16M4 12h16" />
-              </svg>
-              New part
-            </button>
             <label class="ui-toolbar-search">
               <svg
                 viewBox="0 0 24 24"
@@ -72,123 +53,109 @@
                 disabled
                 type="search"
                 aria-label="Search parts"
-                placeholder="Search…"
+                placeholder="Search parts"
                 title="Name, number or MPN"
               />
             </label>
-          </div>
-          <select
-            id="items-owner"
-            class="ui-control"
-            aria-label="Engineering owner"
-            hidden
-            disabled
-          ></select>
-          <select
-            id="items-mfg"
-            class="ui-control"
-            aria-label="Manufacturing owner"
-            hidden
-          ></select>
-          <select
-            id="items-type"
-            aria-label="Type"
-            class="ui-control"
-            disabled
-          >
-            <option value="">All types</option>
-            <option value="Part">Component</option>
-            <option>Modification</option>
-            <option value="Subassembly">Assembly</option>
-            <option>Tool</option>
-            <option>Document</option>
-            <option>Software</option>
-          </select>
-          <select
-            id="items-usage"
-            aria-label="Assembly"
-            class="ui-control"
-            disabled
-          >
-            <option value="">All assemblies</option>
-            <option value="workshop">Catalog products</option>
-            <option value="unused">No assembly</option>
-            <option value="one">One assembly</option>
-            <option value="multiple">Multiple assemblies</option>
-            <option value="repeated">Repeated names</option>
-            <optgroup id="items-assemblies" label="Assemblies"></optgroup>
-            <optgroup id="items-projects" label="Assembly workspaces"></optgroup>
-          </select>
-          <select
-            id="items-collection"
-            class="ui-control"
-            aria-label="Collections"
-            hidden
-          ></select>
-          <select id="items-scope" class="ui-control" aria-label="Usage" hidden>
-            <option value="">All usage</option>
-            <option value="one">One assembly</option>
-            <option value="multiple">Multiple assemblies</option>
-            <option value="unused">No assembly</option>
-          </select>
-          <select id="items-stock" class="ui-control" aria-label="Stock" hidden>
-            <option value="">All stock</option>
-            <option value="in">In stock</option>
-            <option value="empty">Out of stock</option>
-            <option value="untracked">Not tracked</option>
-          </select>
-          <select
-            id="items-rev"
-            class="ui-control"
-            aria-label="Latest rev"
-            hidden
-          ></select>
-          <div class="item-options-actions">
             <button
-              type="button"
-              class="ui-button"
-              id="items-criteria"
-              aria-controls="items-criteria-panel"
-              aria-expanded="false"
-              disabled
-            >
-              Filters<span id="items-active"></span>
-            </button>
-            <button
-              type="button"
-              class="ui-button"
-              id="items-columns"
-              aria-controls="items-columns-panel"
-              aria-expanded="false"
-              disabled
-            >
-              Columns
-            </button>
-          </div>
-        </div>
-        <div
-          class="item-options"
-          role="group"
-          aria-label="Show filters"
-          id="items-criteria-panel"
-          hidden
-        >
-          <strong>Show filters on the toolbar</strong>
-          <div class="item-options-choices" id="items-criteria-choices"></div>
-          <div class="item-options-actions">
-            <span class="muted">Hiding a filter clears its selection.</span>
-            <button
-              type="button"
-              class="ui-button ui-button--quiet"
-              id="items-criteria-reset"
-            >
-              Restore defaults
-            </button>
-            <button
-              type="button"
               class="ui-button ui-button--primary"
-              id="items-criteria-done"
+              type="button"
+              id="new-item"
+              disabled
             >
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M12 4v16M4 12h16" />
+              </svg>
+              New part
+            </button>
+            <button type="button" class="ui-button" id="items-criteria"
+                    aria-controls="items-criteria-panel" aria-expanded="false" disabled>
+              Filter<span id="items-active"></span>
+            </button>
+          </div>
+          <button type="button" class="ui-button ui-button--quiet" id="items-settings"
+              aria-label="Parts settings" aria-haspopup="menu" aria-expanded="false" disabled></button>
+        </div>
+        <div class="item-options" role="group" aria-label="Filter parts"
+             id="items-criteria-panel" hidden>
+          <div class="item-options-choices" id="items-criteria-choices">
+            <select
+              id="items-owner"
+              class="ui-control"
+              aria-label="Engineering owner"
+              hidden
+            ></select>
+            <select
+              id="items-mfg"
+              class="ui-control"
+              aria-label="Manufacturing owner"
+              hidden
+            ></select>
+            <select
+              id="items-type"
+              aria-label="Type"
+              class="ui-control"
+            >
+              <option value="">All types</option>
+              <option value="Part">Component</option>
+              <option>Modification</option>
+              <option value="Subassembly">Assembly</option>
+              <option>Tool</option>
+              <option>Document</option>
+              <option>Software</option>
+            </select>
+            <select
+              id="items-usage"
+              aria-label="Assembly"
+              class="ui-control"
+            >
+              <option value="">All assemblies</option>
+              <option value="workshop">Catalog products</option>
+              <option value="unused">No assembly</option>
+              <option value="one">One assembly</option>
+              <option value="multiple">Multiple assemblies</option>
+              <option value="repeated">Repeated names</option>
+              <optgroup id="items-assemblies" label="Assemblies"></optgroup>
+              <optgroup id="items-projects" label="Assembly workspaces"></optgroup>
+            </select>
+            <select
+              id="items-collection"
+              class="ui-control"
+              aria-label="Collections"
+              hidden
+            ></select>
+            <select id="items-scope" class="ui-control" aria-label="Usage" hidden>
+              <option value="">All usage</option>
+              <option value="one">One assembly</option>
+              <option value="multiple">Multiple assemblies</option>
+              <option value="unused">No assembly</option>
+            </select>
+            <select id="items-stock" class="ui-control" aria-label="Stock" hidden>
+              <option value="">All stock</option>
+              <option value="in">In stock</option>
+              <option value="empty">Out of stock</option>
+              <option value="untracked">Not tracked</option>
+            </select>
+            <select
+              id="items-rev"
+              class="ui-control"
+              aria-label="Latest rev"
+              hidden
+            ></select>
+          </div>
+          <div class="item-options-actions">
+            <button type="button" class="ui-button ui-button--quiet" id="items-criteria-reset">
+              Reset filters
+            </button>
+            <button type="button" class="ui-button ui-button--primary" id="items-criteria-done">
               Done
             </button>
           </div>

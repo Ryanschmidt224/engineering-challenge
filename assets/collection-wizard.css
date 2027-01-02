@@ -1,0 +1,304 @@
+/* Keep wizard colors local. A development collection can be started while
+   the directory behind the dialog is still showing a standard collection. */
+.cw-dialog.parts-development {
+  --color-accent: var(--dev-ink);
+  --color-accent-hover: var(--dev-secondary);
+  --color-focus: var(--dev-ink);
+  --color-surface: var(--dev-wash);
+  --color-surface-muted: var(--dev-selected);
+  --color-text: var(--dev-label);
+  --color-text-muted: var(--dev-secondary);
+  --color-header: var(--dev-header);
+  --color-selected: var(--dev-header);
+  --color-hover: var(--dev-selected);
+  --color-border: var(--dev-line);
+  --color-border-strong: var(--dev-edge);
+}
+.cw-dialog.dev-dialog {
+  width: min(38rem, 96vw);
+  max-height: 94dvh;
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  border-color: var(--color-border-strong);
+}
+.cw-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.cw-dialog section,
+.cw-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+}
+.cw-dialog section {
+  padding: var(--space-4) 1.25rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cw-dialog :is(p, h2) {
+  margin: 0;
+}
+.cw-dialog svg {
+  width: 1rem;
+  height: 1rem;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+  fill: none;
+  flex: none;
+}
+.cw-dialog h2,
+.cw-between,
+.cw-steps:not([hidden]),
+.cw-steps span,
+.cw-footer,
+.cw-bar,
+.cw-dialog .cw-check,
+.cw-resrow > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cw-between {
+  justify-content: space-between;
+}
+.cw-between button {
+  flex: none;
+}
+.cw-dialog > .cw-between,
+.cw-footer {
+  padding: var(--space-2) 1.25rem;
+  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+.cw-dialog h2 {
+  font-size: var(--text-lead);
+}
+.cw-dialog h2 svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  color: var(--color-accent);
+}
+.cw-dialog > .cw-between button {
+  font-size: 1.4rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+}
+.cw-footer {
+  border-bottom: none;
+  border-top: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+.cw-footer button:first-child {
+  margin-inline-end: auto;
+}
+.cw-dialog [role="alert"]:not(:empty) {
+  padding: var(--space-3) 1.25rem;
+  color: var(--color-danger);
+  max-height: 17dvh;
+  overflow: auto;
+}
+.cw-dialog [hidden],
+.cw-dialog label[hidden] {
+  display: none;
+}
+.cw-dialog .cw-steps {
+  padding-inline: 1.25rem;
+  gap: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  font-weight: var(--font-semibold);
+}
+.cw-steps span {
+  padding-block: var(--space-3);
+  border-bottom: 2px solid transparent;
+}
+.cw-steps b {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-header);
+  font-size: var(--text-caption);
+}
+.cw-steps [aria-current] {
+  color: var(--color-accent);
+  border-bottom-color: currentColor;
+}
+.cw-steps :is(.cw-past, [aria-current]) b {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.cw-field,
+.cw-dialog .cw-field {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 0;
+}
+.cw-field .ui-button {
+  flex: 1;
+}
+.cw-bar [aria-pressed="true"] {
+  background: var(--color-selected);
+  border-color: var(--color-accent);
+}
+.cw-section .cw-field {
+  grid-template-columns: 32% 23% minmax(0, 1fr);
+}
+.cw-section .cw-field input {
+  text-transform: uppercase;
+}
+.cw-section .cw-muted:is(span) {
+  text-align: right;
+  padding-inline-start: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.cw-dialog .ui-control {
+  background: var(--color-on-accent);
+  font-size: var(--text-small);
+  min-width: 0;
+}
+.cw-dialog :is(.cw-check, .cw-part, .cw-resrow) {
+  cursor: pointer;
+}
+.cw-dialog input[type="checkbox"] {
+  margin: 0;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+.cw-muted {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.81rem;
+}
+.cw-reservations,
+.cw-links,
+.cw-files {
+  max-height: 29dvh;
+  overflow: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-medium);
+  font-size: 0.82rem;
+}
+.cw-dialog :is(.cw-resrow, .cw-part) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 28% 25% minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+}
+.cw-dialog :is(.cw-part, .cw-files .cw-check) {
+  padding: var(--space-2) var(--space-3);
+}
+.cw-dialog .cw-part {
+  grid-template-columns: 1rem 24% minmax(0, 1fr) 2rem;
+}
+.cw-dialog :is(.cw-links, .cw-reservations) p {
+  padding: var(--space-3);
+}
+.cw-dialog :is(.cw-links, .cw-reservations, .cw-files) > label + label {
+  border-top: 1px solid var(--color-border);
+}
+.cw-dialog :is(.cw-part, .cw-resrow, .cw-files .cw-check):nth-child(odd) {
+  background: var(--color-surface-muted);
+}
+.cw-dialog :is(.cw-part, .cw-resrow):first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-header);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  font-weight: var(--font-semibold);
+}
+.cw-dialog :is(.cw-resrow strong, .cw-part strong, .cw-cad summary) {
+  color: var(--color-accent);
+}
+.cw-dialog .cw-part:has(:checked) {
+  background: var(--color-selected);
+}
+.cw-dialog .cw-part:hover,
+.cw-files label:hover {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+.cw-cad {
+  border-top: 1px solid var(--color-border-strong);
+  padding-top: var(--space-3);
+}
+.cw-cad > label,
+.cw-cad summary {
+  font-weight: var(--font-semibold);
+}
+.cw-cad .cw-muted {
+  margin: 0.25rem 0 0.25rem 1.5rem;
+}
+.cw-cad summary {
+  padding-block: var(--space-1);
+}
+.cw-cad .cw-files {
+  max-height: 23dvh;
+}
+@media (max-width: 34rem) {
+  .cw-dialog section,
+  .cw-dialog > .cw-between,
+  .cw-dialog .cw-steps,
+  .cw-dialog .cw-footer {
+    padding-inline: var(--space-3);
+  }
+  .cw-dialog .cw-steps {
+    gap: var(--space-2);
+    font-size: var(--text-caption);
+  }
+  .cw-steps span {
+    gap: var(--space-1);
+    line-height: 1.2;
+  }
+  .cw-dialog .cw-field {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .cw-section .cw-field {
+    grid-template-columns: minmax(0, 1fr) 35%;
+  }
+  .cw-section .cw-field .cw-muted {
+    grid-column: 1/-1;
+  }
+  .cw-dialog .cw-resrow {
+    grid-template-columns: 42% minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+  .cw-resrow:first-child span:nth-child(2) {
+    display: none;
+  }
+  .cw-dialog .cw-resrow input {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .cw-between,
+  .cw-section .cw-bar {
+    flex-wrap: wrap;
+  }
+  .cw-section .cw-bar .ui-button {
+    flex: 1;
+  }
+  .cw-dialog .ui-button {
+    padding-inline: var(--space-2);
+  }
+  .cw-dialog .cw-part {
+    grid-template-columns: 1rem 28% minmax(0, 1fr) 1.6rem;
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+}

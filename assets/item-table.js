@@ -121,6 +121,8 @@ function renderRow(row, ctx, columns) {
   const { item } = row;
   const tile = ctx.view.tiles;
   const card = el(tile ? "article" : "tr");
+  if (item.development && !item.development.draft)
+    card.dataset.released = "true";
   const cells = new Map();
   for (const [key] of columns) {
     const cell = tile ? el("div") : card.insertCell();
@@ -265,7 +267,7 @@ function renderRow(row, ctx, columns) {
     (rev || number || name).append(tag);
   }
   const add = ctx.bulk.active ? null : dev ? dev.actions : addButton(item, ctx);
-  const box = ctx.bulk.active && ctx.bulk.checkbox(item, ownerPart(item));
+  const box = ctx.bulk.checkbox?.(item, ownerPart(item));
   const thumb = ctx.view.thumbnails && itemPhoto(item);
   const nameLink = name?.querySelector("a");
   const numberLink = number?.querySelector("a");

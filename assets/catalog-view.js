@@ -45,6 +45,7 @@ export function catalogView({
   groupLabel,
   previewLabel,
   photos = true,
+  detailsOnly = false,
   list,
   saved,
   remember,
@@ -68,12 +69,34 @@ export function catalogView({
     cards = new Map();
   let width = saved?.width,
     selected = saved?.selected;
+  // Parts keeps the shared keyboard selection and divider, but its layout
+  // is always Details, even if this browser used to open in Tiles.
+  const expand = detailsOnly
+    ? button(
+        "‹",
+        () => {
+          pane.input.checked = true;
+          updatePreview();
+          remember();
+          preview.querySelector("button")?.focus({ preventScroll: true });
+        },
+        { variant: "quiet", small: true },
+      )
+    : null;
+  if (detailsOnly) {
+    mode.select.value = "details";
+    thumbs.input.checked = grouped.input.checked = false;
+    expand.classList.add("items-expand");
+    expand.setAttribute("aria-label", "Open preview");
+    expand.hidden = true;
+  }
   preview.setAttribute("aria-label", previewLabel);
   controls.append(mode.root, grouped.outer);
   if (photos) controls.append(thumbs.outer);
   controls.append(pane.outer);
   handle.hidden = preview.hidden = true;
   shell.append(list, handle, preview);
+  if (detailsOnly) shell.append(expand);
   grouped.input.onchange = () => {
     collapsed.clear();
     render();
@@ -117,9 +140,11 @@ export function catalogView({
   };
   function restore(layout) {
     if (!layout) return;
-    mode.select.value = layout.view || "details";
-    thumbs.input.checked = layout.thumbnails !== false;
-    grouped.input.checked = !!layout.grouped;
+    if (!detailsOnly) {
+      mode.select.value = layout.view || "details";
+      thumbs.input.checked = layout.thumbnails !== false;
+      grouped.input.checked = !!layout.grouped;
+    }
     pane.input.checked =
       layout.preview ?? matchMedia("(min-width: 1050px)").matches;
     resize(layout.width ?? 28);
@@ -137,18 +162,25 @@ export function catalogView({
     pane.input.checked = false;
     updatePreview();
     remember();
-    pane.input.focus();
+    (expand || pane.input).focus();
   }
   function updatePreview() {
     const entry = cards.get(selected);
     const show = pane.input.checked && !!entry;
     shell.classList.toggle("project-catalog-split", show);
     handle.hidden = preview.hidden = !show;
+    if (detailsOnly) {
+      expand.hidden = show || !entry;
+      shell.classList.toggle("items-collapsed", !expand.hidden);
+    }
     preview.replaceChildren();
     preview.scrollTop = 0;
     if (!show) return;
     const header = node("div", "", "project-preview-heading"),
-      close = button("×", closePreview, { variant: "quiet", small: true });
+      close = button(detailsOnly ? "›" : "×", closePreview, {
+        variant: "quiet",
+        small: true,
+      });
     close.setAttribute("aria-label", "Close preview");
     header.append("Preview", close);
     preview.append(header, ...entry.preview());

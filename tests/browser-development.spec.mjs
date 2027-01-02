@@ -1,9 +1,18 @@
 import { expect, test } from "@playwright/test";
+const switcher = (page) =>
+  page.getByRole("button", { name: "Development actions", exact: true });
 async function create(page, name = "New standalone part") {
-  await page.getByRole("button", { name: "New part", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  if (name === "New component") {
+    await switcher(page).click();
+    await page.getByRole("button", { name, exact: true }).click();
+    return;
+  }
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
+  await page
+    .getByRole("group", { name: "Choose collection" })
+    .getByRole("button", { name, exact: true })
+    .click();
 }
-const switcher = (page) => page.locator(".dw-switch > button");
 const rowFor = (page, n) =>
   page.locator("#items-list tr").filter({ hasText: n });
 test("Prototype work follows the operator and stays in its build queue", async ({

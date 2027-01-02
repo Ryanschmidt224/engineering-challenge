@@ -11,6 +11,7 @@ export function partsView(list, render, onLayout) {
   const panel = list.parentElement;
   const view = catalogView({
     label: "Parts view",
+    detailsOnly: true,
     storageKey: "bs-parts-view",
     groupLabel: "Group by type",
     previewLabel: "Part preview",
@@ -23,7 +24,6 @@ export function partsView(list, render, onLayout) {
     },
   });
   panel.querySelector("#items-empty").before(view.shell);
-  panel.querySelector(".ui-directory-toolbar").append(view.controls);
   return view;
 }
 

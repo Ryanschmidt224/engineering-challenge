@@ -1,3 +1,4 @@
+import { collectionPicker } from "./collection-picker.js";
 import { node } from "./workshop-ui.js";
 import { action } from "./prototype-queue.js";
 import { itemIcon } from "./item-icon.js";
@@ -6,17 +7,38 @@ import { designRows } from "./development-rows.js";
 
 // Keep the design commands outside the table so switching columns and layouts
 // never discards a revision, a release choice or an open order.
-export function designPicker(picker, title, group, tools, tabs) {
+export function designPicker(
+  picker,
+  title,
+  group,
+  tools,
+  tabs,
+  { data, w, draw, createActions },
+) {
   const trigger = action(title, null);
-  trigger.classList.add("ui-button--quiet");
+  trigger.classList.add("ui-button--quiet", "dw-current");
+  picker.replaceChildren(trigger);
+  collectionPicker({
+    host: picker,
+    trigger,
+    group: w && "dev-" + w.id,
+    development: data,
+    account: data.owner,
+    owners: new Map(data.people.map((p) => [p.id, p])),
+    choose: (id) => draw(data, id),
+    actions: createActions,
+  });
+  if (!group) return;
+  const commands = action("Development actions", null);
+  commands.classList.add("ui-button--quiet");
   const sheet = node("div", "", "dw-picker");
   sheet.popover = "auto";
   sheet.append(group, tools, tabs);
-  trigger.popoverTargetElement = sheet;
+  commands.popoverTargetElement = sheet;
   sheet.addEventListener("click", (e) => {
     if (e.target.closest("button") && sheet.isConnected) sheet.hidePopover();
   });
-  picker.replaceChildren(trigger, sheet);
+  picker.append(commands, sheet);
 }
 
 function commandMenu(button, choices, label) {
@@ -36,7 +58,6 @@ export function designTable({
   past,
   library,
   controls,
-  createActions,
   bulkRelease,
   notice,
 }) {
@@ -57,9 +78,7 @@ export function designTable({
       })
     : [];
   const create = find("new-item");
-  create.hidden = !createActions.length;
-  create.classList.add("dw-create");
-  commandMenu(create, createActions, "New part");
+  create.hidden = true;
   const assemblies = find("items-assemblies");
   assemblies.replaceChildren();
   if (space && !space.collection && items.length > 1)
@@ -70,9 +89,9 @@ export function designTable({
   // wizard remains responsible for selecting and confirming eligible releases.
   let bulk = find("dw-bulk");
   if (!bulk) {
-    bulk = action("Bulk Select", null);
+    bulk = action("Release selected", null);
     bulk.id = "dw-bulk";
-    find("items-columns").after(bulk);
+    find("items-settings").before(bulk);
   }
   bulk.hidden = !bulkRelease;
   bulk.onclick = bulkRelease;
@@ -102,7 +121,7 @@ export function designTable({
         ? "No parts match this search."
         : space
           ? "No parts in this revision."
-          : "Choose New part to start a development or reserve numbers.";
+          : "Open the collection selector to start a development.";
       find("items-fit").hidden = find("items-sizing-note").hidden =
         ctx.view.tiles;
       ctx.table(rows, {

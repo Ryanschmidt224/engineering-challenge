@@ -1,3 +1,5 @@
+import { contextMenu } from "./context-menu.js";
+import { toolbarIcon } from "./item-toolbar-icon.js";
 import { requestResult } from "./request-result.js";
 import { node } from "./workshop-ui.js";
 import { featureVisibility } from "./feature-visibility.js";
@@ -61,8 +63,8 @@ function selector(name) {
   return select;
 }
 
-// The directory and collection manager use the same Bulk Select / Done
-// control. Each view owns its selected records and clears them on exit.
+// The separate catalog and collection managers still use a toggle.
+// The Parts directory enters selection mode from its checkboxes.
 export function bulkSelectToggle(run) {
   const toggle = window.BSUI.button("Bulk Select", run, { small: true });
   function show(active) {
@@ -76,6 +78,7 @@ export function bulkSelectToggle(run) {
 export function createBulkOwners({
   engineering = false,
   trackingReview,
+  deleteParts,
   onModeChange,
   onOrganize,
   canOrganize,
@@ -105,6 +108,53 @@ export function createBulkOwners({
   all.type = "checkbox";
   const label = node("label");
   label.append(all, "Select all filtered");
+  // In Parts, keep row checkboxes in place. Enter bulk mode only while
+  // something is checked. The separate catalog picker retains its toggle.
+  const direct = !!deleteParts;
+  const selection = node("div", "", "items-selection");
+  const menu = button(
+    "",
+    () => {
+      if (closeMenu) return closeMenu();
+      menu.setAttribute("aria-expanded", "true");
+      closeMenu = contextMenu(
+        menu,
+        null,
+        [
+          { label: "All filtered parts", run: () => select("all") },
+          { label: "None", run: () => select("none") },
+          { label: "Invert selection", run: () => select("invert") },
+        ],
+        {
+          label: "Select parts",
+          onClose() {
+            closeMenu = null;
+            menu.setAttribute("aria-expanded", "false");
+          },
+        },
+      );
+    },
+    { variant: "quiet", small: true },
+  );
+  let closeMenu;
+  if (direct) {
+    selection.id = "items-selection";
+    selection.hidden = true;
+    all.setAttribute("aria-label", "Select all filtered parts");
+    menu.setAttribute("aria-label", "Select parts");
+    menu.setAttribute("aria-haspopup", "menu");
+    menu.setAttribute("aria-expanded", "false");
+    menu.append(toolbarIcon("chevron"));
+    selection.append(all, menu);
+  }
+  const remove = button("Delete", beginDelete, {
+    small: true,
+    variant: "danger",
+  });
+  const clear = button("Done", () => select("none"), {
+    small: true,
+    variant: "quiet",
+  });
   const count = node("span", "", "bulk-count");
   count.setAttribute("role", "status");
   const role = selector("Owner field");
@@ -184,13 +234,14 @@ export function createBulkOwners({
   problem.setAttribute("role", "alert");
   reviewLine.append(summary, transfer, cancel);
   bar.append(
-    label,
+    ...(direct ? [] : [label]),
     count,
     engineering ? role : node("span", "Manufacturing owner"),
     person,
     review,
     track,
     ...organize,
+    ...(direct ? [remove, clear] : []),
     reviewLine,
     problem,
   );
@@ -219,7 +270,9 @@ export function createBulkOwners({
   function reflect() {
     all.checked = chosen.size > 0 && chosen.size === filtered.size;
     all.indeterminate = chosen.size > 0 && chosen.size < filtered.size;
-    all.disabled = saving || !filtered.size;
+    menu.disabled = all.disabled = saving || !filtered.size;
+    remove.hidden = !!change || !!tracking;
+    remove.disabled = clear.disabled = saving || !chosen.size;
     for (const [control, key] of controls) {
       if (control.type === "checkbox") {
         control.checked = chosen.has(key);
@@ -255,11 +308,47 @@ export function createBulkOwners({
     problem.textContent = "";
     reflect();
   }
-  all.onchange = () => {
-    chosen.clear();
-    if (all.checked) for (const key of filtered.keys()) chosen.add(key);
+  function selectionChanged() {
+    const next = chosen.size > 0;
+    if (direct && active !== next) {
+      active = next;
+      bar.hidden = !active;
+      if (!active) person.value = "";
+      onModeChange();
+    } else edit();
+  }
+  function select(which) {
+    if (saving) return;
+    for (const key of filtered.keys()) {
+      if (which === "all" || (which === "invert" && !chosen.has(key)))
+        chosen.add(key);
+      else chosen.delete(key);
+    }
+    selectionChanged();
+  }
+  all.onchange = () => select(all.checked ? "all" : "none");
+
+  async function beginDelete() {
+    if (!direct || saving || !chosen.size) return;
+    saving = true;
     edit();
-  };
+    onSaving?.(true);
+    try {
+      const result = await deleteParts(
+        Array.from(chosen, (key) => filtered.get(key).item),
+      );
+      if (result) {
+        setMode(false);
+        await onSaved(result);
+      }
+    } catch (error) {
+      problem.textContent = error.message;
+    } finally {
+      saving = false;
+      reflect();
+      onSaving?.(false);
+    }
+  }
   role.onchange = person.onchange = edit;
   function update(
     items,
@@ -313,6 +402,11 @@ export function createBulkOwners({
     // All filtered rows are eligible, including pages not yet drawn. No
     // hidden selection survives narrowing a filter or entering a new list.
     for (const key of chosen) if (!filtered.has(key)) chosen.delete(key);
+    if (direct && !chosen.size) {
+      active = false;
+      person.value = "";
+      bar.hidden = true;
+    }
     people = (state?.team?.people || []).filter((p) => !p.archived);
     const prior = person.value;
     person.replaceChildren(
@@ -324,7 +418,7 @@ export function createBulkOwners({
   }
   function checkbox(item, text) {
     const key = keyOf(item);
-    if (!active || !filtered.has(key)) return null;
+    if ((!active && !direct) || !filtered.has(key)) return null;
     const box = node("input", "", "bulk-pick");
     box.type = "checkbox";
     box.setAttribute("aria-label", "Select " + text);
@@ -334,7 +428,7 @@ export function createBulkOwners({
     box.onchange = () => {
       if (box.checked) chosen.add(key);
       else chosen.delete(key);
-      edit();
+      selectionChanged();
     };
     return box;
   }
@@ -438,6 +532,7 @@ export function createBulkOwners({
   setMode(false);
   return {
     toggle,
+    selection,
     bar,
     checkbox,
     bindOwner,

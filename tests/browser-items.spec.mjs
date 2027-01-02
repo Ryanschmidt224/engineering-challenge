@@ -3,6 +3,14 @@ import { expect, test } from "@playwright/test";
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const menuItem = (page, name) =>
   page.getByRole("menuitem", { name, exact: true });
+async function openFilters(page) {
+  if (!(await page.locator("#items-criteria-panel").isVisible()))
+    await page.locator("#items-criteria").click();
+}
+async function openColumns(page) {
+  await page.locator("#items-settings").click();
+  await menuItem(page, "Columns").click();
+}
 async function chooseDestination(page, row, name) {
   await button(row, "Add to").click();
   await menuItem(page, name).click();
@@ -129,6 +137,7 @@ test("An item can start outside any project and show its exact project placement
   const id = await project("Lift arm");
   await project("Deck");
   await items.click();
+  await openFilters(page);
   const usage = page.getByRole("combobox", { name: "Assembly", exact: true });
   await usage.selectOption("unused");
   const title = page.getByRole("link", {
@@ -147,6 +156,7 @@ test("An item can start outside any project and show its exact project placement
   await placement.getByLabel("Quantity").fill("3");
   await placement.getByLabel("Unit").fill("ea");
   const destination = await savePlacement(page, placement, id);
+  await openFilters(page);
   await expect(usage).toHaveValue("unused");
   const [placed] = (await read(library)).items;
   expect(placed.itemId).toBe(item.itemId);
@@ -737,6 +747,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
     table.getByRole("columnheader", { name, exact: true });
   const order = (label) => header(label).getByRole("button").click();
   await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  await openFilters(page);
   const type = page.getByRole("combobox", { name: "Type" });
   await type.selectOption("Tool");
   await expect(numbers).toHaveText(["AP10"]);
@@ -800,6 +811,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await expect(numbers).toHaveText(["AP10", "AP2", "AP20"]);
   await order("Qty");
   await expect(numbers).toHaveText(["AP2", "AP10", "AP20"]);
+  await openFilters(page);
   const usage = page.getByRole("combobox", { name: "Assembly" });
   await usage.selectOption(a);
   await expect(quantities).toHaveText(["12", "2", "—"]);
@@ -810,6 +822,7 @@ test("Items sorts by inventory on hand and keeps project requirements in Where u
   await page.reload();
   await expect(numbers).toHaveText(["AP2"]);
   await expect(header("Qty")).toHaveAttribute("aria-sort", "descending");
+  await openFilters(page);
   await expect(usage).toHaveValue("multiple");
   await expect(quantities).toHaveText(["12"]);
 
@@ -1136,6 +1149,7 @@ test("Workshop stock has one directory row before and after project placement", 
   const second = await project("Idler");
 
   await page.goto("/items.html");
+  await openFilters(page);
   await page
     .getByRole("combobox", { name: "Assembly" })
     .selectOption("workshop");
@@ -1319,6 +1333,7 @@ test("A numbered item can join and leave Workshop without losing its identity or
     part_number: original.part_number,
     workshopListed: true,
   });
+  await openFilters(page);
   const filter = page.getByRole("combobox", { name: "Assembly" });
   await filter.selectOption("workshop");
   await chooseDestination(page, rows, "Edit catalog listing");
@@ -1327,6 +1342,7 @@ test("A numbered item can join and leave Workshop without losing its identity or
   await include.uncheck();
   await button(editor, "Save").click();
   await expect(rows).toHaveCount(0);
+  await openFilters(page);
   await expect(filter).toHaveValue("workshop");
   await filter.selectOption("");
   await expect(rows).toContainText("Beam gauge");
@@ -1624,9 +1640,7 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   });
   await expect(owner).toHaveValue(wes);
   await expect(second).toHaveValue("");
-  await expect(
-    page.getByRole("combobox", { name: "Engineering owner", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator("#items-owner")).toBeHidden();
   const assign = page.getByRole("combobox", {
     name: "Manufacturing owner for AP5",
     exact: true,
@@ -1654,8 +1668,10 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   await expect(second).toHaveValue("");
   await expect(page.locator("#items-mfg")).toBeHidden();
   await page.locator("#items-criteria").click();
-  await page.locator('#items-criteria-choices [data-field="mfg"]').check();
-  await page.locator("#items-criteria-done").click();
+  await expect(
+    page.getByRole("combobox", { name: "Engineering owner", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#items-mfg")).toBeVisible();
   await page.selectOption("#items-mfg", wyatt);
   await expect(rows).toHaveCount(1);
   await page.selectOption("#items-owner", "unassigned");
@@ -1667,7 +1683,7 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   await expect(page.locator("#items-owner")).toHaveValue(wes);
   await page.locator("#items-clear").click();
   await expect(rows).toHaveCount(2);
-  await page.locator("#items-columns").click();
+  await openColumns(page);
   await page.locator('#items-columns-choices [data-field="mfg"]').uncheck();
   await expect(assign).toHaveCount(0);
   await page.goto("/items.html?partId=" + partId + "&assign=manufacturing");
@@ -1682,7 +1698,7 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   await page.reload();
   await expect(assign).toHaveValue(wes);
   await expect(owner).toHaveValue(wes);
-  await page.locator("#items-columns").click();
+  await openColumns(page);
   await page.locator('#items-columns-choices [data-field="owner"]').uncheck();
   await expect(owner).toHaveCount(0);
   await page.goto("/items.html?partId=" + partId + "&assign=engineering");
@@ -1719,7 +1735,7 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   );
   await page.goto("/items.html");
   await expect(assign).toHaveValue(wes);
-  await page.locator("#items-columns").click();
+  await openColumns(page);
   await page.locator('#items-columns-choices [data-field="owner"]').check();
   await page.locator("#items-columns-done").click();
   await expect(second).toHaveValue("");
@@ -1757,6 +1773,7 @@ test("Parts keeps engineering transfers separate from manufacturing assignments 
   await expect(second).toHaveValue(wes);
   await expect(assign).toHaveValue(wes);
   await expect(owner).toHaveValue(wyatt);
+  await openFilters(page);
   await page.selectOption("#items-owner", wes);
   await expect(rows).toHaveCount(1);
   await expect(second).toHaveValue(wes);
@@ -1826,7 +1843,7 @@ test("Parts saves column visibility and sizes, supports mouse, keyboard and fit,
   expect((await heading.boundingBox()).width).toBe(before + 63);
   await resize.press("ArrowRight");
   await expect(resize).toHaveAttribute("aria-valuenow", String(before + 79));
-  await page.locator("#items-columns").click();
+  await openColumns(page);
   for (const k of ["qty", "number", "where"])
     await page
       .locator('#items-columns-choices [data-field="' + k + '"]')
@@ -1850,7 +1867,7 @@ test("Parts saves column visibility and sizes, supports mouse, keyboard and fit,
   await expect(
     page.getByRole("link", { name: "Valve", exact: true }),
   ).toBeVisible();
-  await page.locator("#items-columns").click();
+  await openColumns(page);
   await page.locator("#items-fit").click();
   await page.locator("#items-columns-reset").click();
   await page.locator("#items-columns-done").click();
@@ -1863,7 +1880,7 @@ test("Parts saves column visibility and sizes, supports mouse, keyboard and fit,
   );
 });
 
-test("More keeps a selected part list accessible on a narrow phone", async ({
+test("The part type filter stays accessible on a narrow phone", async ({
   page,
   request,
   context,
@@ -1876,30 +1893,31 @@ test("More keeps a selected part list accessible on a narrow phone", async ({
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/items.html");
   const views = page.getByRole("navigation", { name: "Part views" });
-  const more = button(views, "More");
-  const individual = button(views, "Components");
   const development = views.getByRole("link", { name: "Development" });
   const rows = page.locator("#items-list [data-catalog-id]");
   await expect(rows).toHaveCount(2);
-  await expect(individual).toBeHidden();
-  await more.click();
+  await expect(button(views, "Components")).toHaveCount(0);
+  await expect(development).toHaveCount(0);
+  await button(views, "Collections").click();
   await expect(development).toBeVisible();
-  await individual.click();
-  await expect(development).toBeHidden();
-  await expect(individual).toBeVisible();
-  await expect(individual).toHaveAttribute("aria-current", "page");
+  await button(views, "Part lists").click();
+  await openFilters(page);
+  const type = page.locator("#items-type");
+  await type.selectOption("Part");
+  await page.locator("#items-criteria-done").click();
   await expect(rows).toHaveText([/Slide/]);
   await page.reload();
-  await expect(individual).toBeVisible();
   await expect(rows).toHaveText([/Slide/]);
+  await openFilters(page);
+  await expect(type).toHaveValue("Part");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(more).toBeHidden();
-  await expect(individual).toHaveAttribute("aria-current", "page");
+  await expect(type).toBeVisible();
+  await expect(type).toHaveValue("Part");
 });
 
 test("Collection changes preserve the BOM and survive reloads on a phone", async ({
@@ -1925,9 +1943,17 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
     editor = page.locator("#parts-organize");
   await page.goto("/items.html");
   await button(browser, "Collections").click();
+  await page.getByRole("button", { name: /^Switch collection,/ }).click();
   await button(browser, "New collection").click();
-  await editor.getByLabel("Collection name").fill("Qualification");
-  await button(editor, "Create collection").click();
+  const wizard = page.getByRole("dialog", { name: "New collection" });
+  await wizard.getByLabel("Collection name").fill("Qualification");
+  await button(wizard, "Next").click();
+  await expect(wizard.getByRole("searchbox")).toHaveCount(0);
+  await expect(button(wizard, "Add existing parts")).toBeVisible();
+  await button(wizard, "Create collection").click();
+  await expect(
+    page.getByRole("button", { name: /^Switch collection,.*Qualification/ }),
+  ).toBeVisible();
   await button(page, "Add parts").click();
   await editor.getByRole("checkbox", { name: /Housing assembly/ }).check();
   await editor.getByRole("checkbox", { name: /Setup gauge/ }).check();
@@ -1995,8 +2021,9 @@ test("My parts and common stock are independent of inventory and survive bulk co
   await page.goto("/items.html");
   await expect(rows).toHaveCount(2);
   await expect(rows.getByRole("button", { name: /^Pin / })).toHaveCount(0);
-  await button(page, "Bulk Select").click();
-  await page.getByLabel("Select all filtered").check();
+  await page
+    .getByRole("checkbox", { name: "Select all filtered parts" })
+    .check();
   await button(page.locator(".bulk-owners"), "Organize").click();
   await expect(editor.getByLabel("Pinned")).toHaveCount(0);
   await editor.getByLabel("Common parts").check();
@@ -2023,7 +2050,7 @@ test("My parts and common stock are independent of inventory and survive bulk co
   await button(browser, "Spares").click();
   await expect(rows).toHaveCount(2);
   await button(browser, "Part lists").click();
-  await button(browser, "My parts").click();
+  await page.goto("/items.html?category=mine");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Contact ring");
   expect((await read(library)).items).toEqual(initial.items);
@@ -2100,7 +2127,9 @@ test("A part changes directory views with its first and last component, retainin
   const original = (await read(library)).items.find(
     (item) => item.itemId === hub.itemId,
   );
-  await page.goto("/items.html?category=assemblies");
+  await page.goto("/items.html");
+  await openFilters(page);
+  await page.locator("#items-type").selectOption("Subassembly");
   const rows = page.locator("#items-list [data-catalog-id]");
   await expect(rows).toHaveCount(1);
   await expect(rows.locator('[data-field="type"]')).toHaveText("Assembly");
@@ -2111,7 +2140,8 @@ test("A part changes directory views with its first and last component, retainin
   });
   await page.reload();
   await expect(page.locator("#items-empty")).toBeVisible();
-  await button(page.locator("#parts-rail"), "Components").click();
+  await openFilters(page);
+  await page.locator("#items-type").selectOption("Part");
   await expect(rows).toHaveCount(2);
   const after = rows.filter({ hasText: "Fixture hub" });
   await expect(after.locator('[data-field="type"]')).toHaveText("Component");

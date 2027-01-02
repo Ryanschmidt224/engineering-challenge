@@ -196,3 +196,30 @@ for (const [table, kind, reason] of [
     },
   );
 }
+
+test("directory deletes exclude project placements and protect development references", async (t) => {
+  const { db, owner, projectId, itemId, path, ok, call } = await setup(t);
+  const { part_id: partId } = db.sqlite
+    .prepare(
+      "SELECT part_id FROM engine_company_parts WHERE storage_id=? AND item_id=?",
+    )
+    .get(projectId, itemId);
+  assert.equal((await ok(path + "-preview")).allowed, true);
+  assert.equal(
+    (await call(path, "POST", { title: "Bracket", partId })).status,
+    409,
+  );
+  db.sqlite
+    .prepare("INSERT INTO development_workspaces VALUES(?,?,?)")
+    .run(
+      owner.id,
+      1,
+      JSON.stringify({ spaces: [{ items: [{ ref: partId }] }] }),
+    );
+  assert.match((await ok(path + "-preview")).reason, /development/i);
+  assert.equal(
+    (await call(path, "POST", { title: "Bracket", partId })).status,
+    409,
+  );
+  assert.equal((await ok("/state")).occurrences.length, 1);
+});

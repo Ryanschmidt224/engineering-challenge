@@ -42,6 +42,7 @@ export function validOrganization(data) {
   )
     return false;
   const ids = new Set(),
+    numbers = new Set(),
     names = new Set();
   for (const c of data.collections) {
     if (
@@ -49,6 +50,7 @@ export function validOrganization(data) {
         "name",
         "id",
         "description",
+        "number",
         "partIds",
         "pinned",
         "ownerId",
@@ -66,6 +68,16 @@ export function validOrganization(data) {
       !validPartReferences(c.partIds)
     )
       return false;
+    if (Object.hasOwn(c, "number")) {
+      if (
+        typeof c.number !== "string" ||
+        !/^[A-Z0-9][A-Z0-9._-]{0,15}$/i.test(c.number)
+      )
+        return false;
+      const code = c.number.toUpperCase();
+      if (numbers.has(code)) return false;
+      numbers.add(code);
+    }
     const name = c.name.trim().toLowerCase();
     if (names.has(name)) return false;
     names.add(name);
