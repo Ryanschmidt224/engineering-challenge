@@ -107,6 +107,13 @@
   font-weight: var(--font-medium, 500);
   color: var(--color-text-muted);
 }
+.parts-lists > a[href*="development"] small {
+  padding: 2px 6px;
+  background: var(--color-tree-header);
+  border-radius: var(--radius-small);
+  color: var(--color-accent);
+  font-weight: var(--font-bold);
+}
 .parts-more,
 .parts-spaces {
   position: relative;
@@ -260,42 +267,54 @@
   inset: auto;
   margin: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  width: min(26rem, calc(100vw - 1rem));
-  max-height: calc(50dvh - 1rem);
+  flex-direction: column;
   overflow: auto;
   background: var(--color-surface);
   color: var(--color-text);
-  padding: var(--space-3);
-  gap: var(--space-2);
-  border: 1px solid var(--color-border);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-medium);
-  box-shadow: 0 5px 16px var(--color-nav-shadow);
+  box-shadow: 3px 5px var(--color-border);
+}
+.parts-collection-picker summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-weight: var(--font-bold);
+  color: var(--color-text-muted);
+  font-size: var(--text-caption);
+}
+.parts-collection-picker summary svg {
+  margin-left: auto;
+}
+.parts-collection-picker summary:hover {
+  background: var(--color-hover);
 }
 .parts-collection-picker .ui-control {
-  width: min(100%, 14rem);
-  flex: 1 1 9rem;
-  min-height: 2.5rem;
+  width: 100%;
+  min-height: 2.25rem;
   font-size: var(--text-small);
 }
 .parts-collection-picker .collection-list {
-  display: grid;
-  gap: var(--space-1);
-  flex: 1 0 100%;
-  min-width: 0;
-  max-height: 30dvh;
+  min-height: 3rem;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .parts-collection-picker .parts-shortcut {
   width: 100%;
-  min-height: 2.5rem;
-  justify-content: start;
-  text-align: left;
-  padding-inline: var(--space-3);
+  min-width: 0;
+  min-height: 2.25rem;
+  padding-block: var(--space-1);
+  padding-left: var(--space-1);
 }
-.parts-collection-picker .parts-shortcut small {
-  margin-left: auto;
+.parts-collection-picker .parts-shortcut[aria-current] {
+  background: transparent;
+  font-weight: var(--font-bold);
+}
+.collection-option:has([aria-current]) {
+  background: var(--color-hover);
+  border-radius: var(--radius-medium);
 }
 .parts-collection-picker .muted {
   margin: var(--space-2);
@@ -369,14 +388,6 @@
   .parts-spaces .parts-popup {
     right: auto;
     left: 0;
-  }
-  .parts-collection-picker .ui-control {
-    flex: 1 1 8rem;
-    min-width: 0;
-    width: 100%;
-  }
-  .parts-collection-picker .collection-list {
-    flex-basis: 100%;
   }
 }
 
@@ -684,36 +695,34 @@
   flex: none;
 }
 .parts-collection-picker .collection-option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
-  min-width: 0;
 }
-.parts-collection-picker .collection-pin {
+.collection-pin.ui-button {
+  min-height: 2.25rem;
   padding: var(--space-2);
-  color: var(--color-text-muted);
+  color: var(--color-text-subtle);
 }
 .collection-pin[aria-pressed="true"] svg {
   fill: currentColor;
   color: var(--color-accent);
 }
 .parts-collection-picker .collection-label {
-  padding: var(--space-1) var(--space-2);
-  font-size: var(--text-small);
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-caption);
   color: var(--color-text-muted);
 }
 .collection-footer {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+  display: grid;
   border-top: 1px solid var(--color-border);
-  padding-top: var(--space-2);
+  padding-top: var(--space-1);
 }
-.collection-footer button {
-  display: inline-flex;
-  gap: var(--space-2);
+.collection-footer .ui-button {
+  justify-content: start;
+  min-height: 2.25rem;
+  border: none;
 }
 .parts-collection-picker .muted:empty {
   display: none;

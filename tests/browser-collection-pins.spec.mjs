@@ -109,6 +109,9 @@ test("My collections stay in the chosen order while the full list can be searche
   await switchCollection(page);
   await expect(rail.getByRole("link", { name: "Development" })).toBeVisible();
   await expect(page.locator("#new-item")).toBeHidden();
+  await expect(all.locator("summary")).toContainText("Pinned");
+  await expect(all.locator(".parts-shortcut[aria-current] svg")).toBeVisible();
+  await expect(button(all, "Manage collections")).toBeVisible();
   const selected = my.locator(".parts-shortcut span");
   const visible = all.locator(".parts-shortcut span");
   await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
@@ -118,6 +121,7 @@ test("My collections stay in the chosen order while the full list can be searche
     "Drive assemblies",
   ]);
   const filter = all.getByRole("searchbox", { name: "Filter collections" });
+  await all.locator("summary").click();
   await filter.fill("DH101");
   await expect(visible).toHaveText(["Drive fixtures", "Drive assemblies"]);
   await filter.fill("missing");
@@ -143,6 +147,13 @@ test("My collections stay in the chosen order while the full list can be searche
   await collections.click();
   await switchCollection(page);
   await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
+  await page.keyboard.press("Escape");
+  await button(contextBar, "Unpin Drive fixtures").click();
+  await expect(button(contextBar, "Pin Drive fixtures")).toBeVisible();
+  await expect(page.locator("#items-list")).toContainText("Drive hub");
+  await button(contextBar, "Pin Drive fixtures").click();
+  await expect(button(contextBar, "Unpin Drive fixtures")).toBeVisible();
+  await switchCollection(page);
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await button(all, "Drive fixtures").click();
   await button(contextBar, "More").click();
@@ -423,6 +434,7 @@ test("collection owners follow People, filter by name and leave member assignmen
     "Owner · Unassigned",
   );
   await switchCollection(page);
+  await rail.locator("#parts-all-collections summary").click();
   await filter.selectOption({ label: "Unassigned" });
   await expect(button(rail, "Cooling")).toHaveCount(0);
   await filter.selectOption(wes.id);
