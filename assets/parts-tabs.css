@@ -410,7 +410,7 @@
     0 0 0 1px var(--dev-line);
 }
 .parts-development .parts-lists > [aria-current="page"] small,
-.parts-development .dw-switch > .ui-button {
+.parts-development .dw-switch > .dw-current {
   color: var(--dev-ink);
 }
 .parts-development .parts-collection-actions {
@@ -484,7 +484,7 @@
   background: var(--color-nav-view);
   padding-inline: var(--space-2);
 }
-.dw-switch > .ui-button {
+.dw-switch > .dw-current {
   width: min(15.5rem, 46vw);
 }
 .dw-current > span {
@@ -508,6 +508,7 @@
   position-area: bottom span-left;
   position-try-fallbacks: flip-block;
   justify-self: end;
+  position-try-order: most-height;
   width: min(17rem, 94vw);
   max-height: min(68dvh, 100%);
   overflow: auto;
@@ -676,7 +677,7 @@
     max-width: 100%;
     justify-content: end;
   }
-  .dw-switch > .ui-button {
+  .dw-switch > .dw-current {
     width: auto;
     max-width: 100%;
   }
@@ -761,7 +762,7 @@
     gap: var(--space-1);
   }
   .parts-development .ui-directory-toolbar .dw-current {
-    flex: 1 1 6rem;
+    flex: 1 1 5rem;
     padding-inline: var(--space-1);
   }
   .parts-development .items-panel .items-search-actions {
@@ -782,6 +783,39 @@
     flex-basis: 11rem;
   }
   .parts-development .ui-directory-toolbar .dw-current {
-    width: 20vw;
+    width: min(17vw, 12rem);
+  }
+}
+
+.dw-shortcuts {
+  margin-inline-start: auto;
+  display: flex;
+  gap: var(--space-1);
+}
+.dw-shortcuts .ui-button {
+  border: 0;
+  padding: var(--space-1);
+  color: var(--dev-ink);
+  background: transparent;
+  font-size: var(--text-small);
+}
+.dw-shortcuts .ui-button:hover {
+  background: var(--dev-header);
+}
+.dw-switch .collection-pin {
+  padding-inline: var(--space-1);
+}
+.dw-switch svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+@media (max-width: 38rem) {
+  .dw-picker {
+    position-area: bottom span-all;
+    justify-self: center;
   }
 }

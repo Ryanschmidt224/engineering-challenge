@@ -1,9 +1,49 @@
 import { collectionPicker } from "./collection-picker.js";
 import { node } from "./workshop-ui.js";
-import { action } from "./prototype-queue.js";
+import { action, form, save } from "./prototype-queue.js";
 import { itemIcon } from "./item-icon.js";
 import { contextMenu } from "./context-menu.js";
 import { designRows } from "./development-rows.js";
+
+function manage(data, draw) {
+  const dialog = node("dialog", "", "dev-dialog");
+  dialog.setAttribute("aria-label", "Manage developments");
+  dialog.append(node("h2", "Manage developments"));
+  for (const space of data.spaces) {
+    const row = node("div", "", "dev-row");
+    row.append(
+      action(space.name, () => {
+        dialog.close();
+        draw(data, space.id);
+      }),
+      node("small", "Dev " + (space.dev || 1)),
+    );
+    // Standalone names belong to the part and use its usual revision process.
+    if (space.collection && data.edit)
+      row.append(
+        action("Rename", () => {
+          dialog.close();
+          form(
+            "Rename development",
+            [["name", "Name", space.name]],
+            "Save",
+            async ({ name }) => {
+              const next = await save(data, space, {
+                action: "renameCollection",
+                name,
+              });
+              draw(next, space.id);
+            },
+          );
+        }),
+      );
+    dialog.append(row);
+  }
+  dialog.append(action("Done", () => dialog.close()));
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+}
 
 // Keep the design commands outside the table so switching columns and layouts
 // never discards a revision, a release choice or an open order.
@@ -20,6 +60,12 @@ export function designPicker(
   trigger.title = title;
   trigger.classList.add("dw-current", "collection-title");
   picker.replaceChildren(trigger);
+  if (w)
+    createActions.push(action("Manage developments", () => manage(data, draw)));
+  for (const entry of createActions)
+    entry.prepend(
+      itemIcon(entry.textContent.startsWith("New") ? "add" : "folder"),
+    );
   collectionPicker({
     host: picker,
     trigger,
@@ -49,6 +95,27 @@ export function designPicker(
     const sheet = node("div", "", "dw-picker");
     sheet.popover = "auto";
     sheet.append(...sections);
+    sheet.onbeforetoggle = (event) => {
+      if (event.newState !== "open") return;
+      for (const entry of sheet.querySelectorAll("button")) {
+        if (entry.querySelector("svg")) continue;
+        const label = entry.firstChild.textContent;
+        const kind =
+          {
+            "Prototype orders": "orders",
+            "Release history": "book",
+            "Development history": "book",
+            "Edit names": "document",
+            "New development revision": "development",
+            "New component": "add",
+            "Reserve more parts": "inventory",
+            Duplicate: "resources",
+            "Release selected parts": "inventory",
+            "Release design": "inventory",
+          }[label] || "part";
+        entry.prepend(itemIcon(kind));
+      }
+    };
     button.popoverTargetElement = sheet;
     sheet.addEventListener("click", (e) => {
       if (e.target.closest("button") && sheet.isConnected) sheet.hidePopover();
@@ -90,7 +157,14 @@ export function designTable({ space, past, library, controls, notice }) {
           commands,
           "Actions for " + (p.details?.part_number || p.id),
         );
-        return { actions, open: () => commands[0].click() };
+        const order = commands.find(
+          (c) => c.textContent === "+ Prototype order",
+        );
+        return {
+          actions,
+          open: () => commands[0].click(),
+          prototypeOrder: order && (() => order.click()),
+        };
       })
     : [];
   const create = find("new-item");

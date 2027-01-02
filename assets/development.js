@@ -162,7 +162,7 @@ export async function development(host, newItem, parts, show) {
       }
     }
     if (data.edit) {
-      const start = action("New collection", async () => {
+      const start = action("New development", async () => {
         try {
           const { openCollection } = await import("./collection-entry.js");
           await openCollection(true);
@@ -171,10 +171,14 @@ export async function development(host, newItem, parts, show) {
         }
       });
       createActions.push(
-        action("New standalone part", () => create()),
         start,
+        action("New standalone part", () => create()),
       );
     }
+    const footer = document.querySelector(
+      ".items-panel .project-catalog-footer",
+    );
+    footer.querySelector(".dw-shortcuts")?.remove();
     if (!w) {
       designPicker(picker, "Choose a collection", null, null, null, {
         data,
@@ -243,6 +247,16 @@ export async function development(host, newItem, parts, show) {
         );
       tabs.append(b);
     }
+    const shortcuts = node("div", "", "dw-shortcuts");
+    shortcuts.append(
+      action("Prototype orders (" + active.jobs.length + ")", () =>
+        draw(data, w.id, revision, "Prototype orders"),
+      ),
+      action("History", () =>
+        draw(data, w.id, revision, "Development history"),
+      ),
+    );
+    footer.append(shortcuts);
     designPicker(picker, w.name, group, tools, tabs, {
       data,
       w,
