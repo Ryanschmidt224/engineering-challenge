@@ -36,7 +36,6 @@ export async function development(host, newItem, parts, show) {
     document.getElementById("parts-rail"),
     "development",
     document.querySelector(".items-heading"),
-    picker,
   );
   const records = new Map(
     parts.filter((p) => p.partId).map((p) => [p.partId, p]),
@@ -86,6 +85,11 @@ export async function development(host, newItem, parts, show) {
     host.replaceChildren();
     picker.replaceChildren();
     show(null);
+    // The history and order pages hide the directory. Keep their switcher reachable.
+    const toolbar = document.querySelector(
+      ".items-panel .ui-directory-toolbar",
+    );
+    toolbar.prepend(picker);
     const change = async (cmd) => {
       const saved = await save(data, w, cmd);
       draw(
@@ -181,6 +185,7 @@ export async function development(host, newItem, parts, show) {
       return;
     }
     const group = header(w, data, past, draw);
+    const additions = node("div", "", "dw-commands");
     const tools = node("div", "", "dw-commands");
 
     if (editable)
@@ -220,7 +225,9 @@ export async function development(host, newItem, parts, show) {
       "Release history",
     ];
     if (!names.includes(tab)) tab = "Design";
+    if (tab !== "Design") host.prepend(picker);
     for (const name of names) {
+      if (name === "Design") continue;
       const b = action(name, () => draw(data, w.id, revision, name));
       b.setAttribute("aria-pressed", String(name === tab));
       if (name === "Prototype orders" || name === "Release history")
@@ -236,14 +243,13 @@ export async function development(host, newItem, parts, show) {
         );
       tabs.append(b);
     }
-    designPicker(
-      picker,
-      w.name + " · Dev " + (past?.dev || w.dev || 1),
-      group,
-      tools,
-      tabs,
-      { data, w, draw, createActions },
-    );
+    designPicker(picker, w.name, group, tools, tabs, {
+      data,
+      w,
+      draw,
+      createActions,
+      additions: editable && tab === "Design" && additions,
+    });
     if (tab !== "Design")
       host.append(
         line(
@@ -263,9 +269,8 @@ export async function development(host, newItem, parts, show) {
       if (current.revision !== data.revision || current.owner !== data.owner)
         throw Error("The design changed. Reload first.");
     }
-    let bulkRelease;
     if (!past && data.release && eligible.length) {
-      bulkRelease = () =>
+      const bulkRelease = () =>
         releaseDialog(eligible, async (selected) => {
           await fresh();
           const parts = [];
@@ -280,7 +285,7 @@ export async function development(host, newItem, parts, show) {
           }
           await change({ action: "releaseParts", parts });
         });
-      group.append(action("Release selected…", bulkRelease));
+      group.append(action("Release selected parts", bulkRelease));
     }
     if (!past && !w.collection) {
       if (isPublished(w.items[0]))
@@ -427,7 +432,7 @@ export async function development(host, newItem, parts, show) {
           notice.textContent = e.message;
         }
       });
-      tools.append(
+      additions.append(
         action("New component", () => create(true)),
         more,
         action("Use released part", link),
@@ -505,7 +510,6 @@ export async function development(host, newItem, parts, show) {
         library: records,
         controls: controlsFor,
         createActions,
-        bulkRelease,
         notice,
       }),
     );

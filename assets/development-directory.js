@@ -13,10 +13,12 @@ export function designPicker(
   group,
   tools,
   tabs,
-  { data, w, draw, createActions },
+  { data, w, draw, createActions, additions },
 ) {
-  const trigger = action(title, null);
-  trigger.classList.add("ui-button--quiet", "dw-current");
+  const trigger = action("", null);
+  trigger.append(node("span", title));
+  trigger.title = title;
+  trigger.classList.add("dw-current", "collection-title");
   picker.replaceChildren(trigger);
   collectionPicker({
     host: picker,
@@ -29,16 +31,37 @@ export function designPicker(
     actions: createActions,
   });
   if (!group) return;
-  const commands = action("Development actions", null);
-  commands.classList.add("ui-button--quiet");
-  const sheet = node("div", "", "dw-picker");
-  sheet.popover = "auto";
-  sheet.append(group, tools, tabs);
-  commands.popoverTargetElement = sheet;
-  sheet.addEventListener("click", (e) => {
-    if (e.target.closest("button") && sheet.isConnected) sheet.hidePopover();
-  });
-  picker.append(commands, sheet);
+  const revision = group.querySelector("select");
+  // The selected revision stays compact. Other options retain their status.
+  revision.title = revision.selectedOptions[0].text;
+  revision.selectedOptions[0].label = "Dev " + revision.value;
+  const count =
+    w.history?.find((h) => h.dev === Number(revision.value))?.items.length ??
+    w.items.length;
+  const actions = node("div", "", "parts-collection-actions");
+  picker.append(
+    revision,
+    node("span", count + (count === 1 ? " part" : " parts"), "muted"),
+    actions,
+  );
+  function menu(title, ...sections) {
+    const button = action(title, null);
+    const sheet = node("div", "", "dw-picker");
+    sheet.popover = "auto";
+    sheet.append(...sections);
+    button.popoverTargetElement = sheet;
+    sheet.addEventListener("click", (e) => {
+      if (e.target.closest("button") && sheet.isConnected) sheet.hidePopover();
+    });
+    actions.append(button, sheet);
+    return button;
+  }
+  if (additions) {
+    const add = menu("Add parts", additions);
+    add.classList.add("ui-button--primary");
+    add.prepend(itemIcon("add"));
+  }
+  menu("More", tabs, tools, group);
 }
 
 function commandMenu(button, choices, label) {
@@ -53,14 +76,7 @@ function commandMenu(button, choices, label) {
     );
 }
 
-export function designTable({
-  space,
-  past,
-  library,
-  controls,
-  bulkRelease,
-  notice,
-}) {
+export function designTable({ space, past, library, controls, notice }) {
   const find = (id) => document.getElementById(id);
   const items = space
     ? designRows(space, past, library, (p, published) => {
@@ -85,16 +101,6 @@ export function designTable({
     assemblies.append(new Option(space.name, "development:" + space.id));
   assemblies.hidden = !assemblies.childElementCount;
   find("items-projects").hidden = true;
-  // The directory's production bulk operations cannot accept draft IDs. The
-  // wizard remains responsible for selecting and confirming eligible releases.
-  let bulk = find("dw-bulk");
-  if (!bulk) {
-    bulk = action("Release selected", null);
-    bulk.id = "dw-bulk";
-    find("items-settings").before(bulk);
-  }
-  bulk.hidden = !bulkRelease;
-  bulk.onclick = bulkRelease;
   for (const c of document.querySelectorAll(
     ".items-panel .ui-directory-toolbar :is(input,select,button)",
   ))
