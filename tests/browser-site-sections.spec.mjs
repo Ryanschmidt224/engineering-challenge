@@ -21,8 +21,8 @@ for (const width of [1440, 390, 320]) {
       const link = (area, name) =>
         area.getByRole("link", { name, exact: true });
       const orderLabel = "Quotes & Orders",
-        makeLabel = "Manufacture / Assemble",
-        shipLabel = "Ship / Invoice";
+        makeLabel = "Manufacture & Assemble",
+        shipLabel = "Ship & Invoice";
       async function openResources() {
         await page.locator(".ui-site-account").click();
         await page.getByRole("menuitem", { name: "Resources" }).click();
@@ -53,11 +53,11 @@ for (const width of [1440, 390, 320]) {
           makeLabel,
           shipLabel,
           "Parts & Inventory",
-          "Knowledge",
+          "Knowledge Base",
         ]);
         if (pageName === "Orders" && section.endsWith(" orders"))
           subnav = "Order types";
-        if (pageName === "Knowledge")
+        if (pageName === "Knowledge Base")
           subnav = ["Software", "Calculators"].includes(section)
             ? "Knowledge tools"
             : "Knowledge library";
@@ -324,9 +324,9 @@ for (const width of [1440, 390, 320]) {
         "/inventory.html#payments",
       );
       await link(await openResources(), "Knowledge").click();
-      await link(nav("Knowledge"), "Tools").click();
+      await link(nav("Knowledge Base"), "Tools").click();
       await link(nav("Knowledge tools"), "Software").click();
-      await check("Knowledge", "Software");
+      await check("Knowledge Base", "Software");
       await expect(
         page.getByRole("heading", { name: "LabelingSchmidt" }),
       ).toBeVisible();
@@ -339,18 +339,18 @@ for (const width of [1440, 390, 320]) {
         ),
       ).toBe(0);
       await link(await openResources(), "Knowledge").click();
-      await check("Knowledge", "All knowledge");
+      await check("Knowledge Base", "All knowledge");
       await expect(
         page.getByRole("searchbox", { name: "Search all knowledge" }),
       ).toBeEditable();
       await page.screenshot({
         path: testInfo.outputPath("knowledge-" + width + ".png"),
       });
-      const knowledge = nav("Knowledge");
+      const knowledge = nav("Knowledge Base");
       for (const title of ["Lessons learned", "Reference", "Calculators"]) {
         if (title === "Calculators") await link(knowledge, "Tools").click();
         else await link(nav("Knowledge library"), title).click();
-        await check("Knowledge", title);
+        await check("Knowledge Base", title);
       }
       await openPinnedParts();
       await check("Parts & Inventory", "Parts");
@@ -422,7 +422,7 @@ test("Disabling inventory and production hides the shop and keeps vendor purchas
     await expect(main.getByRole("link")).toHaveText([
       "Quotes & Orders",
       "Parts & Inventory",
-      "Knowledge",
+      "Knowledge Base",
     ]);
     await expect(
       main.getByRole("link", { name: "Quotes & Orders", exact: true }),

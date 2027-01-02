@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { finishDate } from "../assets/quote-model.js";
 
-test("Ship / Invoice follows each partial shipment through issuance and payment", async ({
+test("Ship & Invoice follows each partial shipment through issuance and payment", async ({
   page,
   context,
   request,
@@ -111,7 +111,7 @@ test("Ship / Invoice follows each partial shipment through issuance and payment"
     await expect(
       page
         .getByRole("navigation", { name: "Main navigation" })
-        .getByRole("link", { name: "Ship / Invoice" }),
+        .getByRole("link", { name: "Ship & Invoice" }),
     ).toHaveAttribute("aria-current", "page");
   };
   await show("Shipping");
@@ -247,7 +247,7 @@ test("moving from the work queue to orders or shipping replaces the limited prod
       page
         .getByRole("navigation", { name: "Main navigation" })
         .getByRole("link", {
-          name: target === "shipping" ? "Ship / Invoice" : "Quotes & Orders",
+          name: target === "shipping" ? "Ship & Invoice" : "Quotes & Orders",
           exact: true,
         }),
     ).toHaveAttribute("aria-current", "page");

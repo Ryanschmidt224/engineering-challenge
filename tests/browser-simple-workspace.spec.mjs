@@ -46,7 +46,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   await expect(nav).toHaveText(["Parts", "Knowledge"]);
   await expect(
     page.getByRole("navigation", { name: "Main navigation" }).getByRole("link"),
-  ).toHaveText(["Parts & Inventory", "Knowledge"]);
+  ).toHaveText(["Parts & Inventory", "Knowledge Base"]);
   const read = async () => (await api.get(settings)).json();
   const use = async (flags) => {
     const current = await read();
@@ -79,7 +79,7 @@ test("A fresh workspace rejects stale commands before initial setup and only add
   await expect(
     page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Manufacture / Assemble" }),
+      .getByRole("link", { name: "Manufacture & Assemble" }),
   ).toBeVisible();
   await expect(page.locator("#person, #department")).toHaveCount(0);
   await expect(page.locator("#task-filter")).toBeVisible();
@@ -163,6 +163,6 @@ test("Only core tabs are visible while a new page waits for its actual workspace
   await expect(
     page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Manufacture / Assemble" }),
+      .getByRole("link", { name: "Manufacture & Assemble" }),
   ).toBeVisible();
 });
