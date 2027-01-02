@@ -158,6 +158,14 @@ export async function numberPlan(db, project, releaseVersion = null) {
   for (const row of drafts.results) {
     if (row !== claim) existing.push(row);
     existing.push({ part_number: row.part_number + "-Dev" });
+    // A spaced reservation also occupies the old compact spelling. Never
+    // reinterpret unrelated part numbers already in the production library.
+    if (/^[A-Z]{1,6} - \d+$/i.test(row.part_number)) {
+      for (const sep of ["", "-"]) {
+        const alias = row.part_number.replace(" - ", sep);
+        existing.push({ part_number: alias }, { part_number: alias + "-Dev" });
+      }
+    }
   }
   return {
     existing,

@@ -86,6 +86,8 @@ export function newCollection(data, cmd, people) {
   data.spaces.unshift(w);
   return w;
 }
+export const validPrefix = (value) =>
+  typeof value === "string" && /^(?:[A-Z]{1,6}|Dev[A-Z]{2,3})$/.test(value);
 export function reserve(data, w, cmd) {
   const { names, refs = [], cad, assemblyCount = 0 } = cmd;
   guard(
@@ -115,8 +117,7 @@ export function reserve(data, w, cmd) {
       "Preview the numbers again.",
       409,
     );
-    if (typeof cmd.prefix === "string" && /^[A-Z]{1,6}$/.test(cmd.prefix))
-      w.prefix = cmd.prefix;
+    if (validPrefix(cmd.prefix)) w.prefix = cmd.prefix;
   }
   const seen = new Set(w.items.map((p) => p.ref).filter(Boolean));
   for (const ref of refs) {
