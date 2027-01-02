@@ -37,11 +37,13 @@ const parts = new Set([
   "manufacturer",
   "mpn",
 ]);
+const development = new Set([...parts, "material"]);
 const navigation = pageById;
 const directories = new Map([
   ["navigation", navigation],
   ["projects", projects],
   ["parts", parts],
+  ["development", development],
   ...Object.entries(orderFields).map(([key, fields]) => [
     key,
     new Set(fields.map(([field]) => field)),
@@ -55,7 +57,8 @@ const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 function validColumns(columns, fields) {
   const keys = ["visible", "widths"];
-  if (fields !== parts) keys.push("order");
+  const partList = fields === parts || fields === development;
+  if (!partList) keys.push("order");
   if (fields === projects) keys.push("ownerCaption");
   if (!only(columns, keys)) return false;
   const { visible, widths, order, ownerCaption } = columns;
@@ -66,7 +69,7 @@ function validColumns(columns, fields) {
     new Set(list).size === list.length;
   return (
     distinct(visible) &&
-    (((fields === projects || fields === parts) && visible.includes("name")) ||
+    (((fields === projects || partList) && visible.includes("name")) ||
       visible.includes(fields === projects ? "project_number" : "number")) &&
     (order === undefined ||
       (distinct(order) && visible.every((key) => order.includes(key)))) &&

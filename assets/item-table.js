@@ -159,7 +159,7 @@ function renderRow(row, ctx, columns) {
       }
     } else if (["available", "committed", "producing"].includes(key))
       cell.textContent = row[key + "Label"];
-    else if (["manufacturer", "mpn", "bin"].includes(key))
+    else if (["manufacturer", "mpn", "bin", "material"].includes(key))
       cell.textContent = row[key] || "—";
   }
   const number = cells.get("number"),
@@ -258,7 +258,19 @@ function renderRow(row, ctx, columns) {
     }
   }
   const dev = item.development;
-  if (dev?.draft) {
+  if (
+    dev?.draft &&
+    ctx.developmentPage &&
+    number &&
+    row.number.endsWith("-Dev")
+  ) {
+    const identifier = number.querySelector("a");
+    identifier.setAttribute("aria-label", row.number);
+    identifier.replaceChildren(
+      row.number.slice(0, -4),
+      el("span", "-Dev", "part-dev-mark"),
+    );
+  } else if (dev?.draft) {
     const tag = el("a", "Dev", "part-dev-mark");
     tag.href = href;
     tag.title = "In development · " + dev.space;
@@ -275,7 +287,7 @@ function renderRow(row, ctx, columns) {
     for (const target of [
       nameLink,
       numberLink,
-      card.querySelector(".part-dev-mark"),
+      card.querySelector("a.part-dev-mark"),
     ]) {
       if (target)
         target.onclick = (e) => {

@@ -119,6 +119,13 @@ test("directory layouts belong to the authenticated account and directory", asyn
     columns: { visible: partKeys, widths: { number: 68, mpn: 1600 } },
   };
   await read(await call("parts", { layout: parts, expectedRevision: null }));
+  const dev = {
+    columns: { visible: ["name", "material"], widths: { material: 158 } },
+  };
+  await read(
+    await call("development", { layout: dev, expectedRevision: null }),
+  );
+  assert.deepEqual((await read(await call("development"))).layout, dev);
   assert.deepEqual((await read(await call("parts"))).layout, parts);
   assert.deepEqual(await read(await call()), saved);
 });

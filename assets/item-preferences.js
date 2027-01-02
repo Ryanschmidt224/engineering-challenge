@@ -6,7 +6,7 @@ import { itemColumns, catalogOnly } from "./item-directory.js";
 import { itemSizing } from "./item-columns.js";
 import { revisionLetter } from "./project-presentation.js";
 import { fieldChoices } from "./catalog-columns.js";
-const storage = "bs-parts-directory-v1";
+
 const criteria = [
   ["owner", "Engineering owner"],
   ["mfg", "Manufacturing owner"],
@@ -17,7 +17,7 @@ const criteria = [
   ["stock", "Stock"],
   ["rev", "Latest rev"],
 ];
-const defaultColumns = [
+const partsDefaults = [
   "number",
   "name",
   "owner",
@@ -37,7 +37,7 @@ const stockFields = new Set([
   "stock",
 ]);
 const find = (id) => document.getElementById("items-" + id);
-function preferences() {
+function preferences(storage, defaultColumns) {
   const prefs = readPreference(storage);
   const columns = Array.isArray(prefs?.columns)
     ? prefs.columns
@@ -57,8 +57,28 @@ function preferences() {
   };
 }
 
-export function itemPreferences(onFilter, onColumns, onLayout) {
-  const prefs = preferences();
+export function itemPreferences(
+  onFilter,
+  onColumns,
+  onLayout,
+  development = false,
+) {
+  // Development and Parts share a table, but resetting one must not replace
+  // the other directory's columns or saved widths.
+  const storage = development
+    ? "bs-development-directory-v1"
+    : "bs-parts-directory-v1";
+  const defaultColumns = development
+    ? ["number", "name", "type", "revision", "material", "where"]
+    : partsDefaults;
+  const fields = [...itemColumns];
+  if (development)
+    fields.splice(
+      fields.findIndex(([key]) => key === "where"),
+      0,
+      ["material", "Material"],
+    );
+  const prefs = preferences(storage, defaultColumns);
   function save() {
     onLayout();
     savePreference(storage, {
@@ -73,7 +93,7 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
     (features.team || !["owner", "mfg"].includes(k)) &&
     (features.production || !["producing", "openOrders"].includes(k));
   const columns = () =>
-    itemColumns.filter(([k]) => available(k) && prefs.columns.has(k));
+    fields.filter(([k]) => available(k) && prefs.columns.has(k));
   const gear = find("settings");
   gear.append(toolbarIcon("gear"));
   find("criteria").prepend(toolbarIcon("filter"));
@@ -102,7 +122,7 @@ export function itemPreferences(onFilter, onColumns, onLayout) {
   function choices() {
     fieldChoices(
       find("columns-choices"),
-      itemColumns.filter(([key]) => available(key)),
+      fields.filter(([key]) => available(key)),
       prefs.columns,
       () => {
         sync();

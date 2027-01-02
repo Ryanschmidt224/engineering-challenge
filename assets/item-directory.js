@@ -179,6 +179,7 @@ export function directoryRows(
             item.sourceProjectName,
             item.development?.space,
             item.development?.revision,
+            item.development?.material,
             ...item.uses.map(projectName),
           ].join(" "),
         );
@@ -202,6 +203,7 @@ export function directoryRows(
       mfg: item.mfg?.name || "",
       bin: item.bin || "",
       manufacturer: item.manufacturer || "",
+      material: item.development?.material || "",
       mpn: item.mpn || "",
       available: available.qty,
       committed: committed.qty,
