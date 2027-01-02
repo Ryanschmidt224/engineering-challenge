@@ -161,7 +161,9 @@ const bulk = createBulkOwners({
     confirmation(message);
   },
 });
-document.querySelector(".items-search-actions").before(bulk.selection);
+const searchActions = document.querySelector(".items-search-actions");
+if (developmentPage) searchActions.prepend(bulk.selection);
+else searchActions.before(bulk.selection);
 error.before(bulk.bar);
 
 function workshop({ familyId, productId }) {
@@ -234,6 +236,7 @@ function render(pageSize = 100) {
   if (design) {
     design.render(visible, {
       developmentPage,
+      bulk,
       view,
       features,
       views,
@@ -857,6 +860,7 @@ if (developmentPage) {
         (draft) => newItem(false, "", draft),
         items,
         (next) => {
+          bulk.reset();
           design = next;
           panel.hidden = !next;
           if (!next) return;

@@ -754,20 +754,41 @@
   }
 }
 @container (max-width: 35rem) {
-  .parts-development .parts-collection-actions > .ui-button {
-    padding-inline: var(--space-2);
+  .parts-development .parts-collection-actions > .ui-button,
+  .parts-development .items-search-actions > .ui-button,
+  .parts-development #items-criteria {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
   }
   .parts-development .ui-directory-toolbar:has(.dw-switch) {
     display: flex;
     gap: var(--space-1);
   }
   .parts-development .ui-directory-toolbar .dw-current {
-    flex: 1 1 5rem;
+    flex: 1 1 calc(100% - 10rem);
     padding-inline: var(--space-1);
   }
   .parts-development .items-panel .items-search-actions {
-    display: flex;
-    flex: 1 1 65%;
+    display: contents;
+  }
+  .parts-development .items-selection,
+  .parts-development .items-search-actions .ui-toolbar-search {
+    order: 1;
+  }
+  .parts-development .items-search-actions .ui-toolbar-search {
+    flex: 1 1 calc(100% - 4rem);
+    max-width: none;
+  }
+  .parts-development .items-search-actions > .ui-button {
+    order: 2;
+  }
+  .parts-development .parts-collection-actions {
+    order: 3;
+    padding-right: 0;
+    border-right: 0;
+  }
+  .parts-development .ui-directory-toolbar #items-settings {
+    order: 4;
   }
   .parts-development .dw-switch > select.ui-control {
     width: 4.7rem;
@@ -778,10 +799,17 @@
     margin-inline: 0;
   }
 }
-@container (min-width: 35rem) and (max-width: 72rem) {
+@container (35rem < width <= 56rem) {
   .parts-development .items-panel .items-search-actions {
-    flex-basis: 11rem;
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
   }
+  .parts-development .items-search-actions .ui-toolbar-search {
+    max-width: none;
+  }
+}
+@container (56rem < width <= 72rem) {
   .parts-development .ui-directory-toolbar .dw-current {
     width: min(17vw, 12rem);
   }
@@ -817,5 +845,22 @@
   .dw-picker {
     position-area: bottom span-all;
     justify-self: center;
+  }
+}
+
+.parts-development .bulk-owners {
+  background: var(--dev-header);
+  --color-accent: var(--dev-ink);
+}
+.parts-development .items-selection input,
+.parts-development input.bulk-pick {
+  accent-color: var(--dev-action);
+}
+.parts-development .items-search-actions {
+  gap: var(--space-2);
+}
+@container (max-width: 20rem) {
+  .parts-development .items-search-actions > .ui-button svg {
+    display: none;
   }
 }

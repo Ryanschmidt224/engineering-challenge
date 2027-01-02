@@ -55,6 +55,7 @@ export function designPicker(
   tabs,
   { data, w, draw, createActions, additions },
 ) {
+  document.getElementById("dw-add")?.remove();
   const trigger = action("", null);
   trigger.append(node("span", title));
   trigger.title = title;
@@ -127,6 +128,8 @@ export function designPicker(
     const add = menu("Add parts", additions);
     add.classList.add("ui-button--primary");
     add.prepend(itemIcon("add"));
+    add.id = "dw-add";
+    document.getElementById("items-criteria").before(add);
   }
   menu("More", tabs, tools, group);
 }
@@ -143,7 +146,14 @@ function commandMenu(button, choices, label) {
     );
 }
 
-export function designTable({ space, past, library, controls, notice }) {
+export function designTable({
+  space,
+  past,
+  library,
+  controls,
+  notice,
+  selection,
+}) {
   const find = (id) => document.getElementById(id);
   const items = space
     ? designRows(space, past, library, (p, published) => {
@@ -204,10 +214,10 @@ export function designTable({ space, past, library, controls, notice }) {
           : "Open the collection selector to start a development.";
       find("items-fit").hidden = find("items-sizing-note").hidden =
         ctx.view.tiles;
+      ctx.bulk.updateDevelopment(rows, selection);
       ctx.table(rows, {
         ...ctx,
         readOnly: true,
-        bulk: { active: false },
         expanded: false,
         people: [],
       });

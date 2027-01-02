@@ -92,6 +92,7 @@ export function createBulkOwners({
     tracking = null,
     visibility = featureVisibility(),
     change = null;
+  let draftActions;
   const chosen = new Set(),
     filtered = new Map(),
     controls = new Map();
@@ -281,6 +282,11 @@ export function createBulkOwners({
         control.disabled = saving || !chosen.has(key);
       }
     }
+    if (draftActions) {
+      count.textContent = chosen.size + " selected";
+      bar.replaceChildren(count, ...draftActions(chosen), clear);
+      return;
+    }
     const same = chosen.size && person.value && !targets().length;
     count.textContent =
       chosen.size + " selected" + (same ? " · Already assigned" : "");
@@ -416,8 +422,22 @@ export function createBulkOwners({
     if (people.some((p) => p.id === prior)) person.value = prior;
     edit();
   }
+  // Drafts share the Parts selection controls, never the production mutation
+  // targets. Each row object belongs to just one design revision.
+  function updateDevelopment(rows, actions) {
+    draftActions = actions;
+    selection.hidden = !actions;
+    bar.setAttribute("aria-label", "Selected development parts");
+    filtered.clear();
+    controls.clear();
+    if (actions) for (const { item } of rows) filtered.set(item, item);
+    for (const item of chosen) if (!filtered.has(item)) chosen.delete(item);
+    active = chosen.size > 0;
+    bar.hidden = !active;
+    reflect();
+  }
   function checkbox(item, text) {
-    const key = keyOf(item);
+    const key = draftActions ? item : keyOf(item);
     if ((!active && !direct) || !filtered.has(key)) return null;
     const box = node("input", "", "bulk-pick");
     box.type = "checkbox";
@@ -536,6 +556,7 @@ export function createBulkOwners({
     bar,
     checkbox,
     bindOwner,
+    updateDevelopment,
     update,
     reset: () => setMode(false),
     get active() {

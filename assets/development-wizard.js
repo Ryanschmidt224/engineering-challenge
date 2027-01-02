@@ -411,7 +411,7 @@ export function restartDialog(data, w, from, change) {
     },
   );
 }
-export function releaseDialog(parts, run) {
+export function releaseDialog(parts, run, preselect = false) {
   wizard("Release selected parts", ["Release"], ({ content, go, close }) => {
     content.append(
       node(
@@ -426,6 +426,7 @@ export function releaseDialog(parts, run) {
       );
       const el = node("input");
       el.type = "checkbox";
+      el.checked = preselect;
       row.prepend(el);
       row.className = "dw-check";
       content.append(row);
