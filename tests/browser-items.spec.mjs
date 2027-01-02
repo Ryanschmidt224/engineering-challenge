@@ -1960,6 +1960,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await button(editor, "Save selection").click();
   const rows = page.locator("#items-list [data-catalog-id]");
   await expect(rows).toHaveCount(2);
+  await button(page.locator("#parts-context"), "More").click();
   await button(page, "Compare with BOM").click();
   await expect(editor.getByLabel("Compare with assembly")).toHaveValue(
     part.partId,
@@ -1970,6 +1971,7 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await button(editor, "Save membership").click();
   await expect(rows.filter({ hasText: "Ball bearing" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "Setup gauge" })).toHaveCount(0);
+  await button(page.locator("#parts-context"), "More").click();
   await button(page, "Edit collection").click();
   await editor.getByLabel("Collection name").fill("Final inspection");
   await button(editor, "Save collection").click();
@@ -1979,9 +1981,10 @@ test("Collection changes preserve the BOM and survive reloads on a phone", async
   await page.setViewportSize({ width: 375, height: 780 });
   await page.reload();
   await expect(rows).toHaveCount(2);
-  await expect(button(browser, "Manage collections")).toBeVisible();
   await page.getByRole("button", { name: /^Switch collection,/ }).click();
+  await expect(button(browser, "Manage collections")).toBeVisible();
   await button(browser, "Final inspection").click();
+  await button(page.locator("#parts-context"), "More").click();
   await button(page, "Edit collection").click();
   await button(editor, "Delete collection").click();
   await button(editor, "Delete collection").click();
@@ -2086,6 +2089,7 @@ test("A legacy collection opens its original assembly workspace and compares dir
   const root = page.locator("#parts-workspaces a");
   await expect(root).toHaveAttribute("href", "/project.html?project=" + id);
   await expect(page.locator("#items-list [data-catalog-id]")).toHaveCount(3);
+  await button(page.locator("#parts-context"), "More").click();
   await button(page, "Compare with BOM").click();
   const panel = page.locator("#parts-organize");
   await expect(panel.getByLabel("Compare with assembly")).toHaveValue(

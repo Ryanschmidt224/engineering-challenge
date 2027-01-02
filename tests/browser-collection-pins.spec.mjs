@@ -145,6 +145,7 @@ test("My collections stay in the chosen order while the full list can be searche
   await expect(selected).toHaveText(["Drive fixtures", "Assembly fixtures"]);
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await button(all, "Drive fixtures").click();
+  await button(contextBar, "More").click();
   await button(contextBar, "Edit collection").click();
   await editor.getByLabel("Collection name").fill("Final fixtures");
   await button(editor, "Save collection").click();
@@ -159,11 +160,13 @@ test("My collections stay in the chosen order while the full list can be searche
   await expect(selected).toHaveText(["Final fixtures", "Assembly fixtures"]);
   await page.screenshot({ path: info.outputPath("phone.png"), fullPage: true });
   await button(all, "Final fixtures").click();
+  await button(contextBar, "More").click();
   await button(contextBar, "Delete collection").click();
   await expect(editor).toContainText("1 member.");
   await expect(editor).toContainText("published configurations");
   await button(editor, "Cancel").click();
   expect((await read()).collections.length).toBe(3);
+  await button(contextBar, "More").click();
   await button(contextBar, "Delete collection").click();
   await button(editor, "Delete collection").click();
   await expect(page.locator("#items-success")).toContainText(
@@ -415,7 +418,10 @@ test("collection owners follow People, filter by name and leave member assignmen
   await owner.selectOption("");
   await button(wizard, "Next").click();
   await button(wizard, "Create collection").click();
-  await expect(heading).toContainText("Owner · Unassigned");
+  await expect(heading.locator(".muted")).toHaveAttribute(
+    "title",
+    "Owner · Unassigned",
+  );
   await switchCollection(page);
   await filter.selectOption({ label: "Unassigned" });
   await expect(button(rail, "Cooling")).toHaveCount(0);
@@ -448,6 +454,7 @@ test("collection owners follow People, filter by name and leave member assignmen
   expect(
     (await read()).collections.find((c) => c.name === "Spares"),
   ).toMatchObject({ ownerId: wyatt.id, partIds: [member.partId] });
+  await button(heading, "More").click();
   await button(heading, "Edit collection").click();
   await expect(selector).toHaveValue(wes.id);
   await selector.selectOption(wyatt.id);
@@ -466,10 +473,14 @@ test("collection owners follow People, filter by name and leave member assignmen
   );
   expect(updated.partOwner).toEqual(member.partOwner);
   await page.setViewportSize({ width: 360, height: 780 });
+  await button(heading, "More").click();
   await button(heading, "Edit collection").click();
   await selector.selectOption("");
   await button(editor, "Save collection").click();
-  await expect(heading).toContainText("Owner · Unassigned");
+  await expect(heading.locator(".muted")).toHaveAttribute(
+    "title",
+    "Owner · Unassigned",
+  );
   expect(
     (await read()).collections.find((c) => c.id === changed.id),
   ).not.toHaveProperty("ownerId");

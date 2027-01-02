@@ -2,7 +2,6 @@ import { itemIcon } from "./item-icon.js";
 import { listProfile } from "./personal-lists.js";
 import { partLists } from "./parts-navigation.js";
 import { node } from "./workshop-ui.js";
-import { button } from "./ui.js";
 
 function tab(name, destination, selected, icon, count) {
   const link = typeof destination === "string";
@@ -88,10 +87,7 @@ function profiles(personal, workspaces, scope) {
   return tools;
 }
 
-function collectionTabs(
-  row,
-  { active, switchScope, index, readOnly, open, developmentCount },
-) {
+function collectionTabs(row, { active, switchScope, developmentCount }) {
   const dev = active === "development";
   row.append(
     tab(
@@ -99,7 +95,6 @@ function collectionTabs(
       dev ? "/items.html?view=collections" : () => switchScope("all"),
       !dev,
       "folder",
-      index?.groups.length,
     ),
     tab(
       "Development",
@@ -109,15 +104,6 @@ function collectionTabs(
       developmentCount,
     ),
   );
-  if (dev || readOnly) return;
-  const actions = node("div", "", "parts-collection-actions");
-  actions.append(
-    button("Manage collections", () => open("manage"), {
-      small: true,
-      variant: "quiet",
-    }),
-  );
-  row.append(actions);
 }
 
 export function renderPartsTabs(host, options) {

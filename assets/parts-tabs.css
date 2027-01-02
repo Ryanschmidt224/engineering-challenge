@@ -164,23 +164,68 @@
 .parts-popup small {
   margin-inline-start: auto;
 }
-.parts-collection-actions {
-  margin-left: auto;
-  padding: 0 var(--space-1) var(--space-1);
+/* Let the collection and its actions flank the directory tools. */
+.ui-directory-toolbar > #parts-context:not([hidden]),
+.ui-directory-toolbar .parts-heading-row {
+  display: contents;
 }
-.parts-collection-actions .ui-button {
-  gap: var(--space-2);
+.parts-collection-actions {
+  order: 1;
+  margin-left: auto;
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--color-border);
+}
+.items-panel .parts-collection-actions > .ui-button,
+.items-panel .ui-directory-toolbar .collection-title {
+  min-height: 2.4rem;
+  font-size: 0.875rem;
+  padding-inline: var(--space-3);
+}
+.ui-directory-toolbar:has(.parts-collection-actions) #items-settings {
+  order: 2;
+  margin-left: 0;
+}
+.ui-directory-toolbar #parts-context h2 {
+  flex: 0 1 auto;
+}
+.ui-directory-toolbar #parts-context .muted {
+  font-size: 0.875rem;
+  margin-right: var(--space-3);
 }
 .collection-title.ui-button {
-  max-width: 100%;
-  min-width: 0;
-  height: auto;
-  padding-inline: var(--space-3);
-  white-space: normal;
-  font-size: var(--text-title);
-  font-weight: 600;
+  width: min(15.5rem, 54vw);
+  justify-content: space-between;
+  font-weight: var(--font-bold);
   overflow-wrap: anywhere;
 }
+.collection-menu:popover-open {
+  inset: auto;
+  margin: var(--space-1) 0;
+  position-area: bottom span-left;
+  min-width: min(13.5rem, 92vw);
+  position-try-fallbacks: flip-block;
+  justify-self: end;
+  display: grid;
+  padding: var(--space-1);
+  background: var(--color-surface);
+  border-radius: var(--radius-medium);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 3px 5px var(--color-border);
+}
+.items-panel .ui-directory-toolbar .collection-menu .ui-button {
+  color: var(--color-text);
+  font-weight: 500;
+  font-size: 0.875rem;
+  min-height: 2.35rem;
+  justify-content: start;
+  border-color: transparent;
+}
+.items-panel .ui-directory-toolbar .collection-menu .ui-button:last-child {
+  color: var(--color-danger);
+  border-top-color: var(--color-border);
+  border-radius: 0;
+}
+.parts-collection-actions > button:nth-child(2)::after,
 .collection-title::after {
   content: "";
   width: 0.45rem;
@@ -188,8 +233,27 @@
   border-right: 2px solid;
   border-bottom: 2px solid;
   transform: translateY(-0.12rem) rotate(45deg);
-  margin-left: var(--space-3);
+  margin-left: var(--space-1);
   flex: none;
+}
+#parts-directory:has(#parts-all-collections:popover-open) .collection-title,
+.parts-collection-actions:has(:popover-open) > button:nth-child(2) {
+  background: var(--color-hover);
+  &::after {
+    transform: translateY(0.12rem) rotate(225deg);
+  }
+}
+@container (max-width: 35rem) {
+  .items-panel .ui-directory-toolbar:has(#parts-context:not([hidden])) {
+    display: flex;
+  }
+  .items-panel .ui-directory-toolbar:has(#parts-context) .items-search-actions {
+    display: flex;
+    flex: 1 1 70%;
+  }
+  .ui-directory-toolbar #parts-context .muted {
+    margin-right: 0;
+  }
 }
 .parts-collection-picker:popover-open {
   position: fixed;
@@ -269,7 +333,6 @@
     font-size: var(--text-title);
   }
   .parts-tabs .parts-lists > :is(a, button) svg,
-  .parts-collection-actions .ui-button svg,
   .parts-profile a.ui-button span {
     display: none;
   }
@@ -287,17 +350,6 @@
     min-width: min-content;
     overflow-wrap: normal;
     text-wrap: balance;
-  }
-  .parts-lists:has(.parts-collection-actions) {
-    flex-wrap: wrap;
-  }
-  .parts-collection-actions {
-    flex-wrap: wrap;
-    margin-inline-start: 0;
-    gap: 0;
-  }
-  .parts-collection-actions .ui-button {
-    font-size: var(--text-caption);
   }
   .parts-profile .list-profile {
     font-size: 0;
