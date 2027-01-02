@@ -23,6 +23,10 @@ function field(label, value = "", type = "text", max = 100) {
   group.append(el);
   return { group, el };
 }
+export function reservationPrefix(value) {
+  const code = value.trim().toUpperCase();
+  return /^DEV[A-Z]{2,3}$/.test(code) ? "Dev" + code.slice(3) : code;
+}
 export function filename(p) {
   if (p.ref) return "Existing reference";
   if (!p.name) return "Waiting for a name";
@@ -340,7 +344,7 @@ export function restartDialog(data, w, from, change) {
             ? (
                 await save(data, w, {
                   action: "preview",
-                  prefix: prefix.el.value.trim().toUpperCase(),
+                  prefix: reservationPrefix(prefix.el.value),
                   count: copies().length,
                   assemblies: copies().map(
                     ({ p }) => !!(p.assembly || p.details?.is_assembly),
@@ -397,7 +401,7 @@ export function restartDialog(data, w, from, change) {
             jobs,
             concept: concept.el.value.trim(),
             numbers,
-            prefix: prefix.el.value.trim().toUpperCase(),
+            prefix: reservationPrefix(prefix.el.value),
             rows: included().map((r) => ({
               version: r.p.version,
               action: r.action,

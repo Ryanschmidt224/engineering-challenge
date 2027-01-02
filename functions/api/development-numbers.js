@@ -10,7 +10,7 @@ import {
 } from "./project-part-numbers.js";
 import { projectEngineSchemaReady } from "./project-engine-migrations.js";
 
-import { guard, referenced } from "./development-history.js";
+import { guard, referenced, validPrefix } from "./development-history.js";
 async function pool(db, owner, data, refs = []) {
   guard(
     await projectEngineSchemaReady(db),
@@ -68,10 +68,7 @@ async function pool(db, owner, data, refs = []) {
   return { taken, unavailable, versions: versions.results[0].versions };
 }
 function series(prefix, assemblies, taken, unavailable) {
-  guard(
-    typeof prefix === "string" && /^[A-Z]{1,6}$/.test(prefix),
-    "Use one to six letters for the part prefix.",
-  );
+  guard(validPrefix(prefix), "Use one to six letters for the part prefix.");
   const used = new Set([...taken, ...unavailable].map(projectNumberKey));
   // First free in each range, not max + 1. A restart may interleave copies
   // of both types, so return results in the caller's row order.
@@ -79,14 +76,20 @@ function series(prefix, assemblies, taken, unavailable) {
     part = 100;
   return assemblies.map((isAssembly) => {
     let n = isAssembly ? assembly : part;
-    while (used.has(prefix + n)) n++;
+    // Skip compact legacy numbers as well as both hyphenated spellings.
+    while (
+      ["", "-", " - "].some((sep) =>
+        used.has(projectNumberKey(prefix + sep + n)),
+      )
+    )
+      n++;
     guard(
       !isAssembly || n < 100,
       "No room for that many assemblies in 001–099. Choose another prefix or reserve fewer assemblies.",
     );
     if (isAssembly) assembly = n + 1;
     else part = n + 1;
-    return prefix + String(n).padStart(3, "0");
+    return prefix + " - " + String(n).padStart(3, "0");
   });
 }
 export async function previewNumbers(db, owner, data, cmd) {
@@ -146,6 +149,11 @@ export async function reserveDrafts(db, owner, data, command) {
   // Reserve the entire batch before allocating a replacement assembly root.
   taken.push(...ids);
   const used = new Set([...taken, ...unavailable].map(projectNumberKey));
+  for (const code of taken) {
+    if (/^[A-Z]{1,6} - \d+$/i.test(code))
+      for (const sep of ["", "-"])
+        used.add(projectNumberKey(code.replace(" - ", sep)));
+  }
   for (const p of pending) {
     const explicit =
       command.action === "add"

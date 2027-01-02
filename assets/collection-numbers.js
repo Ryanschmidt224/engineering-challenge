@@ -1,7 +1,11 @@
 import { node } from "./workshop-ui.js";
 import { itemIcon } from "./item-icon.js";
 import { save } from "./prototype-queue.js";
-import { filename, pasteNames } from "./development-wizard.js";
+import {
+  filename,
+  pasteNames,
+  reservationPrefix,
+} from "./development-wizard.js";
 
 function field(label, value, max) {
   const row = node("label", "", "cw-field");
@@ -29,12 +33,36 @@ function showRange(numbers) {
       : numbers.slice(0, 2).join(", ") + " … " + numbers.at(-1);
   return numbers[0] + " – " + numbers.at(-1);
 }
+// Suggest the first unused series without reserving it just by opening the wizard.
+// Old revisions and releases still own their numbers if a prefix was changed.
+export function nextDevelopmentPrefix(spaces) {
+  const used = new Set();
+  function remember(value) {
+    const prefix = value?.match(/^DEV[A-Z]{2,3}(?=$|[ 0-9-])/i)?.[0];
+    if (prefix) used.add(prefix.toUpperCase());
+  }
+  for (const space of spaces) {
+    remember(space.prefix);
+    for (const part of space.items) remember(part.details?.part_number);
+    for (const number of space.held || []) remember(number);
+    for (const release of space.releases)
+      for (const part of release.parts) remember(part.number);
+  }
+  // AA through ZZ, then AAA through ZZZ within the six-letter limit.
+  for (let i = 27; i <= 18278; i++) {
+    let suffix = "";
+    for (let n = i; n; n = Math.floor((n - 1) / 26))
+      suffix = String.fromCharCode(65 + ((n - 1) % 26)) + suffix;
+    if (!used.has("DEV" + suffix)) return "Dev" + suffix;
+  }
+  return "";
+}
 export function numberFields(data, more, alert) {
   const prefix = field(
     "Prefix",
     more?.prefix ||
       more?.items[0]?.details?.part_number?.match(/^[a-z]+/i)?.[0] ||
-      "IT",
+      (more ? "IT" : nextDevelopmentPrefix(data.spaces)),
   );
   const capacity = 500 - (more?.items.filter((p) => !p.root).length || 0);
   const parts = field("Parts to reserve", Math.min(capacity, 3), 500);
@@ -85,7 +113,7 @@ export function numberFields(data, more, alert) {
     previewKey = "",
     ready = false;
   function options() {
-    const code = prefix.control.value.trim().toUpperCase();
+    const code = reservationPrefix(prefix.control.value);
     const count = parts.control.valueAsNumber,
       assemblyCount = assemblies.control.valueAsNumber;
     if (![count, assemblyCount].every((x) => Number.isInteger(x) && x >= 0))
@@ -98,7 +126,7 @@ export function numberFields(data, more, alert) {
       );
     if (!count && !assemblyCount && more)
       throw Error("Choose at least one part or assembly.");
-    if ((count || assemblyCount) && !/^[A-Z]{1,6}$/.test(code))
+    if ((count || assemblyCount) && !/^[A-Z]{1,6}$/i.test(code))
       throw Error("Use one to six letters for the prefix.");
     return { prefix: code, count: count + assemblyCount, assemblyCount };
   }

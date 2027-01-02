@@ -1,3 +1,4 @@
+import { nextDevelopmentPrefix } from "../assets/collection-numbers.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./helpers/project-workspace.mjs";
@@ -49,7 +50,7 @@ async function setup(t) {
 test("wizard previews do not claim numbers, and a conflicting claim aborts the whole batch", async (t) => {
   const { send, actor, db } = await setup(t);
   const numbers = await send("preview", { count: 3 });
-  assert.deepEqual(numbers, ["HP100", "HP101", "HP102"]);
+  assert.deepEqual(numbers, ["HP - 100", "HP - 101", "HP - 102"]);
   assert.deepEqual(await send("preview", { count: 3 }), numbers);
   const cmd = { name: "Guide", numbers, names: ["Housing", "", "Cam"] };
   await send("create", {
@@ -60,9 +61,9 @@ test("wizard previews do not claim numbers, and a conflicting claim aborts the w
   await assert.rejects(send("collection", cmd), { status: 409 });
   assert.equal((await developmentState(db, actor)).spaces.length, 1);
   assert.deepEqual(await send("preview", { count: 3 }), [
-    "HP100",
-    "HP102",
-    "HP103",
+    "HP - 100",
+    "HP - 102",
+    "HP - 103",
   ]);
   await assert.rejects(send("collection", { ...cmd, revision: 0 }), {
     status: 409,
@@ -110,7 +111,7 @@ test("restart retains abandoned, unnamed and copied numbers, old X levels and im
   w = await send("restart", {
     concept: "Smaller",
     notes: { reason: "Spacing" },
-    numbers: ["HP103"],
+    numbers: ["HP - 103"],
     rows: [
       { version: housing.version, action: "revise", qty: 2 },
       { version: cam.version, action: "copy", qty: 1, name: "Second cam" },
@@ -122,10 +123,10 @@ test("restart retains abandoned, unnamed and copied numbers, old X levels and im
   assert.equal(w.jobs[0].item.name, "Housing");
   assert.equal(w.jobs[0].disposition, "Review");
   assert.equal(w.items[0].devRevision, 1);
-  assert.equal(w.items[1].details.part_number, "HP103");
-  assert.deepEqual(await send("preview", { count: 1 }), ["HP104"]);
+  assert.equal(w.items[1].details.part_number, "HP - 103");
+  assert.deepEqual(await send("preview", { count: 1 }), ["HP - 104"]);
   const plan = await numberPlan(db, { owner_id: actor.ownerId, id: "test" });
-  for (const n of ["HP101", "HP102", "HP102-Dev"])
+  for (const n of ["HP - 101", "HP - 102", "HP - 102-Dev"])
     assert.throws(() => plan.checkNumber(n), /belongs/);
   await assert.rejects(
     numberPlan(db, { owner_id: actor.ownerId, id: "test" }, reserved.version),
@@ -140,7 +141,7 @@ test("restart retains abandoned, unnamed and copied numbers, old X levels and im
   assert.equal(w.items[0].reserved, true);
   w = await send("edit", { item: reserved.id, name: "Jaw", qty: 1 });
   assert.equal(w.items[0].devRevision, 1);
-  assert.equal(w.items[0].details.part_number, "HP102");
+  assert.equal(w.items[0].details.part_number, "HP - 102");
   assert.equal(w.history[0].items[2].name, "");
   assert.equal(w.history[1].items[0].name, "Housing C");
   await assert.rejects(
@@ -149,13 +150,13 @@ test("restart retains abandoned, unnamed and copied numbers, old X levels and im
   );
   w = await send("restart", { rows: [] });
   assert.equal(w.items.length, 0);
-  w = await send("reserve", { numbers: ["HP104"], names: ["Shaft"] });
-  assert.equal(w.items[0].details.part_number, "HP104");
+  w = await send("reserve", { numbers: ["HP - 104"], names: ["Shaft"] });
+  assert.equal(w.items[0].details.part_number, "HP - 104");
 });
 test("changing quantities revises the assembly only; restarting unchanged consumes no X", async (t) => {
   const { send } = await setup(t);
   await send("create", { name: "Chuck" });
-  let w = await send("reserve", { numbers: ["HP100"], names: ["Jaw"] });
+  let w = await send("reserve", { numbers: ["HP - 100"], names: ["Jaw"] });
   const jaw = w.items[1];
   w = await send("edit", { name: "Jaw", qty: 3, item: jaw.id });
   assert.equal(w.items[1].version, jaw.version);
@@ -180,7 +181,7 @@ test("the first free number in each series skips aliases and fills gaps across r
     });
   const mixed = { count: 4, assemblyCount: 2 };
   const before = await send("preview", mixed);
-  assert.deepEqual(before, ["HP001", "HP002", "HP100", "HP101"]);
+  assert.deepEqual(before, ["HP - 001", "HP - 002", "HP - 100", "HP - 101"]);
   await create("hp0001-Dev");
   await create("HP3");
   await create("HP0100");
@@ -195,7 +196,7 @@ test("the first free number in each series skips aliases and fills gaps across r
   });
   assert.equal((await developmentState(db, actor)).spaces.length, 0);
   const numbers = await send("preview", mixed);
-  assert.deepEqual(numbers, ["HP002", "HP004", "HP101", "HP103"]);
+  assert.deepEqual(numbers, ["HP - 002", "HP - 004", "HP - 101", "HP - 103"]);
   const w = await send("collection", { ...cmd, numbers });
   assert.deepEqual(
     w.items.map((p) => !!p.details.is_assembly),
@@ -204,7 +205,7 @@ test("the first free number in each series skips aliases and fills gaps across r
   await assert.rejects(create("hp00002-Dev"), { status: 409 });
   await assert.rejects(create("hp2"), { status: 409 });
   const copied = await send("preview", { count: 2, assemblies: [false, true] });
-  assert.deepEqual(copied, ["HP104", "HP005"]);
+  assert.deepEqual(copied, ["HP - 104", "HP - 005"]);
   const next = await send("restart", {
     numbers: copied,
     rows: [2, 0].map((i) => ({
@@ -220,10 +221,10 @@ test("the first free number in each series skips aliases and fills gaps across r
   assert.equal(next.items[1].details.is_assembly, true);
   await send("restart", { rows: [] });
   assert.deepEqual(await send("preview", mixed), [
-    "HP006",
-    "HP007",
-    "HP105",
-    "HP106",
+    "HP - 006",
+    "HP - 007",
+    "HP - 105",
+    "HP - 106",
   ]);
 });
 
@@ -263,7 +264,7 @@ test("collection metadata, links and typed CAD choices are optional and never im
   );
   const mixed = { count: 3, assemblyCount: 1, prefix: "IT" };
   const numbers = await send("preview", mixed);
-  assert.deepEqual(numbers, ["IT001", "IT100", "IT101"]);
+  assert.deepEqual(numbers, ["IT - 001", "IT - 100", "IT - 101"]);
   const cmd = {
     ...mixed,
     numbers,
@@ -296,11 +297,11 @@ test("collection metadata, links and typed CAD choices are optional and never im
     { status: 409 },
   );
   const [released] = await publish(assembly);
-  assert.equal(released.part_number, "IT001");
+  assert.equal(released.part_number, "IT - 001");
   assert.equal(released.is_assembly, true);
   assert.equal(released.components?.length || 0, 0);
   const [releasedPart] = await publish(part);
-  assert.equal(releasedPart.part_number, "IT100");
+  assert.equal(releasedPart.part_number, "IT - 100");
   assert.equal(releasedPart.is_assembly, false);
   await send("releaseParts", {
     parts: [
@@ -309,14 +310,18 @@ test("collection metadata, links and typed CAD choices are optional and never im
     ],
   });
   const saved = (await developmentState(db, actor)).spaces[0];
-  assert.equal(saved.releases[0].parts[0].number, "IT001");
+  assert.equal(saved.releases[0].parts[0].number, "IT - 001");
   assert.equal(saved.items[1].details.is_assembly, true);
-  assert.deepEqual(await send("preview", mixed), ["IT002", "IT102", "IT103"]);
+  assert.deepEqual(await send("preview", mixed), [
+    "IT - 002",
+    "IT - 102",
+    "IT - 103",
+  ]);
   const copy = await send("create", { name: "Another collection" });
   assert.equal(copy.items[0].ref, bracket.partId);
   assert.deepEqual(
     copy.items.slice(1).map((p) => p.details.part_number),
-    ["IT002", "IT102", "IT103"],
+    ["IT - 002", "IT - 102", "IT - 103"],
   );
   assert.equal(copy.items[1].details.is_assembly, true);
   assert.equal(copy.items[1].cad, false);
@@ -330,10 +335,10 @@ test("collection metadata, links and typed CAD choices are optional and never im
   const original = (await developmentState(db, actor)).spaces.find(
     (s) => s.id === saved.id,
   );
-  assert.equal(original.items[1].details.part_number, "IT003");
+  assert.equal(original.items[1].details.part_number, "IT - 003");
   assert.equal(original.items[1].details.is_assembly, true);
-  assert.equal(original.releases[0].parts[0].number, "IT001");
-  assert.equal(original.jobs[0].item.details.part_number, "IT001");
+  assert.equal(original.releases[0].parts[0].number, "IT - 001");
+  assert.equal(original.jobs[0].item.details.part_number, "IT - 001");
 });
 
 test("team-off workspaces can create an unassigned collection", async (t) => {
@@ -353,7 +358,7 @@ test("an exhausted assembly range never spills into the part series", async (t) 
   const { send } = await setup(t);
   const args = { count: 99, assemblyCount: 99 };
   const numbers = await send("preview", args);
-  assert.equal(numbers.at(-1), "HP099");
+  assert.equal(numbers.at(-1), "HP - 099");
   await send("collection", {
     ...args,
     numbers,
@@ -364,7 +369,7 @@ test("an exhausted assembly range never spills into the part series", async (t) 
     send("preview", { count: 1, assemblyCount: 1 }),
     /001–099/,
   );
-  assert.deepEqual(await send("preview", { count: 1 }), ["HP100"]);
+  assert.deepEqual(await send("preview", { count: 1 }), ["HP - 100"]);
 });
 
 test("renaming a development collection preserves its part numbers and revisions", async (t) => {
@@ -380,4 +385,25 @@ test("renaming a development collection preserves its part numbers and revisions
   });
   const after = await send("renameCollection", { name: "Guide fixture" });
   assert.deepEqual(after, { ...before, name: "Guide fixture" });
+});
+
+test("development prefixes advance only after save and preserve case on release", async (t) => {
+  const { send, request } = await setup(t);
+  const prefix = nextDevelopmentPrefix([]);
+  assert.equal(prefix, "DevAA");
+  const numbers = await send("preview", { prefix, count: 2 });
+  assert.deepEqual(numbers, ["DevAA - 100", "DevAA - 101"]);
+  const w = await send("collection", {
+    prefix,
+    numbers,
+    name: "Guide",
+    names: ["Jaw", "Cam"],
+  });
+  assert.equal(nextDevelopmentPrefix([w]), "DevAB");
+  const [part] = await publishDesign(
+    { items: [w.items[1]], releases: [] },
+    [],
+    request,
+  );
+  assert.equal(part.part_number, "DevAA - 101");
 });
