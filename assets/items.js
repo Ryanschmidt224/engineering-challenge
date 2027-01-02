@@ -102,8 +102,8 @@ let design,
 const loadedCount = () =>
   Math.max(100, list.querySelectorAll("[data-catalog-id]").length);
 const views = createPartsViews({
-  repaint() {
-    bulk.reset();
+  repaint({ keepSelection = false } = {}) {
+    if (!keepSelection) bulk.reset();
     render(loadedCount());
   },
   select(id, collectionList) {

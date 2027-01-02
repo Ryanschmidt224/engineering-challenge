@@ -83,10 +83,31 @@ test("Prototype work follows the operator and stays in its build queue", async (
     0,
   );
   await expect(guide.locator(".part-dev-mark")).toBeVisible();
-  await page.getByRole("searchbox", { name: "Search parts" }).fill("HP103");
+  const hide = page.getByRole("checkbox", { name: "Hide development parts" });
+  const search = page.getByRole("searchbox", { name: "Search parts" });
+  await expect(hide).not.toBeChecked();
+  await hide.check();
+  await expect(page.locator("#items-list .part-dev-mark")).toHaveCount(0);
+  await page.reload();
+  await expect(hide).toBeChecked();
+  await expect(guide).toHaveCount(0);
+  await search.fill("Guide");
+  await expect(guide).toBeVisible();
+  await expect(hide).toBeChecked();
+  await search.fill("   ");
+  await expect(guide).toHaveCount(0);
+  await hide.uncheck();
+  await expect(guide).toBeVisible();
+  await hide.check();
+  await search.fill("HP103");
+  await expect(guide).toBeVisible();
+  await search.clear();
+  await expect(guide).toHaveCount(0);
+  await search.fill("HP103");
   await expect(page.locator("#items-list tr")).toHaveCount(1);
   await guide.locator(".part-dev-mark").click();
   await expect(dialog.getByLabel("Material")).toHaveValue("Ceramic");
+  await expect(hide).toBeHidden();
   await click("Cancel");
   await page.goto("/inventory.html#manufacturing");
   await expect(page.locator(".dev-row")).toContainText("Guide");
@@ -113,6 +134,9 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await expect(
     rowFor(page, "HP103").locator('[data-field="revision"]'),
   ).toContainText("A");
+  await page.goto("/items.html");
+  await expect(hide).toBeChecked();
+  await expect(rowFor(page, "HP103")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

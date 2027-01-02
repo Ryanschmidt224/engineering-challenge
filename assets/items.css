@@ -647,10 +647,26 @@
 .items-panel .ui-directory-toolbar {
   padding-inline: var(--space-2);
 }
+.items-hide-development:not([hidden]) {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  min-height: var(--toolbar-control-height);
+}
 .items-selection:not([hidden]) {
   display: flex;
   align-items: center;
 }
+@container (35rem < width <= 44rem) {
+  .items-hide-development {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+.items-hide-development input,
 .items-selection input {
   margin: 0;
   width: 1rem;
@@ -761,6 +777,10 @@
     grid-row: 2;
     grid-column: 2;
     padding-inline: var(--space-2);
+  }
+  .items-hide-development {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
   .items-panel #items-settings {
     grid-column: 3;
