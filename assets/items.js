@@ -269,8 +269,7 @@ function render(pageSize = 100) {
   bulk.update(selectable, inventory, features, organize);
   bulk.selection.hidden = readOnly;
   bulk.selection.inert = incomplete;
-  create.hidden =
-    readOnly || params.get("view") === "collections" || bulk.active;
+  create.hidden = readOnly || views.inCollections || bulk.active;
   create.disabled = bulk.active || readOnly;
   document.querySelector("#items-fit").hidden = view.tiles;
   document.querySelector("#items-sizing-note").hidden = view.tiles;

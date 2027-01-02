@@ -363,15 +363,15 @@ for (const width of [1440, 390, 320]) {
       await expect(search).toBeEditable();
       const buttonBox = await create.boundingBox(),
         searchBox = await search.boundingBox();
-      expect(buttonBox.x + buttonBox.width).toBeLessThan(searchBox.x);
+      expect(searchBox.x + searchBox.width).toBeLessThan(buttonBox.x);
       expect(Math.abs(buttonBox.y - searchBox.y)).toBeLessThan(1);
-      expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(width);
+      expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(width);
       await page.screenshot({
         path: testInfo.outputPath("parts-" + width + ".png"),
       });
-      await create.focus();
+      await search.focus();
       await page.keyboard.press("Tab");
-      await expect(search).toBeFocused();
+      await expect(create).toBeFocused();
       expect(errors).toEqual([]);
     },
   );

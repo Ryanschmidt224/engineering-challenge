@@ -468,6 +468,10 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
         : null,
     common: (item) =>
       inventory && index?.sets.get("commonStock").has(organizationKey(item)),
+    // Older bookmarks can select a collection by category alone.
+    get inCollections() {
+      return !!scope;
+    },
     get personalOrder() {
       return view === mine;
     },

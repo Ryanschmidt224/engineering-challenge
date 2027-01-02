@@ -450,7 +450,10 @@ test("Parts counts open orders across assignees and links to the exact part", as
   const list = page.locator("#items-list");
   const count = list.getByRole("link", { name: /^2 open work orders for/ });
   await expect(count).toBeVisible();
-  await page.locator("#items-columns").click();
+  await page
+    .getByRole("button", { name: "Parts settings", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
   await page
     .getByRole("checkbox", { name: "Open work orders", exact: true })
     .check();

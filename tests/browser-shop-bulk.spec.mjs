@@ -212,7 +212,7 @@ test("Empty work orders lead to Parts for parts that only have a Workshop listin
   });
   await page.goto("/inventory.html#manufacturing");
   await page.getByRole("link", { name: "Assign owners in Parts" }).click();
-  await button(page, "Bulk Select").click();
+  await expect(button(page, "Bulk Select")).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Select AX-8" }).check();
   await combo(page, "Owner field").selectOption("mfg");
   await combo(page, "New owner").selectOption(people.Wyatt);
