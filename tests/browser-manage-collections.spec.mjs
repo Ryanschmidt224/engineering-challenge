@@ -75,6 +75,7 @@ async function setup({ page, request, baseURL, context, simple = false }) {
     editor = page.locator("#parts-organize");
   const open = async ({ bulk = true } = {}) => {
     await button(rail, "Collections").click();
+    await page.getByRole("button", { name: /^Switch collection,/ }).click();
     await button(rail, "Manage collections").click();
     await expect(
       editor.getByRole("heading", { name: "Manage collections" }),

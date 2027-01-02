@@ -197,7 +197,6 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       index,
       scope,
       switchScope,
-      open,
       inventory: inventory && !!data,
       personal: last.personal,
       readOnly: last.readOnly,
@@ -219,6 +218,8 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     if (scope) {
       const create = action("New collection", () => open("new"));
       create.prepend(itemIcon("add"));
+      const manage = action("Manage collections", () => open("manage"));
+      manage.prepend(itemIcon("folder"));
       // A change of view can replace the trigger while its module loads.
       chooser.disabled = true;
       void import("./collection-picker.js")
@@ -235,7 +236,7 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
             matches,
             owners,
             choose: (id) => choose(id, "all"),
-            actions: last.readOnly ? [] : [create],
+            actions: last.readOnly ? [] : [create, manage],
             savePins: saveProfile,
             developmentCount: last.developmentCount,
           });
@@ -252,6 +253,13 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
     byId("parts-results").querySelector(".items-panel").hidden =
       !!scope && !group;
 
+    // Share the directory toolbar without recreating its search, selection or
+    // settings controls. An empty chooser must stay outside the hidden table.
+    if (group)
+      document
+        .querySelector(".items-panel .ui-directory-toolbar")
+        .prepend(head);
+    else editor.before(head);
     head.replaceChildren();
     const summary = node("div", "", "parts-heading-row");
     if (scope) {
@@ -263,38 +271,66 @@ export function createPartsViews({ repaint, select, href, reload, confirm }) {
       summary.append(
         action("Compare with BOM", () => open("compare", { group })),
       );
-    if (group && !last.readOnly)
-      summary.append(
-        button("Add parts", () => open("members", { group }), {
-          small: true,
-          variant: "primary",
-        }),
-        action("Compare with BOM", () => open("compare", { group })),
-        action("Edit collection", () => open("edit", { group })),
-        button("Delete collection", () => open("delete", { group }), {
-          small: true,
-          variant: "danger",
-        }),
-      );
+    if (group && !last.readOnly) {
+      const tools = node("div", "", "parts-collection-actions");
+      const add = button("Add parts", () => open("members", { group }), {
+        variant: "primary",
+      });
+      add.prepend(itemIcon("add"));
+      const more = button("More");
+      const menu = node("div", "", "collection-menu");
+      menu.popover = "auto";
+      more.popoverTargetElement = menu;
+      menu.setAttribute("aria-label", "Collection actions");
+      menu.setAttribute("role", "group");
+      for (const [name, kind, path] of [
+        [
+          "Compare with BOM",
+          "compare",
+          "M3 3h7v7H3zM14 14h7v7h-7zM3 14h7v7H3zM14 3h7v7h-7z",
+        ],
+        ["Edit collection", "edit", "M4 16 17 3l4 4L8 20l-5 1Z M14 6l4 4"],
+        [
+          "Delete collection",
+          "delete",
+          "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+        ],
+      ]) {
+        const entry = action(name, () => {
+          menu.hidePopover();
+          open(kind, { group });
+        });
+        entry.prepend(itemIcon(kind, path));
+        menu.append(entry);
+      }
+      menu.onkeydown = (event) => {
+        if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+        event.preventDefault();
+        const back = event.key === "ArrowUp";
+        (back
+          ? event.target.previousElementSibling || menu.lastChild
+          : event.target.nextElementSibling || menu.firstChild
+        ).focus();
+      };
+      menu.firstChild.autofocus = true;
+      tools.append(add, more, menu);
+      summary.append(tools);
+    }
     if (!last.readOnly && data && view === "commonStock")
       summary.append(action("Choose parts", () => open("members")));
     if (scope || view === "commonStock") head.append(summary);
     if (group) {
       const count = index.sets.get(group.id).size;
-      head.append(
-        node(
-          "p",
-          [
-            count + (count === 1 ? " part" : " parts"),
-            last.team &&
-              "Owner · " + collectionOwnerName(owners, group.ownerId),
-            group.description,
-          ]
-            .filter(Boolean)
-            .join("  ·  "),
-          "muted",
-        ),
+      const info = node(
+        "span",
+        count + (count === 1 ? " part" : " parts"),
+        "muted",
       );
+      const owner =
+        last.team && "Owner · " + collectionOwnerName(owners, group.ownerId);
+      info.title = [owner, group.description].filter(Boolean).join(" · ");
+      if (owner && group.ownerId) info.append(" · " + owner);
+      summary.firstChild.after(info);
     } else if (scope)
       head.append(
         node(
