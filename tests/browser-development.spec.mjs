@@ -50,7 +50,17 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await click("Create part");
   const guide = rowFor(page, "HP103-Dev");
   await expect(guide.locator('[data-field="revision"]')).toContainText("X1");
-  await expect(guide.locator(".part-dev-mark")).toBeVisible();
+  await expect(
+    guide.locator('[data-field="number"] .part-dev-mark'),
+  ).toHaveText("-Dev");
+  await expect(page.locator("#items-head th")).toHaveText([
+    "Part number",
+    "Name",
+    "Type",
+    "Latest rev",
+    "Material",
+    "Where used",
+  ]);
   for (const name of ["Guide", "Gauge"]) {
     await page
       .locator("#items-list tr")
@@ -67,7 +77,11 @@ test("Prototype work follows the operator and stays in its build queue", async (
   await dialog.getByLabel("Material").fill("Ceramic");
   await click("Save");
   await expect(guide.locator('[data-field="revision"]')).toContainText("X2");
+  await expect(guide.locator('[data-field="material"]')).toHaveText("Ceramic");
   await page.goto("/items.html");
+  await expect(page.locator('#items-head [data-field="material"]')).toHaveCount(
+    0,
+  );
   await expect(guide.locator(".part-dev-mark")).toBeVisible();
   await page.getByRole("searchbox", { name: "Search parts" }).fill("HP103");
   await expect(page.locator("#items-list tr")).toHaveCount(1);

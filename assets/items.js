@@ -90,6 +90,7 @@ const prefs = itemPreferences(
     render(loadedCount());
   },
   rememberLayout,
+  developmentPage,
 );
 let design,
   inventory,
@@ -232,6 +233,7 @@ function render(pageSize = 100) {
   const visible = directoryRows(source, filters);
   if (design) {
     design.render(visible, {
+      developmentPage,
       view,
       features,
       views,
@@ -834,7 +836,7 @@ if (developmentPage) {
   void Promise.all([
     import("./development.js"),
     loadParts(previousFeatureVisibility()),
-    loadDirectoryLayout("parts"),
+    loadDirectoryLayout("development"),
   ])
     .then(([m, { result, visible, state }, account]) => {
       features = visible;
