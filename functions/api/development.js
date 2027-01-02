@@ -1,4 +1,5 @@
 import {
+  clean,
   keepNumbers,
   remember,
   nextX,
@@ -109,6 +110,11 @@ export function changeDevelopment(data, cmd, actor) {
     return;
   }
   check(w, "Workspace unavailable.", 404);
+  if (cmd.action === "renameCollection") {
+    check(w.collection, "Edit the standalone part to change its name.");
+    w.name = clean(cmd.name, 100, true);
+    return;
+  }
   if (cmd.action === "rename") {
     check(
       Array.isArray(cmd.rows) &&
@@ -342,7 +348,8 @@ export async function developmentState(db, actor, command) {
       check(features.team, "Team management is off in Website settings.", 403);
     changeDevelopment(state, command, actor);
     const active = state.spaces.find((w) => w.id === command.space);
-    if (active) keepNumbers(active);
+    // A collection title edit must leave all saved reservation data untouched.
+    if (active && command.action !== "renameCollection") keepNumbers(active);
     if (command.action === "releaseParts") {
       const batch = active.releases[0].parts;
       const receipts = await db

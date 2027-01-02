@@ -79,6 +79,16 @@ export function collectionPicker({
   let entries = development ? development.spaces.map(developmentOption) : all;
   let refreshing = false,
     loaded = false;
+  let shortcut;
+  function updateShortcut() {
+    const current = entries.find((c) => c.id === group);
+    if (!current || !trigger.isConnected) return;
+    const focus = shortcut && document.activeElement === shortcut;
+    shortcut?.remove();
+    shortcut = pinFor(current);
+    trigger.after(shortcut);
+    if (focus) shortcut.focus({ preventScroll: true });
+  }
   function pinFor(c) {
     const on = personal.collections.includes(c.id);
     const pin = action("", async () => {
@@ -98,10 +108,13 @@ export function collectionPicker({
           );
         else {
           personal = await savePersonalLists(next);
+          notice.textContent = "";
+          updateShortcut();
           paint();
         }
       } catch (e) {
         notice.textContent = e.message;
+        if (pin === shortcut && trigger.isConnected) panel.showPopover();
       } finally {
         refreshing = false;
       }
@@ -146,7 +159,7 @@ export function collectionPicker({
       search.append(node("span", pinned.length));
     for (const [title, groups] of [
       ["Pinned", pinned],
-      ["Other collections", others],
+      [development ? "Other developments" : "Other collections", others],
     ]) {
       if (!groups.length) continue;
       if (pinned.length && (filters.open || groups !== pinned)) {
@@ -214,27 +227,34 @@ export function collectionPicker({
       "px";
     paint();
   };
-  panel.ontoggle = async () => {
+  panel.ontoggle = () => {
     if (!panel.matches(":popover-open")) return;
     if (filters.open) filter.focus({ preventScroll: true });
+    void load();
+  };
+  // The active development has a pin even before the picker opens.
+  if (development && group) void load();
+  async function load() {
     if (loaded) return;
+    loaded = true;
     try {
       if (development) {
         const lists = await loadPersonalLists();
         if (lists.account !== account)
           throw Error("Reload Parts to see your pins.");
         personal = lists;
+        updateShortcut();
       } else if (developmentCount) {
         const data = await read();
         if (data.owner !== account)
           throw Error("Reload Parts to see developments.");
         entries = [...all, ...data.spaces.map(developmentOption)];
       }
-      loaded = true;
       notice.textContent = "";
       paint();
     } catch (e) {
+      loaded = false;
       notice.textContent = e.message;
     }
-  };
+  }
 }

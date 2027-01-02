@@ -82,6 +82,9 @@ export function partPreview(row, ctx) {
     field(product ? "Family" : "Generic name", item.short_name);
   field("Latest rev", row.revisionLabel);
   if (item.development) {
+    field("Status", item.development.draft ? "Development" : "Released");
+    if (item.development.open)
+      open.textContent = item.development.draft ? "Edit part" : "Open part";
     field("Development", item.development.space);
     field("Qty per assembly", item.development.qty);
     field("Material", item.development.material);
@@ -112,6 +115,12 @@ export function partPreview(row, ctx) {
   if (ctx.views.common(item)) field("Stocking policy", "Common stock");
   field("Where used", row.where);
   details.append(meta, open);
+  if (item.development?.prototypeOrder) {
+    const order = node("button", "Prototype order", "ui-button");
+    order.type = "button";
+    order.onclick = item.development.prototypeOrder;
+    details.append(order);
+  }
   if (ctx.features.production && item.kind === "part" && item.partId) {
     const setup = node("a", "Manufacturing setup", "ui-button");
     setup.href = open.href + "&show=manufacturing";

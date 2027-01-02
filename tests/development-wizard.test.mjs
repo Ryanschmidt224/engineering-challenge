@@ -366,3 +366,18 @@ test("an exhausted assembly range never spills into the part series", async (t) 
   );
   assert.deepEqual(await send("preview", { count: 1 }), ["HP100"]);
 });
+
+test("renaming a development collection preserves its part numbers and revisions", async (t) => {
+  const { send } = await setup(t);
+  const numbers = await send("preview", { count: 1 });
+  const before = await send("collection", {
+    name: "Guide",
+    numbers,
+    names: ["Jaw"],
+  });
+  await assert.rejects(send("renameCollection", { name: " " }), {
+    status: 400,
+  });
+  const after = await send("renameCollection", { name: "Guide fixture" });
+  assert.deepEqual(after, { ...before, name: "Guide fixture" });
+});
