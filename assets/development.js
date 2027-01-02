@@ -283,23 +283,56 @@ export async function development(host, newItem, parts, show) {
       if (current.revision !== data.revision || current.owner !== data.owner)
         throw Error("The design changed. Reload first.");
     }
+    // Reuse the same dialogs and eligibility rules from More. When a selection
+    // exists neither entry point may fall back to the entire design.
+    let picked = null;
+    const scoped = (parts) =>
+      picked ? parts.filter((p) => picked.has(p.id)) : parts;
+    const commands = [];
+    function command(parent, title, candidates, run) {
+      const open = () => run(scoped(candidates));
+      const entry = action(title, open);
+      parent.append(entry);
+      commands.push({ entry, candidates, open, title });
+    }
+    function selection(chosen) {
+      picked = chosen.size
+        ? new Set(Array.from(chosen, (item) => item.development.id))
+        : null;
+      const buttons = [];
+      for (const { entry, candidates, open, title } of commands) {
+        const n = scoped(candidates).length;
+        entry.disabled = !n;
+        if (n && picked)
+          buttons.push(
+            action(title + (n === picked.size ? "" : " (" + n + ")"), open),
+          );
+      }
+      if (picked && !buttons.length)
+        buttons.push(node("span", "No bulk actions for these parts."));
+      return buttons;
+    }
     if (!past && data.release && eligible.length) {
-      const bulkRelease = () =>
-        releaseDialog(eligible, async (selected) => {
-          await fresh();
-          const parts = [];
-          for (const p of selected) {
-            const [result] = await publishDesign(
-              { items: [p], releases: [] },
-              [],
-              request,
-            );
-            records.set(result.partId, result);
-            parts.push({ version: p.version, partId: result.partId });
-          }
-          await change({ action: "releaseParts", parts });
-        });
-      group.append(action("Release selected parts", bulkRelease));
+      const bulkRelease = (partsToReview) =>
+        releaseDialog(
+          partsToReview,
+          async (selected) => {
+            await fresh();
+            const parts = [];
+            for (const p of selected) {
+              const [result] = await publishDesign(
+                { items: [p], releases: [] },
+                [],
+                request,
+              );
+              records.set(result.partId, result);
+              parts.push({ version: p.version, partId: result.partId });
+            }
+            await change({ action: "releaseParts", parts });
+          },
+          !!picked,
+        );
+      command(group, "Release selected parts", eligible, bulkRelease);
     }
     if (!past && !w.collection) {
       if (isPublished(w.items[0]))
@@ -456,19 +489,19 @@ export async function development(host, newItem, parts, show) {
       (p) => !p.root && !p.ref && p.details && !isPublished(p),
     );
     if (editable && renameable.length)
-      tools.append(action("Edit names", () => namesDialog(renameable, change)));
+      command(tools, "Edit names", renameable, (parts) =>
+        namesDialog(parts, change),
+      );
     if (active.items.some((p) => !p.root))
-      tools.append(
-        action("SolidWorks preview", () =>
-          cadPreview(
-            active.items,
-            editable ? eligible : [],
-            async (requested) => {
-              await fresh();
-              await onCad(data, requested);
-            },
-          ),
-        ),
+      command(
+        tools,
+        "SolidWorks preview",
+        active.items.filter((p) => !p.root),
+        (parts) =>
+          cadPreview(parts, editable ? eligible : [], async (requested) => {
+            await fresh();
+            await onCad(data, requested);
+          }),
       );
     function controlsFor(p, published) {
       const controls = [];
@@ -523,6 +556,7 @@ export async function development(host, newItem, parts, show) {
         past,
         library: records,
         controls: controlsFor,
+        selection: editable && selection,
         createActions,
         notice,
       }),
